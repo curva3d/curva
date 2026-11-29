@@ -78,6 +78,8 @@ pub use surface::NurbsSurface;
 mod text;
 pub use text::{font_bytes, text_outlines};
 pub mod step;
+mod warm_up;
+pub use warm_up::warm_up;
 mod tween;
 pub use body::{Body, BodyMesh};
 pub use conic::{Chamfered, Elliptical, chamfer_lines};

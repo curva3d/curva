@@ -521,6 +521,9 @@ fn run() -> Result<(), String> {
     if let Some(path) = value("--picture") {
         return picture_from_arguments(&arguments, path);
     }
+    // The engine's one-off set-up, done now on a thread of its own rather than during the first
+    // command (#835: it froze the first Box preview for seconds on a busy machine).
+    drop(curva_kernel::warm_up());
     // A model given on the command line opens, as after an update.
     let file = arguments
         .iter()
