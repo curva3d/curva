@@ -21,6 +21,11 @@ use crate::{FaceKind, Outlines, narrow_from};
 /// triangles of a flat face, the same plane in a rounding error's difference, never do.
 const BENT: f64 = 0.99999;
 
+/// Meshes with more triangles than this draw no turns: a scan's million triangles have half a million,
+/// each held placed for drawing, hundreds of megabytes for a few such meshes. Their open borders and
+/// unwelded edges still draw.
+pub(crate) const MOST_TURNED_TRIANGLES: usize = 200_000;
+
 /// A turn as the graphics card draws it: the line two triangles share, from `a` to `b`, and the
 /// far corner of each triangle, `c` and `d`, all measured from the scene's origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +42,9 @@ pub struct PlacedTurn {
     pub colour: [f32; 3],
     /// The object's number in [`crate::SceneParts::objects`].
     pub object: u32,
+    /// The kind of line it draws as, its object's edges': a surface's or solid's, a mesh's or a
+    /// SubD's, whose look and outline choice the view's style gives.
+    pub kind: crate::LineKind,
 }
 
 /// The turns of `mesh`, as indices into its positions: the shared line's two ends, then each
@@ -86,44 +94,67 @@ pub(crate) fn mesh_turns(mesh: &BodyMesh) -> Vec<[u32; 4]> {
     turns
 }
 
-/// The turns of a mesh as its faces are drawn ([`crate::meshes::body_mesh`], which gives
-/// triangle `t` corners `3t` to `3t + 2`): triangles meeting at an angle on an edge they share
-/// by vertex number, so where the mesh is welded, however sharp. Where it is unwelded, its
-/// outline edges are drawn instead ([`crate::meshes::outline`]), as Rhino 8 draws it (#663).
-pub(crate) fn mesh_wire_turns(mesh: &curva_mesh::Mesh) -> Vec<[u32; 4]> {
+/// A mesh's turns and its outline edges, from one pass over the sides of its triangles sorted by
+/// their two vertex numbers (#663; a hash map of every side took 1.5 s on a scan's million
+/// triangles).
+///
+/// The turns are as its faces are drawn ([`crate::meshes::body_mesh`], which gives triangle `t`
+/// corners `3t` to `3t + 2`): triangles meeting at an angle on a side they share by vertex
+/// number, so where the mesh is welded, however sharp. The outline edges are the sides used by
+/// one triangle only, by vertex number: its open borders and both sides of every unwelded seam
+/// ([`crate::meshes::outline`]), as Rhino 8 draws them; a face's own diagonals are always
+/// shared, so these are the edges of its faces used once.
+pub(crate) fn mesh_turns_and_borders(mesh: &curva_mesh::Mesh) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
     let split = mesh.triangles();
     let points = mesh.vertices();
-    let corner = |t: usize, k: usize| u32::try_from(3 * t + k % 3).unwrap_or(u32::MAX);
-    let mut sides: HashMap<(u32, u32), Vec<(usize, usize)>> = HashMap::new();
+    let valid = |triangle: &[u32; 3]| triangle.iter().all(|&v| (v as usize) < points.len());
+    // Each side as its two vertex numbers, lower first, packed into one number to sort by, with
+    // its triangle and which side of it.
+    let mut sides: Vec<(u64, u32, u8)> = Vec::with_capacity(split.triangles.len() * 3);
     for (t, triangle) in split.triangles.iter().enumerate() {
-        if triangle.iter().any(|&v| v as usize >= points.len()) {
+        let Ok(t) = u32::try_from(t) else { break };
+        if !valid(triangle) {
             continue;
         }
-        for k in 0..3 {
-            let (a, b) = (triangle[k], triangle[(k + 1) % 3]);
+        for k in 0..3u8 {
+            let (a, b) = (triangle[k as usize], triangle[(k as usize + 1) % 3]);
             if a != b {
-                sides.entry((a.min(b), a.max(b))).or_default().push((t, k));
+                sides.push(((u64::from(a.min(b)) << 32) | u64::from(a.max(b)), t, k));
             }
         }
     }
-    let normal = |t: usize| {
-        let [a, b, c] = split.triangles[t].map(|v| points[v as usize]);
-        unit(cross(minus(b, a), minus(c, a)))
-    };
-    let mut turns: Vec<[u32; 4]> = sides
-        .into_values()
-        .filter_map(|triangles| match triangles[..] {
-            [(one, k), (other, j)] if dot(normal(one), normal(other)) < BENT => Some([
-                corner(one, k),
-                corner(one, k + 1),
-                corner(one, k + 2),
-                corner(other, j + 2),
-            ]),
-            _ => None,
+    sides.sort_unstable_by_key(|side| side.0);
+    let normals: Vec<Point> = split
+        .triangles
+        .iter()
+        .map(|triangle| {
+            if !valid(triangle) || split.triangles.len() > MOST_TURNED_TRIANGLES {
+                return [0.0; 3];
+            }
+            let [a, b, c] = triangle.map(|v| points[v as usize]);
+            unit(cross(minus(b, a), minus(c, a)))
         })
         .collect();
-    turns.sort_unstable();
-    turns
+    let turned = split.triangles.len() <= MOST_TURNED_TRIANGLES;
+    let corner = |t: u32, k: u8| 3 * t + u32::from(k % 3);
+    let (mut turns, mut borders) = (Vec::new(), Vec::new());
+    for run in sides.chunk_by(|a, b| a.0 == b.0) {
+        match *run {
+            [(key, ..)] => borders.push([(key >> 32) as u32, key as u32]),
+            [(_, one, k), (_, other, j)]
+                if turned && dot(normals[one as usize], normals[other as usize]) < BENT =>
+            {
+                turns.push([
+                    corner(one, k),
+                    corner(one, k + 1),
+                    corner(one, k + 2),
+                    corner(other, j + 2),
+                ]);
+            }
+            _ => {}
+        }
+    }
+    (turns, borders)
 }
 
 /// The turns of every curved surface and solid in `outlines`, and of every mesh, placed where
@@ -138,12 +169,21 @@ pub(crate) fn turns_of(
     for faces in outlines.faces.iter() {
         let turns = match (&faces.turns, faces.face_kind) {
             (Some(given), _) => given,
-            (None, FaceKind::Nurbs) => known
-                .entry(std::sync::Arc::as_ptr(&faces.mesh))
-                .or_insert_with(|| std::sync::Arc::new(mesh_turns(&faces.mesh))),
+            (None, FaceKind::Nurbs | FaceKind::Subd)
+                if faces.mesh.triangles.len() <= MOST_TURNED_TRIANGLES =>
+            {
+                known
+                    .entry(std::sync::Arc::as_ptr(&faces.mesh))
+                    .or_insert_with(|| std::sync::Arc::new(mesh_turns(&faces.mesh)))
+            }
             _ => continue,
         };
         let object = numbers.get(&faces.id).copied().unwrap_or(crate::NO_OBJECT);
+        let kind = match faces.face_kind {
+            FaceKind::Mesh => crate::LineKind::MeshEdge,
+            FaceKind::Subd => crate::LineKind::SubdEdge,
+            _ => crate::LineKind::Edge,
+        };
         let at = |corner| faces.corner(corner).map(|p| narrow_from(p, origin));
         for &[a, b, c, d] in turns.iter() {
             if let (Some(a), Some(b), Some(c), Some(d)) = (at(a), at(b), at(c), at(d)) {
@@ -154,6 +194,7 @@ pub(crate) fn turns_of(
                     d,
                     colour: faces.colour,
                     object,
+                    kind,
                 });
             }
         }
@@ -245,8 +286,40 @@ mod tests {
     fn a_mesh_turns_where_welded_and_bent() {
         let frame = curva_mesh::Frame::world();
         let cylinder = curva_mesh::Mesh::mesh_cylinder(&frame, 5.0, 10.0, (4, 16), true, true);
-        assert_eq!(mesh_wire_turns(&cylinder).len(), 16 * 4);
+        assert_eq!(mesh_turns_and_borders(&cylinder).0.len(), 16 * 4);
         let box_mesh = curva_mesh::Mesh::mesh_box(&frame, [10.0; 3], [4; 3]);
-        assert!(mesh_wire_turns(&box_mesh).is_empty());
+        assert!(mesh_turns_and_borders(&box_mesh).0.is_empty());
+    }
+
+    /// A mesh past [`MOST_TURNED_TRIANGLES`], such as a scan, draws no turns, though curved all over,
+    /// and still finds its borders the same way as smaller meshes.
+    #[test]
+    fn a_mesh_past_the_limit_draws_no_turns_but_keeps_its_borders() {
+        let frame = curva_mesh::Frame::world();
+        let small = curva_mesh::Mesh::mesh_torus(&frame, 10.0, 3.0, (20, 40));
+        assert!(!mesh_turns_and_borders(&small).0.is_empty());
+        let big = curva_mesh::Mesh::mesh_torus(&frame, 10.0, 3.0, (300, 350));
+        assert!(big.triangles().triangles.len() > MOST_TURNED_TRIANGLES);
+        let (turns, borders) = mesh_turns_and_borders(&big);
+        assert!(turns.is_empty());
+        assert_eq!(borders, big.outline_edges(), "a closed ring has none");
+    }
+
+    /// A SubD turns over its smooth surface as a body does, its silhouettes drawn as its own edges are
+    /// (#663 follow-up): a SubD box, rounded all over, has turns, each of the kind `SubdEdge`.
+    #[test]
+    fn a_subd_turns_and_draws_them_as_its_edges() {
+        let mut doc = curva_document::Document::default();
+        let frame = curva_mesh::Frame::world();
+        let subd = curva_mesh::SubD::subd_box(&frame, [10.0; 3], [1; 3]);
+        doc.add_shape(curva_document::Shape::SubD(subd));
+        let parts = crate::SceneParts::shared(&Outlines::of(doc.state()));
+        assert!(!parts.turns.is_empty());
+        assert!(
+            parts
+                .turns
+                .iter()
+                .all(|t| t.kind == crate::LineKind::SubdEdge)
+        );
     }
 }
