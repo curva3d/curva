@@ -1,5 +1,6 @@
 //! Mesh commands and the meshing they share (the mesh stream's folder, `AGENTS.md`).
 
+pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
 pub(crate) mod faces;
@@ -8,6 +9,7 @@ pub mod meshing;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 
+pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
     MeshBooleanDifference, MeshBooleanIntersection, MeshBooleanSplit, MeshBooleanUnion,
 };
@@ -47,6 +49,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("QuadRemesh", [], true, QuadRemesh),
+    recipe!("ApplyMesh", [], true, ApplyMesh),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -62,6 +65,7 @@ pub(crate) const TAB: &[&str] = &[
     "TriangulateMesh",
     "QuadrangulateMesh",
     "QuadRemesh",
+    "ApplyMesh",
     "ExtractMeshFaces",
     "MeshBooleanUnion",
     "MeshBooleanDifference",

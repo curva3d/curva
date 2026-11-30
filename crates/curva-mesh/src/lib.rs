@@ -15,6 +15,7 @@ mod insert_point;
 mod join;
 mod measure;
 mod mesh;
+mod mesh_apply;
 mod mesh_bevel;
 mod mesh_unweld;
 mod nurbs;

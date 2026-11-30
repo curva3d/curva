@@ -156,6 +156,21 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         key if key.starts_with("subd") || key == "tosubd" || key == "tonurbs" => {
             return subd_primitive(pen, key);
         }
+        "applymesh" => {
+            // A flat mesh below and the curved surface it wraps onto.
+            grid(pen, (2.0, 12.0), (20.0, 20.0), 2);
+            pen.path_in(
+                &[
+                    (2.0, 8.0),
+                    (6.5, 3.5),
+                    (11.0, 2.0),
+                    (15.5, 3.5),
+                    (20.0, 8.0),
+                ],
+                false,
+                pen.accent(),
+            );
+        }
         "quadremesh" => {
             pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 360.0);
             grid(pen, (5.0, 5.0), (17.0, 17.0), 3);
