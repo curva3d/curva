@@ -19,6 +19,24 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 1 December 2026 (headless, the owner away)
+
+- **Closed issues rechecked on main 3c946c5** (probe and a spawned Rhino 8). These now match Rhino:
+  - #715 UnlockSelected
+  - #734 Untrim after Split (100)
+  - ShrinkTrimmedSrf's 1% margin (37.4544)
+  - #758 SelColor
+  - #766 MatchSrf (default Curvature, 160.5650)
+  - #768 Flip, Dir and PointsOn on surfaces
+  - #770 Match: 6.5410 / 6.7321 / 6.8420, and its picked ends
+  - #772 SelBlockInstanceNamed wildcards
+  - #741 Reparameterize
+  - Layout (#687) and Purge (#771) are **same\*** for the parts Curva has.
+- **New: #841.** Curves get Rhino's parameter range only from InterpCrv. Rhino gives lines, arcs, circles, polylines, rectangles and polygons a range equal to their length (a line 0–10). Curve gets its control-polygon length, and Ellipse 0–2π. Curva gives 0–1 or one unit per segment.
+- **New: #842.** What gives one line for the whole selection. Rhino describes each object: layer, validity, kind, edge tally, degree, control points and range.
+- **Frame log (#838, #840)** checked: 15 s idle, first frame 272 ms (25 pipelines made), then 3–20 ms per frame.
+- Still to do on screen when someone is at the machine: the 0.1.7 pointer checks, and #835's first Box with `CURVA_FRAME_LOG`.
+
 ## Testing stream — 27–30 November 2026 (0.1.7)
 
 - **0.1.7 release checks.**
@@ -283,7 +301,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 26 differs, 2 missing, 219 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 13 differs, 2 missing, 228 same, 83 same*.
 
 ### Curves
 
@@ -296,7 +314,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Point | same |  |  |
 | Divide | same |  | circle into 6 |
 | Rebuild | same | #716 | 21.97809 against Rhino 21.97804 |
-| PointsOn | differs | #768 | no surface control points (Rhino shows the plane's 4) |
+| PointsOn | same |  | surfaces too (#785) |
 | PointsOff | same |  | turns control points off with no prompt; Rhino's PointsOff likewise |
 | InsertKnot | same |  | click at 5,2: shape kept (12.188403), 1 point added, as Rhino's 5 control points |
 | RemoveKnot | same | #736 | 12.4849 as Rhino |
@@ -329,7 +347,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Fair | differs | #731 | default tol 0.01 changes nothing; Rhino 1.0 → 12.8702 |
 | CurveBoolean | same |  | lens 18.546 in both |
 | SimplifyCrv | same |  | fixed in #717 |
-| Reparameterize | differs | #741 | no Automatic, no surfaces; end defaults to 1 |
+| Reparameterize | same* | #841 | Automatic and surfaces (#746 #802); defaults show Curva's curve ranges, which differ (#841) |
 | MakeUniform | same |  | 22.020279 |
 | Weight | same |  | point 1 to weight 5: 13.496487, top 4.6947, as Rhino |
 | TextObject | same* |  | Curves/Surfaces/Solids/Font like Rhino's CreateGeometry; Rhino run of the output pending |
@@ -354,13 +372,13 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | NetworkSrf | same |  | 109.8230 against 109.8216 |
 | Patch | same |  | fixed in #717 for four sides: 102.9399 against 102.9385 |
 | ExtendSrf | differs | #751 | smooth by 5: 103.5398 against Rhino 99.1362 (exact circle vs NURBS continuation) |
-| Untrim | differs | #734 | after Split gives 36 (Rhino 100: Split keeps the full surface) |
+| Untrim | same |  | fixed in #734: after Split gives 100, as Rhino |
 | Project | same |  | 12.566 in both |
 | RebuildUV | same | #740 | sphere rebuilt in U, area 314.06 as Rhino |
 | ExtractIsocurve | same | #730 | default copies U only (31.4159) as Rhino |
-| ShrinkTrimmedSrf | differs | #734 | Rhino leaves a 1% margin (37.4544 on untrim); Curva exact 36 |
+| ShrinkTrimmedSrf | same |  | 1% margin: untrim after shrink 37.4544, as Rhino |
 | BlendSrf | differs | #748 | default G2: 88.4969 against Rhino command 100.0503; position 70.7107 same |
-| MatchSrf | differs | #766 | all three modes match real -MatchSrf (158.1139/159.2704/160.5650); default Tangency where Rhino's is Curvature |
+| MatchSrf | same |  | default Curvature 160.5650, as real -MatchSrf (#766) |
 | Sweep2 | same | #667 | sections anywhere match (91.0738, 104.9644); two end arcs 125.7622 against Rhino 125.6062 (0.1%) |
 | Pull | same* |  |  |
 | InterpCrvOnSrf | same |  | 15.8639 through 3 points on a plane |
@@ -423,7 +441,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Orient | same |  |  |
 | Smooth | same | #737 | default 0.2: 12.0950 as Rhino |
 | History | same* |  | toggles history for mirrors and offsets; Rhino's History is a settings prompt (Record=No Update=Yes Lock=No) |
-| Flip | differs | #768 | curves only; on a plane it says Flipped 1 curves and changes nothing (Rhino reverses the face) |
+| Flip | same |  | surfaces too (#783): plane normal +Z → −Z |
 | ProjectToCPlane | same |  |  |
 | Join | same |  |  (Rhino-measured in rhino_measured.rs) |
 | Explode | same |  |  (Rhino-measured in rhino_measured.rs) |
@@ -451,7 +469,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 
 | Command | State | Issue | Notes |
 |---|---|---|---|
-| Dir | differs | #768 | curves only; Rhino shows surface normals with UReverse VReverse SwapUV Flip |
+| Dir | same* |  | surfaces with Flip (#796); no UReverse/VReverse/SwapUV (engine) |
 | BoundingBox | differs | #688 | "-inf" for solids, meshes and SubDs; no box made |
 | Distance | same |  | fixed in #717: angles and deltas |
 | Length | same |  | 31.416 |
@@ -459,7 +477,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Angle | same |  | fixed in #717: four points, 45° |
 | EvaluatePt | same |  |  |
 | Radius | same |  | click on a circle: 5.000 |
-| What | differs | #712 | reports little beside Rhino's What |
+| What | differs | #842 | one line for the selection; Rhino describes each object |
 | AreaCentroid | same |  | point at 5,2,0 for a 10x4 plane |
 | VolumeCentroid | same |  | 5, 2.5, 1.5 in both |
 | ShowEdges | same |  | box 12 edges 0 naked; holed plane 5 edges 5 naked, as Rhino |
@@ -561,7 +579,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 |---|---|---|---|
 | PrintWidth | same* |  | Curva-only command (Rhino sets print width in properties) |
 | SetLayoutUserText | same* |  | Curva-only: key and text set on the layout (on screen) |
-| Layout | differs | #687 | no detail and no name |
+| Layout | same* |  | fixed in #799: Page N, one Top detail by default (0–4), Enter repeats; no name asked (Rhino asks `<Page 1>`) |
 | CopyLayout | same |  | copies the active layout, as Rhino's CopyLayout (on screen) |
 | Layouts | same* | #826 #830 | switching fixed (#811); details 0-4, Page N as Rhino; sheet objects over details and no grid (#831) pending on-screen check |
 | Detail | same |  | two clicks add a Top detail (rounded scale) |
@@ -603,8 +621,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelClosedCrv | same |  | rectangle and circle, as Rhino |
 | SelOpenCrv | same |  |  |
 | HideSwap | same |  |  |
-| SelColor | differs | #758 | object picked at the prompt ends up unselected |
-| SelBlockInstanceNamed | differs | #772 | exact name selects all 3 instances; wildcard T* selects nothing (Rhino matches) |
+| SelColor | same |  | fixed in #758: picked object selects [0,2] as Rhino |
+| SelBlockInstanceNamed | same |  | wildcards (#782): T* selects all 3 |
 
 ### Views
 
@@ -635,7 +653,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelClosedSrf | same |  | added in #701 |
 | SelOpenSrf | same |  | added in #701 |
 | Rename | same* |  | names the selected objects (Rhino names objects in Properties) |
-| Match | differs | #770 | Position 6.5410 and Tangency 6.7321 match; Curvature 7.3323 against 6.8420; default Tangency (Rhino Curvature); picked end ignored |
+| Match | same |  | clicked ends: 6.5410 / 6.7321 / 6.8420, default Curvature, as Rhino (#778 #786) |
 | Lock | same |  |  |
 | Unlock | same |  |  |
 | Group | same | #752 | groups a single object, as Rhino (fba9278) |
@@ -655,9 +673,9 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SetDocumentUserText | same |  | Client = ACME stored, as Rhino |
 | GetDocumentUserText | same |  | reads ACME back, as Rhino |
 | Notes | same* |  | sets and shows document notes; prompt differs from Rhino's -Notes (Clear Edit Import List Visible) |
-| Purge | differs | #771 | layers and blocks only, no options; Rhino purges 10 kinds of unused data |
+| Purge | same* |  | 5 kinds with options (#779); Rhino's other kinds Curva keeps none of |
 | LockSwap | same |  |  |
-| UnlockSelected | differs | #715 | unlocks without asking which |
+| UnlockSelected | same |  | fixed in #715: asks which locked objects (checked 3c946c5) |
 | BringToFront | same* |  | takes objects as Rhino; draw order only visible on screen |
 | SendToBack | same* |  | takes objects as Rhino; draw order only visible on screen |
 | BringForward | same* |  | takes objects as Rhino; draw order only visible on screen |
