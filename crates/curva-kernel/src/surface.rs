@@ -550,7 +550,11 @@ mod tests {
         assert_eq!(both[0].degree, 3);
         for i in 0..=10 {
             let t = f64::from(i) / 10.0;
-            assert!(gap(both[0].point(t), a.point(t)) < 1e-9);
+            let at = |s: &Spline| {
+                let (lo, hi) = s.domain();
+                s.point(lo + (hi - lo) * t)
+            };
+            assert!(gap(at(&both[0]), at(&a)) < 1e-9);
         }
     }
 }

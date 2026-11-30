@@ -15,16 +15,19 @@ pub(super) fn cross(a: P3, b: P3) -> P3 {
 /// NURBS.
 pub(super) fn curve(c: &Curve) -> Result<model::Curve, String> {
     Ok(match c {
+        // Lines, polylines and arcs run over their length, as Rhino's do (#841).
         Curve::Line { start, end } => model::Curve::Line {
             ends: [*start, *end],
-            domain: [0.0, 1.0],
+            domain: [0.0, curva_kernel::gap(*start, *end)],
         },
         Curve::Polyline { points, closed } => {
             let mut points = points.clone();
             if *closed && let Some(first) = points.first().copied() {
                 points.push(first);
             }
-            let params = (0..points.len()).map(|i| i as f64).collect();
+            let params = Spline::polyline_by_length(&points)
+                .map(|s| s.knots[1..s.knots.len() - 1].to_vec())
+                .unwrap_or_else(|_| (0..points.len()).map(|i| i as f64).collect());
             model::Curve::Polyline { points, params }
         }
         Curve::Circle {
@@ -69,7 +72,7 @@ fn arc(centre: P3, radius: f64, x: P3, y: P3, sweep: f64) -> model::Curve {
         },
         radius,
         angles: [0.0, sweep],
-        domain: [0.0, sweep],
+        domain: [0.0, radius * sweep],
     }
 }
 

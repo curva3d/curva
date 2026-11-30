@@ -79,7 +79,9 @@ mod tests {
         doc.select_grips(&[(id, 1)]);
         run(&mut doc, &["weight", "5"]);
         let curve = doc.state().objects[0].curve().unwrap().clone();
-        let peak = Spline::of(&curve).unwrap().point(0.5);
+        let spline = Spline::of(&curve).unwrap();
+        let (start, end) = spline.domain();
+        let peak = spline.point((start + end) / 2.0);
         // Unweighted the middle is at y = 2.5; weighted 5 it is pulled to 5 × 5 / 6.
         assert!((peak[1] - 25.0 / 6.0).abs() < 1e-9, "{peak:?}");
         let _ = Shape::Curve(curve);
