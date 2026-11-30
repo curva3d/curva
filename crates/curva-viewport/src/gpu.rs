@@ -564,12 +564,13 @@ impl LineRenderer {
     }
 
     /// Whether this view's depth picture holds surfaces to find outlines in (#182): shaded, not
-    /// ghosted (ghosted faces write no depth), with faces to show.
-    fn outlines_wanted(&self, slot: usize) -> bool {
+    /// ghosted (ghosted faces write no depth), with faces to show: Curva's own, or with `shapes`,
+    /// shapes Bevy draws (#828: a model of solids alone drew no outlines on Bevy's views).
+    fn outlines_wanted(&self, slot: usize, shapes: bool) -> bool {
         self.slots.get(slot).is_some_and(|slot| {
             slot.style.solid()
                 && slot.style.outlines.shown
-                && self.surfaces.as_ref().is_some_and(|faces| faces.count > 0)
+                && (shapes || self.surfaces.as_ref().is_some_and(|faces| faces.count > 0))
         })
     }
 
@@ -607,13 +608,13 @@ impl LineRenderer {
 
     /// The colour of the outlines of curved shapes in view `slot` (#182), and how many pixels
     /// wide they draw on a screen with `per_mm` pixels to a millimetre, as its style's Outlines
-    /// layer says.
-    fn outline_look(&self, slot: usize, per_mm: f32) -> ([f32; 3], u32) {
+    /// layer says, with how thick for each kind of object.
+    fn outline_look(&self, slot: usize, per_mm: f32) -> crate::outline::Ink {
         let look = self
             .slots
             .get(slot)
             .map_or(crate::OutlineLook::EDGES, |slot| slot.style.outlines);
-        (look.colour, look.pixels(per_mm))
+        (look.colour, look.pixels(per_mm), look.kinds)
     }
     /// Whether view `slot` has a grid to draw.
     fn grid_wanted(&self, slot: usize) -> bool {

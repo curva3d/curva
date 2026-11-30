@@ -127,7 +127,7 @@ impl Drawing {
                 (device, queue),
                 encoder,
                 self,
-                picture.depth.as_ref(),
+                &picture,
                 [&colour, &depth],
                 (area, pixel),
             );
@@ -376,19 +376,20 @@ fn fit(pass: &mut wgpu::RenderPass<'_>, area: [f32; 4]) {
 
 /// Curva's outlines, lines and previews on a view Bevy drew, already on the scene texture
 /// (`targets`: its colour and depth), over `area` (left, top, width, height in pixels) with
-/// `pixel` sizes as [`LineRenderer::update`] takes them: Bevy's depth is handed over first, so
-/// they are hidden behind Bevy's surfaces as behind Curva's own.
+/// `pixel` sizes as [`LineRenderer::update`] takes them: the depth of Bevy's `picture` is handed
+/// over first, so they are hidden behind Bevy's surfaces as behind Curva's own, and the outlines
+/// read each pixel's kind of object from its alpha.
 fn lines_on_bevy(
     renderer: &mut LineRenderer,
     (device, queue): (&wgpu::Device, &wgpu::Queue),
     encoder: &mut wgpu::CommandEncoder,
     drawing: &Drawing,
-    bevy_depth: Option<&wgpu::Texture>,
+    picture: &BevyPicture,
     [colour, depth]: [&wgpu::TextureView; 2],
     (area, pixel): ([f32; 4], [f32; 3]),
 ) {
     renderer.update(device, queue, drawing, pixel);
-    if let Some(bevy_depth) = bevy_depth {
+    if let Some(bevy_depth) = picture.depth.as_ref() {
         let handover = renderer
             .handover
             .get_or_insert_with(|| super::depth::Handover::new(device));
@@ -407,13 +408,16 @@ fn lines_on_bevy(
         fit(&mut pass, area);
         renderer.draw_grid(&mut pass, drawing.slot);
     }
-    if renderer.outlines_wanted(drawing.slot) {
+    if renderer.outlines_wanted(drawing.slot, !drawing.shapes.is_empty()) {
+        let kinds = picture
+            .colour
+            .create_view(&wgpu::TextureViewDescriptor::default());
         renderer.outliner.draw(
             device,
             queue,
             encoder,
-            colour,
-            depth,
+            [colour, depth],
+            Some(&kinds),
             area,
             renderer.outline_look(drawing.slot, pixel[2]),
         );
