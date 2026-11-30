@@ -37,6 +37,13 @@ pin Rhino-measured results. Newest first.*
 - **New: #844.** Extend's default extends an arc with a straight line, leaving 2 pieces (10.8540). Rhino's default Natural with Join=Merge keeps one arc, 11.071487.
 - **New: #845.** Fillet and Chamfer refuse a line and an arc. Rhino's results: fillet 1.403348, chamfer 1.483240. Two lines already match real -Chamfer: 9, 9 and 1.414214.
 - **Trim** run in real Rhino: 7, 7 and 9.4248, the same as Curva. It moves from same\* to same.
+- **New: #850.** Join and Explode take curves only: two planes don't join, and a box doesn't explode. Rhino gives one polysurface, and 6 surfaces.
+- **New: #849.** Options missing from common commands, compared with real Rhino 8 prompts in three batches: creation, surfaces, transforms. Examples: Offset Corner/Trim, ExtrudeCrv Direction/ToBoundary, Rebuild Degree, Divide Length/Split, Loft's options prompt, Project Direction, and Copy in Orient/Scale1D/Shear.
+- **New: #846** (features) and **#847** (mesh): Rhino 8 commands Curva doesn't have, each checked against Rhino's command list. Examples: CrvSeam, MakePeriodic, FitCrv, Convert, SplitEdge/MergeEdge/JoinEdge, CutPlane, Smash, Stretch, OffsetMesh, ApplyMesh.
+- **Rechecked against real Rhino:**
+  - Pull onto a sphere gives 2.861035, the exact value (Rhino 2.861113). Onto a bilinear surface, the same as Rhino.
+  - Length, Area, Volume, Distance and the centroids give the same values.
+  - ExtractMeshFaces (#820, headless): 3 faces out leave 597, and MakeCopy keeps 600.
 - **Frame log (#838, #840)** checked: 15 s idle, first frame 272 ms (25 pipelines made), then 3–20 ms per frame.
 - Still to do on screen when someone is at the machine: the 0.1.7 pointer checks, and #835's first Box with `CURVA_FRAME_LOG`.
 
@@ -304,7 +311,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 228 same, 80 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 18 differs, 2 missing, 227 same, 79 same*.
 
 ### Curves
 
@@ -383,7 +390,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | BlendSrf | differs | #748 | default G2: 88.4969 against Rhino command 100.0503; position 70.7107 same |
 | MatchSrf | same |  | default Curvature 160.5650, as real -MatchSrf (#766) |
 | Sweep2 | same | #667 | sections anywhere match (91.0738, 104.9644); two end arcs 125.7622 against Rhino 125.6062 (0.1%) |
-| Pull | same* |  |  |
+| Pull | same |  | sphere off-pole 2.861035 (exact; Rhino 2.861113), bilinear surface 6.0 at the same place; over the pole Curva fails ("no face to measure from") and Rhino wanders (26.77); Curva also takes polysurfaces |
 | InterpCrvOnSrf | same |  | 15.8639 through 3 points on a plane |
 | OffsetCrvOnSrf | same* |  | line on plane offset 2: y=7, length 8 |
 | UnrollSrf | same |  | fixed in #722: 3 pieces, rectangle 314.159 |
@@ -446,8 +453,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | History | same* |  | toggles history for mirrors and offsets; Rhino's History is a settings prompt (Record=No Update=Yes Lock=No) |
 | Flip | same |  | surfaces too (#783): plane normal +Z → −Z |
 | ProjectToCPlane | same |  |  |
-| Join | same |  |  (Rhino-measured in rhino_measured.rs) |
-| Explode | same |  |  (Rhino-measured in rhino_measured.rs) |
+| Join | differs | #850 | curves only: two planes stay apart (Rhino joins into one polysurface) |
+| Explode | differs | #850 | a box does not explode (Rhino: 6 surfaces) |
 | Split | same |  | fixed in #717: surfaces too |
 | Trim | same |  | line inside circle and circle top: 7, 7, 9.4248 as real -Trim; Rhino also offers ExtendCuttingLines, ApparentIntersections |
 | Orient3Pt | same |  |  |
@@ -515,7 +522,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | TriangulateMesh | same |  | 121/200/0 in both |
 | QuadrangulateMesh | same |  | measured in Rhino 8 by the mesh stream (defaults 5° and 2) |
-| ExtractMeshFaces | same* | #814 | face-only pick step (#823) and MakeCopy (#820); on-screen recheck pending |
+| ExtractMeshFaces | same* |  | #820 merged (c6c9814): Select mesh faces ( MakeCopy=No ); 3 faces out leave 597, MakeCopy keeps 600 (headless); on-screen pick pending |
 | MeshToNURB | same |  | one face per mesh face, as Rhino |
 | MeshBooleanUnion | same | #755 | 1302/1116/984, volume 1875, as Rhino |
 | MeshBooleanDifference | same | #755 | 759/660/540, volume 875, as Rhino |
