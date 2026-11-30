@@ -1,13 +1,14 @@
-//! Work on many bodies spread over the processor's cores, each thread's geometry engine calls on
-//! an engine of its own (solidcore-ops' `with_own_kernel`), so they run side by side instead of
-//! one at a time (#317).
+//! Work on many bodies spread over the processor's cores (#317). solidcore runs each call on a
+//! kernel of its own from a pool, so threads working on different bodies run side by side; Curva
+//! no longer needs its patched copy for this (decision 0037, replaced by 0042).
 
 use crate::KernelError;
 
-/// Runs `work` on an engine of this thread's own, so threads doing engine work side by side do
-/// not wait on one another, as healing a file's solids does (#476).
+/// Runs `work`. Kept for its callers: solidcore now gives every call a kernel of its own, so
+/// threads doing engine work side by side, as healing a file's solids does (#476), never wait on
+/// one another.
 pub fn on_own_engine<T>(work: impl FnOnce() -> T) -> T {
-    solidcore_ops::session::with_own_kernel(work)
+    work()
 }
 
 /// `work` for each of `0..count`, on every core, the answers in order. Fewer than two items, or
@@ -35,16 +36,14 @@ pub fn each_in_parallel<T: Send>(
         let running: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(move || {
-                    solidcore_ops::session::with_own_kernel(|| {
-                        let mut mine = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if i >= count {
-                                break mine;
-                            }
-                            mine.push((i, work(i)));
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= count {
+                            break mine;
                         }
-                    })
+                        mine.push((i, work(i)));
+                    }
                 })
             })
             .collect();

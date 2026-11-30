@@ -48,6 +48,7 @@ mod extrude;
 pub mod hidden;
 pub mod parallel;
 pub mod rays;
+mod revolve_side;
 mod split;
 mod sweep;
 mod sweep_rail;

@@ -31,6 +31,7 @@ pub(super) fn pole_kinks(
     surface: &NurbsSurface,
     fr: &Friendly,
     closed: [bool; 2],
+    forward: bool,
     tolerance: f64,
 ) -> Option<PoleKinks> {
     let on = &fr.on;
@@ -49,7 +50,12 @@ pub(super) fn pole_kinks(
             && (one_point(&rows(d, false), tolerance) || one_point(&rows(d, true), tolerance))
     })?;
     let around = 1 - straight;
-    let at_end = one_point(&rows(straight, true), tolerance);
+    // Whether the pole is where the profile ended. A revolved surface faces as Rhino's does
+    // (round the axis × along the profile; see curva-kernel's `revolve_side`), so the face's
+    // side says which way along the straight direction the profile ran: forward along the
+    // surface's own normal when the straight direction is v.
+    let profile_along = forward != (around == 1);
+    let at_end = one_point(&rows(straight, profile_along), tolerance);
     let knots = if around == 0 {
         &surface.u_knots
     } else {

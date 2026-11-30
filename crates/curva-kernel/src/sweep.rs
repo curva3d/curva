@@ -22,7 +22,15 @@ impl Body {
             crate::unit(axis).ok_or_else(|| KernelError("the axis has no length".to_owned()))?;
         let made = revolve(&pieces_of(curves)?, origin, axis, angle.min(TAU), cap)
             .map_err(|e| failed("revolving", e))?;
-        Self::made(&made)
+        let body = Self::made(&made)?;
+        // A surface faces as Rhino's does, which says which way its profile ran (a solid's
+        // faces always point out).
+        match curves.first() {
+            Some(profile) if !cap => {
+                crate::revolve_side::facing_as_rhino(body, profile, origin, axis)
+            }
+            _ => Ok(body),
+        }
     }
 
     /// A skin stretched through the curves in order, smooth across them (degree 3 where there

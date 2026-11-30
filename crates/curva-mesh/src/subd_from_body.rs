@@ -342,7 +342,7 @@ fn curved_face(
     let tolerance = points.step * 10.0;
     let (mut fr, closed) = friendly(&surface, tolerance);
     let [du, dv] = surface.degree;
-    let kinks = pole_kinks::pole_kinks(&surface, &fr, closed, tolerance);
+    let kinks = pole_kinks::pole_kinks(&surface, &fr, closed, forward, tolerance);
     if let Some(pk) = &kinks {
         pole_kinks::cut_at_kinks(&mut fr, pk, closed);
     }
