@@ -1,4 +1,5 @@
-//! `Join`, as in Rhino: makes curves that meet end to end into one curve, and meshes into one
+//! `Join`, as in Rhino: makes curves that meet end to end into one curve, surfaces and
+//! polysurfaces that meet along their edges into one polysurface (#850), and meshes into one
 //! mesh, nothing welded (#414). Rhino's `Undo` while
 //! picking one by one is still to come (`docs/commands/rhino-reference.md`).
 
@@ -25,6 +26,7 @@ impl Recipe for Join {
         };
         let mut result = Made::default();
         join_meshes(cx, chosen, &mut result)?;
+        super::join_bodies::join_bodies(cx, chosen, &mut result)?;
         let (ids, curves): (Vec<u64>, Vec<Curve>) = curves_of(cx.doc, chosen).into_iter().unzip();
         let made = if curves.len() >= 2 {
             join(&curves).map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
