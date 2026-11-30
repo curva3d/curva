@@ -17,6 +17,7 @@ pub(crate) mod flip;
 pub(crate) mod flow;
 pub(crate) mod history;
 pub(crate) mod join;
+mod join_bodies;
 pub(crate) mod mirror;
 pub(crate) mod move_objects;
 pub(crate) mod orient;
