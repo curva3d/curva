@@ -19,6 +19,23 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 27–30 November 2026 (0.1.7)
+
+- **0.1.7 release checks.**
+  - Dry run on screen on main 6f599b0: snapping, options, typing after a viewport click, previews, Escape, gumball (an arrow move snaps, the circle extrudes) and clipboard all pass. Panels move, merge and resize.
+  - Final checks on 97b32c4, headless because the remote desktop dropped at 14:50: options by typing, Escape during Copy, and #813's clipping plane (keeps the side below, cuts only its own viewport) pass.
+  - 0.1.7 was tagged without the pointer checks, on the owner's word.
+  - On-screen checks of 0.1.7 itself are still pending: on 30 November the console's display was asleep, and then mouse input did not reach the app.
+- **Fixed and rechecked:**
+  - #811 (the layout ↔ Model crash): both directions, on screen.
+  - #815 (dashed mesh wires): fixed by #787. The first run was on an old app build.
+  - #806 (sphere meshed as Rhino's quads, 2143/2048/1920).
+  - #775 (ToSubD on cones).
+  - #821 (SubDLoft on open curves): exactly as Rhino's real -SubDLoft.
+- **Bisected #826** (sheet objects hidden): not a regression. The full-page detail that #799 adds hid them, because details were drawn over the sheet's own objects. Rhino draws sheet objects on top, and uses the same 10 mm detail margin. Fixed by #831, together with #830 (no grid on layout paper; Rhino draws none).
+- **First-preview stall:** headless, the first solid preview stalled 10.2 s and 27.8 s in 2 of about 20 runs, both under heavy machine load. Normally it takes 3–5 ms. Passed to the features stream.
+- **For testers:** screenshot sizes are in the screen tool's scaled pixels, not screen pixels (one is about 2.5 at 150%). Rebuild `curva-app`, not only the probe, before testing on screen, and quote the app's commit.
+
 ## Testing stream — 26 November 2026 (evening, on screen)
 
 Every command in the table has now been tested at least once (0 "not yet").
@@ -266,7 +283,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 31 differs, 2 missing, 219 same, 74 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 26 differs, 2 missing, 219 same, 79 same*.
 
 ### Curves
 
@@ -461,7 +478,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 
 | Command | State | Issue | Notes |
 |---|---|---|---|
-| Mesh | differs | #733 | all triangles: sphere 2019/3968 against Rhino 2143/2048 (1920 quads) |
+| Mesh | differs | #733 | sphere r5: 2143/2048/1920 quads as Rhino (#806); polysurfaces still triangles (box 24/12) |
 | MeshBox | same | #690 | fixed in #706: 726 points, 600 faces |
 | MeshPlane | same |  |  |
 | MeshSphere | same |  |  |
@@ -477,7 +494,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | TriangulateMesh | same |  | 121/200/0 in both |
 | QuadrangulateMesh | same |  | measured in Rhino 8 by the mesh stream (defaults 5° and 2) |
-| ExtractMeshFaces | differs | #814 | clicks pick edges/points, no face can be picked; no MakeCopy option |
+| ExtractMeshFaces | same* | #814 | face-only pick step (#823) and MakeCopy (#820); on-screen recheck pending |
 | MeshToNURB | same |  | one face per mesh face, as Rhino |
 | MeshBooleanUnion | same | #755 | 1302/1116/984, volume 1875, as Rhino |
 | MeshBooleanDifference | same | #755 | 759/660/540, volume 875, as Rhino |
@@ -509,7 +526,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | InsertPoint | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | OffsetSubD | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | Bevel | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
-| SubDLoft | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| SubDLoft | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md); open cubics (#821): 10 pts, 4 faces, 10 creases, limit (0.078,0.156,0)-(7.922,2.5,10) exactly as real -SubDLoft |
 | MultiPipe | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 
 ### Annotation
@@ -546,16 +563,16 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SetLayoutUserText | same* |  | Curva-only: key and text set on the layout (on screen) |
 | Layout | differs | #687 | no detail and no name |
 | CopyLayout | same |  | copies the active layout, as Rhino's CopyLayout (on screen) |
-| Layouts | differs | #811 | panel and New layout work; switching back to Model from a sheet crashes (first click does nothing) |
+| Layouts | same* | #826 #830 | switching fixed (#811); details 0-4, Page N as Rhino; sheet objects over details and no grid (#831) pending on-screen check |
 | Detail | same |  | two clicks add a Top detail (rounded scale) |
 | Print | same* |  | not run, to avoid sending to a real printer; Rhino's -Print offers Go Setup Preview |
 | ExportPDF | same* |  | no Rhino 8 command (Rhino prints to PDF); not run on screen (save dialog) |
 | Make2D | same |  | box from the top: 4 lines, 30 |
-| TitleBlock | same* |  | Curva-only (no Rhino 8 command): ISO title block placed, fields fill in (on screen) |
+| TitleBlock | same* |  | Curva-only; drawn again with #831 (on-screen recheck pending) |
 | ScaleBar | same* |  | Curva-only: needs a detail, then placed following its scale (on screen) |
 | SheetIndex | same* |  | Curva-only: index table of layouts placed (on screen) |
 | Revision | same* |  | Curva-only: revision A row added to the title block (on screen) |
-| ClippingPlane | differs | #773 #813 | few options; keeps the side above (Rhino below) and clips every viewport (Rhino only the one drawn in) |
+| ClippingPlane | same* | #773 | Vertical/3Point added; keeps Rhino's side and cuts only its own viewport (#827, checked headless on 97b32c4); on-screen check pending |
 | SectionStyle | same* |  | no Rhino 8 command of this name (Rhino uses panels/properties) |
 
 ### Selection
@@ -594,8 +611,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Command | State | Issue | Notes |
 |---|---|---|---|
 | ZoomSelected | same |  | frames the selection in the active viewport (on screen) |
-| EnableClippingPlane | differs | #813 | Curva clips every viewport already; Rhino enables per viewport (Select Clipping Planes) |
-| DisableClippingPlane | differs | #813 | as EnableClippingPlane |
+| EnableClippingPlane | same* |  | planes now cut only their own viewport (#827); on-screen check pending |
+| DisableClippingPlane | same* |  | as EnableClippingPlane |
 | ZoomExtents | same |  | zooms the active viewport, as Rhino (on screen) |
 | 4View | same |  | four viewports Top/Perspective/Front/Right (on screen) |
 | UndoView | same |  | restores the previous view (on screen) |
