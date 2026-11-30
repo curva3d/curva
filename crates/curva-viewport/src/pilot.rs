@@ -142,8 +142,6 @@ impl Pilot {
             .map(|(colour, _)| colour)
     }
 
-    /// Has Bevy draw `drawing`'s view, `size` pixels, and returns its picture and depth; `None`
-    /// while Bevy has not made it yet.
     /// The picture Bevy last drew of view `slot`, without drawing it again: a view not drawn since
     /// keeps it, as each update draws only the views handed to it.
     pub(crate) fn last_picture(&self, slot: usize) -> Option<BevyPicture> {
@@ -152,6 +150,24 @@ impl Pilot {
         Some(BevyPicture { colour, depth })
     }
 
+    /// How many pipelines Bevy has made so far, for the frame log and its tests.
+    pub(crate) fn pipelines(&self) -> usize {
+        let apps = self
+            .apps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        apps.sub_apps
+            .get(&RenderApp.intern())
+            .and_then(|render| {
+                render
+                    .world()
+                    .get_resource::<bevy::render::render_resource::PipelineCache>()
+            })
+            .map_or(0, |cache| cache.pipelines().count())
+    }
+
+    /// Has Bevy draw `drawing`'s view, `size` pixels, and returns its picture and depth; `None`
+    /// while Bevy has not made it yet.
     pub(crate) fn picture(&mut self, drawing: &Drawing, size: [u32; 2]) -> Option<BevyPicture> {
         self.draw_all(&[(drawing, size)])
             .pop()
@@ -1228,18 +1244,7 @@ mod tests {
 
     /// How many pipelines Bevy has made so far.
     fn pipelines_made(pilot: &Pilot) -> usize {
-        let apps = pilot
-            .apps
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        apps.sub_apps
-            .get(&RenderApp.intern())
-            .and_then(|render| {
-                render
-                    .world()
-                    .get_resource::<bevy::render::render_resource::PipelineCache>()
-            })
-            .map_or(0, |cache| cache.pipelines().count())
+        pilot.pipelines()
     }
 
     /// #699: the first preview needs no new pipeline: Bevy readied it as the view was made, so a

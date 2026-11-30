@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 30 November 2026
+
+**Done**
+- **A frame log for finding pauses** (#699, #835; for the testing stream): with `CURVA_FRAME_LOG=1` (or a file path), Curva writes each window frame's time since the last one and, for each view, the time in Bevy's update, how many pipelines Bevy made in it, and the time for Curva's own lines (`gpu/frame_log.rs`; `1` writes `curva-frame-log.txt` in the temporary folder). Off by default and costs nothing then. A pause outside the drawing shows as a long frame with short views.
+
 ## 27 November 2026
 
 **Done**

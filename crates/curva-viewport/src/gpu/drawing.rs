@@ -249,8 +249,20 @@ impl egui_wgpu::CallbackTrait for Drawing {
         }
         // Bevy draws and sends its own work to the card first, so its picture is ready for
         // the copy below.
+        if !super::frame_log::on() {
+            let picture = self.bevy_picture(device, queue, screen, resources);
+            return self.draw_on(picture, device, queue, screen, encoder, resources);
+        }
+        let made = |resources: &egui_wgpu::CallbackResources| {
+            resources.get::<Pilot>().map_or(0, Pilot::pipelines)
+        };
+        let (before, began) = (made(resources), std::time::Instant::now());
         let picture = self.bevy_picture(device, queue, screen, resources);
-        self.draw_on(picture, device, queue, screen, encoder, resources)
+        let bevy = (began.elapsed(), made(resources).saturating_sub(before));
+        let began = std::time::Instant::now();
+        let buffers = self.draw_on(picture, device, queue, screen, encoder, resources);
+        super::frame_log::note(self.frame, self.slot, bevy, began.elapsed());
+        buffers
     }
 
     fn paint(
