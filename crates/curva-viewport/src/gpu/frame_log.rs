@@ -17,6 +17,38 @@ struct Log {
 
 static LOG: Mutex<Option<Log>> = Mutex::new(None);
 
+/// A gap between frames long enough to call out.
+const LONG_GAP: Duration = Duration::from_secs(1);
+
+/// `time` as a date and time in UTC, `2026-11-30 10:18:05 UTC`.
+fn utc(time: std::time::SystemTime) -> String {
+    let seconds = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let (days, of_day) = (seconds / 86_400, seconds % 86_400);
+    // Days to a civil date: Howard Hinnant's `civil_from_days`, for days after 1970.
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    format!(
+        "{year}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+        of_day / 3600,
+        of_day % 3600 / 60,
+        of_day % 60
+    )
+}
+
 /// Whether the log is on, decided once from `CURVA_FRAME_LOG`.
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -31,7 +63,11 @@ pub(crate) fn on() -> bool {
         let Ok(mut file) = file else {
             return false;
         };
-        let _ = writeln!(file, "Curva frame log, {:?}", std::time::SystemTime::now());
+        let _ = writeln!(
+            file,
+            "Curva frame log, started {}",
+            utc(std::time::SystemTime::now())
+        );
         if let Ok(mut log) = LOG.lock() {
             *log = Some(Log {
                 file,
@@ -72,7 +108,18 @@ pub(crate) fn note(frame: u64, slot: usize, (bevy, pipelines): (Duration, usize)
         let gap = now - log.began;
         log.began = now;
         log.frame = Some(frame);
-        let _ = writeln!(log.file, "frame {frame}: {:.1} ms since the last", ms(gap));
+        // The window draws only when something changes, so a long gap is most often time left
+        // untouched; the drawing cannot tell that from the app being stuck before it drew.
+        let note = if gap > LONG_GAP {
+            " (long gap: idle, or stuck before drawing)"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            log.file,
+            "frame {frame}: {:.1} ms since the last{note}",
+            ms(gap)
+        );
     }
     let _ = writeln!(
         log.file,
@@ -84,7 +131,18 @@ pub(crate) fn note(frame: u64, slot: usize, (bevy, pipelines): (Duration, usize)
 
 #[cfg(test)]
 mod tests {
-    use super::path_for;
+    use super::{path_for, utc};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn the_start_reads_as_a_date_and_time() {
+        assert_eq!(utc(UNIX_EPOCH), "1970-01-01 00:00:00 UTC");
+        // 20,787 days after 1970 began, and 10:18:05.
+        let at = UNIX_EPOCH + Duration::from_secs(20_787 * 86_400 + 10 * 3600 + 18 * 60 + 5);
+        assert_eq!(utc(at), "2026-11-30 10:18:05 UTC");
+        let leap = UNIX_EPOCH + Duration::from_secs(19_416 * 86_400 + 86_399);
+        assert_eq!(utc(leap), "2023-02-28 23:59:59 UTC");
+    }
 
     #[test]
     fn the_setting_names_the_log_or_turns_it_off() {
