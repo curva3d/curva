@@ -7,6 +7,7 @@ use std::sync::Arc;
 mod circles;
 mod depth;
 mod drawing;
+mod frame_log;
 mod over;
 mod picture;
 mod shaders;
