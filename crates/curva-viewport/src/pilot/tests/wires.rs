@@ -18,6 +18,7 @@ fn a_mesh_wire_shows_on_its_own_face() {
             width: crate::WIRE_WIDTH,
             object: NO_OBJECT,
             kind: crate::LineKind::Given,
+            pattern: 0,
         };
         view.scene = Arc::new(vec![end(-1.0e5), end(1.0e5)]);
         let pixels = super::super::with_pictures(|pictures| {
@@ -56,6 +57,7 @@ fn a_mesh_wire_shows_whole_on_slanting_faces() {
             width: crate::WIRE_WIDTH,
             object: NO_OBJECT,
             kind: crate::LineKind::Given,
+            pattern: 0,
         };
         view.scene = Arc::new(vec![end(-1.0e5), end(1.0e5)]);
         let pixels = super::super::with_pictures(|pictures| {
