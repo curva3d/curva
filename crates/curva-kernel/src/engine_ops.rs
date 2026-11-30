@@ -152,7 +152,7 @@ impl Body {
         };
         let made = solidcore_ops::extend::extend_sheet(&body, &order, edge, distance, how)
             .map_err(|e| failed("extending the surface", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The faces the edge `edge` borders.
@@ -196,7 +196,7 @@ impl Body {
         };
         let made = untrim_face(&body, &order, used.face as usize, holes, outer, false)
             .map_err(|e| failed("untrimming", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
     /// The face `face` with its holes filled and, with `outer`, its outer trim dropped back to
     /// its surface's own edges (Rhino's Untrim).
@@ -205,7 +205,7 @@ impl Body {
         let (body, order) = self.engine_with_order()?;
         let made = untrim_face(&body, &order, face, Holes::All, outer, false)
             .map_err(|e| failed("untrimming", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The face `face` cut by curves lying on it (Rhino's Split with curves).
@@ -219,7 +219,7 @@ impl Body {
             crate::SEW_TOLERANCE,
         )
         .map_err(|e| failed("splitting the surface", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The faces numbered `faces` taken away.
@@ -227,7 +227,7 @@ impl Body {
         let (body, order) = self.engine_with_order()?;
         let made = solidcore_ops::trim::remove_faces(&body, &order, faces)
             .map_err(|e| failed("removing faces", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// Where the plane through `at` with normal `normal` cuts the body, as curves (Rhino's
@@ -352,7 +352,7 @@ impl Body {
             return Ok(Vec::new());
         }
         let after = match imprinted {
-            Some(body) => Self::made(&body)?,
+            Some(body) => Self::made(body)?,
             // Open sheets: split this body's faces with the other's surfaces instead.
             None => {
                 let (body, order) = self.engine_with_order()?;
@@ -396,7 +396,7 @@ impl Body {
                 match solidcore_ops::split::split_faces(&body, &order, &faces, &tools)
                     .map_err(|e| failed("intersecting", e))?
                 {
-                    Some((split, _)) => Self::made(&split)?,
+                    Some((split, _)) => Self::made(split)?,
                     None => return Ok(Vec::new()),
                 }
             }
@@ -437,7 +437,7 @@ impl Body {
         let (body, order) = self.engine_with_order()?;
         solidcore_ops::offset_faces(&body, &order, faces, distance)
             .map_err(|e| failed("moving faces", e))?;
-        Self::made(&body)
+        Self::made(body)
     }
 
     /// The body under any affine map: rows are the images of x, y and z, then the move
@@ -450,7 +450,7 @@ impl Body {
         let body = self.engine_body()?;
         body.transform(&map)
             .map_err(|e| failed("transforming", e))?;
-        Self::made(&body)
+        Self::made(body)
     }
 
     /// The control net of a one-face, untrimmed surface: rows along u, columns along v.

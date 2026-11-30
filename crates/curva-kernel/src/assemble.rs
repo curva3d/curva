@@ -112,7 +112,7 @@ impl Body {
         let body = engine_body(&merged(&records)?)?;
         let (sewn, _) = solidcore_ops::stitch::stitch(body, SEW_TOLERANCE)
             .map_err(|e| failed("sewing faces", e))?;
-        Body::made(&sewn)
+        Body::made(sewn)
     }
 
     /// Only the faces numbered `keep` (as in [`crate::BodyMesh::triangle_faces`]), as a surface
@@ -157,7 +157,7 @@ impl Body {
         let (_, order) = engine.to_record().map_err(|e| failed("reading faces", e))?;
         let merged = solidcore_ops::stitch::merge_faces(engine, &order, &[])
             .map_err(|e| failed("merging faces", e))?;
-        Body::made(&merged)
+        Body::made(merged)
     }
 }
 

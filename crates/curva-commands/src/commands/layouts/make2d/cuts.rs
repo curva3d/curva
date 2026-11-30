@@ -59,7 +59,7 @@ pub(super) fn clipped_body(body: &Body, cut: &PlaneCut) -> Result<Option<Body>, 
         let (lo, hi) = b.bounds()?;
         Ok(ahead(cut, std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0)))
     };
-    Ok(match body.split_by(&sheet)? {
+    Ok(match body.split_by_for_drawing(&sheet)? {
         Some((behind, front)) => Some(if middle_of(&behind)? > middle_of(&front)? {
             behind
         } else {

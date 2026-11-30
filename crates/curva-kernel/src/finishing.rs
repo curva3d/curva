@@ -41,7 +41,7 @@ impl Body {
         }
         let (made, ..) = sweep_placed(&profile, &sweep_pieces(rail)?, SweepFrame::Follow, cap)
             .map_err(|e| failed("making a pipe", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The faces moved out along their surfaces by `distance` (negative goes the other way).
@@ -54,7 +54,7 @@ impl Body {
         } else {
             offset_sheet(&body, distance).map_err(|e| failed("offsetting", e))?;
         }
-        Self::made(&body)
+        Self::made(body)
     }
 }
 

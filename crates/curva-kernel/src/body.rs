@@ -195,13 +195,31 @@ impl Body {
     ///
     /// It is written to the native text and read back once, here: the engine cannot describe
     /// some fresh faces (an offset sheet's, found 14 November 2026: "a face surface with no
-    /// NURBS form has no exact record") until its reader has turned them into NURBS. The text
-    /// is kept, so saving writes nothing again.
-    pub(crate) fn made(body: &EngineBody) -> Result<Self, KernelError> {
-        Self::from_native(native_of(body)?).map_err(KernelError)
+    /// NURBS form has no exact record") until its reader has turned them into NURBS, and some
+    /// operations (FilletSrf on a ruled surface) only work on a body read back. The text is
+    /// kept, so saving writes nothing again.
+    pub(crate) fn made(body: EngineBody) -> Result<Self, KernelError> {
+        Self::from_native(native_of(&body)?).map_err(KernelError)
     }
 
-    fn from_engine(body: &EngineBody) -> Result<Self, KernelError> {
+    /// A body the engine has just built from a record, as a file's B-rep is: held as built, its
+    /// description kept, without the read-back [`Self::made`] does (a record's faces are
+    /// described already). Since solidcore proves every trim's bound on read (#19295 upstream)
+    /// the read-back costs 6 to 14 times as much, and opening the interior model took 2.85 s
+    /// against 0.87 s. Read back as [`Self::made`] does when it cannot be described. Only bodies
+    /// no operation takes further are held so: the quick first reading of a file's solid (its
+    /// healed form, made in the background and put in its place, is read back as every
+    /// operation expects) and Make2D's cut parts, which are only drawn.
+    pub(crate) fn from_built_record(body: EngineBody) -> Result<Self, KernelError> {
+        if let Ok((record, _)) = body.to_record() {
+            let held = Self::held(body);
+            let _ = held.shared.record.set(record);
+            return Ok(held);
+        }
+        Self::made(body)
+    }
+
+    fn from_engine(body: EngineBody) -> Result<Self, KernelError> {
         Self::made(body)
     }
 
@@ -345,14 +363,14 @@ impl Body {
             }
         }
         let body = solidcore_ops::make_box(low, extent).map_err(|e| failed("a box", e))?;
-        Self::from_engine(&body)
+        Self::from_engine(body)
     }
 
     /// A sphere, the engine's own: one exact spherical face, which drawings and hidden lines
     /// know as a sphere.
     pub fn sphere(centre: Point, radius: f64) -> Result<Self, KernelError> {
         let body = solidcore_ops::make_sphere(centre, radius).map_err(|e| failed("a sphere", e))?;
-        Self::from_engine(&body)
+        Self::from_engine(body)
     }
 
     /// A solid box with one corner at `corner`, its sides along the directions `x` and `y`
@@ -436,7 +454,7 @@ impl Body {
         let body = self.engine()?;
         body.transform(&matrix)
             .map_err(|e| failed("scaling a body unevenly", e))?;
-        Self::from_engine(&body)
+        Self::from_engine(body)
     }
 
     /// Whether it closes in a volume, as a solid does, rather than being an open surface.
@@ -577,7 +595,7 @@ impl Body {
         .map_err(|e| failed(if chamfer { "chamfering" } else { "filleting" }, e))?;
         let made = Self {
             placement: self.placement,
-            ..Self::made(&unplaced)?
+            ..Self::made(unplaced)?
         };
         // Rhino cuts a chamfer's corners flat where all their edges were chamfered (#683).
         if chamfer {
@@ -598,7 +616,7 @@ impl Body {
             .map_err(|e| failed("shelling", e))?;
         Ok(Self {
             placement: self.placement,
-            ..Self::made(&unplaced)?
+            ..Self::made(unplaced)?
         })
     }
 

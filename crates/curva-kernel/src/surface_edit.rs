@@ -515,7 +515,7 @@ impl Body {
             MODEL_TOLERANCE,
         )
         .map_err(|e| failed("sweeping along two rails", e))?;
-        Body::made(&made)
+        Body::made(made)
     }
 
     /// Every face deformed by `map`, a smooth map of space (Twist, Bend, Taper, Flow, CageEdit):

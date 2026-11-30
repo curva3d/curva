@@ -189,7 +189,7 @@ impl Body {
                     .0
             }
         };
-        Self::made(&body)
+        Self::made(body)
     }
 
     /// As [`Self::from_foreign_record`] without the healer, for a quick first reading of a large
@@ -202,7 +202,7 @@ impl Body {
             .map_err(|e| KernelError(format!("a B-rep Curva cannot read: {e}")))?;
         let (body, _) = EngineBody::from_record(&squared_planes(&canonical.brep), true)
             .map_err(|e| failed("reading a B-rep", e))?;
-        Self::made(&body)
+        Self::from_built_record(body)
     }
 
     /// The body as the engine's portable record, for writing it in another format.
@@ -216,7 +216,7 @@ impl Body {
     pub fn from_record(record: &Record) -> Result<Self, KernelError> {
         let (body, _) = EngineBody::from_record(&squared_planes(record), true)
             .map_err(|e| failed("reading a body", e))?;
-        Self::made(&body)
+        Self::made(body)
     }
 
     /// The engine's body in place and the order that names its faces, edges and points as

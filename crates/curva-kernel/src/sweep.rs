@@ -22,7 +22,7 @@ impl Body {
             crate::unit(axis).ok_or_else(|| KernelError("the axis has no length".to_owned()))?;
         let made = revolve(&pieces_of(curves)?, origin, axis, angle.min(TAU), cap)
             .map_err(|e| failed("revolving", e))?;
-        let body = Self::made(&made)?;
+        let body = Self::made(made)?;
         // A surface faces as Rhino's does, which says which way its profile ran (a solid's
         // faces always point out).
         match curves.first() {
@@ -43,7 +43,7 @@ impl Body {
             .collect::<Result<Vec<_>, _>>()?;
         let degree = u32::try_from(curves.len().saturating_sub(1).clamp(1, 3)).unwrap_or(3);
         let made = loft(&sections, degree, cap).map_err(|e| failed("lofting", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The cross-section curves swept along `rail`, turning with it. With `cap`, closed
@@ -56,7 +56,7 @@ impl Body {
             cap,
         )
         .map_err(|e| failed("sweeping", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// The curves moved along `path` without turning, as Rhino's ExtrudeCrvAlongCrv; closed
@@ -73,7 +73,7 @@ impl Body {
             cap,
         )
         .map_err(|e| failed("extruding along a curve", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// `profile` turned a full turn about the axis through `origin` along `axis`, stretched away
@@ -144,7 +144,7 @@ impl Body {
             Ends::Open,
         )
         .map_err(|e| failed("revolving along a rail", e))?;
-        Body::assembled(&[Self::made(&made)?])
+        Body::assembled(&[Self::made(made)?])
     }
 }
 

@@ -30,7 +30,7 @@ impl Body {
         };
         let made = boolean(self.engine_body()?, other.engine_body()?, op)
             .map_err(|e| failed("combining solids", e))?;
-        made.map(|body| Self::made(&body)).transpose()
+        made.map(Self::made).transpose()
     }
 }
 

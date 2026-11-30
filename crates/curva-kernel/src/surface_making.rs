@@ -182,7 +182,7 @@ impl Body {
                 if solidcore_ops::offset_sheet(&body, sign * radius).is_err() {
                     continue;
                 }
-                let moved = Body::made(&body)?;
+                let moved = Body::made(body)?;
                 let (_, _, near) = moved.nearest_face(target)?;
                 let d = gap(near, target);
                 if best.as_ref().is_none_or(|(b, _)| d < *b) {

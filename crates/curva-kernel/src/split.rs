@@ -7,6 +7,21 @@ impl Body {
     /// The solid cut in two by a surface: the parts behind and in front of it, or `None` when
     /// the surface does not divide it.
     pub fn split_by(&self, sheet: &Body) -> Result<Option<(Body, Body)>, KernelError> {
+        self.split_with(sheet, Self::made)
+    }
+
+    /// As [`Self::split_by`], for parts only drawn (Make2D's cuts): held as the engine makes
+    /// them, without the read-back that costs most of a cut since solidcore proves every trim on
+    /// read (see [`Self::from_built_record`]).
+    pub fn split_by_for_drawing(&self, sheet: &Body) -> Result<Option<(Body, Body)>, KernelError> {
+        self.split_with(sheet, Self::from_built_record)
+    }
+
+    fn split_with(
+        &self,
+        sheet: &Body,
+        hold: fn(solidcore_ops::Body) -> Result<Body, KernelError>,
+    ) -> Result<Option<(Body, Body)>, KernelError> {
         // A cutter whose box does not reach the solid's box cannot divide it.
         let (low, high) = self.bounds()?;
         let (sheet_low, sheet_high) = sheet.bounds()?;
@@ -23,7 +38,7 @@ impl Body {
         let Some((a, b)) = parts else {
             return Ok(None);
         };
-        let (a, b) = (Self::made(&a)?, Self::made(&b)?);
+        let (a, b) = (hold(a)?, hold(b)?);
         // The engine gives two whole copies when the cutter misses the solid.
         let whole = |part: &Body| -> Result<bool, KernelError> {
             let (lo, hi) = part.bounds()?;

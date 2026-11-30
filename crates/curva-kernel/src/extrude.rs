@@ -201,13 +201,13 @@ impl Body {
             cap,
         )
         .map_err(|e| failed("extruding", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// Flat surfaces filling closed flat curves; a curve inside another makes a hole.
     pub fn planar(curves: &[Curve]) -> Result<Self, KernelError> {
         let made = planar_faces(&pieces_of(curves)?).map_err(|e| failed("filling", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// A closed flat curve pulled along `direction` by `distance`, its walls leaning in by
@@ -239,14 +239,14 @@ impl Body {
             cap,
         )
         .map_err(|e| failed("extruding with a draft", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// A pyramid on a closed polygon of lines, to `apex`.
     pub fn pyramid(base: &Curve, apex: Point) -> Result<Self, KernelError> {
         let made =
             loft_to_point(&sweep_pieces(base)?, apex).map_err(|e| failed("making a pyramid", e))?;
-        Self::made(&made)
+        Self::made(made)
     }
 
     /// Lines from every point of `curve` to `apex`, as Rhino's ExtrudeCrvToPoint: a pyramid for
@@ -267,7 +267,7 @@ impl Body {
                 t: apex.map(|v| v * (1.0 - tiny)),
             };
             match sweep_stations(&profile, &[SAME, toward], ends) {
-                Ok(made) => return Self::made(&made),
+                Ok(made) => return Self::made(made),
                 Err(e) => last = Some(e),
             }
         }
