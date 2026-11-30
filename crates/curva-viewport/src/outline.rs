@@ -21,8 +21,14 @@ const SHADER: &str = "
 const EDGE_SIDE: f32 = 0.2;
 const EDGE_NOTCH: f32 = 0.55;
 @group(0) @binding(0) var depth: texture_depth_2d;
-struct Look { colour: vec4<f32> };
+// The ink, and in its alpha the width; how thick each kind's outlines draw (0 not at all, 1 as
+// the style says, 2 twice as thick) for objects drawn as given, surfaces and solids, meshes and
+// SubDs; and where the view starts in `kinds`' own pixels, and in z whether `kinds` is there.
+struct Look { colour: vec4<f32>, factors: vec4<f32>, origin: vec4<f32> };
 @group(0) @binding(1) var<uniform> look: Look;
+// The kind of object each pixel shows, marked in the alpha of Bevy's picture of the view
+// (`kind_mark`); without one, everything outlines as objects drawn as given.
+@group(0) @binding(2) var kinds: texture_2d<f32>;
 
 @vertex fn vertex_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     // One triangle covering the view.
@@ -34,6 +40,24 @@ struct Look { colour: vec4<f32> };
 fn depth_at(p: vec2<i32>) -> f32 {
     let size = vec2<i32>(textureDimensions(depth));
     return textureLoad(depth, clamp(p, vec2<i32>(0), size - 1), 0);
+}
+
+// How thick the outline on the object at `p` draws, from the kind its surface marked: the marks
+// are 1, 0.75, 0.5 and 0.25 (`kind_mark`), read to the nearest, except that a pixel only partly
+// covered by an object (its smoothed edge) counts as that object unless nearly all background.
+fn factor_at(p: vec2<i32>) -> i32 {
+    let size = vec2<i32>(textureDimensions(kinds));
+    let at = clamp(p - vec2<i32>(look.origin.xy), vec2<i32>(0), size - 1);
+    let mark = textureLoad(kinds, at, 0).a;
+    var factor = look.factors.w;
+    if (look.origin.z < 0.5 || mark >= 0.95) {
+        factor = look.factors.x;
+    } else if (mark >= 0.625) {
+        factor = look.factors.y;
+    } else if (mark >= 0.375) {
+        factor = look.factors.z;
+    }
+    return i32(factor + 0.5);
 }
 
 // Whether the depth jumps between `a` and `b`, further than the slope from `before` to `a`
@@ -83,23 +107,45 @@ fn outline_at(p: vec2<i32>, wide: i32) -> bool {
 // the next pixel, between the next and the one after, and so on. The loop runs its full length
 // and never leaves early, for FXC (above).
 fn near_step(p: vec2<i32>, step: vec2<i32>, wide: i32) -> bool {
+    // As wide as the kind of object on the near side says, read a pixel further in, clear of the
+    // smoothed edge where the object and what lies behind it mix.
+    let far = wide * factor_at(p - step);
     var found = false;
     var before = depth_at(p - step);
     var here = depth_at(p);
     for (var k = 0; k < MOST_PIXELS; k = k + 1) {
         let next = depth_at(p + step * (k + 1));
-        found = found || (k < wide && jumps(before, here, next));
+        found = found || (k < far && jumps(before, here, next));
         before = here;
         here = next;
     }
     return found;
 }";
 
+/// The mark a surface of `kind` leaves in the alpha of Bevy's picture, for the outline pass to
+/// draw each kind's outlines as the style says (#828): 1 for objects drawn as given, as an
+/// opaque picture holds everywhere (Bevy's previews too), then a quarter less for each kind.
+pub(crate) fn kind_mark(kind: crate::FaceKind) -> f32 {
+    match kind {
+        crate::FaceKind::Given => 1.0,
+        crate::FaceKind::Nurbs => 0.75,
+        crate::FaceKind::Mesh => 0.5,
+        crate::FaceKind::Subd => 0.25,
+    }
+}
+
+/// How the outlines draw: their ink, how many pixels wide (two to
+/// [`crate::MOST_OUTLINE_PIXELS`]), and how thick for surfaces and solids, meshes and SubDs
+/// ([`crate::OutlineLook::kinds`]).
+pub(crate) type Ink = ([f32; 3], u32, [f32; 3]);
+
 /// Draws outlines from a view's depth picture onto its colour picture.
 pub(crate) struct Outliner {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     look: wgpu::Buffer,
+    /// One pixel bound where no picture marks the kinds, and not read then.
+    no_kinds: wgpu::TextureView,
 }
 
 impl Outliner {
@@ -125,6 +171,16 @@ impl Outliner {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
                     },
                     count: None,
                 },
@@ -171,33 +227,61 @@ impl Outliner {
         });
         let look = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("curva outlines look"),
-            size: 16,
+            size: 48,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
+        });
+        let no_kinds = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("curva outlines no kinds"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
         });
         Self {
             pipeline,
             layout,
             look,
+            no_kinds: no_kinds.create_view(&wgpu::TextureViewDescriptor::default()),
         }
     }
 
-    /// Draws the outlines found in `depth` onto `colour`, in `ink`, `pixels` wide (two to
-    /// [`crate::MOST_OUTLINE_PIXELS`]), within the view's area `[x, y, width, height]` in pixels.
+    /// Draws the outlines found in `depth` onto `colour` as `ink` says, within the view's area
+    /// `[x, y, width, height]` in pixels; each kind as thick as the ink says where `kinds`, Bevy's
+    /// picture of the view (its top left at the area's), marks the kind of each pixel, and all
+    /// as objects drawn as given without it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        colour: &wgpu::TextureView,
-        depth: &wgpu::TextureView,
+        [colour, depth]: [&wgpu::TextureView; 2],
+        kinds: Option<&wgpu::TextureView>,
         area: [f32; 4],
-        (ink, pixels): ([f32; 3], u32),
+        (ink, pixels, factors): Ink,
     ) {
+        let [nurbs, mesh, subd] = factors;
         let bytes: Vec<u8> = ink
             .iter()
-            .chain(&[pixels as f32])
+            .chain(&[
+                pixels as f32,
+                1.0,
+                nurbs,
+                mesh,
+                subd,
+                area[0],
+                area[1],
+                if kinds.is_some() { 1.0 } else { 0.0 },
+                0.0,
+            ])
             .flat_map(|value| value.to_le_bytes())
             .collect();
         queue.write_buffer(&self.look, 0, &bytes);
@@ -212,6 +296,10 @@ impl Outliner {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: self.look.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(kinds.unwrap_or(&self.no_kinds)),
                 },
             ],
         });

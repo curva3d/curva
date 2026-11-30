@@ -192,8 +192,9 @@ pub(super) struct ViewScene {
     style_faces: Option<[crate::KindFaces; 3]>,
     face_style: crate::Style,
     parts: HashMap<PartKey, Part>,
-    /// This view's material for each colour, so a style change touches only this view.
-    materials: HashMap<([u32; 3], u32), Handle<CurvaMaterial>>,
+    /// This view's material for each colour, opacity and kind of object (each kind marks its
+    /// pixels for the outlines, #828), so a style change touches only this view.
+    materials: HashMap<([u32; 3], u32, crate::FaceKind), Handle<CurvaMaterial>>,
     /// The colour each part and copy is shown in now, so a new selection hands Bevy only the
     /// parts whose colour changes: handing it every part made it redo them all (step 5).
     shown: HashMap<Entity, looks::Seen>,

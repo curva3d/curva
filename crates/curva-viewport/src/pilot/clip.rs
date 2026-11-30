@@ -40,11 +40,15 @@ impl Clips {
     }
 }
 
-/// The extension Bevy's standard surface is given: the view's planes.
+/// The extension Bevy's standard surface is given: the view's planes, and in x of `kind` the
+/// mark its kind of object leaves in the picture's alpha where it is opaque, for the outlines
+/// (`crate::outline::kind_mark`, #828).
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
 pub(super) struct Clipping {
     #[uniform(100)]
     pub(super) clips: Clips,
+    #[uniform(101)]
+    pub(super) kind: Vec4,
 }
 
 impl MaterialExtension for Clipping {

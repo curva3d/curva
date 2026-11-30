@@ -5,7 +5,10 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
-    pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
+    pbr_types::{
+        STANDARD_MATERIAL_FLAGS_UNLIT_BIT, STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS,
+        STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE,
+    },
 };
 
 struct Clips {
@@ -15,6 +18,9 @@ struct Clips {
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> clips: Clips;
+// x: the mark this kind of object leaves in the alpha where it is opaque, for Curva's outlines
+// (`kind_mark` in `outline.rs`, #828).
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<uniform> kind: vec4<f32>;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -39,5 +45,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         out.color = apply_pbr_lighting(pbr_input);
     }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    // An opaque surface's alpha is otherwise always 1, and Curva copies the picture's colour to
+    // the screen as opaque.
+    let mode = pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
+    if (mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE) {
+        out.color.a = kind.x;
+    }
     return out;
 }
