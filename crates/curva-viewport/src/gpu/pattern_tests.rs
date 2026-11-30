@@ -15,6 +15,7 @@ fn middle_row(style: Style) -> Option<Vec<u8>> {
         width: -2.0,
         object: NO_OBJECT,
         kind: LineKind::Curve,
+        pattern: 0,
     };
     let picture = Picture {
         lines: vec![end(-0.9), end(0.9)],
@@ -98,5 +99,65 @@ fn a_see_through_kind_of_line_lets_the_background_through() {
     assert!(
         background + 40 < part && part + 40 < full,
         "between the background {background} and the line {full}: {part}"
+    );
+}
+
+/// The middle row of a picture of a white curve with its own dash pattern `own` ([`crate::lines::pattern_number`]),
+/// seen `zoom` times as close: each pixel's red. `None` without a graphics adapter.
+fn own_row(own: u8, zoom: f32) -> Option<Vec<u8>> {
+    let end = |x: f32| Vertex {
+        position: [x, 0.0, 0.5],
+        colour: [1.0; 3],
+        width: -2.0,
+        object: NO_OBJECT,
+        kind: LineKind::Curve,
+        pattern: own,
+    };
+    let picture = Picture {
+        lines: vec![end(-0.9 / zoom), end(0.9 / zoom)],
+        matrix: [
+            [zoom, 0.0, 0.0, 0.0],
+            [0.0, zoom, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        light: [0.0, 0.0, 1.0],
+        style: curves(Pattern::Solid),
+        ..Picture::default()
+    };
+    let pixels = match draw_picture(picture, SIZE, true) {
+        Ok(pixels) => pixels,
+        Err(error) => {
+            eprintln!("no graphics adapter to draw with, so not checked: {error}");
+            return None;
+        }
+    };
+    let (w, h) = (SIZE[0] as usize, SIZE[1] as usize);
+    let row = h / 2;
+    Some((0..w).map(|x| pixels[(row * w + x) * 4]).collect())
+}
+
+/// An object's own linetype draws its dashes in millimetres on the screen whatever the zoom, as
+/// Rhino draws linetypes (#170): 2 mm dashes and gaps, about 7.6 pixels each at 96 dpi, give the
+/// same five or so dashes across the picture seen close or from three times as far.
+#[test]
+fn an_object_s_own_dashes_are_millimetres_on_the_screen_at_any_zoom() {
+    let own = crate::lines::pattern_number(&[2.0, 2.0]).expect("room for the pattern");
+    let (Some(close), Some(far)) = (own_row(own, 1.0), own_row(own, 1.0 / 3.0)) else {
+        return;
+    };
+    let (close_lit, close_runs) = lit_and_runs(&close);
+    let (far_lit, far_runs) = lit_and_runs(&far);
+    assert!(
+        (4..=6).contains(&close_runs),
+        "dashes seen close: {close_runs}"
+    );
+    assert!(
+        close_runs.abs_diff(far_runs) <= 1,
+        "{close_runs} close, {far_runs} far"
+    );
+    assert!(
+        close_lit.abs_diff(far_lit) <= 8,
+        "{close_lit} lit close, {far_lit} far"
     );
 }

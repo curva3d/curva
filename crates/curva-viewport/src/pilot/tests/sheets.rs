@@ -16,6 +16,7 @@ fn sheet() -> crate::Drawing {
         width: -2.0,
         object: NO_OBJECT,
         kind: crate::LineKind::Given,
+        pattern: 0,
     };
     view.scene = Arc::new(vec![end(-1.0e5), end(1.0e5)]);
     view.background = PAPER;

@@ -16,6 +16,7 @@ fn drawn(kind: LineKind, width: f32, style: &ViewStyle) -> Option<(usize, [u8; 3
         width,
         object: NO_OBJECT,
         kind,
+        pattern: 0,
     };
     let picture = Picture {
         lines: vec![end(-0.8), end(0.8)],
@@ -123,6 +124,7 @@ fn lit_left_and_right(style: &ViewStyle) -> Option<(usize, usize)> {
         width: -6.0,
         object: NO_OBJECT,
         kind: LineKind::Curve,
+        pattern: 0,
     };
     // Looking along +X from (-1, 0, 0): the line's left end is 0.2 away, its right end 1.8;
     // its left quarter is about 0.5 away, its right quarter 1.5.

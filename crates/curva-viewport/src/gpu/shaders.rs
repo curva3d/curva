@@ -10,6 +10,7 @@ const _: () = assert!(crate::LineKind::Curve as u32 == 1);
 const _: () = assert!(crate::LineKind::MeshEdge as u32 == 8);
 const _: () = assert!(crate::LineKind::SubdEdge as u32 == 5);
 const _: () = assert!(crate::view_style::FACE_ROWS == 8);
+const _: () = assert!(crate::lines::PATTERN_ROWS == 32);
 const _: () = assert!(super::upload::OBJECT_BITS == 0x00FF_FFFF);
 
 /// How many objects one row of the selection table holds (spec `display-pipeline.md` step 4).
@@ -76,6 +77,9 @@ struct Uniforms {
     fade: array<vec4<f32>, 2>,
     // Each kind of face's look (`Style::face_rows`); silhouettes read its outline factor.
     faces: array<vec4<f32>, 8>,
+    // Objects' own dash patterns (`lines::pattern_rows`), two rows each: up to seven lengths in
+    // millimetres, dash and gap in turn, and how many there are.
+    patterns: array<vec4<f32>, 32>,
 };
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 // How far a point is between where lines start to thin and fade (0) and where they are
@@ -112,6 +116,31 @@ fn in_gap(pattern: f32, along: f32) -> bool {
     if (kind > 0.5) { return fract(along / DASH_PERIOD) >= DASH_PART; }
     return false;
 }
+// Whether an object's own dash pattern `number` (#170) leaves a gap `mm` millimetres along: its
+// lengths are millimetres on paper and screen whatever the zoom, as Rhino draws linetypes, and a
+// dash of no length is a dot.
+fn in_own_gap(number: u32, mm: f32) -> bool {
+    let first = uniforms.patterns[number * 2u];
+    let second = uniforms.patterns[number * 2u + 1u];
+    var lengths = array<f32, 7>(first.x, first.y, first.z, first.w, second.x, second.y, second.z);
+    let count = u32(second.w);
+    var total = 0.0;
+    for (var i = 0u; i < 7u; i = i + 1u) {
+        if (i < count) { total = total + max(lengths[i], select(0.0, DOT_MM, i % 2u == 0u)); }
+    }
+    if (count == 0u || total <= 0.0) { return false; }
+    var at = mm - floor(mm / total) * total;
+    for (var i = 0u; i < 7u; i = i + 1u) {
+        if (i < count) {
+            let length = max(lengths[i], select(0.0, DOT_MM, i % 2u == 0u));
+            if (at < length) { return i % 2u == 1u; }
+            at = at - length;
+        }
+    }
+    return false;
+}
+// How long a dot of an object's own pattern is, in millimetres.
+const DOT_MM: f32 = 0.2;
 // How opaque a line of that pattern number is: a tenth of the number past its pattern is how
 // see-through it is.
 fn opacity_of(pattern: f32) -> f32 {
@@ -145,6 +174,8 @@ struct Out {
     @location(5) @interpolate(flat) fade: f32,
     // The kind's pattern and opacity as one number (`in_gap`, `opacity_of`).
     @location(6) @interpolate(flat) pattern: f32,
+    // The object's own dash pattern's number, 0 for none (`in_own_gap`).
+    @location(7) @interpolate(flat) own: u32,
 };
 fn pixels(width: f32) -> f32 {
     return max(select(-width, width * uniforms.pixel.z, width > 0.0), 1.0);
@@ -162,14 +193,14 @@ fn segment(
 ) -> Out {
     // The look the view's style gives this kind of line; hidden lines all take hidden lines'.
     let number = object & OBJECT_BITS;
-    let slot = select(object >> 24u, HIDDEN_SLOT, DOTTED);
+    let slot = select((object >> 24u) & 15u, HIDDEN_SLOT, DOTTED);
     let look = uniforms.lines[slot * 2u];
     let size = uniforms.lines[slot * 2u + 1u];
     // A kind the style does not show draws no hidden lines either: Technical shows no mesh
     // wires, behind faces or not (#663).
-    let own_shown = uniforms.lines[(object >> 24u) * 2u + 1u].z;
+    let own_shown = uniforms.lines[((object >> 24u) & 15u) * 2u + 1u].z;
     if (size.z < 0.5 || own_shown < 0.5) {
-        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given_ca, a, 0.0, 0.0, 0.0, 0.0, 0.0);
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given_ca, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
     }
     // Thinner with distance, as far as the style's rule says (`fade`).
     let ta = distance_part(a);
@@ -185,7 +216,7 @@ fn segment(
     var pb = uniforms.matrix * vec4<f32>(b, 1.0);
     // Behind the camera: cut the segment where it crosses the near plane.
     if (pa.z < 0.0 && pb.z < 0.0) {
-        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), ca, a, 0.0, 0.0, 0.0, 0.0, 0.0);
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), ca, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
     }
     if (pa.z < 0.0) { pa = mix(pa, pb, pa.z / (pa.z - pb.z)); }
     if (pb.z < 0.0) { pb = mix(pb, pa, pb.z / (pb.z - pa.z)); }
@@ -222,17 +253,18 @@ fn segment(
     // Rhino: a curve copied from a surface's edge (DupBorder) shows whole, not mixed with it. The
     // nudge towards the viewer is a few steps of the depth picture's precision, too little to
     // bring a line in front of anything that is really nearer.
-    let kind = object >> 24u;
+    let kind = (object >> 24u) & 15u;
     let lift = select(select(0.0, CURVE_LIFT, kind == CURVE_KIND), SELECTED_LIFT, chosen);
     at = vec4<f32>(at.xy + offset * px * at.w, at.z - lift * at.w, at.w);
     // Measured along the line from a fixed point on screen, not from the segment's start, so the
     // dots run on across the short segments of a curve instead of each starting with a dot.
     let run = dot(at.xy / at.w / px, along);
-    return Out(at, colour, world, run, side * edge, half, fade, pattern);
+    return Out(at, colour, world, run, side * edge, half, fade, pattern, object >> 28u);
 }
 @fragment fn fragment_main(input: Out) -> @location(0) vec4<f32> {
     if (clipped(input.world)) { discard; }
     if (in_gap(input.pattern, input.along)) { discard; }
+    if (input.own > 0u && in_own_gap(input.own, input.along / uniforms.pixel.z)) { discard; }
     let faint = input.fade * distance_part(input.world);
     let shown = clamp(input.half + 0.5 - abs(input.across), 0.0, 1.0) * (1.0 - faint);
     let cover = shown * opacity_of(input.pattern);
@@ -312,7 +344,7 @@ fn turns_away(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) -> bool {
 ) -> Out {
     // The outline factor of the turn's kind of object, from its kind of line: none hides it,
     // and thicker doubles it (`OutlineLook::kinds`).
-    let line = object >> 24u;
+    let line = (object >> 24u) & 15u;
     let face = select(select(1u, 2u, line == MESH_EDGE), 3u, line == SUBD_EDGE);
     let factor = uniforms.faces[face * 2u + 1u].z;
     var out = segment(corner, a, colour, width * factor, b, colour, width * factor, object);
