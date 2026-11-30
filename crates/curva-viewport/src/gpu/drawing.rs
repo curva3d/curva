@@ -64,6 +64,77 @@ pub struct Drawing {
 }
 
 impl Drawing {
+    /// Curva's part of drawing this view, on Bevy's `picture` of it.
+    fn draw_on(
+        &self,
+        picture: Option<BevyPicture>,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        screen: &egui_wgpu::ScreenDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
+        resources: &mut egui_wgpu::CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        let Some(renderer) = resources.get_mut::<LineRenderer>() else {
+            return Vec::new();
+        };
+        // The size of a pixel in the view's clip space, and of a millimetre in pixels, for widths.
+        let pixels = self.area.size() * screen.pixels_per_point;
+        let pixel = [
+            2.0 / pixels.x.max(1.0),
+            2.0 / pixels.y.max(1.0),
+            PIXELS_PER_MM * screen.pixels_per_point,
+        ];
+        // Drawn into the scene texture now, and copied to the screen when egui paints.
+        let size = screen.size_in_pixels;
+        let target = renderer.compositor.target(device, size);
+        let first = target.cleared != Some(self.frame);
+        target.cleared = Some(self.frame);
+        let (colour, depth) = (target.colour.clone(), target.depth.clone());
+        // The first viewport of a frame clears the whole texture, gaps included.
+        if first {
+            drop(surfaces_pass(
+                encoder,
+                &colour,
+                &depth,
+                Some(self.background),
+                None,
+            ));
+        }
+        let Some((low, high)) = self.pixel_area(size, screen.pixels_per_point) else {
+            return Vec::new();
+        };
+        // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
+        // it, hidden by Bevy's depth.
+        if let Some(picture) = picture {
+            let (x, y) = (low.x as u32, low.y as u32);
+            encoder.copy_texture_to_texture(
+                picture.colour.as_image_copy(),
+                wgpu::TexelCopyTextureInfo {
+                    texture: colour.texture(),
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: picture.colour.width().min(size[0].saturating_sub(x)),
+                    height: picture.colour.height().min(size[1].saturating_sub(y)),
+                    depth_or_array_layers: 1,
+                },
+            );
+            let area = [low.x, low.y, high.x - low.x, high.y - low.y];
+            lines_on_bevy(
+                renderer,
+                (device, queue),
+                encoder,
+                self,
+                picture.depth.as_ref(),
+                [&colour, &depth],
+                (area, pixel),
+            );
+        }
+        Vec::new()
+    }
+
     /// This sheet's objects drawn again inside each frame in `over`, its details', from the picture
     /// Bevy made of it earlier this frame (#826): its filled letters and marks over the details'
     /// pictures, the paper left out, then its lines. The lines' buffers and table are this
@@ -179,65 +250,7 @@ impl egui_wgpu::CallbackTrait for Drawing {
         // Bevy draws and sends its own work to the card first, so its picture is ready for
         // the copy below.
         let picture = self.bevy_picture(device, queue, screen, resources);
-        let Some(renderer) = resources.get_mut::<LineRenderer>() else {
-            return Vec::new();
-        };
-        // The size of a pixel in the view's clip space, and of a millimetre in pixels, for widths.
-        let pixels = self.area.size() * screen.pixels_per_point;
-        let pixel = [
-            2.0 / pixels.x.max(1.0),
-            2.0 / pixels.y.max(1.0),
-            PIXELS_PER_MM * screen.pixels_per_point,
-        ];
-        // Drawn into the scene texture now, and copied to the screen when egui paints.
-        let size = screen.size_in_pixels;
-        let target = renderer.compositor.target(device, size);
-        let first = target.cleared != Some(self.frame);
-        target.cleared = Some(self.frame);
-        let (colour, depth) = (target.colour.clone(), target.depth.clone());
-        // The first viewport of a frame clears the whole texture, gaps included.
-        if first {
-            drop(surfaces_pass(
-                encoder,
-                &colour,
-                &depth,
-                Some(self.background),
-                None,
-            ));
-        }
-        let Some((low, high)) = self.pixel_area(size, screen.pixels_per_point) else {
-            return Vec::new();
-        };
-        // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
-        // it, hidden by Bevy's depth.
-        if let Some(picture) = picture {
-            let (x, y) = (low.x as u32, low.y as u32);
-            encoder.copy_texture_to_texture(
-                picture.colour.as_image_copy(),
-                wgpu::TexelCopyTextureInfo {
-                    texture: colour.texture(),
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: picture.colour.width().min(size[0].saturating_sub(x)),
-                    height: picture.colour.height().min(size[1].saturating_sub(y)),
-                    depth_or_array_layers: 1,
-                },
-            );
-            let area = [low.x, low.y, high.x - low.x, high.y - low.y];
-            lines_on_bevy(
-                renderer,
-                (device, queue),
-                encoder,
-                self,
-                picture.depth.as_ref(),
-                [&colour, &depth],
-                (area, pixel),
-            );
-        }
-        Vec::new()
+        self.draw_on(picture, device, queue, screen, encoder, resources)
     }
 
     fn paint(
