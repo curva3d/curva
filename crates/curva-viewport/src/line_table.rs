@@ -191,7 +191,10 @@ mod tests {
             None,
             "wires in their own colour"
         );
-        assert!(table.of(LineKind::Seam).shown, "Shaded shows seams, as Rhino 8");
+        assert!(
+            table.of(LineKind::Seam).shown,
+            "Shaded shows seams, as Rhino 8"
+        );
         assert_eq!(*table.of(LineKind::Given), KindLook::GIVEN);
         assert!(!table.hidden().shown);
     }

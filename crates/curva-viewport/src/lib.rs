@@ -650,9 +650,10 @@ mod tests {
         let parts = SceneParts::of(&outlines);
         assert!(!parts.shaded_lines.is_empty());
         assert!(!parts.lines.is_empty());
-        assert!((0..outlines.objects.len()).all(|index| {
-            lines::line_kind(&outlines, index) == lines::LineKind::Seam
-        }));
+        assert!(
+            (0..outlines.objects.len())
+                .all(|index| { lines::line_kind(&outlines, index) == lines::LineKind::Seam })
+        );
     }
 
     /// After an edit elsewhere, an unchanged instance keeps what it drew last time instead of being
