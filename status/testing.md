@@ -34,6 +34,9 @@ pin Rhino-measured results. Newest first.*
   - Layout (#687) and Purge (#771) are **same\*** for the parts Curva has.
 - **New: #841.** Curves get Rhino's parameter range only from InterpCrv. Rhino gives lines, arcs, circles, polylines, rectangles and polygons a range equal to their length (a line 0–10). Curve gets its control-polygon length, and Ellipse 0–2π. Curva gives 0–1 or one unit per segment.
 - **New: #842.** What gives one line for the whole selection. Rhino describes each object: layer, validity, kind, edge tally, degree, control points and range.
+- **New: #844.** Extend's default extends an arc with a straight line, leaving 2 pieces (10.8540). Rhino's default Natural with Join=Merge keeps one arc, 11.071487.
+- **New: #845.** Fillet and Chamfer refuse a line and an arc. Rhino's results: fillet 1.403348, chamfer 1.483240. Two lines already match real -Chamfer: 9, 9 and 1.414214.
+- **Trim** run in real Rhino: 7, 7 and 9.4248, the same as Curva. It moves from same\* to same.
 - **Frame log (#838, #840)** checked: 15 s idle, first frame 272 ms (25 pipelines made), then 3–20 ms per frame.
 - Still to do on screen when someone is at the machine: the 0.1.7 pointer checks, and #835's first Box with `CURVA_FRAME_LOG`.
 
@@ -301,7 +304,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 13 differs, 2 missing, 228 same, 83 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 228 same, 80 same*.
 
 ### Curves
 
@@ -322,10 +325,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | CloseCrv | same |  | gap closed by a line, 40 |
 | SetPt | same |  | all of X, Y, Z set by default: polyline to 0,5,0 as Rhino (no Alignment/Copy options) |
 | Offset | same |  | circle (37.699) and rectangle with sharp corners (48) (Rhino-measured in rhino_measured.rs) |
-| Fillet | same |  | two lines r=2: 8, 8, 3.1416 (RhinoCommon) |
+| Fillet | differs | #845 | two lines r=2: 8, 8, 3.1416; line and arc r=1 refused (Rhino 1.403348) |
 | FilletCorners | same |  | rectangle r=1, 38.283 (Rhino-measured in rhino_measured.rs) |
 | TweenCurves | same |  | 11.1803 |
-| Chamfer | same* |  |  |
+| Chamfer | differs | #845 | two lines as real -Chamfer (9, 9, 1.414214); line and arc refused; one distance, no Join/Trim |
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
@@ -343,7 +346,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Hyperbola | same |  | fixed in #721: centre, focus, end, 12.4422 |
 | BlendCrv | differs | #728 | 5.3765 against 5.1084; picked end ignored |
 | OffsetMultiple | same |  | 37.699 in both |
-| Extend | same* |  | reaches the boundary (10); result in 2 pieces, as RhinoCommon with Line style (Rhino command default Natural not checked) |
+| Extend | differs | #844 | default Line, 2 pieces: arc 10.8540; Rhino Natural+Merge: one arc 11.071487 |
 | Fair | differs | #731 | default tol 0.01 changes nothing; Rhino 1.0 → 12.8702 |
 | CurveBoolean | same |  | lens 18.546 in both |
 | SimplifyCrv | same |  | fixed in #717 |
@@ -446,7 +449,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Join | same |  |  (Rhino-measured in rhino_measured.rs) |
 | Explode | same |  |  (Rhino-measured in rhino_measured.rs) |
 | Split | same |  | fixed in #717: surfaces too |
-| Trim | same* |  |  |
+| Trim | same |  | line inside circle and circle top: 7, 7, 9.4248 as real -Trim; Rhino also offers ExtendCuttingLines, ApparentIntersections |
 | Orient3Pt | same |  |  |
 | Rotate3D | same |  |  |
 | Scale1D | same |  |  |
