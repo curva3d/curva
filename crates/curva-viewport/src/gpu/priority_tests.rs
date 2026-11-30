@@ -17,6 +17,7 @@ fn line(colour: [f32; 3], kind: LineKind, object: u32) -> [Vertex; 2] {
         width: -2.0,
         object,
         kind,
+        pattern: 0,
     };
     [end(-0.9), end(0.9)]
 }

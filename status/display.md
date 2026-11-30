@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 30 November 2026
+
+**Done**
+- **An object's own linetype draws its dashes in millimetres on the screen, whatever the zoom** (#170), as Rhino draws linetypes by default (`Linetype.AlwaysModelDistances` is off, checked in Rhino 8). Before, the dashes were cut in model units on the processor, so zooming out made them a solid line. Each object's pattern (up to 7 lengths, odd counts doubled) is numbered and handed to the graphics card once (`lines::pattern_number`, 15 patterns at a time); the shader cuts its gaps by millimetres along the screen. A pattern past those limits is still cut in model units as before. Test: 2 mm dashes give the same dashes seen close and three times as far.
+
 ## 27 November 2026
 
 **Done**

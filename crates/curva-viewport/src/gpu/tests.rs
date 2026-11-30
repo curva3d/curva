@@ -32,6 +32,7 @@ fn centre_brightness(ghosted: bool) -> Option<u8> {
                     width: -1.0,
                     object: NO_OBJECT,
                     kind: crate::LineKind::Given,
+                    pattern: 0,
                 },
                 Vertex {
                     position: [0.5, y, 0.8],
@@ -39,6 +40,7 @@ fn centre_brightness(ghosted: bool) -> Option<u8> {
                     width: -1.0,
                     object: NO_OBJECT,
                     kind: crate::LineKind::Given,
+                    pattern: 0,
                 },
             ]
         })
@@ -97,6 +99,7 @@ fn rows_lit(width: f32) -> Option<usize> {
         width,
         object: NO_OBJECT,
         kind: crate::LineKind::Given,
+        pattern: 0,
     };
     let identity = [
         [1.0, 0.0, 0.0, 0.0],
@@ -161,6 +164,7 @@ fn mixed_picture() -> Picture {
             width,
             object: NO_OBJECT,
             kind: crate::LineKind::Given,
+            pattern: 0,
         })
     };
     Picture {
@@ -515,6 +519,7 @@ fn the_hidden_mode_draws_black_ink_on_white_paper() {
             width: -2.0,
             object: NO_OBJECT,
             kind: crate::LineKind::Curve,
+            pattern: 0,
         })
     };
     // In front of the face across the middle, and behind it lower down.
@@ -585,6 +590,7 @@ fn the_technical_mode_dots_the_lines_faces_hide() {
         width: -2.0,
         object: NO_OBJECT,
         kind: crate::LineKind::Curve,
+        pattern: 0,
     });
     let picture = Picture {
         lines: lines.to_vec(),
@@ -632,6 +638,7 @@ fn the_technical_mode_dots_no_mesh_wires() {
         width: -2.0,
         object: NO_OBJECT,
         kind: crate::LineKind::MeshWire,
+        pattern: 0,
     });
     let picture = Picture {
         lines: lines.to_vec(),
@@ -680,6 +687,7 @@ fn the_clay_mode_draws_white_faces_and_black_lines() {
         width: -2.0,
         object: NO_OBJECT,
         kind: crate::LineKind::Curve,
+        pattern: 0,
     });
     let picture = Picture {
         lines: lines.to_vec(),
@@ -730,6 +738,7 @@ fn a_slanting_line_has_smooth_edges() {
         width: -2.0,
         object: NO_OBJECT,
         kind: crate::LineKind::Given,
+        pattern: 0,
     };
     let picture = Picture {
         lines: vec![end(-0.8, -0.3), end(0.8, 0.3)],
@@ -777,6 +786,7 @@ fn a_mesh_wire_is_one_pixel_and_shows_on_its_face() {
         width: crate::WIRE_WIDTH,
         object: NO_OBJECT,
         kind: crate::LineKind::Given,
+        pattern: 0,
     };
     let corner = |x: f32, y: f32| MeshVertex {
         position: [x, y, 0.5],
@@ -833,6 +843,7 @@ fn meshes_wires_are_parted_from_other_lines() {
         width,
         object: NO_OBJECT,
         kind: crate::LineKind::Given,
+        pattern: 0,
     };
     let wire = crate::WIRE_WIDTH;
     let lines = vec![

@@ -22,7 +22,8 @@ pub(crate) const FACE_VERTEX_SIZE: u64 = 40;
 pub(crate) const UNIFORM_SIZE: u64 = 160
     + 16 * (crate::line_table::LINE_ROWS
         + crate::view_style::FADE_ROWS
-        + crate::view_style::FACE_ROWS) as u64;
+        + crate::view_style::FACE_ROWS
+        + crate::lines::PATTERN_ROWS) as u64;
 
 /// The most clipping planes one view is cut by.
 pub const MOST_CLIPS: usize = 4;
@@ -75,7 +76,9 @@ pub(crate) fn line_bytes(lines: &[Vertex]) -> Vec<u8> {
         {
             bytes.extend(value.to_le_bytes());
         }
-        bytes.extend(packed(vertex.object, vertex.kind as u32).to_le_bytes());
+        // The kind in the low four bits of the top byte, its own dash pattern in the high four.
+        let kind = vertex.kind as u32 | (u32::from(vertex.pattern.min(15)) << 4);
+        bytes.extend(packed(vertex.object, kind).to_le_bytes());
     }
     bytes
 }
@@ -100,7 +103,8 @@ pub(crate) fn face_bytes(faces: &[MeshVertex]) -> Vec<u8> {
 /// lights faces flat; `pixel`, a pixel's width and height in clip space and the screen's pixels
 /// per millimetre; up to [`MOST_CLIPS`] `clips`, each `[nx, ny, nz, d]`, cutting away where
 /// `n·p + d > 0`; then `style`'s line table, its distance table measured from `distance_plane`
-/// ([`crate::Style::fade_rows`]), and its face table.
+/// ([`crate::Style::fade_rows`]), its face table, and the objects' own dash patterns
+/// ([`crate::lines::pattern_rows`]).
 pub(crate) fn uniform_bytes(
     matrix: &[[f32; 4]; 4],
     light: [f32; 3],
@@ -129,6 +133,7 @@ pub(crate) fn uniform_bytes(
         .chain(style.lines.rows().iter().flatten())
         .chain(style.fade_rows(distance_plane).iter().flatten())
         .chain(style.face_rows().iter().flatten())
+        .chain(crate::lines::pattern_rows().iter().flatten())
         .flat_map(|value| value.to_le_bytes())
         .collect()
 }
