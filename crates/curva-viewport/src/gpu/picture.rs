@@ -265,13 +265,13 @@ fn draw_picture_passes(
         });
         renderer.draw_under(&mut pass, 0);
     }
-    if renderer.outlines_wanted(0) {
+    if renderer.outlines_wanted(0, false) {
         renderer.outliner.draw(
             device,
             queue,
             encoder,
-            view,
-            depth_view,
+            [view, depth_view],
+            None,
             [0.0, 0.0, width as f32, height as f32],
             renderer.outline_look(0, PIXELS_PER_MM),
         );

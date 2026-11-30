@@ -69,6 +69,7 @@ impl ViewScene {
             colour,
             opacity: look.opacity.to_bits(),
             shown: look.shown,
+            kind,
         };
         let before = self.shown.insert(entity, seen);
         if before == Some(seen) {
@@ -89,7 +90,7 @@ impl ViewScene {
         let clips = self.clips.unwrap_or_default();
         let material = self
             .materials
-            .entry((colour, seen.opacity))
+            .entry((colour, seen.opacity, kind))
             .or_insert_with(|| {
                 let [r, g, b] = colour.map(f32::from_bits);
                 let opacity = f32::from_bits(seen.opacity);
@@ -111,7 +112,10 @@ impl ViewScene {
                     .resource_mut::<Assets<CurvaMaterial>>()
                     .add(CurvaMaterial {
                         base: material,
-                        extension: Clipping { clips },
+                        extension: Clipping {
+                            clips,
+                            kind: Vec4::splat(crate::outline::kind_mark(kind)),
+                        },
                     })
             })
             .clone();
@@ -119,10 +123,12 @@ impl ViewScene {
     }
 }
 
-/// How a part is shown now: its colour's bits, its opacity's bits and whether it shows.
+/// How a part is shown now: its colour's bits, its opacity's bits, whether it shows and its kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Seen {
     pub(super) colour: [u32; 3],
     pub(super) opacity: u32,
     pub(super) shown: bool,
+    /// Its kind of object, which its material marks for the outlines (#828).
+    pub(super) kind: FaceKind,
 }

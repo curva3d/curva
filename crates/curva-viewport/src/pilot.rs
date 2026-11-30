@@ -479,19 +479,20 @@ impl Pictures {
             .submit(extra.into_iter().chain([encoder.finish()]));
     }
 
-    /// The last picture drawn, `size` pixels, four bytes each, row by row.
+    /// The last picture drawn, `size` pixels, four bytes each, row by row; opaque, as on the
+    /// screen (Bevy's surfaces mark their kind in the alpha, #828).
     fn pixels(&mut self, size: [u32; 2]) -> Result<Vec<u8>, String> {
         let renderer = self
             .resources
             .get_mut::<crate::LineRenderer>()
             .ok_or("no line renderer")?;
         let target = renderer.compositor.target(&self.device, size);
-        Ok(crate::gpu::read_texture(
-            &self.device,
-            &self.queue,
-            target.colour.texture(),
-            size,
-        ))
+        let mut pixels =
+            crate::gpu::read_texture(&self.device, &self.queue, target.colour.texture(), size);
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
+        Ok(pixels)
     }
 }
 
@@ -640,6 +641,7 @@ mod tests {
 
     mod faces;
     mod grid;
+    mod outlines;
     mod sheets;
     mod wires;
 
