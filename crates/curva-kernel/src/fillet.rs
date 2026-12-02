@@ -22,12 +22,12 @@ fn plus(p: Point, direction: Point, amount: f64) -> Point {
 
 /// The endless shape a fillet is worked out against.
 #[derive(Clone, Copy)]
-enum Carrier {
+pub(crate) enum Carrier {
     Line { through: Point, along: Point },
     Circle { centre: Point, radius: f64 },
 }
 
-fn carrier_of(curve: &Curve) -> Result<Carrier, KernelError> {
+pub(crate) fn carrier_of(curve: &Curve) -> Result<Carrier, KernelError> {
     match curve {
         Curve::Line { start, end } => Ok(Carrier::Line {
             through: *start,
@@ -65,7 +65,7 @@ fn offsets_of(carrier: Carrier, normal: Point, distance: f64) -> Vec<Carrier> {
 }
 
 /// Where two coplanar shapes meet.
-fn meetings(a: Carrier, b: Carrier, normal: Point) -> Vec<Point> {
+pub(crate) fn meetings(a: Carrier, b: Carrier, normal: Point) -> Vec<Point> {
     match (a, b) {
         (
             Carrier::Line {
@@ -308,7 +308,10 @@ fn fillet_within(
 }
 
 /// A polyline's end segment as a line, with the rest of the polyline to put back afterwards.
-fn end_segment(curve: &Curve, pick: Point) -> Result<(Curve, Option<PolylineRest>), KernelError> {
+pub(crate) fn end_segment(
+    curve: &Curve,
+    pick: Point,
+) -> Result<(Curve, Option<PolylineRest>), KernelError> {
     let Curve::Polyline { closed, .. } = curve else {
         return Ok((curve.clone(), None));
     };
