@@ -154,6 +154,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | RedoView | none (End or Alt+Shift+Z in Curva) | none | none | partly |
 | CPlane | New origin, or an option | `All` `Curve` `Elevation` `Gumball` `Object` `Rotate` `Surface` `Through` `View` `World` `3Point` `Undo` `Redo` | `Curve` `Elevation` `Rotate` `Surface` `Through` `View` `World` `3Point` `Undo` `Redo` | partly |
 | Zoom | Drag a window (the default), or an option | `Window` `All` `Extents` `Selected` `1to1` `Dynamic` `Factor` `In` `Out` `Target` | `All` `Extents` `Factor` `Selected` `In` `Out` `Target` | partly |
+| Pan | Drag in a view, or an option for one step | `Down` `Left` `Right` `Up` `In` `Out` | `Down` `Left` `Right` `Up` `In` `Out` | partly |
 | ZoomExtents | none | none | none | partly |
 | ZoomSelected | none | none | none | partly |
 | NamedView | A panel in Rhino: save, restore, delete views | `List` `Save` `Restore` `Delete` `Rename` `Import` `TabVisibility` `WidgetVisibility` | `List` `Save` `Restore` `Delete` `Rename` | partly |

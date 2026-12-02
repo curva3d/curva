@@ -296,6 +296,7 @@ prompt.setpt.point = Point to line up on ({0})
 done.setpt = Lined up {0} objects.
 prompt.projecttocplane.objects = Select objects to flatten onto the construction plane, then press Enter
 done.projecttocplane = Flattened {0} objects onto the construction plane.
+prompt.pan.drag = Click and drag to pan
 prompt.zoom.corner = First corner of the area to zoom to
 prompt.zoom.other_corner = Other corner
 prompt.zoom.target = Point to look at

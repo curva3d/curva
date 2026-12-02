@@ -455,10 +455,10 @@ impl Curva {
                 && !in_title(position)
                 && ui.ctx().layer_id_at(position) == Some(response.layer_id)
         };
-        if self.gumball_mouse(ui, pane, response, size, &events) {
-            return;
-        }
-        if self.sketch_mouse(ui, pane, response, size) {
+        if self.pan_mouse(ui, pane, response, size)
+            || self.gumball_mouse(ui, pane, response, size, &events)
+            || self.sketch_mouse(ui, pane, response, size)
+        {
             return;
         }
         let gestures = self.panes[pane].gestures.take(&events, on_viewport);

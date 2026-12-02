@@ -387,6 +387,7 @@ impl Curva {
             ViewRequest::ZoomBy(factor) => {
                 self.panes[self.active].camera.zoom(1.0 / factor);
             }
+            ViewRequest::PanBy(step) => self.pan_step(step),
             ViewRequest::ZoomWindow(a, b) => {
                 let low = std::array::from_fn(|axis| a[axis].min(b[axis]));
                 let high = std::array::from_fn(|axis| a[axis].max(b[axis]));

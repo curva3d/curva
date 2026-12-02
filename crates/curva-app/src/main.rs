@@ -50,6 +50,7 @@ mod layout;
 mod menus;
 mod mouse;
 mod notices;
+mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
