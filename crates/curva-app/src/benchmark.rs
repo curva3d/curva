@@ -800,6 +800,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         doc.add_annotation(Annotation::Dimension(Dimension {

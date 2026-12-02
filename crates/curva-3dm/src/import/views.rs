@@ -136,19 +136,28 @@ pub(super) fn detail_in(
     } else {
         "Perspective"
     };
-    let target: P3 = v.target.map(|c| c * model_scale);
-    let gap: f64 = (0..3)
-        .map(|k| (v.target[k] - v.location[k]).powi(2))
-        .sum::<f64>()
-        .sqrt()
-        * model_scale;
+    // Kept as it looks, so an isometric is not turned into a perspective (#873).
+    let look = (projection == "Perspective")
+        .then(|| curva_document::layouts::DetailLook::new(v.direction, v.up, lens_of(v)))
+        .flatten();
+    let apart = sub(v.target, v.location);
+    // The target on the line of sight, as the view's middle is the frame's.
+    let target: P3 = match look.map(|l| (l.direction, dot3(apart, l.direction))) {
+        Some((way, along)) if along > 1e-12 => {
+            std::array::from_fn(|k| (v.location[k] + way[k] * along) * model_scale)
+        }
+        _ => v.target.map(|c| c * model_scale),
+    };
+    // How high a perspective opens by the time it reaches its target.
+    let gap = dot3(apart, apart).sqrt() * model_scale;
+    let shown = lens_of(v).map_or(gap, |lens| gap * 24.0 / lens);
     Ok((
         frame,
         curva_document::layouts::Detail {
             frame: 0,
             projection: projection.to_owned(),
             target,
-            distance: gap,
+            distance: shown,
             // Rhino keeps page units per model unit (#478: it was taken the other way up, so a
             // 1:100 detail came in at 100:1).
             scale: (v.parallel && d.ratio > 0.0).then(|| d.ratio * page_mm / file_mm),
@@ -164,8 +173,17 @@ pub(super) fn detail_in(
             ),
             locked: d.locked,
             hidden_layers: Vec::new(),
+            look,
         },
     ))
+}
+
+/// A perspective view's lens in millimetres, whose 24 mm of film span the view's height as in
+/// Curva's views; `None` for a flat view or a frustum without a height.
+fn lens_of(v: &model::View) -> Option<f64> {
+    let height = (v.frustum[3] - v.frustum[2]).abs();
+    let lens = 24.0 * v.frustum[4] / height;
+    (!v.parallel && lens.is_finite() && lens > 0.0).then_some(lens)
 }
 
 /// A clipping plane's rectangle as a closed polyline whose corners run counter-clockwise about

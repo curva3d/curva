@@ -50,6 +50,10 @@ pub(crate) struct ModelScene {
     scene: Arc<Vec<curva_viewport::Vertex>>,
     shaded_scene: Arc<Vec<curva_viewport::Vertex>>,
     faces: Arc<Vec<curva_viewport::MeshVertex>>,
+    /// The turns of curved solids, which draw their silhouettes where faces hide nothing.
+    turns: Arc<Vec<curva_viewport::PlacedTurn>>,
+    /// The same of big meshes, held once each (#824).
+    big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
     /// What its positions are measured from: the middle of the model (#225).
     origin: Point,
     made: bool,
@@ -73,8 +77,10 @@ pub(crate) struct Sheets {
     pub(crate) open: Option<OpenSheet>,
     /// The model drawn in details.
     pub(crate) model: ModelForDetails,
-    /// The detail entered by double-clicking it, by its frame: pan and zoom act on its view.
+    /// The detail being worked in, by its frame (#873).
     pub(crate) entered: Option<u64>,
+    /// The sheet's own drawing, kept while a detail on it is worked in.
+    pub(crate) still: Option<Box<crate::inside_detail::StillSheet>>,
 }
 
 /// A layout's name as its tab shows it: its own, or "Layout 2" and so on when it has none.
@@ -97,7 +103,15 @@ impl Curva {
     /// Shows whatever the document is working on: the model's viewports, or a layout's sheet.
     pub(crate) fn follow_space(&mut self) {
         let wanted = self.doc.space();
-        let showing = self.sheets.open.as_ref().map(|open| open.layout);
+        let showing = self.open_layout();
+        // Inside a detail the document works on the model, and its sheet stays open.
+        if self.inside_detail().is_some() {
+            if wanted.is_none() {
+                return;
+            }
+            self.leave_detail();
+            self.doc.set_space(wanted);
+        }
         if wanted == showing {
             return;
         }
@@ -182,6 +196,36 @@ impl Curva {
         }
     }
 
+    /// Draws a sheet behind the detail being worked in, from its own kept drawing: its objects, its
+    /// other details and its page, with nothing of what the pointer is doing.
+    pub(crate) fn paint_still_sheet(&mut self, ui: &egui::Ui, pane: usize, rect: egui::Rect) {
+        self.with_still_sheet(|app| {
+            let frame = PaneFrame {
+                overlay: Arc::default(),
+                preview_faces: Arc::default(),
+                previewed: Vec::new(),
+                faces: Arc::clone(&app.drawing.faces),
+                shapes: Arc::clone(&app.drawing.shapes),
+                hovered: None,
+                aimed: None,
+            };
+            let drawing = app.pane_drawing(ui, pane, rect, &frame);
+            ui.painter().add(egui_wgpu_callback(rect, drawing));
+            app.paint_sheet_over_details(ui, pane, rect, &frame);
+            app.paint_page(ui, pane, rect);
+        });
+    }
+
+    /// Outlines the detail being worked in, shown at `shown` in the view `area`.
+    pub(crate) fn mark_inside(&self, ui: &egui::Ui, area: egui::Rect, shown: egui::Rect) {
+        ui.painter().with_clip_rect(area).rect_stroke(
+            shown,
+            0.0,
+            egui::Stroke::new(2.0, theme::ACCENT),
+            egui::StrokeKind::Outside,
+        );
+    }
+
     /// Draws each detail on the open sheet: the model, seen through the detail's own camera, in
     /// the detail's frame (spec `layouts.md` §2). A scaled detail shows exactly as much model as
     /// its scale and frame allow. Returns the frames drawn, on screen, for the sheet's own objects
@@ -208,8 +252,6 @@ impl Curva {
         }
         self.refresh_model_for_details();
         let sheet_camera = self.panes[pane].camera;
-        let model_mm = self.doc.state().unit.millimetres();
-        let paper_mm = layout.unit.millimetres();
         let mut frames = Vec::new();
         for (slot, (detail, [low, high])) in details
             .iter()
@@ -230,22 +272,16 @@ impl Curva {
                 continue;
             }
             // How much model the frame's height shows, at the detail's scale if it has one.
-            let model_height = detail.scale.map_or(detail.distance, |scale| {
-                (high[1] - low[1]) * paper_mm / scale / model_mm
-            });
-            let drawing = self.detail_drawing(ui, VIEW_SLOTS + slot, detail, model_height, shown);
-            ui.painter()
-                .with_clip_rect(on_screen)
-                .add(egui_wgpu_callback(shown, drawing));
-            frames.push(on_screen);
-            if self.sheets.entered == Some(detail.frame) {
-                ui.painter().with_clip_rect(rect).rect_stroke(
-                    shown,
-                    0.0,
-                    egui::Stroke::new(2.0, theme::ACCENT),
-                    egui::StrokeKind::Outside,
-                );
+            let model_height = self.detail_model_height(detail, high[1] - low[1]);
+            // The one worked in is drawn live over the sheet, as a pane of its own.
+            if self.inside_detail() != Some(detail.frame) {
+                let slot = VIEW_SLOTS + slot;
+                let drawing = self.detail_drawing(ui, slot, detail, model_height, shown);
+                ui.painter()
+                    .with_clip_rect(on_screen)
+                    .add(egui_wgpu_callback(shown, drawing));
             }
+            frames.push(on_screen);
         }
         frames
     }
@@ -261,13 +297,12 @@ impl Curva {
         model_height: f64,
         shown: egui::Rect,
     ) -> curva_viewport::Drawing {
-        let view =
-            curva_viewport::StandardView::from_key(&detail.projection).unwrap_or(StandardView::Top);
-        let mut camera = view.camera();
-        camera.show_exactly(detail.target, model_height / 2.0);
+        let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
         let model = self.model_scene(&detail.hidden_layers);
         let scene = model.lines(style.solid());
+        let turns = Arc::clone(&model.turns);
+        let big_turns = Arc::clone(&model.big_turns);
         let model_faces = Arc::clone(&model.faces);
         let origin = model.origin;
         // The camera measured as the model's positions are, from its middle (#225).
@@ -285,8 +320,8 @@ impl Curva {
             faces,
             shapes: Arc::default(),
             circles: Arc::default(),
-            turns: Arc::default(),
-            big_turns: Arc::default(),
+            turns,
+            big_turns,
             overlay: Arc::default(),
             preview_faces: Arc::default(),
             objects: Arc::default(),
@@ -342,6 +377,9 @@ impl Curva {
                 origin,
             ));
             scene.faces = Arc::new(curva_viewport::face_vertices_from(&outlines, &[], origin));
+            let parts = curva_viewport::SceneParts::shared(&outlines);
+            scene.turns = Arc::new(parts.turns);
+            scene.big_turns = Arc::new(parts.big_turns);
             scene.origin = origin;
             scene.made = true;
         }
@@ -350,7 +388,7 @@ impl Curva {
 
     /// The detail under a point of the sheet pane, by its frame, with its corners on the sheet
     /// and on screen.
-    fn detail_at(
+    pub(crate) fn detail_at(
         &self,
         pane: usize,
         rect: egui::Rect,
@@ -375,62 +413,8 @@ impl Curva {
             })
     }
 
-    /// On a sheet: double-clicking a detail enters it and double-clicking outside leaves it;
-    /// inside, panning moves its view and scrolling changes its scale, unless it is locked.
-    /// Returns whether the mouse was used.
-    pub(crate) fn detail_mouse(
-        &mut self,
-        ui: &egui::Ui,
-        pane: usize,
-        response: &egui::Response,
-        size: [f64; 2],
-    ) -> bool {
-        if !self.shows_sheet(pane) {
-            self.sheets.entered = None;
-            return false;
-        }
-        let rect = response.rect;
-        if response.double_clicked()
-            && !self.processor.is_running()
-            && let Some(at) = response.interact_pointer_pos()
-        {
-            self.sheets.entered = self.detail_at(pane, rect, size, at).map(|(frame, _)| frame);
-            return true;
-        }
-        let Some(frame) = self.sheets.entered else {
-            return false;
-        };
-        let Some((_, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
-            self.sheets.entered = None;
-            return false;
-        };
-        let Some(shown) = self.detail_on_screen(pane, rect, size, frame) else {
-            return false;
-        };
-        let (delta, middle, right, shift, scroll) = ui.input(|input| {
-            (
-                input.pointer.delta(),
-                input.pointer.middle_down(),
-                input.pointer.secondary_down(),
-                input.modifiers.shift,
-                input.smooth_scroll_delta.y,
-            )
-        });
-        let pans = response.is_pointer_button_down_on() && (middle || right || shift);
-        let zooms = response.hovered() && scroll != 0.0;
-        if !(pans || zooms) {
-            return false;
-        }
-        if !detail.locked {
-            let pan = pans.then_some(delta);
-            let zoom = zooms.then_some(scroll);
-            self.move_detail(frame, &detail, shown, pan, zoom);
-        }
-        true
-    }
-
     /// Where the detail framed by `frame` lies on screen in the sheet pane.
-    fn detail_on_screen(
+    pub(crate) fn detail_on_screen(
         &self,
         pane: usize,
         rect: egui::Rect,
@@ -439,7 +423,7 @@ impl Curva {
     ) -> Option<egui::Rect> {
         let (_, [low, high]) = self
             .doc
-            .details_on(self.doc.space().unwrap_or_default())
+            .details_on(self.open_layout().unwrap_or_default())
             .into_iter()
             .find(|(d, _)| d.frame == frame)?;
         let camera = &self.panes[pane].camera;
@@ -454,56 +438,6 @@ impl Curva {
         ))
     }
 
-    /// Moves the view of the detail framed by `frame`, shown at `shown` on screen: by `pan`
-    /// points of pointer movement, and by `zoom` points of scrolling (its scale, or its distance
-    /// when it has none).
-    fn move_detail(
-        &mut self,
-        frame: u64,
-        detail: &curva_document::layouts::Detail,
-        shown: egui::Rect,
-        pan: Option<egui::Vec2>,
-        zoom: Option<f32>,
-    ) {
-        // How much model one point of the frame on screen covers.
-        let model_mm = self.doc.state().unit.millimetres();
-        let paper_mm = self
-            .doc
-            .space()
-            .and_then(|id| self.doc.layout(id))
-            .map_or(1.0, |l| l.unit.millimetres());
-        let frame_paper_height = self
-            .doc
-            .details_on(self.doc.space().unwrap_or_default())
-            .into_iter()
-            .find(|(d, _)| d.frame == frame)
-            .map_or(1.0, |(_, [low, high])| high[1] - low[1]);
-        let model_height = detail.scale.map_or(detail.distance, |scale| {
-            frame_paper_height * paper_mm / scale / model_mm
-        });
-        let per_point = model_height / f64::from(shown.height().max(1.0));
-        // Across the sheet is the way it looks crossed with up, as for a camera.
-        let (across, up) = curva_document::layouts::flat_view_axes(&detail.projection)
-            .map_or(([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), |(way, up)| {
-                (curva_kernel::cross(way, up), up)
-            });
-        self.doc.change_detail(frame, |d| {
-            if let Some(delta) = pan {
-                let (dx, dy) = (f64::from(delta.x), f64::from(delta.y));
-                for k in 0..3 {
-                    d.target[k] -= (across[k] * dx - up[k] * dy) * per_point;
-                }
-            }
-            if let Some(scroll) = zoom {
-                let factor = (f64::from(scroll) * 0.002).exp();
-                match d.scale.as_mut() {
-                    Some(scale) => *scale = (*scale * factor).clamp(1e-6, 1e3),
-                    None => d.distance = (d.distance / factor).clamp(1e-3, 1e9),
-                }
-            }
-        });
-    }
-
     /// Whether the pane shows a sheet rather than the model.
     pub(crate) fn shows_sheet(&self, pane: usize) -> bool {
         self.sheets.open.is_some() && pane == PERSPECTIVE
@@ -511,7 +445,7 @@ impl Curva {
 
     /// The background a pane is drawn on: paper for a sheet, else the theme's.
     pub(crate) fn pane_background(&self, pane: usize) -> (egui::Color32, egui::Color32) {
-        if self.shows_sheet(pane) {
+        if self.shows_sheet(pane) || self.inside_detail().is_some() {
             (PAPER, PAPER)
         } else {
             crate::styles::style_background(&self.pane_view_style(pane))

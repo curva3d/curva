@@ -41,15 +41,17 @@ pub(crate) fn around_page(area: egui::Rect, page: egui::Rect) -> Vec<egui::Rect>
 }
 
 impl Curva {
-    /// Whether the viewport area shows a flat space rather than the model.
+    /// Whether what is worked on is a flat space, rather than the model or a window into it.
     pub(crate) fn in_flat_space(&self) -> bool {
-        self.sheets.open.is_some()
+        self.sheets.open.is_some() && self.inside_detail().is_none()
     }
 
     /// Says that a flat space is always seen from above when `request` would turn it, and returns
     /// whether it would; the request is then dropped.
     pub(crate) fn keeps_flat(&mut self, request: &ViewRequest) -> bool {
-        let kept = self.in_flat_space() && turns_view(request);
+        // Four views would put the flat space itself away, even from inside a detail.
+        let kept = (self.in_flat_space() && turns_view(request))
+            || (self.sheets.open.is_some() && *request == ViewRequest::FourViews);
         if kept {
             let said = self.text.render(&Message::new("ui.flat.stays"));
             self.processor.note(said);

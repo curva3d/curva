@@ -27,6 +27,7 @@ const STATES: &[&str] = &[
     "13-styles",
     "14-style-objects",
     "15-layout-open",
+    "16-inside-detail",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -148,6 +149,7 @@ impl Curva {
             "11-recovery" => self.startup.left_behind = Some("recovery.curva".into()),
             "12-selected-layer" => self.picture_selected_layer(),
             "15-layout-open" => self.picture_layout(),
+            "16-inside-detail" => self.picture_inside_detail(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -192,6 +194,7 @@ impl Curva {
                     display: "Wireframe".to_owned(),
                     locked: false,
                     hidden_layers: Vec::new(),
+                    look: None,
                 },
             );
         }
@@ -199,6 +202,22 @@ impl Curva {
             self.doc.add(line);
         }
         self.doc.select(&[]);
+    }
+
+    /// The first detail of the open layout worked in (#873): a line drawn by command goes into the
+    /// model, so both details show it, and an object of the model is selected with its gumball.
+    fn picture_inside_detail(&mut self) {
+        let layout = self.open_layout().unwrap_or_default();
+        let Some(frame) = self.doc.details_on(layout).first().map(|(d, _)| d.frame) else {
+            return;
+        };
+        self.enter_detail(frame);
+        for typed in ["Line", "-20000,-20000,0", "20000,20000,0"] {
+            self.processor.submit(&mut self.doc, typed);
+        }
+        if let Some(id) = self.doc.state().objects.last().map(|o| o.id) {
+            self.doc.select(&[id]);
+        }
     }
 
     /// Half the building on a Trees layer and two of its objects selected, so the Layers panel

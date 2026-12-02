@@ -99,20 +99,8 @@ fn rename_first(cad: &mut CadDocument, name: &str) -> bool {
     true
 }
 
-/// The view direction (from the target towards the camera) of a detail's standard view.
-/// A DXF viewport's view direction: from the target towards the eye, against the way it looks.
-fn direction_of(projection: &str) -> P {
-    match curva_document::layouts::flat_view_axes(projection) {
-        Some((looking, _)) => looking.map(|c| -c),
-        None => {
-            let s = 1.0 / 3f64.sqrt();
-            [s, -s, s]
-        }
-    }
-}
-
 /// A detail as a viewport: centred on its frame (`low` to `high`, in millimetres), looking at
-/// its target from its standard view, showing as much of the model as its scale fits.
+/// its target the way the detail does, showing as much of the model as its scale fits.
 pub(crate) fn viewport_out(detail: &Detail, low: P, high: P, model_mm: f64, id: i16) -> Viewport {
     let mut v = Viewport::new();
     let (width, height) = (high[0] - low[0], high[1] - low[1]);
@@ -121,7 +109,8 @@ pub(crate) fn viewport_out(detail: &Detail, low: P, high: P, model_mm: f64, id: 
     v.height = height;
     v.id = id;
     v.view_target = v3(detail.target);
-    v.view_direction = v3(direction_of(&detail.projection));
+    // From the target towards the eye, against the way it looks.
+    v.view_direction = v3(detail.line_of_sight().0.map(|c| -c));
     v.view_center = Vector3::new(0.0, 0.0, 0.0);
     match detail.scale {
         Some(scale) => v.view_height = height / scale / model_mm,
@@ -160,7 +149,19 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
     } else {
         curva_document::layouts::flat_view_looking(dir.map(|c| -c)).unwrap_or("Perspective")
     };
-    let parallel = projection != "Perspective";
+    let parallel = !v.status.perspective;
+    // Any other way, as an isometric, is kept as it is, with Z up (#873).
+    let look = (projection == "Perspective")
+        .then(|| {
+            let looking = dir.map(|c| -c);
+            let up = if looking[2].abs() > 1.0 - 1e-9 {
+                [0.0, 1.0, 0.0]
+            } else {
+                [0.0, 0.0, 1.0]
+            };
+            curva_document::layouts::DetailLook::new(looking, up, None)
+        })
+        .flatten();
     Some((
         frame,
         Detail {
@@ -172,6 +173,7 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
             display: if parallel { "Wireframe" } else { "Shaded" }.to_owned(),
             locked: v.status.locked,
             hidden_layers: Vec::new(),
+            look,
         },
     ))
 }
@@ -259,6 +261,31 @@ mod tests {
     use curva_kernel::Curve;
 
     #[test]
+    fn an_isometric_viewport_stays_flat_and_looks_the_same_way() {
+        let detail = Detail {
+            frame: 0,
+            projection: "Perspective".to_owned(),
+            target: [1.0, 2.0, 3.0],
+            distance: 100.0,
+            scale: Some(0.02),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: curva_document::layouts::DetailLook::new(
+                [-1.0, 1.0, -1.0],
+                [0.0, 0.0, 1.0],
+                None,
+            ),
+        };
+        let sent = super::viewport_out(&detail, [0.0; 3], [200.0, 150.0, 0.0], 1.0, 2);
+        let (_, back) = super::viewport_in(&sent, 1.0).unwrap();
+        assert!((back.scale.unwrap() - 0.02).abs() < 1e-12);
+        let (was, is) = (detail.line_of_sight(), back.line_of_sight());
+        assert!(curva_kernel::gap(was.0, is.0) < 1e-12);
+        assert!(curva_kernel::gap(was.1, is.1) < 1e-12);
+    }
+
+    #[test]
     fn layouts_go_out_with_their_viewports_and_come_back() {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
@@ -289,6 +316,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: true,
                 hidden_layers: vec![furniture],
+                look: None,
             },
         );
         doc.set_space(None);

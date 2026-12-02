@@ -39,6 +39,7 @@ fn pan_by(camera: &mut curva_viewport::Camera, step: PanStep, height: f64) {
 impl Curva {
     /// Carries out a step of `Pan` in the view worked in: the flat space when one is open.
     pub(crate) fn pan_step(&mut self, step: PanStep) {
+        // Inside a detail that is the detail's pane, and its view moves, not the page (Rhino 8).
         let pane = if self.in_flat_space() {
             PERSPECTIVE
         } else {

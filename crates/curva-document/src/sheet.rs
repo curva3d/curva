@@ -550,6 +550,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         let bar = ScaleBar {
