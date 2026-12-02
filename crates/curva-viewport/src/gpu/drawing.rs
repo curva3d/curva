@@ -18,6 +18,9 @@ pub struct Drawing {
     pub scene: Arc<Vec<Vertex>>,
     /// The faces of surfaces and solids, drawn when the view is shaded.
     pub faces: Arc<Vec<MeshVertex>>,
+    /// The hatch patterns' lines where clipping planes cut this view's solids (#284), drawn as
+    /// given.
+    pub section_lines: Arc<Vec<Vertex>>,
     /// Surfaces and solids drawn from the mesh they share with their copies, each at its
     /// placement ([`crate::SceneParts::shared`]); views drawn by Bevy hold each mesh once.
     pub shapes: Arc<Vec<crate::PlacedShape>>,
