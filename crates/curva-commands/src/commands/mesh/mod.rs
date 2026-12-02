@@ -9,6 +9,7 @@ pub mod meshing;
 pub(crate) mod offset;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
+pub(crate) mod rebuild;
 pub(crate) mod split_disjoint;
 
 pub(crate) use apply::ApplyMesh;
@@ -25,6 +26,7 @@ pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
+pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -56,6 +58,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
+    recipe!("RebuildMesh", [], true, RebuildMesh),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -82,6 +85,7 @@ pub(crate) const TAB: &[&str] = &[
     "Check",
     "MeshRepair",
     "FillMeshHoles",
+    "RebuildMesh",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",

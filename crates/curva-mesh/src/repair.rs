@@ -188,6 +188,12 @@ impl Mesh {
     // CUSTOM MESH OPERATION: rebuild-normals
     #[must_use]
     pub fn with_rebuilt_normals(&self) -> Self {
+        self.with_normals_weighed(|n| n)
+    }
+
+    /// [`Mesh::with_rebuilt_normals`] with each face's normal, as long as its area, changed by
+    /// `weigh` before it is added up.
+    pub(crate) fn with_normals_weighed(&self, weigh: impl Fn(Point) -> Point) -> Self {
         let old = self.normals();
         let mut group: HashMap<(u32, Option<[u64; 3]>), usize> = HashMap::new();
         let mut corner_group = vec![0; self.corners().len()];
@@ -198,7 +204,7 @@ impl Mesh {
                 .iter()
                 .map(|&v| self.vertices()[v as usize])
                 .collect();
-            let n = newell_normal(&points);
+            let n = weigh(newell_normal(&points));
             for c in self.face_range(f) {
                 let v = self.corners()[c];
                 let key = (v, old.at(c, v as usize).map(|n| n.map(f64::to_bits)));

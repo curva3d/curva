@@ -19,6 +19,7 @@ mod mesh_apply;
 mod mesh_bevel;
 mod mesh_disjoint;
 mod mesh_offset;
+mod mesh_rebuild;
 mod mesh_unweld;
 mod nurbs;
 mod pack;
