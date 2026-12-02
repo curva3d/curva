@@ -38,7 +38,7 @@ fn carrier_of(curve: &Curve) -> Result<Carrier, KernelError> {
             radius: *radius,
         }),
         _ => Err(bad(
-            "only lines, arcs and polyline segments can be filleted so far",
+            "only lines, arcs and polyline segments can be filleted or chamfered so far",
         )),
     }
 }
@@ -173,7 +173,7 @@ fn kept_part(curve: &Curve, touch: Point, pick: Point) -> Result<Curve, KernelEr
             Ok(pieces.swap_remove(best))
         }
         _ => Err(bad(
-            "only lines, arcs and polyline segments can be filleted so far",
+            "only lines, arcs and polyline segments can be filleted or chamfered so far",
         )),
     }
 }
@@ -381,6 +381,84 @@ pub fn fillet_curves(
     Ok(made)
 }
 
+/// Cuts the corner between two curves (lines, arcs and the end segments of polylines) with a
+/// straight line, `first_distance` and `second_distance` from where they meet, each measured in
+/// a straight line from that corner as Rhino's `Chamfer` measures it (#845), keeping the side of
+/// each that was picked.
+pub fn chamfer_curves(
+    first: &Curve,
+    first_pick: Point,
+    second: &Curve,
+    second_pick: Point,
+    first_distance: f64,
+    second_distance: f64,
+) -> Result<crate::Chamfered, KernelError> {
+    let (part_a, rest_a) = end_segment(first, first_pick)?;
+    let (part_b, rest_b) = end_segment(second, second_pick)?;
+    let has_arc = |c: &Curve| matches!(c, Curve::Arc { .. });
+    let done = if has_arc(&part_a) || has_arc(&part_b) {
+        chamfer_with_arc(
+            (&part_a, first_pick, first_distance),
+            (&part_b, second_pick, second_distance),
+        )?
+    } else {
+        crate::chamfer_lines(
+            &part_a,
+            first_pick,
+            &part_b,
+            second_pick,
+            first_distance,
+            second_distance,
+        )?
+    };
+    Ok(crate::Chamfered {
+        first: rebuilt(done.first, rest_a)?,
+        second: rebuilt(done.second, rest_b)?,
+        across: done.across,
+    })
+}
+
+/// A chamfer for a pair with at least one arc: each side given as its curve, the pick and the
+/// distance from the corner.
+fn chamfer_with_arc(
+    (first, first_pick, first_distance): (&Curve, Point, f64),
+    (second, second_pick, second_distance): (&Curve, Point, f64),
+) -> Result<crate::Chamfered, KernelError> {
+    if !(first_distance > 0.0 && second_distance > 0.0) {
+        return Err(bad("the distances must be more than zero"));
+    }
+    let normal = shared_normal(first, second).ok_or_else(|| bad("those curves share no plane"))?;
+    let (carrier_a, carrier_b) = (carrier_of(first)?, carrier_of(second)?);
+    // The corner: where the two meet, carried on if need be, nearest to both as they are.
+    let off = |curve: &Curve, p: Point| curve.closest_point(p).map_or(f64::INFINITY, |q| gap(p, q));
+    let corner = meetings(carrier_a, carrier_b, normal)
+        .into_iter()
+        .min_by(|p, q| {
+            (off(first, *p) + off(second, *p)).total_cmp(&(off(first, *q) + off(second, *q)))
+        })
+        .ok_or_else(|| bad("those curves do not meet"))?;
+    // On each, the point that far from the corner towards the side picked.
+    let cut = |curve: &Curve, carrier: Carrier, pick: Point, distance: f64| {
+        let around = Carrier::Circle {
+            centre: corner,
+            radius: distance,
+        };
+        meetings(around, carrier, normal)
+            .into_iter()
+            .filter(|p| dot(sub(*p, corner), sub(pick, corner)) > 0.0)
+            .filter(|p| matches!(curve, Curve::Line { .. }) || off(curve, *p) <= SAME_POINT)
+            .min_by(|p, q| gap(*p, pick).total_cmp(&gap(*q, pick)))
+            .ok_or_else(|| bad("that distance is too large for those curves"))
+    };
+    let cut_a = cut(first, carrier_a, first_pick, first_distance)?;
+    let cut_b = cut(second, carrier_b, second_pick, second_distance)?;
+    Ok(crate::Chamfered {
+        first: kept_part(first, cut_a, first_pick)?,
+        second: kept_part(second, cut_b, second_pick)?,
+        across: Curve::line(cut_a, cut_b)?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,6 +481,62 @@ mod tests {
 
     fn corner() -> Curve {
         Curve::polyline(vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]], false).unwrap()
+    }
+
+    /// The issue's line and arc (#845): the line from -10,0,0 to the arc's start at 0,0,0, the
+    /// arc round 5,0,0 up to 5,5,0, leaving the line at a right angle.
+    fn line_into_arc() -> (Curve, Curve) {
+        let arc = Curve::arc(
+            [5.0, 0.0, 0.0],
+            [0.0; 3],
+            [5.0, 5.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap();
+        (line([-10.0, 0.0, 0.0], [0.0; 3]), arc)
+    }
+
+    #[test]
+    fn a_line_and_an_arc_round_as_in_rhino() {
+        // Rhino 8, Radius=1: an arc of 1.403348 from -0.916080,0,0 to 0.069934,0.833333,0; the
+        // line left 9.083920 long, the arc 7.016741.
+        let (straight, arc) = line_into_arc();
+        let made = fillet_curves(
+            &straight,
+            [-5.0, 0.0, 0.0],
+            &arc,
+            [1.4645, 3.5355, 0.0],
+            1.0,
+            false,
+        )
+        .unwrap();
+        let lengths: Vec<f64> = made.iter().map(|c| c.length().unwrap()).collect();
+        assert!((lengths[0] - 9.083_920).abs() < 1e-5, "{lengths:?}");
+        assert!((lengths[1] - 7.016_741).abs() < 1e-5, "{lengths:?}");
+        assert!((lengths[2] - 1.403_348).abs() < 1e-5, "{lengths:?}");
+    }
+
+    #[test]
+    fn a_line_and_an_arc_are_chamfered_as_in_rhino() {
+        // Rhino 8, Distances=1,1: a line of 1.483240 from -1,0,0 to 0.1,0.994987,0; the line
+        // left 9, the arc 6.852307.
+        let (straight, arc) = line_into_arc();
+        let done = chamfer_curves(
+            &straight,
+            [-5.0, 0.0, 0.0],
+            &arc,
+            [1.4645, 3.5355, 0.0],
+            1.0,
+            1.0,
+        )
+        .unwrap();
+        assert!(near(done.first.length().unwrap(), 9.0));
+        assert!((done.second.length().unwrap() - 6.852_307).abs() < 1e-5);
+        assert!((done.across.length().unwrap() - 1.483_240).abs() < 1e-5);
+        let (from, to) = ends_of(&done.across).unwrap();
+        assert!(gap(from, [-1.0, 0.0, 0.0]) < 1e-9, "{from:?}");
+        assert!(gap(to, [0.1, 0.994_987, 0.0]) < 1e-6, "{to:?}");
     }
 
     #[test]
