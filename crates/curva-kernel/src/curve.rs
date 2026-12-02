@@ -384,6 +384,10 @@ impl Curve {
         self.points_along(|total, closed| {
             let steps = (total / by + 1e-9).floor();
             (by > 0.0 && steps <= 1e5).then(|| {
+                // A length longer than an open curve marks both its ends.
+                if steps < 1.0 && !closed {
+                    return vec![0.0, total];
+                }
                 (0..=steps as usize)
                     .map(|step| by * step as f64)
                     .filter(|at| !closed || *at < total * (1.0 - 1e-9))
@@ -401,15 +405,18 @@ impl Curve {
         let bad = || KernelError("that curve cannot be divided".to_owned());
         let path = self.sample()?;
         let lengths: Vec<f64> = path.windows(2).map(|p| gap(p[0], p[1])).collect();
-        let total: f64 = lengths.iter().sum();
-        if total <= 0.0 {
+        let chords: f64 = lengths.iter().sum();
+        // The curve's true length: the sampled chords cut its bends short.
+        let total = self.length()?;
+        if chords <= 0.0 || total <= 0.0 {
             return Err(bad());
         }
         let closed = gap(path[0], path[path.len() - 1]) <= JOIN_TOLERANCE;
         let places = places(total, closed).ok_or_else(bad)?;
         let mut found = Vec::with_capacity(places.len());
         let (mut index, mut before) = (0, 0.0);
-        for wanted in places {
+        for place in places {
+            let wanted = place * chords / total;
             while index + 1 < lengths.len() && before + lengths[index] < wanted {
                 before += lengths[index];
                 index += 1;

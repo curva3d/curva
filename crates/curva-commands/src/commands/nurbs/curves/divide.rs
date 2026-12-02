@@ -120,20 +120,56 @@ mod tests {
 
     #[test]
     fn length_marks_every_so_far_from_the_start() {
-        // Rhino 8, -Divide Length 3 on a 10-long line (#849): 0, 3, 6 and 9, not the end.
-        let mut doc = selected(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
-        run(&mut doc, &["divide", "Length", "3"]);
-        let at: Vec<f64> = doc.state().objects[1..]
-            .iter()
-            .map(|o| match o.curve().unwrap() {
-                Curve::Point { at } => at[0],
-                other => panic!("{other:?}"),
-            })
-            .collect();
-        assert_eq!(at.len(), 4, "{at:?}");
-        for (got, want) in at.iter().zip([0.0, 3.0, 6.0, 9.0]) {
-            assert!((got - want).abs() < 1e-9, "{at:?}");
+        // Rhino 8, -Divide Length on a 10-long line (#849): the end is marked only where a length
+        // falls on it, or when the length is longer than the curve.
+        for (length, want) in [
+            ("3", &[0.0, 3.0, 6.0, 9.0][..]),
+            ("5", &[0.0, 5.0, 10.0]),
+            ("20", &[0.0, 10.0]),
+        ] {
+            let mut doc = selected(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+            run(&mut doc, &["divide", "Length", length]);
+            let at: Vec<f64> = doc.state().objects[1..]
+                .iter()
+                .map(|o| match o.curve().unwrap() {
+                    Curve::Point { at } => at[0],
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            assert_eq!(at.len(), want.len(), "{length}: {at:?}");
+            for (got, want) in at.iter().zip(want) {
+                assert!((got - want).abs() < 1e-9, "{length}: {at:?}");
+            }
         }
+    }
+
+    #[test]
+    fn length_and_split_go_together_and_round_a_circle() {
+        // Rhino 8 (#849): a 10-long line by 3 splits into 3, 3, 3 and 1; a circle of radius 5 by
+        // 10 is marked 4 times, and splits into 10, 10, 10 and 1.4159.
+        let circle = || Curve::circle([0.0; 3], 5.0).unwrap();
+        let line = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
+        for (curve, typed, want) in [
+            (line, "3", [1.0, 3.0, 3.0, 3.0]),
+            (circle(), "10", [1.415_927, 10.0, 10.0, 10.0]),
+        ] {
+            let mut doc = selected(curve);
+            run(&mut doc, &["divide", "Length", "Split", typed]);
+            let mut lengths: Vec<f64> = doc
+                .state()
+                .objects
+                .iter()
+                .map(|o| o.curve().unwrap().length().unwrap())
+                .collect();
+            lengths.sort_by(f64::total_cmp);
+            assert_eq!(lengths.len(), 4, "{lengths:?}");
+            for (got, want) in lengths.iter().zip(want) {
+                assert!((got - want).abs() < 1e-3, "{lengths:?}");
+            }
+        }
+        let mut doc = selected(circle());
+        run(&mut doc, &["divide", "Length", "10"]);
+        assert_eq!(doc.state().objects.len(), 5);
     }
 
     #[test]

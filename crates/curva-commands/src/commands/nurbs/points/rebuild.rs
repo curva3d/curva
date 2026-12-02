@@ -1,7 +1,7 @@
 //! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, on
-//! uniform knots, keeping their ends and end tangents (#716). `Degree` (3) and `DeleteInput`
-//! (Yes) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added beside the old one.
-//! Closed curves pass through evenly spaced points.
+//! uniform knots, keeping their ends (#716, #858). `Degree` (3), `DeleteInput` (Yes) and
+//! `PreserveEndTangents` (No) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added
+//! beside the old one. Closed curves pass through evenly spaced points.
 
 use crate::Message;
 use crate::commands::arguments::*;
@@ -17,19 +17,21 @@ fn valid_points(typed: f64) -> Option<usize> {
     (typed >= 2.0 && typed.fract() == 0.0 && typed <= MOST_POINTS as f64).then_some(typed as usize)
 }
 
-fn rebuilt(curve: &Curve, points: usize, degree: usize) -> Result<Option<Curve>, KernelError> {
+fn rebuilt(
+    curve: &Curve,
+    points: usize,
+    degree: usize,
+    keep_tangents: bool,
+) -> Result<Option<Curve>, KernelError> {
     if !matches!(curve, Curve::Interpolated { .. } | Curve::Nurbs { .. }) {
         return Ok(None);
     }
     let path = curve.sample()?;
     let closed = curva_kernel::gap(path[0], path[path.len() - 1]) < 1e-6;
-    // An open curve is rebuilt as Rhino rebuilds it: uniform knots, the same ends and end
-    // tangents, fitted along its length (#716).
-    if !closed && points >= 4 && points > degree {
-        return curve.rebuilt(points, degree).map(Some);
+    if !closed {
+        return curve.rebuilt(points, degree, keep_tangents).map(Some);
     }
-    let through = curve.divided(if closed { points } else { points - 1 })?;
-    Curve::interpolated(through, closed).map(Some)
+    Curve::interpolated(curve.divided(points)?, closed).map(Some)
 }
 
 /// The recipe.
@@ -41,6 +43,7 @@ impl Recipe for Rebuild {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::whole("Degree", 3, 1, 11),
         OptionDef::toggle("DeleteInput", true),
+        OptionDef::toggle("PreserveEndTangents", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -66,10 +69,13 @@ impl Recipe for Rebuild {
         };
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let degree = cx.number("Degree").clamp(1.0, 11.0) as usize;
+        let keep_tangents = cx.toggle("PreserveEndTangents");
         let keep_input = !cx.toggle("DeleteInput");
         let mut made = Made::default();
         for (id, curve) in curves_of(cx.doc, ids) {
-            let Some(new) = rebuilt(&curve, points, degree).map_err(|e| failed(&e))? else {
+            let Some(new) =
+                rebuilt(&curve, points, degree, keep_tangents).map_err(|e| failed(&e))?
+            else {
                 continue;
             };
             if keep_input {
