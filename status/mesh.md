@@ -13,7 +13,9 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 **SplitDisjointMesh, as Rhino 8 measured (#847):** a new command that takes a mesh apart into its pieces that share no edge. Points at exactly the same place count as shared, so an unwelded edge holds a mesh together (Explode splits there), and a shared corner alone does not. Pieces come in the order of their first faces and keep their normals, texture coordinates and colours; a mesh of one piece stays. Not here yet: Rhino keeps the name and the selection on the pieces, and the shared recipe code keeps only the layer.
 
-**RebuildMesh, as Rhino 8 measured (#847):** a new command that strips a mesh to its points and faces in place: points no face uses, texture coordinates and colours go (`PreserveTextureCoordinates` and `PreserveVertexColors` keep the last two), faces of more than four corners become triangles, and normals are worked out again with every face counting the same. `RebuildMeshNormals` still weights faces by their area; whether Rhino's does is not measured yet.
+**RebuildMesh, as Rhino 8 measured (#847):** a new command that strips a mesh to its points and faces in place: points no face uses, texture coordinates and colours go (`PreserveTextureCoordinates` and `PreserveVertexColors` keep the last two), faces of more than four corners become triangles, and normals are worked out again with every face counting the same.
+
+**RebuildMeshNormals, as Rhino 8 measured (#847):** every face now counts the same (Curva weighted them by area), and points no face uses go. Curva's other commands that work normals out again (ReduceMesh, Bevel, Fill and others, through `Mesh::with_rebuilt_normals`) change with it; Rhino's normals for those were not measured.
 
 ## 1 December 2026
 

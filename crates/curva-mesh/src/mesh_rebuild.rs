@@ -21,14 +21,7 @@ impl Mesh {
         if !keep_colours {
             mesh = mesh.clone().with_colours(Attribute::None).unwrap_or(mesh);
         }
-        mesh.with_normals_weighed(|n| {
-            let length = n[0].hypot(n[1]).hypot(n[2]);
-            if length > 0.0 {
-                n.map(|c| c / length)
-            } else {
-                n
-            }
-        })
+        mesh.with_rebuilt_normals()
     }
 
     /// The mesh with each face of more than four corners split into triangles.
