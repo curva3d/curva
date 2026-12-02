@@ -78,7 +78,8 @@ impl Curva {
     ) {
         let size = pane_size(rect);
         self.paint_sheet_over_details(ui, pane, rect, frame);
-        self.paint_desk(ui, pane, rect, size);
+        self.paint_page(ui, pane, rect);
+
         self.paint_frame(ui, pane, rect);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);
