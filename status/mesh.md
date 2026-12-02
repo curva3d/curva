@@ -17,6 +17,8 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 **RebuildMeshNormals, as Rhino 8 measured (#847):** every face now counts the same (Curva weighted them by area), and points no face uses go. Curva's other commands that work normals out again (ReduceMesh, Bevel, Fill and others, through `Mesh::with_rebuilt_normals`) change with it; Rhino's normals for those were not measured.
 
+**MeshPolyline, as Rhino 8 measured (#847):** a new command that fills each closed polyline with triangles, one point for each corner, sorted as Rhino sorts them, facing by the polyline's direction. The triangles come from `spade` (constrained Delaunay; a new direct dependency, MIT or Apache-2.0). They match Rhino's on an L and a twisted quad; Rhino's choice between equal diagonals (a rectangle's) is not worked out. Not here yet: Rhino's texture coordinates, whose values were not read, so ApplyMesh refuses these meshes.
+
 ## 1 December 2026
 
 **ApplyMesh, as Rhino 8 measured (#847):** a new command that wraps a mesh onto a surface by its texture coordinates: each point goes to the surface's point there, read across the whole domain, and the original stays. A mesh without texture coordinates is refused with Rhino's words. The mesh primitives now have the texture coordinates Rhino 8's commands give them (measured 2 December 2026): a box's sides each have the whole unit square, a cylinder, cone, torus and UV sphere run round and up, and the ends of cylinders and cones are discs in the middle of the square. Rhino gives the Quad and Triangle spheres none, so ApplyMesh refuses those in both. The surface must be one untrimmed face: Rhino takes the surface behind a trimmed one, which needs the kernel to give it (shared code).

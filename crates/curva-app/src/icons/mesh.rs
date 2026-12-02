@@ -198,6 +198,12 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "meshpolyline" => {
+            // A closed polyline and the triangles that fill it.
+            let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
+            pen.line(corners[0], corners[2]);
+            pen.path_in(&corners, true, pen.accent());
+        }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
             grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
