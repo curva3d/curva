@@ -67,8 +67,8 @@ impl Curve {
     /// (#716, #858, measured): uniform knots, the same ends, and through the old curve at each
     /// inner control point's own place along its length. With `keep_tangents` (Rhino's
     /// `PreserveEndTangents`) the second and second-last points are then moved square onto the
-    /// old curve's end tangents; the others stay. Fewer points than the degree needs are raised
-    /// to one more than the degree, as Rhino does.
+    /// old curve's end tangents; the others stay. The degree needs at least one point more than
+    /// itself.
     pub fn rebuilt(
         &self,
         count: usize,
@@ -76,7 +76,11 @@ impl Curve {
         keep_tangents: bool,
     ) -> Result<Curve, KernelError> {
         let degree = degree.max(1);
-        let count = count.max(degree + 1);
+        if count <= degree {
+            return Err(bad(
+                "a rebuilt curve needs more control points than its degree",
+            ));
+        }
         let old = Spline::of(self)?.clamped()?;
         let (s0, s1) = old.domain();
         let spans = count - degree;
@@ -305,20 +309,15 @@ mod tests {
     }
 
     #[test]
-    fn too_few_points_are_raised_to_what_the_degree_needs() {
-        // Rhino 8: PointCount 2 and 3 at degree 3 give 4 points, and 5 at degree 5 gives 6.
-        for (count, degree, want, length) in [
-            (4, 3, 4, 40.41862),
-            (3, 3, 4, 40.41862),
-            (2, 3, 4, 40.41862),
-            (5, 5, 6, 49.45001),
-        ] {
-            let made = interpolated_in_rhino()
-                .rebuilt(count, degree, false)
-                .unwrap();
-            assert_eq!(made.control_points().unwrap().len(), want);
+    fn the_fewest_points_are_one_more_than_the_degree() {
+        // Rhino 8: 4 points at degree 3 and 6 at degree 5 are the fewest; it refuses a smaller
+        // PointCount and keeps the one it had (#858).
+        for (degree, length) in [(3, 40.41862), (5, 49.45001)] {
+            let curve = interpolated_in_rhino();
+            let made = curve.rebuilt(degree + 1, degree, false).unwrap();
             let got = made.length().unwrap();
-            assert!((got - length).abs() < 1e-4, "{count} {degree}: {got}");
+            assert!((got - length).abs() < 1e-4, "{degree}: {got}");
+            assert!(curve.rebuilt(degree, degree, false).is_err());
         }
     }
 }

@@ -69,6 +69,13 @@ impl Recipe for Rebuild {
         };
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let degree = cx.number("Degree").clamp(1.0, 11.0) as usize;
+        // Rhino refuses a count the degree cannot use.
+        if points <= degree {
+            return Err(Message::with(
+                "error.points_for_degree",
+                vec![degree.to_string(), (degree + 1).to_string()],
+            ));
+        }
         let keep_tangents = cx.toggle("PreserveEndTangents");
         let keep_input = !cx.toggle("DeleteInput");
         let mut made = Made::default();
@@ -165,6 +172,17 @@ mod tests {
         let mut doc = selected_smooth();
         run(&mut doc, &["rebuild", "DeleteInput", "6"]);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn too_few_points_for_the_degree_change_nothing() {
+        // Rhino 8 refuses a PointCount the degree cannot use (#858).
+        for typed in [&["rebuild", "3"][..], &["rebuild", "Degree", "5", "5"]] {
+            let mut doc = selected_smooth();
+            let before = doc.state().clone();
+            run(&mut doc, typed);
+            assert_eq!(doc.state().objects, before.objects, "{typed:?}");
+        }
     }
 
     #[test]
