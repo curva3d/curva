@@ -7,7 +7,7 @@ const LINES_MEET: f64 = 1e-6;
 /// How many fitted points a smooth offset gets for each sampled point skipped.
 const SMOOTH_FIT_STEP: usize = 4;
 
-fn plus(p: Point, direction: Point, amount: f64) -> Point {
+pub(crate) fn plus(p: Point, direction: Point, amount: f64) -> Point {
     [
         p[0] + direction[0] * amount,
         p[1] + direction[1] * amount,
@@ -15,7 +15,7 @@ fn plus(p: Point, direction: Point, amount: f64) -> Point {
     ]
 }
 
-fn too_far() -> KernelError {
+pub(crate) fn too_far() -> KernelError {
     KernelError("that distance is too large for this curve".to_owned())
 }
 
@@ -102,7 +102,7 @@ fn offset_corners(
 }
 
 /// Offsets a smooth curve by moving sampled points sideways and fitting a curve through them.
-fn offset_smooth(
+pub(crate) fn offset_smooth(
     path: &[Point],
     closed: bool,
     normal: Point,
@@ -190,9 +190,7 @@ impl Curve {
                 let closed = gap(path[0], path[path.len() - 1]) < 1e-6;
                 offset_smooth(&path, closed, normal, amount)
             }
-            Self::Compound { .. } => Err(KernelError(
-                "joined curves cannot be offset yet; explode them first".to_owned(),
-            )),
+            Self::Compound { .. } => self.offset_parts(normal, amount, crate::OffsetCorner::Sharp),
         }
     }
 }

@@ -56,6 +56,7 @@ pub use extrude::nested_groups;
 mod chamfer_corners;
 mod interp;
 mod offset;
+mod offset_parts;
 mod parts_moved;
 mod rebuild;
 mod record_io;
@@ -86,6 +87,7 @@ pub use conic::{Chamfered, Elliptical, chamfer_lines};
 pub use cut::{closest_between, crossings};
 pub use fillet::{chamfer_curves, fillet_curves};
 pub use offset::{Filleted, fillet_lines};
+pub use offset_parts::OffsetCorner;
 use std::fmt;
 pub use tween::tween_curves;
 
