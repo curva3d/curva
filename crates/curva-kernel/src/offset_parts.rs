@@ -3,6 +3,7 @@
 //! corners are trimmed where the parts cross.
 
 use crate::offset::{offset_smooth, plus, too_far};
+use crate::offset_crossings::{crosses_itself, offset_uncrossed};
 use crate::{Curve, KernelError, Point, Spline, cross, crossings, dot, gap, sub, unit};
 use serde::{Deserialize, Serialize};
 
@@ -21,18 +22,18 @@ pub enum OffsetCorner {
 }
 
 /// How far apart two parts' ends may be and still meet, in millimetres.
-const MEETS: f64 = 1e-6;
+pub(crate) const MEETS: f64 = 1e-6;
 
 /// One part of the curve, offset, and which way the original part runs at its ends.
-struct Part {
-    curve: Curve,
+pub(crate) struct Part {
+    pub(crate) curve: Curve,
     /// The original part's ends, where the corners are.
-    corners: [Point; 2],
+    pub(crate) corners: [Point; 2],
     /// The directions at those ends, of length 1.
-    along: [Point; 2],
+    pub(crate) along: [Point; 2],
 }
 
-fn ends(curve: &Curve) -> Result<[Point; 2], KernelError> {
+pub(crate) fn ends(curve: &Curve) -> Result<[Point; 2], KernelError> {
     let path = curve.sample()?;
     match (path.first(), path.last()) {
         (Some(a), Some(b)) => Ok([*a, *b]),
@@ -41,7 +42,7 @@ fn ends(curve: &Curve) -> Result<[Point; 2], KernelError> {
 }
 
 /// One part moved `amount` to its left, seen from `normal`.
-fn part_of(original: &Curve, normal: Point, amount: f64) -> Result<Part, KernelError> {
+pub(crate) fn part_of(original: &Curve, normal: Point, amount: f64) -> Result<Part, KernelError> {
     let spline = Spline::of(original)?;
     let (from, to) = spline.domain();
     let along = [
@@ -85,7 +86,7 @@ fn part_of(original: &Curve, normal: Point, amount: f64) -> Result<Part, KernelE
 
 /// What goes between two offset parts at an outside corner: the lines `Sharp` carries on, or the
 /// one piece of the other styles.
-fn filling(
+pub(crate) fn filling(
     a: &Part,
     b: &Part,
     normal: Point,
@@ -149,7 +150,7 @@ fn trim(a: &mut Part, b: &mut Part) -> Result<(), KernelError> {
 
 /// The curves one after another as one: a polyline when they are all lines, straight runs made one
 /// line.
-fn together(parts: Vec<Curve>, closed: bool) -> Result<Curve, KernelError> {
+pub(crate) fn together(parts: Vec<Curve>, closed: bool) -> Result<Curve, KernelError> {
     let mut merged: Vec<Curve> = Vec::new();
     for part in parts {
         if let (Some(Curve::Line { start, end }), Curve::Line { start: a, end: b }) =
@@ -188,7 +189,7 @@ fn together(parts: Vec<Curve>, closed: bool) -> Result<Curve, KernelError> {
 }
 
 /// The single parts of a polyline or joined curve.
-fn singles(curve: &Curve) -> Result<Vec<Curve>, KernelError> {
+pub(crate) fn singles(curve: &Curve) -> Result<Vec<Curve>, KernelError> {
     Ok(match curve {
         Curve::Polyline { .. } => curve
             .sample()?
@@ -207,7 +208,29 @@ fn singles(curve: &Curve) -> Result<Vec<Curve>, KernelError> {
 impl Curve {
     /// A copy `distance` away on the plane facing along the unit vector `normal`: to the left
     /// when `side` is 1, to the right when it is -1 (see [`Self::side_of_point`]), its outside
-    /// corners filled as `corner` says.
+    /// corners filled as `corner` says. Parts that would cross are taken away as Rhino does, which
+    /// may leave several curves (#885).
+    pub fn offset_pieces(
+        &self,
+        normal: Point,
+        distance: f64,
+        side: f64,
+        corner: OffsetCorner,
+    ) -> Result<Vec<Self>, KernelError> {
+        let plain = self.offset_with(normal, distance, side, corner);
+        let many = matches!(self, Self::Polyline { .. } | Self::Compound { .. });
+        if !many || !distance.is_finite() || distance <= 0.0 {
+            return plain.map(|one| vec![one]);
+        }
+        if let Ok(one) = &plain
+            && !crosses_itself(one)?
+        {
+            return plain.map(|one| vec![one]);
+        }
+        offset_uncrossed(self, normal, side.signum() * distance, corner)
+    }
+
+    /// As [`Self::offset_pieces`], all in one, with any parts that cross each other left in.
     pub fn offset_with(
         &self,
         normal: Point,
