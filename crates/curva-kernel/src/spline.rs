@@ -28,6 +28,16 @@ fn bad(why: &str) -> KernelError {
     KernelError(format!("not a usable NURBS curve: {why}"))
 }
 
+/// A circle's or arc's spline running over its length, as Rhino's do (#841); others as they
+/// are.
+fn over_its_length(curve: &Curve, spline: Spline) -> Spline {
+    match curve {
+        Curve::Circle { radius, .. } => spline.reparameterized(0.0, std::f64::consts::TAU * radius),
+        Curve::Arc { radius, sweep, .. } => spline.reparameterized(0.0, radius * sweep),
+        _ => spline,
+    }
+}
+
 fn lerp(a: [f64; 4], b: [f64; 4], t: f64) -> [f64; 4] {
     std::array::from_fn(|i| a[i] * (1.0 - t) + b[i] * t)
 }
@@ -48,11 +58,11 @@ impl Spline {
     /// NURBS form, lines and polylines as degree 1.
     pub fn of(curve: &Curve) -> Result<Self, KernelError> {
         let nurbs = match curve {
-            Curve::Line { start, end } => return Self::polyline(&[*start, *end]),
+            Curve::Line { start, end } => return Self::polyline_by_length(&[*start, *end]),
             Curve::Polyline {
                 points,
                 closed: false,
-            } => return Self::polyline(points),
+            } => return Self::polyline_by_length(points),
             Curve::Polyline {
                 points,
                 closed: true,
@@ -61,7 +71,7 @@ impl Spline {
                 if let Some(first) = points.first().copied() {
                     points.push(first);
                 }
-                return Self::polyline(&points);
+                return Self::polyline_by_length(&points);
             }
             Curve::Nurbs { .. } => curve.clone(),
             Curve::Circle {
@@ -113,12 +123,13 @@ impl Spline {
                 [p[0] * w, p[1] * w, p[2] * w, w]
             })
             .collect();
-        Self {
+        let spline = Self {
             degree,
             knots,
             points,
         }
-        .clamped()
+        .clamped()?;
+        Ok(over_its_length(curve, spline))
     }
 
     /// Parts that meet end to end as one spline, raised to the highest degree among them, each
@@ -149,7 +160,28 @@ impl Spline {
         out.check()?;
         Ok(out)
     }
-    /// Straight segments through points, as a degree-1 spline.
+
+    /// Straight segments through `points`, each running over its length, as Rhino's polylines and
+    /// lines do (#841): a 10-long line runs from 0 to 10. One with a segment of no length is
+    /// numbered by its points instead, as [`Self::polyline`].
+    pub fn polyline_by_length(points: &[Point]) -> Result<Self, KernelError> {
+        let mut spline = Self::polyline(points)?;
+        let legs: Vec<f64> = points.windows(2).map(|p| crate::gap(p[0], p[1])).collect();
+        if legs.iter().all(|l| *l > 1e-12) {
+            let mut at = 0.0;
+            let mut knots = vec![0.0; 2];
+            for leg in &legs[..legs.len() - 1] {
+                at += leg;
+                knots.push(at);
+            }
+            at += legs[legs.len() - 1];
+            knots.extend([at; 2]);
+            spline.knots = knots;
+        }
+        Ok(spline)
+    }
+
+    /// Straight segments through points, as a degree-1 spline, one parameter step per segment.
     pub fn polyline(points: &[Point]) -> Result<Self, KernelError> {
         if points.len() < 2 {
             return Err(bad("too few points"));
@@ -728,6 +760,51 @@ mod tests {
     use crate::{Curve, gap};
 
     #[test]
+    fn new_curves_get_the_ranges_rhino_gives_them() {
+        // Rhino 8, measured with Curve.Domain (#841).
+        let end = |c: Curve| Spline::of(&c).unwrap().domain();
+        let close = |(a, b): (f64, f64), want: f64| a.abs() < 1e-9 && (b - want).abs() < 1e-6;
+        assert!(close(
+            end(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            10.0
+        ));
+        assert!(close(
+            end(Curve::circle([0.0; 3], 5.0).unwrap()),
+            31.415_927
+        ));
+        let arc = Curve::arc(
+            [0.0; 3],
+            [5.0, 0.0, 0.0],
+            [0.0, 5.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap();
+        assert!(close(end(arc), 7.853_982));
+        let corner = vec![[0.0; 3], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0]];
+        assert!(close(end(Curve::polyline(corner, false).unwrap()), 7.0));
+        let rectangle = vec![
+            [0.0; 3],
+            [10.0, 0.0, 0.0],
+            [10.0, 5.0, 0.0],
+            [0.0, 5.0, 0.0],
+        ];
+        assert!(close(end(Curve::polyline(rectangle, true).unwrap()), 30.0));
+        let points = vec![
+            [0.0; 3],
+            [5.0, 5.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [15.0, 5.0, 0.0],
+        ];
+        assert!(close(
+            end(Curve::control_point(points, 3, false).unwrap()),
+            21.213_203
+        ));
+        let ellipse = Curve::ellipse([0.0; 3], [4.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap();
+        assert!(close(end(ellipse), std::f64::consts::TAU));
+    }
+
+    #[test]
     fn a_curve_clamped_at_both_ends_keeps_its_shape_to_the_end() {
         // A uniform periodic cubic round 10 points, its knots running past both ends.
         let points = (0..13)
@@ -768,6 +845,8 @@ mod tests {
             .unwrap(),
         )
         .unwrap()
+        // On 0 to 1, which these tests count in.
+        .reparameterized(0.0, 1.0)
     }
 
     fn same_shape(a: &Spline, b: &Spline) -> bool {

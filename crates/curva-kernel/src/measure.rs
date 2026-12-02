@@ -32,10 +32,13 @@ impl Curve {
             );
             return Self::nurbs(degree, knots, points, Vec::new());
         }
+        // Over the length of its control polygon, as Rhino's `Curve` gives it (#841).
+        let span: f64 = points.windows(2).map(|p| gap(p[0], p[1])).sum();
+        let span = if span > 1e-12 { span } else { 1.0 };
         let inner = points.len() - degree;
         let mut knots = vec![0.0; degree + 1];
-        knots.extend((1..inner).map(|i| i as f64 / inner as f64));
-        knots.extend(std::iter::repeat_n(1.0, degree + 1));
+        knots.extend((1..inner).map(|i| span * i as f64 / inner as f64));
+        knots.extend(std::iter::repeat_n(span, degree + 1));
         Self::nurbs(degree, knots, points, Vec::new())
     }
 
