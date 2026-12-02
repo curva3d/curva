@@ -119,8 +119,8 @@ impl LineTable {
             ),
         );
         set(LineKind::Edge, look(edges.shown, edge_colour, edges.width));
-        // Seams show where faces do not hide the smooth surface they cut across.
-        let seams = edges.shown && view.nurbs.tangent_seams && !view.solid();
+        // Seams show as the style's switch says, in every view, as in Rhino 8 (#182).
+        let seams = edges.shown && view.nurbs.tangent_seams;
         set(LineKind::Seam, look(seams, edge_colour, edges.width));
         let wires = &view.meshes.wires;
         let wire_colour = or_edges(wires.colour, FacedKind::Mesh);
@@ -191,9 +191,28 @@ mod tests {
             None,
             "wires in their own colour"
         );
-        assert!(!table.of(LineKind::Seam).shown, "solid faces hide seams");
+        assert!(
+            table.of(LineKind::Seam).shown,
+            "Shaded shows seams, as Rhino 8"
+        );
         assert_eq!(*table.of(LineKind::Given), KindLook::GIVEN);
         assert!(!table.hidden().shown);
+    }
+
+    /// Each style's seam switch decides, solid or not: Hidden leaves seams out as Rhino 8 does,
+    /// Technical and Massing show them, and switching Shaded's off hides them (#182).
+    #[test]
+    fn the_style_s_seam_switch_decides_in_every_view() {
+        let shown = |view: &ViewStyle| LineTable::from_style(view).of(LineKind::Seam).shown;
+        assert!(!shown(&ViewStyle::hidden()));
+        assert!(shown(&ViewStyle::technical()));
+        assert!(shown(&ViewStyle::massing()));
+        let mut shaded = ViewStyle::shaded();
+        shaded.nurbs.tangent_seams = false;
+        assert!(!shown(&shaded));
+        let mut hidden = ViewStyle::hidden();
+        hidden.nurbs.tangent_seams = true;
+        assert!(shown(&hidden));
     }
 
     #[test]

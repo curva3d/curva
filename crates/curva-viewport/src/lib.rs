@@ -638,18 +638,22 @@ mod tests {
         assert_eq!(hit.point, [200.0, 200.0, -10.0]);
     }
 
-    /// A sphere's only edge is a seam: shaded views, where the shading shows the sphere, leave
-    /// it out; wireframe keeps it, so the sphere does not vanish there.
+    /// A sphere's only edge is a seam: shaded and wireframe lines both carry it, drawn as a
+    /// seam, so the style's own switch decides whether it shows, as in Rhino 8 (#182).
     #[test]
-    fn shaded_views_leave_seams_out_and_wireframe_keeps_them() {
+    fn shaded_and_wireframe_lines_both_carry_seams_for_the_style_to_show() {
         let mut doc = curva_document::Document::default();
         doc.add_body(curva_kernel::Body::sphere([0.0; 3], 10.0).unwrap());
         let outlines = Outlines::of(doc.state());
-        assert!(shaded_object_lines(&outlines, &[]).is_empty());
+        assert!(!shaded_object_lines(&outlines, &[]).is_empty());
         assert!(!object_lines(&outlines, &[]).is_empty());
         let parts = SceneParts::of(&outlines);
-        assert!(parts.shaded_lines.is_empty());
+        assert!(!parts.shaded_lines.is_empty());
         assert!(!parts.lines.is_empty());
+        assert!(
+            (0..outlines.objects.len())
+                .all(|index| { lines::line_kind(&outlines, index) == lines::LineKind::Seam })
+        );
     }
 
     /// After an edit elsewhere, an unchanged instance keeps what it drew last time instead of being

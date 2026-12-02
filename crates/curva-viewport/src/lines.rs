@@ -526,12 +526,6 @@ pub(crate) fn lines_of(
             outlines.widths.get(index).copied().flatten(),
             selected.contains(id),
         );
-        // Views showing faces leave seams out: the shading already shows the smooth surface,
-        // which a seam would cut across. Wireframe keeps them until outlines of curved shapes
-        // are drawn there.
-        if shaded && outlines.seams.get(index).copied().unwrap_or(false) {
-            continue;
-        }
         if apart && crate::circles::drawn_apart(outlines, index).is_some() {
             continue;
         }
