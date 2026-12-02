@@ -19,6 +19,14 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 3 December 2026 (headless, and a test Rhino)
+
+- **Checked on branches, before merging (recheck on main):**
+  - #864 (4465f72) Divide, against my own real `-Divide`: a circle of radius 5 by Length 10 gives 4 points and by Length 40 one point; Split into 4 gives 2.5 each on a line and 7.853982 each on a circle. All the same. Rebuild's new fit on free-form curves was not re-measured.
+  - #863 (b53b031) Fillet and Chamfer, against the features stream's Rhino table on #845: Join, Trim=No and distances 1,2 in both click orders, and two lines. All eight cases the same.
+- **New issues:** #870 (Rebuild refuses lines, arcs and circles), #871 (options typed as Name=Value are refused).
+- **Test Rhino's settings:** Divide's saved values (2 segments, length 6) were put back, and the settings file checked after closing.
+
 ## Testing stream — 2 December 2026 (later, headless)
 
 - **Rechecked in Curva against the Rhino figures already measured:**
@@ -329,7 +337,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 14 differs, 2 missing, 232 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 15 differs, 2 missing, 231 same, 79 same*.
 
 ### Curves
 
@@ -340,8 +348,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | InterpCrv | same |  | fixed in #701: 22.091092 against 22.091093 |
 | Circle | same |  | fixed in #717 |
 | Point | same |  |  |
-| Divide | same |  | circle into 6 |
-| Rebuild | same | #716 | 21.97809 against Rhino 21.97804 |
+| Divide | same |  | circle into 6; on branch #864 (not merged): Length 10 and 40 on a circle, Split into 4 on a line and a circle, as real -Divide |
+| Rebuild | differs | #870 | free-form curves 21.97809 against Rhino 21.97804 (#716); lines, arcs and circles are refused where Rhino rebuilds them |
 | PointsOn | same |  | surfaces too (#785) |
 | PointsOff | same |  | turns control points off with no prompt; Rhino's PointsOff likewise |
 | InsertKnot | same |  | click at 5,2: shape kept (12.188403), 1 point added, as Rhino's 5 control points |
