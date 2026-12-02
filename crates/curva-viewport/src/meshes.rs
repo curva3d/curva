@@ -109,7 +109,7 @@ pub(crate) fn wires(mesh: &curva_mesh::Mesh) -> Vec<curva_kernel::Curve> {
 }
 
 /// A mesh's outline edges, as Rhino 8 draws them round it with its silhouette: `borders`, its
-/// open borders and unwelded seams by vertex number ([`crate::turns::mesh_turns_and_borders`]),
+/// open borders and unwelded seams by vertex number ([`crate::turns::mesh_silhouette`]),
 /// each seam once though both its sides are listed, joined into chains as its wires are (#663).
 pub(crate) fn outline(mesh: &curva_mesh::Mesh, borders: &[[u32; 2]]) -> Vec<curva_kernel::Curve> {
     let points = mesh.vertices();

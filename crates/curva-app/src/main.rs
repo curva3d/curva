@@ -8,7 +8,8 @@
 //! `curva --orbit-benchmark --curves 5000` opens the window on a scene of that many circles, spins
 //! the view and prints how fast it drew and snapped. `--solids 500` adds that many cylinders.
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
-//! `--splines` and `--trees` change its counts of spline curves and tree instances.
+//! `--splines` and `--trees` change its counts of spline curves and tree instances, and
+//! `--wireframe` spins it in Wireframe rather than Shaded.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -336,6 +337,9 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
 /// `doc`) when measuring speed.
 fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pane; VIEW_SLOTS] {
     let mut panes = standard_panes();
+    if benchmark.is_some_and(|scene| scene.wireframe) {
+        panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
+    }
     if let Some(scene) = benchmark
         && benchmark_scene(doc, scene)
             .inspect(|summary| println!("{summary}"))
@@ -608,6 +612,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 trees: count("--trees").unwrap_or(scene.trees),
                 meshes: count("--meshes").unwrap_or(scene.meshes),
                 select: arguments.iter().any(|argument| argument == "--select"),
+                wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
                 ..scene
             }
         })

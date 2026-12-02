@@ -27,6 +27,8 @@ pub struct Drawing {
     /// The turns of curved faces ([`crate::SceneParts::shared`]), drawing their silhouettes where
     /// the style's faces hide nothing.
     pub turns: Arc<Vec<crate::PlacedTurn>>,
+    /// Big meshes' turns, held once each ([`crate::SceneParts::big_turns`]).
+    pub big_turns: Arc<Vec<crate::PlacedBigTurns>>,
     /// Which object each number in `scene` and `faces` stands for ([`crate::SceneParts`]);
     /// empty when their vertices carry no numbers.
     pub objects: Arc<Vec<u64>>,

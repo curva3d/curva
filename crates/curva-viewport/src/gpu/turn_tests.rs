@@ -121,3 +121,63 @@ fn silhouettes_follow_the_style_s_outlines() {
         "meshes' choice is theirs"
     );
 }
+
+/// A mesh too big to place its turns, as a scan is, shows its silhouette all the same (#824): a
+/// ring seen from above, its inner and outer rims and nothing between, moved off the origin and
+/// following the style's choice for meshes.
+#[test]
+fn a_big_mesh_in_wireframe_shows_its_rims_and_nothing_between() {
+    use curva_document::style::{OutlineChoice, ViewStyle};
+    let frame = curva_mesh::Frame {
+        origin: [5000.0, 300.0, 0.0],
+        ..curva_mesh::Frame::world()
+    };
+    let mut doc = curva_document::Document::default();
+    let ring = curva_mesh::Mesh::mesh_torus(&frame, 10.0, 3.0, (300, 350));
+    doc.add_shape(curva_document::Shape::Mesh(ring));
+    let parts = crate::SceneParts::shared(&crate::Outlines::of(doc.state()));
+    assert!(parts.turns.is_empty());
+    assert_eq!(parts.big_turns.len(), 1);
+    let mut camera = crate::StandardView::Top.camera();
+    camera.frame([4985.0, 285.0, -3.0], [5015.0, 315.0, 3.0]);
+    let on_screen = |p| camera.project(p, [SIZE as f64; 2]).unwrap();
+    let [cx, cy] = on_screen([5000.0, 300.0, 0.0]);
+    let scale = (on_screen([5010.0, 300.0, 0.0])[0] - cx) / 10.0;
+    let measured = camera.measured_from(parts.origin);
+    let scene = Scene {
+        objects: Arc::new(parts.objects),
+        big_turns: Arc::new(parts.big_turns),
+        ..Scene::default()
+    };
+    let drawn = |view: &ViewStyle| {
+        // The silhouette alone, without the wires.
+        let picture = Picture {
+            matrix: measured.matrix(1.0),
+            light: measured.forward().map(|v| v as f32),
+            style: crate::Style::of(view),
+            ..Picture::default()
+        };
+        draw_picture_in_chunks(picture, [SIZE as u32; 2], true, CHUNK_BYTES, &scene).ok()
+    };
+    let mut view = ViewStyle::wireframe();
+    let Some(shown) = drawn(&view) else {
+        eprintln!("no graphics adapter to draw with, so not checked");
+        return;
+    };
+    for step in 0..24 {
+        let (sin, cos) = (f64::from(step) * std::f64::consts::TAU / 24.0).sin_cos();
+        let ink_near = |radius: f64| {
+            (-2..=2).any(|off| {
+                let at = radius * scale + f64::from(off);
+                inked(&shown, (cx + cos * at) as usize, (cy + sin * at) as usize)
+            })
+        };
+        assert!(ink_near(13.0), "no outer rim at step {step}");
+        assert!(ink_near(7.0), "no inner rim at step {step}");
+        assert!(!ink_near(10.0), "ink between the rims at step {step}");
+    }
+    view.meshes.same_as_nurbs = false;
+    view.meshes.outline = OutlineChoice::Off;
+    let hidden = drawn(&view).unwrap();
+    assert!((0..SIZE * SIZE).all(|at| !inked(&hidden, at % SIZE, at / SIZE)));
+}

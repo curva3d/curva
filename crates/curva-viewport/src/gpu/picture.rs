@@ -81,6 +81,8 @@ pub(crate) struct Scene {
     pub(crate) circles: Arc<Vec<crate::PlacedCircle>>,
     /// The turns of curved faces, as for [`Drawing::turns`].
     pub(crate) turns: Arc<Vec<crate::PlacedTurn>>,
+    /// Big meshes' turns, as for [`Drawing::big_turns`].
+    pub(crate) big_turns: Arc<Vec<crate::PlacedBigTurns>>,
 }
 
 /// [`draw_picture`], with uploads split into blocks of at most `chunk_bytes`.
@@ -199,6 +201,7 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         shapes: Arc::default(),
         circles: Arc::clone(&scene.circles),
         turns: Arc::clone(&scene.turns),
+        big_turns: Arc::clone(&scene.big_turns),
         overlay: Arc::clone(&empty),
         preview_faces: Arc::new(Vec::new()),
         objects: Arc::clone(&scene.objects),
