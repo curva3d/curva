@@ -11,10 +11,12 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 ## 3 December 2026
 
 **Done**
+- **Snapping over big meshes three times as fast** (#867): on the *meshes* scene's rings, with the snaps on at first, from about 31 ms a snap to 9.2 ms (`docs/performance.md`, measured by the new example `snap_costs`). Most of it was Int comparing tens of thousands of mesh wires. Snap places are now in a tree for each kind (`snap/places.rs`), so kinds that are off are never looked at; wires near the cursor are gathered on all cores; they are searched outwards from the nearest one; and crossings are sought along the axis the wires spread widest on. Tests: the same snaps as searching everything, to the last digit, over a tangle of curves and over a mesh.
 - **Big meshes show their silhouettes in Wireframe and Ghosted** (#824), as Rhino 8's do; meshes over 200,000 triangles drew none. Each such mesh's points are on the graphics card once, in a texture, and each turn is four vertex numbers into it (`big_turns.rs`, `gpu/big_turns.rs`). Turns are held in groups of 256 with a cone of directions, and groups wholly facing the viewer or away are left out of the frame. Big meshes count a finer bend as a turn (the benchmark's rings bend 0.26° between neighbours, the old limit). Measured on the *meshes* scene in `docs/performance.md`, with a new `--wireframe` for the orbit benchmark. Tests: no silhouette turn is ever left out, seen in parallel and perspective, and most others are; a ring's two rims draw and nothing between. Not done: a body's or SubD's mesh over the limit still draws none.
 
 **Found**
-- Snapping on the *meshes* scene takes about 35 ms a frame, before and after this change; it was 9.6 ms on 23 November (`docs/performance.md`). Not looked into yet.
+- With Vertex off, Int snaps to a mesh's own vertices, because the chains its wires are drawn in count as different objects. Not changed, and not compared with Rhino 8.
+- The viewport tests crashed once in NVIDIA's driver (`nvoglv64.dll`, access violation) on 3 December, and Windows recorded the same crash on 1 December. Four full runs after it did not crash. Cause unknown.
 
 ## 1 December 2026
 
