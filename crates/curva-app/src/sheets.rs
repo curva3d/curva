@@ -270,7 +270,7 @@ impl Curva {
         let origin = model.origin;
         // The camera measured as the model's positions are, from its middle (#225).
         let camera = camera.measured_from(origin);
-        let (clips, faces) = self.clipped_view(
+        let (clips, faces, section_lines) = self.clipped_view(
             curva_document::clipping::ClipView::Detail(detail.frame),
             &model_faces,
             origin,
@@ -281,6 +281,7 @@ impl Curva {
             grid: Arc::default(),
             scene,
             faces,
+            section_lines,
             shapes: Arc::default(),
             circles: Arc::default(),
             turns: Arc::default(),

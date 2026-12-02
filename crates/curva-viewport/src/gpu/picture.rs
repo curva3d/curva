@@ -81,6 +81,8 @@ pub(crate) struct Scene {
     pub(crate) circles: Arc<Vec<crate::PlacedCircle>>,
     /// The turns of curved faces, as for [`Drawing::turns`].
     pub(crate) turns: Arc<Vec<crate::PlacedTurn>>,
+    /// Sections' hatch lines, as for [`Drawing::section_lines`].
+    pub(crate) section_lines: Arc<Vec<Vertex>>,
     /// Big meshes' turns, as for [`Drawing::big_turns`].
     pub(crate) big_turns: Arc<Vec<crate::PlacedBigTurns>>,
 }
@@ -198,6 +200,7 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         grid: Arc::new(grid),
         scene: Arc::new(lines),
         faces: Arc::new(picture.faces),
+        section_lines: Arc::clone(&scene.section_lines),
         shapes: Arc::default(),
         circles: Arc::clone(&scene.circles),
         turns: Arc::clone(&scene.turns),

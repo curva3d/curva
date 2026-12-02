@@ -16,8 +16,8 @@ impl Curva {
         let size = pane_size(rect);
         let origin = self.drawing.origin;
         // Clipping planes cut the model's viewports, never a sheet.
-        let (clips, pane_faces) = if self.shows_sheet(pane) {
-            (Vec::new(), Arc::clone(&frame.faces))
+        let (clips, pane_faces, section_lines) = if self.shows_sheet(pane) {
+            (Vec::new(), Arc::clone(&frame.faces), Arc::default())
         } else {
             self.clipped_view(
                 curva_document::clipping::ClipView::Viewport(pane),
@@ -47,6 +47,7 @@ impl Curva {
             },
             scene: self.scene_for(&style),
             faces: pane_faces,
+            section_lines,
             shapes: Arc::clone(&frame.shapes),
             circles: Arc::clone(&self.drawing.circles),
             turns: Arc::clone(&self.drawing.turns),

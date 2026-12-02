@@ -51,6 +51,8 @@ struct ViewSlot {
     scene: Option<Arc<Uploaded<Vertex>>>,
     /// Meshes' wires from those lines, drawn as plain one-pixel lines; shared the same way.
     wires: Option<Arc<Uploaded<Vertex>>>,
+    /// The hatch patterns' lines on this view's sections (#284).
+    section_lines: Option<Uploaded<Vertex>>,
     /// The turns of each big mesh that may be on its silhouette in this view (#824).
     big_runs: Vec<Vec<std::ops::Range<u32>>>,
     /// How this view draws the model.
@@ -200,6 +202,7 @@ impl LineRenderer {
                     grid: None,
                     scene: None,
                     wires: None,
+                    section_lines: None,
                     big_runs: Vec::new(),
                     style: crate::Style::wireframe(),
                 }
@@ -480,6 +483,10 @@ impl LineRenderer {
                 chunk,
             ));
         }
+        if stale(slot.section_lines.as_ref(), &drawing.section_lines) {
+            let (lines, size) = (&drawing.section_lines, LINE_VERTEX_SIZE);
+            slot.section_lines = Some(upload(device, queue, lines, line_bytes, size, 2, chunk));
+        }
         if stale(slot.scene.as_deref(), &drawing.scene) {
             self.update_scene(device, queue, drawing);
         }
@@ -687,6 +694,9 @@ impl LineRenderer {
             if let Some(circles) = self.circles.as_ref() {
                 circles::draw_circles(pass, &self.circle_lines[ink as usize], circles);
             }
+        }
+        if let Some(lines) = slot.section_lines.as_ref() {
+            Self::draw_segments(pass, &self.lines[Ink::Own as usize], lines);
         }
         // Where faces hide nothing, curved ones show their silhouettes as lines, as in Rhino.
         if !slot.style.solid() {
