@@ -1,7 +1,7 @@
 //! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, on
 //! uniform knots, keeping their ends (#716, #858). `Degree` (3), `DeleteInput` (Yes) and
 //! `PreserveEndTangents` (No) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added
-//! beside the old one. Closed curves pass through evenly spaced points.
+//! beside the old one. A closed curve stays closed, smooth all the way round (#870).
 
 use crate::Message;
 use crate::commands::arguments::*;
@@ -23,15 +23,10 @@ fn rebuilt(
     degree: usize,
     keep_tangents: bool,
 ) -> Result<Option<Curve>, KernelError> {
-    if !matches!(curve, Curve::Interpolated { .. } | Curve::Nurbs { .. }) {
+    if matches!(curve, Curve::Point { .. }) {
         return Ok(None);
     }
-    let path = curve.sample()?;
-    let closed = curva_kernel::gap(path[0], path[path.len() - 1]) < 1e-6;
-    if !closed {
-        return curve.rebuilt(points, degree, keep_tangents).map(Some);
-    }
-    Curve::interpolated(curve.divided(points)?, closed).map(Some)
+    curve.rebuilt(points, degree, keep_tangents).map(Some)
 }
 
 /// The recipe.
@@ -139,16 +134,29 @@ mod tests {
     }
 
     #[test]
-    fn a_line_is_left_alone() {
+    fn lines_and_circles_are_rebuilt_as_in_rhino() {
+        // Rhino 8 (#870): a 10-long line with 5 points of degree 2 has them at 0, 1.66667, 5,
+        // 8.33333 and 10; a circle of radius 5 with 8 of degree 3 is 31.396907 long and closed.
         let mut doc = Document::default();
-        let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        doc.select(&[id]);
-        let processor = run(&mut doc, &["rebuild", "5"]);
-        assert!(!processor.is_running());
-        assert!(matches!(
-            doc.state().objects[0].curve().unwrap(),
-            Curve::Line { .. }
-        ));
+        let line = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        run(&mut doc, &["rebuild", "Degree", "2", "5"]);
+        let points = doc.state().objects[0]
+            .curve()
+            .unwrap()
+            .control_points()
+            .unwrap();
+        assert_eq!(points.len(), 5);
+        for (got, want) in points.iter().zip([0.0, 1.66667, 5.0, 8.33333, 10.0]) {
+            assert!((got[0] - want).abs() < 1e-4, "{points:?}");
+        }
+        let mut doc = Document::default();
+        let circle = doc.add(Curve::circle([0.0; 3], 5.0).unwrap());
+        doc.select(&[circle]);
+        run(&mut doc, &["rebuild", "8"]);
+        let made = doc.state().objects[0].curve().unwrap();
+        assert!((made.length().unwrap() - 31.396_907).abs() < 1e-3);
+        assert!(made.is_closed().unwrap());
     }
 
     #[test]
