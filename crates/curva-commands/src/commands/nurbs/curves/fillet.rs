@@ -1,13 +1,13 @@
 //! `Fillet`, as in Rhino: rounds the corner between two curves, keeping the sides clicked. A
-//! number typed at either prompt sets `Radius`. `Join` and `Trim` are Rhino's; `ExtendArcsBy`,
+//! number typed at either prompt sets `Radius`. `Join`, `Trim` and `ExtendArcsBy` are Rhino's;
 //! `ExtendOtherCurvesBy` and `Dynamic` are still to come (`docs/commands/rhino-reference.md`).
 
-use super::corner::{JOIN, TRIM, corner_made, offered};
+use super::corner::{ARCS_BY, JOIN, TRIM, arc_choices, arcs_by, corner_made, offered};
 use crate::Message;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{fillet_curves, gap};
+use curva_kernel::{fillet_reaching, gap};
 
 const RADIUS: &str = "Radius";
 
@@ -21,7 +21,12 @@ impl Recipe for Fillet {
         OptionDef::distance(RADIUS, 1.0, true),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
+        OptionDef::name(ARCS_BY, "Arc"),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        arc_choices(option)
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let pick = |prompt| offered(cx, StepDef::pick(prompt).number_sets(RADIUS), RADIUS);
@@ -51,7 +56,8 @@ impl Recipe for Fillet {
         if same && gap(a, b) <= ON_CURVE {
             return Ok(Made::default());
         }
-        let mut parts = fillet_curves(&first, a, &second, b, cx.number(RADIUS), same)
+        let radius = cx.number(RADIUS);
+        let mut parts = fillet_reaching((&first, a), (&second, b), radius, same, arcs_by(cx))
             .map_err(failed)?
             .into_iter();
         let made = match (parts.next(), parts.next()) {

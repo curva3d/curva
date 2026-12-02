@@ -1,14 +1,14 @@
 //! `Chamfer`, as in Rhino: cuts the corner between two lines, arcs or polyline segments with a
 //! straight line, each distance measured in a straight line from the corner (#845). `Distances`
 //! are for the curve clicked first and the one clicked second; a number typed at either prompt sets
-//! both. Rhino's `ExtendArcsBy` and `ExtendOtherCurvesBy` are still to come
+//! both. Rhino's `ExtendOtherCurvesBy` is still to come, with NURBS curves
 //! (`docs/commands/rhino-reference.md`).
 
-use super::corner::{JOIN, TRIM, corner_made, offered};
+use super::corner::{ARCS_BY, JOIN, TRIM, arc_choices, arcs_by, corner_made, offered};
 use crate::Message;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
-use curva_kernel::chamfer_curves;
+use curva_kernel::chamfer_reaching;
 
 const DISTANCES: &str = "Distances";
 
@@ -22,7 +22,12 @@ impl Recipe for Chamfer {
         OptionDef::distances(DISTANCES, 1.0),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
+        OptionDef::name(ARCS_BY, "Arc"),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        arc_choices(option)
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let pick = |prompt| offered(cx, StepDef::pick(prompt).number_sets(DISTANCES), DISTANCES);
@@ -52,7 +57,8 @@ impl Recipe for Chamfer {
             return Ok(Made::default());
         }
         let (one, two) = (cx.number(DISTANCES), cx.second_number(DISTANCES));
-        let done = chamfer_curves(&first, a, &second, b, one, two).map_err(failed)?;
+        let done =
+            chamfer_reaching((&first, a, one), (&second, b, two), arcs_by(cx)).map_err(failed)?;
         let made = corner_made(
             cx,
             (first_id, done.first),
