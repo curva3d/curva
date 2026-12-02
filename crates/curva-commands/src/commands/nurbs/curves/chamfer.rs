@@ -1,14 +1,14 @@
 //! `Chamfer`, as in Rhino: cuts the corner between two lines, arcs or polyline segments with a
-//! straight line, each distance measured in a straight line from the corner (#845). A number typed
-//! at either prompt sets `Distances`, used on both lines. Rhino's separate second distance, `Join`,
-//! `Trim`, `ExtendArcsBy` and `ExtendOtherCurvesBy` are still to come
+//! straight line, each distance measured in a straight line from the corner (#845). `Distances`
+//! are for the curve clicked first and the one clicked second; a number typed at either prompt sets
+//! both. Rhino's `ExtendOtherCurvesBy` is still to come, with NURBS curves
 //! (`docs/commands/rhino-reference.md`).
 
+use super::corner::{ARCS_BY, JOIN, TRIM, arc_choices, arcs_by, corner_made, offered};
 use crate::Message;
 use crate::commands::curve_at;
-use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
-use curva_document::Shape;
-use curva_kernel::chamfer_curves;
+use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use curva_kernel::chamfer_reaching;
 
 const DISTANCES: &str = "Distances";
 
@@ -18,12 +18,22 @@ pub struct Chamfer;
 
 impl Recipe for Chamfer {
     const NAME: &'static str = "chamfer";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::distance(DISTANCES, 1.0, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::distances(DISTANCES, 1.0),
+        OptionDef::toggle(JOIN, false),
+        OptionDef::toggle(TRIM, true),
+        OptionDef::name(ARCS_BY, "Arc"),
+    ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        arc_choices(option)
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::pick("prompt.chamfer.first").number_sets(DISTANCES)];
+        let pick = |prompt| offered(cx, StepDef::pick(prompt).number_sets(DISTANCES), DISTANCES);
+        let mut steps = vec![pick("prompt.chamfer.first")];
         if !cx.values.is_empty() {
-            steps.push(StepDef::pick("prompt.chamfer.second").number_sets(DISTANCES));
+            steps.push(pick("prompt.chamfer.second"));
         }
         steps
     }
@@ -46,20 +56,18 @@ impl Recipe for Chamfer {
         if first_id == second_id {
             return Ok(Made::default());
         }
-        let distance = cx.number(DISTANCES);
-        let done = chamfer_curves(&first, a, &second, b, distance, distance).map_err(failed)?;
+        let (one, two) = (cx.number(DISTANCES), cx.second_number(DISTANCES));
+        let done =
+            chamfer_reaching((&first, a, one), (&second, b, two), arcs_by(cx)).map_err(failed)?;
+        let made = corner_made(
+            cx,
+            (first_id, done.first),
+            (second_id, done.second),
+            Some(done.across),
+        )?;
         Ok(Made {
-            remove: vec![first_id, second_id],
-            derived: [done.first, done.second, done.across]
-                .into_iter()
-                .map(|curve| Derived {
-                    shape: Shape::Curve(curve),
-                    from: first_id,
-                    history: None,
-                })
-                .collect(),
             message: Some(Message::new("done.chamfer")),
-            ..Made::default()
+            ..made
         })
     }
 }

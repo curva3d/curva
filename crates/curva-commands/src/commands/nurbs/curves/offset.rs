@@ -98,10 +98,10 @@ impl Recipe for Offset {
                 continue;
             }
             for side in sides {
-                let copy = curve
-                    .offset_with(normal, distance, *side, corner)
+                let copies = curve
+                    .offset_pieces(normal, distance, *side, corner)
                     .map_err(failed)?;
-                derived.push(Derived {
+                derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
                     history: Some(curva_document::Recipe::Offset {
@@ -110,8 +110,9 @@ impl Recipe for Offset {
                         distance,
                         side: *side,
                         corner,
+                        piece,
                     }),
-                });
+                }));
             }
         }
         let count = derived.len();
@@ -191,6 +192,37 @@ mod tests {
             .unwrap()
             .sample()
             .unwrap()[0]
+    }
+
+    /// Rhino 8 (#885): two rooms joined by a neck 1 wide, offset inwards by 1, are two curves; each
+    /// remembers how it was made.
+    #[test]
+    fn an_offset_that_falls_apart_is_several_curves() {
+        let room = |x: f64| [[x, 0.0], [x + 6.0, 0.0]];
+        let mut points = [room(0.0), [[6.0, 2.5], [10.0, 2.5]], room(10.0)].concat();
+        let back = points.clone().into_iter().rev();
+        points.extend(back.map(|[x, y]| [x, 6.0 - y]));
+        let points = points.into_iter().map(|[x, y]| [x, y, 0.0]).collect();
+        let mut doc = Document::default();
+        let id = doc.add(Curve::polyline(points, true).unwrap());
+        doc.select(&[id]);
+        doc.set_recording_history(true);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.click(&mut doc, [3.0, 3.0, 0.0]);
+        let lowest = |doc: &Document| -> Vec<f64> {
+            let copies = doc.state().objects.iter().filter(|o| o.id != id);
+            let mut found: Vec<f64> = copies
+                .map(|o| o.shape.bounds().unwrap().0[0].round())
+                .collect();
+            found.sort_by(f64::total_cmp);
+            found
+        };
+        assert_eq!(lowest(&doc), [1.0, 11.0]);
+        for object in doc.state().objects.iter().filter(|o| o.id != id) {
+            assert!((object.curve().unwrap().length().unwrap() - 16.0).abs() < 1e-6);
+            assert!(object.recipe.is_some());
+        }
     }
 
     #[test]

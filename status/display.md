@@ -18,7 +18,7 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 **Found**
 - With Vertex off, Int snaps to a mesh's own vertices, because the chains its wires are drawn in count as different objects. Not changed, and not compared with Rhino 8.
-- The viewport tests crashed once in NVIDIA's driver (`nvoglv64.dll`, access violation) on 3 December, and Windows recorded the same crash on 1 December. Four full runs after it did not crash. Cause unknown.
+- The viewport tests crashed once in NVIDIA's driver (`nvoglv64.dll`, access violation) on 3 December, and Windows recorded the same crash on 1 December. Four full runs after it did not crash. Cause unknown; every case found, on GitHub too, is in #899.
 
 ## 1 December 2026
 

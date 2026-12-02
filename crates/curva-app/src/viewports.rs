@@ -243,13 +243,14 @@ impl Curva {
         if !model_same {
             // Text fields read the file and the time as well as the model.
             self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+            let ink = if self.sheets.open.is_some() {
+                PAPER_INK
+            } else {
+                theme::current().viewport.ink
+            };
+            let seen = self.state_to_draw().into_owned();
             self.outlines =
-                Outlines::of_space(self.doc.state(), self.doc.space(), &mut self.drawing.meshes)
-                    .inked(if self.sheets.open.is_some() {
-                        PAPER_INK
-                    } else {
-                        theme::current().viewport.ink
-                    });
+                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes).inked(ink);
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
         }
@@ -387,6 +388,7 @@ impl Curva {
             ViewRequest::ZoomBy(factor) => {
                 self.panes[self.active].camera.zoom(1.0 / factor);
             }
+            ViewRequest::PanBy(step) => self.pan_step(step),
             ViewRequest::ZoomWindow(a, b) => {
                 let low = std::array::from_fn(|axis| a[axis].min(b[axis]));
                 let high = std::array::from_fn(|axis| a[axis].max(b[axis]));
@@ -455,6 +457,10 @@ impl Curva {
     /// part they leave free, so what is framed is not hidden behind them.
     pub(crate) fn frame_all(&mut self, low: Point, high: Point) {
         for pane in 0..VIEW_SLOTS {
+            // Inside a detail what is framed is the model's, and the sheet stays where it is.
+            if self.inside_detail().is_some() && self.shows_sheet(pane) {
+                continue;
+            }
             self.panes[pane].camera.frame(low, high);
             let Some((rect, visible)) = self.pane_areas[pane] else {
                 continue;
@@ -581,9 +587,17 @@ impl Curva {
             aimed,
         };
         for (pane, rect, _) in &shown {
+            if self.inside_detail().is_some() && self.shows_sheet(*pane) {
+                self.paint_still_sheet(ui, *pane, *rect);
+                continue;
+            }
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
-            ui.painter().add(egui_wgpu_callback(*rect, drawing));
+            let painter = ui.painter().with_clip_rect(rect.intersect(area));
+            painter.add(egui_wgpu_callback(*rect, drawing));
             self.paint_pane_marks(ui, *pane, *rect, &frame);
+            if self.inside_detail().is_some() {
+                self.mark_inside(ui, area, *rect);
+            }
         }
     }
 
@@ -615,8 +629,22 @@ impl Curva {
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-            self.handle_mouse(ui, pane, &response, pane_size(rect));
+            if self.inside_detail().is_some() && self.shows_sheet(pane) {
+                // Around a detail being worked in, only moving the sheet and leaving the detail.
+                if !self.sheet_double_click(pane, &response, pane_size(rect)) {
+                    self.navigate(ui, pane, &response, pane_size(rect));
+                }
+                if self.inside_detail().is_some() {
+                    self.active = crate::inside_detail::DETAIL_PANE;
+                }
+            } else {
+                self.handle_mouse(ui, pane, &response, pane_size(rect));
+            }
             shown.push((pane, rect, response));
+        }
+        // The detail worked in lies on top of its sheet.
+        if let Some(&(_, rect, _)) = shown.first() {
+            shown.extend(self.lay_out_detail(ui, rect));
         }
         shown
     }

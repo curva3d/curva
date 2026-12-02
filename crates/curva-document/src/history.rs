@@ -28,6 +28,9 @@ pub enum Recipe {
         /// How its outside corners are filled; sharp in files from before #849.
         #[serde(default)]
         corner: curva_kernel::OffsetCorner,
+        /// Which of the offset's curves it is, when the offset falls apart into several (#885).
+        #[serde(default)]
+        piece: usize,
     },
     /// A mesh of the surface or solid `source` (Rhino's `Mesh`).
     MeshOf {
@@ -66,11 +69,14 @@ impl Recipe {
                 distance,
                 side,
                 corner,
+                piece,
                 ..
             } => source
                 .curve()?
-                .offset_with(*normal, *distance, *side, *corner)
-                .ok()
+                .offset_pieces(*normal, *distance, *side, *corner)
+                .ok()?
+                .into_iter()
+                .nth(*piece)
                 .map(Shape::Curve),
             Self::MeshOf { density, .. } => {
                 let body = source.body()?;

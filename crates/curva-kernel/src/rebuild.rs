@@ -63,7 +63,8 @@ impl Curve {
         Curve::nurbs(degree, knots, points, Vec::new())
     }
 
-    /// The open curve rebuilt with `count` control points of `degree`, as Rhino rebuilds it
+    /// The curve rebuilt with `count` control points of `degree`, as Rhino rebuilds it; a closed
+    /// one smooth all the way round (#870). An open one
     /// (#716, #858, measured): uniform knots, the same ends, and through the old curve at each
     /// inner control point's own place along its length. With `keep_tangents` (Rhino's
     /// `PreserveEndTangents`) the second and second-last points are then moved square onto the
@@ -80,6 +81,9 @@ impl Curve {
             return Err(bad(
                 "a rebuilt curve needs more control points than its degree",
             ));
+        }
+        if !matches!(self, Curve::Point { .. }) && self.is_closed()? {
+            return self.rebuilt_closed(count, degree);
         }
         let old = Spline::of(self)?.clamped()?;
         let (s0, s1) = old.domain();
@@ -122,8 +126,20 @@ impl Curve {
 /// point's own place (its Greville abscissa), found along the old curve's length, as Rhino's
 /// Rebuild runs the new curve's parameter along the old one's length.
 fn points_to_fit(old: &Spline, knots: &[f64], count: usize, degree: usize) -> Vec<(f64, Point)> {
-    let (s0, s1) = old.domain();
     let spans = (count - degree) as f64;
+    let at_length = along_length(old, count);
+    (1..count - 1)
+        .map(|i| {
+            let u = knots[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
+            (u, at_length(u / spans))
+        })
+        .collect()
+}
+
+/// The place a share of the way along the curve's length, measured finely enough for a rebuild
+/// with `count` points.
+pub(crate) fn along_length(old: &Spline, count: usize) -> impl Fn(f64) -> Point {
+    let (s0, s1) = old.domain();
     let samples = SAMPLES_PER_POINT * count;
     let dense: Vec<Point> = (0..=samples)
         .map(|k| old.point(s0 + (s1 - s0) * k as f64 / samples as f64))
@@ -133,19 +149,13 @@ fn points_to_fit(old: &Spline, knots: &[f64], count: usize, degree: usize) -> Ve
         along.push(along[along.len() - 1] + crate::gap(pair[0], pair[1]));
     }
     let length = along[samples].max(1e-12);
-    let at_length = |share: f64| -> Point {
+    move |share: f64| -> Point {
         let want = share * length;
         let k = along.partition_point(|s| *s < want).clamp(1, samples);
         let (a, b) = (along[k - 1], along[k]);
         let w = if b > a { (want - a) / (b - a) } else { 0.0 };
         std::array::from_fn(|c| dense[k - 1][c] * (1.0 - w) + dense[k][c] * w)
-    };
-    (1..count - 1)
-        .map(|i| {
-            let u = knots[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
-            (u, at_length(u / spans))
-        })
-        .collect()
+    }
 }
 
 fn plus(p: Point, d: Point, by: f64) -> Point {

@@ -6,6 +6,13 @@ use super::*;
 pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "zoom" => pen.magnifier(),
+        // A view with what it shows sliding both ways.
+        "pan" => {
+            pen.rect(2.5, 4.5, 17.0, 13.0);
+            pen.line_in((6.0, 11.0), (16.0, 11.0), pen.accent());
+            pen.arrow_head((6.0, 11.0), (16.0, 11.0), pen.accent());
+            pen.arrow_head((16.0, 11.0), (6.0, 11.0), pen.accent());
+        }
         "zoomextents" => {
             pen.magnifier();
             for (a, b, c) in [

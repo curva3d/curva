@@ -19,11 +19,11 @@ impl Curva {
         let (clips, pane_faces, section_lines) = if self.shows_sheet(pane) {
             (Vec::new(), Arc::clone(&frame.faces), Arc::default())
         } else {
-            self.clipped_view(
+            let view = self.inside_detail().map_or(
                 curva_document::clipping::ClipView::Viewport(pane),
-                &frame.faces,
-                origin,
-            )
+                curva_document::clipping::ClipView::Detail,
+            );
+            self.clipped_view(view, &frame.faces, origin)
         };
         let look = self.grid_look(pane);
         self.panes[pane].restyle_grid(look);
@@ -40,7 +40,7 @@ impl Curva {
             slot: pane,
             // No grid on a layout's paper, as in Rhino 8, whose page shows none even with its grid
             // on (#830).
-            grid: if self.settings.grid && !self.shows_sheet(pane) {
+            grid: if self.settings.grid && self.sheets.open.is_none() {
                 Arc::clone(&self.panes[pane].grid)
             } else {
                 Arc::default()
@@ -80,7 +80,6 @@ impl Curva {
         let size = pane_size(rect);
         self.paint_sheet_over_details(ui, pane, rect, frame);
         self.paint_page(ui, pane, rect);
-
         self.paint_frame(ui, pane, rect);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);

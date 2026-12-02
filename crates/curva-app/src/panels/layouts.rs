@@ -19,13 +19,13 @@ impl Curva {
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         // The model first, so the panel opens it as it opens a layout.
         let model = self.text.render(&Message::new("ui.layout.model"));
-        if ui_kit::wide_choice(ui, self.doc.space().is_none(), model).clicked()
-            && self.doc.space().is_some()
+        if ui_kit::wide_choice(ui, self.open_layout().is_none(), model).clicked()
+            && self.open_layout().is_some()
         {
             if self.processor.is_running() {
                 self.processor.cancel(&mut self.doc);
             }
-            self.doc.set_space(None);
+            self.go_to_space(None);
         }
         ui.add_space(4.0);
         if ui
@@ -89,7 +89,7 @@ impl Curva {
         layout: &curva_document::layouts::Layout,
         index: usize,
     ) -> Option<RowAction> {
-        let open = self.doc.space();
+        let open = self.open_layout();
         let mut action = None;
         ui.horizontal(|ui| {
             let handle = ui
@@ -130,7 +130,7 @@ impl Curva {
         index: usize,
         count: usize,
     ) -> Option<RowAction> {
-        let open = self.doc.space();
+        let open = self.open_layout();
         let mut action = None;
         ui.horizontal(|ui| {
             let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -169,13 +169,13 @@ impl Curva {
                 if self.processor.is_running() {
                     self.processor.cancel(&mut self.doc);
                 }
-                self.doc.set_space(Some(id));
+                self.go_to_space(Some(id));
             }
             RowAction::Copy(id) => {
                 if self.processor.is_running() {
                     self.processor.cancel(&mut self.doc);
                 }
-                self.doc.set_space(Some(id));
+                self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
             }
             RowAction::Delete(id) => self.undoable(|doc| doc.delete_layout(id)),
@@ -183,8 +183,8 @@ impl Curva {
             RowAction::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
                 // The open sheet is framed again at its new size.
-                if self.doc.space() == Some(id) {
-                    self.doc.set_space(None);
+                if self.open_layout() == Some(id) {
+                    self.go_to_space(None);
                     self.follow_space();
                     self.doc.set_space(Some(id));
                 }
