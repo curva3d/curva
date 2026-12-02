@@ -54,17 +54,7 @@ fn detail_camera(
     frame_mm: [f64; 2],
     model_mm: f64,
 ) -> model::View {
-    let (direction, up): (P3, P3) = curva_document::layouts::flat_view_axes(&detail.projection)
-        .unwrap_or_else(|| {
-            let s = 1.0 / 3f64.sqrt();
-            ([-s, s, -s], [0.0, 0.0, 1.0])
-        });
-    let up = {
-        let along: f64 = (0..3).map(|k| up[k] * direction[k]).sum();
-        let v: P3 = std::array::from_fn(|k| up[k] - direction[k] * along);
-        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-12);
-        v.map(|c| c / l)
-    };
+    let (direction, up): (P3, P3) = detail.line_of_sight();
     let target = detail.target;
     match detail.scale {
         Some(scale) => {
@@ -88,11 +78,12 @@ fn detail_camera(
             }
         }
         None => {
-            let distance = detail.distance.max(1e-6);
+            // The lens's 24 mm of film span the frame's height, as in Curva's views.
+            let lens = detail.look.and_then(|l| l.lens).unwrap_or(50.0);
+            let distance = detail.distance.max(1e-6) * lens / 24.0;
             let near = distance / 100.0;
-            // A 50 mm lens on 36 mm film across the frame's longer side.
-            let half = near * 18.0 / 50.0;
-            let aspect = frame_mm[1] / frame_mm[0].max(1e-12);
+            let half_height = near * 12.0 / lens;
+            let half_width = half_height * frame_mm[0] / frame_mm[1].max(1e-12);
             model::View {
                 name: String::new(),
                 location: std::array::from_fn(|k| target[k] - direction[k] * distance),
@@ -101,10 +92,10 @@ fn detail_camera(
                 target,
                 parallel: false,
                 frustum: [
-                    -half,
-                    half,
-                    -half * aspect,
-                    half * aspect,
+                    -half_width,
+                    half_width,
+                    -half_height,
+                    half_height,
                     near,
                     distance * 100.0,
                 ],

@@ -2,6 +2,17 @@
 
 use crate::*;
 
+/// The views a detail can be given, as they are listed.
+const DETAIL_VIEWS: [&str; 7] = [
+    "Top",
+    "Bottom",
+    "Front",
+    "Back",
+    "Right",
+    "Left",
+    "Perspective",
+];
+
 impl Curva {
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
@@ -14,15 +25,16 @@ impl Curva {
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
-                for key in ["Top", "Front", "Right", "Perspective"] {
+                for key in DETAIL_VIEWS {
                     ui_kit::pick(ui, &mut changed.projection, key.to_owned(), key);
                 }
             });
             ui.end_row();
-            if changed.projection == "Perspective" {
-                changed.scale = None;
-            } else if changed.scale.is_none() {
-                changed.scale = Some(0.01);
+            // Another standard view looks its own way; a turned flat view keeps its scale.
+            if changed.projection != detail.projection {
+                changed.look = None;
+                changed.scale =
+                    (changed.projection != "Perspective").then(|| changed.scale.unwrap_or(0.01));
             }
             if let Some(scale) = changed.scale {
                 ui.label(say("ui.detail.scale"));

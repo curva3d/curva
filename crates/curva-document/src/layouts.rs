@@ -69,8 +69,8 @@ pub struct Detail {
     pub projection: String,
     /// The model point at the frame's centre.
     pub target: curva_kernel::Point,
-    /// For a perspective detail, its distance from the target; a scaled detail's follows from
-    /// its scale and its frame's height.
+    /// For a perspective detail, how much of the model it shows from its bottom to its top, at the
+    /// target; a scaled detail's follows from its scale and its frame's height.
     pub distance: f64,
     /// Paper length per model length, both in millimetres (1:50 is 0.02); `None` for a
     /// perspective detail, which has no scale.
@@ -82,6 +82,66 @@ pub struct Detail {
     /// Layers hidden in this detail only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_layers: Vec<u64>,
+    /// The way it looks, where that is not its standard view's: turned while worked in, or from a
+    /// file (#873). Files saved before this was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<DetailLook>,
+}
+
+/// The way a detail looks, when not its standard view's. It is flat when the detail has a scale.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DetailLook {
+    /// The direction looked along, of length 1.
+    pub direction: Point,
+    /// Up on the sheet, of length 1 and square to `direction`.
+    pub up: Point,
+    /// A perspective's lens length in millimetres, as Rhino gives it; `None` for the standard lens.
+    pub lens: Option<f64>,
+}
+
+impl DetailLook {
+    /// Looks along `direction` with `up` as near the top as it can be; `None` when they give no
+    /// direction, or the same one.
+    #[must_use]
+    pub fn new(direction: Point, up: Point, lens: Option<f64>) -> Option<Self> {
+        let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let unit = |v: Point| {
+            let length = dot(v, v).sqrt();
+            (length.is_finite() && length > 1e-9).then(|| v.map(|c| c / length))
+        };
+        let direction = unit(direction)?;
+        let along = dot(up, direction);
+        let up = unit(std::array::from_fn(|k| up[k] - direction[k] * along))?;
+        Some(Self {
+            direction,
+            up,
+            lens,
+        })
+    }
+}
+
+impl Detail {
+    /// Whether it has no perspective, and so a scale.
+    #[must_use]
+    pub fn is_flat(&self) -> bool {
+        self.scale.is_some() || self.projection != "Perspective"
+    }
+
+    /// The direction it looks along, and up on the sheet.
+    #[must_use]
+    pub fn line_of_sight(&self) -> (Point, Point) {
+        if let Some(look) = self.look {
+            return (look.direction, look.up);
+        }
+        flat_view_axes(&self.projection).unwrap_or_else(|| {
+            // Where a new perspective view looks from.
+            let ((sin, cos), (rise, level)) = ((-1f64).sin_cos(), 0.6f64.sin_cos());
+            (
+                [-level * cos, -level * sin, -rise],
+                [-rise * cos, -rise * sin, level],
+            )
+        })
+    }
 }
 
 /// The flat standard views a detail can show, by key, each with the way it looks and the
@@ -447,6 +507,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         assert_eq!(doc.details_on(sheet).len(), 1);

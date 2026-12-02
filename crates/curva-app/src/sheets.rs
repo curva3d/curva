@@ -297,10 +297,7 @@ impl Curva {
         model_height: f64,
         shown: egui::Rect,
     ) -> curva_viewport::Drawing {
-        let view =
-            curva_viewport::StandardView::from_key(&detail.projection).unwrap_or(StandardView::Top);
-        let mut camera = view.camera();
-        camera.show_exactly(detail.target, model_height / 2.0);
+        let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
         let model = self.model_scene(&detail.hidden_layers);
         let scene = model.lines(style.solid());

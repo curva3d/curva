@@ -122,6 +122,7 @@ pub(crate) fn framed_detail(
                 },
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         Some(scale)
@@ -234,7 +235,7 @@ impl Command for Detail {
                 };
                 for frame in &frames {
                     doc.change_detail(*frame, |d| {
-                        if d.projection != "Perspective" {
+                        if d.is_flat() {
                             d.scale = Some(scale);
                         }
                     });

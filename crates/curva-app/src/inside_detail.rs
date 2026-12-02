@@ -65,13 +65,7 @@ impl Curva {
         detail: &curva_document::layouts::Detail,
         height: f64,
     ) -> curva_viewport::Camera {
-        let view = StandardView::from_key(&detail.projection).unwrap_or(StandardView::Top);
-        let mut camera = view.camera();
-        camera.show_exactly(
-            detail.target,
-            self.detail_model_height(detail, height) / 2.0,
-        );
-        camera
+        curva_viewport::Camera::of_detail(detail, self.detail_model_height(detail, height))
     }
 
     /// Enters the detail framed by `frame`, leaving any other first.
@@ -231,6 +225,7 @@ impl Curva {
         // Only a real change: rounding alone would write to the model every frame.
         let still = curva_kernel::gap(camera.target, kept.target) <= 1e-9 * showed
             && (shows / showed - 1.0).abs() <= 1e-9
+            && camera.looks_as(&kept)
             && view.key() == detail.projection;
         if still {
             return;
@@ -245,6 +240,7 @@ impl Curva {
         let flat = camera.is_parallel();
         self.doc.change_detail(frame, |d| {
             view.key().clone_into(&mut d.projection);
+            d.look = camera.detail_look(view);
             d.target = camera.target;
             d.distance = shows;
             d.scale = flat.then(|| (per_height / shows).clamp(1e-6, 1e3));
