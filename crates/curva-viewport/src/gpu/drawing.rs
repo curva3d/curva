@@ -165,9 +165,10 @@ impl Drawing {
                     (frame.min * points).max(low),
                     (frame.max * points).min(high),
                 );
-                let (w, h) = (b.x.floor() - a.x.ceil(), b.y.floor() - a.y.ceil());
-                (w >= 1.0 && h >= 1.0)
-                    .then(|| [a.x.ceil() as u32, a.y.ceil() as u32, w as u32, h as u32])
+                // Exactly the pixels the detail's picture was copied to ([`Self::draw_on`]), or it
+                // keeps covering the sheet's lines in the first pixel at its top and left.
+                let (w, h) = (b.x - a.x, b.y - a.y);
+                (w >= 1.0 && h >= 1.0).then_some([a.x as u32, a.y as u32, w as u32, h as u32])
             })
             .collect();
         let picture = resources
