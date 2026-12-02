@@ -590,6 +590,23 @@ millions. Two runs:
 Rhino 8 on the same 16 rings, timed by drawing the view into a 1920 × 1080 picture 15 times
 (which adds copying the picture back): about 84 ms a frame in Shaded.
 
+### Snapping over big meshes (3 December 2026, #867)
+
+`cargo run --release -p curva-viewport --example snap_costs`: 16 mesh rings of 980,000 triangles, the
+view turning a little before each of 60 snaps. The cursor is between rings, with the nearest rim up to
+12 pixels away, as in the *meshes* benchmark. Average per snap, one run before and two after, other
+builds running on the machine:
+
+| Snaps on | Before | After |
+|---|---|---|
+| Int alone | 31.4 ms | 9.3, 9.6 ms |
+| Perp alone | 8.6 ms | 3.6, 3.5 ms |
+| None | 1.4 ms | 0.0 ms |
+| The kinds on at first | 31.2 ms | 9.2, 9.2 ms |
+
+With the cursor on a ring, the kinds on at first take 7.0 and 7.6 ms after, 21.6 and 26.4 ms the
+slowest; that was not measured before the change.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva

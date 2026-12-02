@@ -6,11 +6,13 @@ use crate::{Camera, Outlines};
 
 mod guides;
 mod knots;
+mod places;
 mod sites;
 mod tangent;
 pub(crate) mod ties;
 use curva_kernel::{Point, closest_between};
 pub use guides::Guides;
+use rayon::prelude::*;
 pub(crate) use sites::{body_sites, piece_sites};
 
 /// How close to something the cursor must be to snap to it, in pixels.
@@ -19,6 +21,11 @@ const SNAP_REACH: f64 = 12.0;
 /// still be searched for meeting points and perpendicular feet: a meeting point lies on its
 /// second segment only to within `MEETING_TOLERANCE`, which may show as a fraction of a pixel.
 const SEGMENT_MARGIN: f64 = 1.0;
+/// How near the cursor segments are searched first, then next, in pixels (#867). Over a big mesh
+/// thousands lie within a few pixels, and an answer this near makes the rest needless.
+const FIRST_REACHES: [f64; 2] = [0.5, 3.0];
+/// How much farther than the nearest segment an answer is looked for first, in pixels (#867).
+const FIRST_STEP: f64 = 0.05;
 /// How close two curves must come, in millimetres, to count as meeting.
 const MEETING_TOLERANCE: f64 = 1e-3;
 /// The spacing grid snap rounds to, in millimetres.
@@ -200,6 +207,7 @@ fn site(kind: SnapKind, point: Point) -> Site {
     }
 }
 
+#[derive(Clone, Copy)]
 struct NearbySegment {
     object: usize,
     a: Point,
@@ -247,8 +255,10 @@ fn collect_near(
     }
 }
 
-/// Where segments of different objects meet. Segments are sorted along X and only those that
-/// overlap there are compared, as comparing every pair is far too slow when zoomed out.
+/// Where segments of different objects meet. Segments are sorted along the axis they spread widest
+/// on, and only those that overlap there are compared, as comparing every pair is far too slow when
+/// zoomed out. Each point is worked out from the segment first along X, and they come in that order,
+/// so a point is the same to the last digit whichever other segments are searched with it.
 fn meeting_points(segments: &[NearbySegment]) -> Vec<Point> {
     let spans = |segment: &NearbySegment| {
         let span = |axis: usize| {
@@ -261,26 +271,50 @@ fn meeting_points(segments: &[NearbySegment]) -> Vec<Point> {
     };
     let mut sorted: Vec<(&NearbySegment, [(f64, f64); 3])> =
         segments.iter().map(|s| (s, spans(s))).collect();
+    let spread = |axis: usize| {
+        let spans = sorted.iter().map(|(_, spans)| spans[axis]);
+        let (low, high) = spans.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), span| {
+            (low.min(span.0), high.max(span.1))
+        });
+        high - low
+    };
+    let widest = [1, 2].into_iter().fold(0, |widest, axis| {
+        if spread(axis) > spread(widest) {
+            axis
+        } else {
+            widest
+        }
+    });
     sorted.sort_by(|a, b| a.1[0].0.total_cmp(&b.1[0].0));
+    let mut sorted: Vec<_> = (0..sorted.len()).zip(sorted).collect();
+    if widest != 0 {
+        sorted.sort_by(|a, b| a.1.1[widest].0.total_cmp(&b.1.1[widest].0));
+    }
     let mut found = Vec::new();
-    for (index, (one, one_spans)) in sorted.iter().enumerate() {
-        for (other, other_spans) in sorted[index + 1..]
+    for (index, (rank, (one, one_spans))) in sorted.iter().enumerate() {
+        for (other_rank, (other, other_spans)) in sorted[index + 1..]
             .iter()
-            .take_while(|(_, spans)| spans[0].0 <= one_spans[0].1)
+            .take_while(|(_, (_, spans))| spans[widest].0 <= one_spans[widest].1)
         {
-            let overlap = (1..3).all(|axis| {
+            let overlap = (0..3).all(|axis| {
                 one_spans[axis].0 <= other_spans[axis].1 && other_spans[axis].0 <= one_spans[axis].1
             });
             if overlap && other.object != one.object {
+                let (ranks, one, other) = if rank < other_rank {
+                    ((*rank, *other_rank), one, other)
+                } else {
+                    ((*other_rank, *rank), other, one)
+                };
                 let (s, t) = closest_between((one.a, one.b), (other.a, other.b));
                 let point = along(one.a, one.b, s);
                 if length(sub(point, along(other.a, other.b, t))) <= MEETING_TOLERANCE {
-                    found.push(point);
+                    found.push((ranks, point));
                 }
             }
         }
     }
-    found
+    found.sort_unstable_by_key(|(ranks, _)| *ranks);
+    found.into_iter().map(|(_, point)| point).collect()
 }
 
 /// The lowest and highest corners around a run of points.
@@ -372,8 +406,8 @@ pub(crate) fn box_beyond(
 pub(crate) struct SnapIndex {
     /// One item per entry of `Outlines::objects`, by its box.
     objects: std::sync::Arc<std::sync::OnceLock<BoxTree>>,
-    /// One item per entry of `Outlines::sites`, by its point.
-    sites: std::sync::Arc<std::sync::OnceLock<BoxTree>>,
+    /// The entries of `Outlines::sites`, by kind.
+    sites: std::sync::Arc<std::sync::OnceLock<places::PlaceTrees>>,
 }
 
 /// Outlines compare by what they hold; the index is only a quicker way to search it.
@@ -390,10 +424,10 @@ impl Outlines {
     pub fn prepare_snapping(&self) {
         let index = self.snap_index.clone();
         let boxes = self.object_boxes();
-        let points = self.site_points();
+        let kinds = places::parted(&self.sites);
         std::thread::spawn(move || {
             index.objects.get_or_init(|| BoxTree::new(boxes));
-            index.sites.get_or_init(|| BoxTree::new(points));
+            index.sites.get_or_init(|| places::PlaceTrees::new(kinds));
         });
     }
 
@@ -405,24 +439,16 @@ impl Outlines {
             .collect()
     }
 
-    /// Each snap place as a box around its point, in order.
-    fn site_points(&self) -> Vec<(Point, Point)> {
-        self.sites
-            .iter()
-            .map(|site| (site.point, site.point))
-            .collect()
-    }
-
     fn object_tree(&self) -> &BoxTree {
         self.snap_index
             .objects
             .get_or_init(|| BoxTree::new(self.object_boxes()))
     }
 
-    fn site_tree(&self) -> &BoxTree {
+    fn place_trees(&self) -> &places::PlaceTrees {
         self.snap_index
             .sites
-            .get_or_init(|| BoxTree::new(self.site_points()))
+            .get_or_init(|| places::PlaceTrees::new(places::parted(&self.sites)))
     }
 
     /// The entries of `objects` whose boxes come within `reach` pixels of the cursor, in their own
@@ -446,17 +472,23 @@ impl Outlines {
         (cursor, reach): ([f64; 2], f64),
         drawing: &[Point],
     ) -> Vec<NearbySegment> {
-        let mut found = Vec::new();
         // A box inside a box out of reach is out of reach too (`box_beyond` tests the box's
         // projected outline), so the tree skips only what testing each object would skip.
         let near = self
             .object_tree()
             .query(|bounds| !box_beyond(view, bounds, (cursor, reach)));
-        for object in near {
-            if let Some((_, points)) = self.objects.get(object) {
-                collect_near(&mut found, view, (cursor, reach), object, points);
-            }
-        }
+        // On all cores, as a big mesh has thousands of wires near; in the objects' order all the same.
+        let mut found: Vec<NearbySegment> = near
+            .par_iter()
+            .with_min_len(64)
+            .flat_map_iter(|&object| {
+                let mut found = Vec::new();
+                if let Some((_, points)) = self.objects.get(object) {
+                    collect_near(&mut found, view, (cursor, reach), object, points);
+                }
+                found
+            })
+            .collect();
         collect_near(&mut found, view, (cursor, reach), usize::MAX, drawing);
         found
     }
@@ -490,13 +522,6 @@ impl Outlines {
     ) -> Option<SnapHit> {
         let view = camera.projector(size);
         let gap = |point: Point| point_gap(&view, cursor, point);
-        let offer = |offered: &mut Vec<(f64, SnapHit)>, kind: SnapKind, point: Point| {
-            if let Some(distance) = gap(point)
-                && distance <= SNAP_REACH
-            {
-                offered.push((distance, SnapHit::at(kind, point)));
-            }
-        };
         // In a shaded view, a point behind a face cannot be seen and is not offered.
         let seen = |point: Point| !set.visible_only || !self.hidden(camera, size, point);
         // The nearest place seen so far (#130). A meeting point lies on both its segments and a
@@ -506,34 +531,29 @@ impl Outlines {
         let reach = best
             .as_ref()
             .map_or(SNAP_REACH, |(distance, _)| distance + SEGMENT_MARGIN);
+        // A meeting point or foot this near can only lie on segments as near, so searching those
+        // alone gives the same answer. A tangent point may lie off the segments it comes from.
+        let staged = (set.intersection || set.perpendicular) && !set.tangent;
+        for first in FIRST_REACHES {
+            if !staged || reach <= first + SEGMENT_MARGIN {
+                break;
+            }
+            let close = (cursor, first + SEGMENT_MARGIN);
+            let segments = self.segments_near(&view, close, drawing);
+            let nearest = nearest_on(&segments, set, from, &gap, &seen);
+            if let Some((distance, hit)) = nearest
+                && distance <= first
+            {
+                return Some(hit);
+            }
+        }
         let segments = if set.intersection || set.perpendicular || set.tangent || set.near {
             self.segments_near(&view, (cursor, reach), drawing)
         } else {
             Vec::new()
         };
-        let mut more: Vec<(f64, SnapHit)> = Vec::new();
-        if set.intersection {
-            for point in meeting_points(&segments) {
-                offer(&mut more, SnapKind::Intersection, point);
-            }
-        }
-        if set.perpendicular
-            && let Some(from) = from
-        {
-            for foot in perpendicular_feet(&segments, from) {
-                offer(&mut more, SnapKind::Perpendicular, foot);
-            }
-        }
-        if set.tangent
-            && let Some(from) = from
-        {
-            for point in tangent::tangent_points(&segments, from) {
-                offer(&mut more, SnapKind::Tangent, point);
-            }
-        }
-        more.sort_by(|a, b| a.0.total_cmp(&b.0));
         // A place wins a tie, as when all were sorted together with places first.
-        if let Some(nearer) = more.into_iter().find(|(_, hit)| seen(hit.point))
+        if let Some(nearer) = nearest_outwards(&segments, set, from, &gap, &seen)
             && best
                 .as_ref()
                 .is_none_or(|(distance, _)| nearer.0 < *distance)
@@ -574,16 +594,12 @@ impl Outlines {
         seen: &dyn Fn(Point) -> bool,
     ) -> Option<(f64, SnapHit)> {
         let place = self
-            .site_tree()
+            .place_trees()
             .nearest(
                 SNAP_REACH,
+                |kind| set.has(kind),
                 |bounds| box_gap(view, bounds, cursor),
-                |at| {
-                    let place = &self.sites[at];
-                    set.has(place.kind)
-                        .then(|| point_gap(view, cursor, place.point))
-                        .flatten()
-                },
+                |at| point_gap(view, cursor, self.sites[at].point),
                 |at| seen(self.sites[at].point),
             )
             .map(|(at, distance)| {
@@ -614,6 +630,67 @@ impl Outlines {
             (place, drawn) => place.or(drawn),
         }
     }
+}
+
+/// As [`nearest_on`], searching the segments nearest the cursor first (#867): an answer there
+/// needs none of the rest, and a big mesh's rim gives thousands.
+fn nearest_outwards(
+    segments: &[NearbySegment],
+    set: &SnapSet,
+    from: Option<Point>,
+    gap: &impl Fn(Point) -> Option<f64>,
+    seen: &impl Fn(Point) -> bool,
+) -> Option<(f64, SnapHit)> {
+    let least = segments.iter().map(|s| s.gap).fold(f64::INFINITY, f64::min);
+    let mut reach = least + FIRST_STEP;
+    // A tangent point may lie off the segments it comes from, so it needs them all.
+    while !set.tangent && reach < SNAP_REACH {
+        let near = |segment: &&NearbySegment| segment.gap <= reach + SEGMENT_MARGIN;
+        let close: Vec<NearbySegment> = segments.iter().filter(near).copied().collect();
+        if close.len() == segments.len() {
+            break;
+        }
+        let nearest = nearest_on(&close, set, from, gap, seen);
+        if nearest.is_some_and(|(distance, _)| distance <= reach) {
+            return nearest;
+        }
+        reach = least + (reach - least) * 4.0;
+    }
+    nearest_on(segments, set, from, gap, seen)
+}
+
+/// The nearest point to the cursor that the `segments` give and `seen` lets through: where two
+/// meet, and the perpendicular feet and tangent points from `from`, those `set` has on. `gap` is a
+/// point's distance from the cursor on screen.
+fn nearest_on(
+    segments: &[NearbySegment],
+    set: &SnapSet,
+    from: Option<Point>,
+    gap: &impl Fn(Point) -> Option<f64>,
+    seen: &impl Fn(Point) -> bool,
+) -> Option<(f64, SnapHit)> {
+    let mut offered: Vec<(f64, SnapHit)> = Vec::new();
+    let mut offer = |kind: SnapKind, points: Vec<Point>| {
+        offered.extend(points.into_iter().filter_map(|point| {
+            let distance = gap(point).filter(|distance| *distance <= SNAP_REACH)?;
+            Some((distance, SnapHit::at(kind, point)))
+        }));
+    };
+    if set.intersection {
+        offer(SnapKind::Intersection, meeting_points(segments));
+    }
+    if set.perpendicular
+        && let Some(from) = from
+    {
+        offer(SnapKind::Perpendicular, perpendicular_feet(segments, from));
+    }
+    if set.tangent
+        && let Some(from) = from
+    {
+        offer(SnapKind::Tangent, tangent::tangent_points(segments, from));
+    }
+    offered.sort_by(|a, b| a.0.total_cmp(&b.0));
+    offered.into_iter().find(|(_, hit)| seen(hit.point))
 }
 
 /// Where a line from `from` meets each segment at a right angle, in the segments' order, where
@@ -838,6 +915,43 @@ mod tests {
             }
         }
         assert!(compared > 100, "only {compared} snaps found");
+    }
+
+    /// #867: with Vertex off, as at first, nothing but a mesh's crossing wires is near the cursor;
+    /// searching the nearest of them first gives the snap searching everything gave.
+    #[test]
+    fn searching_the_nearest_segments_first_snaps_as_searching_everything() {
+        let mut doc = curva_document::Document::default();
+        let frame = curva_mesh::Frame::world();
+        let ring = curva_mesh::Mesh::mesh_torus(&frame, 15.0, 6.0, (24, 60));
+        doc.add_shape(curva_document::Shape::Mesh(ring));
+        doc.add(line([-30.0, -20.0, 0.0], [30.0, 25.0, 0.0]));
+        let shapes = Outlines::of(doc.state());
+        let camera = Camera::default();
+        let from = Some([1.0, 2.0, 0.0]);
+        for (intersection, perpendicular) in [(true, true), (true, false), (false, true)] {
+            let set = SnapSet {
+                intersection,
+                perpendicular,
+                ..only(SnapKind::Intersection)
+            };
+            let (mut near, mut far) = (0, 0);
+            for x in (0..800).step_by(13) {
+                for y in (0..600).step_by(11) {
+                    let cursor = [f64::from(x), f64::from(y)];
+                    let quick = shapes.snap(&camera, cursor, SIZE, &set, from);
+                    let everything =
+                        snap_searching_everything(&shapes, &camera, cursor, &set, from);
+                    assert_eq!(quick, everything, "at {cursor:?}");
+                    if let Some(hit) = quick {
+                        let gap = point_gap(&camera.projector(SIZE), cursor, hit.point).unwrap();
+                        near += usize::from(gap <= FIRST_REACHES[1]);
+                        far += usize::from(gap > FIRST_REACHES[1]);
+                    }
+                }
+            }
+            assert!(near > 5 && far > 5, "{near} near and {far} farther");
+        }
     }
     #[test]
     fn end_finds_the_exact_end_of_a_line() {

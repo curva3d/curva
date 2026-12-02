@@ -8,6 +8,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 3 December 2026
+
+**Done**
+- **Snapping over big meshes three times as fast** (#867): on the *meshes* scene's rings, with the snaps on at first, from about 31 ms a snap to 9.2 ms (`docs/performance.md`, measured by the new example `snap_costs`). Most of it was Int comparing tens of thousands of mesh wires. Snap places are now in a tree for each kind (`snap/places.rs`), so kinds that are off are never looked at; wires near the cursor are gathered on all cores; they are searched outwards from the nearest one; and crossings are sought along the axis the wires spread widest on. Tests: the same snaps as searching everything, to the last digit, over a tangle of curves and over a mesh.
+
+**Found**
+- With Vertex off, Int snaps to a mesh's own vertices, because the chains its wires are drawn in count as different objects. Not changed, and not compared with Rhino 8.
+- The viewport tests crashed once in NVIDIA's driver (`nvoglv64.dll`, access violation) on 3 December, and Windows recorded the same crash on 1 December. Four full runs after it did not crash. Cause unknown.
+
 ## 1 December 2026
 
 **Done**
