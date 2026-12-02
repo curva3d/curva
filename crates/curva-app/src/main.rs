@@ -46,6 +46,7 @@ mod grips;
 mod gumball;
 mod gumball_relocate;
 mod icons;
+mod inside_detail;
 mod layout;
 mod menus;
 mod mouse;
