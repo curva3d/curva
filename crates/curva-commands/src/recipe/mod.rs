@@ -242,7 +242,9 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
-            OptionKind::Number(default) | OptionKind::Distance { default, .. } => default,
+            OptionKind::Number(default)
+            | OptionKind::Distance { default, .. }
+            | OptionKind::Distances(default) => default,
             OptionKind::Whole { default, .. } => f64::from(default),
             _ => return 0.0,
         };
@@ -257,6 +259,20 @@ impl Context<'_> {
         self.doc
             .remembered(&self.memory_key(option))
             .unwrap_or(starting)
+    }
+
+    /// The second of a two-length option's values ([`OptionKind::Distances`]).
+    #[must_use]
+    pub fn second_number(&self, name: &str) -> f64 {
+        let Some(option) = self.options.iter().find(|o| o.name == name) else {
+            return 0.0;
+        };
+        let OptionKind::Distances(default) = option.kind else {
+            return 0.0;
+        };
+        self.doc
+            .remembered(&second_key(&self.memory_key(option)))
+            .unwrap_or(default)
     }
 
     /// The key a number option's value is remembered under: the command's and the option's
@@ -281,6 +297,11 @@ impl Context<'_> {
 /// Where an option's value is remembered.
 fn key(command: &str, option: &str) -> String {
     format!("{command}.{option}").to_lowercase()
+}
+
+/// Where the second of a two-length option's values is remembered.
+fn second_key(key: &str) -> String {
+    format!("{key}.second")
 }
 
 /// A command stated as its options, its steps and what it makes.
