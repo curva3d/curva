@@ -11,7 +11,7 @@ const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
 const SETTLE: u32 = 40;
 
 /// The states pictured, in order, each with its file name.
-const STATES: [&str; 14] = [
+const STATES: &[&str] = &[
     "1-main-dark",
     "2-main-light",
     "3-command-running",
@@ -26,6 +26,7 @@ const STATES: [&str; 14] = [
     "12-selected-layer",
     "13-styles",
     "14-style-objects",
+    "15-layout-open",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -146,6 +147,7 @@ impl Curva {
             "10-units-question" => self.settings_ui.unit_asked = Some(curva_document::Unit::Metres),
             "11-recovery" => self.startup.left_behind = Some("recovery.curva".into()),
             "12-selected-layer" => self.picture_selected_layer(),
+            "15-layout-open" => self.picture_layout(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -161,6 +163,44 @@ impl Curva {
 }
 
 impl Curva {
+    /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
+    /// which show (#872); the Display panel's view picker is greyed.
+    fn picture_layout(&mut self) {
+        self.layout = layout::Layout::default();
+        self.open_piece(layout::Piece::Display);
+        let size = [420.0, 297.0];
+        let unit = curva_document::layouts::PaperUnit::Millimetres;
+        let sheet = self.doc.add_layout_sized("Plan".to_owned(), size, unit);
+        self.doc.set_space(Some(sheet));
+        for ([x0, y0], [x1, y1], view) in [
+            ([20.0, 40.0], [250.0, 270.0], "Top"),
+            ([300.0, 120.0], [520.0, 270.0], "Front"),
+        ] {
+            let corners = vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]];
+            let Ok(frame) = Curve::polyline(corners, true) else {
+                continue;
+            };
+            let frame = self.doc.add(frame);
+            self.doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: view.to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(0.005),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                },
+            );
+        }
+        if let Ok(line) = Curve::line([300.0, -25.0, 0.0], [500.0, 60.0, 0.0]) {
+            self.doc.add(line);
+        }
+        self.doc.select(&[]);
+    }
+
     /// Half the building on a Trees layer and two of its objects selected, so the Layers panel
     /// shows the layer of what is selected softly lit.
     fn picture_selected_layer(&mut self) {

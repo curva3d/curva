@@ -13,7 +13,7 @@ pub(crate) mod set_pt;
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
-    listed!("Rebuild", [], true, true, rebuild::Rebuild),
+    recipe!("Rebuild", [], true, rebuild::Rebuild),
     listed!("PointsOn", [], false, false, points_on::PointsOn),
     listed!("PointsOff", [], false, false, points_off::PointsOff),
     listed!(

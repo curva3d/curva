@@ -367,18 +367,56 @@ impl Curve {
     /// Points at equal distances along the curve, exactly on it. A closed curve does not repeat
     /// its start.
     pub fn divided(&self, segments: usize) -> Result<Vec<Point>, KernelError> {
+        self.points_along(|total, closed| {
+            let count = if closed { segments } else { segments + 1 };
+            (segments > 0).then(|| {
+                (0..count)
+                    .map(|step| total * step as f64 / segments as f64)
+                    .collect()
+            })
+        })
+    }
+
+    /// Points every `by` along the curve from its start, exactly on it, as Rhino's `Divide` by
+    /// `Length` gives them (#849): a 10-long line by 3 gives 0, 3, 6 and 9. A closed curve does
+    /// not repeat its start.
+    pub fn divided_by_length(&self, by: f64) -> Result<Vec<Point>, KernelError> {
+        self.points_along(|total, closed| {
+            let steps = (total / by + 1e-9).floor();
+            (by > 0.0 && steps <= 1e5).then(|| {
+                // A length longer than an open curve marks both its ends.
+                if steps < 1.0 && !closed {
+                    return vec![0.0, total];
+                }
+                (0..=steps as usize)
+                    .map(|step| by * step as f64)
+                    .filter(|at| !closed || *at < total * (1.0 - 1e-9))
+                    .collect()
+            })
+        })
+    }
+
+    /// The points at the distances along the curve that `places` gives for its length and
+    /// whether it is closed.
+    fn points_along(
+        &self,
+        places: impl Fn(f64, bool) -> Option<Vec<f64>>,
+    ) -> Result<Vec<Point>, KernelError> {
+        let bad = || KernelError("that curve cannot be divided".to_owned());
         let path = self.sample()?;
         let lengths: Vec<f64> = path.windows(2).map(|p| gap(p[0], p[1])).collect();
-        let total: f64 = lengths.iter().sum();
-        if total <= 0.0 || segments == 0 {
-            return Err(KernelError("that curve cannot be divided".to_owned()));
+        let chords: f64 = lengths.iter().sum();
+        // The curve's true length: the sampled chords cut its bends short.
+        let total = self.length()?;
+        if chords <= 0.0 || total <= 0.0 {
+            return Err(bad());
         }
         let closed = gap(path[0], path[path.len() - 1]) <= JOIN_TOLERANCE;
-        let count = if closed { segments } else { segments + 1 };
-        let mut found = Vec::with_capacity(count);
+        let places = places(total, closed).ok_or_else(bad)?;
+        let mut found = Vec::with_capacity(places.len());
         let (mut index, mut before) = (0, 0.0);
-        for step in 0..count {
-            let wanted = total * step as f64 / segments as f64;
+        for place in places {
+            let wanted = place * chords / total;
             while index + 1 < lengths.len() && before + lengths[index] < wanted {
                 before += lengths[index];
                 index += 1;

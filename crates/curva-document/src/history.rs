@@ -25,6 +25,9 @@ pub enum Recipe {
         distance: f64,
         /// Which side it is on: `1.0` for the left looking along the source.
         side: f64,
+        /// How its outside corners are filled; sharp in files from before #849.
+        #[serde(default)]
+        corner: curva_kernel::OffsetCorner,
     },
     /// A mesh of the surface or solid `source` (Rhino's `Mesh`).
     MeshOf {
@@ -62,10 +65,11 @@ impl Recipe {
                 normal,
                 distance,
                 side,
+                corner,
                 ..
             } => source
                 .curve()?
-                .offset_on_side(*normal, *distance, *side)
+                .offset_with(*normal, *distance, *side, *corner)
                 .ok()
                 .map(Shape::Curve),
             Self::MeshOf { density, .. } => {
