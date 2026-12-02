@@ -31,8 +31,8 @@ fn pan_by(camera: &mut curva_viewport::Camera, step: PanStep, height: f64) {
     let far = curva_kernel::gap(slid.target, camera.target);
     let way = if step == PanStep::In { far } else { -far };
     let forward = camera.forward();
-    for axis in 0..3 {
-        camera.target[axis] += forward[axis] * way;
+    for (at, along) in camera.target.iter_mut().zip(forward) {
+        *at += along * way;
     }
 }
 
