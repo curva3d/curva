@@ -165,7 +165,6 @@ impl Curva {
 
     /// Draws each detail on the open sheet, then the sheet's own objects again over them, as Rhino
     /// draws a layout's objects on top of its details (#826).
-
     pub(crate) fn paint_sheet_over_details(
         &mut self,
         ui: &egui::Ui,
@@ -187,7 +186,6 @@ impl Curva {
     /// the detail's frame (spec `layouts.md` §2). A scaled detail shows exactly as much model as
     /// its scale and frame allow. Returns the frames drawn, on screen, for the sheet's own objects
     /// to go over (#826).
-    /// its scale and frame allow.
     pub(crate) fn paint_details(
         &mut self,
         ui: &egui::Ui,
