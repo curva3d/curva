@@ -1,4 +1,5 @@
-//! `Chamfer`, as in Rhino: cuts the corner between two lines with a straight line. A number typed
+//! `Chamfer`, as in Rhino: cuts the corner between two lines, arcs or polyline segments with a
+//! straight line, each distance measured in a straight line from the corner (#845). A number typed
 //! at either prompt sets `Distances`, used on both lines. Rhino's separate second distance, `Join`,
 //! `Trim`, `ExtendArcsBy` and `ExtendOtherCurvesBy` are still to come
 //! (`docs/commands/rhino-reference.md`).
@@ -7,7 +8,7 @@ use crate::Message;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::chamfer_lines;
+use curva_kernel::chamfer_curves;
 
 const DISTANCES: &str = "Distances";
 
@@ -46,7 +47,7 @@ impl Recipe for Chamfer {
             return Ok(Made::default());
         }
         let distance = cx.number(DISTANCES);
-        let done = chamfer_lines(&first, a, &second, b, distance, distance).map_err(failed)?;
+        let done = chamfer_curves(&first, a, &second, b, distance, distance).map_err(failed)?;
         Ok(Made {
             remove: vec![first_id, second_id],
             derived: [done.first, done.second, done.across]
