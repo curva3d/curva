@@ -272,6 +272,8 @@ impl<R: Recipe> RecipeCommand<R> {
             return self.ask(doc);
         }
         let choices = self.recipe.choices(&self.context(doc, &self.values), name);
+        let taken = |list: &[String]| list.join(", ");
+        let listed = choices.as_deref().map(taken).unwrap_or_default();
         let chosen = match choices {
             None => Some(typed.to_owned()),
             Some(list) => list.into_iter().find(|c| c.eq_ignore_ascii_case(typed)),
@@ -279,7 +281,8 @@ impl<R: Recipe> RecipeCommand<R> {
         let Some(chosen) = chosen else {
             self.typing_option = Some(name);
             return Step::Ask(Request {
-                prompt: Message::with("prompt.option.no_such_name", vec![typed.to_owned()]),
+                // What it takes goes along, for `Name=Value` to say (#889).
+                prompt: Message::with("prompt.option.no_such_name", vec![typed.to_owned(), listed]),
                 allow_empty: true,
                 ..Request::new("prompt.option.no_such_name", Kind::Path)
             });
