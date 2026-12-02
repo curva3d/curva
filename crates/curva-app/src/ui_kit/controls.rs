@@ -113,31 +113,6 @@ pub(crate) fn list_item(
     chosen_label(ui, chosen, text)
 }
 
-/// A choice filling the row, its words in the middle, marked as chosen when `chosen`, as the
-/// Layouts panel's Model.
-pub(crate) fn wide_choice(
-    ui: &mut egui::Ui,
-    chosen: bool,
-    text: impl Into<String>,
-) -> egui::Response {
-    let size = egui::vec2(ui.available_width(), ROW + 4.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    if chosen {
-        super::chosen_mark(ui.painter(), rect);
-    } else {
-        let fill = if response.hovered() {
-            colours::hover()
-        } else {
-            colours::control()
-        };
-        ui.painter().rect_filled(rect, CONTROL_RADIUS, fill);
-    }
-    let galley = super::galley(ui, text.into(), egui::TextStyle::Button.resolve(ui.style()));
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, colours::text());
-    response
-}
-
 /// Words that can be chosen among others, as a tab or a list's item: marked as chosen when
 /// `chosen`, washed under the pointer otherwise.
 fn chosen_label(

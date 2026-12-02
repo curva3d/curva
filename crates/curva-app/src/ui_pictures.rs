@@ -28,6 +28,7 @@ const STATES: &[&str] = &[
     "14-style-objects",
     "15-layout-open",
     "16-inside-detail",
+    "17-layouts-list",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -150,6 +151,7 @@ impl Curva {
             "12-selected-layer" => self.picture_selected_layer(),
             "15-layout-open" => self.picture_layout(),
             "16-inside-detail" => self.picture_inside_detail(),
+            "17-layouts-list" => self.picture_layouts_list(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -202,6 +204,24 @@ impl Curva {
             self.doc.add(line);
         }
         self.doc.select(&[]);
+    }
+
+    /// The Layouts panel listing sheets in two folders, one sheet open (#874).
+    fn picture_layouts_list(&mut self) {
+        self.go_to_space(self.open_layout());
+        self.open_piece(layout::Piece::Layouts);
+        let unit = curva_document::layouts::PaperUnit::Millimetres;
+        for (folder, number, name, size) in [
+            ("Licensing", "A-101", "Ground floor plan", [420.0, 297.0]),
+            ("Licensing", "A-102", "First floor plan", [420.0, 297.0]),
+            ("Licensing", "A-201", "Street elevation", [841.0, 594.0]),
+            ("Construction", "A-501", "Stair details", [297.0, 420.0]),
+        ] {
+            let sheet = self.doc.add_layout_sized(name.to_owned(), size, unit);
+            let number_key = curva_document::layout_folders::NUMBER;
+            self.doc.set_layout_text(sheet, number_key, number);
+            self.doc.place_layout(sheet, Some(folder), None);
+        }
     }
 
     /// The first detail of the open layout worked in (#873): a line drawn by command goes into the
