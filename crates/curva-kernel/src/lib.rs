@@ -48,6 +48,7 @@ pub use engine_ops::{Carry, Contact};
 mod extrude;
 pub mod hidden;
 pub mod parallel;
+mod periodic;
 pub mod rays;
 mod split;
 mod sweep;
