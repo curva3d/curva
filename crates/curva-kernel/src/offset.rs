@@ -263,7 +263,9 @@ pub struct Filleted {
 fn line_ends(curve: &Curve) -> Result<(Point, Point), KernelError> {
     match curve {
         Curve::Line { start, end } => Ok((*start, *end)),
-        _ => Err(KernelError("only lines can be filleted so far".to_owned())),
+        _ => Err(KernelError(
+            "only lines, arcs and polyline segments can be filleted or chamfered so far".to_owned(),
+        )),
     }
 }
 
