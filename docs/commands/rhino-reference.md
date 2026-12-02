@@ -228,6 +228,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SimplifyCrv | Select curves | none | none | done |
 | Reparameterize | Curves or surfaces; start and end (U and V for surfaces) | `Automatic` | `Automatic` | partly |
 | MakeUniform | Select curves | none | none | done |
+| CrvSeam | Select closed curves; drag seam points; Enter | `Flip` `Automatic` `Natural` `SnapToKnots` | `Flip` `Automatic` `Natural` `SnapToKnots` | partly |
 | Weight | Control points picked; weight | none | none | done |
 | ExtrudeCrvTapered | Closed curves; distance | `DraftAngle` `Solid` `Sharp` `Round` `Smooth` `Direction` `DeleteInput` `FlipAngle` | `DraftAngle` `Solid` `Sharp` `Round` `Smooth` | partly |
 | ExtrudeCrvAlongCrv | Curves; path | `Solid` `DeleteInput` `SubCurve` | `Solid` | partly |

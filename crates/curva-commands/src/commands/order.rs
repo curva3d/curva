@@ -127,6 +127,7 @@ pub(super) const ORDER: &[&str] = &[
     "SimplifyCrv",
     "Reparameterize",
     "MakeUniform",
+    "CrvSeam",
     "Weight",
     "ExtrudeCrvTapered",
     "ExtrudeCrvAlongCrv",

@@ -40,6 +40,9 @@ pub enum OptionKind {
     Finish,
     /// Takes back the last answer, as Rhino's `Undo` option does while drawing.
     Undo,
+    /// Does something in the middle of the run, such as CrvSeam's `Flip`: choosing it is an answer
+    /// of its own, [`Value::Word`], which the recipe finds among the others in its place.
+    Act,
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
@@ -68,6 +71,16 @@ pub struct Per {
 }
 
 impl OptionDef {
+    /// An option that is an answer of its own ([`OptionKind::Act`]).
+    #[must_use]
+    pub const fn act(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Act,
+            per: None,
+        }
+    }
+
     /// The same number option, remembered for each value of the name option `by`, starting at
     /// the value `starting` gives for it, as Rhino's MeshSphere keeps `Subdivisions` per style
     /// (Quad 2, Triangle 1).
