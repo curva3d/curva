@@ -59,6 +59,7 @@ mod offset;
 mod offset_parts;
 mod parts_moved;
 mod rebuild;
+mod rebuild_closed;
 mod record_io;
 mod unroll_all;
 pub use record_io::{from_record_curve, to_record_curve, to_record_spline};
