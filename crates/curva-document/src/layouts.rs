@@ -124,7 +124,7 @@ impl Detail {
     /// Whether it has no perspective, and so a scale.
     #[must_use]
     pub fn is_flat(&self) -> bool {
-        self.scale.is_some() || self.projection != "Perspective"
+        self.scale.is_some() || (self.look.is_none() && flat_view_axes(&self.projection).is_some())
     }
 
     /// The direction it looks along, and up on the sheet.
@@ -580,6 +580,27 @@ mod tests {
 #[cfg(test)]
 mod flat_view_tests {
     use super::*;
+
+    #[test]
+    fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
+        let detail = |projection: &str, scale: Option<f64>, look: Option<DetailLook>| Detail {
+            frame: 0,
+            projection: projection.to_owned(),
+            target: [0.0; 3],
+            distance: 1.0,
+            scale,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look,
+        };
+        let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));
+        assert!(detail("Top", None, None).is_flat());
+        assert!(detail("Perspective", Some(0.01), look).is_flat());
+        assert!(!detail("Top", None, look).is_flat());
+        assert!(!detail("Perspective", None, None).is_flat());
+        assert!(!detail("TwoPoint", None, None).is_flat());
+    }
 
     #[test]
     fn a_way_of_looking_finds_its_flat_view_within_a_degree() {
