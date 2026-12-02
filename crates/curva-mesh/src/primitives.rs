@@ -73,9 +73,11 @@ pub enum SphereStyle {
     },
 }
 
-/// Builds a mesh from points, faces and a normal for each corner.
+/// Builds a mesh from points, faces and a normal for each corner, with texture coordinates when
+/// the points are given some.
 struct Builder {
     points: Vec<Point>,
+    texture: Vec<[f64; 2]>,
     faces: Vec<Vec<u32>>,
     normals: Vec<Point>,
 }
@@ -84,6 +86,7 @@ impl Builder {
     fn new() -> Self {
         Self {
             points: Vec::new(),
+            texture: Vec::new(),
             faces: Vec::new(),
             normals: Vec::new(),
         }
@@ -92,6 +95,12 @@ impl Builder {
     fn point(&mut self, p: Point) -> u32 {
         self.points.push(p);
         u32::try_from(self.points.len() - 1).unwrap_or(u32::MAX)
+    }
+
+    /// A point with its texture coordinates.
+    fn textured(&mut self, p: Point, t: [f64; 2]) -> u32 {
+        self.texture.push(t);
+        self.point(p)
     }
 
     fn face(&mut self, corners: &[u32], normals: &[Point]) {
@@ -103,12 +112,19 @@ impl Builder {
     fn mesh(self) -> Mesh {
         // The builders make faces of distinct, existing, finite points.
         let mesh = Mesh::new(self.points, &self.faces).unwrap_or_default();
+        let texture = self.texture;
         let corners = Attribute::PerCorner(self.normals);
         let normals = match per_vertex(&mesh, &corners) {
             Some(per_point) => Attribute::PerVertex(per_point),
             None => corners,
         };
-        mesh.clone().with_normals(normals).unwrap_or(mesh)
+        let mesh = mesh.clone().with_normals(normals).unwrap_or(mesh);
+        if texture.is_empty() {
+            return mesh;
+        }
+        mesh.clone()
+            .with_texture(Attribute::PerVertex(texture))
+            .unwrap_or(mesh)
     }
 }
 
@@ -138,17 +154,18 @@ fn neg(v: Point) -> Point {
 }
 
 /// A grid of quads on one flat side, `nu` by `nv`, from `corner` along `u` and `v` (its outside
-/// is `u` × `v`); points are shared within the side through `at`.
+/// is `u` × `v`); points are shared within the side through `at`. `place`
+/// gives a point's key, its place and its texture coordinates.
 fn grid(
     b: &mut Builder,
     at: &mut HashMap<[i64; 3], u32>,
-    place: impl Fn(u32, u32) -> ([i64; 3], Point),
+    place: impl Fn(u32, u32) -> ([i64; 3], Point, [f64; 2]),
     (nu, nv): (u32, u32),
     normal: Point,
 ) {
     let mut index = |i: u32, j: u32, b: &mut Builder| {
-        let (key, p) = place(i, j);
-        *at.entry(key).or_insert_with(|| b.point(p))
+        let (key, p, t) = place(i, j);
+        *at.entry(key).or_insert_with(|| b.textured(p, t))
     };
     for j in 0..nv {
         for i in 0..nu {
@@ -194,7 +211,8 @@ impl Mesh {
                 g[fixed] = value;
                 g[u] = i;
                 g[v] = j;
-                point(g)
+                let (key, p) = point(g);
+                (key, p, box_texture(size, n, g, fixed))
             };
             grid(&mut b, &mut at, place, (n[u], n[v]), normal);
         }
@@ -213,23 +231,12 @@ impl Mesh {
                 size[0] * f64::from(i) / f64::from(nx),
                 size[1] * f64::from(j) / f64::from(ny),
             );
-            ([i64::from(i), i64::from(j), 0], frame.at(a, c, 0.0))
+            // Rhino's: the point's place across the rectangle from its lowest corner, 0 to 1.
+            let t = [from_lowest(size[0], i, nx), from_lowest(size[1], j, ny)];
+            ([i64::from(i), i64::from(j), 0], frame.at(a, c, 0.0), t)
         };
         grid(&mut b, &mut at, place, (nx, ny), frame.z);
-        let mesh = outward(b.mesh(), size[0] * size[1]);
-        // Rhino's MeshPlane gives each point its place across the rectangle, 0 to 1 each way.
-        let texture = mesh
-            .vertices()
-            .iter()
-            .map(|p| {
-                let d: Point = std::array::from_fn(|i| p[i] - frame.origin[i]);
-                let along = |axis: Point| d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
-                [along(frame.x) / size[0], along(frame.y) / size[1]]
-            })
-            .collect();
-        mesh.clone()
-            .with_texture(Attribute::PerVertex(texture))
-            .unwrap_or(mesh)
+        outward(b.mesh(), size[0] * size[1])
     }
 
     /// A sphere about the frame's origin, as Rhino's MeshSphere in each of its styles, with a
@@ -243,9 +250,12 @@ impl Mesh {
         };
         let (directions, faces) = directions_and_faces;
         let mut b = Builder::new();
+        // Rhino gives the UV style texture coordinates and the other two none.
+        if let SphereStyle::Uv { vertical, around } = style {
+            b.texture = uv_texture(vertical.max(2), around.max(3));
+        }
         for d in &directions {
-            let p = frame.at(radius * d[0], radius * d[1], radius * d[2]);
-            b.point(p);
+            b.point(frame.at(radius * d[0], radius * d[1], radius * d[2]));
         }
         for f in &faces {
             let normals: Vec<Point> = f
@@ -275,24 +285,27 @@ impl Mesh {
     ) -> Self {
         let (nv, na) = (vertical.max(1), around.max(3));
         let mut b = Builder::new();
-        let ring = |b: &mut Builder, z: f64| -> Vec<u32> {
+        // Texture coordinates: round the side and up it, 0 to 1 each, as Rhino's command.
+        let ring = |b: &mut Builder, j: u32| -> Vec<u32> {
+            let z = height * f64::from(j) / f64::from(nv);
             (0..na)
                 .map(|k| {
                     let a = TAU * f64::from(k) / f64::from(na);
-                    b.point(frame.at(radius * a.cos(), radius * a.sin(), z))
+                    let t = [round(k, na, height < 0.0), f64::from(j) / f64::from(nv)];
+                    b.textured(frame.at(radius * a.cos(), radius * a.sin(), z), t)
                 })
                 .collect()
         };
-        let rings: Vec<Vec<u32>> = (0..=nv)
-            .map(|j| ring(&mut b, height * f64::from(j) / f64::from(nv)))
-            .collect();
+        let rings: Vec<Vec<u32>> = (0..=nv).map(|j| ring(&mut b, j)).collect();
         side(&mut b, frame, &rings, na, |a| [a.cos(), a.sin(), 0.0]);
         if solid {
             let quads = quad_caps && na % 2 == 0;
-            let bottom = b.point(frame.origin);
-            cap(&mut b, bottom, &rings[0], neg(frame.z), true, quads);
-            let top = b.point(frame.at(0.0, 0.0, height));
-            cap(&mut b, top, &rings[nv as usize], frame.z, false, quads);
+            let turn = height.signum();
+            let bottom = b.textured(frame.origin, [0.5; 2]);
+            cap(&mut b, bottom, &rings[0], neg(frame.z), (true, turn), quads);
+            let top = b.textured(frame.at(0.0, 0.0, height), [0.5; 2]);
+            let ring = &rings[nv as usize];
+            cap(&mut b, top, ring, frame.z, (false, -turn), quads);
         }
         outward(b.mesh(), radius * height)
     }
@@ -320,7 +333,9 @@ impl Mesh {
                     .map(|k| {
                         let a = TAU * f64::from(k) / f64::from(na);
                         let r = radius * (1.0 - t);
-                        b.point(frame.at(r * a.cos(), r * a.sin(), height * t))
+                        // Rhino's cone runs round the other way from its cylinder, and down.
+                        let texture = [round(k, na, height > 0.0), 1.0 - t];
+                        b.textured(frame.at(r * a.cos(), r * a.sin(), height * t), texture)
                     })
                     .collect()
             })
@@ -328,7 +343,7 @@ impl Mesh {
         // The side's normal leans up by the cone's half-angle.
         let lean = |a: f64| [height * a.cos(), height * a.sin(), radius];
         side(&mut b, frame, &rings, na, lean);
-        let apex = b.point(frame.at(0.0, 0.0, height));
+        let apex = b.textured(frame.at(0.0, 0.0, height), [0.0; 2]);
         let top = &rings[nv as usize - 1];
         for k in 0..na as usize {
             let next = (k + 1) % na as usize;
@@ -344,13 +359,13 @@ impl Mesh {
             );
         }
         if solid {
-            let centre = b.point(frame.origin);
+            let centre = b.textured(frame.origin, [0.5; 2]);
             cap(
                 &mut b,
                 centre,
                 &rings[0],
                 neg(frame.z),
-                true,
+                (true, height.signum()),
                 quad_caps && na % 2 == 0,
             );
         }
@@ -375,7 +390,8 @@ impl Mesh {
             for j in 0..nv {
                 let t = TAU * f64::from(j) / f64::from(nv);
                 let (r, z) = (major + minor * t.cos(), minor * t.sin());
-                b.point(frame.at(r * a.cos(), r * a.sin(), z));
+                let texture = [round(k, na, false), round(j, nv, false)];
+                b.textured(frame.at(r * a.cos(), r * a.sin(), z), texture);
                 normal_at.push(frame.direction(t.cos() * a.cos(), t.cos() * a.sin(), t.sin()));
             }
         }
@@ -417,16 +433,26 @@ fn side(
 }
 
 /// An end filled from its centre: a fan of triangles, or of quads taking two edges each. Its
-/// rim is unwelded from the side, as Rhino 8 makes it: the end has its own copy of the ring.
-fn cap(b: &mut Builder, centre: u32, ring: &[u32], normal: Point, bottom: bool, quads: bool) {
+/// rim is unwelded from the side, as Rhino 8 makes it: the end has its own copy of the ring. Its
+/// texture is the disc in the middle of the unit square, mirrored when `turn` is -1.
+fn cap(
+    b: &mut Builder,
+    centre: u32,
+    ring: &[u32],
+    normal: Point,
+    (bottom, turn): (bool, f64),
+    quads: bool,
+) {
+    let n = ring.len();
     let ring: Vec<u32> = ring
         .iter()
-        .map(|&v| {
+        .enumerate()
+        .map(|(k, &v)| {
             let p = b.points[v as usize];
-            b.point(p)
+            let a = TAU * k as f64 / n as f64;
+            b.textured(p, [0.5 + 0.5 * a.cos(), 0.5 + 0.5 * turn * a.sin()])
         })
         .collect();
-    let n = ring.len();
     let step = if quads { 2 } else { 1 };
     for k in (0..n).step_by(step) {
         let mut face = vec![centre];
@@ -436,6 +462,36 @@ fn cap(b: &mut Builder, centre: u32, ring: &[u32], normal: Point, bottom: bool, 
         }
         let normals = vec![normal; face.len()];
         b.face(&face, &normals);
+    }
+}
+
+/// How far `step` of `count` is from the lower end of a side of `size`, from 0 to 1.
+fn from_lowest(size: f64, step: u32, count: u32) -> f64 {
+    let step = if size < 0.0 { count - step } else { step };
+    f64::from(step) / f64::from(count)
+}
+
+/// How far step `k` of `count` is round a circle, from 0 to 1, the other way when `back`.
+fn round(k: u32, count: u32, back: bool) -> f64 {
+    let k = if back { (count - k) % count } else { k };
+    f64::from(k) / f64::from(count)
+}
+
+/// The texture coordinates of MeshBox's point `g` (grid numbers of `n`) on its side across axis
+/// `fixed`, as Rhino 8 measured: each side has the whole unit square. They run from the box's
+/// lowest corner; a box of negative height is turned half round its first direction, so its
+/// second and third run the other way.
+fn box_texture(size: [f64; 3], n: [u32; 3], g: [u32; 3], fixed: usize) -> [f64; 2] {
+    let a = from_lowest(size[0], g[0], n[0]);
+    let b = from_lowest(size[1] * size[2].signum(), g[1], n[1]);
+    let c = from_lowest(1.0, g[2], n[2]);
+    match (fixed, [a, b, c][fixed] > 0.5) {
+        (2, false) => [a, 1.0 - b],
+        (2, true) => [a, b],
+        (1, false) => [a, c],
+        (1, true) => [1.0 - a, c],
+        (_, false) => [1.0 - b, c],
+        (_, true) => [b, c],
     }
 }
 
@@ -473,6 +529,18 @@ fn uv_sphere(vertical: u32, around: u32) -> (Vec<Point>, Vec<Vec<u32>>) {
         faces.push(vec![at(vertical - 1, k), at(vertical - 1, k + 1), north]);
     }
     (d, faces)
+}
+
+/// A UV sphere's texture coordinates, in [`uv_sphere`]'s order: round it and up it, 0 to 1 each,
+/// with both poles at 0 round.
+fn uv_texture(vertical: u32, around: u32) -> Vec<[f64; 2]> {
+    let mut t = vec![[0.0, 0.0]];
+    for r in 1..vertical {
+        let up = f64::from(r) / f64::from(vertical);
+        t.extend((0..around).map(|k| [round(k, around, false), up]));
+    }
+    t.push([0.0, 1.0]);
+    t
 }
 
 /// Splits each face in four `times` times, pushing new points out to the unit sphere: a
@@ -803,5 +871,149 @@ mod tests {
     fn negative_sizes_still_face_out() {
         let b = Mesh::mesh_box(&Frame::world(), [-2.0, 3.0, 4.0], [1, 1, 1]);
         assert_eq!(b.volume(), Some(24.0));
+    }
+
+    /// Each (point, texture) is one of Rhino 8's, from its commands at 10 × 10 faces on
+    /// 2 December 2026; the mesh must have that point with those texture coordinates.
+    fn assert_texture(m: &Mesh, rhino: &[(Point, [f64; 2])]) {
+        let Attribute::PerVertex(texture) = m.texture() else {
+            panic!("texture coordinates for each point")
+        };
+        for (p, t) in rhino {
+            let found = m.vertices().iter().zip(texture).any(|(q, u)| {
+                (0..3).all(|i| (p[i] - q[i]).abs() < 1e-4)
+                    && (0..2).all(|i| (t[i] - u[i]).abs() < 1e-5)
+            });
+            assert!(found, "Rhino has {t:?} at {p:?}");
+        }
+    }
+
+    /// The four texture corners of each side of a box, as Rhino lists them, with the mesh's points
+    /// taken side by side in Curva's order (bottom, top, front, back, left, right).
+    fn assert_box_texture(m: &Mesh, rhino: [[Point; 4]; 6]) {
+        let Attribute::PerVertex(texture) = m.texture() else {
+            panic!("texture coordinates for each point")
+        };
+        let each = m.vertex_count() / 6;
+        for (side, corners) in rhino.iter().enumerate() {
+            let range = side * each..(side + 1) * each;
+            for (p, t) in corners
+                .iter()
+                .zip([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+            {
+                let at = range.clone().find(|&v| m.vertices()[v] == *p);
+                assert_eq!(at.map(|v| texture[v]), Some(t), "side {side} at {p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn planes_have_rhinos_texture_coordinates() {
+        let w = Frame::world();
+        let corners = |x: [f64; 2], y: [f64; 2]| {
+            [
+                ([x[0], y[0], 0.0], [0.0, 0.0]),
+                ([x[1], y[0], 0.0], [1.0, 0.0]),
+                ([x[0], y[1], 0.0], [0.0, 1.0]),
+                ([x[1], y[1], 0.0], [1.0, 1.0]),
+            ]
+        };
+        let plane = |size: [f64; 2]| Mesh::mesh_plane(&w, size, [10, 10]);
+        assert_texture(&plane([2.0, 3.0]), &corners([0.0, 2.0], [0.0, 3.0]));
+        assert_texture(&plane([-2.0, 3.0]), &corners([-2.0, 0.0], [0.0, 3.0]));
+        assert_texture(&plane([-2.0, -3.0]), &corners([-2.0, 0.0], [-3.0, 0.0]));
+    }
+
+    #[test]
+    fn boxes_have_rhinos_texture_coordinates() {
+        // `y0` is the front: the far side of y for a box drawn downwards.
+        let rhino = |[x0, x1]: [f64; 2], [y0, y1]: [f64; 2], z: f64| {
+            [
+                [[x0, y1, 0.0], [x1, y1, 0.0], [x0, y0, 0.0], [x1, y0, 0.0]],
+                [[x0, y0, z], [x1, y0, z], [x0, y1, z], [x1, y1, z]],
+                [[x0, y0, 0.0], [x1, y0, 0.0], [x0, y0, z], [x1, y0, z]],
+                [[x1, y1, 0.0], [x0, y1, 0.0], [x1, y1, z], [x0, y1, z]],
+                [[x0, y1, 0.0], [x0, y0, 0.0], [x0, y1, z], [x0, y0, z]],
+                [[x1, y0, 0.0], [x1, y1, 0.0], [x1, y0, z], [x1, y1, z]],
+            ]
+        };
+        let boxed = |size: [f64; 3]| Mesh::mesh_box(&Frame::world(), size, [10; 3]);
+        let up = boxed([2.0, 3.0, 4.0]);
+        assert_box_texture(&up, rhino([0.0, 2.0], [0.0, 3.0], 4.0));
+        // Curva's sides go by its own directions, so a box drawn the other way has its front and
+        // back, or left and right, in the other order.
+        let mut left = rhino([-2.0, 0.0], [0.0, 3.0], 4.0);
+        left.swap(4, 5);
+        assert_box_texture(&boxed([-2.0, 3.0, 4.0]), left);
+        let mut down = rhino([0.0, 2.0], [3.0, 0.0], -4.0);
+        down.swap(2, 3);
+        assert_box_texture(&boxed([2.0, 3.0, -4.0]), down);
+    }
+
+    #[test]
+    fn spheres_and_toruses_have_rhinos_texture_coordinates() {
+        let w = Frame::world();
+        let uv = SphereStyle::Uv {
+            vertical: 10,
+            around: 10,
+        };
+        assert_texture(
+            &Mesh::mesh_sphere(&w, 1.0, uv),
+            &[
+                ([0.0, 0.0, -1.0], [0.0, 0.0]),
+                ([0.25, 0.181636, -0.951057], [0.1, 0.1]),
+                ([0.25, -0.181636, 0.951057], [0.9, 0.9]),
+                ([0.0, 0.0, 1.0], [0.0, 1.0]),
+            ],
+        );
+        for style in [
+            SphereStyle::Quads { subdivisions: 1 },
+            SphereStyle::Triangles { subdivisions: 1 },
+        ] {
+            let m = Mesh::mesh_sphere(&w, 1.0, style);
+            assert_eq!(m.texture(), &Attribute::None, "Rhino gives these none");
+        }
+        assert_texture(
+            &Mesh::mesh_torus(&w, 3.0, 1.0, (10, 10)),
+            &[
+                ([4.0, 0.0, 0.0], [0.0, 0.0]),
+                ([3.236068, 2.351141, 0.0], [0.1, 0.0]),
+                ([3.809017, 0.0, 0.587785], [0.0, 0.1]),
+                ([3.809017, 0.0, -0.587785], [0.0, 0.9]),
+            ],
+        );
+    }
+
+    #[test]
+    fn cylinders_and_cones_have_rhinos_texture_coordinates() {
+        let w = Frame::world();
+        let c = 0.809017;
+        // Upwards and downwards: Rhino's downwards ones are turned half round the first direction.
+        for (h, s) in [(2.0, 0.587785), (-2.0, -0.587785)] {
+            assert_texture(
+                &Mesh::mesh_cylinder(&w, 1.0, h, (10, 10), true, false),
+                &[
+                    ([1.0, 0.0, 0.0], [0.0, 0.0]),
+                    ([c, s, 0.0], [0.1, 0.0]),
+                    ([c, s, h / 10.0], [0.1, 0.1]),
+                    ([c, s, h], [0.1, 1.0]),
+                    ([0.0, 0.0, 0.0], [0.5, 0.5]),
+                    ([c, s, 0.0], [0.904508, 0.793893]),
+                    ([0.0, 0.0, h], [0.5, 0.5]),
+                    ([c, s, h], [0.904508, 0.206107]),
+                ],
+            );
+            assert_texture(
+                &Mesh::mesh_cone(&w, 1.0, h, (10, 10), true, false),
+                &[
+                    ([0.0, 0.0, h], [0.0, 0.0]),
+                    ([c / 10.0, -s / 10.0, 0.9 * h], [0.1, 0.1]),
+                    ([1.0, 0.0, 0.0], [0.0, 1.0]),
+                    ([c, -s, 0.0], [0.1, 1.0]),
+                    ([0.0, 0.0, 0.0], [0.5, 0.5]),
+                    ([c, -s, 0.0], [0.904508, 0.206107]),
+                ],
+            );
+        }
     }
 }
