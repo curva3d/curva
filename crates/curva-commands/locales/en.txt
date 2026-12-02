@@ -1027,6 +1027,7 @@ done.layout = New layout on {0}.
 done.copylayout = Layout copied.
 error.copylayout_no_layout = Open the layout to copy first.
 ui.layout.model = Model
+ui.flat.stays = A layout is always seen from above.
 ui.layout.unnamed = Layout {0}
 ui.layout.new = New layout
 ui.piece.layouts = Layouts

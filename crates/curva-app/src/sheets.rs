@@ -119,6 +119,9 @@ impl Curva {
             Some(layout) => {
                 let mut pane = Pane::new(StandardView::Top);
                 pane.grid = Arc::default();
+                // Its own name, where the model's views say Top or Perspective.
+                let index = self.doc.layouts().iter().position(|l| l.id == layout.id);
+                pane.named = Some(layout_title(&self.text, &layout, index.unwrap_or(0)));
                 self.panes[PERSPECTIVE] = pane;
                 self.maximised = Some(PERSPECTIVE);
                 self.sheets.open = Some(OpenSheet {
@@ -183,7 +186,6 @@ impl Curva {
     /// the detail's frame (spec `layouts.md` §2). A scaled detail shows exactly as much model as
     /// its scale and frame allow. Returns the frames drawn, on screen, for the sheet's own objects
     /// to go over (#826).
-    /// its scale and frame allow.
     pub(crate) fn paint_details(
         &mut self,
         ui: &egui::Ui,
@@ -515,51 +517,23 @@ impl Curva {
         }
     }
 
-    /// Around an open sheet, the desk it lies on, and its edge.
-    pub(crate) fn paint_desk(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect, size: [f64; 2]) {
-        let Some(layout) = self
+    /// Where the open sheet's paper lies on screen in `pane`, if it shows there.
+    pub(crate) fn page_on_screen(&self, pane: usize, rect: egui::Rect) -> Option<egui::Rect> {
+        let open = self
             .sheets
             .open
             .as_ref()
-            .filter(|_| self.shows_sheet(pane))
-            .and_then(|open| self.doc.layout(open.layout))
-        else {
-            return;
-        };
+            .filter(|_| self.shows_sheet(pane))?;
+        let [w, h] = self.doc.layout(open.layout)?.size;
         let camera = &self.panes[pane].camera;
-        let [w, h] = layout.size;
         let corner = |p: Point| {
             camera
-                .project(p, size)
+                .project(p, pane_size(rect))
                 .map(|[x, y]| rect.min + egui::vec2(x as f32, y as f32))
         };
-        let (Some(a), Some(b)) = (corner([0.0, 0.0, 0.0]), corner([w, h, 0.0])) else {
-            return;
-        };
-        let paper = egui::Rect::from_two_pos(a, b);
-        let painter = ui.painter_at(rect);
-        let desk = theme::current().window;
-        for part in [
-            egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, paper.min.y)),
-            egui::Rect::from_min_max(egui::pos2(rect.min.x, paper.max.y), rect.max),
-            egui::Rect::from_min_max(
-                egui::pos2(rect.min.x, paper.min.y),
-                egui::pos2(paper.min.x, paper.max.y),
-            ),
-            egui::Rect::from_min_max(
-                egui::pos2(paper.max.x, paper.min.y),
-                egui::pos2(rect.max.x, paper.max.y),
-            ),
-        ] {
-            if part.is_positive() {
-                painter.rect_filled(part, 0.0, desk);
-            }
-        }
-        painter.rect_stroke(
-            paper,
-            0.0,
-            egui::Stroke::new(1.0, theme::current().panel_edge),
-            egui::StrokeKind::Outside,
-        );
+        Some(egui::Rect::from_two_pos(
+            corner([0.0; 3])?,
+            corner([w, h, 0.0])?,
+        ))
     }
 }

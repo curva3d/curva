@@ -38,6 +38,7 @@ mod cplane_history;
 mod desktop;
 mod dots;
 mod file_dialogs;
+mod flat_space;
 mod gestures;
 mod grid;
 mod grips;

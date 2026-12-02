@@ -339,7 +339,9 @@ impl Curva {
 
     pub(crate) fn apply_view_request(&mut self) {
         while let Some(request) = self.processor.take_view_request() {
-            self.apply_view(request);
+            if !self.keeps_flat(&request) {
+                self.apply_view(request);
+            }
         }
     }
 

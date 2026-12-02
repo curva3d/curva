@@ -396,7 +396,8 @@ impl Curva {
                     }
                 }
             });
-            self.view_picker(ui);
+            // A flat space is always seen from above (#872).
+            ui.add_enabled_ui(!self.in_flat_space(), |ui| self.view_picker(ui));
         });
         if let Some(mode) = chosen {
             self.panes[self.active].set_display(mode);
