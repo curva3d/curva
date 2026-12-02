@@ -69,6 +69,7 @@ impl Curva {
                 trees: 0,
                 offset: [0.0; 3],
                 select: false,
+                wireframe: false,
                 building: true,
                 house: false,
                 meshes: 0,

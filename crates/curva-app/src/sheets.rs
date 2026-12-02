@@ -286,6 +286,7 @@ impl Curva {
             shapes: Arc::default(),
             circles: Arc::default(),
             turns: Arc::default(),
+            big_turns: Arc::default(),
             overlay: Arc::default(),
             preview_faces: Arc::default(),
             objects: Arc::default(),

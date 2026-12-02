@@ -8,6 +8,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 3 December 2026
+
+**Done**
+- **Big meshes show their silhouettes in Wireframe and Ghosted** (#824), as Rhino 8's do; meshes over 200,000 triangles drew none. Each such mesh's points are on the graphics card once, in a texture, and each turn is four vertex numbers into it (`big_turns.rs`, `gpu/big_turns.rs`). Turns are held in groups of 256 with a cone of directions, and groups wholly facing the viewer or away are left out of the frame. Big meshes count a finer bend as a turn (the benchmark's rings bend 0.26° between neighbours, the old limit). Measured on the *meshes* scene in `docs/performance.md`, with a new `--wireframe` for the orbit benchmark. Tests: no silhouette turn is ever left out, seen in parallel and perspective, and most others are; a ring's two rims draw and nothing between. Not done: a body's or SubD's mesh over the limit still draws none.
+
+**Found**
+- Snapping on the *meshes* scene takes about 35 ms a frame, before and after this change; it was 9.6 ms on 23 November (`docs/performance.md`). Not looked into yet.
+
 ## 1 December 2026
 
 **Done**

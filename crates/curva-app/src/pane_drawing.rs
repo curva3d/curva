@@ -50,6 +50,7 @@ impl Curva {
             shapes: Arc::clone(&frame.shapes),
             circles: Arc::clone(&self.drawing.circles),
             turns: Arc::clone(&self.drawing.turns),
+            big_turns: Arc::clone(&self.drawing.big_turns),
             objects: Arc::clone(&self.drawing.objects),
             selection: Arc::clone(&self.drawing.selection),
             overlay: Arc::clone(&frame.overlay),

@@ -16,6 +16,8 @@ pub(crate) struct ViewportCache {
     pub(crate) circles: Arc<Vec<curva_viewport::PlacedCircle>>,
     /// The turns of curved faces, drawing their silhouettes where a style's faces hide nothing.
     pub(crate) turns: Arc<Vec<curva_viewport::PlacedTurn>>,
+    /// Big meshes' turns, held once each.
+    pub(crate) big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
     /// What the scene's positions are measured from ([`curva_viewport::SceneParts::origin`]).
     pub(crate) origin: Point,
     /// Meshes of solids, kept until they change.
@@ -259,6 +261,7 @@ impl Curva {
             self.drawing.shapes = Arc::new(parts.shapes);
             self.drawing.circles = Arc::new(parts.circles);
             self.drawing.turns = Arc::new(parts.turns);
+            self.drawing.big_turns = Arc::new(parts.big_turns);
             if parts.origin != self.drawing.origin {
                 // Previews measured from the old origin are made again.
                 self.ghosted.0.clear();

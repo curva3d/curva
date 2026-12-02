@@ -311,13 +311,13 @@ pub(crate) const CIRCLE_SHADER: &str = concat!(
 }"
 );
 
-/// Silhouettes of curved faces (`turns.rs`): each turn is one instance, the line two triangles
-/// share and each triangle's far corner. It is drawn as an edge where, seen on screen, both far
-/// corners lie on the same side of the line: one triangle faces the viewer and the other away.
-/// Elsewhere, and where a corner is behind the camera, it is left out.
-pub(crate) const TURN_SHADER: &str = concat!(
-    segment_wgsl!(),
-    "
+/// What the silhouettes' shaders share: `silhouette` draws one corner of a turn, the line two
+/// triangles share, from that and each triangle's far corner (`turns.rs`). It is drawn as an edge
+/// where, seen on screen, both far corners lie on the same side of the line: one triangle faces
+/// the viewer and the other away. Elsewhere, and where a corner is behind the camera, it is left out.
+macro_rules! silhouette_wgsl {
+    () => {
+        "
 fn on_screen(p: vec3<f32>) -> vec3<f32> {
     let at = uniforms.matrix * vec4<f32>(p, 1.0);
     return vec3<f32>(at.xy / max(at.w, 1e-12), at.w);
@@ -336,11 +336,9 @@ fn turns_away(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) -> bool {
     let to_d = sd.xy - sa.xy;
     return (line.x * to_c.y - line.y * to_c.x) * (line.x * to_d.y - line.y * to_d.x) > 0.0;
 }
-@vertex fn vertex_main(
-    @builtin(vertex_index) corner: u32,
-    @location(0) a: vec3<f32>, @location(1) b: vec3<f32>,
-    @location(2) c: vec3<f32>, @location(3) d: vec3<f32>,
-    @location(4) colour: vec3<f32>, @location(5) width: f32, @location(6) object: u32,
+fn silhouette(
+    corner: u32, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>,
+    colour: vec3<f32>, width: f32, object: u32,
 ) -> Out {
     // The outline factor of the turn's kind of object, from its kind of line: none hides it,
     // and thicker doubles it (`OutlineLook::kinds`).
@@ -350,6 +348,49 @@ fn turns_away(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) -> bool {
     var out = segment(corner, a, colour, width * factor, b, colour, width * factor, object);
     if (factor <= 0.0 || !turns_away(a, b, c, d)) { out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); }
     return out;
+}
+"
+    };
+}
+
+/// Silhouettes of curved faces (`turns.rs`): each turn is one instance, its four corners.
+pub(crate) const TURN_SHADER: &str = concat!(
+    segment_wgsl!(),
+    silhouette_wgsl!(),
+    "
+@vertex fn vertex_main(
+    @builtin(vertex_index) corner: u32,
+    @location(0) a: vec3<f32>, @location(1) b: vec3<f32>,
+    @location(2) c: vec3<f32>, @location(3) d: vec3<f32>,
+    @location(4) colour: vec3<f32>, @location(5) width: f32, @location(6) object: u32,
+) -> Out {
+    return silhouette(corner, a, b, c, d, colour, width, object);
+}"
+);
+
+/// Silhouettes of big meshes (`big_turns.rs`): each turn is one instance, four vertex numbers into
+/// the mesh's points, whose texture starts with how the mesh draws (`gpu/big_turns.rs`). `POINT_ROW`
+/// is put in front.
+pub(crate) const BIG_TURN_SHADER: &str = concat!(
+    segment_wgsl!(),
+    silhouette_wgsl!(),
+    "
+@group(1) @binding(0) var points: texture_2d<u32>;
+fn point(number: u32) -> vec3<f32> {
+    let at = vec2<u32>(number % POINT_ROW, number / POINT_ROW + 1u);
+    return bitcast<vec3<f32>>(textureLoad(points, at, 0).xyz);
+}
+@vertex fn vertex_main(
+    @builtin(vertex_index) corner: u32, @location(0) turn: vec4<u32>,
+) -> Out {
+    let placed = textureLoad(points, vec2<u32>(0u, 0u), 0);
+    let looks = bitcast<vec4<f32>>(textureLoad(points, vec2<u32>(1u, 0u), 0));
+    let middle = bitcast<vec3<f32>>(placed.xyz);
+    return silhouette(
+        corner, middle + point(turn.x), middle + point(turn.y),
+        middle + point(turn.z), middle + point(turn.w),
+        looks.rgb, looks.a, placed.w,
+    );
 }"
 );
 
