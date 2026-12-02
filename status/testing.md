@@ -19,6 +19,16 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 2 December 2026 (headless, the owner away)
+
+- **Correction to 1 December:** Fillet was never wrong on a line and an arc. The testing stream had given Curva a different arc from Rhino's. On the same arc Fillet gives Rhino's 1.403348, 9.083920 and 7.016741. Only Chamfer refuses it; #845 is rewritten.
+- **Correction to #849 (options):** only first prompts had been read. Shell's thickness, FilletEdge's radius and Copy's Vertical are asked a step later, not missing. The issue has a comment saying what is confirmed.
+- **Correction to #846 and #851 (missing commands):** names only were compared. Curva has MergeAllFaces for MergeAllCoplanarFaces; SplitSrf, Linetype and SelSolid are to be compared with SplitFace, SetLinetype and SelClosedPolysrf. What each missing command does was written from general knowledge, not measured.
+- **Rechecked on main d66a26f, now as Rhino:**
+  - #850 Join and Explode: two planes make one polysurface (2 faces, 200); a box explodes into 6 surfaces, which join back to a solid (1000).
+  - #841 curve ranges: line 10, arc 7.853982, circle 31.415927, polyline 7, rectangle 30, curve 21.213203, ellipse 6.283185, interpolated curve 14.142136; a polygon gets its length.
+- **For testers:** give both programs the same geometry, check it by measuring the inputs too, and step through every prompt before calling an option missing.
+
 ## Testing stream — 1 December 2026 (headless, the owner away)
 
 - **Closed issues rechecked on main 3c946c5** (probe and a spawned Rhino 8). These now match Rhino:
@@ -311,7 +321,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 18 differs, 2 missing, 227 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 15 differs, 2 missing, 230 same, 79 same*.
 
 ### Curves
 
@@ -332,10 +342,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | CloseCrv | same |  | gap closed by a line, 40 |
 | SetPt | same |  | all of X, Y, Z set by default: polyline to 0,5,0 as Rhino (no Alignment/Copy options) |
 | Offset | same |  | circle (37.699) and rectangle with sharp corners (48) (Rhino-measured in rhino_measured.rs) |
-| Fillet | differs | #845 | two lines r=2: 8, 8, 3.1416; line and arc r=1 refused (Rhino 1.403348) |
+| Fillet | same |  | two lines r=2: 8, 8, 3.1416; line and arc r=1 as real -Fillet (1.403348, 9.083920, 7.016741); no Join/Trim options (#845) |
 | FilletCorners | same |  | rectangle r=1, 38.283 (Rhino-measured in rhino_measured.rs) |
 | TweenCurves | same |  | 11.1803 |
-| Chamfer | differs | #845 | two lines as real -Chamfer (9, 9, 1.414214); line and arc refused; one distance, no Join/Trim |
+| Chamfer | differs | #845 | two lines as real -Chamfer (9, 9, 1.414214); line and arc refused (Rhino 1.483240); one distance, no Join/Trim |
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
@@ -357,7 +367,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Fair | differs | #731 | default tol 0.01 changes nothing; Rhino 1.0 → 12.8702 |
 | CurveBoolean | same |  | lens 18.546 in both |
 | SimplifyCrv | same |  | fixed in #717 |
-| Reparameterize | same* | #841 | Automatic and surfaces (#746 #802); defaults show Curva's curve ranges, which differ (#841) |
+| Reparameterize | same* |  | Automatic and surfaces (#746 #802); curve ranges as Rhino since #855 (#841) |
 | MakeUniform | same |  | 22.020279 |
 | Weight | same |  | point 1 to weight 5: 13.496487, top 4.6947, as Rhino |
 | TextObject | same* |  | Curves/Surfaces/Solids/Font like Rhino's CreateGeometry; Rhino run of the output pending |
@@ -453,8 +463,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | History | same* |  | toggles history for mirrors and offsets; Rhino's History is a settings prompt (Record=No Update=Yes Lock=No) |
 | Flip | same |  | surfaces too (#783): plane normal +Z → −Z |
 | ProjectToCPlane | same |  |  |
-| Join | differs | #850 | curves only: two planes stay apart (Rhino joins into one polysurface) |
-| Explode | differs | #850 | a box does not explode (Rhino: 6 surfaces) |
+| Join | same |  | curves; two planes become one polysurface (2 faces, 200) and 6 box faces a solid (1000), as Rhino (#850, #854) |
+| Explode | same |  | curves; a box gives 6 surfaces, as Rhino (#850, #854) |
 | Split | same |  | fixed in #717: surfaces too |
 | Trim | same |  | line inside circle and circle top: 7, 7, 9.4248 as real -Trim; Rhino also offers ExtendCuttingLines, ApparentIntersections |
 | Orient3Pt | same |  |  |

@@ -45,7 +45,25 @@ impl Curve {
                 "an ellipse needs two axes at a right angle".to_owned(),
             ));
         }
-        conic(centre, a, b, TAU)
+        // Over 0 to 2π, as Rhino's `Ellipse` gives it (#841).
+        match conic(centre, a, b, TAU)? {
+            Curve::Nurbs {
+                degree,
+                knots,
+                points,
+                weights,
+            } => {
+                let end = knots.last().copied().unwrap_or(1.0).max(1e-12);
+                let knots = knots.iter().map(|k| k * TAU / end).collect();
+                Ok(Curve::Nurbs {
+                    degree,
+                    knots,
+                    points,
+                    weights,
+                })
+            }
+            other => Ok(other),
+        }
     }
 
     /// An exact part of an ellipse from its centre and two axis vectors at a right angle, starting

@@ -220,7 +220,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | BlendCrv | Two curves, near the ends to join | `Position` `Tangency` `Curvature` `G3` `G4` `Edges` | `Position` `Tangency` `Curvature` | partly |
 | OffsetMultiple | Curves; distance; side | `Corner` `BothSides` | none | partly |
 | DupBorder | Select surfaces | none | none | done |
-| Extend | Boundaries (Enter: by length); curves | `Line` `Arc` `Smooth` | `Line` `Arc` `Smooth` `AtStart` | done |
+| Extend | Boundaries (Enter: by length); each curve picked near the end to extend (`Type`: Natural, Line, Arc, Smooth; `Join`: Merge, No) | `Type` `Join` | `Type` `Join` | done |
 | Fair | Curves; tolerance | none | none | done |
 | CurveBoolean | Curves; clicks inside regions | `DeleteInput` `CombineRegions` `AllRegions` | `CombineRegions` `DeleteInput` | partly |
 | Match | Curve to change; curve to match | `Position` `Tangency` `Curvature` `AverageCurves` `PreserveOtherEnd` | `Position` `Tangency` `Curvature` | partly |

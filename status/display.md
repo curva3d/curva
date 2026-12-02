@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 1 December 2026
+
+**Done**
+- **Each style's "Tangent edges and seams" switch now works in solid styles too** (#182; owner, 1 December 2026: "a toggle in styles for seams"). A sphere's or cylinder's seam showed only in Wireframe and Ghosted, whatever the switch said. Now the switch decides in every style, and the built-in styles follow Rhino 8 (measured there): Shaded, Technical, Massing, Wireframe and Ghosted show seams, Hidden leaves them out. Changes the owner's 15 November choice (seams hidden in shaded views) into a per-style switch. Tests: the line tables of each built-in style, a switched-off Shaded and a switched-on Hidden; a sphere's seam reaching the shaded lines.
+
 ## 30 November 2026
 
 **Done**

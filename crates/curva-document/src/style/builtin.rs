@@ -312,6 +312,8 @@ impl ViewStyle {
         ink(&mut style);
         // A mesh shows only its outline, no wires, as in Rhino 8 (#663).
         style.meshes.wires.shown = false;
+        // Rhino 8's Hidden leaves seams out; its Technical shows them (#182).
+        style.nurbs.tangent_seams = false;
         style
     }
 
@@ -321,6 +323,7 @@ impl ViewStyle {
         let mut style = Self::hidden();
         style.name = "Technical".into();
         style.hidden_lines.shown = true;
+        style.nurbs.tangent_seams = true;
         style
     }
 

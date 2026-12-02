@@ -414,13 +414,16 @@ fn a_sphere_is_outlined_at_its_rim_and_clean_inside() {
     let mut camera = crate::StandardView::Top.camera();
     camera.frame([-12.0, -12.0, -10.0], [12.0, 12.0, 10.0]);
     let size = [128u32, 128];
+    // Only the outline is checked: the sphere's seam, which Shaded shows (#182), is left out.
+    let mut view = curva_document::style::ViewStyle::shaded();
+    view.nurbs.tangent_seams = false;
     let picture = Picture {
         lines: crate::shaded_object_lines(&outlines, &[]),
         faces: crate::face_vertices(&outlines, &[]),
         matrix: camera.matrix(1.0),
         light: camera.forward().map(|v| v as f32),
         camera: crate::Camera::default(),
-        style: crate::Style::shaded(),
+        style: crate::Style::of(&view),
     };
     let Ok(pixels) = draw_picture(picture, size, true) else {
         eprintln!("no graphics adapter to draw with, so not checked");

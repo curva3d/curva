@@ -16,6 +16,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 1 December 2026 (owner away until about 8 December)
+
+- **Merged:** Join and Explode take surfaces and polysurfaces, as in Rhino (#854, #850). An exploded box joins back into the solid.
+- **This pull request:** new curves get Rhino's parameter ranges (#841). Lines, polylines, circles and arcs run over their length, `Curve` over its control polygon's length, and `Ellipse` over 0–2π. The same ranges are written to `.3dm` files.
+- **solidcore upgrade (decision 0042): on hold.** Every test passes and saved bodies open in both versions, but solidcore's reader is 6 to 14 times slower since upstream `bcb16a347` (#19295), found by bisecting. The Curva-side workaround on branch `solidcore-c6d5d7a` makes opening the interior `.3dm` faster than before (0.71 s against 0.96 s). A saved `.curva` file still opens in 14.2 s against 1.9 s, so main stays on `9342f32`. A report to solidcore is drafted in `E:\curva-scratch\features\solidcore-read-slowdown-issue.md` and waits for the owner's OK.
+- **Next:** the testing stream's parity issues: #844 Extend, #845 Fillet/Chamfer on a line and an arc, #842 What, #849 missing options, #846 and #851 missing commands.
+
 ## Features stream — 26 November 2026 (later: Rhino parity, from the testing stream)
 
 - **Merged:**

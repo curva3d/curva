@@ -15,6 +15,8 @@ fn ink_at_rim(width: f32) -> Option<usize> {
     camera.frame([-12.0, -12.0, -10.0], [12.0, 12.0, 10.0]);
     let mut view = ViewStyle::shaded();
     view.outlines.width = width;
+    // Only the outline is measured: the sphere's seam, which Shaded shows (#182), is left out.
+    view.nurbs.tangent_seams = false;
     let picture = Picture {
         lines: crate::shaded_object_lines(&outlines, &[]),
         faces: crate::face_vertices(&outlines, &[]),
