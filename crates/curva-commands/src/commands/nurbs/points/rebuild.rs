@@ -1,28 +1,23 @@
-//! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, degree 3
-//! on uniform knots, keeping their ends and end tangents (#716). Closed curves pass through
-//! evenly spaced points.
+//! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, on
+//! uniform knots, keeping their ends and end tangents (#716). `Degree` (3) and `DeleteInput`
+//! (Yes) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added beside the old one.
+//! Closed curves pass through evenly spaced points.
 
-use crate::commands::{
-    ask_objects, curves_of, geometry_failed, ghost_results, objects_or_selection, unexpected,
-};
-use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::Document;
+use crate::Message;
+use crate::commands::arguments::*;
+use crate::commands::curves_of;
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use curva_document::Shape;
 use curva_kernel::{Curve, KernelError};
 
 /// Most points a rebuilt curve can have.
 const MOST_POINTS: usize = 1_000;
 
-/// The running command.
-#[derive(Default)]
-pub struct Rebuild {
-    ids: Option<Vec<u64>>,
-}
-
 fn valid_points(typed: f64) -> Option<usize> {
     (typed >= 2.0 && typed.fract() == 0.0 && typed <= MOST_POINTS as f64).then_some(typed as usize)
 }
 
-fn rebuilt(curve: &Curve, points: usize) -> Result<Option<Curve>, KernelError> {
+fn rebuilt(curve: &Curve, points: usize, degree: usize) -> Result<Option<Curve>, KernelError> {
     if !matches!(curve, Curve::Interpolated { .. } | Curve::Nurbs { .. }) {
         return Ok(None);
     }
@@ -30,60 +25,69 @@ fn rebuilt(curve: &Curve, points: usize) -> Result<Option<Curve>, KernelError> {
     let closed = curva_kernel::gap(path[0], path[path.len() - 1]) < 1e-6;
     // An open curve is rebuilt as Rhino rebuilds it: uniform knots, the same ends and end
     // tangents, fitted along its length (#716).
-    if !closed && points >= 4 {
-        return curve.rebuilt(points, 3).map(Some);
+    if !closed && points >= 4 && points > degree {
+        return curve.rebuilt(points, degree).map(Some);
     }
     let through = curve.divided(if closed { points } else { points - 1 })?;
     Curve::interpolated(through, closed).map(Some)
 }
 
-fn all_rebuilt(
-    doc: &Document,
-    ids: &[u64],
-    points: usize,
-) -> Result<Vec<(u64, Curve)>, KernelError> {
-    let mut made = Vec::new();
-    for (id, curve) in curves_of(doc, ids) {
-        if let Some(new) = rebuilt(&curve, points)? {
-            made.push((id, new));
-        }
-    }
-    Ok(made)
-}
+/// The recipe.
+#[derive(Default)]
+pub struct Rebuild;
 
-impl Command for Rebuild {
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(ids) = self.ids.clone() else {
-            let Some(chosen) = objects_or_selection(doc, answer) else {
-                return ask_objects("prompt.rebuild.objects");
-            };
-            self.ids = Some(chosen);
-            return Step::Ask(Request::new("prompt.rebuild.points", Kind::Number));
-        };
-        let Some(Answer::Number(typed)) = answer else {
-            return unexpected();
+impl Recipe for Rebuild {
+    const NAME: &'static str = "rebuild";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::whole("Degree", 3, 1, 11),
+        OptionDef::toggle("DeleteInput", true),
+    ];
+
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let mut steps = vec![
+            StepDef::objects("prompt.rebuild.objects")
+                .curves()
+                .offering(&[]),
+        ];
+        if !cx.values.is_empty() {
+            steps.push(StepDef::number("prompt.rebuild.points"));
+        }
+        steps
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(Value::Objects(ids)), Some(typed)) =
+            (cx.values.first(), cx.values.get(1).and_then(Value::number))
+        else {
+            return Ok(Made::default());
         };
         let Some(points) = valid_points(typed) else {
-            return Step::Failed(Message::new("error.bad_points"));
+            return Err(Message::new("error.bad_points"));
         };
-        match all_rebuilt(doc, &ids, points) {
-            Ok(made) if made.is_empty() => Step::Failed(Message::new("error.nothing_to_rebuild")),
-            Ok(made) => {
-                let count = made.len();
-                for (id, curve) in made {
-                    doc.replace(id, curve);
-                }
-                Step::Done(Some(Message::with("done.rebuild", vec![count.to_string()])))
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let degree = cx.number("Degree").clamp(1.0, 11.0) as usize;
+        let keep_input = !cx.toggle("DeleteInput");
+        let mut made = Made::default();
+        for (id, curve) in curves_of(cx.doc, ids) {
+            let Some(new) = rebuilt(&curve, points, degree).map_err(|e| failed(&e))? else {
+                continue;
+            };
+            if keep_input {
+                made.derived.push(Derived {
+                    shape: Shape::Curve(new),
+                    from: id,
+                    history: None,
+                });
+            } else {
+                made.replace.push((id, Shape::Curve(new)));
             }
-            Err(error) => geometry_failed(&error),
         }
-    }
-
-    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let (Some(ids), Some(points)) = (&self.ids, live.number.and_then(valid_points)) else {
-            return Vec::new();
-        };
-        all_rebuilt(doc, ids, points).map_or_else(|_| Vec::new(), ghost_results)
+        let count = made.replace.len() + made.derived.len();
+        if count == 0 {
+            return Err(Message::new("error.nothing_to_rebuild"));
+        }
+        made.message = Some(Message::with("done.rebuild", vec![count.to_string()]));
+        Ok(made)
     }
 }
 
@@ -140,6 +144,21 @@ mod tests {
         let before = doc.state().clone();
         run(&mut doc, &["rebuild", "1"]);
         assert_eq!(doc.state(), &before);
+    }
+
+    #[test]
+    fn degree_and_delete_input_are_rhinos_options() {
+        // Rhino 8's Rebuild offers Degree (3) and DeleteInput (Yes) (#849).
+        let mut doc = selected_smooth();
+        run(&mut doc, &["rebuild", "Degree", "5", "8"]);
+        let curve = doc.state().objects[0].curve().unwrap().clone();
+        let spline = curva_kernel::Spline::of(&curve).unwrap();
+        assert_eq!((spline.degree, spline.points.len()), (5, 8));
+        assert_eq!(doc.state().objects.len(), 1, "the old curve deleted");
+        // Kept: the rebuilt curve is added beside it.
+        let mut doc = selected_smooth();
+        run(&mut doc, &["rebuild", "DeleteInput", "6"]);
+        assert_eq!(doc.state().objects.len(), 2);
     }
 
     #[test]

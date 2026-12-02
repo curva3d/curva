@@ -48,7 +48,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("InterpCrv", ["interpcurve"], true, interpcrv::InterpCrv),
     recipe!("Circle", ["c", "ci"], true, circle::Circle),
     recipe!("Point", ["pt"], true, point::PointObject),
-    listed!("Divide", [], true, true, divide::Divide),
+    recipe!("Divide", [], true, divide::Divide),
     listed!("CloseCrv", [], true, true, close_crv::CloseCrv),
     recipe!("Offset", [], true, offset::Offset),
     recipe!("Fillet", [], true, fillet::Fillet),

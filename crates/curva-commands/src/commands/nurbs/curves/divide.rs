@@ -1,76 +1,87 @@
-//! `Divide`: places points at equal distances along curves.
+//! `Divide`, as in Rhino: places points at equal distances along curves, or splits the curves
+//! there. `Length` divides by a distance instead of into a number of segments (#849).
 
-use crate::commands::{ask_objects, curves_of, geometry_failed, objects_or_selection, unexpected};
-use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::Document;
-use curva_kernel::{Curve, KernelError, Point};
+use crate::Message;
+use crate::commands::arguments::*;
+use crate::commands::curves_of;
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef};
+use curva_document::Shape;
+use curva_kernel::Curve;
 
 /// Most segments a curve can be divided into.
-const MOST_SEGMENTS: usize = 10_000;
+const MOST_SEGMENTS: f64 = 10_000.0;
+const LENGTH: &str = "Length";
+const SPLIT: &str = "Split";
 
-/// The running command.
+/// The recipe.
 #[derive(Default)]
-pub struct Divide {
-    ids: Option<Vec<u64>>,
-}
+pub struct Divide;
 
-fn valid_segments(typed: f64) -> Option<usize> {
-    (typed >= 1.0 && typed.fract() == 0.0 && typed <= MOST_SEGMENTS as f64)
-        .then_some(typed as usize)
-}
+impl Recipe for Divide {
+    const NAME: &'static str = "divide";
+    const OPTIONS: &'static [OptionDef] =
+        &[OptionDef::mode(LENGTH), OptionDef::toggle(SPLIT, false)];
 
-fn points_of(
-    doc: &Document,
-    ids: &[u64],
-    segments: usize,
-) -> Result<Vec<(u64, Vec<Point>)>, KernelError> {
-    curves_of(doc, ids)
-        .into_iter()
-        .map(|(id, curve)| Ok((id, curve.divided(segments)?)))
-        .collect()
-}
-
-impl Command for Divide {
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(ids) = self.ids.clone() else {
-            let Some(chosen) = objects_or_selection(doc, answer) else {
-                return ask_objects("prompt.divide.objects");
-            };
-            self.ids = Some(chosen);
-            return Step::Ask(Request::new("prompt.divide.segments", Kind::Number));
-        };
-        let Some(Answer::Number(typed)) = answer else {
-            return unexpected();
-        };
-        let Some(segments) = valid_segments(typed) else {
-            return Step::Failed(Message::new("error.bad_segments"));
-        };
-        match points_of(doc, &ids, segments) {
-            Ok(found) => {
-                let mut made = 0;
-                for (id, points) in found {
-                    let layer = doc.layer_of(id);
-                    for at in points {
-                        doc.add_on(Curve::Point { at }, layer);
-                        made += 1;
-                    }
-                }
-                Step::Done(Some(Message::with("done.divide", vec![made.to_string()])))
-            }
-            Err(error) => geometry_failed(&error),
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let mut steps = vec![
+            StepDef::objects("prompt.divide.objects")
+                .curves()
+                .offering(&[]),
+        ];
+        if !cx.values.is_empty() {
+            steps.push(if cx.mode == Some(LENGTH) {
+                StepDef::number("prompt.divide.length").offering(&[SPLIT])
+            } else {
+                StepDef::number("prompt.divide.segments")
+            });
         }
+        steps
     }
 
-    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let (Some(ids), Some(segments)) = (&self.ids, live.number.and_then(valid_segments)) else {
-            return Vec::new();
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let Some(typed) = number(cx, 1) else {
+            return Ok(Made::default());
         };
-        points_of(doc, ids, segments)
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|(_, points)| points)
-            .map(|at| Curve::Point { at })
-            .collect()
+        let by_length = cx.mode == Some(LENGTH);
+        if by_length && typed <= 0.0 {
+            return Err(Message::new("error.bad_distance"));
+        }
+        if !by_length && !(typed.fract() == 0.0 && (1.0..=MOST_SEGMENTS).contains(&typed)) {
+            return Err(Message::new("error.bad_segments"));
+        }
+        let split = cx.toggle(SPLIT);
+        let mut made = Made::default();
+        for (id, curve) in curves_of(cx.doc, objects(cx, 0)) {
+            let points = if by_length {
+                curve.divided_by_length(typed)
+            } else {
+                curve.divided(typed as usize)
+            }
+            .map_err(|e| failed(&e))?;
+            let parts = if split {
+                // Rhino leaves the pieces in place of the curve, and no points.
+                let pieces = curve.cut_at(&points).map_err(|e| failed(&e))?;
+                if pieces.len() < 2 {
+                    continue;
+                }
+                made.remove.push(id);
+                pieces
+            } else {
+                points.into_iter().map(|at| Curve::Point { at }).collect()
+            };
+            made.derived.extend(parts.into_iter().map(|part| Derived {
+                shape: Shape::Curve(part),
+                from: id,
+                history: None,
+            }));
+        }
+        let done = if split {
+            "done.divide.split"
+        } else {
+            "done.divide"
+        };
+        made.message = Some(Message::with(done, vec![made.derived.len().to_string()]));
+        Ok(made)
     }
 }
 
@@ -105,6 +116,46 @@ mod tests {
         let mut doc = selected(Curve::circle([0.0; 3], 5.0).unwrap());
         run(&mut doc, &["divide", "4"]);
         assert_eq!(doc.state().objects.len(), 5);
+    }
+
+    #[test]
+    fn length_marks_every_so_far_from_the_start() {
+        // Rhino 8, -Divide Length 3 on a 10-long line (#849): 0, 3, 6 and 9, not the end.
+        let mut doc = selected(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        run(&mut doc, &["divide", "Length", "3"]);
+        let at: Vec<f64> = doc.state().objects[1..]
+            .iter()
+            .map(|o| match o.curve().unwrap() {
+                Curve::Point { at } => at[0],
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(at.len(), 4, "{at:?}");
+        for (got, want) in at.iter().zip([0.0, 3.0, 6.0, 9.0]) {
+            assert!((got - want).abs() < 1e-9, "{at:?}");
+        }
+    }
+
+    #[test]
+    fn split_leaves_the_pieces_and_no_points() {
+        // Rhino 8, -Divide Split=Yes 4 on a 10-long line (#849): four curves of 2.5.
+        let mut doc = selected(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        run(&mut doc, &["divide", "Split", "4"]);
+        let lengths: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.curve().unwrap().length().unwrap())
+            .collect();
+        assert_eq!(lengths.len(), 4, "{lengths:?}");
+        assert!(
+            lengths.iter().all(|l| (l - 2.5).abs() < 1e-9),
+            "{lengths:?}"
+        );
+        // A circle's start is a cut too.
+        let mut doc = selected(Curve::circle([0.0; 3], 5.0).unwrap());
+        run(&mut doc, &["divide", "Split", "4"]);
+        assert_eq!(doc.state().objects.len(), 4);
     }
 
     #[test]
