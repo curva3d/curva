@@ -104,6 +104,54 @@ mod tests {
         }
     }
 
+    /// The issue's line and arc, drawn as the testing stream drew them (#845), and the lengths
+    /// left after `command` with its defaults and the two clicks.
+    fn line_and_arc_after(command: &str) -> Vec<f64> {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        // Through the exact point at 135 degrees on the circle round 5,0,0 of radius 5.
+        let through = format!("{},{}", 5.0 - 5.0 * 0.5_f64.sqrt(), 5.0 * 0.5_f64.sqrt());
+        for typed in [
+            "line",
+            "-10,0",
+            "0,0",
+            "arc",
+            "startpoint",
+            "0,0",
+            "5,5",
+            &through,
+            command,
+        ] {
+            processor.submit(&mut doc, typed);
+        }
+        processor.click(&mut doc, [-5.0, 0.0, 0.0]);
+        let on_arc = [5.0 - 5.0 * 0.5_f64.sqrt(), 5.0 * 0.5_f64.sqrt(), 0.0];
+        processor.click(&mut doc, on_arc);
+        doc.state()
+            .objects
+            .iter()
+            .map(|o| o.curve().unwrap().length().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_line_and_an_arc_are_filleted_and_chamfered_as_in_rhino() {
+        // Rhino 8 (#845). Fillet, Radius=1: the line left 9.083920, the arc 7.016741, the
+        // fillet 1.403348. Chamfer, Distances=1,1: the line left 9, the arc 6.852307, the
+        // chamfer 1.483240.
+        for (command, want) in [
+            ("fillet", [1.403_348, 7.016_741, 9.083_920]),
+            ("chamfer", [1.483_240, 6.852_307, 9.0]),
+        ] {
+            let mut lengths = line_and_arc_after(command);
+            lengths.sort_by(f64::total_cmp);
+            assert_eq!(lengths.len(), 3, "{command}: {lengths:?}");
+            for (got, want) in lengths.iter().zip(want) {
+                assert!((got - want).abs() < 1e-5, "{command}: {lengths:?}");
+            }
+        }
+    }
+
     fn start() -> (Document, Processor) {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());

@@ -84,7 +84,7 @@ mod tween;
 pub use body::{Body, BodyMesh};
 pub use conic::{Chamfered, Elliptical, chamfer_lines};
 pub use cut::{closest_between, crossings};
-pub use fillet::fillet_curves;
+pub use fillet::{chamfer_curves, fillet_curves};
 pub use offset::{Filleted, fillet_lines};
 use std::fmt;
 pub use tween::tween_curves;

@@ -142,11 +142,15 @@ mod tests {
             );
             let mut processor = crate::Processor::default();
             processor.submit(&mut doc, "extend");
+            processor.submit(&mut doc, "Type");
             processor.submit(&mut doc, kind);
             processor.submit(&mut doc, "");
-            doc.select(&[arc]);
-            processor.submit(&mut doc, "");
             processor.submit(&mut doc, "2");
+            // Picked near its end at 0,5,0, the end extended (#844).
+            let at = 85f64.to_radians();
+            processor.click(&mut doc, [5.0 * at.cos(), 5.0 * at.sin(), 0.0]);
+            processor.submit(&mut doc, "");
+            let _ = arc;
             let longer = only_curve(&doc);
             assert!(
                 longer.length().unwrap() > 5.0 * std::f64::consts::FRAC_PI_2 + 1.5,
