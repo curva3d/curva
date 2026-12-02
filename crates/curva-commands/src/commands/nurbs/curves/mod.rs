@@ -6,6 +6,7 @@ pub(crate) mod chamfer;
 pub(crate) mod circle;
 pub(crate) mod close_crv;
 pub(crate) mod conic;
+mod corner;
 pub(crate) mod curve;
 pub(crate) mod curve_boolean;
 pub(crate) mod divide;

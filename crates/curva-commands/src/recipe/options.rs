@@ -28,6 +28,10 @@ pub enum OptionKind {
         /// Whether zero is allowed, as for a fillet's radius.
         zero: bool,
     },
+    /// Two lengths, both more than zero, typed one after the other when it is chosen, such as
+    /// Chamfer's `Distances=1,2`; remembered between runs. The second is
+    /// [`Context::second_number`].
+    Distances(f64),
     /// A way of making the result, such as Arc's `StartPoint`: choosing it switches to it for this
     /// run, and the steps can change with it.
     Mode,
@@ -105,6 +109,16 @@ impl OptionDef {
         }
     }
 
+    /// Two lengths asked one after the other, both `default` until others are typed.
+    #[must_use]
+    pub const fn distances(name: &'static str, default: f64) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Distances(default),
+            per: None,
+        }
+    }
+
     /// Why `value` cannot be this option's value, if it cannot.
     pub(super) fn refuses(&self, value: f64) -> Option<Message> {
         let name = self.name.to_owned();
@@ -120,7 +134,7 @@ impl OptionDef {
             OptionKind::Distance { zero: true, .. } if value < 0.0 => {
                 Some(Message::with("error.option_negative", vec![name]))
             }
-            OptionKind::Distance { zero: false, .. } if value <= 0.0 => {
+            OptionKind::Distance { zero: false, .. } | OptionKind::Distances(_) if value <= 0.0 => {
                 Some(Message::with("error.option_positive", vec![name]))
             }
             _ if !value.is_finite() => Some(Message::with("error.bad_number", vec![name])),
