@@ -162,7 +162,7 @@ mod tests {
             (&["fillet"][..], [1.403_348, 7.016_741, 9.083_920]),
             (
                 &["fillet", "ExtendArcsBy", "Line"],
-                [1.047_198, 7.545_389, 8.649_147],
+                [std::f64::consts::FRAC_PI_3, 7.545_389, 8.649_147],
             ),
             (
                 &["chamfer", "ExtendArcsBy", "Line"],
