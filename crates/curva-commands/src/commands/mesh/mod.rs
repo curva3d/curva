@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod faces;
 pub(crate) mod mesh_command;
 pub mod meshing;
+pub(crate) mod offset;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 
@@ -20,6 +21,7 @@ pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
 pub(crate) use mesh_command::MeshCommand;
+pub(crate) use offset::OffsetMesh;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 
@@ -50,6 +52,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
+    recipe!("OffsetMesh", [], true, OffsetMesh),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -66,6 +69,7 @@ pub(crate) const TAB: &[&str] = &[
     "QuadrangulateMesh",
     "QuadRemesh",
     "ApplyMesh",
+    "OffsetMesh",
     "ExtractMeshFaces",
     "MeshBooleanUnion",
     "MeshBooleanDifference",

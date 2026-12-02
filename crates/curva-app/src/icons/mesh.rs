@@ -171,6 +171,18 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "offsetmesh" => {
+            // A mesh of triangles and a copy moved off it.
+            grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
+            pen.line((2.0, 14.0), (8.0, 8.0));
+            pen.line((2.0, 20.0), (14.0, 8.0));
+            pen.line((8.0, 20.0), (14.0, 14.0));
+            pen.path_in(
+                &[(8.0, 2.0), (20.0, 2.0), (20.0, 14.0)],
+                false,
+                pen.accent(),
+            );
+        }
         "quadremesh" => {
             pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 360.0);
             grid(pen, (5.0, 5.0), (17.0, 17.0), 3);

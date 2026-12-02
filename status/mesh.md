@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 1 December 2026
+
+**ApplyMesh, as Rhino 8 measured (#847):** a new command that wraps a mesh onto a surface by its texture coordinates: each point goes to the surface's point there, read across the whole domain, and the original stays. A mesh without texture coordinates is refused with Rhino's words. MeshPlane now has Rhino's texture coordinates (0 to 1 across the rectangle); the other mesh primitives have none yet, so ApplyMesh refuses them. The surface must be one untrimmed face: Rhino takes the surface behind a trimmed one, which needs the kernel to give it (shared code).
+
+**OffsetMesh, as Rhino 8 measured (#847):** a new command. Each point moves the distance along the mean of its faces' normals, and points at one place (an unwelded edge) share one direction, so an unwelded 10 mm MeshBox keeps its 24 points, its corners move along (1, 1, 1)/√3 and the copy has Rhino's volume (1387.95 at 1, 692.05 at −1). The options are Rhino's `AverageNormals`, `FlipAll`, `DeleteInput`, `Solid`, `BothSides` and `AllowDisjoint`, all off at first. `Solid` on a 10 × 10 plane in 2 × 2 quads gives Rhino's closed slab of 50 points and 16 quads (volume 100); on a closed box it gives the two shells (48 points, 12 quads). `AverageNormals` moves everything against the mean normal, or down when there is none, as Rhino does. Not here yet: `SetBasePoint`, a picked direction, `Flip` for one mesh of several, and the dynamic preview.
+
+**ExtractMeshFaces picks faces, with Rhino 8's prompt and `MakeCopy` (#814):** a click takes the face under the pointer, as Rhino's "Select mesh faces", using the features stream's face-only pick (#819). `MakeCopy` (off at first) copies the faces and leaves the mesh whole. The testing stream checked it against Rhino: 3 faces of a 10 mm MeshBox leave 597 and make a 3-face mesh.
+
 ## 26 November 2026
 
 **SubDLoft takes evenly spaced open curves, as Rhino 8 measured:** Rhino's SubD friendly fit (`NurbsCurve.CreateSubDFriendly`, measured directly) keeps an open curve's own control points and moves the second and second-last towards the ends to a share f of the way. On evenly spaced knots f is 15/16 (a cubic of 5 or more points, degree 4 or 5), 121/128 (a quadratic of 5 or more points) or 1 (a 4-point cubic, a quadratic of 3 or 4 points), whatever the curve's shape, size or parameter scale. Curva's Curve tool makes such curves, and they now loft. On uneven knots Rhino gives other halving fractions (63/64, 123/128, …) that drift with the end spans' lengths. That is likely an iterative fit with a stopping test, not worked out, so those curves and rational ones are still refused. `loft_ring`.

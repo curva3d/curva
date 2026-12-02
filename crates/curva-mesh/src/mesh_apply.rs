@@ -101,6 +101,26 @@ mod tests {
     }
 
     #[test]
+    fn u_runs_round_the_cylinder_and_v_up_it_as_in_rhino() {
+        let circle = curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap();
+        let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 20.0, false).unwrap();
+        let surface = body.untrimmed_face_surface(0).unwrap().unwrap();
+        let applied = plane().applied_to(&surface).unwrap().unwrap();
+        let Attribute::PerVertex(texture) = applied.texture() else {
+            panic!("the texture coordinates are kept for each vertex");
+        };
+        assert_eq!(texture.len(), 9);
+        for (p, t) in applied.vertices().iter().zip(texture) {
+            // Rhino 8's nine points: x is 5 at u = 0 and 1, −5 at u = 0.5; the height is 20 v.
+            let rhino = [if t[0] == 0.5 { -5.0 } else { 5.0 }, 0.0, 20.0 * t[1]];
+            assert!(
+                (0..3).all(|i| (p[i] - rhino[i]).abs() < 1e-6),
+                "{p:?} at {t:?}, Rhino has {rhino:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_mesh_without_texture_coordinates_is_refused_as_in_rhino() {
         let mesh = Mesh::new(
             vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],

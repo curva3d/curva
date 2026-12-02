@@ -1,4 +1,5 @@
-//! `Explode`, as in Rhino: breaks joined curves and polylines back into separate curves, and a
+//! `Explode`, as in Rhino: breaks joined curves and polylines back into separate curves, a
+//! polysurface into its faces (#850), and a
 //! mesh into its pieces that share no point (#414).
 
 use crate::Message;
@@ -63,6 +64,10 @@ impl Recipe for Explode {
                 }
                 continue;
             }
+            if let Shape::Body(body) = &object.shape {
+                faces_apart(object.id, body, &mut made)?;
+                continue;
+            }
             let Some(parts) = object.curve().and_then(curva_kernel::Curve::exploded) else {
                 continue;
             };
@@ -82,6 +87,26 @@ impl Recipe for Explode {
         ));
         Ok(made)
     }
+}
+
+/// A polysurface apart into its faces, each a surface of its own; a surface of one face stays
+/// as it is, as in Rhino (#850).
+fn faces_apart(id: u64, body: &curva_kernel::Body, made: &mut Made) -> Result<(), Message> {
+    let count = body.face_count().unwrap_or(0);
+    if count < 2 {
+        return Ok(());
+    }
+    let faces = (0..count)
+        .map(|face| body.faces_only(&[face]))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    made.remove.push(id);
+    made.derived.extend(faces.into_iter().map(|face| Derived {
+        shape: Shape::Body(face),
+        from: id,
+        history: None,
+    }));
+    Ok(())
 }
 
 #[cfg(test)]
