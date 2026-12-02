@@ -17,6 +17,7 @@ mod measure;
 mod mesh;
 mod mesh_apply;
 mod mesh_bevel;
+mod mesh_disjoint;
 mod mesh_offset;
 mod mesh_unweld;
 mod nurbs;
