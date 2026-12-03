@@ -4,6 +4,7 @@ mod big_turns;
 mod camera;
 mod circles;
 mod detail_view;
+mod device_turn;
 mod fills;
 mod glass;
 mod gpu;

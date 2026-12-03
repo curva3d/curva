@@ -707,6 +707,7 @@ mod tests {
 
     #[test]
     fn the_blur_softens_a_sharp_edge() {
+        let _turn = crate::device_turn::take();
         let Some((device, queue)) = device() else {
             eprintln!("no graphics adapter to draw with, so not checked");
             return;
@@ -837,6 +838,7 @@ mod tests {
     /// before any is painted, and with one blur kept for all, only the last showed frost.
     #[test]
     fn two_glass_panels_each_keep_their_own_blur() {
+        let _turn = crate::device_turn::take();
         let Some((device, queue)) = device() else {
             eprintln!("no graphics adapter to draw with, so not checked");
             return;
@@ -891,6 +893,7 @@ mod tests {
     /// nine went sharp every frame).
     #[test]
     fn a_dozen_glass_panels_all_keep_their_blur() {
+        let _turn = crate::device_turn::take();
         let Some((device, _queue)) = device() else {
             eprintln!("no graphics adapter to draw with, so not checked");
             return;

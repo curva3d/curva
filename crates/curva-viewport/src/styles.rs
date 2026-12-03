@@ -357,6 +357,7 @@ fn draw_object_numbers(
     cut: [f32; 4],
 ) -> Result<Vec<u32>, String> {
     let [width, height] = size;
+    let _turn = crate::device_turn::take();
     let (device, queue) = numbers_device()?;
     let extent = wgpu::Extent3d {
         width,

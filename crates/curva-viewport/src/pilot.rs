@@ -653,11 +653,10 @@ mod tests {
     const SIZE: [u32; 2] = [64, 48];
 
     /// Curva runs one Bevy at a time; tests that start Bevy take turns too, as two at once crash
-    /// some graphics (Windows' software graphics, on which the checks run).
-    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
-        static TURN: Mutex<()> = Mutex::new(());
-        TURN.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// some graphics (Windows' software graphics, on which the checks run), and with every other
+    /// test that makes a graphics device (#899).
+    fn one_at_a_time() -> crate::device_turn::Turn {
+        crate::device_turn::take()
     }
 
     /// Bevy on a device made as Curva makes its own; `None` on a machine with no graphics.
