@@ -743,3 +743,51 @@ fn an_opened_file_brings_the_views_it_was_saved_with() {
     assert!(!perspective.parallel);
     assert!(doc.take_opened_views().is_empty(), "taken once");
 }
+
+#[test]
+fn rhinos_turned_details_show_the_model_where_rhino_does() {
+    // Made in Rhino 8: an isometric detail at 1:50 and a 35 mm perspective, both looking along
+    // (-1, 1, -1) at (500, 1000, 1500). Where two corners of a box land on the page is Rhino's
+    // own WorldToPageTransform (#873: both came in as Curva's standard perspective). Apart from the
+    // other files, as Curva writes its cameras' directions squared and of length 1.
+    let (doc, _) = open("../turned_details/v8_detail_turned.3dm");
+    let layout = &doc.state().layouts[0];
+    let corners = [[0.0; 3], [1000.0, 2000.0, 3000.0]];
+    let rhino = [
+        [
+            [88.786_796_564, 116.422_619_668],
+            [131.213_203_436, 173.577_380_332],
+        ],
+        [
+            [279.859_794_181, 104.396_602_799],
+            [344.445_949_508, 191.403_882_515],
+        ],
+    ];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (detail, wanted) in layout.details.iter().zip(rhino) {
+        let frame = doc.state().objects.iter().find(|o| o.id == detail.frame);
+        let (low, high) = frame.unwrap().shape.bounds().unwrap();
+        let paper = high[1] - low[1];
+        let (way, up) = detail.line_of_sight();
+        let right = [
+            way[1] * up[2] - way[2] * up[1],
+            way[2] * up[0] - way[0] * up[2],
+            way[0] * up[1] - way[1] * up[0],
+        ];
+        let shown = detail.scale.map_or(detail.distance, |s| paper / s);
+        // How far back the eye is: where the lens's 24 mm of film span what is shown.
+        let back = shown * detail.look.unwrap().lens.unwrap_or(f64::INFINITY) / 24.0;
+        for (corner, want) in corners.into_iter().zip(wanted) {
+            let from: [f64; 3] = std::array::from_fn(|k| corner[k] - detail.target[k]);
+            let nearer = 1.0 / (1.0 + dot(from, way) / back);
+            let at = [right, up].map(|axis| dot(from, axis) * nearer * paper / shown);
+            let at = [
+                (low[0] + high[0]) / 2.0 + at[0],
+                (low[1] + high[1]) / 2.0 + at[1],
+            ];
+            let off = (at[0] - want[0]).hypot(at[1] - want[1]);
+            assert!(off < 1e-6, "{at:?}, in Rhino {want:?}");
+        }
+    }
+    assert_eq!(layout.details.len(), 2);
+}

@@ -16,6 +16,17 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 3 December 2026 (owner away until about 8 December)
+
+- **Merged, layouts:** layouts are a flat 2D space (#881); `Pan` (#883); work inside a detail, whose own line of sight is kept, also from `.3dm`, DWG and DXF (#888); the Layouts panel as a list with folders and sheet numbers (#898).
+- **Merged, Rhino parity:** Extend (#856), Chamfer on arcs (#857), Fillet and Chamfer `Join`, `Trim`, `Distances`, `ExtendArcsBy` (#863, #891); Rebuild and Divide options (#864), Rebuild for every curve (#882); Offset `Corner` and crossing offsets (#879, #886); `Name=Value` (#880, #894); the closed `Curve` start (#896).
+- **In checks:** Chamfer's second distance (#897).
+- **Held for the owner:** #892, smooth closed curves by their periodic points. All checks pass, but its Windows pass came from rerunning a job that had crashed (#899), which `AGENTS.md` does not allow. `CrvSeam` (#846) is finished on the local branch `846-crvseam`, on top of it.
+- **Owner's decisions waiting:** trackpad gestures in 3D, and how to tell a trackpad (#876); where `Project` goes; double-click outside a detail while a command runs (#873; ignored for now); posting the solidcore report; the speed test (#865).
+- **To try by hand, not checked with a real mouse:** Pan, layouts, working inside a detail, the Layouts panel's dragging and renaming, and the 0.1.7 list.
+- **Next:** the rest of #874 (title block templates, Duplicate with views, Print, clone folders), #845 (`ExtendOtherCurvesBy` for NURBS, Fillet `Dynamic`), #849, #842, #846, #851.
+- **Rhino:** a test Rhino of this stream (pid 15140) hung on `CrvSeam` and is left alone for the owner. Scripts in an untitled Rhino document can make Rhino overwrite `RhinoAutosave.3dm`: back it up first.
+
 ## Features stream — 1 December 2026 (owner away until about 8 December)
 
 - **Merged:** Join and Explode take surfaces and polysurfaces, as in Rhino (#854, #850). An exploded box joins back into the solid.

@@ -36,7 +36,7 @@ impl Recipe for CurveCommand {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let points = run_points(cx);
+        let mut points = run_points(cx);
         if points.len() < 2 {
             return Ok(Made::default());
         }
@@ -44,7 +44,13 @@ impl Recipe for CurveCommand {
         // The degree is whole and from 1 to 11, so this cast is exact.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let degree = cx.number(DEGREE) as usize;
-        let curve = Curve::control_point(points, degree, cx.mode == Some(CLOSE))
+        let closed = cx.mode == Some(CLOSE);
+        if closed {
+            // Rhino's closed curve starts by the first point picked, so its control points begin
+            // so many before it (#893, measured at degrees 1 to 6).
+            points.rotate_right((degree.clamp(1, count - 1) - 1) / 2);
+        }
+        let curve = Curve::control_point(points, degree, closed)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         Ok(Made {
             add: vec![Shape::Curve(curve)],
@@ -90,6 +96,37 @@ mod tests {
         );
         let path = only_curve(&doc).sample().unwrap();
         assert!(gap(path[0], path[path.len() - 1]) < 1e-6);
+    }
+
+    #[test]
+    fn a_closed_curve_starts_where_rhinos_does() {
+        // Rhino 8, 3 December 2026 (#893): where it starts along X, and its length, at each degree.
+        for (degree, start, length) in [
+            ("1", 0.0, 47.387_751),
+            ("2", 5.0, 42.480_371),
+            ("3", 1.0, 40.451_382),
+            ("4", 4.916_67, 38.745_848),
+            ("5", 1.35, 37.232_411),
+            ("6", 4.826_39, 35.844_627),
+        ] {
+            let mut doc = Document::default();
+            let points = ["0,0", "10,0", "12,6", "5,9", "-2,5", "-6,2", "-4,-3"];
+            let words = [&["curve", "degree", degree][..], &points, &["close"]].concat();
+            run(&mut doc, &words);
+            let curve = only_curve(&doc);
+            let at = curve.sample().unwrap()[0];
+            // Rhino was measured in a side view, so only X is known at every degree.
+            assert!((at[0] - start).abs() < 1e-4, "degree {degree}: {at:?}");
+            let got = curve.length().unwrap();
+            assert!((got - length).abs() < 1e-3, "degree {degree}: {got}");
+        }
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["curve", "0,0", "10,0", "12,6", "5,9", "-2,5", "close"],
+        );
+        let at = only_curve(&doc).sample().unwrap()[0];
+        assert!(gap(at, [4.0 / 3.0, 5.0 / 6.0, 0.0]) < 1e-9, "{at:?}");
     }
 
     #[test]

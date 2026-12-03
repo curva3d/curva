@@ -18,6 +18,9 @@ pub struct Drawing {
     pub scene: Arc<Vec<Vertex>>,
     /// The faces of surfaces and solids, drawn when the view is shaded.
     pub faces: Arc<Vec<MeshVertex>>,
+    /// The hatch patterns' lines where clipping planes cut this view's solids (#284), drawn as
+    /// given.
+    pub section_lines: Arc<Vec<Vertex>>,
     /// Surfaces and solids drawn from the mesh they share with their copies, each at its
     /// placement ([`crate::SceneParts::shared`]); views drawn by Bevy hold each mesh once.
     pub shapes: Arc<Vec<crate::PlacedShape>>,
@@ -27,6 +30,8 @@ pub struct Drawing {
     /// The turns of curved faces ([`crate::SceneParts::shared`]), drawing their silhouettes where
     /// the style's faces hide nothing.
     pub turns: Arc<Vec<crate::PlacedTurn>>,
+    /// Big meshes' turns, held once each ([`crate::SceneParts::big_turns`]).
+    pub big_turns: Arc<Vec<crate::PlacedBigTurns>>,
     /// Which object each number in `scene` and `faces` stands for ([`crate::SceneParts`]);
     /// empty when their vertices carry no numbers.
     pub objects: Arc<Vec<u64>>,
@@ -160,9 +165,10 @@ impl Drawing {
                     (frame.min * points).max(low),
                     (frame.max * points).min(high),
                 );
-                let (w, h) = (b.x.floor() - a.x.ceil(), b.y.floor() - a.y.ceil());
-                (w >= 1.0 && h >= 1.0)
-                    .then(|| [a.x.ceil() as u32, a.y.ceil() as u32, w as u32, h as u32])
+                // Exactly the pixels the detail's picture was copied to ([`Self::draw_on`]), or it
+                // keeps covering the sheet's lines in the first pixel at its top and left.
+                let (w, h) = (b.x - a.x, b.y - a.y);
+                (w >= 1.0 && h >= 1.0).then_some([a.x as u32, a.y as u32, w as u32, h as u32])
             })
             .collect();
         let picture = resources

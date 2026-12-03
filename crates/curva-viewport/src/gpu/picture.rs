@@ -81,6 +81,10 @@ pub(crate) struct Scene {
     pub(crate) circles: Arc<Vec<crate::PlacedCircle>>,
     /// The turns of curved faces, as for [`Drawing::turns`].
     pub(crate) turns: Arc<Vec<crate::PlacedTurn>>,
+    /// Sections' hatch lines, as for [`Drawing::section_lines`].
+    pub(crate) section_lines: Arc<Vec<Vertex>>,
+    /// Big meshes' turns, as for [`Drawing::big_turns`].
+    pub(crate) big_turns: Arc<Vec<crate::PlacedBigTurns>>,
 }
 
 /// [`draw_picture`], with uploads split into blocks of at most `chunk_bytes`.
@@ -91,6 +95,7 @@ pub(crate) fn draw_picture_in_chunks(
     chunk_bytes: u64,
     scene: &Scene,
 ) -> Result<Vec<u8>, String> {
+    let _turn = crate::device_turn::take();
     let [width, height] = size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -196,9 +201,11 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         grid: Arc::new(grid),
         scene: Arc::new(lines),
         faces: Arc::new(picture.faces),
+        section_lines: Arc::clone(&scene.section_lines),
         shapes: Arc::default(),
         circles: Arc::clone(&scene.circles),
         turns: Arc::clone(&scene.turns),
+        big_turns: Arc::clone(&scene.big_turns),
         overlay: Arc::clone(&empty),
         preview_faces: Arc::new(Vec::new()),
         objects: Arc::clone(&scene.objects),

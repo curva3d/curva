@@ -1,7 +1,10 @@
 //! Curva's 3D viewport: what to draw, how to pick it, and drawing it on the graphics card.
 
+mod big_turns;
 mod camera;
 mod circles;
+mod detail_view;
+mod device_turn;
 mod fills;
 mod glass;
 mod gpu;
@@ -32,6 +35,7 @@ use curva_document::Object;
 #[cfg(test)]
 use curva_kernel::{Curve, Point};
 
+pub use big_turns::PlacedBigTurns;
 pub use camera::{CPlane, Camera};
 pub use circles::{CIRCLE_SEGMENTS, PlacedCircle};
 pub use glass::Glass;

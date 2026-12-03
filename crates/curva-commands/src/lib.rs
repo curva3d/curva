@@ -337,11 +337,52 @@ pub enum ViewName {
     Perspective,
 }
 
+/// The question `Pan` asks, at which the interface slides a view for a drag.
+pub const PAN_PROMPT: &str = "prompt.pan.drag";
+
+/// One step of `Pan`, as Rhino's options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanStep {
+    /// What is seen moves down.
+    Down,
+    /// What is seen moves left.
+    Left,
+    /// What is seen moves right.
+    Right,
+    /// What is seen moves up.
+    Up,
+    /// The camera moves forward along its view.
+    In,
+    /// The camera moves back along its view.
+    Out,
+}
+
+impl PanStep {
+    /// The options' names, in Rhino's order.
+    pub const NAMES: &[&str] = &["Down", "Left", "Right", "Up", "In", "Out"];
+
+    /// The step an option names.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "Down" => Self::Down,
+            "Left" => Self::Left,
+            "Right" => Self::Right,
+            "Up" => Self::Up,
+            "In" => Self::In,
+            "Out" => Self::Out,
+            _ => return None,
+        })
+    }
+}
+
 /// A change of view, which the interface carries out as the document knows nothing of views.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ViewRequest {
     /// Bring the last-used viewport closer by this factor; below 1 moves it away.
     ZoomBy(f64),
+    /// Slide the last-used viewport one step.
+    PanBy(PanStep),
     /// Fit the box between two corners in the last-used viewport.
     ZoomWindow(Point, Point),
     /// Look at this point from the same distance in the last-used viewport.

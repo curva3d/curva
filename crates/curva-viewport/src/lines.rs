@@ -327,6 +327,8 @@ pub struct SceneParts {
     /// The turns of curved surfaces and solids, which draw their silhouettes in views whose faces
     /// hide nothing ([`crate::PlacedTurn`]); empty with [`SceneParts::of`].
     pub turns: Vec<crate::PlacedTurn>,
+    /// Big meshes' turns, held once each (#824); empty with [`SceneParts::of`].
+    pub big_turns: Vec<crate::PlacedBigTurns>,
     /// Which object each number stands for: number `n` is `objects[n]`.
     pub objects: Vec<u64>,
     /// What every position is measured from (#225): a point near the model
@@ -389,6 +391,7 @@ impl SceneParts {
             shapes: Vec::new(),
             circles: Vec::new(),
             turns: Vec::new(),
+            big_turns: Vec::new(),
             objects,
             origin,
         }
@@ -408,6 +411,7 @@ impl SceneParts {
             shapes: shapes_of(outlines, &numbers, origin),
             circles: crate::circles::circles_of(outlines, &numbers, origin),
             turns: crate::turns::turns_of(outlines, &numbers, origin),
+            big_turns: crate::big_turns::big_turns_of(outlines, &numbers, origin),
             objects,
             origin,
         }

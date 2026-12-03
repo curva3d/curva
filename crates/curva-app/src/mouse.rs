@@ -431,9 +431,8 @@ impl Curva {
             self.active = pane;
             return;
         }
-        // In a detail entered on a sheet, panning and zooming move the detail's view instead.
-        if self.detail_mouse(ui, pane, response, size) {
-            self.active = pane;
+        // Double-clicking a detail works in it, and beside it leaves it.
+        if self.sheet_double_click(pane, response, size) {
             return;
         }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
@@ -442,7 +441,10 @@ impl Curva {
         }
         self.navigate(ui, pane, response, size);
         let in_title = |position: egui::Pos2| position.y < response.rect.top() + TITLE_HEIGHT;
-        if response.double_clicked() && response.interact_pointer_pos().is_some_and(in_title) {
+        if response.double_clicked()
+            && self.sheets.open.is_none()
+            && response.interact_pointer_pos().is_some_and(in_title)
+        {
             self.maximised = if self.maximised.is_some() {
                 None
             } else {
@@ -455,10 +457,10 @@ impl Curva {
                 && !in_title(position)
                 && ui.ctx().layer_id_at(position) == Some(response.layer_id)
         };
-        if self.gumball_mouse(ui, pane, response, size, &events) {
-            return;
-        }
-        if self.sketch_mouse(ui, pane, response, size) {
+        if self.pan_mouse(ui, pane, response, size)
+            || self.gumball_mouse(ui, pane, response, size, &events)
+            || self.sketch_mouse(ui, pane, response, size)
+        {
             return;
         }
         let gestures = self.panes[pane].gestures.take(&events, on_viewport);
@@ -526,7 +528,13 @@ impl Curva {
     /// Moves the view: Ctrl + right-drag zooms about where the drag began (dragging up comes
     /// closer), a middle drag or Shift + right-drag pans (a right drag too in a parallel view), a
     /// right drag orbits, and the wheel zooms towards the mouse.
-    fn navigate(&mut self, ui: &egui::Ui, pane: usize, response: &egui::Response, size: [f64; 2]) {
+    pub(crate) fn navigate(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        response: &egui::Response,
+        size: [f64; 2],
+    ) {
         // Not `drag_delta`: egui holds that back for the first 6 points to tell a click from a
         // drag, and only the left button clicks here. The view must move from the first pixel.
         let (delta, shift, ctrl, middle, right, pressed) = ui.input(|input| {

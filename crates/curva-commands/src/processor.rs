@@ -9,6 +9,7 @@ use curva_document::{Document, State, Unit};
 use curva_kernel::{Curve, Point, cross};
 
 mod enter;
+mod named_value;
 use enter::let_go_of_picks;
 
 struct Active {
@@ -406,7 +407,9 @@ impl Processor {
         }
         let typed = typed.trim();
         if self.active.is_some() {
-            self.answer_typed(doc, typed);
+            if !self.answer_named(doc, typed) {
+                self.answer_typed(doc, typed);
+            }
         } else if typed.is_empty() {
             if let Some(def) = self.last {
                 self.start(doc, def);
