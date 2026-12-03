@@ -18,6 +18,8 @@ pub(crate) struct ViewportCache {
     pub(crate) turns: Arc<Vec<curva_viewport::PlacedTurn>>,
     /// Big meshes' turns, held once each.
     pub(crate) big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
+    /// What the mesh panel's settings would make, while it is open (#407).
+    pub(crate) mesh_preview: mesh_preview::MeshPreview,
     /// What the scene's positions are measured from ([`curva_viewport::SceneParts::origin`]).
     pub(crate) origin: Point,
     /// Meshes of solids, kept until they change.
@@ -574,7 +576,8 @@ impl Curva {
         let mut previewed = self.processor.preview(&self.doc, cursor, &self.typed);
         previewed.extend(self.gumball_preview());
         let origin = self.drawing.origin;
-        let overlay = Arc::new(ghost_lines(&previewed, origin));
+        let edges = self.drawing.mesh_preview.edges(origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
         let preview_faces = self.ghosted_preview(cursor);
         let (faces, shapes) = self.faces_shown(cursor);
         let frame = PaneFrame {

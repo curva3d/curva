@@ -1,28 +1,34 @@
 //! The mesh panel (spec `docs/specs/export-formats.md` §2), shared by `Mesh` and every export that
 //! meshes: Rhino's presets, its *Fewer polygons ↔ More polygons* slider, the SubD level when SubDs
 //! are meshed, and under the slider what the settings give in plain numbers, which Rhino does not
-//! show. Advanced adds the most a facet may turn and stand off the surface. It opens when the
+//! show. Preview draws the mesh's edges over the model in every viewport, kept up to date as the
+//! settings change (#407, `mesh_preview.rs`). Advanced adds the most a facet may turn and stand off the surface. It opens when the
 //! running command's step asks for it (`Panel::MeshSettings`, #387); OK keeps the settings and
-//! answers the step, Cancel ends the command. The live preview is display's (#407).
+//! answers the step, Cancel ends the command.
 
 use crate::*;
-use curva_document::meshing::{MeshNumbers, mesh_objects, remember_settings, remembered_settings};
+use curva_document::meshing::{MeshNumbers, remember_settings, remembered_settings};
 use curva_mesh::{MOST_SUBD_LEVEL, MeshPreset, MeshSettings};
 
-/// The panel's state while it is open, and the Advanced switch, kept between openings.
+/// The panel's state while it is open, and its switches, kept between openings.
 #[derive(Clone, Default)]
 pub(crate) struct MeshPanel {
     /// The settings being edited; `None` while the panel is closed.
     settings: Option<MeshSettings>,
     /// Whether the advanced fields show.
     advanced: bool,
-    /// The numbers for the last settings shown, so meshing runs only when they change.
-    numbers: Option<(MeshSettings, MeshNumbers)>,
+    /// Whether the mesh shows over the model.
+    preview: bool,
 }
 
 /// Where egui keeps the panel's state between frames.
 fn state_id() -> egui::Id {
     egui::Id::NULL.with("mesh panel state")
+}
+
+/// Turns Preview on, for the next time the panel opens (Curva's own pictures).
+pub(crate) fn turn_preview_on(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<MeshPanel>(state_id()).preview = true);
 }
 
 /// What the panel's buttons asked for.
@@ -75,24 +81,35 @@ impl Curva {
         }
     }
 
-    /// The line under the slider for `settings`, meshing again only when they changed, and
-    /// whether SubDs are among the objects.
-    fn mesh_panel_numbers(&self, state: &mut MeshPanel, settings: MeshSettings) -> (String, bool) {
+    /// The line under the slider for `settings`, and whether SubDs are among the objects. The mesh
+    /// is worked out away from the frame, so the last one's numbers show until it is ready.
+    fn mesh_panel_numbers(
+        &mut self,
+        ctx: &egui::Context,
+        settings: MeshSettings,
+        edges: bool,
+    ) -> (String, bool) {
         let ids = self.mesh_panel_objects();
-        let numbers = match state.numbers {
-            Some((shown, numbers)) if shown == settings => numbers,
-            _ => {
-                let numbers = mesh_objects(&self.doc, &ids, &settings).1;
-                state.numbers = Some((settings, numbers));
-                numbers
-            }
+        let asked = mesh_preview::Asked {
+            state: self.doc.state().clone(),
+            ids: ids.clone(),
+            settings,
+            edges,
+            origin: self.drawing.origin,
         };
+        let ctx = ctx.clone();
+        self.drawing
+            .mesh_preview
+            .ask(&asked, move || ctx.request_repaint());
         let subds = self
             .doc
             .state()
             .objects
             .iter()
             .any(|o| ids.contains(&o.id) && matches!(o.shape, Shape::SubD(_)));
+        let Some(numbers) = self.drawing.mesh_preview.numbers() else {
+            return (self.text.render(&Message::new("ui.mesh.working")), subds);
+        };
         let (faces, strays, size) = numbers_line(&numbers, self.doc.state().unit.symbol());
         let key = if strays.is_empty() {
             "ui.mesh.numbers_exact"
@@ -113,15 +130,16 @@ impl Curva {
             .is_some_and(|r| r.panel == Some(curva_commands::Panel::MeshSettings));
         if !asked {
             ctx.data_mut(|d| d.get_temp_mut_or_default::<MeshPanel>(state_id()).settings = None);
+            self.drawing.mesh_preview = mesh_preview::MeshPreview::default();
             return;
         }
         let mut state: MeshPanel = ctx.data_mut(|d| d.get_temp(state_id())).unwrap_or_default();
         let mut settings = *state
             .settings
             .get_or_insert_with(|| remembered_settings(&self.doc));
-        let (numbers_text, subds) = self.mesh_panel_numbers(&mut state, settings);
+        let (numbers_text, subds) = self.mesh_panel_numbers(ctx, settings, state.preview);
         let unit = self.doc.state().unit.symbol();
-        let mut advanced = state.advanced;
+        let (mut advanced, mut preview) = (state.advanced, state.preview);
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let buttons = [
             ui_kit::main_choice(say("ui.mesh.ok")),
@@ -141,6 +159,7 @@ impl Curva {
                 );
             }
             ui.label(numbers_text);
+            ui_kit::toggle(ui, &mut preview, say("ui.mesh.preview"));
             ui_kit::toggle(ui, &mut advanced, say("ui.mesh.advanced"));
             if advanced {
                 advanced_fields(ui, &mut settings, unit, &say);
@@ -151,7 +170,7 @@ impl Curva {
             Some(_) => Answer::Cancel,
             None => Answer::Waiting,
         };
-        state.advanced = advanced;
+        (state.advanced, state.preview) = (advanced, preview);
         state.settings = Some(settings);
         match answer {
             Answer::Ok => {

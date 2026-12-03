@@ -44,6 +44,7 @@ pub use gpu::{
 };
 pub use gumball::{Amount, Gumball, GumballChange, Handle};
 pub use line_table::{KindLook, LineTable};
+pub use meshes::mesh_preview_lines;
 pub use snap::{Guides, SnapHit, SnapKind, SnapSet, constrained};
 pub use styles::{PictureStyle, save_styled_picture};
 pub use subd_parts::{PartShape, subd_parts};
