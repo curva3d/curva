@@ -1,8 +1,10 @@
 //! Cubic curves through points as Rhino 8's `InterpCrv` makes them (#669, measured): the
 //! parameter runs along the summed chord lengths, a knot sits at every point, and each end leaves
 //! in the direction of the parabola through its first three points (Bessel's end tangent) at a
-//! speed of exactly 1 in that parameter. Two extra control points come from those ends.
+//! speed of exactly 1 in that parameter. Two extra control points come from those ends. A closed
+//! one is smooth all the way round instead, with a control point for each point (#906, measured).
 
+use crate::measure::clamp_span;
 use crate::{KernelError, Point, gap};
 
 fn bad(why: &str) -> KernelError {
@@ -73,6 +75,40 @@ fn bessel(q: [Point; 3], t: [f64; 3]) -> Result<Point, KernelError> {
     crate::unit(d).ok_or_else(|| bad("the curve's end has no direction"))
 }
 
+/// The knots and control points, clamped at the seam, of Rhino's closed cubic curve through `q`:
+/// three or more points, none repeated one after the other, the last joined back to the first.
+pub(crate) fn through_closed(q: &[Point]) -> Result<(Vec<f64>, Vec<Point>), KernelError> {
+    let n = q.len();
+    if n < 3 {
+        return Err(bad("a closed curve through points needs three of them"));
+    }
+    let mut t = vec![0.0];
+    for k in 0..n {
+        let chord = gap(q[(k + 1) % n], q[k]);
+        if chord <= 0.0 {
+            return Err(bad("two points in a row are the same"));
+        }
+        t.push(t[k] + chord);
+    }
+    let turn = t[n];
+    // The knots going round, three more at each end, one control point to each span.
+    let knot = |k: i64| {
+        let count = n as i64;
+        t[k.rem_euclid(count) as usize] + k.div_euclid(count) as f64 * turn
+    };
+    let knots: Vec<f64> = (-3..=n as i64 + 3).map(knot).collect();
+    let mut a = vec![vec![0.0; n]; n];
+    for (row, at) in a.iter_mut().zip(&t) {
+        for i in 0..n + 3 {
+            row[i % n] += basis(&knots, i, 3, *at);
+        }
+    }
+    let mut control = solve(a, q.to_vec())?;
+    control.extend_from_within(..3);
+    let (knots, control) = clamp_span(3, knots, control, 0.0, turn);
+    Ok((knots.iter().map(|k| k * turn).collect(), control))
+}
+
 /// The knots (clamped, of degree 3) and control points of Rhino's cubic curve through `q`, three
 /// or more points, none repeated one after the other.
 pub(crate) fn through(q: &[Point]) -> Result<(Vec<f64>, Vec<Point>), KernelError> {
@@ -129,6 +165,44 @@ mod tests {
             .unwrap()
             .length()
             .unwrap()
+    }
+
+    /// Rhino 8, `InterpCrv 0,0 10,0 12,6 5,9 -2,5 Close`, 3 December 2026 (#906).
+    #[test]
+    fn a_closed_curve_is_rhinos_and_the_same_run_either_way() {
+        let points = vec![
+            [0.0; 3],
+            [10.0, 0.0, 0.0],
+            [12.0, 6.0, 0.0],
+            [5.0, 9.0, 0.0],
+            [-2.0, 5.0, 0.0],
+        ];
+        let curve = Curve::interpolated(points.clone(), true).unwrap();
+        let length = curve.length().unwrap();
+        assert!((length - 39.887_25).abs() < 1e-4, "{length}");
+        // Reversed, every point along it lies on the curve as it was.
+        for point in curve.reversed().divided(37).unwrap() {
+            let off = crate::gap(curve.closest_point(point).unwrap(), point);
+            assert!(off < 1e-9, "{point:?} is {off} off");
+        }
+        let path = curve.sample().unwrap();
+        let way = crate::unit(crate::sub(path[1], path[0])).unwrap();
+        assert!((way[0] - 0.7338).abs() < 0.05 && (way[1] + 0.6793).abs() < 0.05);
+        for point in &points {
+            let near = curve.closest_point(*point).unwrap();
+            assert!(crate::gap(near, *point) < 1e-9, "{near:?} for {point:?}");
+        }
+        // Rhino's points, clamped at the seam as Curva keeps them: those away from it are alike.
+        let (knots, control) = super::through_closed(&points).unwrap();
+        assert_eq!((knots.len(), control.len()), (12, 8));
+        for (index, want) in [(3, [13.7989, 7.3465]), (4, [4.7849, 10.1921])] {
+            let got = control[index];
+            assert!(
+                (got[0] - want[0]).abs() < 1e-3 && (got[1] - want[1]).abs() < 1e-3,
+                "{control:?}"
+            );
+        }
+        assert!((knots[4] - 10.0).abs() < 1e-9 && (knots[11] - 37.3878).abs() < 1e-3);
     }
 
     #[test]
