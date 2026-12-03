@@ -49,6 +49,7 @@ mod icons;
 mod inside_detail;
 mod layout;
 mod menus;
+mod mesh_preview;
 mod mouse;
 mod notices;
 mod pan;

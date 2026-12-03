@@ -29,6 +29,7 @@ const STATES: &[&str] = &[
     "15-layout-open",
     "16-inside-detail",
     "17-layouts-list",
+    "18-mesh-preview",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -81,6 +82,9 @@ impl Curva {
         }
         if pictures.frames == 0 {
             self.set_up_picture(STATES[pictures.state]);
+            if STATES[pictures.state] == "18-mesh-preview" {
+                panels::mesh::turn_preview_on(ctx);
+            }
         }
         pictures.frames += 1;
         let saved = pictures
@@ -152,6 +156,7 @@ impl Curva {
             "15-layout-open" => self.picture_layout(),
             "16-inside-detail" => self.picture_inside_detail(),
             "17-layouts-list" => self.picture_layouts_list(),
+            "18-mesh-preview" => self.picture_mesh_preview(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -222,6 +227,24 @@ impl Curva {
             self.doc.set_layout_text(sheet, number_key, number);
             self.doc.place_layout(sheet, Some(folder), None);
         }
+    }
+
+    /// The mesh panel with Preview on, its mesh's edges over a ball and a block (#407).
+    fn picture_mesh_preview(&mut self) {
+        self.layout = layout::Layout::default();
+        self.go_to_space(None);
+        let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
+        self.doc.select(&ids);
+        self.processor.submit(&mut self.doc, "Delete");
+        let block = curva_kernel::Body::cuboid([20.0, -8.0, -10.0], [16.0, 16.0, 20.0]);
+        let ball = curva_kernel::Body::sphere([0.0; 3], 12.0);
+        for body in [ball, block].into_iter().flatten() {
+            self.doc.add_body(body);
+        }
+        self.processor.submit(&mut self.doc, "ZoomExtents");
+        let all: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
+        self.doc.select(&all);
+        self.processor.submit(&mut self.doc, "Mesh");
     }
 
     /// The first detail of the open layout worked in (#873): a line drawn by command goes into the
