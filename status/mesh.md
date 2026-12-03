@@ -17,6 +17,8 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 **RebuildMeshNormals, as Rhino 8 measured (#847):** every face now counts the same (Curva weighted them by area), and points no face uses go. Curva's other commands that work normals out again (ReduceMesh, Bevel, Fill and others, through `Mesh::with_rebuilt_normals`) change with it; Rhino's normals for those were not measured.
 
+**MeshEllipsoid, MeshTruncatedCone, SubDEllipsoid and SubDTruncatedCone, as Rhino 8 measured (#847):** four new commands with Rhino's prompts, face counts, points, normals and texture coordinates at its defaults and at other counts. Not here yet: Rhino's other ways to pick them (`Corner`, `Diameter`, `FromFoci`, `AroundCurve`, the circle's ways) and `Diameter` at a truncated cone's top. Also fixed: a mesh cylinder drawn downwards had its side's normals pointing inwards, and MeshPlane's points were not numbered along x first, as Rhino's are. Left as it is: ApplyMesh on a sphere makes a mesh, where Rhino makes nothing and says nothing.
+
 **MeshPolyline, as Rhino 8 measured (#847):** a new command that fills each closed polyline with triangles, one point for each corner, sorted as Rhino sorts them, facing by the polyline's direction. The triangles come from `spade` (constrained Delaunay; a new direct dependency, MIT or Apache-2.0). They match Rhino's on an L and a twisted quad; Rhino's choice between equal diagonals (a rectangle's) is not worked out. Not here yet: Rhino's texture coordinates, so ApplyMesh refuses these meshes. They stretch the bounding rectangle in the polyline's plane over the unit square, but how that rectangle is turned is not worked out (an L's is a quarter turn from a plain rectangle's).
 
 ## 1 December 2026

@@ -8,6 +8,7 @@ mod body_grid;
 pub mod boolean;
 mod check;
 mod convert;
+mod ellipsoid;
 mod fill;
 mod from_body;
 mod insert_edge;
@@ -51,6 +52,7 @@ mod to_nurbs;
 mod to_subd;
 mod transform;
 mod triangulate;
+mod truncated_cone;
 mod weld_angle;
 
 pub use check::MeshCheck;

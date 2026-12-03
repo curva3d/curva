@@ -45,6 +45,18 @@ pub(super) fn mesh_1(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line((11.0, 13.0), (11.0, 17.0));
             }
         }
+        "meshellipsoid" => {
+            pen.ellipse((2.0, 5.0, 18.0, 12.0));
+            pen.ellipse((7.0, 5.0, 8.0, 12.0));
+            pen.line((2.0, 11.0), (20.0, 11.0));
+        }
+        "meshtruncatedcone" => {
+            pen.ellipse((3.0, 15.0, 16.0, 5.0));
+            pen.ellipse((7.0, 3.0, 8.0, 3.0));
+            for (top, bottom) in [(7.0, 3.0), (11.0, 11.0), (15.0, 19.0)] {
+                pen.line((top, 4.5), (bottom, 17.5));
+            }
+        }
         "meshcylinder" | "meshcone" => {
             pen.ellipse((4.0, 15.0, 14.0, 5.0));
             let top = if key == "meshcylinder" {
@@ -248,6 +260,17 @@ fn subd_primitive(pen: &Pen<'_>, key: &str) -> bool {
         "subdsphere" => {
             pen.ellipse((3.0, 3.0, 16.0, 16.0));
             &[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)]
+        }
+        "subdellipsoid" => {
+            pen.ellipse((2.0, 6.0, 18.0, 10.0));
+            &[(2.0, 6.0), (20.0, 6.0), (20.0, 16.0), (2.0, 16.0)]
+        }
+        "subdtruncatedcone" => {
+            pen.ellipse((3.0, 15.0, 16.0, 5.0));
+            pen.ellipse((7.0, 3.0, 8.0, 3.0));
+            pen.line((7.0, 4.5), (3.0, 17.5));
+            pen.line((15.0, 4.5), (19.0, 17.5));
+            &[(6.0, 2.0), (16.0, 2.0), (3.0, 20.0), (19.0, 20.0)]
         }
         "subdcylinder" | "subdcone" => {
             pen.ellipse((4.0, 15.0, 14.0, 5.0));
