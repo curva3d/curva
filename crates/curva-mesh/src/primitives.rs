@@ -216,7 +216,20 @@ impl Mesh {
             ([i64::from(i), i64::from(j), 0], frame.at(a, c, 0.0))
         };
         grid(&mut b, &mut at, place, (nx, ny), frame.z);
-        outward(b.mesh(), size[0] * size[1])
+        let mesh = outward(b.mesh(), size[0] * size[1]);
+        // Rhino's MeshPlane gives each point its place across the rectangle, 0 to 1 each way.
+        let texture = mesh
+            .vertices()
+            .iter()
+            .map(|p| {
+                let d: Point = std::array::from_fn(|i| p[i] - frame.origin[i]);
+                let along = |axis: Point| d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+                [along(frame.x) / size[0], along(frame.y) / size[1]]
+            })
+            .collect();
+        mesh.clone()
+            .with_texture(Attribute::PerVertex(texture))
+            .unwrap_or(mesh)
     }
 
     /// A sphere about the frame's origin, as Rhino's MeshSphere in each of its styles, with a

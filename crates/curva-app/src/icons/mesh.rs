@@ -156,6 +156,38 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         key if key.starts_with("subd") || key == "tosubd" || key == "tonurbs" => {
             return subd_primitive(pen, key);
         }
+        "quadremesh" => {
+            pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 360.0);
+            grid(pen, (5.0, 5.0), (17.0, 17.0), 3);
+            pen.path_in(
+                &[(9.0, 9.0), (13.0, 9.0), (13.0, 13.0), (9.0, 13.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        _ => return offset_or_apply(pen, key),
+    }
+    true
+}
+
+/// Draws the icon `key` if it is OffsetMesh's or ApplyMesh's; returns whether it was.
+fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "applymesh" => {
+            // A flat mesh below and the curved surface it wraps onto.
+            grid(pen, (2.0, 12.0), (20.0, 20.0), 2);
+            pen.path_in(
+                &[
+                    (2.0, 8.0),
+                    (6.5, 3.5),
+                    (11.0, 2.0),
+                    (15.5, 3.5),
+                    (20.0, 8.0),
+                ],
+                false,
+                pen.accent(),
+            );
+        }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.
             grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
@@ -165,15 +197,6 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(8.0, 2.0), (20.0, 2.0), (20.0, 14.0)],
                 false,
-                pen.accent(),
-            );
-        }
-        "quadremesh" => {
-            pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 360.0);
-            grid(pen, (5.0, 5.0), (17.0, 17.0), 3);
-            pen.path_in(
-                &[(9.0, 9.0), (13.0, 9.0), (13.0, 13.0), (9.0, 13.0)],
-                true,
                 pen.accent(),
             );
         }
