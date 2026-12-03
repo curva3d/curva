@@ -95,6 +95,7 @@ pub(crate) fn draw_picture_in_chunks(
     chunk_bytes: u64,
     scene: &Scene,
 ) -> Result<Vec<u8>, String> {
+    let _turn = crate::device_turn::take();
     let [width, height] = size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
