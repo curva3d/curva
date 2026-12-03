@@ -54,6 +54,7 @@ note.still_working = Still working: wait for it to finish, or press Esc to stop 
 prompt.new.confirm = Discard this model and start a new one? Type Yes or No
 note.new_kept = Kept the current model.
 error.bad_choice = Please type one of: {0}
+error.option_value = {0}: there is no "{1}". It takes {2}
 ui.snap.end = End
 ui.snap.mid = Mid
 ui.snap.center = Cen

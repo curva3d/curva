@@ -61,6 +61,12 @@ impl Processor {
                 self.answer_typed(doc, value);
             }
         }
+        // A list refuses a value by asking again, which leaving the question would hide (#889).
+        let refused = self.current_request().map(|r| r.prompt.clone());
+        if let Some(refused) = refused.filter(|p| p.key == "prompt.option.no_such_name") {
+            let args = [vec![(*option).to_owned()], refused.args].concat();
+            self.say(&Message::with("error.option_value", args));
+        }
         // Still asking: the value was refused, or the second was left out. Enter leaves it.
         for _ in 0..2 {
             if self.asks_for_option() {
@@ -135,6 +141,27 @@ mod tests {
             assert_eq!(label(&processor, name), want, "{typed}");
             assert_eq!(doc.state().objects.len(), 1, "{typed}");
         }
+    }
+
+    #[test]
+    fn a_word_not_on_the_list_is_said_with_what_is() {
+        for (typed, want) in [
+            (
+                "Corner=Wavy",
+                "Corner: there is no \"Wavy\". It takes Sharp, Round, Smooth, Chamfer",
+            ),
+            (
+                "Cap=Wavy",
+                "Cap: there is no \"Wavy\". It takes None, Flat, Round",
+            ),
+        ] {
+            let (_, processor) = offset_after(&[typed]);
+            let log = processor.log();
+            assert!(log.iter().any(|line| line == want), "{log:?}");
+        }
+        // One that is on it is not refused.
+        let (_, processor) = offset_after(&["Corner=Round"]);
+        assert!(!processor.log().iter().any(|l| l.contains("there is no")));
     }
 
     #[test]
