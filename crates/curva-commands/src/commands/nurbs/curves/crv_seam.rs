@@ -276,7 +276,7 @@ mod tests {
             let objects = doc.state().objects.iter();
             objects.map(|o| o.curve().unwrap().clone()).collect()
         };
-        let flipped = quarters(&run(&[circle.clone()], &["Flip", "3,0", ""])[0]);
+        let flipped = quarters(&run(std::slice::from_ref(&circle), &["Flip", "3,0", ""])[0]);
         assert!(gap(flipped[0], [3.0, 0.0, 0.0]) < 1e-6, "{flipped:?}");
         assert!(gap(flipped[1], [0.0, -3.0, 0.0]) < 1e-6, "{flipped:?}");
         let clockwise = circle.reversed();
