@@ -20,6 +20,8 @@ pub struct RecipeCommand<R: Recipe> {
     typing_option: Option<&'static str>,
     /// Whether the number being typed is the second of a two-length option's.
     typing_second: bool,
+    /// What the second is offered as: the first, when one was just typed.
+    offered_second: Option<f64>,
     /// The last preview made and the answers it was made from, so the lines and the ghosted
     /// solids of one frame come from one `make`.
     shown: Shown,
@@ -214,7 +216,8 @@ impl<R: Recipe> RecipeCommand<R> {
         self.typing_second = second;
         let cx = self.context(doc, &self.values);
         let (prompt, value) = if second {
-            ("prompt.option.second", cx.second_number(name))
+            let held = cx.second_number(name);
+            ("prompt.option.second", self.offered_second.unwrap_or(held))
         } else {
             ("prompt.option.first", cx.number(name))
         };
@@ -229,6 +232,9 @@ impl<R: Recipe> RecipeCommand<R> {
     /// second is asked after the first.
     fn take_length(&mut self, doc: &mut Document, name: &'static str, typed: Option<f64>) -> Step {
         let second = std::mem::take(&mut self.typing_second);
+        // The second is offered as the first just typed, and Enter takes it, as in Rhino (#895).
+        let offered = std::mem::take(&mut self.offered_second);
+        let typed = typed.or(offered);
         if let Some(value) = typed {
             let Some(option) = R::OPTIONS.iter().find(|o| o.name == name) else {
                 return crate::commands::unexpected_step();
@@ -243,6 +249,7 @@ impl<R: Recipe> RecipeCommand<R> {
         if second {
             self.ask(doc)
         } else {
+            self.offered_second = typed;
             self.ask_length(doc, name, true)
         }
     }

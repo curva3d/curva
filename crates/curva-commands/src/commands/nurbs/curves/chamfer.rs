@@ -107,6 +107,40 @@ mod tests {
         assert_eq!(doc.remembered("chamfer.distances"), Some(3.0));
     }
 
+    /// Rhino 8, 3 December 2026 (#895): what `Distances` becomes from 1,1.
+    #[test]
+    fn the_second_distance_is_offered_as_the_first_just_typed() {
+        for (typed, want) in [
+            (&["Distances", "2", ""][..], "Distances=2,2"),
+            (&["Distances", "2", "3"], "Distances=2,3"),
+            (&["Distances", "", ""], "Distances=1,1"),
+            // Rhino takes neither of these; Curva follows the same rule.
+            (&["Distances=2"], "Distances=2,2"),
+            (&["Distances=2,3"], "Distances=2,3"),
+        ] {
+            let (mut doc, mut processor) = start();
+            for word in typed {
+                processor.submit(&mut doc, word);
+            }
+            let options = processor.options();
+            assert!(
+                options.iter().any(|(_, l)| l == want),
+                "{typed:?}: {options:?}"
+            );
+        }
+        // Cancelled at the second, the first is kept and the second is not changed.
+        let (mut doc, mut processor) = start();
+        processor.submit(&mut doc, "Distances");
+        processor.submit(&mut doc, "2");
+        processor.cancel(&mut doc);
+        processor.submit(&mut doc, "chamfer");
+        let options = processor.options();
+        assert!(
+            options.iter().any(|(_, l)| l == "Distances=2,1"),
+            "{options:?}"
+        );
+    }
+
     #[test]
     fn it_is_one_undo_step() {
         let (mut doc, mut processor) = start();
