@@ -256,6 +256,40 @@ mod tests {
         starts(&flipped[0], [0.0, 0.0], [0.0, 6.0]);
     }
 
+    /// Where `Divide` by four would put a circle's points, for its start and direction.
+    fn quarters(curve: &Curve) -> Vec<Point> {
+        curve.divided(4).unwrap()
+    }
+
+    #[test]
+    fn circles_flip_and_line_up_as_in_rhino() {
+        // Rhino 8, 3 December 2026 (#846, #902).
+        let circle = Curve::circle([0.0; 3], 3.0).unwrap();
+        let run = |curves: &[Curve], typed: &[&str]| -> Vec<Curve> {
+            let mut doc = Document::default();
+            let ids: Vec<u64> = curves.iter().map(|c| doc.add(c.clone())).collect();
+            doc.select(&ids);
+            let mut processor = Processor::default();
+            for word in [&["crvseam"][..], typed].concat() {
+                processor.submit(&mut doc, word);
+            }
+            let objects = doc.state().objects.iter();
+            objects.map(|o| o.curve().unwrap().clone()).collect()
+        };
+        let flipped = quarters(&run(&[circle.clone()], &["Flip", "3,0", ""])[0]);
+        assert!(gap(flipped[0], [3.0, 0.0, 0.0]) < 1e-6, "{flipped:?}");
+        assert!(gap(flipped[1], [0.0, -3.0, 0.0]) < 1e-6, "{flipped:?}");
+        let clockwise = circle.reversed();
+        let clockwise = clockwise
+            .with_seam_at([-0.9271, -2.8532, 0.0], false)
+            .unwrap();
+        let pair = [Curve::circle([0.0; 3], 5.0).unwrap(), clockwise.clone()];
+        let aligned = quarters(&run(&pair, &[""])[1]);
+        assert!(gap(aligned[0], [3.0, 0.0, 0.0]) < 1e-6, "{aligned:?}");
+        assert!(gap(aligned[1], [0.0, 3.0, 0.0]) < 1e-6, "{aligned:?}");
+        assert_eq!(run(&pair, &["Natural", ""])[1], clockwise);
+    }
+
     #[test]
     fn two_curves_are_lined_up_unless_natural_is_asked_for() {
         for typed in [&[""][..], &["Automatic", ""], &["Natural", "Automatic", ""]] {

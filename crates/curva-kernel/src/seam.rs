@@ -323,7 +323,9 @@ mod tests {
         assert!(dot(turning(&made).unwrap(), UP) > 0.0);
         let circle = Curve::circle([0.0; 3], 5.0).unwrap();
         let other = Curve::circle([0.0; 3], 3.0).unwrap().reversed();
-        let other = other.with_seam_at([-1.0, -3.0, 0.0], true).unwrap();
+        let other = other.with_seam_at([-0.9271, -2.8532, 0.0], true).unwrap();
+        at(&other, [-0.9271, -2.8532, 0.0]);
+        assert!(dot(turning(&other).unwrap(), UP) < 0.0, "it runs clockwise");
         let made = other.seam_aligned_to(&circle, true).unwrap();
         at(&made, [3.0, 0.0, 0.0]);
         assert!(dot(turning(&made).unwrap(), UP) > 0.0);
