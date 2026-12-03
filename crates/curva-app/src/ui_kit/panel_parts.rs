@@ -201,18 +201,3 @@ pub(crate) fn busy_chip(ui: &egui::Ui, corner: egui::Pos2, label: String) -> egu
     ui.interact(chip, ui.scope_id().with("busy chip"), egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
-
-/// A small picture of a sheet `picture` big, centred in a square `side` across, outlined in the
-/// accent when it is the one `open`.
-pub(crate) fn sheet_thumbnail(ui: &mut egui::Ui, side: f32, picture: egui::Vec2, open: bool) {
-    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
-    let sheet = egui::Rect::from_center_size(rect.center(), picture);
-    ui.painter().rect_filled(sheet, 1.0, colours::sheet());
-    let edge = if open {
-        colours::accent_line(super::UNDERLINE)
-    } else {
-        egui::Stroke::new(super::LINE, colours::edge())
-    };
-    ui.painter()
-        .rect_stroke(sheet, 1.0, edge, egui::StrokeKind::Outside);
-}

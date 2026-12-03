@@ -338,7 +338,9 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
             .enumerate()
             .map(|(index, layout)| {
                 vec![
-                    (index + 1).to_string(),
+                    layout
+                        .number()
+                        .map_or_else(|| (index + 1).to_string(), str::to_owned),
                     if layout.name.is_empty() {
                         table.unnamed.as_deref().map_or_else(
                             || (index + 1).to_string(),

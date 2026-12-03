@@ -314,6 +314,11 @@ impl Document {
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
         });
+        // Beside the sheet being worked on.
+        let open = self.space.and_then(|open| self.layout(open));
+        if let Some(folder) = open.and_then(Layout::folder).map(str::to_owned) {
+            self.place_layout(id, Some(&folder), None);
+        }
         id
     }
 
@@ -325,6 +330,8 @@ impl Document {
         let mut layout = self.state.layouts[index].clone();
         layout.id = copy;
         layout.name = name;
+        // No two sheets have the same number.
+        layout.user_text.remove(crate::layout_folders::NUMBER);
         self.state.layouts.insert(index + 1, layout);
         let on_it: Vec<Object> = self
             .state
