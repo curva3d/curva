@@ -28,6 +28,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | split-disjoint-mesh | `curva-mesh/src/mesh_disjoint.rs` (`Mesh::disjoint_pieces`) | SplitDisjointMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | rebuild-mesh | `curva-mesh/src/mesh_rebuild.rs` (`Mesh::rebuilt_plain`) | RebuildMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; choosing those inside and sorting the points is Curva's | spade 2.15.1 |
+| swap-mesh-edge | `curva-mesh/src/mesh_swap_edge.rs` (`Mesh::with_edge_swapped`) | SwapMeshEdge | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | triangles-to-quads | `curva-mesh/src/convert.rs` (`Mesh::quadrangulated`) | QuadrangulateMesh | none | manifold-rust 0.19.2 |
 | reduce-mesh | `curva-mesh/src/reduce.rs` (`Mesh::reduced`) | ReduceMesh | manifold-rust's `simplify` merges edges within a distance, on closed triangle meshes only, and takes no face count | manifold-rust 0.19.2 |
 | subd-limit-fit | `curva-mesh/src/smooth.rs` (`SubD::fitted`) | SubDSphere, SubDTorus | subdiv-kernels' `InverseStencilMap` says which outputs a cage point moves, not where to put cage points so their limit points land on given places | subdiv-kernels 0.1.0 |

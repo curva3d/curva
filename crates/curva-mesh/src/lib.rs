@@ -24,6 +24,7 @@ mod mesh_hole_fill;
 mod mesh_offset;
 mod mesh_polyline;
 mod mesh_rebuild;
+mod mesh_swap_edge;
 mod mesh_unweld;
 mod nurbs;
 mod pack;

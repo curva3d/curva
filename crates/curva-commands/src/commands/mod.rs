@@ -386,6 +386,7 @@ mod tests {
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
+        "SwapMeshEdge",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",

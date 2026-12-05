@@ -15,6 +15,7 @@ pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
 pub(crate) mod split_disjoint;
+pub(crate) mod swap_edge;
 
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
@@ -36,6 +37,7 @@ pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphe
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split_disjoint::SplitDisjointMesh;
+pub(crate) use swap_edge::SwapMeshEdge;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -73,6 +75,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshPolyline", [], true, MeshPolyline),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
+    recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -97,6 +100,7 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
     "SplitDisjointMesh",
+    "SwapMeshEdge",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
