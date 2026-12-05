@@ -522,6 +522,7 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         "OffsetMesh",
         "SplitDisjointMesh",
+        "SplitMeshEdge",
         "RebuildMesh",
         "MeshPolyline",
         "MultiPipe",

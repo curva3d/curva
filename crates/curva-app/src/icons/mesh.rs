@@ -249,8 +249,8 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's or
-/// CollapseMeshEdge's; returns whether it was.
+/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
+/// CollapseMeshEdge's or SplitMeshEdge's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -284,6 +284,21 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((18.0, 11.0), (9.5, 11.0), pen.accent());
             pen.arrow_head((9.5, 11.0), (18.0, 11.0), pen.accent());
             pen.dot(7.0, 11.0);
+        }
+        "splitmeshedge" => {
+            // Two quads whose shared edge has two points on it, the faces beside it fanned to them
+            // as Rhino splits them.
+            let points = [(11.0, 8.5), (11.0, 13.5)];
+            pen.path(&[(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)], true);
+            for side in [2.0, 20.0] {
+                pen.line((side, 3.0), points[0]);
+                pen.line((side, 19.0), points[0]);
+                pen.line((side, 19.0), points[1]);
+            }
+            pen.line_in((11.0, 3.0), (11.0, 19.0), pen.accent());
+            for (x, y) in points {
+                pen.dot(x, y);
+            }
         }
         _ => return false,
     }
