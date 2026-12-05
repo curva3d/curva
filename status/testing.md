@@ -19,6 +19,20 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 3 December 2026 (night, headless, and a test Rhino)
+
+- **CrvSeam on branch 846-crvseam (eb21ed9, on top of #892), against my own real `CrvSeam`:** moving the seam on a rectangle (corner, middle, 10,1.5), a circle, a smooth closed curve (at a knot, near the start, between knots) and a joined curve; Flip on a rectangle and a smooth curve; two rectangles with Enter, Automatic and Natural. Starts, directions and control points are the same. Flip does nothing on a circle.
+- **New issue #902:** main's `Flip` leaves a circle as it was and moves a closed polyline's start.
+- **#904 (11b89fb, fix for #902), on its branch:** Flip reverses a circle and keeps its start, and a closed polyline keeps its start at 0,0, as my own real `_Flip`. Arc, ellipse and an open joined curve reverse (not measured in Rhino). The 78 other scenarios match main c9eaa48.
+- **CrvSeam again (9d9f0e6):** Flip on a circle, and two circles running opposite ways with Enter, Automatic and Natural, are now as Rhino. The 14 earlier cases are unchanged.
+- **New issue #906:** a closed `InterpCrv` is 40.027183 long against Rhino's 39.88725, and Flip changes its shape. Older than #904.
+- **CLA check:** the workflow has failed to start on every pull request since 22:47 UTC on 2 December; cause unknown. #901 is held for the owner for that reason.
+- **ApplyMesh (#861, main 76a8850), against my own real `_ApplyMesh`:** a 10 x 10 `MeshPlane` onto a quarter arc of radius 5 extruded by 3, and onto a plane: every original point lands in the same place. On a sphere Rhino makes nothing and Curva makes a mesh; the mesh stream was told (#847). `MeshPlane`'s points are numbered differently in the two programs. The 78 other scenarios match c9eaa48.
+- **For testers:** two Rhinos that close in turn overwrite each other's settings file. Copy the settings file before and after, and compare with copies from earlier in the day before saying whose a value was.
+- **Closed `InterpCrv` (branch 906-closed-interpcrv, 9391332, fix for #906, draft #907 held for the owner), against my own real `_InterpCrv` and `_Flip`:** four closed curves (5 points 39.887252, a square 43.808602, a triangle 29.320307, 7 uneven points 48.266183): lengths and extents within 0.001, lengths within 0.000003, and the same after Flip. The 89 other scenarios match #904's branch.
+- **Texture coordinates (#908, branch 847-primitive-texture 255619d, not merged), against my own real commands:** MeshBox 4 x 3 x 2, MeshSphere (UV) r3, MeshCylinder and MeshCone r3 h10, MeshTorus 10 and 2, all at 10 x 10 faces. Every distinct pair of point and texture coordinate is the same to 0.001 (720, 92, 132, 112 and 100). To recheck on main.
+- **Rechecked on main adb6964 (5 December):** #892 and #904 are in. The rebuilt circles show Rhino's 8 and 12 points; the closed `Curve`, the circle and polyline Flips, and Chamfer's distances are as on their branches. 106 saved scenarios give the same results, except those rebuilt circles' points, which now match Rhino. Rebuild and Flip are "same" again. The closed `InterpCrv` (#906) still differs on main: its fix is #907, waiting for the owner.
+
 ## Testing stream — 3 December 2026 (evening, headless, and a test Rhino)
 
 - **Checked on branches, before merging (recheck on main):**
@@ -365,7 +379,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 230 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 17 differs, 2 missing, 230 same, 79 same*.
 
 ### Curves
 
@@ -373,11 +387,11 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 |---|---|---|---|
 | Line | same |  | typed points, BothSides |
 | Polyline | same |  | fixed in #668 (start point closes it); checked in the app |
-| InterpCrv | same |  | fixed in #701: 22.091092 against 22.091093 |
+| InterpCrv | differs | #906 | open: fixed in #701, 22.091092 against 22.091093; closed: 40.027183 against 39.88725, and Flip changes its shape |
 | Circle | same |  | fixed in #717 |
 | Point | same |  |  |
 | Divide | same |  | circle into 6; Length 10 and 40 on a circle, Split into 4 on a line and a circle, as real -Divide (main f2f9efb) |
-| Rebuild | differs | #887 | free-form 21.978043 against 21.97804 (#716), lines, arcs and circles as real -Rebuild in shape (main 678a3c2); rebuilt closed curves are not periodic |
+| Rebuild | same |  | free-form 21.978043 against 21.97804 (#716); lines, arcs and circles as real -Rebuild; closed results show Rhino's periodic points, 8 and 12 (main adb6964) |
 | PointsOn | same |  | surfaces too (#785) |
 | PointsOff | same |  | turns control points off with no prompt; Rhino's PointsOff likewise |
 | InsertKnot | same |  | click at 5,2: shape kept (12.188403), 1 point added, as Rhino's 5 control points |
@@ -505,7 +519,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Orient | same |  |  |
 | Smooth | same | #737 | default 0.2: 12.0950 as Rhino |
 | History | same* |  | toggles history for mirrors and offsets; Rhino's History is a settings prompt (Record=No Update=Yes Lock=No) |
-| Flip | same |  | surfaces too (#783): plane normal +Z → −Z |
+| Flip | same |  | surfaces too (#783): plane normal +Z → −Z; a circle reverses and a closed polyline keeps its start, as real _Flip (main adb6964) |
 | ProjectToCPlane | same |  |  |
 | Join | same |  | curves; two planes become one polysurface (2 faces, 200) and 6 box faces a solid (1000), as Rhino (#850, #854) |
 | Explode | same |  | curves; a box gives 6 surfaces, as Rhino (#850, #854) |
@@ -584,6 +598,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshBooleanSplit | same | #755 | 875 + 125 pieces with Rhino's points |
 | QuadRemesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | OffsetMesh | same |  | box by 1: 1387.9498, by -1: 692.0502, Solid: 48 points, 12 quads, 387.9498 (headless on d5589e8, against the mesh stream's Rhino figures in #853) |
+| ApplyMesh | differs | #847 | 10 x 10 MeshPlane onto an extruded quarter arc and a plane: all 121 points as real _ApplyMesh (main 76a8850); on a sphere Rhino makes nothing, Curva a mesh (#847) |
 
 ### SubD
 
