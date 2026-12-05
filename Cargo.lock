@@ -1963,6 +1963,7 @@ dependencies = [
  "quadrs",
  "serde",
  "serde_json",
+ "spade",
  "subdiv-kernels",
 ]
 
