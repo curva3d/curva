@@ -499,6 +499,40 @@ selectable object at each change, 10 ms on *Large*, which a click never does, no
 benchmark now selects a solid when there is one, as that is the case that recolours Bevy's
 surfaces.
 
+### Choosing by box and boundary (5 December 2026)
+
+`examples/pick_costs.rs` times choosing over a scene like *Large* (40,000 circles, 10,000 splines,
+10,000 solids copied from 100 shapes, 2,000 instances of a tree block of two solids), seen whole
+from the top in a 1920 × 1080 view: a box 100 pixels across in the middle and a box round
+everything, as a window and as a crossing box, and boundaries of 40 corners bending in and out,
+100 pixels across and round most of the view.
+
+On main, each piece an object is drawn as (an edge, a curve) looked through every piece for its
+object's others, so the time grew as the square of the pieces, and a crossing box asked, for each
+surface, whether its object could be picked by going through every object. Both are now one pass:
+a table of where each object stands in the list, and a set of what can be picked. Every point was
+also put on screen by working the camera out again (`Camera::project`), now worked out once for
+all of them, and every triangle of every surface was tested against the region, now only those of
+bodies whose box shows over the box round the region, and of those only the triangles that do. A
+window boundary checks each piece's lines only against the edges near it, and one point: when no
+line meets the boundary, the piece lies on one side of it. Main's crossing box took faces in every
+style, as Shaded does now.
+
+Main and then this, release builds, one after the other with other streams' builds running (13
+build processes during the second run), so a few tens of milliseconds either way are noise. Main
+had no boundaries.
+
+| Over the *Large*-like scene, seen whole | Main (faces always) | This, Wireframe | This, Shaded |
+|---|---|---|---|
+| Window, a 100-pixel box (2,425 objects) | 3,122 ms | 54 ms | 56 ms |
+| Crossing, a 100-pixel box (2,544 objects) | 10,144 ms | 105 ms | 99 ms |
+| Window, a box round everything (62,000) | 4,211 ms | 63 ms | 63 ms |
+| Crossing, a box round everything (62,000) | 2,647 ms | 61 ms | 80 ms |
+| Window, a 100-pixel boundary (910) | | 153 ms | 120 ms |
+| Crossing, a 100-pixel boundary (1,297; 1,305 in Shaded) | | 100 ms | 336 ms |
+| Window, a boundary round most of the view (61,271) | | 193 ms | 211 ms |
+| Crossing, a boundary round most of the view (61,413) | | 83 ms | 122 ms |
+
 ## Memory on *Large*: copies share their mesh for picking (18 November 2026, #153)
 
 Curva's main memory on *Large* was mostly copies of the same meshes. Each copy of a body kept
