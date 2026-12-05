@@ -18,6 +18,7 @@ pub(crate) mod rebuild;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
+pub(crate) mod weld;
 
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
@@ -42,6 +43,7 @@ pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
+pub(crate) use weld::Weld;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -74,6 +76,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
+    recipe!("Weld", [], true, Weld),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
     recipe!("MeshPolyline", [], true, MeshPolyline),
@@ -118,6 +121,7 @@ pub(crate) const TAB: &[&str] = &[
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
+    "Weld",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",

@@ -271,6 +271,7 @@ pub(super) const ORDER: &[&str] = &[
     "QuadRemesh",
     "ApplyMesh",
     "OffsetMesh",
+    "Weld",
     "SplitDisjointMesh",
     "RebuildMesh",
     "MeshPolyline",
