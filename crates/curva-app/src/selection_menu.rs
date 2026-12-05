@@ -44,9 +44,25 @@ fn entry_key(shape: &Shape) -> &'static str {
 }
 
 impl Curva {
+    /// What a pick of `ids` takes: every member of their groups, as picking one member of a group
+    /// picks it all, unless the step asks for members alone, as Rhino's RemoveFromGroup does.
+    pub(crate) fn picked_with_groups(&self, ids: &[u64]) -> Vec<u64> {
+        if self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.members)
+        {
+            ids.to_vec()
+        } else {
+            self.doc.with_groups(ids)
+        }
+    }
+
     /// The selection the menu shows while `highlighted` is the one under consideration.
     fn menu_selection(&self, choosing: &Choosing, id: Option<u64>) -> Vec<u64> {
-        let hits: Vec<u64> = id.map(|id| self.doc.with_groups(&[id])).unwrap_or_default();
+        let hits: Vec<u64> = id
+            .map(|id| self.picked_with_groups(&[id]))
+            .unwrap_or_default();
         crate::mouse::combined_selection(
             choosing.before.clone(),
             hits,

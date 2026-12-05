@@ -6,14 +6,16 @@ use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Request, Step};
 use curva_document::Document;
 
-/// The running command.
 /// Whether `name` matches `pattern`, whatever their case: `*` stands for any run of characters,
 /// `?` for any one.
 pub(crate) fn matches(pattern: &str, name: &str) -> bool {
-    let (p, n): (Vec<char>, Vec<char>) = (
-        pattern.to_lowercase().chars().collect(),
-        name.to_lowercase().chars().collect(),
-    );
+    wildcard(&pattern.to_lowercase(), &name.to_lowercase())
+}
+
+/// Whether `name` matches `pattern`, case and all, as Rhino's SelGroup matches group names: `*`
+/// stands for any run of characters, `?` for any one.
+pub(crate) fn wildcard(pattern: &str, name: &str) -> bool {
+    let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
     // `ok[j]`: whether the pattern so far matches the first `j` characters of the name.
     let mut ok = vec![false; n.len() + 1];
     ok[0] = true;
@@ -35,6 +37,7 @@ pub(crate) fn matches(pattern: &str, name: &str) -> bool {
     ok[n.len()]
 }
 
+/// The running command.
 #[derive(Default)]
 pub struct SelName;
 

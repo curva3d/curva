@@ -106,6 +106,12 @@ pub struct Request {
     /// For a mesh parts step: whether only faces can be picked, as Rhino's "Select mesh faces"
     /// (#819); points and edges are passed over.
     pub faces_only: bool,
+    /// For an objects step: whether typed words answer it too, as Rhino's AddToGroup takes a
+    /// group's name where it asks for a group.
+    pub typed_words: bool,
+    /// For an objects step: whether a pick takes one member of a group rather than the whole
+    /// group, as Rhino's RemoveFromGroup picks.
+    pub members: bool,
 }
 
 /// A panel of the interface a step can open.
@@ -185,6 +191,8 @@ impl Request {
             panel_only: false,
             locked_only: false,
             faces_only: false,
+            typed_words: false,
+            members: false,
         }
     }
 

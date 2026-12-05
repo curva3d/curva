@@ -267,16 +267,17 @@ impl Curva {
         clicked
     }
 
-    /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
-    /// can go on the side the pointer is on.
     /// Whether Enter came another way than its key: Space, which runs the command as in Rhino
     /// (except where a file name may contain one), or a right-click in a viewport, which ends a
     /// step or repeats the last command (#697).
     fn other_enter(&mut self) -> bool {
+        // Words being typed where a pick may be given instead, such as a group's name, keep
+        // their spaces too.
+        let words = !self.typed.trim().is_empty();
         let wants_path = self
             .processor
             .current_request()
-            .is_some_and(|request| request.kind == Kind::Path);
+            .is_some_and(|request| request.kind == Kind::Path || (request.typed_words && words));
         let space = !wants_path && self.typed.ends_with(' ');
         if space {
             self.typed.pop();
@@ -284,6 +285,8 @@ impl Curva {
         std::mem::take(&mut self.enter_requested) || space
     }
 
+    /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
+    /// can go on the side the pointer is on.
     fn submit_line(&mut self, line: &str) {
         self.processor.submit_at(&mut self.doc, line, self.last_aim);
     }

@@ -161,6 +161,8 @@ impl<R: Recipe> RecipeCommand<R> {
             corner: step.corner,
             panel: step.panel,
             faces_only: step.faces_only,
+            typed_words: step.words,
+            members: step.members,
             ..Request::new(step.prompt, kind)
         })
     }
@@ -210,6 +212,7 @@ impl<R: Recipe> RecipeCommand<R> {
                                 o.shape.body().is_some()
                                     || matches!(o.shape, curva_document::Shape::SubD(_))
                             }
+                            Only::Grouped => o.group.is_some(),
                         }
                 })
             })
@@ -357,6 +360,19 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::Ungroup(ids) => {
                     doc.ungroup(&ids);
                 }
+                Edit::NameGroups(ids, name) => {
+                    doc.name_groups(&ids, &name);
+                }
+                Edit::AddToGroup(ids, name) => {
+                    doc.add_to_group(&ids, &name);
+                }
+                Edit::LeaveGroups(ids) => {
+                    doc.remove_from_groups(&ids);
+                }
+                Edit::CopyOutOfGroups(ids) => {
+                    let copies = doc.copy_out_of_groups(&ids);
+                    doc.select(&copies);
+                }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
@@ -438,7 +454,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 None => Value::Empty,
             },
-            Some(Answer::Path(typed)) if step.is_some_and(|s| s.kind == Kind::Path) => {
+            Some(Answer::Path(typed)) if step.is_some_and(|s| s.kind == Kind::Path || s.words) => {
                 Value::Text(typed)
             }
             Some(_) => return ControlFlow::Break(crate::commands::unexpected_step()),

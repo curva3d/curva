@@ -48,9 +48,11 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
 
+mod groups;
 mod linetype;
 mod object;
 mod state;
+pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
