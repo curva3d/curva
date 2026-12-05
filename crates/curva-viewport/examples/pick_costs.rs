@@ -22,7 +22,10 @@ fn grid(index: usize, count: usize, spacing: f64, start: [f64; 2]) -> [f64; 3] {
 /// The looks timed: in Wireframe a crossing takes only what its edges cross, in Shaded the
 /// faces it reaches as well, which costs more.
 fn looks() -> [(&'static str, Style); 2] {
-    [("Wireframe", Style::wireframe()), ("Shaded", Style::shaded())]
+    [
+        ("Wireframe", Style::wireframe()),
+        ("Shaded", Style::shaded()),
+    ]
 }
 
 fn main() {
