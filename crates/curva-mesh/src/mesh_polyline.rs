@@ -87,6 +87,19 @@ fn delaunay(points: &[Point]) -> Option<Vec<[usize; 3]>> {
     (out.len() + 2 == points.len()).then_some(out)
 }
 
+/// A polygon's triangles as Rhino lays them in MeshPolyline, FillMeshHole and FillMeshHoles (the
+/// same on every polygon measured): the constrained Delaunay ones, by ear clipping when it crosses
+/// itself. Each runs the polygon's way round; none with fewer than three corners.
+pub(crate) fn polygon_triangles(points: &[Point]) -> Vec<[usize; 3]> {
+    delaunay(points).unwrap_or_else(|| {
+        if points.len() < 3 {
+            Vec::new()
+        } else {
+            ear_clip(points)
+        }
+    })
+}
+
 impl Mesh {
     /// A closed polyline filled with triangles, as Rhino's MeshPolyline (see the module notes).
     /// `points` are its corners, the first not repeated at the end.
@@ -95,13 +108,7 @@ impl Mesh {
     /// With fewer than three corners, or points that are not finite numbers.
     // CUSTOM MESH OPERATION: mesh-polyline
     pub fn from_polyline(points: &[Point]) -> Result<Self, MeshError> {
-        let triangles = delaunay(points).unwrap_or_else(|| {
-            if points.len() < 3 {
-                Vec::new()
-            } else {
-                ear_clip(points)
-            }
-        });
+        let triangles = polygon_triangles(points);
         let mut order: Vec<usize> = (0..points.len()).collect();
         order.sort_by(|&a, &b| {
             (0..3)

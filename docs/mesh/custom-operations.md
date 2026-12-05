@@ -18,7 +18,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | cull-unused-vertices | `curva-mesh/src/repair.rs` (`Mesh::without_unused_vertices`) | MeshRepair | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | weld-vertices | `curva-mesh/src/repair.rs` (`Mesh::welded`) | MeshRepair, Weld | `MeshGLP::merge` joins only the points on open edges of a triangle mesh, at its own tolerance, and does not take a distance | manifold-rust 0.19.2 |
 | rebuild-normals | `curva-mesh/src/repair.rs` (`Mesh::with_rebuilt_normals`) | MeshRepair, RebuildMeshNormals | manifold-rust works out normals only for its own smoothing, by angle, as extra properties | manifold-rust 0.19.2 |
-| fill-holes | `curva-mesh/src/repair.rs` (`Mesh::with_holes_filled`) | MeshRepair, FillMeshHoles | none (it only takes closed meshes) | manifold-rust 0.19.2 |
+| fill-holes | `curva-mesh/src/repair.rs` (`Mesh::with_holes_filled`), `curva-mesh/src/mesh_hole_fill.rs` (`Mesh::with_hole_filled`, `Mesh::hole_filling_mesh`) | MeshRepair, FillMeshHoles, FillMeshHole | none (manifold-rust only takes closed meshes); the triangles are spade's, as in mesh-polyline | manifold-rust 0.19.2, spade 2.15.1 |
 | join-meshes | `curva-mesh/src/join.rs` (`Mesh::joined`) | Join (for meshes) | manifold-rust joins only by booleans, which weld and need closed triangle meshes; Rhino's Join keeps every point | manifold-rust 0.19.2 |
 | explode-mesh | `curva-mesh/src/join.rs` (`Mesh::pieces`) | Explode (for meshes) | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | apply-mesh | `curva-mesh/src/mesh_apply.rs` (`Mesh::applied_to`) | ApplyMesh | none: no library wraps a mesh onto a surface by its texture coordinates | manifold-rust 0.19.2 |

@@ -411,6 +411,7 @@ mod tests {
         "MeshRepair",
         "UnifyMeshNormals",
         "FillMeshHoles",
+        "FillMeshHole",
         "CullDegenerateMeshFaces",
         "RebuildMeshNormals",
         "SectionStyle",

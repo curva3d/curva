@@ -11,7 +11,7 @@ use curva_mesh::Mesh;
 const BREAK_ANGLE: &str = "BreakAngle";
 
 /// Each picked edge of a mesh, with the mesh it is on and that mesh's id.
-fn picked_edges<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, u32, u32)> {
+pub(super) fn picked_edges<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, u32, u32)> {
     let Some(Value::MeshParts(parts)) = cx.values.first() else {
         return Vec::new();
     };
