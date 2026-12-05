@@ -99,7 +99,10 @@ pub(crate) mod tests {
         let mut points = a.vertices().to_vec();
         points.extend_from_slice(b.vertices());
         let mut faces: Vec<Vec<u32>> = a.faces().map(<[u32]>::to_vec).collect();
-        faces.extend(b.faces().map(|f| f.iter().map(|v| v + 8).collect::<Vec<u32>>()));
+        faces.extend(
+            b.faces()
+                .map(|f| f.iter().map(|v| v + 8).collect::<Vec<u32>>()),
+        );
         let joined = Mesh::new(points, &faces).unwrap();
         assert!(!joined.non_manifold_edges().is_empty());
         assert!(joined.is_closed());
