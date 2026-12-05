@@ -27,6 +27,7 @@ mod mesh_polyline;
 mod mesh_rebuild;
 mod mesh_swap_edge;
 mod mesh_unweld;
+mod mesh_unweld_angle;
 mod nurbs;
 mod pack;
 mod primitives;

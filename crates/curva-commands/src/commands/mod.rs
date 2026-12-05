@@ -527,6 +527,7 @@ mod tests {
         "OffsetMesh",
         "SplitDisjointMesh",
         "RebuildMesh",
+        "Unweld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",

@@ -187,7 +187,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key) || edge_tools(pen, key),
+        _ => return offset_or_apply(pen, key) || edge_tools(pen, key) || weld_tools(pen, key),
     }
     true
 }
@@ -530,6 +530,26 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
             grid(pen, (2.0, 15.0), (20.0, 20.0), 2);
             pen.path_in(&[(2.0, 7.0), (2.0, 15.0)], false, pen.accent());
             pen.path_in(&[(20.0, 7.0), (20.0, 15.0)], false, pen.accent());
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is Unweld's; returns whether it was.
+fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "unweld" => {
+            // A mesh folded along its middle, the fold come apart: each side on its own points.
+            pen.path(&[(2.0, 6.0), (10.0, 3.0), (10.0, 17.0), (2.0, 20.0)], true);
+            pen.path(
+                &[(12.0, 3.0), (20.0, 6.0), (20.0, 20.0), (12.0, 17.0)],
+                true,
+            );
+            pen.line((2.0, 13.0), (10.0, 10.0));
+            pen.line((12.0, 10.0), (20.0, 13.0));
+            pen.line_in((10.0, 3.0), (10.0, 17.0), pen.accent());
+            pen.line_in((12.0, 3.0), (12.0, 17.0), pen.accent());
         }
         _ => return false,
     }
