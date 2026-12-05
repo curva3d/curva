@@ -1,6 +1,7 @@
 //! The points a user can pick up and move to reshape a curve.
 
 use crate::conic::conic;
+use crate::periodic::Periodic;
 use crate::{Curve, JOIN_TOLERANCE, KernelError, Point, gap};
 use std::f64::consts::TAU;
 
@@ -42,9 +43,13 @@ impl Curve {
     }
 
     /// The points that shape the curve: corners of straight-sided curves, the points a smooth
-    /// curve passes through, or NURBS control points. A closed NURBS curve's repeated last
-    /// point is left out, as it moves with the first.
+    /// curve passes through, or NURBS control points. A closed NURBS curve smooth all the way
+    /// round gives its periodic points, as Rhino (#887); another closed one's repeated last point
+    /// is left out, as it moves with the first.
     pub fn control_points(&self) -> Result<Vec<Point>, KernelError> {
+        if let Some(periodic) = Periodic::of(self) {
+            return Ok(periodic.points);
+        }
         Ok(match self.editable()? {
             Self::Line { start, end } => vec![start, end],
             Self::Polyline { points, .. } | Self::Interpolated { points, .. } => points,
@@ -63,6 +68,9 @@ impl Curve {
     pub fn with_control_points(&self, points: Vec<Point>) -> Result<Self, KernelError> {
         if points.len() != self.control_points()?.len() {
             return Err(bad("the number of control points changed"));
+        }
+        if let Some(periodic) = Periodic::of(self) {
+            return periodic.with_points(points);
         }
         match self.editable()? {
             Self::Line { .. } => Self::line(points[0], points[1]),
@@ -124,6 +132,9 @@ impl Curve {
 
     /// A NURBS curve of the same degree, with evenly spaced knots, on new control points.
     fn to_points_curve(&self, points: Vec<Point>) -> Result<Self, KernelError> {
+        if let Some(periodic) = Periodic::of(self) {
+            return Self::control_point(points, periodic.degree, true);
+        }
         let Self::Nurbs {
             degree,
             points: held,

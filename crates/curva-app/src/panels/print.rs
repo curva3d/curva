@@ -119,7 +119,7 @@ impl Curva {
             ui.label(say("error.print_no_layouts"));
             return;
         }
-        let space = self.doc.space();
+        let space = self.open_layout();
         let panel = &mut self.print_panel;
         let chosen = panel.chosen.get_or_insert_with(|| match space {
             Some(id) => vec![id],

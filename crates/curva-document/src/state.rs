@@ -37,6 +37,10 @@ pub struct State {
     /// The id the next layout receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_layout: u64,
+    /// The folders layouts are listed in, in their order ([`crate::layout_folders`]); files leave
+    /// out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layout_folders: Vec<String>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -287,6 +291,7 @@ impl State {
             length_display,
             layouts,
             next_layout,
+            layout_folders,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -312,6 +317,7 @@ impl State {
             && *length_display == other.length_display
             && *layouts == other.layouts
             && *next_layout == other.next_layout
+            && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
@@ -390,6 +396,7 @@ impl Default for State {
             length_display: units::LengthDisplay::default(),
             layouts: Vec::new(),
             next_layout: 0,
+            layout_folders: Vec::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

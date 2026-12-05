@@ -2,18 +2,22 @@
 //! the side prompt sets `Distance`; `ThroughPoint` makes the copy pass through the point clicked;
 //! `BothSides` makes one on each side, and `Cap` closes the two copies of an open curve into one, with
 //! flat or round ends. Each copy follows its curve when that changes (`History`); a capped one does
-//! not. Rhino's `Loose`, `Corner`, `Trim`, `Tolerance`, `InCPlane` and `OutputLayer` are still to
+//! not. `Corner` fills the outside corners sharp, round, smooth or chamfered, as Rhino does (#849);
+//! joined curves are offset part by part. Rhino's `Loose`, `Trim`, `Tolerance`, `InCPlane` and `OutputLayer` are still to
 //! come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, KernelError, Point, cross, dot, gap, sub};
+use curva_kernel::{Curve, KernelError, OffsetCorner, Point, cross, dot, gap, sub};
 
 const DISTANCE: &str = "Distance";
 const THROUGH_POINT: &str = "ThroughPoint";
 const BOTH_SIDES: &str = "BothSides";
+const CORNER: &str = "Corner";
+/// Rhino's ways of filling an outside corner.
+const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
 /// Rhino's ways of closing the two copies of an open curve.
 const CAPS: [&str; 3] = ["None", "Flat", "Round"];
@@ -26,13 +30,18 @@ impl Recipe for Offset {
     const NAME: &'static str = "offset";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::distance(DISTANCE, 1.0, false),
+        OptionDef::name(CORNER, "Sharp"),
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == CAP).then(|| CAPS.map(str::to_owned).to_vec())
+        match option {
+            CAP => Some(CAPS.map(str::to_owned).to_vec()),
+            CORNER => Some(CORNERS.map(str::to_owned).to_vec()),
+            _ => None,
+        }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -52,6 +61,12 @@ impl Recipe for Offset {
         let normal = cross(x, y);
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
+        let corner = match cx.name(CORNER).as_str() {
+            "Round" => OffsetCorner::Round,
+            "Smooth" => OffsetCorner::Smooth,
+            "Chamfer" => OffsetCorner::Chamfer,
+            _ => OffsetCorner::Sharp,
+        };
         let mut derived = Vec::new();
         for (source, curve) in curves_of(cx.doc, ids) {
             let distance = if cx.mode == Some(THROUGH_POINT) {
@@ -83,10 +98,10 @@ impl Recipe for Offset {
                 continue;
             }
             for side in sides {
-                let copy = curve
-                    .offset_on_side(normal, distance, *side)
+                let copies = curve
+                    .offset_pieces(normal, distance, *side, corner)
                     .map_err(failed)?;
-                derived.push(Derived {
+                derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
                     history: Some(curva_document::Recipe::Offset {
@@ -94,8 +109,10 @@ impl Recipe for Offset {
                         normal,
                         distance,
                         side: *side,
+                        corner,
+                        piece,
                     }),
-                });
+                }));
             }
         }
         let count = derived.len();
@@ -175,6 +192,37 @@ mod tests {
             .unwrap()
             .sample()
             .unwrap()[0]
+    }
+
+    /// Rhino 8 (#885): two rooms joined by a neck 1 wide, offset inwards by 1, are two curves; each
+    /// remembers how it was made.
+    #[test]
+    fn an_offset_that_falls_apart_is_several_curves() {
+        let room = |x: f64| [[x, 0.0], [x + 6.0, 0.0]];
+        let mut points = [room(0.0), [[6.0, 2.5], [10.0, 2.5]], room(10.0)].concat();
+        let back = points.clone().into_iter().rev();
+        points.extend(back.map(|[x, y]| [x, 6.0 - y]));
+        let points = points.into_iter().map(|[x, y]| [x, y, 0.0]).collect();
+        let mut doc = Document::default();
+        let id = doc.add(Curve::polyline(points, true).unwrap());
+        doc.select(&[id]);
+        doc.set_recording_history(true);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.click(&mut doc, [3.0, 3.0, 0.0]);
+        let lowest = |doc: &Document| -> Vec<f64> {
+            let copies = doc.state().objects.iter().filter(|o| o.id != id);
+            let mut found: Vec<f64> = copies
+                .map(|o| o.shape.bounds().unwrap().0[0].round())
+                .collect();
+            found.sort_by(f64::total_cmp);
+            found
+        };
+        assert_eq!(lowest(&doc), [1.0, 11.0]);
+        for object in doc.state().objects.iter().filter(|o| o.id != id) {
+            assert!((object.curve().unwrap().length().unwrap() - 16.0).abs() < 1e-6);
+            assert!(object.recipe.is_some());
+        }
     }
 
     #[test]
@@ -270,6 +318,35 @@ mod tests {
         assert_eq!(radii.len(), 2, "{radii:?}");
         assert!(radii.iter().any(|r| (r - 40.0).abs() < 1e-6), "{radii:?}");
         assert!(radii.iter().any(|r| (r - 60.0).abs() < 1e-6), "{radii:?}");
+    }
+
+    #[test]
+    fn the_corner_chosen_stays_when_the_curve_changes() {
+        // Rhino 8 (#849): a 10 by 6 rectangle offset outwards by 2 with round corners.
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let corners = |w: f64| vec![[0.0; 3], [w, 0.0, 0.0], [w, 6.0, 0.0], [0.0, 6.0, 0.0]];
+        let id = doc.add(Curve::polyline(corners(10.0), true).unwrap());
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        for typed in ["offset", "corner", "round", "2"] {
+            processor.submit(&mut doc, typed);
+        }
+        processor.click(&mut doc, [5.0, -9.0, 0.0]);
+        let round = 4.0 * std::f64::consts::PI;
+        let length = |doc: &Document| doc.state().objects[1].curve().unwrap().length().unwrap();
+        assert!(
+            (length(&doc) - 32.0 - round).abs() < 1e-5,
+            "{}",
+            length(&doc)
+        );
+        doc.replace(id, Curve::polyline(corners(20.0), true).unwrap());
+        doc.refresh_history();
+        assert!(
+            (length(&doc) - 52.0 - round).abs() < 1e-5,
+            "{}",
+            length(&doc)
+        );
     }
 
     #[test]

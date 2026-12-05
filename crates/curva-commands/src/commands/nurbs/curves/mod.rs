@@ -6,6 +6,7 @@ pub(crate) mod chamfer;
 pub(crate) mod circle;
 pub(crate) mod close_crv;
 pub(crate) mod conic;
+mod corner;
 pub(crate) mod curve;
 pub(crate) mod curve_boolean;
 pub(crate) mod divide;
@@ -48,7 +49,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("InterpCrv", ["interpcurve"], true, interpcrv::InterpCrv),
     recipe!("Circle", ["c", "ci"], true, circle::Circle),
     recipe!("Point", ["pt"], true, point::PointObject),
-    listed!("Divide", [], true, true, divide::Divide),
+    recipe!("Divide", [], true, divide::Divide),
     listed!("CloseCrv", [], true, true, close_crv::CloseCrv),
     recipe!("Offset", [], true, offset::Offset),
     recipe!("Fillet", [], true, fillet::Fillet),

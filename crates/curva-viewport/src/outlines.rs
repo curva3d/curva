@@ -45,6 +45,8 @@ pub(crate) struct Faces {
     pub(crate) face_kind: crate::FaceKind,
     /// For a mesh, its turns ([`crate::turns::mesh_wire_turns`]), worked out from its welds.
     pub(crate) turns: Option<std::sync::Arc<Vec<[u32; 4]>>>,
+    /// For a big mesh, its turns as vertex numbers instead (#824).
+    pub(crate) big_turns: Option<std::sync::Arc<crate::big_turns::BigTurns>>,
 }
 
 impl Faces {
@@ -624,10 +626,11 @@ impl Outlines {
         };
         let (drawn, colours) = crate::meshes::body_mesh(mesh);
         self.push_faces(id, look, std::sync::Arc::new(drawn), Some(IN_PLACE), kind);
-        let (turns, borders) = crate::turns::mesh_turns_and_borders(mesh);
+        let (turns, borders, big) = crate::turns::mesh_silhouette(mesh);
         if let Some(faces) = self.faces.last_mut() {
             faces.colours = colours.map(std::sync::Arc::new);
             faces.turns = Some(std::sync::Arc::new(turns));
+            faces.big_turns = big.map(std::sync::Arc::new);
         }
         // Its outline edges, drawn as its edges are, thicker than its wires (#663).
         let edges = crate::meshes::outline(mesh, &borders)
@@ -666,6 +669,7 @@ impl Outlines {
             colours: None,
             kind,
             turns: None,
+            big_turns: None,
             face_kind: match look.line {
                 crate::LineKind::Edge => crate::FaceKind::Nurbs,
                 crate::LineKind::MeshWire => crate::FaceKind::Mesh,

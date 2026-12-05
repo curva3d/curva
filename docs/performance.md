@@ -590,6 +590,45 @@ millions. Two runs:
 Rhino 8 on the same 16 rings, timed by drawing the view into a 1920 × 1080 picture 15 times
 (which adds copying the picture back): about 84 ms a frame in Shaded.
 
+### Big meshes' silhouettes in Wireframe (2 December 2026, #824)
+
+`curva --orbit-benchmark --scene meshes --wireframe`, RTX 3060, Vulkan, release build, before and
+after run in turn, three times each. Other builds were running on the machine, so the times between
+frames are noisy; the graphics card's own times agreed within 0.3 ms.
+
+| *Meshes*, Wireframe | Before (no silhouettes) | After |
+|---|---|---|
+| Curva's lines on the card | 11.2, 11.3, 11.4 ms | 12.8, 12.8, 12.8 ms |
+| Between frames (median) | 44.5, 47.5, 51.4 ms | 43.9, 45.8, 46.4 ms |
+| Curva's own memory while orbiting | about 11.7 GB | about 12.1 GB |
+| Curva's graphics memory while orbiting | 3.4 GB | 3.4 GB |
+
+By its size a ring's turns and points take up to about 24 MB on the card, 380 MB for the 16. The
+graphics memory Windows reports did not grow by that; probably they fit in blocks already set aside
+while loading, which was not checked. Placing every turn, as smaller meshes do, would take about
+67 MB a ring.
+
+The time between frames is far above the 16.6 ms of 23 November, before and after alike: snapping
+now takes about 35 ms a frame here, against 9.6 ms then. That is not from this change; the
+next section has its cause and fix (#867).
+
+### Snapping over big meshes (3 December 2026, #867)
+
+`cargo run --release -p curva-viewport --example snap_costs`: 16 mesh rings of 980,000 triangles, the
+view turning a little before each of 60 snaps. The cursor is between rings, with the nearest rim up to
+12 pixels away, as in the *meshes* benchmark. Average per snap, one run before and two after, other
+builds running on the machine:
+
+| Snaps on | Before | After |
+|---|---|---|
+| Int alone | 31.4 ms | 9.3, 9.6 ms |
+| Perp alone | 8.6 ms | 3.6, 3.5 ms |
+| None | 1.4 ms | 0.0 ms |
+| The kinds on at first | 31.2 ms | 9.2, 9.2 ms |
+
+With the cursor on a ring, the kinds on at first take 7.0 and 7.6 ms after, 21.6 and 26.4 ms the
+slowest; that was not measured before the change.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
