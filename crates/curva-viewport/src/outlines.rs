@@ -676,7 +676,7 @@ impl Outlines {
             };
             let mut sites = snap::piece_sites(look.line, &outline, &points);
             if look.line == crate::LineKind::Curve {
-                snap::ties::tie_sites(&mut sites, &mut self.ties, id, edge, &outline);
+                snap::ties::tie_sites(&mut sites, &mut self.ties, id, edge, &outline, &points);
             }
             self.sites.extend(sites);
             // Snap places come from every sampled point; drawing, picking and boxes need fewer.

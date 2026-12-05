@@ -60,7 +60,7 @@ pub(crate) fn body_sites(
             continue;
         };
         let mut sites = sites_of(curve, &points);
-        super::ties::tie_sites(&mut sites, ties, object, *part, curve);
+        super::ties::tie_sites(&mut sites, ties, object, *part, curve, &points);
         out.extend(sites);
     }
     out
