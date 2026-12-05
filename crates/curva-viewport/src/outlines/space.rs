@@ -15,9 +15,10 @@ impl Outlines {
     /// Curves, solids and surfaces, and instances of blocks holding only those, are drawn first,
     /// on all the processor's threads, as each needs nothing held between objects but the
     /// meshes its copies share, made before ([`MeshCache::refresh`]): the *Large* scene's 10,000
-    /// splines took 7 seconds one after another, and its 10,000 solids' exact edges 6. Then
-    /// every other object in turn, sharing what is held. What each draws as is added in the
-    /// model's order either way.
+    /// splines took 7 seconds one after another, and its 10,000 solids' exact edges 5. Each run
+    /// of them asks a geometry engine of its own, or the solids would wait for the process's
+    /// one. Then every other object in turn, sharing what is held. What each draws as is added
+    /// in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
         cache.refresh(state);
