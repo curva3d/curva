@@ -387,6 +387,7 @@ mod tests {
         "DupMeshEdge",
         "DupMeshHoleBoundary",
         "SwapMeshEdge",
+        "CollapseMeshEdge",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -1179,6 +1180,7 @@ mod tests {
                 "Crease",
                 "Check",
                 "CullDegenerateMeshFaces",
+                "CollapseMeshEdge",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1190,7 +1192,15 @@ mod tests {
         );
         assert_eq!(
             completions("co"),
-            ["Copy", "Cone", "Conic", "Count", "Contour", "CopyLayout"]
+            [
+                "Copy",
+                "Cone",
+                "Conic",
+                "Count",
+                "Contour",
+                "CollapseMeshEdge",
+                "CopyLayout"
+            ]
         );
     }
 
