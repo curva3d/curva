@@ -179,6 +179,8 @@ pub struct Settings {
     pub increased_contrast: bool,
     /// No fades, slides or pulsing glow, as Apple's Reduce motion.
     pub reduce_motion: bool,
+    /// Two fingers on a trackpad orbit and pan the views instead of zooming (#876).
+    pub trackpad: bool,
 }
 
 impl Default for Settings {
@@ -198,6 +200,7 @@ impl Default for Settings {
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,
+            trackpad: false,
         }
     }
 }

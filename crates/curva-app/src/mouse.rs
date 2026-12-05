@@ -570,22 +570,7 @@ impl Curva {
                 camera.orbit(dx, dy);
             }
         }
-        if response.hovered() {
-            let scroll = f64::from(ui.input(|input| input.smooth_scroll_delta.y));
-            let mouse = ui.input(|input| input.pointer.hover_pos());
-            if scroll != 0.0 {
-                let camera = &mut self.panes[pane].camera;
-                let factor = (-scroll * 0.002).exp();
-                match mouse {
-                    Some(at) => {
-                        let offset = at - response.rect.min;
-                        let screen = [f64::from(offset.x), f64::from(offset.y)];
-                        camera.zoom_at(factor, screen, size);
-                    }
-                    None => camera.zoom(factor),
-                }
-            }
-        }
+        self.scroll_navigate(ui, pane, response, size);
     }
 
     /// A command is asking for faces, so a click or a box from `from` to `to` picks faces, not

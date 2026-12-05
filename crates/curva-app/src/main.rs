@@ -58,6 +58,7 @@ mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
