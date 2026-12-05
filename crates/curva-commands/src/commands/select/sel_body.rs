@@ -1,9 +1,12 @@
-//! `SelSrf`, `SelPolysrf`, `SelSolid`, `SelClosedSrf` and `SelOpenSrf`: add every surface or
-//! solid of one kind that can be selected to the selection, as in Rhino, which sorts them by their
-//! faces: a surface is one face, open or closed (a sphere is a surface), a polysurface several
-//! joined, and a solid a closed polysurface (#679, measured in Rhino 8).
+//! `SelSrf`, `SelPolysrf`, `SelClosedSrf` and `SelOpenSrf`: add every surface or polysurface of
+//! one kind that can be selected to the selection, as in Rhino, which sorts them by their faces: a
+//! surface is one face, open or closed (a sphere is a surface), and a polysurface several joined
+//! (#679, measured in Rhino 8). Rhino 8 has no `SelSolid` of its own: typing it runs `SelPolysrf`
+//! (measured 5 December 2026, #851), so here it is `SelPolysrf`'s alias; solids alone are
+//! `SelClosedPolysrf`'s.
 
-use crate::{Answer, Command, Message, Step};
+use super::support::{add_to_selection, selectable_where};
+use crate::{Answer, Command, Step};
 use curva_document::Document;
 use curva_kernel::Body;
 
@@ -14,8 +17,6 @@ enum Kind {
     Surface,
     /// Several faces joined.
     Polysurface,
-    /// Several faces closing round a space.
-    Solid,
     /// One face closing round a space, as a sphere.
     ClosedSurface,
     /// One face, open.
@@ -28,7 +29,6 @@ impl Kind {
         match self {
             Self::Surface => one_face,
             Self::Polysurface => !one_face,
-            Self::Solid => !one_face && body.is_solid(),
             Self::ClosedSurface => one_face && body.is_solid(),
             Self::OpenSurface => one_face && !body.is_solid(),
         }
@@ -37,24 +37,10 @@ impl Kind {
 
 /// Adds the selectable bodies of `kind` to the selection.
 fn select_bodies(doc: &mut Document, kind: Kind) -> Step {
-    let open = doc.selectable();
-    let found: Vec<u64> = doc
-        .state()
-        .objects
-        .iter()
-        .filter(|object| open.contains(&object.id))
-        .filter(|object| object.shape.body().is_some_and(|b| kind.takes(b)))
-        .map(|object| object.id)
-        .collect();
-    let mut selection = doc.selection();
-    let added: Vec<u64> = found
-        .into_iter()
-        .filter(|id| !selection.contains(id))
-        .collect();
-    let count = added.len();
-    selection.extend(added);
-    doc.select(&selection);
-    Step::Done(Some(Message::with("done.select", vec![count.to_string()])))
+    let found = selectable_where(doc, |object| {
+        object.shape.body().is_some_and(|b| kind.takes(b))
+    });
+    add_to_selection(doc, found)
 }
 
 macro_rules! selector {
@@ -73,7 +59,6 @@ macro_rules! selector {
 
 selector!(SelSrf, Kind::Surface, "SelSrf");
 selector!(SelPolysrf, Kind::Polysurface, "SelPolysrf");
-selector!(SelSolid, Kind::Solid, "SelSolid");
 selector!(SelClosedSrf, Kind::ClosedSurface, "SelClosedSrf");
 selector!(SelOpenSrf, Kind::OpenSurface, "SelOpenSrf");
 
@@ -125,6 +110,21 @@ mod tests {
             run(&mut doc, &[command]);
             assert_eq!(doc.selection(), expected, "{command}");
         }
+    }
+
+    /// Rhino 8 has no SelSolid: typing it runs SelPolysrf, which takes an open box too
+    /// (measured 5 December 2026, #851).
+    #[test]
+    fn sel_solid_is_sel_polysrf_as_in_rhino_8() {
+        let mut doc = Document::default();
+        let (_, solid, _) = scene(&mut doc);
+        let open_box = Body::cuboid([10.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+            .unwrap()
+            .without_faces(&[0])
+            .unwrap();
+        let open = doc.add_body(open_box);
+        run(&mut doc, &["selsolid"]);
+        assert_eq!(doc.selection(), [solid, open]);
     }
 
     #[test]

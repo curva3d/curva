@@ -75,11 +75,14 @@ mod tests {
         let processor = run(&mut doc, &["angle", "0,0", "10,0", "0,0", "0,10"]);
         assert!(processor.log().last().unwrap().contains("90"));
         let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        doc.add(Curve::circle([5.0, 0.0, 0.0], 1.0).unwrap());
+        let circle = doc.add(Curve::circle([5.0, 0.0, 0.0], 1.0).unwrap());
         run(&mut doc, &["selline"]);
         assert_eq!(doc.selection(), vec![line]);
+        // The circle is added to the line, as Rhino 8's selection commands add (#851).
         run(&mut doc, &["selclosedcrv"]);
-        assert_eq!(doc.selection().len(), 1);
-        assert_ne!(doc.selection(), vec![line]);
+        assert_eq!(doc.selection(), vec![line, circle]);
+        doc.select(&[]);
+        run(&mut doc, &["selclosedcrv"]);
+        assert_eq!(doc.selection(), vec![circle]);
     }
 }
