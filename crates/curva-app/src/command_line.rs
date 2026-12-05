@@ -300,35 +300,9 @@ impl Curva {
             .unwrap_or_else(|| self.text.render(&Message::new("ui.command")));
         // These keys must be taken before the text box, which would otherwise act on them.
         let filled = self.completion_keys(ui);
-        let mut submit = false;
-        let mut clicked = None;
-        let mut changed = false;
         // The options on a row of their own, wrapping, so they never crowd the prompt (#515).
         let clicked_option = self.option_row(ui);
-        ui.horizontal(|ui| {
-            ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
-            let output = egui::TextEdit::singleline(&mut self.typed)
-                .event_filter(COMMAND_KEYS)
-                .desired_width(f32::INFINITY)
-                .show(ui);
-            self.command_field = Some(output.response.id);
-            if self.command_line_takes_keys(ui.ctx(), output.response.id) {
-                output.response.request_focus();
-            }
-            changed = output.response.changed();
-            if filled {
-                // Without this the cursor stays mid-word and the next key lands there.
-                let mut state = output.state.clone();
-                let end = egui::text::CCursor::new(self.typed.chars().count());
-                state
-                    .cursor
-                    .set_char_range(Some(egui::text::CCursorRange::one(end)));
-                state.store(ui.ctx(), output.response.id);
-            }
-            self.paint_remainder(ui, &output);
-            clicked = self.match_list(ui, output.response.rect.left_top());
-            submit = !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        });
+        let (changed, clicked, mut submit) = self.prompt_row(ui, prompt, filled);
         if let Some(name) = clicked_option {
             self.typed.clear();
             self.processor.submit(&mut self.doc, name);
@@ -342,6 +316,51 @@ impl Curva {
         if changed && !submit {
             self.highlight = 0;
         }
+        self.answer_line(clicked, submit);
+        self.command_keys(ui);
+    }
+
+    /// The prompt and the box typed into, with the rest of the word it would complete and the
+    /// list of matches. Returns whether the text changed, the match clicked, and whether Enter
+    /// was pressed.
+    fn prompt_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        prompt: String,
+        filled: bool,
+    ) -> (bool, Option<&'static str>, bool) {
+        ui.horizontal(|ui| {
+            ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
+            let output = egui::TextEdit::singleline(&mut self.typed)
+                .event_filter(COMMAND_KEYS)
+                .desired_width(f32::INFINITY)
+                .show(ui);
+            self.command_field = Some(output.response.id);
+            if self.command_line_takes_keys(ui.ctx(), output.response.id) {
+                output.response.request_focus();
+            }
+            let changed = output.response.changed();
+            if filled {
+                // Without this the cursor stays mid-word and the next key lands there.
+                let mut state = output.state.clone();
+                let end = egui::text::CCursor::new(self.typed.chars().count());
+                state
+                    .cursor
+                    .set_char_range(Some(egui::text::CCursorRange::one(end)));
+                state.store(ui.ctx(), output.response.id);
+            }
+            self.paint_remainder(ui, &output);
+            let clicked = self.match_list(ui, output.response.rect.left_top());
+            let submit =
+                !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            (changed, clicked, submit)
+        })
+        .inner
+    }
+
+    /// Answers the running command with the match clicked, or with the line typed when Enter
+    /// came.
+    fn answer_line(&mut self, clicked: Option<&'static str>, submit: bool) {
         if let Some(name) = clicked {
             self.typed.clear();
             self.highlight = 0;
@@ -358,6 +377,11 @@ impl Curva {
                 _ => self.submit_line(&line),
             }
         }
+    }
+
+    /// Escape cancels the running command; F10, F11 and Delete run their commands when nothing
+    /// is running and nothing is typed ([`key_command`]).
+    fn command_keys(&mut self, ui: &egui::Ui) {
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             // With nothing running and nothing typed, Escape clears the selection.
             if !self.processor.is_running() && self.typed.is_empty() {
@@ -368,31 +392,55 @@ impl Curva {
             self.processor.cancel(&mut self.doc);
         }
         let delete = !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Delete));
-        let idle = self.typed.is_empty() && !self.processor.is_running();
-        // F10 and F11 show and hide control points, as in Rhino.
-        let (points_on, points_off) = ui.input(|input| {
-            (
-                input.key_pressed(egui::Key::F10),
-                input.key_pressed(egui::Key::F11),
-            )
-        });
-        if idle && points_on {
-            self.processor.submit(&mut self.doc, "pointson");
-        } else if idle && points_off {
-            self.processor.submit(&mut self.doc, "pointsoff");
+        if !self.typed.is_empty() || self.processor.is_running() {
+            return;
         }
-        // With control points picked, Delete takes them away rather than whole curves.
-        if delete && idle && !self.doc.grip_selection().is_empty() {
-            self.processor.submit(&mut self.doc, "removecontrolpoint");
-        } else if delete && idle {
-            self.processor.submit(&mut self.doc, "delete");
+        // F10 before F11, should both be pressed at once.
+        let points = [egui::Key::F10, egui::Key::F11]
+            .into_iter()
+            .find(|key| ui.input(|input| input.key_pressed(*key)));
+        for key in points
+            .into_iter()
+            .chain(delete.then_some(egui::Key::Delete))
+        {
+            // Read in turn, as hiding the control points lets go of those picked.
+            let points_picked = !self.doc.grip_selection().is_empty();
+            if let Some(name) = key_command(key, points_picked) {
+                self.processor.submit(&mut self.doc, name);
+            }
         }
+    }
+}
+
+/// What a key runs when no command is running and nothing is typed: F10 and F11 show and hide
+/// control points, as in Rhino, and Delete takes away the control points picked, or else the
+/// objects selected.
+fn key_command(key: egui::Key, points_picked: bool) -> Option<&'static str> {
+    match key {
+        egui::Key::F10 => Some("pointson"),
+        egui::Key::F11 => Some("pointsoff"),
+        egui::Key::Delete if points_picked => Some("removecontrolpoint"),
+        egui::Key::Delete => Some("delete"),
+        _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_run_their_commands_as_in_rhino() {
+        assert_eq!(key_command(egui::Key::F10, false), Some("pointson"));
+        assert_eq!(key_command(egui::Key::F11, true), Some("pointsoff"));
+        // Delete takes away the control points picked, or else the objects selected.
+        assert_eq!(
+            key_command(egui::Key::Delete, true),
+            Some("removecontrolpoint")
+        );
+        assert_eq!(key_command(egui::Key::Delete, false), Some("delete"));
+        assert_eq!(key_command(egui::Key::A, false), None);
+    }
 
     #[test]
     fn the_suggestions_follow_the_highlight_only_when_it_moves() {
