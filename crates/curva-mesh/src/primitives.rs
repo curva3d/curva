@@ -44,7 +44,7 @@ impl Frame {
     }
 
     /// A direction given in the frame's terms, in the world's.
-    fn direction(&self, a: f64, b: f64, c: f64) -> Point {
+    pub(crate) fn direction(&self, a: f64, b: f64, c: f64) -> Point {
         std::array::from_fn(|i| a * self.x[i] + b * self.y[i] + c * self.z[i])
     }
 }
@@ -75,15 +75,15 @@ pub enum SphereStyle {
 
 /// Builds a mesh from points, faces and a normal for each corner, with texture coordinates when
 /// the points are given some.
-struct Builder {
+pub(crate) struct Builder {
     points: Vec<Point>,
-    texture: Vec<[f64; 2]>,
+    pub(crate) texture: Vec<[f64; 2]>,
     faces: Vec<Vec<u32>>,
     normals: Vec<Point>,
 }
 
 impl Builder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             points: Vec::new(),
             texture: Vec::new(),
@@ -92,24 +92,29 @@ impl Builder {
         }
     }
 
-    fn point(&mut self, p: Point) -> u32 {
+    pub(crate) fn point(&mut self, p: Point) -> u32 {
         self.points.push(p);
         u32::try_from(self.points.len() - 1).unwrap_or(u32::MAX)
     }
 
     /// A point with its texture coordinates.
-    fn textured(&mut self, p: Point, t: [f64; 2]) -> u32 {
+    pub(crate) fn textured(&mut self, p: Point, t: [f64; 2]) -> u32 {
         self.texture.push(t);
         self.point(p)
     }
 
-    fn face(&mut self, corners: &[u32], normals: &[Point]) {
+    /// A copy of a point, its texture coordinates too.
+    pub(crate) fn copied(&mut self, v: u32) -> u32 {
+        self.textured(self.points[v as usize], self.texture[v as usize])
+    }
+
+    pub(crate) fn face(&mut self, corners: &[u32], normals: &[Point]) {
         self.faces.push(corners.to_vec());
         self.normals.extend_from_slice(normals);
     }
 
     /// The mesh, with normals kept per point where every corner of a point agrees.
-    fn mesh(self) -> Mesh {
+    pub(crate) fn mesh(self) -> Mesh {
         // The builders make faces of distinct, existing, finite points.
         let mesh = Mesh::new(self.points, &self.faces).unwrap_or_default();
         let texture = self.texture;
@@ -144,12 +149,12 @@ fn per_vertex(mesh: &Mesh, corners: &Attribute<Point>) -> Option<Vec<Point>> {
     Some(out.into_iter().map(Option::unwrap_or_default).collect())
 }
 
-fn unit(v: Point) -> Point {
+pub(crate) fn unit(v: Point) -> Point {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if l > 0.0 { v.map(|c| c / l) } else { v }
 }
 
-fn neg(v: Point) -> Point {
+pub(crate) fn neg(v: Point) -> Point {
     v.map(|c| -c)
 }
 
@@ -235,6 +240,11 @@ impl Mesh {
             let t = [from_lowest(size[0], i, nx), from_lowest(size[1], j, ny)];
             ([i64::from(i), i64::from(j), 0], frame.at(a, c, 0.0), t)
         };
+        // Rhino numbers the points along the first direction, row by row.
+        for (j, i) in (0..=ny).flat_map(|j| (0..=nx).map(move |i| (j, i))) {
+            let (key, p, t) = place(i, j);
+            at.insert(key, b.textured(p, t));
+        }
         grid(&mut b, &mut at, place, (nx, ny), frame.z);
         outward(b.mesh(), size[0] * size[1])
     }
@@ -297,7 +307,9 @@ impl Mesh {
                 .collect()
         };
         let rings: Vec<Vec<u32>> = (0..=nv).map(|j| ring(&mut b, j)).collect();
-        side(&mut b, frame, &rings, na, |a| [a.cos(), a.sin(), 0.0]);
+        // Drawn down, the mesh is flipped below, its normals with it.
+        let out = |a: f64| [height * a.cos(), height * a.sin(), 0.0];
+        side(&mut b, frame, &rings, na, out);
         if solid {
             let quads = quad_caps && na % 2 == 0;
             let turn = height.signum();
@@ -409,7 +421,7 @@ impl Mesh {
 
 /// Quads between successive rings of a cylinder or cone, smooth-shaded with `normal(angle)` (in
 /// the frame's terms).
-fn side(
+pub(crate) fn side(
     b: &mut Builder,
     frame: &Frame,
     rings: &[Vec<u32>],
@@ -435,7 +447,7 @@ fn side(
 /// An end filled from its centre: a fan of triangles, or of quads taking two edges each. Its
 /// rim is unwelded from the side, as Rhino 8 makes it: the end has its own copy of the ring. Its
 /// texture is the disc in the middle of the unit square, mirrored when `turn` is -1.
-fn cap(
+pub(crate) fn cap(
     b: &mut Builder,
     centre: u32,
     ring: &[u32],
@@ -472,7 +484,7 @@ fn from_lowest(size: f64, step: u32, count: u32) -> f64 {
 }
 
 /// How far step `k` of `count` is round a circle, from 0 to 1, the other way when `back`.
-fn round(k: u32, count: u32, back: bool) -> f64 {
+pub(crate) fn round(k: u32, count: u32, back: bool) -> f64 {
     let k = if back { (count - k) % count } else { k };
     f64::from(k) / f64::from(count)
 }
@@ -496,7 +508,7 @@ fn box_texture(size: [f64; 3], n: [u32; 3], g: [u32; 3], fixed: usize) -> [f64; 
 }
 
 /// The mesh turned to face out when a size given was negative (a mirrored frame turns it too).
-fn outward(mesh: Mesh, sign: f64) -> Mesh {
+pub(crate) fn outward(mesh: Mesh, sign: f64) -> Mesh {
     if sign < 0.0 { mesh.flipped() } else { mesh }
 }
 
@@ -514,26 +526,37 @@ fn uv_sphere(vertical: u32, around: u32) -> (Vec<Point>, Vec<Vec<u32>>) {
         }
     }
     d.push([0.0, 0.0, 1.0]);
-    let north = u32::try_from(d.len() - 1).unwrap_or(u32::MAX);
+    (d, uv_faces(vertical, around, false))
+}
+
+/// A UV sphere's faces, in [`uv_sphere`]'s order: at each pole a fan of triangles, or with
+/// `quad_caps` of quads taking two edges each (`around` even).
+pub(crate) fn uv_faces(vertical: u32, around: u32, quad_caps: bool) -> Vec<Vec<u32>> {
+    let north = 1 + (vertical - 1) * around;
+    let step = if quad_caps { 2 } else { 1 };
     let at = |r: u32, k: u32| 1 + (r - 1) * around + k % around;
     let mut faces = Vec::new();
-    for k in 0..around {
-        faces.push(vec![0, at(1, k + 1), at(1, k)]);
+    for k in (0..around).step_by(step as usize) {
+        let mut face = vec![0];
+        face.extend((0..=step).rev().map(|s| at(1, k + s)));
+        faces.push(face);
     }
     for r in 1..vertical - 1 {
         for k in 0..around {
             faces.push(vec![at(r, k), at(r, k + 1), at(r + 1, k + 1), at(r + 1, k)]);
         }
     }
-    for k in 0..around {
-        faces.push(vec![at(vertical - 1, k), at(vertical - 1, k + 1), north]);
+    for k in (0..around).step_by(step as usize) {
+        let mut face: Vec<u32> = (0..=step).map(|s| at(vertical - 1, k + s)).collect();
+        face.push(north);
+        faces.push(face);
     }
-    (d, faces)
+    faces
 }
 
 /// A UV sphere's texture coordinates, in [`uv_sphere`]'s order: round it and up it, 0 to 1 each,
 /// with both poles at 0 round.
-fn uv_texture(vertical: u32, around: u32) -> Vec<[f64; 2]> {
+pub(crate) fn uv_texture(vertical: u32, around: u32) -> Vec<[f64; 2]> {
     let mut t = vec![[0.0, 0.0]];
     for r in 1..vertical {
         let up = f64::from(r) / f64::from(vertical);
@@ -868,6 +891,21 @@ mod tests {
     }
 
     #[test]
+    fn a_cylinder_drawn_down_shades_outwards() {
+        for height in [4.0, -4.0] {
+            let m = Mesh::mesh_cylinder(&Frame::world(), 2.0, height, (2, 8), true, false);
+            let Attribute::PerVertex(normals) = m.normals() else {
+                panic!("one normal per point")
+            };
+            assert!(
+                (normals[0][0] - 1.0).abs() < 1e-12,
+                "{height}: {:?}",
+                normals[0]
+            );
+        }
+    }
+
+    #[test]
     fn negative_sizes_still_face_out() {
         let b = Mesh::mesh_box(&Frame::world(), [-2.0, 3.0, 4.0], [1, 1, 1]);
         assert_eq!(b.volume(), Some(24.0));
@@ -922,6 +960,15 @@ mod tests {
         assert_texture(&plane([2.0, 3.0]), &corners([0.0, 2.0], [0.0, 3.0]));
         assert_texture(&plane([-2.0, 3.0]), &corners([-2.0, 0.0], [0.0, 3.0]));
         assert_texture(&plane([-2.0, -3.0]), &corners([-2.0, 0.0], [-3.0, 0.0]));
+    }
+
+    #[test]
+    fn a_planes_points_run_along_x_first_as_rhinos() {
+        let m = Mesh::mesh_plane(&Frame::world(), [2.0, 2.0], [2, 2]);
+        let rhino: Vec<Point> = (0..9)
+            .map(|k| [f64::from(k % 3), f64::from(k / 3), 0.0])
+            .collect();
+        assert_eq!(m.vertices(), rhino);
     }
 
     #[test]
