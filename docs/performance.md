@@ -667,6 +667,27 @@ peak 3.6 GB on main, 2.7 GB after; Curva's own about 12.5 GB on main, about 9.6 
 Shaded stays over the 16 ms target, held by the graphics card: with Curva's lines at 5 ms, most of
 its time is Bevy drawing the 15.7 million triangles.
 
+### Backs left out where none can show (5 December 2026)
+
+The same machine, release builds without debug information, main (33409b7) and then with closed
+shapes' backs left out where none can show (`pilot/scene/backs.rs`), run in turn:
+
+| | Main | After |
+|---|---|---|
+| *Meshes*, Shaded, between frames (median) | 18.0, 17.9 ms | 13.6, 13.4 ms |
+| *Meshes*, Wireframe, between frames (median) | 10.8, 10.8 ms | 10.7, 11.0 ms |
+| *Medium*, between frames (median) | 5.8 ms | 5.9 ms |
+| *Large*, between frames (median) | 22.2, 22.2 ms | 20.8, 20.9 ms |
+| *Large*, Curva's lines on the card | 16.45, 16.45 ms | 16.44, 16.50 ms |
+
+Other streams' builds and tests ran during most of these runs (not the Wireframe ones), so the
+processor's work per frame cannot be compared: it ranged from 12.5 to 14.7 ms on *Large* for main
+alone. The frame gaps on *meshes* and *Large*, which the graphics card holds, agree with an earlier
+quiet run of a first version of the change: *meshes* 17.9 and 18.0 ms on main, 13.4 and 13.5 after;
+*Large* 22.1 and 21.0 ms. Wireframe draws no faces in Bevy, so it does not change.
+
+*Meshes* in Shaded now meets the 16 ms target. On *Large*, Bevy's faces take about 1 ms less.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
