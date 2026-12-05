@@ -9,6 +9,10 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 5 December 2026
+
+**A mesh with no naked edge is closed, as in Rhino 8 (#925):** a mesh no longer counts as open because an edge has three or more faces. Two touching boxes joined into one mesh now count as closed, and their volume is the two added together. The Command testing stream measured this in Rhino ("2 meshes joined into 1 closed mesh", volume 16). Check, What, the properties panel and the 3dm writer all follow the new rule. Making Volume and the centroids take meshes is the features half of #925.
+
 ## 3 December 2026
 
 **SplitDisjointMesh, as Rhino 8 measured (#847):** a new command that takes a mesh apart into its pieces that share no edge. Points at exactly the same place count as shared, so an unwelded edge holds a mesh together (Explode splits there), and a shared corner alone does not. Pieces come in the order of their first faces and keep their normals, texture coordinates and colours; a mesh of one piece stays. Not here yet: Rhino keeps the name and the selection on the pieces, and the shared recipe code keeps only the layer.
