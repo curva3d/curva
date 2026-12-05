@@ -848,9 +848,7 @@ mod tests {
                 2 => doc.add(Curve::interpolated(wave, false).unwrap()),
                 3 => doc.add_body(Body::cuboid([x, 0.0, 0.0], [x + 2.0, 2.0, 2.0]).unwrap()),
                 _ => doc.add_shape(curva_document::Shape::Mesh(Mesh::mesh_box(
-                    &frame,
-                    [4.0; 3],
-                    [2; 3],
+                    &frame, [4.0; 3], [2; 3],
                 ))),
             };
             if i % 3 == 0 {
@@ -866,7 +864,10 @@ mod tests {
         let in_turn = one_thread.install(|| SceneParts::shared(&outlines));
         assert_eq!(SceneParts::shared(&outlines), in_turn);
         let objects: Vec<u32> = in_turn.lines.iter().map(|vertex| vertex.object).collect();
-        assert!(objects.is_sorted(), "each object's lines after the one before");
+        assert!(
+            objects.is_sorted(),
+            "each object's lines after the one before"
+        );
         assert!(in_turn.lines.len() > 5_000, "{}", in_turn.lines.len());
         assert!(in_turn.lines.iter().any(|vertex| vertex.pattern > 0));
     }
