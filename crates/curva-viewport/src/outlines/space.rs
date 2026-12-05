@@ -12,13 +12,13 @@ use super::{MeshCache, Outlines, block_has_fields, has_fields, same_context};
 impl Outlines {
     /// The objects in one space: the model's (`None`) or a layout's sheet (spec `layouts.md`).
     ///
-    /// Curves, solids and surfaces, and instances of blocks holding only those, are drawn first,
-    /// on all the processor's threads, as each needs nothing held between objects but the
-    /// meshes its copies share, made before ([`MeshCache::refresh`]): the *Large* scene's 10,000
-    /// splines took 7 seconds one after another, and its 10,000 solids' exact edges 5. Each run
-    /// of them asks a geometry engine of its own, or the solids would wait for the process's
-    /// one. Then every other object in turn, sharing what is held. What each draws as is added
-    /// in the model's order either way.
+    /// Curves, solids and surfaces, meshes, and instances of blocks holding only those, are
+    /// drawn first, on all the processor's threads, as each needs nothing held between objects
+    /// but the meshes its copies share, made before ([`MeshCache::refresh`]): the *Large*
+    /// scene's 10,000 splines took 7 seconds one after another, its 10,000 solids' exact edges
+    /// 5, and the *meshes* scene's 16 rings 17. Each run of them asks a geometry engine of its
+    /// own, or the solids would wait for the process's one. Then every other object in turn,
+    /// sharing what is held. What each draws as is added in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
         cache.refresh(state);
@@ -123,13 +123,12 @@ fn drawn_at_once(
 }
 
 /// Whether a shape draws from nothing held between objects, so it can be drawn on any thread: a
-/// curve, a solid or surface (its mesh is shared with its copies), or an instance of a block
-/// holding only those, at any depth. Annotation's filled letters are held between drawings, as
-/// is a SubD's live surface (#334), and a big mesh takes much memory while it is drawn, so many
-/// at once would add up: those draw in turn.
+/// curve, a solid or surface (its mesh is shared with its copies), a mesh, or an instance of a
+/// block holding only those, at any depth. Annotation's filled letters are held between
+/// drawings, as is a SubD's live surface (#334): those draw in turn.
 fn on_any_thread(state: &State, shape: &Shape, depth: usize) -> bool {
     match shape {
-        Shape::Curve(_) | Shape::Body(_) => true,
+        Shape::Curve(_) | Shape::Body(_) | Shape::Mesh(_) => true,
         Shape::Instance(instance) => {
             depth <= 16
                 && state
@@ -142,7 +141,7 @@ fn on_any_thread(state: &State, shape: &Shape, depth: usize) -> bool {
                             .all(|o| on_any_thread(state, &o.shape, depth + 1))
                     })
         }
-        Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) => false,
+        Shape::Annotation(_) | Shape::SubD(_) => false,
     }
 }
 
@@ -190,6 +189,48 @@ mod tests {
         let drawn = Outlines::of(doc.state());
         assert_eq!(drawn, drawn_in_turn(doc.state()));
         assert!(drawn.objects.len() > 100, "{}", drawn.objects.len());
+    }
+
+    /// Meshes drawn all at once, boxes with unwelded edges and curved rings among solids and
+    /// curves, with hidden ones and some on a layer turned off, draw exactly as drawn one after
+    /// another.
+    #[test]
+    fn meshes_drawn_at_once_draw_as_drawn_in_turn() {
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = curva_document::Document::default();
+        let off = doc.add_layer("Off".to_owned());
+        let mut hidden = Vec::new();
+        for i in 0..40 {
+            let x = f64::from(i) * 30.0;
+            let frame = Frame {
+                origin: [x, 0.0, 0.0],
+                ..Frame::world()
+            };
+            let id = match i % 4 {
+                0 => doc.add_shape(Shape::Mesh(Mesh::mesh_box(&frame, [8.0; 3], [3; 3]))),
+                1 => doc.add_shape(Shape::Mesh(Mesh::mesh_torus(&frame, 8.0, 2.0, (8, 16)))),
+                2 => doc.add_body(Body::sphere([x, 0.0, 0.0], 3.0).unwrap()),
+                _ => doc.add(Curve::circle([x, 0.0, 0.0], 2.0).unwrap()),
+            };
+            if i % 7 == 0 {
+                hidden.push(id);
+            }
+            if i % 9 == 1 {
+                doc.move_to_layer(&[id], off);
+            }
+        }
+        doc.hide(&hidden);
+        doc.set_layer_visible(off, false);
+        let state = doc.state();
+        assert!(
+            state
+                .objects
+                .iter()
+                .all(|o| on_any_thread(state, &o.shape, 0))
+        );
+        let drawn = Outlines::of(state);
+        assert_eq!(drawn, drawn_in_turn(state));
+        assert!(drawn.faces.len() > 15, "{}", drawn.faces.len());
     }
 
     /// Solids, copies of one solid, and instances of a block of a solid and a line and of a
