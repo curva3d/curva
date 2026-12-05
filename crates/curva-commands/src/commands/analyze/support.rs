@@ -12,7 +12,7 @@ use curva_document::Shape;
 use curva_kernel::Curve;
 
 /// `AreaCentroid` (or, with `VOLUME`, `VolumeCentroid`): places a point at the centre of each
-/// surface's area, or solid's volume, and reports where.
+/// surface's or mesh's area, or solid's or closed mesh's volume, and reports where.
 #[derive(Default)]
 pub struct Centroid<const VOLUME: bool>;
 
@@ -24,7 +24,7 @@ impl<const VOLUME: bool> Recipe for Centroid<VOLUME> {
     };
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.centroid.objects").bodies()]
+        vec![StepDef::objects("prompt.centroid.objects").measurable()]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -46,6 +46,27 @@ impl<const VOLUME: bool> Recipe for Centroid<VOLUME> {
                 }),
                 (true, false) => None,
                 (false, true) => area_centroid(&body),
+            };
+            if let Some(at) = found {
+                said.push(format!("{:.4}, {:.4}, {:.4}", at[0], at[1], at[2]));
+                made.add.push(Shape::Curve(Curve::Point { at }));
+            }
+        }
+        // Meshes too, as Rhino: the volume's centre only for a closed one (#925).
+        for object in cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| ids.contains(&o.id))
+        {
+            let Some(mesh) = object.shape.mesh() else {
+                continue;
+            };
+            let found = if VOLUME {
+                super::mesh_centre::volume_centre(mesh)
+            } else {
+                super::mesh_centre::area_centre(mesh)
             };
             if let Some(at) = found {
                 said.push(format!("{:.4}, {:.4}, {:.4}", at[0], at[1], at[2]));

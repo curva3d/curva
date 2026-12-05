@@ -14,6 +14,7 @@ pub(crate) mod draft_analysis;
 pub(crate) mod evaluate_pt;
 pub(crate) mod intersect;
 pub(crate) mod length;
+mod mesh_centre;
 pub(crate) mod plan;
 pub(crate) mod radius;
 pub(crate) mod section;

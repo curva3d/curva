@@ -223,14 +223,14 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Distance | partly | Options to come: `Units` |
 | Length | partly | Options to come: `Units` |
 | Area | partly | Options to come: `Units` |
-| Volume | partly | Options to come: `Units` |
+| Volume | partly | Closed meshes too (#925). Options to come: `Units` |
 | Angle | partly | Options to come: `TwoObjects` |
 | Radius | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | EvaluatePt | done | |
 | What | done | |
 | BoundingBox | partly | Options to come: `CoordinateSystem`, `Cumulative`, `Output` |
-| AreaCentroid | partly | A solid's area centre is worked out from its mesh; closed curves to come |
-| VolumeCentroid | done | |
+| AreaCentroid | partly | A solid's area centre is worked out from its mesh; meshes too (#925); closed curves to come |
+| VolumeCentroid | done | Closed meshes too (#925) |
 | CurvatureGraph | done |  |
 | Zebra | partly | Stripes on the whole viewport, run again to stop; stripe direction, size and colour to come |
 | ShowEdges | partly | Shows naked edges or all; `NonManifoldEdges` to come |

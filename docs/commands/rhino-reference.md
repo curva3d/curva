@@ -208,7 +208,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Align | Select objects; alignment option; alignment point (Enter: auto align) | `Bottom` `Concentric` `HorizCenter` `Left` `Right` `Top` `VertCenter` (measured in Rhino 8) | `Bottom` `Concentric` `HorizCenter` `Left` `Right` `Top` `VertCenter` | done |
 | ChangeDegree | Select curves; new degree | `Deformable` | `Degree` `Deformable` | partly |
 | AreaCentroid | Select surfaces or closed curves | none | none | partly |
-| VolumeCentroid | Select solids | none | none | done |
+| VolumeCentroid | Select solids or closed meshes | none | none | done |
 
 ## Added in 0.4.1: the last missing commands
 
