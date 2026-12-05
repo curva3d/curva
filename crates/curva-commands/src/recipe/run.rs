@@ -183,6 +183,7 @@ impl<R: Recipe> RecipeCommand<R> {
             faces_only: step.faces_only,
             typed_words: step.words,
             members: step.members,
+            hidden_only: step.only == Only::Hidden,
             ..Request::new(step.prompt, kind)
         })
     }
@@ -233,6 +234,7 @@ impl<R: Recipe> RecipeCommand<R> {
                                     || matches!(o.shape, curva_document::Shape::SubD(_))
                             }
                             Only::Grouped => o.group.is_some(),
+                            Only::Hidden => doc.can_show(o),
                         }
                 })
             })
@@ -398,6 +400,9 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.select(&copies);
                 }
                 Edit::Select(ids) => doc.select(&ids),
+                Edit::Show(ids) => {
+                    doc.show(&ids);
+                }
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
