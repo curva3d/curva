@@ -32,7 +32,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Arc | partly | Options to come: `Center`, `Tilted`, `Length`, `Midpoint`, `Deformable`, `Direction`, `ThroughPoint`, `Tangent`, `Extension` |
 | Ellipse | partly | Options to come: `Deformable`, `Vertical`, `FromFoci`, `MarkFoci`, `AroundCurve` |
 | Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve`, `Rounded` |
-| Polygon | partly | Options to come: `Edge`, `Star`, `Vertical`, `AroundCurve` |
+| Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
 | Points | partly | Options to come: `MarkPoints` |
 | Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
