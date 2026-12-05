@@ -42,6 +42,8 @@ pub enum Value {
     Faces(Vec<curva_document::FacePick>),
     /// Picked points, edges and faces of meshes and SubDs.
     MeshParts(Vec<curva_document::MeshPick>),
+    /// An option chosen as an answer ([`OptionKind::Act`]), by its name.
+    Word(&'static str),
     /// Enter on an optional step.
     Empty,
 }

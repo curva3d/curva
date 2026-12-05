@@ -29,6 +29,12 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((11.0, 11.0), (11.0, 6.5));
             pen.line_in((11.0, 11.0), (14.5, 13.0), pen.accent());
         }
+        // A closed curve, the point it starts at, and the way it sets off.
+        "crvseam" => {
+            pen.ellipse((4.0, 4.0, 14.0, 14.0));
+            pen.dot(18.0, 11.0);
+            pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.accent());
+        }
         "delete" => {
             let red = Stroke::new(2.0 * pen.scale(), RED);
             pen.line_in((6.0, 6.0), (16.0, 16.0), red);

@@ -50,6 +50,7 @@ pub mod hidden;
 pub mod parallel;
 mod periodic;
 pub mod rays;
+mod seam;
 mod split;
 mod sweep;
 mod sweep_rail;

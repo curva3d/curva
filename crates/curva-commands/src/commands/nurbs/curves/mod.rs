@@ -7,6 +7,7 @@ pub(crate) mod circle;
 pub(crate) mod close_crv;
 pub(crate) mod conic;
 mod corner;
+pub(crate) mod crv_seam;
 pub(crate) mod curve;
 pub(crate) mod curve_boolean;
 pub(crate) mod divide;
@@ -85,6 +86,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SimplifyCrv", [], true, simplify_crv::SimplifyCrv),
     recipe!("Reparameterize", [], true, reparameterize::Reparameterize),
     recipe!("MakeUniform", [], true, make_uniform::MakeUniform),
+    recipe!("CrvSeam", [], true, crv_seam::CrvSeam),
     recipe!("Weight", [], true, weight::Weight),
     listed!("TextObject", [], true, true, text_object::TextObject),
     recipe!("Curve", [], true, curve::CurveCommand),

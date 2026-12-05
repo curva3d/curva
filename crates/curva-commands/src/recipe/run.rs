@@ -84,7 +84,9 @@ impl<R: Recipe> RecipeCommand<R> {
                         format!("{}={first},{second}", o.name)
                     }
                     OptionKind::Name(_) => format!("{}={}", o.name, cx.name(o.name)),
-                    OptionKind::Mode | OptionKind::Finish | OptionKind::Undo => o.name.to_owned(),
+                    OptionKind::Mode | OptionKind::Finish | OptionKind::Undo | OptionKind::Act => {
+                        o.name.to_owned()
+                    }
                 };
                 (o.name, label)
             })
@@ -441,6 +443,10 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             Some(OptionKind::Undo) => {
                 self.values.pop();
+                self.ask(doc)
+            }
+            Some(OptionKind::Act) => {
+                self.values.push(Value::Word(name));
                 self.ask(doc)
             }
             None => crate::commands::unexpected_step(),
