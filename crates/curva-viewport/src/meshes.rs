@@ -287,7 +287,7 @@ impl Graph {
 /// counted once by where its points are, as Rhino 8 draws it: the edges of
 /// [`curva_mesh::Mesh::wire_edges`] (#493), kept in the faces' order so they join into long
 /// chains, and leaving out edges to vertices the mesh does not have.
-fn unique_edges(mesh: &curva_mesh::Mesh, count: usize) -> Vec<(usize, usize)> {
+pub(crate) fn unique_edges(mesh: &curva_mesh::Mesh, count: usize) -> Vec<(usize, usize)> {
     let place = places(mesh.vertices());
     let mut seen = std::collections::HashSet::new();
     let mut edges = Vec::new();

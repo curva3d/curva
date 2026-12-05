@@ -650,6 +650,23 @@ is held by the graphics card: the frame gap is well above the processor's work.
 and 10.7 ms, then 5.9 and 6.3 ms; on a ring 7.1 and 9.1 ms, then 5.0 and 5.4 ms. Perp alone on a ring
 measured 8.0 and 12.7 ms on main and 11.6 and 11.9 ms after: too noisy to say whether it changed.
 
+### Meshes' wires from each mesh's points (5 December 2026)
+
+The same scene and machine, nothing else building, main (with #923) and then with meshes' wires
+drawn from each mesh's points (`mesh_wires.rs`), run in turn:
+
+| *Meshes* | Shaded, main | Shaded, after | Wireframe, main | Wireframe, after |
+|---|---|---|---|---|
+| Between frames (median) | 23.8, 23.8 ms | 18.4, 18.4 ms | 14.8, 14.8 ms | 10.8, 10.9 ms |
+| Curva's lines on the card | 10.6, 10.6 ms | 5.2, 5.2 ms | 12.6, 12.6 ms | 6.9, 6.9 ms |
+| Work per frame | 10.3, 10.1 ms | 10.6, 9.7 ms | 9.7, 9.8 ms | 9.7, 9.8 ms |
+
+Memory while orbiting in Shaded, read per program from Windows' counters: graphics memory at its
+peak 3.6 GB on main, 2.7 GB after; Curva's own about 12.5 GB on main, about 9.6 GB after.
+
+Shaded stays over the 16 ms target, held by the graphics card: with Curva's lines at 5 ms, most of
+its time is Bevy drawing the 15.7 million triangles.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
