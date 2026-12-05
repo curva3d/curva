@@ -18,6 +18,8 @@ pub(crate) struct ViewportCache {
     pub(crate) turns: Arc<Vec<curva_viewport::PlacedTurn>>,
     /// Big meshes' turns, held once each.
     pub(crate) big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
+    /// Meshes' wires, each mesh's points held once.
+    pub(crate) mesh_wires: Arc<Vec<curva_viewport::PlacedWires>>,
     /// What the mesh panel's settings would make, while it is open (#407).
     pub(crate) mesh_preview: mesh_preview::MeshPreview,
     /// What the scene's positions are measured from ([`curva_viewport::SceneParts::origin`]).
@@ -265,6 +267,7 @@ impl Curva {
             self.drawing.circles = Arc::new(parts.circles);
             self.drawing.turns = Arc::new(parts.turns);
             self.drawing.big_turns = Arc::new(parts.big_turns);
+            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
             if parts.origin != self.drawing.origin {
                 // Previews measured from the old origin are made again.
                 self.ghosted.0.clear();

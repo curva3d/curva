@@ -12,6 +12,7 @@ mod gumball;
 mod index;
 mod line_table;
 mod lines;
+mod mesh_wires;
 mod meshes;
 mod outline;
 mod outlines;
@@ -44,6 +45,7 @@ pub use gpu::{
 };
 pub use gumball::{Amount, Gumball, GumballChange, Handle};
 pub use line_table::{KindLook, LineTable};
+pub use mesh_wires::{MeshWires, PlacedWires};
 pub use meshes::mesh_preview_lines;
 pub use snap::{Guides, SnapHit, SnapKind, SnapSet, constrained};
 pub use styles::{PictureStyle, save_styled_picture};
@@ -69,7 +71,7 @@ const HIDING_ALLOWANCE: f64 = 0.002;
 const GRID_COLOUR: [f32; 3] = [0.30, 0.31, 0.34];
 const CURVE_COLOUR: [f32; 3] = [0.92, 0.92, 0.95];
 pub(crate) const SELECTED_COLOUR: [f32; 3] = PREVIEW_COLOUR;
-const LOCKED_COLOUR: [f32; 3] = [0.45, 0.45, 0.48];
+pub(crate) const LOCKED_COLOUR: [f32; 3] = [0.45, 0.45, 0.48];
 /// Edges of surfaces and solids in shaded views, as the style colour `curva_document::style::Colour::EDGE`.
 pub(crate) const EDGE_ON_FACES_COLOUR: [f32; 3] = [20.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0];
 /// The Hidden display mode (#164), as Rhino 8 draws it: surfaces flat in paper white, hiding

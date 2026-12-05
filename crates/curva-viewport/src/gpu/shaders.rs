@@ -290,6 +290,40 @@ pub(crate) const LINE_SHADER: &str = concat!(
 }"
 );
 
+/// Meshes' wires (`gpu/wires.rs`): a mesh's points, one vertex each, with where the mesh sits, its
+/// colour and its object, for the whole draw. Plain one-pixel lines, in the look the view's style
+/// gives a mesh's wires, as [`LINE_SHADER`] draws them thin: the selection colour when selected,
+/// thinner and fainter with distance where the style says, cut by clipping planes, and dotted
+/// behind faces with hidden lines. The dots are measured across the screen, as a wire's other end
+/// is not known here.
+pub(crate) const WIRE_SHADER: &str = concat!(
+    segment_wgsl!(),
+    "
+@vertex fn vertex_main(
+    @location(0) p: vec3<f32>, @location(1) middle: vec3<f32>, @location(2) given: vec3<f32>,
+    @location(3) object: u32,
+) -> Out {
+    let a = middle + p;
+    let number = object & OBJECT_BITS;
+    let slot = select((object >> 24u) & 15u, HIDDEN_SLOT, DOTTED);
+    let look = uniforms.lines[slot * 2u];
+    let size = uniforms.lines[slot * 2u + 1u];
+    let own_shown = uniforms.lines[((object >> 24u) & 15u) * 2u + 1u].z;
+    if (size.z < 0.5 || own_shown < 0.5) {
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
+    }
+    let chosen = picked(select(number, NO_OBJECT, number == OBJECT_BITS));
+    let colour = select(select(given, look.rgb, look.w > 0.5), SELECTED, chosen);
+    let at = uniforms.matrix * vec4<f32>(a, 1.0);
+    let lift = select(0.0, SELECTED_LIFT, chosen);
+    let px = uniforms.pixel.xy;
+    let run = (at.x / at.w / px.x + at.y / at.w / px.y) * 0.70710678;
+    let fade = select(uniforms.fade[1].w, 0.0, chosen);
+    let pattern = select(size.w, floor(size.w + 1e-4), chosen);
+    return Out(vec4<f32>(at.xy, at.z - lift * at.w, at.w), colour, a, run, 0.0, 0.5, fade, pattern, 0u);
+}"
+);
+
 /// Whole circles (#153): each circle is one instance, its centre and its two axes as long as
 /// its radius, drawn as [`crate::CIRCLE_SEGMENTS`] segments worked out here, six corners each.
 /// `CIRCLE_SEGMENTS` is put in front with the selection table ([`table_wgsl`]).

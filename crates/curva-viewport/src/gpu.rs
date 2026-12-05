@@ -14,6 +14,7 @@ mod picture;
 mod shaders;
 mod turns;
 mod upload;
+mod wires;
 
 pub use drawing::*;
 pub use picture::*;
@@ -85,6 +86,8 @@ pub struct LineRenderer {
     turns: Option<Uploaded<crate::PlacedTurn>>,
     /// Big meshes' turns, shared the same way, and what draws them (#824).
     big_turns: big_turns::BigTurnLines,
+    /// Meshes' wires drawn from each mesh's points (`mesh_wires.rs`).
+    mesh_wires: wires::WireLines,
     overlay: Option<Uploaded<Vertex>>,
     /// The ghosted faces of a command's preview.
     preview_faces: Option<Uploaded<MeshVertex>>,
@@ -127,6 +130,30 @@ fn pipeline(
     layout: &wgpu::PipelineLayout,
     parts: &PipelineParts<'_>,
 ) -> wgpu::RenderPipeline {
+    pipeline_reading(device, format, layout, parts, &[])
+}
+
+/// As [`pipeline`], reading `more` buffers after the first, such as a mesh's placement.
+fn pipeline_reading(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    layout: &wgpu::PipelineLayout,
+    parts: &PipelineParts<'_>,
+    more: &[wgpu::VertexBufferLayout<'_>],
+) -> wgpu::RenderPipeline {
+    let first = wgpu::VertexBufferLayout {
+        array_stride: parts.stride,
+        step_mode: if parts.per_instance {
+            wgpu::VertexStepMode::Instance
+        } else {
+            wgpu::VertexStepMode::Vertex
+        },
+        attributes: parts.attributes,
+    };
+    let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = std::iter::once(first)
+        .chain(more.iter().cloned())
+        .map(Some)
+        .collect();
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(parts.label),
         source: wgpu::ShaderSource::Wgsl(parts.shader.into()),
@@ -138,15 +165,7 @@ fn pipeline(
             module: &module,
             entry_point: Some("vertex_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: parts.stride,
-                step_mode: if parts.per_instance {
-                    wgpu::VertexStepMode::Instance
-                } else {
-                    wgpu::VertexStepMode::Vertex
-                },
-                attributes: parts.attributes,
-            })],
+            buffers: &buffers,
         },
         fragment: Some(wgpu::FragmentState {
             module: &module,
@@ -222,6 +241,7 @@ impl LineRenderer {
         let see_through_faces = face("curva see-through faces", &see_through, true);
         let ghost_faces = face("curva preview faces", &preview, true);
         let big_turns = big_turns::BigTurnLines::new(device, format, &layout);
+        let mesh_wires = wires::WireLines::new(device, format, &pipeline_layout);
         let circle = |ink| circles::circle_pipeline(device, format, &pipeline_layout, ink);
         Self {
             grid,
@@ -243,6 +263,7 @@ impl LineRenderer {
             circles: None,
             turns: None,
             big_turns,
+            mesh_wires,
             overlay: None,
             preview_faces: None,
             compositor: crate::glass::Compositor::new(device, format),
@@ -554,6 +575,7 @@ impl LineRenderer {
             let size = turns::TURN_SIZE;
             self.turns = Some(upload(device, queue, &drawing.turns, bytes, size, 1, chunk));
         }
+        self.mesh_wires.update(device, queue, &drawing.mesh_wires);
         if !drawing.style.solid() {
             self.big_turns.update(device, queue, &drawing.big_turns);
             if let Some(slot) = self.slots.get_mut(drawing.slot) {
@@ -691,6 +713,7 @@ impl LineRenderer {
             if let Some(wires) = slot.wires.as_deref() {
                 Self::draw_thin(pass, &self.thin_lines[ink as usize], wires);
             }
+            self.mesh_wires.draw(pass, ink);
             if let Some(circles) = self.circles.as_ref() {
                 circles::draw_circles(pass, &self.circle_lines[ink as usize], circles);
             }
@@ -765,3 +788,5 @@ mod priority_tests;
 mod tests;
 #[cfg(test)]
 mod turn_tests;
+#[cfg(test)]
+mod wire_tests;

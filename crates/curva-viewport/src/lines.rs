@@ -329,6 +329,9 @@ pub struct SceneParts {
     pub turns: Vec<crate::PlacedTurn>,
     /// Big meshes' turns, held once each (#824); empty with [`SceneParts::of`].
     pub big_turns: Vec<crate::PlacedBigTurns>,
+    /// Meshes' wires, each mesh's points held once (`mesh_wires.rs`), out of `lines` and
+    /// `shaded_lines`; empty with [`SceneParts::of`].
+    pub mesh_wires: Vec<crate::PlacedWires>,
     /// Which object each number stands for: number `n` is `objects[n]`.
     pub objects: Vec<u64>,
     /// What every position is measured from (#225): a point near the model
@@ -392,6 +395,7 @@ impl SceneParts {
             circles: Vec::new(),
             turns: Vec::new(),
             big_turns: Vec::new(),
+            mesh_wires: Vec::new(),
             objects,
             origin,
         }
@@ -412,6 +416,7 @@ impl SceneParts {
             circles: crate::circles::circles_of(outlines, &numbers, origin),
             turns: crate::turns::turns_of(outlines, &numbers, origin),
             big_turns: crate::big_turns::big_turns_of(outlines, &numbers, origin),
+            mesh_wires: crate::mesh_wires::wires_of(outlines, &numbers, origin),
             objects,
             origin,
         }
@@ -524,6 +529,11 @@ pub(crate) fn lines_of(
     (apart, origin): (bool, Point),
 ) -> Vec<Vertex> {
     let mut out = Vec::new();
+    let wires_apart = if apart {
+        crate::mesh_wires::drawn_apart(outlines)
+    } else {
+        std::collections::HashSet::new()
+    };
     for (index, (id, points)) in outlines.objects.iter().enumerate() {
         let start = out.len();
         let width = line_width(
@@ -531,6 +541,10 @@ pub(crate) fn lines_of(
             selected.contains(id),
         );
         if apart && crate::circles::drawn_apart(outlines, index).is_some() {
+            continue;
+        }
+        let wire = outlines.line_kinds.get(index) == Some(&crate::LineKind::MeshWire);
+        if wire && wires_apart.contains(id) {
             continue;
         }
         let colour = piece_colour(outlines, index, selected.contains(id), shaded);
