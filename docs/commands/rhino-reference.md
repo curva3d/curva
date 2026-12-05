@@ -151,6 +151,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Invert | none | none | none | partly |
 | Hide | Select objects | a name for the hidden set (`-Hide`) | none | partly |
 | Show | none | a name of a hidden set | none | partly |
+| ShowSelected | Select objects to show | none | none | done |
 | Isolate | Select objects to keep | none | none | partly |
 
 ## Measuring
