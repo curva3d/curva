@@ -1,6 +1,8 @@
 //! Selections by a box on screen for Rhino's SelWindow, SelCrossing and SelVisible (#851): a box
 //! dragged while one asks answers it, and typed corners or SelVisible's Enter come back as view
-//! requests the last-used viewport carries out, adding what the box takes to the selection.
+//! requests the last-used viewport carries out, adding what the box takes to the selection. A
+//! crossing box takes surfaces, solids and meshes by their faces where the viewport's style draws
+//! them so that Rhino 8 counts them.
 
 use crate::mouse::{Picking, is_box_drag};
 use crate::viewports::pane_size;
@@ -19,7 +21,7 @@ impl Curva {
             return false;
         };
         let (from, to) = box_corners(p.local(from), p.local(to), mode);
-        let taken = self.outlines.in_box(&p.camera, from, to, p.size);
+        let taken = self.outlines.in_box(&p.camera, from, to, p.size, &p.style);
         let taken = self.picked_with_groups(&self.filtered_picks(taken));
         let before = self.doc.selection();
         self.processor.select_in_box(&mut self.doc, taken);
@@ -35,7 +37,9 @@ impl Curva {
             return;
         };
         let camera = self.panes[self.active].camera;
-        let taken = taken_by_corners(&self.outlines, &camera, pane_size(rect), (a, b), mode);
+        let style = self.pane_style(self.active);
+        let size = pane_size(rect);
+        let taken = taken_by_corners(&self.outlines, &camera, size, (a, b), mode, &style);
         self.add_taken(taken);
     }
 
@@ -50,7 +54,8 @@ impl Curva {
         let local = |at: egui::Pos2| [f64::from(at.x - rect.min.x), f64::from(at.y - rect.min.y)];
         let (from, to) = box_corners(local(visible.min), local(visible.max), BoxMode::Crossing);
         let camera = self.panes[self.active].camera;
-        let taken = self.outlines.in_box(&camera, from, to, size);
+        let style = self.pane_style(self.active);
+        let taken = self.outlines.in_box(&camera, from, to, size, &style);
         self.add_taken(taken);
     }
 
@@ -81,19 +86,20 @@ impl Curva {
 }
 
 /// What the box between the typed corners `a` and `b` takes in `mode`, seen by `camera` in a view
-/// `size` pixels across; nothing when a corner is behind the camera.
+/// `size` pixels across drawn with `style`; nothing when a corner is behind the camera.
 fn taken_by_corners(
     outlines: &Outlines,
     camera: &Camera,
     size: [f64; 2],
     (a, b): (Point, Point),
     mode: BoxMode,
+    style: &curva_viewport::Style,
 ) -> Vec<u64> {
     let (Some(a), Some(b)) = (camera.project(a, size), camera.project(b, size)) else {
         return Vec::new();
     };
     let (from, to) = box_corners(a, b, mode);
-    outlines.in_box(camera, from, to, size)
+    outlines.in_box(camera, from, to, size, style)
 }
 
 /// The corners to give the viewport's box pick so it takes objects in `mode` whichever way round
@@ -122,11 +128,13 @@ mod tests {
         let camera = StandardView::Top.camera();
         let size = [800.0, 600.0];
         let corners = ([10.0, 10.0, 0.0], [0.0, 0.0, 0.0]);
+        let style = curva_viewport::Style::wireframe();
         // Rhino 8: SelWindow's typed corners are a window either way round, SelCrossing's a
         // crossing box.
-        let window = taken_by_corners(&outlines, &camera, size, corners, BoxMode::Window);
+        let window = taken_by_corners(&outlines, &camera, size, corners, BoxMode::Window, &style);
         assert_eq!(window, vec![inside]);
-        let mut crossing = taken_by_corners(&outlines, &camera, size, corners, BoxMode::Crossing);
+        let crossing = BoxMode::Crossing;
+        let mut crossing = taken_by_corners(&outlines, &camera, size, corners, crossing, &style);
         crossing.sort_unstable();
         assert_eq!(crossing, vec![inside, across]);
     }
