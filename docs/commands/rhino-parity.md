@@ -47,9 +47,9 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Offset | partly | Options to come: `Loose`, `Corner`, `Trim`, `Tolerance`, `InCPlane`, `Cap`, `OutputLayer` |
 | OffsetMultiple | partly | Options to come: `Corner`, `BothSides` |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
-| Fillet | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy`, `Dynamic` |
+| Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| Chamfer | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy` |
+| Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
 | Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |

@@ -45,6 +45,8 @@ pub struct RecipeCommand<R: Recipe> {
     set_aside: Option<Vec<u64>>,
     /// Whether what was made set the selection, which then stays when the command ends.
     chose: bool,
+    /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
+    flipped: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -61,6 +63,7 @@ impl<R: Recipe> RecipeCommand<R> {
             answered: values.len(),
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
+            flipped: &self.flipped,
         }
     }
 
@@ -80,7 +83,7 @@ impl<R: Recipe> RecipeCommand<R> {
             })
             .map(|o| {
                 let label = match o.kind {
-                    OptionKind::Toggle(_) => {
+                    OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
                         format!(
                             "{}={}",
                             o.name,
@@ -97,7 +100,9 @@ impl<R: Recipe> RecipeCommand<R> {
                         let (first, second) = (cx.number(o.name), cx.second_number(o.name));
                         format!("{}={first},{second}", o.name)
                     }
-                    OptionKind::Name(_) => format!("{}={}", o.name, cx.name(o.name)),
+                    OptionKind::Name(_) | OptionKind::Flip(..) => {
+                        format!("{}={}", o.name, cx.name(o.name))
+                    }
                     OptionKind::Mode | OptionKind::Finish | OptionKind::Undo | OptionKind::Act => {
                         o.name.to_owned()
                     }
@@ -497,6 +502,19 @@ impl<R: Recipe> RecipeCommand<R> {
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));
                 self.ask(doc)
             }
+            Some(OptionKind::Flip(first, second)) => {
+                let now = self.context(doc, &self.values).name(name);
+                let next = if now == first { second } else { first };
+                doc.remember_text(&key(R::NAME, name), next);
+                self.ask(doc)
+            }
+            Some(OptionKind::ThisRun(_)) => {
+                match self.flipped.iter().position(|f| *f == name) {
+                    Some(at) => _ = self.flipped.remove(at),
+                    None => self.flipped.push(name),
+                }
+                self.ask(doc)
+            }
             Some(
                 OptionKind::Number(_)
                 | OptionKind::Whole { .. }
@@ -738,14 +756,16 @@ impl<R: Recipe> RecipeCommand<R> {
         let options: Vec<f64> = R::OPTIONS
             .iter()
             .map(|o| match o.kind {
-                OptionKind::Toggle(_) => f64::from(u8::from(cx.toggle(o.name))),
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    f64::from(u8::from(cx.toggle(o.name)))
+                }
                 _ => cx.number(o.name),
             })
             .collect();
         // A name option changed shows at once, as a number does.
         let names: Vec<String> = R::OPTIONS
             .iter()
-            .filter(|o| matches!(o.kind, OptionKind::Name(_)))
+            .filter(|o| matches!(o.kind, OptionKind::Name(_) | OptionKind::Flip(..)))
             .map(|o| cx.name(o.name))
             .collect();
         // While a number is typed the answers stay the same as the pointer moves, so it is kept too.
