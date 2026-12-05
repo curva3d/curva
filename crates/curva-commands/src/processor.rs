@@ -8,6 +8,7 @@ use curva_document::units::parse_length;
 use curva_document::{Document, State, Unit};
 use curva_kernel::{Curve, Point, cross};
 
+mod distance;
 mod enter;
 mod named_value;
 use enter::let_go_of_picks;
@@ -506,8 +507,8 @@ impl Processor {
                         .map(Answer::Point)
                 })
                 .ok_or_else(|| Message::with("error.bad_point", vec![typed.to_owned()])),
-            Kind::Number => parse_length(typed, doc.state().unit)
-                .map(Answer::Number)
+            Kind::Number => self
+                .typed_number(doc, &request, typed)
                 .ok_or_else(|| Message::with("error.bad_number", vec![typed.to_owned()])),
             Kind::Path => Ok(Answer::Path(typed.to_owned())),
             Kind::Objects => Err(Message::new("error.pick_objects")),
