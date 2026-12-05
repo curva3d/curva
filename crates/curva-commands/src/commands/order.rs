@@ -32,6 +32,7 @@ pub(super) const ORDER: &[&str] = &[
     "CloseCrv",
     "Hide",
     "Show",
+    "ShowSelected",
     "SelAll",
     "SelNone",
     "SelCrv",

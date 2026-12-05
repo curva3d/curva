@@ -514,6 +514,7 @@ mod tests {
         "CloseCrv",
         "Hide",
         "Show",
+        "ShowSelected",
         "Rename",
         "Isolate",
         "ProjectToCPlane",

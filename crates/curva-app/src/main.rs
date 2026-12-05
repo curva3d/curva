@@ -183,7 +183,9 @@ struct Curva {
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
-    drawn: Option<(State, Vec<u64>)>,
+    /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
+    /// while ShowSelected asks.
+    drawn: Option<(State, Vec<u64>, bool)>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,

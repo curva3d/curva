@@ -7,6 +7,17 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "hide" => pen.eye(false),
         "show" => pen.eye(true),
+        // The selection pointer and a small open eye: what it picks is shown.
+        "showselected" => {
+            pen.pointer();
+            pen.quad((8.0, 15.0), (14.0, 9.0), (20.0, 15.0));
+            pen.quad((8.0, 15.0), (14.0, 21.0), (20.0, 15.0));
+            pen.add(egui::Shape::circle_filled(
+                pen.at((14.0, 15.0)),
+                2.0 * pen.scale(),
+                theme::ACCENT,
+            ));
+        }
         "isolate" => {
             pen.eye(true);
             pen.dashed(
