@@ -243,6 +243,7 @@ pub(super) const ORDER: &[&str] = &[
     "MeshRepair",
     "UnifyMeshNormals",
     "FillMeshHoles",
+    "FillMeshHole",
     "CullDegenerateMeshFaces",
     "RebuildMeshNormals",
     "ReduceMesh",

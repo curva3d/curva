@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod faces;
+pub(crate) mod fill_hole;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
@@ -27,6 +28,7 @@ pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
+pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
 pub(crate) use polyline::MeshPolyline;
@@ -51,6 +53,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshRepair", [], true, MeshRepair),
     recipe!("UnifyMeshNormals", [], true, UnifyMeshNormals),
     recipe!("FillMeshHoles", [], true, FillMeshHoles),
+    recipe!("FillMeshHole", [], true, FillMeshHole),
     recipe!("CullDegenerateMeshFaces", [], true, CullDegenerateMeshFaces),
     recipe!("RebuildMeshNormals", [], true, RebuildMeshNormals),
     recipe!("ReduceMesh", [], true, ReduceMesh),
@@ -101,6 +104,7 @@ pub(crate) const TAB: &[&str] = &[
     "Check",
     "MeshRepair",
     "FillMeshHoles",
+    "FillMeshHole",
     "RebuildMesh",
     "UnifyMeshNormals",
     "RebuildMeshNormals",

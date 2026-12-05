@@ -106,6 +106,16 @@ pub(super) fn mesh_2(pen: &Pen<'_>, key: &str) -> bool {
                 pen.dot(11.0, 19.0);
             }
         }
+        "fillmeshhole" => {
+            // One hole filled, its two triangles drawn.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
+            pen.path_in(
+                &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+                true,
+                pen.accent(),
+            );
+            pen.line_in((8.0, 14.0), (14.0, 8.0), pen.accent());
+        }
         "fillmeshholes" => {
             grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
             pen.path_in(
