@@ -412,15 +412,31 @@ impl SceneParts {
     pub fn shared(outlines: &Outlines) -> Self {
         let (objects, numbers) = numbered(outlines);
         let origin = outlines.drawing_origin();
+        let (mut lines, mut shaded_lines, mut faces, mut shapes) = Default::default();
+        let (mut circles, mut turns, mut big_turns, mut mesh_wires) = Default::default();
+        // Each part reads only the outlines, so all are made at once, on all the threads.
+        let numbers = &numbers;
+        rayon::scope(|s| {
+            s.spawn(|_| lines = lines_of(outlines, &[], false, Some(numbers), (true, origin)));
+            s.spawn(|_| {
+                shaded_lines = lines_of(outlines, &[], true, Some(numbers), (true, origin));
+            });
+            s.spawn(|_| faces = faces_of(outlines, &[], &[], Some(numbers), (true, origin)));
+            s.spawn(|_| shapes = shapes_of(outlines, numbers, origin));
+            s.spawn(|_| circles = crate::circles::circles_of(outlines, numbers, origin));
+            s.spawn(|_| turns = crate::turns::turns_of(outlines, numbers, origin));
+            s.spawn(|_| big_turns = crate::big_turns::big_turns_of(outlines, numbers, origin));
+            s.spawn(|_| mesh_wires = crate::mesh_wires::wires_of(outlines, numbers, origin));
+        });
         Self {
-            lines: lines_of(outlines, &[], false, Some(&numbers), (true, origin)),
-            shaded_lines: lines_of(outlines, &[], true, Some(&numbers), (true, origin)),
-            faces: faces_of(outlines, &[], &[], Some(&numbers), (true, origin)),
-            shapes: shapes_of(outlines, &numbers, origin),
-            circles: crate::circles::circles_of(outlines, &numbers, origin),
-            turns: crate::turns::turns_of(outlines, &numbers, origin),
-            big_turns: crate::big_turns::big_turns_of(outlines, &numbers, origin),
-            mesh_wires: crate::mesh_wires::wires_of(outlines, &numbers, origin),
+            lines,
+            shaded_lines,
+            faces,
+            shapes,
+            circles,
+            turns,
+            big_turns,
+            mesh_wires,
             objects,
             origin,
         }
@@ -527,6 +543,9 @@ pub fn scene_shapes_without(
 /// selection is left to the graphics card; without, selected objects are drawn so here. With
 /// `apart`, as in a window scene ([`SceneParts::shared`]), the circles
 /// [`crate::circles::drawn_apart`] are left out. Positions are measured from `origin`.
+///
+/// The objects go in runs, each run's lines made on a thread of its own and the runs joined in
+/// order, so the lines are those made one object after another.
 pub(crate) fn lines_of(
     outlines: &Outlines,
     selected: &[u64],
@@ -534,35 +553,38 @@ pub(crate) fn lines_of(
     numbers: Option<&std::collections::HashMap<u64, u32>>,
     (apart, origin): (bool, Point),
 ) -> Vec<Vertex> {
-    let mut out = Vec::new();
+    use rayon::prelude::*;
     let wires_apart = if apart {
         crate::mesh_wires::drawn_apart(outlines)
     } else {
         std::collections::HashSet::new()
     };
-    for (index, (id, points)) in outlines.objects.iter().enumerate() {
+    let own = own_patterns(outlines, &wires_apart);
+    // One object's lines, added to `out`.
+    let object_lines = |out: &mut Vec<Vertex>, index: usize| {
+        let (id, points) = &outlines.objects[index];
         let start = out.len();
         let width = line_width(
             outlines.widths.get(index).copied().flatten(),
             selected.contains(id),
         );
         if apart && crate::circles::drawn_apart(outlines, index).is_some() {
-            continue;
+            return;
         }
         let wire = outlines.line_kinds.get(index) == Some(&crate::LineKind::MeshWire);
         if wire && wires_apart.contains(id) {
-            continue;
+            return;
         }
         let colour = piece_colour(outlines, index, selected.contains(id), shaded);
         let dashes = outlines.dashes.get(index).copied().unwrap_or(&[]);
         let points = moved_to(points, origin);
         // Its own dashes drawn by the graphics card in paper millimetres, or here in model lengths
         // when the card's table has no room for its pattern.
-        let own = pattern_number(dashes);
+        let own = own[index];
         if dashes.is_empty() || own.is_some() {
-            polyline_with(&mut out, &points, colour, width);
+            polyline_with(out, &points, colour, width);
         } else {
-            dashed(&mut out, &points, dashes, colour, width);
+            dashed(out, &points, dashes, colour, width);
         }
         // A line drawn selected here, in the selection colour, keeps that look.
         let kind = if selected.contains(id) {
@@ -578,8 +600,41 @@ pub(crate) fn lines_of(
                 vertex.object = number;
             }
         }
-    }
-    out
+    };
+    let count = outlines.objects.len();
+    let run = count.div_ceil(4 * rayon::current_num_threads()).max(256);
+    let runs: Vec<Vec<Vertex>> = (0..count.div_ceil(run))
+        .into_par_iter()
+        .map(|first| {
+            let mut out = Vec::new();
+            for index in first * run..count.min((first + 1) * run) {
+                object_lines(&mut out, index);
+            }
+            out
+        })
+        .collect();
+    runs.concat()
+}
+
+/// The number of each object's own dashes in the table ([`pattern_number`]), the mesh wires
+/// `wires_apart` left out. The table numbers patterns in the order first met, so they are
+/// numbered here, in the model's order, as when the objects were drawn one by one.
+fn own_patterns(
+    outlines: &Outlines,
+    wires_apart: &std::collections::HashSet<u64>,
+) -> Vec<Option<u8>> {
+    outlines
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(index, (id, _))| {
+            let wire = outlines.line_kinds.get(index) == Some(&crate::LineKind::MeshWire);
+            let dashes = outlines.dashes.get(index).copied().unwrap_or(&[]);
+            (!(wire && wires_apart.contains(id)))
+                .then(|| pattern_number(dashes))
+                .flatten()
+        })
+        .collect()
 }
 
 /// The colour entry `index` of `outlines` draws in: the selection colour when `chosen`, grey
@@ -768,5 +823,51 @@ mod tests {
             outlines.dashes.first().copied(),
             Some(&[6.0, 1.5, 0.5, 1.5][..])
         );
+    }
+
+    /// A scene's parts made at once, each object's lines in runs, on all the threads, are those
+    /// made one after another on one thread: lines, curves with their own dashes, solids' edges
+    /// and meshes' wires, every object's lines after the one before, in the model's order.
+    #[test]
+    fn scene_parts_made_at_once_are_those_made_in_turn() {
+        use curva_kernel::{Body, Curve};
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = curva_document::Document::default();
+        let wall = doc.add_linetype("Wall dash", &[6.0, 1.5, 0.5, 1.5]);
+        let mut dashed = Vec::new();
+        for i in 0..2000 {
+            let x = f64::from(i) * 10.0;
+            let wave = vec![[x, 0.0, 0.0], [x + 2.0, 3.0, 0.0], [x + 4.0, -1.0, 0.0]];
+            let frame = Frame {
+                origin: [x, 0.0, 0.0],
+                ..Frame::world()
+            };
+            let id = match i % 5 {
+                0 => doc.add(Curve::line([x, 0.0, 0.0], [x + 5.0, 3.0, 0.0]).unwrap()),
+                1 => doc.add(Curve::circle([x, 0.0, 0.0], 2.0).unwrap()),
+                2 => doc.add(Curve::interpolated(wave, false).unwrap()),
+                3 => doc.add_body(Body::cuboid([x, 0.0, 0.0], [x + 2.0, 2.0, 2.0]).unwrap()),
+                _ => doc.add_shape(curva_document::Shape::Mesh(Mesh::mesh_box(
+                    &frame,
+                    [4.0; 3],
+                    [2; 3],
+                ))),
+            };
+            if i % 3 == 0 {
+                dashed.push(id);
+            }
+        }
+        doc.set_linetype(&dashed, wall);
+        let outlines = crate::Outlines::of(doc.state());
+        let one_thread = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        let in_turn = one_thread.install(|| SceneParts::shared(&outlines));
+        assert_eq!(SceneParts::shared(&outlines), in_turn);
+        let objects: Vec<u32> = in_turn.lines.iter().map(|vertex| vertex.object).collect();
+        assert!(objects.is_sorted(), "each object's lines after the one before");
+        assert!(in_turn.lines.len() > 5_000, "{}", in_turn.lines.len());
+        assert!(in_turn.lines.iter().any(|vertex| vertex.pattern > 0));
     }
 }
