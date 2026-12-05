@@ -16,6 +16,13 @@ status page, so two sessions never edit the same file:
 
 Read all three before starting work; write only yours. Who owns what is in `AGENTS.md`.
 
+**Audit of 4 December 2026, shared with every stream at the owner's request:**
+[`docs/audit/AUDIT-2026-12-04.md`](docs/audit/AUDIT-2026-12-04.md). Read it before your next piece of
+work. One Critical finding (the sheet on screen and the PDF are drawn by separate code, #911,
+display) and five High (#912 to #916, features), each an issue labelled `audit`; the Medium and Low
+ones are in the report's table with the stream that owns each. The `audit` issues are not
+`agent-ready` until the owner says so.
+
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
 
 **0.1.7 was published on 27 November 2026 at 17:00 at the owner's request** (tag `v0.1.7` on
