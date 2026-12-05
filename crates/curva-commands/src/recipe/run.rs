@@ -202,6 +202,9 @@ impl<R: Recipe> RecipeCommand<R> {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
                             Only::Bodies => o.shape.body().is_some(),
+                            Only::Measurable => {
+                                o.shape.body().is_some() || o.shape.mesh().is_some()
+                            }
                             Only::Meshable => {
                                 o.shape.body().is_some()
                                     || matches!(o.shape, curva_document::Shape::SubD(_))

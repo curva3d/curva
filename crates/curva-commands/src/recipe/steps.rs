@@ -58,6 +58,8 @@ pub enum Only {
     Bodies,
     /// What can be meshed: surfaces, solids and SubDs.
     Meshable,
+    /// What can be measured: surfaces, solids and meshes.
+    Measurable,
 }
 
 impl StepDef {
@@ -245,6 +247,13 @@ impl StepDef {
     #[must_use]
     pub fn apart(mut self) -> Self {
         self.apart = true;
+        self
+    }
+
+    /// Takes only surfaces, solids and meshes, as Rhino's Volume and centroids do (#925).
+    #[must_use]
+    pub fn measurable(mut self) -> Self {
+        self.only = Only::Measurable;
         self
     }
 

@@ -1,4 +1,4 @@
-//! `Volume`: measures closed solids, each and in total, as in Rhino.
+//! `Volume`: measures closed solids and closed meshes, each and in total, as in Rhino (#925).
 
 use crate::commands::{ask_objects, bodies_of, geometry_failed};
 use crate::{Answer, Command, Message, Step};
@@ -26,7 +26,14 @@ impl Command for Volume {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let chosen = crate::commands::support::chosen(doc, &answer);
         let bodies = bodies_of(doc, &chosen);
-        if bodies.is_empty() {
+        let meshes: Vec<&curva_mesh::Mesh> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| chosen.contains(&o.id))
+            .filter_map(|o| o.shape.mesh())
+            .collect();
+        if bodies.is_empty() && meshes.is_empty() {
             return ask_objects("prompt.volume.objects");
         }
         if bodies.iter().any(|(_, body)| !body.is_solid()) {
@@ -37,6 +44,13 @@ impl Command for Volume {
             match body.volume() {
                 Ok(volume) => each.push(volume),
                 Err(error) => return geometry_failed(&error),
+            }
+        }
+        for mesh in meshes {
+            // Rhino counts a mesh whose faces point inwards by its size, too.
+            match mesh.volume() {
+                Some(volume) => each.push(volume.abs()),
+                None => return Step::Failed(Message::new("error.volume_needs_solids")),
             }
         }
         let total: f64 = each.iter().sum();
@@ -91,6 +105,30 @@ mod tests {
         doc.select(&[id]);
         let log = run(&mut doc, &["volume"]).log().to_vec();
         assert!(log.iter().any(|line| line.contains("closed")), "{log:?}");
+    }
+
+    /// Rhino 8, `MeshBox 0,0,0 2,2,0 2` at 10 faces a side, 5 December 2026 (#925): Volume 8,
+    /// and both centroids at 1,1,1.
+    #[test]
+    fn a_closed_mesh_is_measured_as_in_rhino() {
+        let mut doc = Document::default();
+        run(&mut doc, &["meshbox", "0,0,0", "2,2,0", "2"]);
+        let mesh = doc.state().objects.last().unwrap().id;
+        doc.select(&[mesh]);
+        let log = run(&mut doc, &["volume"]).log().to_vec();
+        assert!(
+            log.iter().any(|line| line.contains("Volume: 8 ")),
+            "{log:?}"
+        );
+        for command in ["volumecentroid", "areacentroid"] {
+            doc.select(&[mesh]);
+            let log = run(&mut doc, &[command]).log().to_vec();
+            assert!(
+                log.iter()
+                    .any(|line| line.contains("1.0000, 1.0000, 1.0000")),
+                "{command}: {log:?}"
+            );
+        }
     }
 
     #[test]
