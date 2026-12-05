@@ -65,33 +65,7 @@ impl Outlines {
             })
             .collect();
         let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
-        // The objects go in runs, each on a thread with a cache of its own, which goes when it is
-        // done (a body's mesh is shared with its copies already, so taking it again costs
-        // nothing), and an engine of its own: on the process's one engine the solids' exact
-        // edges wait for one another.
-        let run = objects
-            .len()
-            .div_ceil(4 * rayon::current_num_threads())
-            .max(64);
-        let runs: Vec<Vec<Option<Outlines>>> = objects
-            .par_chunks(run)
-            .zip(kept.par_chunks(run))
-            .map(|(objects, kept)| {
-                curva_kernel::parallel::on_own_engine(|| {
-                    let mut own = MeshCache::default();
-                    let mut drawn = Vec::with_capacity(objects.len());
-                    for (object, (_, part)) in objects.iter().zip(kept) {
-                        drawn.push(
-                            (part.is_none() && on_any_thread(state, &object.shape, 0)).then(|| {
-                                Self::of_object(state, object, layer_of(object), &mut own)
-                            }),
-                        );
-                    }
-                    drawn
-                })
-            })
-            .collect();
-        let at_once = runs.into_iter().flatten();
+        let at_once = drawn_at_once(state, &objects, &kept);
         let mut outlines = Self::default();
         for ((object, (chain, part)), drawn) in objects.into_iter().zip(kept).zip(at_once) {
             let part = part
@@ -110,6 +84,42 @@ impl Outlines {
         }
         outlines
     }
+}
+
+/// What each of `objects` not `kept` draws as, for those that can be drawn on any thread
+/// ([`on_any_thread`]). The objects go in runs, each on a thread with a cache of its own, which
+/// goes when it is done (a body's mesh is shared with its copies already, so taking it again
+/// costs nothing), and a geometry engine of its own: on the process's one engine the solids'
+/// exact edges wait for one another.
+fn drawn_at_once(
+    state: &State,
+    objects: &[&Arc<Object>],
+    kept: &[(Vec<Layer>, Option<Outlines>)],
+) -> Vec<Option<Outlines>> {
+    let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
+    let run = objects
+        .len()
+        .div_ceil(4 * rayon::current_num_threads())
+        .max(64);
+    let runs: Vec<Vec<Option<Outlines>>> = objects
+        .par_chunks(run)
+        .zip(kept.par_chunks(run))
+        .map(|(objects, kept)| {
+            curva_kernel::parallel::on_own_engine(|| {
+                let mut own = MeshCache::default();
+                let mut drawn = Vec::with_capacity(objects.len());
+                for (object, (_, part)) in objects.iter().zip(kept) {
+                    drawn.push(
+                        (part.is_none() && on_any_thread(state, &object.shape, 0)).then(|| {
+                            Outlines::of_object(state, object, layer_of(object), &mut own)
+                        }),
+                    );
+                }
+                drawn
+            })
+        })
+        .collect();
+    runs.into_iter().flatten().collect()
 }
 
 /// Whether a shape draws from nothing held between objects, so it can be drawn on any thread: a
