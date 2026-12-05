@@ -188,8 +188,8 @@ impl Curva {
     }
 
     /// The row of object snaps, the Osnap switch first, as Rhino's Osnap bar: with it off the
-    /// kinds stay as they are but are greyed and unused. The other modelling aids are in the
-    /// status bar.
+    /// kinds stay as they are but are greyed and unused. The other modelling aids, Project
+    /// among them, are in the status bar (owner, 5 December 2026).
     pub(crate) fn drawing_aids_bar(&mut self, ui: &mut egui::Ui) {
         let text = &self.text;
         let snaps = &mut self.snaps;
@@ -211,9 +211,6 @@ impl Curva {
             kind(ui, &mut snaps.near, SnapKind::Near);
             kind(ui, &mut snaps.knot, SnapKind::Knot);
             kind(ui, &mut snaps.vertex, SnapKind::Vertex);
-            ui_kit::divider(ui);
-            let project = text.render(&Message::new("ui.snap.project"));
-            ui_kit::toggle_when(ui, on, &mut snaps.project, project);
         });
     }
 
