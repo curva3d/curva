@@ -629,6 +629,27 @@ builds running on the machine:
 With the cursor on a ring, the kinds on at first take 7.0 and 7.6 ms after, 21.6 and 26.4 ms the
 slowest; that was not measured before the change.
 
+### The *Meshes* scene again (5 December 2026)
+
+`curva --orbit-benchmark --scene meshes`, RTX 3060, release build without debug information, no
+other build running. Main as of 2e8b8ab, then with snapping pairing only the segments near enough
+(#867 follow-up), run in turn:
+
+| *Meshes* | Shaded, main | Wireframe, main | Wireframe, after |
+|---|---|---|---|
+| Between frames (median) | 24.4, 24.3 ms | 18.7, 17.8, 17.9, 19.2 ms | 15.2, 15.1 ms |
+| Snapping per frame | 9.4, 10.1 ms | 9.9, 9.5, 9.5, 10.8 ms | 6.0, 5.9 ms |
+| Work per frame | 15.6, 16.7 ms | 16.4, 15.6, 15.6, 18.0 ms | 12.1, 11.9 ms |
+| Curva's lines on the card | 11.3, 11.0 ms | 12.9, 12.8 ms | (not changed) |
+
+On 23 November the frame gap was 16.6 ms in Shaded, before Knot and Vertex snaps (#692) slowed
+snapping here to about 35 ms; #867 brought that back. Wireframe now meets the 16 ms target. Shaded
+is held by the graphics card: the frame gap is well above the processor's work.
+
+`snap_costs`, the default snaps, per snap, main then after, two rounds in turn: between rings 9.6
+and 10.7 ms, then 5.9 and 6.3 ms; on a ring 7.1 and 9.1 ms, then 5.0 and 5.4 ms. Perp alone on a ring
+measured 8.0 and 12.7 ms on main and 11.6 and 11.9 ms after: too noisy to say whether it changed.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva

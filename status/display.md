@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 5 December 2026
+
+**Done**
+- **Wireframe on the *meshes* scene is under the 16 ms target** (15.1 and 15.2 ms between frames, from 17.9 and 19.2; RTX 3060, release build, `docs/performance.md`). Snapping over big meshes takes 6 ms a frame there, from 9.5 to 10.8: a crossing point is worked out along one of its two segments and a perpendicular foot lies on its segment, so neither is nearer the cursor than that segment, and segments farther than the answer looked for are no longer paired or searched (`snap.rs`, #867 follow-up). The same answers, to the last digit (the snapping tests that compare with searching everything, and `snap_costs`' checksums). Shaded is at 24.4 ms, held by the graphics card: Curva's lines take 11 ms of it, the meshes' wires most of that.
+
 ## 3 December 2026
 
 **Done**
