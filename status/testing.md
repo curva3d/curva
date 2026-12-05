@@ -19,6 +19,15 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 5 December 2026 (headless)
+
+- **Rechecked on main 81e8951:** the closed `InterpCrv` (#907) gives the four curves measured in real Rhino 8 on 3 December, the same after Flip; InterpCrv is "same" again. The texture coordinates of MeshBox, MeshSphere, MeshCylinder, MeshCone and MeshTorus (#908) match real Rhino 8 point for point. The 14 saved scenario sets are unchanged.
+- **CrvSeam's pull request #921 (1492c65)** gives the same results as the branch checked on 3 December: all one-curve and two-curve cases, Flip on circles included.
+- **CrvSeam on main bad9ebc (#921):** the same as the pull request. In the earlier Flip set, the case of a circle flipped by CrvSeam now runs clockwise from 3,0, as Rhino.
+- **SplitDisjointMesh and RebuildMesh (#922, main bad9ebc), against my own real commands:** two boxes apart, or touching at one corner point, split in two; boxes side by side, or sharing an edge, stay one with Rhino's message. RebuildMesh on a MeshBox keeps 726 points and 600 faces and drops the texture coordinates, as Rhino.
+- **New issue #925:** Volume, VolumeCentroid and AreaCentroid refuse meshes; Rhino measures closed ones (MeshBox 8, centroid 1,1,1). Two touching boxes joined are one closed mesh in Rhino (volume 16), not in Curva.
+- **For the owner's return, on screen:** trackpad gestures (#920), snapping near big meshes (#923).
+
 ## Testing stream — 3 December 2026 (night, headless, and a test Rhino)
 
 - **CrvSeam on branch 846-crvseam (eb21ed9, on top of #892), against my own real `CrvSeam`:** moving the seam on a rectangle (corner, middle, 10,1.5), a circle, a smooth closed curve (at a knot, near the start, between knots) and a joined curve; Flip on a rectangle and a smooth curve; two rectangles with Enter, Automatic and Natural. Starts, directions and control points are the same. Flip does nothing on a circle.
@@ -379,7 +388,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 17 differs, 2 missing, 230 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 19 differs, 2 missing, 231 same, 79 same*.
 
 ### Curves
 
@@ -387,7 +396,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 |---|---|---|---|
 | Line | same |  | typed points, BothSides |
 | Polyline | same |  | fixed in #668 (start point closes it); checked in the app |
-| InterpCrv | differs | #906 | open: fixed in #701, 22.091092 against 22.091093; closed: 40.027183 against 39.88725, and Flip changes its shape |
+| InterpCrv | same |  | open: fixed in #701, 22.091092 against 22.091093; closed: four curves as real _InterpCrv, the same after Flip (main 81e8951, #907) |
 | Circle | same |  | fixed in #717 |
 | Point | same |  |  |
 | Divide | same |  | circle into 6; Length 10 and 40 on a circle, Split into 4 on a line and a circle, as real -Divide (main f2f9efb) |
@@ -430,6 +439,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Weight | same |  | point 1 to weight 5: 13.496487, top 4.6947, as Rhino |
 | TextObject | same* |  | Curves/Surfaces/Solids/Font like Rhino's CreateGeometry; Rhino run of the output pending |
 | Curve | same |  | control points, degree 3 |
+| CrvSeam | same |  | seam moves on a rectangle, circle, smooth closed curve and joined curve, Flip, two curves with Enter, Automatic and Natural, as real CrvSeam (main bad9ebc, #921) |
 
 ### Surfaces
 
@@ -475,7 +485,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 
 | Command | State | Issue | Notes |
 |---|---|---|---|
-| Volume | same |  | 150 |
+| Volume | differs | #925 | 150; closed meshes refused (Rhino: MeshBox 8) |
 | Box | same |  | fixed in #717; all ways match |
 | Sphere | same |  |  |
 | Cylinder | same |  | preview now curves only, as Rhino's (#671, checked by hand in Rhino) |
@@ -556,8 +566,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | EvaluatePt | same |  |  |
 | Radius | same |  | click on a circle: 5.000 |
 | What | differs | #842 | one line for the selection; Rhino describes each object |
-| AreaCentroid | same |  | point at 5,2,0 for a 10x4 plane |
-| VolumeCentroid | same |  | 5, 2.5, 1.5 in both |
+| AreaCentroid | differs | #925 | point at 5,2,0 for a 10x4 plane; meshes refused (Rhino: 1,1,1) |
+| VolumeCentroid | differs | #925 | 5, 2.5, 1.5 in both; meshes refused (Rhino: 1,1,1) |
 | ShowEdges | same |  | box 12 edges 0 naked; holed plane 5 edges 5 naked, as Rhino |
 | Plan | same* |  | no prompt, as Rhino |
 | Zebra | missing |  | set aside until the display moves to Bevy (Curva's message) |
@@ -599,6 +609,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | QuadRemesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | OffsetMesh | same |  | box by 1: 1387.9498, by -1: 692.0502, Solid: 48 points, 12 quads, 387.9498 (headless on d5589e8, against the mesh stream's Rhino figures in #853) |
 | ApplyMesh | differs | #847 | 10 x 10 MeshPlane onto an extruded quarter arc and a plane: all 121 points as real _ApplyMesh (main 76a8850); on a sphere Rhino makes nothing, Curva a mesh (#847) |
+| SplitDisjointMesh | same |  | boxes apart and touching at one corner point split in two; side by side or along an edge they stay one, with Rhino's message (main bad9ebc, #922) |
+| RebuildMesh | same |  | MeshBox keeps 726 points and 600 faces and loses its texture coordinates, as real RebuildMesh (main bad9ebc) |
 
 ### SubD
 
