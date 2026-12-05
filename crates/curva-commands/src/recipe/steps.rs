@@ -69,6 +69,9 @@ pub enum Only {
     Measurable,
     /// Objects in a group.
     Grouped,
+    /// Hidden objects that can be shown: not on a layer that is off or locked, and not kept
+    /// hidden by a live boolean. While such a step asks, the interface draws them alone.
+    Hidden,
 }
 
 impl StepDef {
@@ -287,6 +290,15 @@ impl StepDef {
     #[must_use]
     pub fn grouped(mut self) -> Self {
         self.only = Only::Grouped;
+        self
+    }
+
+    /// Takes only hidden objects, which the interface draws alone while the step asks
+    /// ([`crate::Request::hidden_only`]), as Rhino's ShowSelected shows the hidden objects to
+    /// pick from.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.only = Only::Hidden;
         self
     }
 
