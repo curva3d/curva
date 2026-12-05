@@ -448,11 +448,7 @@ impl Curva {
             && self.sheets.open.is_none()
             && response.interact_pointer_pos().is_some_and(in_title)
         {
-            self.maximised = if self.maximised.is_some() {
-                None
-            } else {
-                Some(pane)
-            };
+            self.maximised = self.maximised.is_none().then_some(pane);
         }
         let events = ui.input(|input| input.events.clone());
         let on_viewport = |position: egui::Pos2| {

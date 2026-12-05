@@ -48,7 +48,7 @@ impl Outlines {
             let takes = |kind| style.boundary_takes_faces(kind);
             add_new(
                 &mut chosen,
-                self.crossed_faces(camera, size, (polygon, &reaches), &takes),
+                self.crossed_faces(camera, size, polygon, &reaches, &takes),
             );
         }
         chosen

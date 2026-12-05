@@ -355,7 +355,8 @@ impl Outlines {
         &self,
         camera: &Camera,
         size: [f64; 2],
-        (corners, reaches): (&[[f64; 2]], &dyn Fn([f64; 2], [f64; 2]) -> bool),
+        corners: &[[f64; 2]],
+        reaches: &dyn Fn([f64; 2], [f64; 2]) -> bool,
         takes: &dyn Fn(crate::FaceKind) -> bool,
     ) -> Vec<u64> {
         // What can be picked, gathered once: asking for each body went through every object.
@@ -627,7 +628,7 @@ impl Outlines {
             let takes = |kind| style.box_takes_faces(kind);
             add_new(
                 &mut chosen,
-                self.crossed_faces(camera, size, (&corners, &reaches), &takes),
+                self.crossed_faces(camera, size, &corners, &reaches, &takes),
             );
         }
         chosen
