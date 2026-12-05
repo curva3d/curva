@@ -259,7 +259,9 @@ fn collect_near(
 /// on, and only those that overlap there are compared, as comparing every pair is far too slow when
 /// zoomed out. Each point is worked out from the segment first along X, and they come in that order,
 /// so a point is the same to the last digit whichever other segments are searched with it.
-fn meeting_points(segments: &[NearbySegment]) -> Vec<Point> {
+/// Only pairs whose point can lie within `core` pixels of the cursor are worked out: the point lies
+/// on the segment it is worked out from, so it is no nearer than that segment (#867).
+fn meeting_points(segments: &[NearbySegment], core: f64) -> Vec<Point> {
     let spans = |segment: &NearbySegment| {
         let span = |axis: usize| {
             (
@@ -305,6 +307,9 @@ fn meeting_points(segments: &[NearbySegment]) -> Vec<Point> {
                 } else {
                     ((*other_rank, *rank), other, one)
                 };
+                if one.gap > core {
+                    continue;
+                }
                 let (s, t) = closest_between((one.a, one.b), (other.a, other.b));
                 let point = along(one.a, one.b, s);
                 if length(sub(point, along(other.a, other.b, t))) <= MEETING_TOLERANCE {
@@ -540,7 +545,7 @@ impl Outlines {
             }
             let close = (cursor, first + SEGMENT_MARGIN);
             let segments = self.segments_near(&view, close, drawing);
-            let nearest = nearest_on(&segments, set, from, &gap, &seen);
+            let nearest = nearest_on((&segments, first), set, from, &gap, &seen);
             if let Some((distance, hit)) = nearest
                 && distance <= first
             {
@@ -650,20 +655,21 @@ fn nearest_outwards(
         if close.len() == segments.len() {
             break;
         }
-        let nearest = nearest_on(&close, set, from, gap, seen);
+        let nearest = nearest_on((&close, reach), set, from, gap, seen);
         if nearest.is_some_and(|(distance, _)| distance <= reach) {
             return nearest;
         }
         reach = least + (reach - least) * 4.0;
     }
-    nearest_on(segments, set, from, gap, seen)
+    nearest_on((segments, SNAP_REACH), set, from, gap, seen)
 }
 
 /// The nearest point to the cursor that the `segments` give and `seen` lets through: where two
 /// meet, and the perpendicular feet and tangent points from `from`, those `set` has on. `gap` is a
-/// point's distance from the cursor on screen.
+/// point's distance from the cursor on screen. Where and feet farther than `core` pixels may be left
+/// out: an answer farther than that is not looked for.
 fn nearest_on(
-    segments: &[NearbySegment],
+    (segments, core): (&[NearbySegment], f64),
     set: &SnapSet,
     from: Option<Point>,
     gap: &impl Fn(Point) -> Option<f64>,
@@ -677,12 +683,14 @@ fn nearest_on(
         }));
     };
     if set.intersection {
-        offer(SnapKind::Intersection, meeting_points(segments));
+        offer(SnapKind::Intersection, meeting_points(segments, core));
     }
     if set.perpendicular
         && let Some(from) = from
     {
-        offer(SnapKind::Perpendicular, perpendicular_feet(segments, from));
+        // A foot lies on its segment, so it is no nearer than the segment.
+        let near: Vec<NearbySegment> = segments.iter().filter(|s| s.gap <= core).copied().collect();
+        offer(SnapKind::Perpendicular, perpendicular_feet(&near, from));
     }
     if set.tangent
         && let Some(from) = from
@@ -856,7 +864,7 @@ mod tests {
         }
         let segments = shapes.segments_near(&view, (cursor, SNAP_REACH), &[]);
         if set.intersection {
-            for point in meeting_points(&segments) {
+            for point in meeting_points(&segments, f64::INFINITY) {
                 offer(SnapKind::Intersection, point, None);
             }
         }
