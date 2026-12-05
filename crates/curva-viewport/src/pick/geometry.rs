@@ -1,8 +1,48 @@
-//! Geometry for picking: on screen, whether a point lies in a triangle or a box, whether a
-//! segment reaches a box, and how far a point is from a segment; in the model, the box round a
-//! mesh, and where a line of sight enters a box or crosses a triangle.
+//! Geometry for picking: on screen, boxes round points and whether they lie apart, whether a
+//! point lies in a triangle or a box, whether a segment reaches a box, and how far a point is
+//! from a segment; in the model, the box round a mesh and where it shows on screen, and where a
+//! line of sight enters a box or crosses a triangle.
 
 use curva_kernel::Point;
+
+use crate::camera::Projector;
+
+/// A box on screen: its lowest and highest corners.
+pub(crate) type ScreenBox = ([f64; 2], [f64; 2]);
+
+/// The box round some points on screen, if there are any.
+pub(crate) fn box_round(points: impl Iterator<Item = [f64; 2]>) -> Option<ScreenBox> {
+    points.fold(None, |held, p| {
+        let (low, high) = held.unwrap_or((p, p));
+        Some((
+            [low[0].min(p[0]), low[1].min(p[1])],
+            [high[0].max(p[0]), high[1].max(p[1])],
+        ))
+    })
+}
+
+/// Whether two boxes on screen lie apart, with no point in both: then nothing in one can reach
+/// anything in the other.
+pub(crate) fn apart((low, high): ScreenBox, (other_low, other_high): ScreenBox) -> bool {
+    (0..2).any(|axis| high[axis] < other_low[axis] || other_high[axis] < low[axis])
+}
+
+/// The box on screen round a box in the model, when all its corners are in front of the
+/// camera: all of it then shows inside, as a box is convex and so is what it projects to.
+pub(crate) fn box_on_screen(view: &Projector, (low, high): (Point, Point)) -> Option<ScreenBox> {
+    let mut corners = [[0.0; 2]; 8];
+    for (index, corner) in corners.iter_mut().enumerate() {
+        let pick = |axis: usize| {
+            if (index >> axis) & 1 == 0 {
+                low[axis]
+            } else {
+                high[axis]
+            }
+        };
+        *corner = view.project([pick(0), pick(1), pick(2)])?;
+    }
+    box_round(corners.into_iter())
+}
 
 /// Whether `p` is inside the triangle `a`, `b`, `c` on screen, whichever way round it runs.
 pub(crate) fn inside_triangle(p: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> bool {

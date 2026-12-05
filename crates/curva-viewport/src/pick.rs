@@ -11,7 +11,8 @@ use crate::{
 };
 
 pub(crate) use geometry::{
-    crosses_triangle, enters_box, inside_box, inside_triangle, mesh_box, to_segment, touches_box,
+    ScreenBox, apart, box_on_screen, box_round, crosses_triangle, enters_box, inside_box,
+    inside_triangle, mesh_box, to_segment, touches_box,
 };
 
 /// What sort of object a pickable outline belongs to, for the selection filter.
@@ -375,24 +376,35 @@ impl Outlines {
                     .map(|faces| faces.id),
             )
             .collect();
+        // What shows wholly beside the box round the region cannot reach it: a body whose box
+        // does, or a triangle, is passed over without the closer tests.
+        let Some(region) = box_round(corners.iter().copied()) else {
+            return Vec::new();
+        };
+        let view = camera.projector(size);
         self.faces
             .iter()
             .filter(|faces| takes(faces.face_kind) && pickable.contains(&faces.id))
             .filter(|faces| {
+                if box_on_screen(&view, faces.around).is_some_and(|seen| apart(seen, region)) {
+                    return false;
+                }
                 let mesh = &faces.mesh;
                 mesh.triangles.iter().any(|triangle| {
-                    let on_screen: Vec<[f64; 2]> = triangle
-                        .iter()
-                        .filter_map(|&c| faces.corner(c))
-                        .filter_map(|p| camera.project(p, size))
-                        .collect();
-                    let &[a, b, c] = on_screen.as_slice() else {
+                    let [Some(a), Some(b), Some(c)] =
+                        triangle.map(|i| faces.corner(i).and_then(|p| view.project(p)))
+                    else {
                         return false;
                     };
-                    reaches(a, b)
-                        || reaches(b, c)
-                        || reaches(c, a)
-                        || corners.iter().any(|q| inside_triangle(*q, a, b, c))
+                    let (low, high) = box_round([a, b, c].into_iter()).unwrap_or((a, a));
+                    // A corner of the region inside the triangle lies inside its box too.
+                    !apart((low, high), region)
+                        && (reaches(a, b)
+                            || reaches(b, c)
+                            || reaches(c, a)
+                            || corners
+                                .iter()
+                                .any(|q| inside_box(*q, low, high) && inside_triangle(*q, a, b, c)))
                 })
             })
             .map(|faces| faces.id)
@@ -601,11 +613,12 @@ impl Outlines {
         let low = [from[0].min(to[0]), from[1].min(to[1])];
         let high = [from[0].max(to[0]), from[1].max(to[1])];
         let window = to[0] >= from[0];
+        let view = camera.projector(size);
         let passes: Vec<(u64, bool)> = self
             .selectable()
             .map(|(id, points)| {
                 let projected: Vec<Option<[f64; 2]>> =
-                    points.iter().map(|p| camera.project(*p, size)).collect();
+                    points.iter().map(|p| view.project(*p)).collect();
                 let pass = if window {
                     !projected.is_empty()
                         && projected
