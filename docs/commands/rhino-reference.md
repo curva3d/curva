@@ -147,6 +147,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelWindow | Drag a window to select objects: a box dragged takes what is wholly inside it, whichever way it is dragged; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
 | SelCrossing | Drag a window to select objects: a box dragged takes what is inside it or crossing it, whichever way it is dragged; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
 | SelVisible | Drag a window to select objects. Press Enter to use entire view: Enter takes everything with a part in the view, and a box is a crossing box; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
+| SelBoundary | Select closed curve to use as a selection boundary: one closed curve, as an open one cannot be picked. With one closed curve selected beforehand, Press Enter to use the currently selected curve, and Enter uses it; with anything else selected, Enter ends with the selection as it was. Adds what lies inside the boundary as the last-used viewport shows it; the boundary ends unselected, and a selection made beforehand is kept (#851) | `SelectionMode` (Window, Crossing), `Precise` | `SelectionMode` (Window, Crossing), `Precise` | done |
 | SelLast | none; adds to the selection, as Rhino 8's did (#851) | none | none | partly |
 | SelPrev | none | none | none | partly |
 | SelFilter | Not read: Rhino's page refused; complete from Rhino | to confirm | none | partly |

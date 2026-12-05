@@ -438,6 +438,20 @@ pub enum ViewRequest {
     /// Add to the selection everything with a part in the last-used viewport, as Rhino's
     /// SelVisible does when Enter answers it (#851).
     SelectVisible,
+    /// Add to the selection what lies inside a closed curve as the last-used viewport shows it,
+    /// leaving the curve itself out, as Rhino's SelBoundary does (#851).
+    SelectInBoundary {
+        /// The points the boundary is drawn through, in the model.
+        points: Vec<Point>,
+        /// The boundary curve, which ends unselected.
+        boundary: u64,
+        /// Whether only what is wholly inside is taken (`SelectionMode=Window`), or what crosses
+        /// the boundary too.
+        window: bool,
+        /// Whether what is inside is taken exactly (`Precise=Yes`), or on the screen's pixels,
+        /// where the boundary's own pixels count as outside.
+        precise: bool,
+    },
     /// Go back to four viewports in their standard arrangement.
     FourViews,
     /// Give the last-used viewport a construction plane of its own.

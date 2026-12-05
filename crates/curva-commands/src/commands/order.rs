@@ -164,6 +164,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelWindow",
     "SelCrossing",
     "SelVisible",
+    "SelBoundary",
     "Lock",
     "Unlock",
     "Group",

@@ -226,6 +226,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelWindow | done | Measured 5 December 2026 (#851). Rhino works on the screen's pixels: a line poking out of its window by a tenth of a pixel counted as inside, where Curva's box leaves out what pokes out at all. Typed corners are taken in the last-used viewport |
 | SelCrossing | done | Measured 5 December 2026 (#851); typed corners are taken in the last-used viewport |
 | SelVisible | done | Measured 5 December 2026 (#851): Enter takes everything with a part in the last-used viewport, and a box there is a crossing box |
+| SelBoundary | done | Measured 5 December 2026 (#851); worked out in the last-used viewport. A curved boundary is taken through its drawn points, so with `Precise=Yes` an object within a hair of a curved boundary can come out otherwise than in Rhino's exact test. Seen edge-on, Rhino still took the objects lying inside the boundary in its plane; in Curva the boundary is a line on the screen there and has no inside |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |

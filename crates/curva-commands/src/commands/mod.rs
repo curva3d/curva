@@ -518,6 +518,7 @@ mod tests {
         "SelWindow",
         "SelCrossing",
         "SelVisible",
+        "SelBoundary",
         "Rename",
         "Isolate",
         "ProjectToCPlane",

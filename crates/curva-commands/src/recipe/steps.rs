@@ -75,6 +75,8 @@ pub enum Only {
     /// Hidden objects that can be shown: not on a layer that is off or locked, and not kept
     /// hidden by a live boolean. While such a step asks, the interface draws them alone.
     Hidden,
+    /// Closed curves, as Rhino's SelBoundary takes: not a clipping plane's rectangle.
+    ClosedCurves,
 }
 
 impl StepDef {
@@ -303,6 +305,13 @@ impl StepDef {
     #[must_use]
     pub fn hidden(mut self) -> Self {
         self.only = Only::Hidden;
+        self
+    }
+
+    /// Takes only closed curves, as Rhino's SelBoundary asks.
+    #[must_use]
+    pub fn closed_curves(mut self) -> Self {
+        self.only = Only::ClosedCurves;
         self
     }
 

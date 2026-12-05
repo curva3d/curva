@@ -8,6 +8,7 @@ pub(crate) mod sel_all;
 pub(crate) mod sel_arc;
 pub(crate) mod sel_block_instance_named;
 pub(crate) mod sel_body;
+pub(crate) mod sel_boundary;
 pub(crate) mod sel_chain;
 pub(crate) mod sel_circle;
 pub(crate) mod sel_closed_crv;
@@ -119,6 +120,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelWindow", [], false, sel_window::SelWindow),
     recipe!("SelCrossing", [], false, sel_window::SelCrossing),
     recipe!("SelVisible", [], false, sel_window::SelVisible),
+    recipe!("SelBoundary", [], false, sel_boundary::SelBoundary),
     listed!(
         "SelBlockInstanceNamed",
         [],

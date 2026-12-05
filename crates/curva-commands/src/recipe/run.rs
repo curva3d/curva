@@ -118,10 +118,12 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         if step.aside {
             // A selection made beforehand is set aside, the first time the step is asked,
-            // rather than taken as the answer: what is picked after that answers it.
+            // rather than taken as the answer: what is picked after that answers it. Then the
+            // step is asked again, so it can speak of what was set aside, as SelBoundary's does.
             if self.set_aside.is_none() {
                 self.set_aside = Some(doc.selection());
                 doc.select(&[]);
+                return Some(self.ask(doc));
             }
             return None;
         }
@@ -246,6 +248,10 @@ impl<R: Recipe> RecipeCommand<R> {
                             }
                             Only::Grouped => o.group.is_some(),
                             Only::Hidden => doc.can_show(o),
+                            Only::ClosedCurves => {
+                                o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
+                                    && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)
+                            }
                         }
                 })
             })
