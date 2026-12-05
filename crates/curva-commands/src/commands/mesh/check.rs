@@ -172,12 +172,13 @@ single_fix!(
     Mesh::without_degenerate_faces
 );
 single_fix!(
-    /// `RebuildMeshNormals`: works the normals out again from the faces.
+    /// `RebuildMeshNormals`: works the normals out again from the faces, and takes out the points
+    /// no face uses, as Rhino's does.
     RebuildMeshNormals,
     "rebuildmeshnormals",
     "prompt.meshrepair.objects",
     "done.rebuildmeshnormals",
-    |m: &Mesh| (m.with_rebuilt_normals(), 1)
+    |m: &Mesh| (m.without_unused_vertices().0.with_rebuilt_normals(), 1)
 );
 
 const CULL_DEGENERATE: &str = "CullDegenerate";

@@ -170,7 +170,8 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is OffsetMesh's or ApplyMesh's; returns whether it was.
+/// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's or RebuildMesh's;
+/// returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -187,6 +188,21 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 false,
                 pen.accent(),
             );
+        }
+        "splitdisjointmesh" => {
+            // Two pieces of mesh with a gap between them.
+            grid(pen, (2.0, 2.0), (9.0, 20.0), 2);
+            pen.path_in(
+                &[(13.0, 2.0), (20.0, 2.0), (20.0, 20.0), (13.0, 20.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        "rebuildmesh" => {
+            // A mesh and the arrow that makes it again.
+            grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
+            pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 270.0);
+            pen.line_in((20.0, 11.0), (17.0, 8.0), pen.accent());
         }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.

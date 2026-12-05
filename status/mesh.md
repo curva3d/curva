@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 3 December 2026
+
+**SplitDisjointMesh, as Rhino 8 measured (#847):** a new command that takes a mesh apart into its pieces that share no edge. Points at exactly the same place count as shared, so an unwelded edge holds a mesh together (Explode splits there), and a shared corner alone does not. Pieces come in the order of their first faces and keep their normals, texture coordinates and colours; a mesh of one piece stays. Not here yet: Rhino keeps the name and the selection on the pieces, and the shared recipe code keeps only the layer.
+
+**RebuildMesh, as Rhino 8 measured (#847):** a new command that strips a mesh to its points and faces in place: points no face uses, texture coordinates and colours go (`PreserveTextureCoordinates` and `PreserveVertexColors` keep the last two), faces of more than four corners become triangles, and normals are worked out again with every face counting the same.
+
+**RebuildMeshNormals, as Rhino 8 measured (#847):** every face now counts the same (Curva weighted them by area), and points no face uses go. Curva's other commands that work normals out again (ReduceMesh, Bevel, Fill and others, through `Mesh::with_rebuilt_normals`) change with it; Rhino's normals for those were not measured.
+
 ## 1 December 2026
 
 **ApplyMesh, as Rhino 8 measured (#847):** a new command that wraps a mesh onto a surface by its texture coordinates: each point goes to the surface's point there, read across the whole domain, and the original stays. A mesh without texture coordinates is refused with Rhino's words. The mesh primitives now have the texture coordinates Rhino 8's commands give them (measured 2 December 2026): a box's sides each have the whole unit square, a cylinder, cone, torus and UV sphere run round and up, and the ends of cylinders and cones are discs in the middle of the square. Rhino gives the Quad and Triangle spheres none, so ApplyMesh refuses those in both. The surface must be one untrimmed face: Rhino takes the surface behind a trimmed one, which needs the kernel to give it (shared code).

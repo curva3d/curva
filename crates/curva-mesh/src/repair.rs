@@ -181,13 +181,18 @@ impl Mesh {
     }
 
     /// Normals worked out again from the faces, as Rhino's RebuildMeshNormals: each the average of
-    /// the faces around it, weighted by their area.
+    /// the faces around it, every face counting the same whatever its size (measured in Rhino 8,
+    /// 3 December 2026).
     ///
     /// Where a point had several normals (a hard edge), each keeps its own side of the edge, so
     /// creases stay sharp; a mesh without normals gets one per point.
     // CUSTOM MESH OPERATION: rebuild-normals
     #[must_use]
     pub fn with_rebuilt_normals(&self) -> Self {
+        let unit = |s: Point| {
+            let l = distance(s, [0.0; 3]);
+            if l > 0.0 { s.map(|c| c / l) } else { [0.0; 3] }
+        };
         let old = self.normals();
         let mut group: HashMap<(u32, Option<[u64; 3]>), usize> = HashMap::new();
         let mut corner_group = vec![0; self.corners().len()];
@@ -198,7 +203,7 @@ impl Mesh {
                 .iter()
                 .map(|&v| self.vertices()[v as usize])
                 .collect();
-            let n = newell_normal(&points);
+            let n = unit(newell_normal(&points));
             for c in self.face_range(f) {
                 let v = self.corners()[c];
                 let key = (v, old.at(c, v as usize).map(|n| n.map(f64::to_bits)));
@@ -213,10 +218,6 @@ impl Mesh {
                 }
             }
         }
-        let unit = |s: Point| {
-            let l = distance(s, [0.0; 3]);
-            if l > 0.0 { s.map(|c| c / l) } else { [0.0; 3] }
-        };
         let groups_per_vertex = {
             let mut count = vec![0; self.vertex_count()];
             for &(v, _) in group.keys() {
@@ -592,6 +593,33 @@ mod tests {
 
         let sharp = loose_cube().welded(0.0).0.with_rebuilt_normals();
         assert_eq!(sharp.normals(), loose_cube().welded(0.0).0.normals());
+    }
+
+    /// Rhino 8's RebuildMeshNormals on 3 December 2026: a 1 × 1 face and an upright 1 × 5 one, the
+    /// second as a quad and as two triangles.
+    #[test]
+    fn rebuilt_normals_count_every_face_the_same_as_rhino() {
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 5.0],
+            [1.0, 1.0, 5.0],
+        ];
+        let quads: [&[u32]; 2] = [&[0, 1, 2, 3], &[1, 4, 5, 2]];
+        let split: [&[u32]; 3] = [&[0, 1, 2, 3], &[1, 4, 5], &[1, 5, 2]];
+        for (faces, rhino) in [
+            (&quads[..], [-0.5_f64.sqrt(), 0.0, 0.5_f64.sqrt()]),
+            (&split[..], [-0.8_f64.sqrt(), 0.0, 0.2_f64.sqrt()]),
+        ] {
+            let m = Mesh::new(points.clone(), faces).unwrap();
+            let rebuilt = m.with_rebuilt_normals();
+            let Attribute::PerVertex(n) = rebuilt.normals() else {
+                panic!("one normal per point")
+            };
+            assert!((0..3).all(|i| (n[1][i] - rhino[i]).abs() < 1e-6), "{n:?}");
+        }
     }
 
     #[test]
