@@ -249,8 +249,8 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's or SwapMeshEdge's; returns
-/// whether it was.
+/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's or
+/// CollapseMeshEdge's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -273,6 +273,17 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path(&corners, true);
             pen.dashed(&[corners[0], corners[2]], 1.0);
             pen.line_in(corners[1], corners[3], pen.accent());
+        }
+        "collapsemeshedge" => {
+            // A mesh's faces meeting at the point an edge shrank to, the arrow along that edge.
+            let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+            pen.path(&corners, true);
+            for corner in corners {
+                pen.line((7.0, 11.0), corner);
+            }
+            pen.line_in((18.0, 11.0), (9.5, 11.0), pen.accent());
+            pen.arrow_head((9.5, 11.0), (18.0, 11.0), pen.accent());
+            pen.dot(7.0, 11.0);
         }
         _ => return false,
     }
