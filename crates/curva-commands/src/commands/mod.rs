@@ -530,6 +530,7 @@ mod tests {
         "SplitDisjointMesh",
         "SplitMeshEdge",
         "RebuildMesh",
+        "Unweld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
