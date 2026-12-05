@@ -18,6 +18,10 @@ pub struct RecipeCommand<R: Recipe> {
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
+    /// Whether the number being typed is the second of a two-length option's.
+    typing_second: bool,
+    /// What the second is offered as: the first, when one was just typed.
+    offered_second: Option<f64>,
     /// The last preview made and the answers it was made from, so the lines and the ghosted
     /// solids of one frame come from one `make`.
     shown: Shown,
@@ -74,6 +78,10 @@ impl<R: Recipe> RecipeCommand<R> {
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. } => {
                         format!("{}={}", o.name, cx.number(o.name))
+                    }
+                    OptionKind::Distances(_) => {
+                        let (first, second) = (cx.number(o.name), cx.second_number(o.name));
+                        format!("{}={first},{second}", o.name)
                     }
                     OptionKind::Name(_) => format!("{}={}", o.name, cx.name(o.name)),
                     OptionKind::Mode | OptionKind::Finish | OptionKind::Undo => o.name.to_owned(),
@@ -202,6 +210,50 @@ impl<R: Recipe> RecipeCommand<R> {
             .collect()
     }
 
+    /// Asks for the first length of a two-length option, or the second.
+    fn ask_length(&mut self, doc: &Document, name: &'static str, second: bool) -> Step {
+        self.typing_option = Some(name);
+        self.typing_second = second;
+        let cx = self.context(doc, &self.values);
+        let (prompt, value) = if second {
+            let held = cx.second_number(name);
+            ("prompt.option.second", self.offered_second.unwrap_or(held))
+        } else {
+            ("prompt.option.first", cx.number(name))
+        };
+        Step::Ask(Request {
+            prompt: Message::with(prompt, vec![name.to_owned(), value.to_string()]),
+            allow_empty: true,
+            ..Request::new(prompt, Kind::Number)
+        })
+    }
+
+    /// Takes the answer to [`Self::ask_length`]: a length, or nothing to leave it as it is. The
+    /// second is asked after the first.
+    fn take_length(&mut self, doc: &mut Document, name: &'static str, typed: Option<f64>) -> Step {
+        let second = std::mem::take(&mut self.typing_second);
+        // The second is offered as the first just typed, and Enter takes it, as in Rhino (#895).
+        let offered = std::mem::take(&mut self.offered_second);
+        let typed = typed.or(offered);
+        if let Some(value) = typed {
+            let Some(option) = R::OPTIONS.iter().find(|o| o.name == name) else {
+                return crate::commands::unexpected_step();
+            };
+            if let Some(message) = option.refuses(value) {
+                return Step::Failed(message);
+            }
+            let memory = self.context(doc, &self.values).memory_key(option);
+            let memory = if second { second_key(&memory) } else { memory };
+            doc.remember(&memory, value);
+        }
+        if second {
+            self.ask(doc)
+        } else {
+            self.offered_second = typed;
+            self.ask_length(doc, name, true)
+        }
+    }
+
     /// Takes a typed value for the option `name`, unless the option refuses it.
     fn set_option(&mut self, doc: &mut Document, name: &'static str, value: f64) -> Step {
         let Some(option) = R::OPTIONS.iter().find(|o| o.name == name) else {
@@ -212,6 +264,10 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         let memory = self.context(doc, &self.values).memory_key(option);
         doc.remember(&memory, value);
+        // One number for a two-length option is both.
+        if matches!(option.kind, OptionKind::Distances(_)) {
+            doc.remember(&second_key(&memory), value);
+        }
         self.ask(doc)
     }
 
@@ -223,6 +279,8 @@ impl<R: Recipe> RecipeCommand<R> {
             return self.ask(doc);
         }
         let choices = self.recipe.choices(&self.context(doc, &self.values), name);
+        let taken = |list: &[String]| list.join(", ");
+        let listed = choices.as_deref().map(taken).unwrap_or_default();
         let chosen = match choices {
             None => Some(typed.to_owned()),
             Some(list) => list.into_iter().find(|c| c.eq_ignore_ascii_case(typed)),
@@ -230,7 +288,8 @@ impl<R: Recipe> RecipeCommand<R> {
         let Some(chosen) = chosen else {
             self.typing_option = Some(name);
             return Step::Ask(Request {
-                prompt: Message::with("prompt.option.no_such_name", vec![typed.to_owned()]),
+                // What it takes goes along, for `Name=Value` to say (#889).
+                prompt: Message::with("prompt.option.no_such_name", vec![typed.to_owned(), listed]),
                 allow_empty: true,
                 ..Request::new("prompt.option.no_such_name", Kind::Path)
             });
@@ -359,6 +418,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     ..Request::new("prompt.option.number", Kind::Number)
                 })
             }
+            Some(OptionKind::Distances(_)) => self.ask_length(doc, name, false),
             Some(OptionKind::Name(_)) => {
                 self.typing_option = Some(name);
                 let value = self.context(doc, &self.values).name(name);
@@ -395,6 +455,14 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if let Some(name) = self.typing_option.take() {
+            let option = R::OPTIONS.iter().find(|o| o.name == name);
+            if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
+                let typed = match answer {
+                    Some(Answer::Number(value)) => Some(value),
+                    _ => None,
+                };
+                return self.take_length(doc, name, typed);
+            }
             return match answer {
                 Some(Answer::Number(value)) => self.set_option(doc, name, value),
                 Some(Answer::Path(typed)) => self.set_name(doc, name, &typed),

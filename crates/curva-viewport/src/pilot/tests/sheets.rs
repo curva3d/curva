@@ -24,12 +24,19 @@ fn sheet() -> crate::Drawing {
     view
 }
 
-/// The pixel at `x`, `y` once the sheet, a detail over its middle third, and, `over` it if asked,
-/// the sheet again, are drawn in one frame; `None` with no graphics.
+/// The pixel at `x`, `y` with a detail over the sheet's middle third ([`pixels_with`]).
 fn pixel_with(over: bool, [x, y]: [u32; 2]) -> Option<[u8; 3]> {
-    let mut views = vec![sheet()];
     let third = epaint::vec2(SIZE[0] as f32 / 3.0, SIZE[1] as f32 / 3.0);
     let frame = epaint::Rect::from_min_size(epaint::pos2(third.x, third.y), third);
+    let pixels = pixels_with(over, frame)?;
+    let at = ((y * SIZE[0] + x) * 4) as usize;
+    Some([pixels[at], pixels[at + 1], pixels[at + 2]])
+}
+
+/// The picture once the sheet, a detail in `frame`, and, `over` it if asked, the sheet again, are
+/// drawn in one frame; `None` with no graphics.
+fn pixels_with(over: bool, frame: epaint::Rect) -> Option<Vec<u8>> {
+    let mut views = vec![sheet()];
     let mut detail = drawing(StandardView::Top, Vec::new());
     detail.slot = 1;
     detail.area = frame;
@@ -41,16 +48,36 @@ fn pixel_with(over: bool, [x, y]: [u32; 2]) -> Option<[u8; 3]> {
         again.over = vec![frame];
         views.push(again);
     }
-    let pixels = super::super::with_pictures(|pictures| {
+    super::super::with_pictures(|pictures| {
         // Bevy's first picture of a new scene comes ready on a later update.
         for _ in 0..4 {
             pictures.draw_frame(&mut views, SIZE);
         }
         pictures.pixels(SIZE)
     })
-    .ok()?;
-    let at = ((y * SIZE[0] + x) * 4) as usize;
-    Some([pixels[at], pixels[at + 1], pixels[at + 2]])
+    .ok()
+}
+
+/// A detail that does not start on a whole pixel covers no part of the sheet's lines, not even in
+/// the pixel it starts in, so its frame is as thick at the top and left as at the bottom and right.
+#[test]
+fn a_detail_between_pixels_covers_no_part_of_the_sheet_s_lines() {
+    let _turn = one_at_a_time();
+    let row = SIZE[1] / 2;
+    for part in [0.0, 0.3, 0.7] {
+        let frame = epaint::Rect::from_min_size(
+            epaint::pos2(20.0 + part, 20.0 + part),
+            epaint::vec2(SIZE[0] as f32 - 50.0, SIZE[1] as f32 - 40.0),
+        );
+        let Some(pixels) = pixels_with(true, frame) else {
+            return;
+        };
+        for x in 0..SIZE[0] {
+            let at = ((row * SIZE[0] + x) * 4) as usize;
+            let [r, g] = [pixels[at], pixels[at + 1]];
+            assert!(r > 180 && g < 100, "at {x}, {part} of a pixel in: {r} {g}");
+        }
+    }
 }
 
 #[test]

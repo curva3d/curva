@@ -19,6 +19,50 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 3 December 2026 (evening, headless, and a test Rhino)
+
+- **Checked on branches, before merging (recheck on main):**
+  - #892 (6a01dcb, fix for #887), against real Rhino 8: the degree-3 circle, seam point moved by 2, 33.023025; the degree-2 circle with 12 points moved, 32.915765 against 32.915768; a closed `Curve` through 5 points with two points moved, 32.142308 and 28.863843. All the same, and no corner.
+  - #891 (4b848fd) ExtendArcsBy=Arc and Line, Fillet and Chamfer: the four rows of the features stream's Rhino table on #845 are the same. #863's eight cases did not change.
+- **New issue #893:** a closed `Curve` starts one control point further round than Rhino's. Older than #892.
+- **#885 fixed, rechecked on main 89e67cb (#886):** 51 offset cases give the same output as on the branch; 46 of them are compared with my own real `-Offset`, and 5 more are the crossing and too-large shapes of #885. Offset is "same" again. Fillet and Chamfer are unchanged.
+- **Chamfer's distances in real Rhino 8:** after 2 is typed for the first distance, the second is offered as 2, so Enter gives 2,2; Curva gives 2,1. New issue #895. `Distances=2` typed in one go is not taken by Rhino.
+- **For the owner's return, on screen:** snapping over big meshes (#877), working inside a detail (#888), hatches on cut faces (#878), the sheet's lines over details (#884), the Layouts panel (#898).
+- **#891 rechecked on main 41e57b9:** ExtendArcsBy's four cases, Fillet and Chamfer's eight and the 51 offset cases are the same as on the branches that matched Rhino.
+- **CrvSeam measured in real Rhino 8** for #846 (figures on the issue): prompts, four kinds of curve, Flip, SnapToKnots, and two curves with Enter, Automatic and Natural. The helper `seam.py` posts clicks to a view of a spawned Rhino.
+- **Rechecked on main 16c5a09:** #893 is fixed (#896): the closed `Curve` through 5 points starts at 1.333,0.833, as Rhino. #889 is fixed (#894): `Corner=Wavy` says `Corner: there is no "Wavy". It takes Sharp, Round, Smooth, Chamfer`, and nothing changes. The 78 earlier scenarios (Offset, Fillet, Chamfer, Rebuild, Name=Value) are the same as on 41e57b9.
+- **#892 with #896 included (branch f41d2bb, held for the owner because of #899):** the closed `Curve` shows Rhino's 5 points in Rhino's order, starting by (−2,5); moving (−2,5) gives 28.863843 and (10,0) 32.142308, as Rhino. Both circles are the same as before (33.023025; 32.915765 against 32.915768). The 78 other scenarios match main 16c5a09. To recheck on main when it merges.
+- **#895 fixed, rechecked on main c9eaa48 (#897):** `Distances`, `2`, Enter gives 2,2, as Rhino; `Distances=2` gives 2,2 too (Rhino does not take it). The 78 other scenarios are the same. Not measured in Rhino: Enter at the first distance when the two differ; Curva keeps 1,2.
+
+## Testing stream — 3 December 2026 (later, headless)
+
+- **Rechecked on main f2f9efb (#864):** Rebuild of the #716 curve to 10 points is 21.978043 against Rhino's 21.97804, and 21.978677 against 21.97868 with PreserveEndTangents. 2 points at degree 3 are refused, as the features stream measured in Rhino. Divide's Length and Split cases are the same as on the branch.
+- **Offset's Corner (#879, main 7d33739), against my own real `-Offset`:** a triangle by 1.5, an L by 1 both ways and an open zigzag by 1 both ways, each with Sharp, Round, Smooth and Chamfer. All 20 lengths and extents are the same. Offsets too large for the shape give nothing in both.
+- **New issue #885:** Rhino trims an offset that crosses itself, into several curves where needed; Curva keeps it crossing or refuses. Older than #879.
+- **#886 (fix for #885), on its branch 3c8063a, against my own real `-Offset`:** the dumbbell in by 1 and out by 3, the bump both sides, and a line–arc–line joined curve both sides, each with the four corners; BothSides on an open zigzag, Round and Sharp. All 26 are the same within 0.000002, and the 20 earlier cases did not change. To recheck on main when it merges.
+- **For testers:** a spawned Rhino starts with an untitled document and autosaves every 10 minutes. Mark the document unmodified after each step, and close it quickly.
+- **Rebuild on lines, arcs and circles (#882, main 678a3c2), against my own real `-Rebuild` (#870):** circle 31.396907 (degree 3, 8 points) and 31.407151 against 31.407154 (degree 2, 12); arc 7.853533 against 7.853534 with the original kept, and 7.853959 against 7.85396; a line's points at both degrees. The shapes are the same.
+- **New issue #887:** a rebuilt circle is not periodic in Curva. It has 10 control points where Rhino shows 8, and moving the seam point makes a corner.
+- **Name=Value (#880, main e4de06c):** `Degree=2`, `_DeleteInput=_No`, `Split=Yes`, `Distance=2` and `Corner=Round` are applied, the first three as in Rhino's macros (#871). A bad number, Yes/No or unknown name is said and changes nothing. **New issue #889:** a bad list value (`Corner=Wavy`) changes nothing but says nothing.
+- **Fillet and Chamfer (#863, main e0ac8fb):** the eight cases match the features stream's Rhino table on #845, as on the branch. `Distances=1,2`, `Radius=2`, `Join=Yes` and `Trim=No` typed in one go work. `Distances=2` sets only the first; what Rhino does there is not measured. Offset's 20 cases are unchanged.
+- **For the owner's return, on screen:** Pan (#883), layouts as a flat space (#881).
+
+## Testing stream — 3 December 2026 (headless, and a test Rhino)
+
+- **Checked on branches, before merging (recheck on main):**
+  - #864 (4465f72) Divide, against my own real `-Divide`: a circle of radius 5 by Length 10 gives 4 points and by Length 40 one point; Split into 4 gives 2.5 each on a line and 7.853982 each on a circle. All the same. Rebuild's new fit on free-form curves was not re-measured.
+  - #863 (b53b031) Fillet and Chamfer, against the features stream's Rhino table on #845: Join, Trim=No and distances 1,2 in both click orders, and two lines. All eight cases the same.
+- **New issues:** #870 (Rebuild refuses lines, arcs and circles), #871 (options typed as Name=Value are refused).
+- **Test Rhino's settings:** Divide's saved values (2 segments, length 6) were put back, and the settings file checked after closing.
+
+## Testing stream — 2 December 2026 (later, headless)
+
+- **Rechecked in Curva against the Rhino figures already measured:**
+  - #844 Extend (main c7b9b22): the quarter arc is one arc, 11.071487, with Type=Natural and Join=Merge; a line stays one piece. The Line, Arc and Smooth types are not compared.
+  - #845 Chamfer on a line and an arc (main 1a22bf7): 1.483240, 9 and 6.852307. Still open there: the second distance, Join, Trim and the extend options; the prompts say "line" where Rhino says "curve".
+  - #847 OffsetMesh (main d5589e8): 1387.9498, 692.0502, and Solid 387.9498 with 48 points and 12 quads, against the mesh stream's own Rhino figures in #853.
+- **Rhino's Autosave Recovery dialog** blocked every new Rhino after the restart of 1 December. The features stream answered it with Cancel, under the owner's word of 26 November, after copying the AutoSave folder. Test Rhinos autosave untitled work over `RhinoAutosave.3dm`, so an untitled autosave of the owner's can be replaced.
+
 ## Testing stream — 2 December 2026 (headless, the owner away)
 
 - **Correction to 1 December:** Fillet was never wrong on a line and an arc. The testing stream had given Curva a different arc from Rhino's. On the same arc Fillet gives Rhino's 1.403348, 9.083920 and 7.016741. Only Chamfer refuses it; #845 is rewritten.
@@ -321,7 +365,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 15 differs, 2 missing, 230 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 230 same, 79 same*.
 
 ### Curves
 
@@ -332,8 +376,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | InterpCrv | same |  | fixed in #701: 22.091092 against 22.091093 |
 | Circle | same |  | fixed in #717 |
 | Point | same |  |  |
-| Divide | same |  | circle into 6 |
-| Rebuild | same | #716 | 21.97809 against Rhino 21.97804 |
+| Divide | same |  | circle into 6; Length 10 and 40 on a circle, Split into 4 on a line and a circle, as real -Divide (main f2f9efb) |
+| Rebuild | differs | #887 | free-form 21.978043 against 21.97804 (#716), lines, arcs and circles as real -Rebuild in shape (main 678a3c2); rebuilt closed curves are not periodic |
 | PointsOn | same |  | surfaces too (#785) |
 | PointsOff | same |  | turns control points off with no prompt; Rhino's PointsOff likewise |
 | InsertKnot | same |  | click at 5,2: shape kept (12.188403), 1 point added, as Rhino's 5 control points |
@@ -341,11 +385,11 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | RemoveControlPoint | same |  | point (4,0) removed: 13.3866, as Rhino |
 | CloseCrv | same |  | gap closed by a line, 40 |
 | SetPt | same |  | all of X, Y, Z set by default: polyline to 0,5,0 as Rhino (no Alignment/Copy options) |
-| Offset | same |  | circle (37.699) and rectangle with sharp corners (48) (Rhino-measured in rhino_measured.rs) |
-| Fillet | same |  | two lines r=2: 8, 8, 3.1416; line and arc r=1 as real -Fillet (1.403348, 9.083920, 7.016741); no Join/Trim options (#845) |
+| Offset | same |  | 46 cases as real -Offset on main 89e67cb: four corners, crossing offsets split, joined curves, BothSides (#879, #886); Loose, Trim=No, Tolerance, InCPlane, OutputLayer missing (#849) |
+| Fillet | differs | #845 | two lines r=2: 8, 8, 3.1416; line and arc r=1 as real -Fillet; Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table (main 41e57b9); NURBS curves, ExtendOtherCurvesBy and Dynamic missing (#845) |
 | FilletCorners | same |  | rectangle r=1, 38.283 (Rhino-measured in rhino_measured.rs) |
 | TweenCurves | same |  | 11.1803 |
-| Chamfer | differs | #845 | two lines as real -Chamfer (9, 9, 1.414214); line and arc refused (Rhino 1.483240); one distance, no Join/Trim |
+| Chamfer | differs | #845 | two lines, line and arc, two distances, Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table; the second distance is offered as the first, as my own real -Chamfer (main c9eaa48); NURBS curves and ExtendOtherCurvesBy missing (#845) |
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
@@ -363,7 +407,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Hyperbola | same |  | fixed in #721: centre, focus, end, 12.4422 |
 | BlendCrv | differs | #728 | 5.3765 against 5.1084; picked end ignored |
 | OffsetMultiple | same |  | 37.699 in both |
-| Extend | differs | #844 | default Line, 2 pieces: arc 10.8540; Rhino Natural+Merge: one arc 11.071487 |
+| Extend | same |  | Type=Natural, Join=Merge, the picked end: quarter arc to a line is one arc, 11.071487, as real -Extend (#844, #856; headless on c7b9b22); other types not compared |
 | Fair | differs | #731 | default tol 0.01 changes nothing; Rhino 1.0 → 12.8702 |
 | CurveBoolean | same |  | lens 18.546 in both |
 | SimplifyCrv | same |  | fixed in #717 |
@@ -539,6 +583,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshBooleanIntersection | same | #755 | 216/204/96, volume 125, as Rhino |
 | MeshBooleanSplit | same | #755 | 875 + 125 pieces with Rhino's points |
 | QuadRemesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| OffsetMesh | same |  | box by 1: 1387.9498, by -1: 692.0502, Solid: 48 points, 12 quads, 387.9498 (headless on d5589e8, against the mesh stream's Rhino figures in #853) |
 
 ### SubD
 

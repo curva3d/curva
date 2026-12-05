@@ -444,6 +444,8 @@ pub(crate) struct BenchmarkScene {
     pub(crate) offset: Point,
     /// Whether the benchmark also selects and deselects an object now and then (`--select`).
     pub(crate) select: bool,
+    /// Whether the orbited view draws in Wireframe rather than Shaded (`--wireframe`).
+    pub(crate) wireframe: bool,
     /// A small two-storey building with trees, for pictures of visualisation styles.
     pub(crate) building: bool,
     /// A small house with walls, openings, a table and a stair, for cut drawings.
@@ -462,6 +464,7 @@ impl BenchmarkScene {
             meshes: 0,
             offset: [0.0; 3],
             select: false,
+            wireframe: false,
             building: false,
             house: false,
         };
@@ -648,6 +651,7 @@ mod tests {
             meshes: 0,
             offset,
             select: false,
+            wireframe: false,
             building: false,
             house: false,
         }
@@ -796,6 +800,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         doc.add_annotation(Annotation::Dimension(Dimension {

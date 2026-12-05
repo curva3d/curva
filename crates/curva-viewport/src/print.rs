@@ -7,7 +7,7 @@ use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
-use crate::StandardView;
+use crate::Camera;
 use curva_document::fields::FieldContext;
 
 /// How colours print (spec `drawing-output.md` §1).
@@ -198,15 +198,10 @@ pub fn layout_page(
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
-        let view = StandardView::from_key(&detail.projection).unwrap_or(StandardView::Top);
-        let mut camera = view.camera();
-        match detail.scale {
-            Some(scale) => {
-                let model_height = (high[1] - low[1]) * to_mm / scale / model_mm;
-                camera.show_exactly(detail.target, model_height / 2.0);
-            }
-            None => camera.show_exactly(detail.target, detail.distance / 2.0),
-        }
+        let model_height = detail.scale.map_or(detail.distance, |scale| {
+            (high[1] - low[1]) * to_mm / scale / model_mm
+        });
+        let camera = Camera::of_detail(&detail, model_height);
         // The frame as a screen of its own size in millimetres, downward Y.
         let size = [(high[0] - low[0]) * to_mm, (high[1] - low[1]) * to_mm];
         if size[0] <= 0.0 || size[1] <= 0.0 {
@@ -334,6 +329,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                look: None,
             },
         );
         let page =

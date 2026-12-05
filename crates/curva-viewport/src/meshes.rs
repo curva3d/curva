@@ -98,6 +98,65 @@ fn sub(a: Point, b: Point) -> Point {
     std::array::from_fn(|k| a[k] - b[k])
 }
 
+/// The edges of `mesh`, each once, as lines over the surface it was made from (#407): in the colour
+/// of every preview and a pixel wide, as a mesh has many. A mesh's faces cut inside a curved
+/// surface, by at most `strays`, so its corners are lifted out by that much, or by a thousandth of
+/// its size if more, and the surface's own faces do not cover its edges. Measured from `origin`.
+#[must_use]
+pub fn mesh_preview_lines(
+    mesh: &curva_mesh::Mesh,
+    strays: f64,
+    origin: curva_kernel::Point,
+) -> Vec<crate::Vertex> {
+    let points = mesh.vertices();
+    let Some((low, high)) = crate::snap::box_around(points) else {
+        return Vec::new();
+    };
+    // Corners in the same place are one, so the two sides of an unwelded edge lift together.
+    let place = places(points);
+    let mut out = vec![[0.0; 3]; points.len()];
+    for triangle in mesh.triangles().triangles {
+        let [a, b, c] = triangle.map(|v| v as usize);
+        if a.max(b).max(c) >= points.len() {
+            continue;
+        }
+        let turn = cross(sub(points[b], points[a]), sub(points[c], points[a]));
+        for v in [a, b, c] {
+            let sum: &mut curva_kernel::Point = &mut out[place[v]];
+            *sum = std::array::from_fn(|k| sum[k] + turn[k]);
+        }
+    }
+    let length = |v: curva_kernel::Point| v.iter().map(|c| c * c).sum::<f64>().sqrt();
+    let lift = strays.max(length(sub(high, low)) * 1e-3);
+    let lifted = |v: usize| {
+        let long = length(out[v]).max(f64::MIN_POSITIVE);
+        std::array::from_fn(|k| points[v][k] + out[v][k] / long * lift)
+    };
+    let end = |v: usize| crate::Vertex {
+        position: crate::narrow_from(lifted(v), origin),
+        colour: crate::PREVIEW_COLOUR,
+        width: -1.0,
+        object: crate::NO_OBJECT,
+        kind: crate::LineKind::Given,
+        pattern: 0,
+    };
+    let mut seen = std::collections::HashSet::new();
+    unique_edges(mesh, points.len())
+        .into_iter()
+        .map(|(a, b)| (place[a].min(place[b]), place[a].max(place[b])))
+        .filter(|&(a, b)| a != b && seen.insert((a, b)))
+        .flat_map(|(a, b)| [end(a), end(b)])
+        .collect()
+}
+
+fn cross(a: curva_kernel::Point, b: curva_kernel::Point) -> curva_kernel::Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
 /// Most points a mesh's wire chain holds, so each chain's box stays small enough for picking
 /// and drawing to pass over chains far from the cursor or the view.
 const CHAIN_POINTS: usize = 256;
@@ -109,7 +168,7 @@ pub(crate) fn wires(mesh: &curva_mesh::Mesh) -> Vec<curva_kernel::Curve> {
 }
 
 /// A mesh's outline edges, as Rhino 8 draws them round it with its silhouette: `borders`, its
-/// open borders and unwelded seams by vertex number ([`crate::turns::mesh_turns_and_borders`]),
+/// open borders and unwelded seams by vertex number ([`crate::turns::mesh_silhouette`]),
 /// each seam once though both its sides are listed, joined into chains as its wires are (#663).
 pub(crate) fn outline(mesh: &curva_mesh::Mesh, borders: &[[u32; 2]]) -> Vec<curva_kernel::Curve> {
     let points = mesh.vertices();
@@ -526,5 +585,34 @@ mod tests {
         assert!(outline_of(&welded).is_empty());
         let quad = Mesh::new((0..4).map(corner).collect(), &[[0, 1, 3, 2]]).unwrap();
         assert_eq!(segments(&outline_of(&quad)), 4);
+    }
+
+    /// #407: a preview draws each edge of the mesh once, and on a sphere every edge lies outside it,
+    /// even at its middle, where the mesh itself cuts inside.
+    #[test]
+    fn a_previews_edges_lie_outside_the_surface_they_came_from() {
+        let sphere = curva_kernel::Body::sphere([0.0; 3], 10.0).unwrap();
+        let settings = curva_mesh::MeshSettings::default();
+        let mesh = Mesh::from_body_with(&sphere, &settings).unwrap();
+        let strays = settings.tolerances(20.0 * 3f64.sqrt()).0;
+        let away = |p: [f64; 3]| p.iter().map(|c| c * c).sum::<f64>().sqrt();
+        let middle = |a: [f64; 3], b: [f64; 3]| away([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0));
+        let points = mesh.vertices();
+        let inside = unique_edges(&mesh, points.len());
+        assert!(
+            inside
+                .iter()
+                .any(|&(a, b)| middle(points[a], points[b]) < 9.999)
+        );
+        let lines = mesh_preview_lines(&mesh, strays, [0.0; 3]);
+        assert!(lines.len() > 100);
+        for [a, b] in lines.as_chunks::<2>().0 {
+            let (a, b) = (a.position.map(f64::from), b.position.map(f64::from));
+            assert!(middle(a, b) > 9.999, "{}", middle(a, b));
+        }
+        // A box has twelve edges and a diagonal on none of its quads.
+        let frame = curva_mesh::Frame::world();
+        let cube = Mesh::mesh_box(&frame, [10.0; 3], [1; 3]);
+        assert_eq!(mesh_preview_lines(&cube, 0.0, [0.0; 3]).len(), 24);
     }
 }

@@ -14,6 +14,8 @@ pub(crate) struct Frames {
     pub(crate) command_below: f32,
     /// The Layers panel's own state: the layer picked in it, the search and the filters.
     pub(crate) layers_ui: super::layer_tools::LayersUi,
+    /// The Layouts panel's own state.
+    pub(crate) layouts_ui: super::layouts::LayoutsUi,
     /// In focus mode, the one panel brought back out by clicking its strip.
     pub(crate) revealed: Option<layout::PanelId>,
     /// Where each panel was last drawn, for hovering over a hidden one.

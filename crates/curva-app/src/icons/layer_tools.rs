@@ -21,6 +21,19 @@ fn plus(pen: &Pen<'_>, x: f32, y: f32) {
     pen.line_in(f(x, y - 0.2), f(x, y + 0.2), pen.accent());
 }
 
+/// A folder with its tab.
+fn folder(pen: &Pen<'_>) {
+    let corners = [
+        (0.0, 0.2),
+        (0.3, 0.2),
+        (0.4, 0.32),
+        (0.85, 0.32),
+        (0.85, 0.8),
+        (0.0, 0.8),
+    ];
+    pen.path(&corners.map(|(x, y)| f(x, y)), true);
+}
+
 /// An object, as a small ring, at `(x, y)` in fractions.
 fn object(pen: &Pen<'_>, x: f32, y: f32) {
     let (cx, cy) = f(x, y);
@@ -38,6 +51,14 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
             sheet(pen, 0.0, 0.0, 0.6, 0.35);
             sheet(pen, 0.25, 0.5, 0.75, 0.85);
             plus(pen, 0.85, 0.82);
+        }
+        "layouts.new_folder" => {
+            folder(pen);
+            plus(pen, 0.82, 0.8);
+        }
+        "layouts.copy" => {
+            sheet(pen, 0.0, 0.0, 0.65, 0.65);
+            sheet(pen, 0.3, 0.3, 0.95, 0.95);
         }
         "layer.delete" => {
             pen.line_in(f(0.15, 0.15), f(0.85, 0.85), pen.accent());

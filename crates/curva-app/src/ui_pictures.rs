@@ -11,7 +11,7 @@ const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
 const SETTLE: u32 = 40;
 
 /// The states pictured, in order, each with its file name.
-const STATES: [&str; 14] = [
+const STATES: &[&str] = &[
     "1-main-dark",
     "2-main-light",
     "3-command-running",
@@ -26,6 +26,10 @@ const STATES: [&str; 14] = [
     "12-selected-layer",
     "13-styles",
     "14-style-objects",
+    "15-layout-open",
+    "16-inside-detail",
+    "17-layouts-list",
+    "18-mesh-preview",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -68,6 +72,7 @@ impl Curva {
                 trees: 0,
                 offset: [0.0; 3],
                 select: false,
+                wireframe: false,
                 building: true,
                 house: false,
                 meshes: 0,
@@ -77,6 +82,9 @@ impl Curva {
         }
         if pictures.frames == 0 {
             self.set_up_picture(STATES[pictures.state]);
+            if STATES[pictures.state] == "18-mesh-preview" {
+                panels::mesh::turn_preview_on(ctx);
+            }
         }
         pictures.frames += 1;
         let saved = pictures
@@ -145,6 +153,10 @@ impl Curva {
             "10-units-question" => self.settings_ui.unit_asked = Some(curva_document::Unit::Metres),
             "11-recovery" => self.startup.left_behind = Some("recovery.curva".into()),
             "12-selected-layer" => self.picture_selected_layer(),
+            "15-layout-open" => self.picture_layout(),
+            "16-inside-detail" => self.picture_inside_detail(),
+            "17-layouts-list" => self.picture_layouts_list(),
+            "18-mesh-preview" => self.picture_mesh_preview(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -160,6 +172,97 @@ impl Curva {
 }
 
 impl Curva {
+    /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
+    /// which show (#872); the Display panel's view picker is greyed.
+    fn picture_layout(&mut self) {
+        self.layout = layout::Layout::default();
+        self.open_piece(layout::Piece::Display);
+        let size = [420.0, 297.0];
+        let unit = curva_document::layouts::PaperUnit::Millimetres;
+        let sheet = self.doc.add_layout_sized("Plan".to_owned(), size, unit);
+        self.doc.set_space(Some(sheet));
+        for ([x0, y0], [x1, y1], view) in [
+            ([20.0, 40.0], [250.0, 270.0], "Top"),
+            ([300.0, 120.0], [520.0, 270.0], "Front"),
+        ] {
+            let corners = vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]];
+            let Ok(frame) = Curve::polyline(corners, true) else {
+                continue;
+            };
+            let frame = self.doc.add(frame);
+            self.doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: view.to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(0.005),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+        }
+        if let Ok(line) = Curve::line([300.0, -25.0, 0.0], [500.0, 60.0, 0.0]) {
+            self.doc.add(line);
+        }
+        self.doc.select(&[]);
+    }
+
+    /// The Layouts panel listing sheets in two folders, one sheet open (#874).
+    fn picture_layouts_list(&mut self) {
+        self.go_to_space(self.open_layout());
+        self.open_piece(layout::Piece::Layouts);
+        let unit = curva_document::layouts::PaperUnit::Millimetres;
+        for (folder, number, name, size) in [
+            ("Licensing", "A-101", "Ground floor plan", [420.0, 297.0]),
+            ("Licensing", "A-102", "First floor plan", [420.0, 297.0]),
+            ("Licensing", "A-201", "Street elevation", [841.0, 594.0]),
+            ("Construction", "A-501", "Stair details", [297.0, 420.0]),
+        ] {
+            let sheet = self.doc.add_layout_sized(name.to_owned(), size, unit);
+            let number_key = curva_document::layout_folders::NUMBER;
+            self.doc.set_layout_text(sheet, number_key, number);
+            self.doc.place_layout(sheet, Some(folder), None);
+        }
+    }
+
+    /// The mesh panel with Preview on, its mesh's edges over a ball and a block (#407).
+    fn picture_mesh_preview(&mut self) {
+        self.layout = layout::Layout::default();
+        self.go_to_space(None);
+        let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
+        self.doc.select(&ids);
+        self.processor.submit(&mut self.doc, "Delete");
+        let block = curva_kernel::Body::cuboid([20.0, -8.0, -10.0], [16.0, 16.0, 20.0]);
+        let ball = curva_kernel::Body::sphere([0.0; 3], 12.0);
+        for body in [ball, block].into_iter().flatten() {
+            self.doc.add_body(body);
+        }
+        self.processor.submit(&mut self.doc, "ZoomExtents");
+        let all: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
+        self.doc.select(&all);
+        self.processor.submit(&mut self.doc, "Mesh");
+    }
+
+    /// The first detail of the open layout worked in (#873): a line drawn by command goes into the
+    /// model, so both details show it, and an object of the model is selected with its gumball.
+    fn picture_inside_detail(&mut self) {
+        let layout = self.open_layout().unwrap_or_default();
+        let Some(frame) = self.doc.details_on(layout).first().map(|(d, _)| d.frame) else {
+            return;
+        };
+        self.enter_detail(frame);
+        for typed in ["Line", "-20000,-20000,0", "20000,20000,0"] {
+            self.processor.submit(&mut self.doc, typed);
+        }
+        if let Some(id) = self.doc.state().objects.last().map(|o| o.id) {
+            self.doc.select(&[id]);
+        }
+    }
+
     /// Half the building on a Trees layer and two of its objects selected, so the Layers panel
     /// shows the layer of what is selected softly lit.
     fn picture_selected_layer(&mut self) {
