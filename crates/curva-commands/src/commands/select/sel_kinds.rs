@@ -12,6 +12,9 @@
 //!   tolerance, not the model's. Polysurfaces are left out, flat ones too.
 //! - `SelSelfIntersectingCrv`: curves that cross or touch themselves, or pass within the model's
 //!   tolerance of themselves; a closed curve's seam is not a crossing.
+//! - `SelObjectsWithHistory`: objects that follow others, made with History on or as live
+//!   booleans; not the objects they follow, as Rhino took an extrusion made with history and not
+//!   its curve.
 
 use super::support::{adding, clipping_frames, selectable_where};
 use crate::Message;
@@ -38,10 +41,11 @@ enum Kind {
     PlanarCrv,
     PlanarSrf,
     SelfIntersectingCrv,
+    WithHistory,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 14] = [
+const KINDS: [(&str, Kind); 15] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -56,6 +60,7 @@ const KINDS: [(&str, Kind); 14] = [
     ("SelPlanarCrv", Kind::PlanarCrv),
     ("SelPlanarSrf", Kind::PlanarSrf),
     ("SelSelfIntersectingCrv", Kind::SelfIntersectingCrv),
+    ("SelObjectsWithHistory", Kind::WithHistory),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -117,6 +122,7 @@ impl Kind {
             }),
             Self::SelfIntersectingCrv => drawn_curve(object, frames)
                 .is_some_and(|curve| curve.crosses_itself(tolerance).unwrap_or(false)),
+            Self::WithHistory => object.recipe.is_some() || object.live.is_some(),
         }
     }
 }
@@ -169,6 +175,8 @@ pub type SelPlanarCrv = SelKindOf<11>;
 pub type SelPlanarSrf = SelKindOf<12>;
 /// `SelSelfIntersectingCrv`.
 pub type SelSelfIntersectingCrv = SelKindOf<13>;
+/// `SelObjectsWithHistory`.
+pub type SelObjectsWithHistory = SelKindOf<14>;
 
 #[cfg(test)]
 mod tests {
@@ -483,5 +491,20 @@ mod tests {
         doc.select(&[sphere]);
         run(&mut doc, &["SelPt"]);
         assert_eq!(doc.selection(), [sphere, point]);
+    }
+
+    #[test]
+    fn objects_with_history_are_the_results_not_their_sources() {
+        // Rhino 8 took an extrusion made with history, not its curve (5 December 2026).
+        let mut doc = Document::default();
+        let source = doc.add(Curve::line([1.0, 2.0, 0.0], [3.0, 2.0, 0.0]).unwrap());
+        let plain = doc.add(Curve::line([1.0, 5.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        doc.select(&[source]);
+        run(&mut doc, &["history", "mirror", "0,0", "0,10"]);
+        let mirrored = doc.state().objects.last().unwrap().id;
+        assert!(![source, plain].contains(&mirrored));
+        doc.select(&[plain]);
+        run(&mut doc, &["SelObjectsWithHistory"]);
+        assert_eq!(doc.selection(), [plain, mirrored]);
     }
 }

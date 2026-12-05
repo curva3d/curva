@@ -216,7 +216,11 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelPt | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelName | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelLayer | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelDup | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelDup | done | Measured 5 December 2026 (#851); of each set Curva leaves the first made, where Rhino left one it chose |
+| SelDupAll | done | Measured 5 December 2026 (#851) |
+| SelLinetype | done | Measured 5 December 2026 (#851) |
+| SelObjectsWithHistory | done | Measured 5 December 2026 (#851); live booleans' results count too |
+| SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |

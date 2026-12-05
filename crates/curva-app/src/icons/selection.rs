@@ -354,3 +354,52 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Selections by what objects share: every copy, a linetype, history, an id (#851).
+pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    match key {
+        "seldupall" => {
+            pen.path_in(
+                &[(11.0, 11.0), (17.0, 11.0), (17.0, 17.0), (11.0, 17.0)],
+                true,
+                accent,
+            );
+            pen.path_in(
+                &[(13.5, 13.5), (19.5, 13.5), (19.5, 19.5), (13.5, 19.5)],
+                true,
+                accent,
+            );
+        }
+        "sellinetype" => {
+            pen.dashed_in(&[(11.0, 12.5), (20.0, 12.5)], accent);
+            pen.line((11.0, 16.0), (20.0, 16.0));
+            pen.dashed_in(&[(11.0, 19.5), (20.0, 19.5)], accent);
+        }
+        "selobjectswithhistory" => {
+            pen.line((11.0, 20.0), (14.0, 14.0));
+            pen.arrow((14.5, 17.5), (17.0, 15.0));
+            pen.path_in(
+                &[(15.0, 13.0), (17.0, 10.5), (20.5, 10.5), (18.5, 13.0)],
+                true,
+                accent,
+            );
+        }
+        _ => {
+            for x in [14.0, 17.5] {
+                pen.line_in((x, 11.0), (x - 1.0, 20.0), accent);
+            }
+            for y in [14.0, 17.5] {
+                pen.line_in((11.5, y), (20.0, y), accent);
+            }
+        }
+    }
+    true
+}

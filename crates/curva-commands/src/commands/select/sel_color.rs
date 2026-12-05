@@ -1,8 +1,9 @@
 //! The `SelColor` command.
 
+use super::support::adding;
 use crate::Message;
 use crate::commands::arguments::*;
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
+use crate::recipe::{Context, Made, Recipe, StepDef};
 use curva_document::Document;
 
 /// The colour an object shows in: its own, or its layer's.
@@ -34,11 +35,8 @@ impl Recipe for SelColor {
                 .collect(),
             None => Vec::new(),
         };
-        Ok(Made {
-            message: Some(Message::with("done.select", vec![found.len().to_string()])),
-            edits: vec![Edit::Select(found)],
-            ..Made::default()
-        })
+        // Added to the selection, as Rhino's SelColor kept another object selected (#851).
+        Ok(adding(cx.doc, found))
     }
 }
 

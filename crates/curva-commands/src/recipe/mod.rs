@@ -46,6 +46,8 @@ pub enum Value {
     Word(&'static str),
     /// Enter on an optional step.
     Empty,
+    /// Words typed at a step asking for them, such as a name or an id ([`StepDef::text`]).
+    Text(String),
 }
 
 impl Value {
@@ -63,6 +65,15 @@ impl Value {
     pub fn number(&self) -> Option<f64> {
         match self {
             Self::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// The typed words, if they are some.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(words) => Some(words),
             _ => None,
         }
     }
