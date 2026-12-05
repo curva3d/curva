@@ -4,7 +4,7 @@ pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
 pub(crate) mod ellipsoid;
-mod faces;
+pub(crate) mod faces;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
