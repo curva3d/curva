@@ -95,7 +95,9 @@ impl Curva {
         .map(say);
         let filter_lit = self.pick_filter.in_force() || self.filter_row;
         let mut item = None;
-        ui_kit::chip_line(ui, |ui| {
+        // On as many rows as the panel's width needs, so none is cut off in a narrow window
+        // (owner, 5 December 2026); one row where there is room.
+        ui_kit::chip_row(ui, |ui| {
             ui_kit::toggle(ui, &mut self.ortho, ortho);
             ui_kit::toggle(ui, &mut self.planar, planar);
             ui_kit::toggle_when(ui, self.snaps.on, &mut self.snaps.project, project);
