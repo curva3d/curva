@@ -6,7 +6,7 @@
 
 use curva_document::{Document, blocks::moved_by};
 use curva_kernel::{Body, Curve};
-use curva_viewport::{Outlines, StandardView};
+use curva_viewport::{Outlines, StandardView, Style};
 use std::time::Instant;
 
 /// Where the `index`th of `count` things stands on a square grid `spacing` apart, from `start`.
@@ -17,6 +17,12 @@ fn grid(index: usize, count: usize, spacing: f64, start: [f64; 2]) -> [f64; 3] {
         start[1] + (index / side) as f64 * spacing,
         0.0,
     ]
+}
+
+/// The looks timed: in Wireframe a crossing takes only what its edges cross, in Shaded the
+/// faces it reaches as well, which costs more.
+fn looks() -> [(&'static str, Style); 2] {
+    [("Wireframe", Style::wireframe()), ("Shaded", Style::shaded())]
 }
 
 fn main() {
@@ -83,10 +89,9 @@ fn main() {
         ("a box round everything", ([0.0, 0.0], size)),
     ] {
         for (kind, from, to) in [("window", a, b), ("crossing", b, a)] {
-            for shaded in [false, true] {
+            for (look, style) in looks() {
                 let started = Instant::now();
-                let chosen = outlines.in_box(&camera, from, to, size, shaded);
-                let look = if shaded { "Shaded" } else { "Wireframe" };
+                let chosen = outlines.in_box(&camera, from, to, size, &style);
                 println!(
                     "{kind} {name}, {look}: {} objects in {:.1} ms",
                     chosen.len(),
@@ -110,11 +115,10 @@ fn main() {
         ("a boundary round most of the view", star(520.0)),
     ] {
         for window in [true, false] {
-            for shaded in [false, true] {
+            for (look, style) in looks() {
                 let started = Instant::now();
-                let chosen = outlines.in_polygon(&camera, &polygon, window, 1.0, size, shaded);
+                let chosen = outlines.in_polygon(&camera, &polygon, window, 1.0, size, &style);
                 let kind = if window { "window" } else { "crossing" };
-                let look = if shaded { "Shaded" } else { "Wireframe" };
                 println!(
                     "{kind} {name}, {look}: {} objects in {:.1} ms",
                     chosen.len(),

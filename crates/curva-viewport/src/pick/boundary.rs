@@ -240,7 +240,9 @@ mod tests {
         let notch = doc.add(Curve::line([20.0, 0.0, 0.0], [90.0, 0.0, 0.0]).unwrap());
         let across = doc.add(Curve::line([-150.0, 0.0, 0.0], [-50.0, 0.0, 0.0]).unwrap());
         let far = doc.add(Curve::line([200.0, 200.0, 0.0], [250.0, 250.0, 0.0]).unwrap());
-        let point = doc.add(Curve::point([-50.0, 50.0, 0.0]));
+        let point = doc.add(Curve::Point {
+            at: [-50.0, 50.0, 0.0],
+        });
         // A circle round the whole boundary encloses it but touches nothing.
         let round = doc.add(Curve::circle([0.0, 0.0, 0.0], 250.0).unwrap());
         let outlines = Outlines::of(doc.state());
