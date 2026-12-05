@@ -422,6 +422,8 @@ impl Curva {
             ViewRequest::ZoomTarget(at) => {
                 self.panes[self.active].camera.target = at;
             }
+            ViewRequest::SelectInBox(a, b, mode) => self.select_typed_box(a, b, mode),
+            ViewRequest::SelectVisible => self.select_visible(),
             ViewRequest::SaveView(name) => self.save_view_as(name),
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),

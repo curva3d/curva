@@ -29,6 +29,7 @@ pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
 pub(crate) mod sel_sizes;
+pub(crate) mod sel_window;
 pub(crate) mod show;
 pub(crate) mod show_selected;
 mod support;
@@ -115,6 +116,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
     recipe!("SelChain", [], false, sel_chain::SelChain),
+    recipe!("SelWindow", [], false, sel_window::SelWindow),
+    recipe!("SelCrossing", [], false, sel_window::SelCrossing),
+    recipe!("SelVisible", [], false, sel_window::SelVisible),
     listed!(
         "SelBlockInstanceNamed",
         [],

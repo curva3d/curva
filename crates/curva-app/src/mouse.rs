@@ -72,12 +72,15 @@ pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
     painter.galley(corner, galley, theme::current().quiet);
 }
 
-/// The selection box: solid for a window, dashed for a crossing box, as in Rhino.
+/// The selection box: solid for a window, dashed for a crossing box, as in Rhino. Dragged
+/// rightwards it is a window, unless `mode` says which it is whichever way it is dragged, as
+/// while SelWindow or SelCrossing asks.
 pub(crate) fn paint_selection_box(
     ui: &egui::Ui,
     viewport: egui::Rect,
     from: egui::Pos2,
     to: egui::Pos2,
+    mode: Option<curva_commands::BoxMode>,
 ) {
     let painter = ui.painter_at(viewport);
     let area = egui::Rect::from_two_pos(from, to);
@@ -90,7 +93,10 @@ pub(crate) fn paint_selection_box(
         area.left_bottom(),
         area.left_top(),
     ];
-    if to.x >= from.x {
+    let window = mode.map_or(to.x >= from.x, |mode| {
+        mode == curva_commands::BoxMode::Window
+    });
+    if window {
         painter.add(egui::Shape::line(edge, stroke));
     } else {
         painter.add(egui::Shape::dashed_line(&edge, stroke, 6.0, 4.0));
@@ -480,24 +486,41 @@ impl Curva {
         };
         // Checked once, so the click that ends a command does not also change the selection.
         if self.takes_position() {
-            for (pressed, _) in gestures {
-                if !self.takes_position() {
-                    break;
-                }
-                // Where it was pressed, as that is where the user aimed.
-                if let Some((at, hit)) = self.aim(ui, pane, picking.local(pressed), size) {
-                    self.active = pane;
-                    self.share_work_plane();
-                    // The object and place the click snapped to, for a dimension to keep and
-                    // follow (#294); cleared once the click is handled.
-                    self.doc.set_pick_tie(hit.and_then(|hit| hit.tie));
-                    self.processor.click(&mut self.doc, at);
-                    self.doc.set_pick_tie(None);
-                }
-            }
-            return;
+            self.answer_positions(ui, pane, &picking, gestures, size);
+        } else {
+            self.route_picks(&picking, gestures);
         }
-        self.route_picks(&picking, gestures);
+    }
+
+    /// Each click to the step taking a position, where it was pressed, as that is where the user
+    /// aimed; a box dragged where SelWindow and its kin ask answers them at once (#851). Stops once
+    /// the command takes no more positions.
+    fn answer_positions(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        picking: &Picking,
+        gestures: Vec<(egui::Pos2, egui::Pos2)>,
+        size: [f64; 2],
+    ) {
+        for (pressed, released) in gestures {
+            if !self.takes_position() {
+                break;
+            }
+            if self.answer_box(picking, pressed, released) {
+                self.active = pane;
+                continue;
+            }
+            if let Some((at, hit)) = self.aim(ui, pane, picking.local(pressed), size) {
+                self.active = pane;
+                self.share_work_plane();
+                // The object and place the click snapped to, for a dimension to keep and
+                // follow (#294); cleared once the click is handled.
+                self.doc.set_pick_tie(hit.and_then(|hit| hit.tie));
+                self.processor.click(&mut self.doc, at);
+                self.doc.set_pick_tie(None);
+            }
+        }
     }
 
     /// Each click or box to what the moment asks for: parts of objects (Ctrl+Shift, or a command

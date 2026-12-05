@@ -421,3 +421,47 @@ pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Selections by a box: a window drawn solid, a crossing box dashed, as Rhino draws them, and the
+/// whole view (#851).
+pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(key, "selwindow" | "selcrossing" | "selvisible") {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    let corners = [
+        (10.5, 10.5),
+        (20.5, 10.5),
+        (20.5, 20.5),
+        (10.5, 20.5),
+        (10.5, 10.5),
+    ];
+    match key {
+        "selwindow" => {
+            pen.path_in(&corners[..4], true, accent);
+            pen.line((13.0, 17.0), (18.0, 13.5));
+        }
+        "selcrossing" => {
+            pen.dashed_in(&corners, accent);
+            pen.line((8.0, 18.5), (16.0, 14.0));
+        }
+        _ => {
+            // The view's frame, with what shows in it.
+            pen.path_in(
+                &[
+                    (2.0, 15.0),
+                    (2.0, 20.5),
+                    (20.5, 20.5),
+                    (20.5, 2.0),
+                    (12.5, 2.0),
+                ],
+                false,
+                accent,
+            );
+            pen.line((12.0, 17.5), (18.0, 12.0));
+            pen.dot(15.0, 8.0);
+        }
+    }
+    true
+}

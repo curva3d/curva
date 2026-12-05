@@ -32,6 +32,7 @@ mod aiming;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
+mod box_selections;
 mod clipping;
 mod command_jobs;
 mod command_line;
