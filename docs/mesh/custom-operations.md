@@ -26,6 +26,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | mesh-edge-runs | `curva-mesh/src/mesh_edge_runs.rs` (`Mesh::hole_boundary`, `Mesh::edge_run`) | DupMeshHoleBoundary, DupMeshEdge | none: no library follows a mesh's open or unwelded edges into polylines | none |
 | offset-mesh | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset`) | OffsetMesh | none: no library offsets a polygon mesh along its vertex normals | manifold-rust 0.19.2 |
 | offset-mesh-solid | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset_solid`) | OffsetMesh (`Solid`) | none: manifold-rust has no offset or shell for meshes | manifold-rust 0.19.2 |
+| unweld-by-angle | `curva-mesh/src/mesh_unweld_angle.rs` (`Mesh::unwelded_by_angle`) | Unweld | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | split-disjoint-mesh | `curva-mesh/src/mesh_disjoint.rs` (`Mesh::disjoint_pieces`) | SplitDisjointMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | rebuild-mesh | `curva-mesh/src/mesh_rebuild.rs` (`Mesh::rebuilt_plain`) | RebuildMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; choosing those inside and sorting the points is Curva's | spade 2.15.1 |

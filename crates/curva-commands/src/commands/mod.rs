@@ -527,10 +527,11 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         "SelChain",
         "OffsetMesh",
-        "Weld",
         "SplitDisjointMesh",
         "SplitMeshEdge",
         "RebuildMesh",
+        "Unweld",
+        "Weld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
