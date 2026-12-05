@@ -14,6 +14,7 @@ pub(crate) mod sel_color;
 pub(crate) mod sel_crv;
 pub(crate) mod sel_dup;
 pub(crate) mod sel_filter;
+pub(crate) mod sel_kinds;
 pub(crate) mod sel_last;
 pub(crate) mod sel_layer;
 pub(crate) mod sel_line;
@@ -23,6 +24,7 @@ pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_sizes;
 pub(crate) mod show;
 mod support;
 
@@ -35,8 +37,14 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
     listed!("SelSrf", [], false, false, sel_body::SelSrf),
-    listed!("SelPolysrf", [], false, false, sel_body::SelPolysrf),
-    listed!("SelSolid", [], false, false, sel_body::SelSolid),
+    // Rhino 8 runs SelPolysrf when SelSolid is typed (#851).
+    listed!(
+        "SelPolysrf",
+        ["SelSolid"],
+        false,
+        false,
+        sel_body::SelPolysrf
+    ),
     listed!("SelClosedSrf", [], false, false, sel_body::SelClosedSrf),
     listed!("SelOpenSrf", [], false, false, sel_body::SelOpenSrf),
     listed!("SelPt", [], false, false, sel_pt::SelPt),
@@ -69,6 +77,19 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SelOpenCrv", [], false, false, sel_open_crv::SelOpenCrv),
     listed!("HideSwap", [], true, true, hide_swap::HideSwap),
     recipe!("SelColor", [], false, sel_color::SelColor),
+    recipe!("SelClosedPolysrf", [], false, sel_kinds::SelClosedPolysrf),
+    recipe!("SelOpenPolysrf", [], false, sel_kinds::SelOpenPolysrf),
+    recipe!("SelTrimmedSrf", [], false, sel_kinds::SelTrimmedSrf),
+    recipe!("SelUntrimmedSrf", [], false, sel_kinds::SelUntrimmedSrf),
+    recipe!("SelDim", [], false, sel_kinds::SelDim),
+    recipe!("SelText", [], false, sel_kinds::SelText),
+    recipe!("SelLeader", [], false, sel_kinds::SelLeader),
+    recipe!("SelHatch", [], false, sel_kinds::SelHatch),
+    recipe!("SelDot", [], false, sel_kinds::SelDot),
+    recipe!("SelClippingPlane", [], false, sel_kinds::SelClippingPlane),
+    recipe!("SelBlockInstance", [], false, sel_kinds::SelBlockInstance),
+    recipe!("SelShortCrv", [], false, sel_sizes::SelShortCrv),
+    recipe!("SelSmall", [], false, sel_sizes::SelSmall),
     listed!(
         "SelBlockInstanceNamed",
         [],
@@ -91,7 +112,7 @@ pub(crate) const TAB: &[&str] = &[
     "SelClosedCrv",
     "SelOpenCrv",
     "SelSrf",
-    "SelSolid",
+    "SelClosedPolysrf",
     "SelPt",
     "SelColor",
     "Hide",

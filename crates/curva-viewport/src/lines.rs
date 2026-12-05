@@ -359,6 +359,9 @@ pub struct PlacedShape {
     /// What kind of object the faces belong to, which picks the look its view's style gives
     /// them ([`crate::Style::faces_of`]).
     pub kind: FaceKind,
+    /// Whether its faces close it up, wound one way round: a solid, or a mesh with no open edge
+    /// wound so. Bevy may leave out its back where none can show (`pilot/scene/backs.rs`).
+    pub closed: bool,
 }
 
 /// What kind of object faces belong to. A view's style gives each kind its own look: whether it
@@ -466,6 +469,8 @@ fn shapes_of(
                 } else {
                     faces.face_kind
                 },
+                // A SubD's smooth surface is not checked for how it winds yet.
+                closed: faces.closed && faces.face_kind != FaceKind::Subd,
             })
         })
         .collect()

@@ -116,10 +116,22 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelCrv | none | none | none | partly |
 | SelPt | none | none | none | partly |
 | SelSrf | none | none | none | partly |
-| SelPolysrf | none | none | none | partly |
-| SelSolid | none | none | none | partly |
+| SelPolysrf | none; typing `SelSolid` runs it, as in Rhino 8 (#851) | none | none | partly |
+| SelClosedPolysrf | none: adds the closed polysurfaces (two faces or more), not a sphere (#851) | none | none | done |
+| SelOpenPolysrf | none: adds the open polysurfaces (#851) | none | none | done |
 | SelClosedSrf | none | none | none | partly |
 | SelOpenSrf | none | none | none | partly |
+| SelTrimmedSrf | none: adds the single surfaces that are trimmed (#851) | none | none | done |
+| SelUntrimmedSrf | none: adds the single surfaces that are not, a sphere included (#851) | none | none | done |
+| SelShortCrv | Maximum length of curve to select (Enter: the last one, 0.001 at first); points and clipping planes are not curves (#851) | none | none | done |
+| SelSmall | Maximum length of bounding box diagonal (Enter: the last one, 0.001 at first); a dot counts (#851) | `OmitPoints` | `OmitPoints` | done |
+| SelDim | none: adds dimensions (#851; Rhino measured with a linear one, Curva takes every kind) | none | none | done |
+| SelText | none (#851) | none | none | done |
+| SelLeader | none (#851) | none | none | done |
+| SelHatch | none (#851) | none | none | done |
+| SelDot | none (#851) | none | none | done |
+| SelClippingPlane | none: adds the clipping planes, which the curve selections leave out (#851) | none | none | done |
+| SelBlockInstance | none (#851) | none | none | done |
 | SelName | Not read: Rhino's page redirected; complete from Rhino | to confirm | none | partly |
 | SelLayer | Not read: Rhino's page redirected; complete from Rhino | to confirm | none | partly |
 | SelDup | Not read: Rhino's page redirected; complete from Rhino | to confirm | none | partly |
@@ -192,8 +204,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | What | Select objects | none | none | done |
 | SelLine | none | none | none | partly |
 | SelPolyline | none | none | none | partly |
-| SelCircle | none | none | none | partly |
-| SelArc | none | none | none | partly |
+| SelCircle | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked in Rhino 8 on 5 December 2026). Curva's adds its circles to the selection, as Rhino's selections add | none | none | partly |
+| SelArc | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked in Rhino 8 on 5 December 2026). Curva's adds its arcs to the selection, as Rhino's selections add | none | none | partly |
 | SelClosedCrv | none | none | none | partly |
 | SelOpenCrv | none | none | none | partly |
 | HideSwap | none | none | none | partly |

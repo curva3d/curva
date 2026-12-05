@@ -15,6 +15,7 @@ fn slab(kind: FaceKind) -> PlacedShape {
         placement: slab.placement(),
         colours: None,
         kind,
+        closed: true,
     }
 }
 

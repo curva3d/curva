@@ -47,6 +47,8 @@ pub(crate) struct Faces {
     pub(crate) turns: Option<std::sync::Arc<Vec<[u32; 4]>>>,
     /// For a big mesh, its turns as vertex numbers instead (#824).
     pub(crate) big_turns: Option<std::sync::Arc<crate::big_turns::BigTurns>>,
+    /// Whether they close their shape, wound one way round: a solid, or such a mesh.
+    pub(crate) closed: bool,
     /// For a mesh whose wires are drawn apart in a window, its points and wires (`mesh_wires.rs`).
     pub(crate) wires: Option<std::sync::Arc<crate::mesh_wires::MeshWires>>,
 }
@@ -628,11 +630,12 @@ impl Outlines {
         };
         let (drawn, colours) = crate::meshes::body_mesh(mesh);
         self.push_faces(id, look, std::sync::Arc::new(drawn), Some(IN_PLACE), kind);
-        let (turns, borders, big) = crate::turns::mesh_silhouette(mesh);
+        let (turns, borders, wound, big) = crate::turns::mesh_silhouette(mesh);
         if let Some(faces) = self.faces.last_mut() {
             faces.colours = colours.map(std::sync::Arc::new);
             faces.turns = Some(std::sync::Arc::new(turns));
             faces.big_turns = big.map(std::sync::Arc::new);
+            faces.closed = wound;
             // A linetype that dashes the wires keeps them as ordinary lines, which dash.
             faces.wires = look
                 .dashes
@@ -679,6 +682,7 @@ impl Outlines {
             kind,
             turns: None,
             big_turns: None,
+            closed: kind == PickKind::Solid,
             wires: None,
             face_kind: match look.line {
                 crate::LineKind::Edge => crate::FaceKind::Nurbs,
