@@ -1,6 +1,7 @@
-//! `SelPt`: selects every point that can be selected.
+//! `SelPt`: adds every point that can be selected to the selection, as Rhino does.
 
-use crate::{Answer, Command, Message, Step};
+use super::support::{add_to_selection, selectable_where};
+use crate::{Answer, Command, Step};
 use curva_document::Document;
 use curva_kernel::Curve;
 
@@ -10,24 +11,12 @@ pub struct SelPt;
 
 impl Command for SelPt {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let open = doc.selectable();
-        let found: Vec<u64> = doc
-            .state()
-            .objects
-            .iter()
-            .filter(|object| {
-                open.contains(&object.id)
-                    && object
-                        .curve()
-                        .is_some_and(|c| matches!(c, Curve::Point { .. }))
-            })
-            .map(|object| object.id)
-            .collect();
-        doc.select(&found);
-        Step::Done(Some(Message::with(
-            "done.select",
-            vec![found.len().to_string()],
-        )))
+        let found = selectable_where(doc, |object| {
+            object
+                .curve()
+                .is_some_and(|c| matches!(c, Curve::Point { .. }))
+        });
+        add_to_selection(doc, found)
     }
 }
 
