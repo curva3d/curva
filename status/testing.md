@@ -19,6 +19,13 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 5 December 2026 (late night, headless, and a test Rhino)
+
+- **SwapMeshEdge (#945, main bec05e8), against my own real command:** on a triangulated 10 × 10 MeshPlane the diagonal (3,3)–(4,4) turns into the same triangles as in Rhino. An inner edge between two quads and a border edge are refused, as Rhino refuses them; Rhino's message is "Select a mesh edge shared by two triangles.", Curva's "Choose a mesh edge between two triangles."
+
+- **SelDupAll, SelDup and SelObjectsWithHistory (#948, main d2f63b6), against my own real commands:** a line and its reverse, a circle twice, a box and an arc. SelDupAll takes the four copies, SelDup one of each pair (the reversed line and the second circle, the same ones Rhino took), and SelObjectsWithHistory only the object made with history. SelLinetype and SelID were not run.
+- **CollapseMeshEdge (#950, main d2f63b6), against my own real command:** on a 10 × 10 MeshPlane, an inner edge and a border edge collapse to 120 points with the same faces as Rhino (98 quads and 2 triangles; 99 and 1).
+
 ## Testing stream — 5 December 2026 (night, headless)
 
 - **For the owner's return, on screen:** meshes drawn from shared positions (#943).
@@ -413,7 +420,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 246 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 250 same, 71 same*.
 
 ### Curves
 
@@ -642,6 +649,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | DupMeshHoleBoundary | same |  | 10 x 10 MeshPlane: outer border 40 from the picked edge (3,0), a one-face hole 4 from (5,5), the border again from (0,7) running up: as real DupMeshHoleBoundary (main cdde3dd) |
 | DupMeshEdge | same |  | bottom run 0,0 to 10,0 (breaks at the corners), the hole's single edge 1, a welded inner edge refused with Rhino's words: as real DupMeshEdge (main cdde3dd) |
 | FillMeshHole | differs | #946 | 10 x 10 plane, square and 8-point holes: same counts as real FillMeshHole (124/97, 128/101), triangles fanned from another corner (main 7d19ae4) |
+| SwapMeshEdge | same |  | triangulated 10 x 10 plane, diagonal (3,3)-(4,4): the same 18 triangles as real SwapMeshEdge; quad and border edges refused (Rhino's words: "Select a mesh edge shared by two triangles.") (main bec05e8) |
+| CollapseMeshEdge | same |  | 10 x 10 MeshPlane, inner edge (3,3)-(4,3) and border edge (3,0)-(4,0): 120 points, the same faces as real CollapseMeshEdge (main d2f63b6) |
 
 ### SubD
 
@@ -732,7 +741,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelPt | same |  |  |
 | SelName | same | #743 | exact name and al* wildcard both select as Rhino |
 | SelLayer | same* |  | Default selects both objects on it |
-| SelDup | same |  |  |
+| SelDup | same |  | a reversed line and a second circle taken (one of each pair), as real SelDup (main d2f63b6) |
 | SelLast | same |  |  |
 | SelPrev | same |  |  |
 | SelFilter | same* |  | Curva-only command name; Rhino uses the Filter bar |
@@ -751,6 +760,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelPlanarCrv | same |  | circle, 3D line, figure-8 and flat polyline taken; 3D polyline and point not, as real SelPlanarCrv (main 4cee4b8) |
 | SelPlanarSrf | same |  | plane taken; sphere, box and curved strip not, as real SelPlanarSrf (main 4cee4b8) |
 | SelSelfIntersectingCrv | same |  | only the figure-8 taken, as real SelSelfIntersectingCrv (main 4cee4b8) |
+| SelDupAll | same |  | a line and its reverse, a circle twice: all four taken, not the box or the arc, as real SelDupAll (main d2f63b6) |
+| SelObjectsWithHistory | same |  | only the object made with history taken (Rhino: an extrusion; Curva: a mirror, its only history command here), as real SelObjectsWithHistory |
 
 ### Views
 
