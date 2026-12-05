@@ -135,6 +135,8 @@ pub enum Edit {
     CopyOutOfGroups(Vec<u64>),
     /// Selects these objects, and only these.
     Select(Vec<u64>),
+    /// Shows these hidden objects (ShowSelected); others are left as they are.
+    Show(Vec<u64>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a
     /// clipping plane's rectangle, sets the plane's.
     SectionStyle(Vec<u64>, Option<curva_document::section::SectionStyle>),

@@ -229,6 +229,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelFilter | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Hide | partly | Options to come: `-Hide` |
 | Show | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| ShowSelected | done | Measured 5 December 2026 (#851): only hidden objects can be picked, drawn alone while it asks; those picked are shown and end unselected, and a selection made beforehand is kept. Rhino first says how many hidden objects are on layers that are off; Curva says only when every one is, as Rhino does then. Curva says how many objects it showed, as its Show does |
 | HideSwap | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Isolate | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Lock | done |  |
