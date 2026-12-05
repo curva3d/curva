@@ -248,6 +248,8 @@ pub(super) const ORDER: &[&str] = &[
     "SplitDisjointMesh",
     "RebuildMesh",
     "MeshPolyline",
+    "DupMeshEdge",
+    "DupMeshHoleBoundary",
     "ExtractIsocurve",
     "ShrinkTrimmedSrf",
     "BlendSrf",

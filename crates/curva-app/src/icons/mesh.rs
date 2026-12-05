@@ -177,7 +177,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key),
+        _ => return offset_or_apply(pen, key) || dup_edges(pen, key),
     }
     true
 }
@@ -231,6 +231,28 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(8.0, 2.0), (20.0, 2.0), (20.0, 14.0)],
                 false,
+                pen.accent(),
+            );
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is DupMeshEdge's or DupMeshHoleBoundary's; returns whether it was.
+fn dup_edges(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "dupmeshedge" => {
+            // A mesh and its bottom edge copied as a line below it.
+            grid(pen, (2.0, 2.0), (20.0, 14.0), 2);
+            pen.line_in((2.0, 19.0), (20.0, 19.0), pen.accent());
+        }
+        "dupmeshholeboundary" => {
+            // A mesh with a hole, the hole's edge drawn round.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
+            pen.path_in(
+                &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+                true,
                 pen.accent(),
             );
         }

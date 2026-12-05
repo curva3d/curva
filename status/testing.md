@@ -19,6 +19,13 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 5 December 2026 (afternoon, headless, and a test Rhino)
+
+- **Commands that waited for a Rhino run, now measured in real Rhino 8:** Block (objects become one instance in place; Rhino also asks a description and a URL), Insert (scale 1, and scale 2 at 90°), ExplodeBlock, MergeAllFaces (as MergeAllCoplanarFaces: 1 face, 4 edges, 200), and UnifyMeshNormals, CullDegenerateMeshFaces and RebuildMeshNormals on a sphere mesh: all the same. Polygon draws Rhino's shape (6 sides circumscribed, 34.641 from 5,2.887) but lacks Edge, Star, Vertical and AroundCurve: new issue #931.
+- **#929 (mesh half of #925), on main 1fd4dfd:** two boxes side by side, or sharing an edge, joined into one mesh are closed, volume 16, as Rhino. Volume and the centroids taking meshes is still open (#925).
+- **MeshPolyline (#927, main 1fd4dfd), against my own real command:** an L and an irregular pentagon give the same triangles. In a U, the isosceles trapezoid at its foot is split along the other diagonal; its corners lie on one circle, so it is the tie #927 lists.
+- **For the owner's return, on screen:** the Status panel's aids wrapping (#932), and mesh wires drawn from each mesh's points (#930).
+
 ## Testing stream — 5 December 2026 (headless)
 
 - **Rechecked on main 81e8951:** the closed `InterpCrv` (#907) gives the four curves measured in real Rhino 8 on 3 December, the same after Flip; InterpCrv is "same" again. The texture coordinates of MeshBox, MeshSphere, MeshCylinder, MeshCone and MeshTorus (#908) match real Rhino 8 point for point. The 14 saved scenario sets are unchanged.
@@ -388,7 +395,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 19 differs, 2 missing, 231 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 20 differs, 2 missing, 239 same, 71 same*.
 
 ### Curves
 
@@ -416,7 +423,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
-| Polygon | same* |  | 6 sides circumscribed: 34.641; Rhino's Edge, Star options missing (reference row) |
+| Polygon | differs | #931 | 6 sides circumscribed: 34.641 from 5,2.887, as real _Polygon; Edge, Star, Vertical, AroundCurve missing, Mode is a toggle |
 | Helix | same |  | length 188.755 against 188.760 |
 | Spiral | same |  | 220.170 against 220.176 |
 | Points | same |  |  |
@@ -497,7 +504,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | BooleanSplit | same |  | fixed in #721: two closed 500 solids |
 | Paraboloid | same |  | fixed in #721: from the focus |
 | Pyramid | same |  | 198.1368 in both |
-| MergeAllFaces | same* |  |  |
+| MergeAllFaces | same |  | two joined planes merge to 1 face, 4 edges, 200, as real MergeAllCoplanarFaces |
 | Wirecut | same | #729 | keeps one piece (500) as Rhino |
 | EditBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
 | BreakBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
@@ -593,10 +600,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshTorus | same |  | 100/100/100, 690.983 |
 | Check | same* |  | "good mesh" report |
 | MeshRepair | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
-| UnifyMeshNormals | same* |  | sphere mesh: 0 faces turned |
+| UnifyMeshNormals | same |  | sphere mesh: 0 faces turned, as real UnifyMeshNormals |
 | FillMeshHoles | same | #747 | 161/138/100 as Rhino |
-| CullDegenerateMeshFaces | same* |  | sphere mesh: 0 faces taken out |
-| RebuildMeshNormals | same* |  | sphere mesh: normals rebuilt, no change |
+| CullDegenerateMeshFaces | same |  | sphere mesh: 0 faces taken out, as real CullDegenerateMeshFaces |
+| RebuildMeshNormals | same |  | sphere mesh: 92 points, 100 faces kept, as real RebuildMeshNormals |
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | TriangulateMesh | same |  | 121/200/0 in both |
 | QuadrangulateMesh | same |  | measured in Rhino 8 by the mesh stream (defaults 5° and 2) |
@@ -611,6 +618,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ApplyMesh | differs | #847 | 10 x 10 MeshPlane onto an extruded quarter arc and a plane: all 121 points as real _ApplyMesh (main 76a8850); on a sphere Rhino makes nothing, Curva a mesh (#847) |
 | SplitDisjointMesh | same |  | boxes apart and touching at one corner point split in two; side by side or along an edge they stay one, with Rhino's message (main bad9ebc, #922) |
 | RebuildMesh | same |  | MeshBox keeps 726 points and 600 faces and loses its texture coordinates, as real RebuildMesh (main bad9ebc) |
+| MeshPolyline | same |  | L and irregular pentagon: the same triangles as real MeshPolyline; U shape: its isosceles trapezoid is split the other way (a tie, known in #927) (main 1fd4dfd) |
 
 ### SubD
 
@@ -750,11 +758,11 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Unlock | same |  |  |
 | Group | same | #752 | groups a single object, as Rhino (fba9278) |
 | Ungroup | same* |  | breaks up the group |
-| Block | same* |  | objects become an instance; base point, then name |
-| Insert | same* |  | name, point, scale, rotation, as Rhino's -Insert |
+| Block | same |  | objects become one instance in place, base point then name, as real -Block (Rhino also asks a description and URL) |
+| Insert | same |  | at 10,0,0 scale 1, and at 20,0,0 scale 2 rotated 90: as real -Insert |
 | BlockManager | same* |  | opens the manager panel; Rhino's -BlockManager options list (Properties Export Delete Update ...) |
 | BlockEdit | same* |  | picks an instance; Rhino's -BlockEdit offers Open/SaveAndClose/DiscardAndCancel |
-| ExplodeBlock | same* |  | instance at 10,0 explodes to box 10..11 and circle at 13,0 |
+| ExplodeBlock | same |  | the scale-2, 90° instance explodes to box 18..20 and circle 18..22 by 4..8, as real ExplodeBlock |
 | ReplaceBlock | same* |  | selects instances then the new block, as Rhino |
 | ChangeLayer | same* |  | to an existing layer, typed |
 | MatchProperties | same* |  | objects to change, then the source, as Rhino's MatchProperties (Select objects to modify) |
