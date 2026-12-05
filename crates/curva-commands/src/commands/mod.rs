@@ -338,6 +338,8 @@ mod tests {
         ("ArrayLinear", &["4", "0,0"]),
         ("Angle", &["0,0"]),
         ("Polygon", &["1,1"]),
+        ("Polygon", &["edge", "0,0"]),
+        ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("InterpCrv", &["0,0", "9,0"]),

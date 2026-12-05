@@ -446,6 +446,7 @@ fn cases() -> Vec<(&'static str, Start, Vec<&'static str>, Vec<Measured>)> {
                 "polygon",
                 "numsides",
                 "6",
+                "mode",
                 "circumscribed",
                 "0,0,0",
                 "5,0,0",
