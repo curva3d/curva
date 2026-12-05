@@ -319,7 +319,10 @@ mod tests {
         let all = triangles(&m, 95);
         let within = |lo: i64, hi: i64| -> Vec<Vec<(i64, i64)>> {
             let inside = |&(i, j): &(i64, i64)| (lo..=hi).contains(&i) && (lo..=hi).contains(&j);
-            all.iter().filter(|t| t.iter().all(inside)).cloned().collect()
+            all.iter()
+                .filter(|t| t.iter().all(inside))
+                .cloned()
+                .collect()
         };
         let square = [vec![(5, 5), (5, 6), (6, 5)], vec![(5, 6), (6, 5), (6, 6)]];
         assert_eq!(within(5, 6), square);
@@ -338,7 +341,9 @@ mod tests {
             let single = |v: f64| f64::from(v as f32);
             [single(1120.0 + r * t.cos()), single(r * t.sin()), 0.0]
         };
-        let points: Vec<Point> = (0..12).map(|k| point(1.0 + f64::from(k / 6), k % 6)).collect();
+        let points: Vec<Point> = (0..12)
+            .map(|k| point(1.0 + f64::from(k / 6), k % 6))
+            .collect();
         let faces: Vec<Vec<u32>> = (0..6)
             .map(|k| vec![k, 6 + k, 6 + (k + 1) % 6, (k + 1) % 6])
             .collect();
@@ -356,7 +361,11 @@ mod tests {
                 })
                 .collect();
             got.sort();
-            assert_eq!(got, [[0, 1, 5], [1, 2, 5], [2, 3, 4], [2, 4, 5]], "edge {k}");
+            assert_eq!(
+                got,
+                [[0, 1, 5], [1, 2, 5], [2, 3, 4], [2, 4, 5]],
+                "edge {k}"
+            );
         }
     }
 

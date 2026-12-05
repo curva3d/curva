@@ -111,7 +111,9 @@ fn delaunay(points: &[Point]) -> Option<Vec<[usize; 3]>> {
     let mut handles = vec![None; flat.len()];
     let mut number = HashMap::new();
     for k in rhino_order(points)? {
-        let handle = triangulation.insert(Point2::new(flat[k][0], flat[k][1])).ok()?;
+        let handle = triangulation
+            .insert(Point2::new(flat[k][0], flat[k][1]))
+            .ok()?;
         if number.insert(handle, k).is_some() {
             return None;
         }
