@@ -130,6 +130,37 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_curves_points_are_in_rhinos_order_and_move_as_there() {
+        // Rhino 8, 3 December 2026 (#887, #893): the points as shown, and the length after each
+        // of two is moved by 2 along X.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["curve", "0,0", "10,0", "12,6", "5,9", "-2,5", "close"],
+        );
+        let curve = only_curve(&doc);
+        let points = curve.control_points().unwrap();
+        let rhino = [
+            [-2.0, 5.0],
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [12.0, 6.0],
+            [5.0, 9.0],
+        ];
+        assert_eq!(points.len(), rhino.len());
+        for (got, [x, y]) in points.iter().zip(rhino) {
+            assert!(gap(*got, [x, y, 0.0]) < 1e-9, "{points:?}");
+        }
+        for (index, want) in [(0, 28.863_843), (2, 32.142_308)] {
+            let mut moved = points.clone();
+            moved[index][0] += 2.0;
+            let made = curve.with_control_points(moved).unwrap();
+            let length = made.length().unwrap();
+            assert!((length - want).abs() < 1e-3, "point {index}: {length}");
+        }
+    }
+
+    #[test]
     fn the_degree_is_an_option_and_is_remembered() {
         let mut doc = Document::default();
         run(
