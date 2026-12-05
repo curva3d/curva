@@ -19,6 +19,10 @@ pub(crate) fn spline_data(points: &[Point], closed: bool) -> Result<BSplineCurve
     {
         return nurbs_data(3, &knots, &control, &[]);
     }
+    // A closed one too, smooth all the way round (#906).
+    if closed && let Ok((knots, control)) = crate::interp::through_closed(points) {
+        return nurbs_data(3, &knots, &control, &[]);
+    }
     let mut through: Vec<Point3> = points
         .iter()
         .map(|p| Point3::new(p[0], p[1], p[2]))
