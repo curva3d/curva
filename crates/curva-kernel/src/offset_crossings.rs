@@ -2,6 +2,7 @@
 //! meets the others, and what lies in another part's band or in a filled corner is taken away. What is
 //! left is one curve for each piece, such as two rooms for a plan with a narrow corridor.
 
+use crate::cut::{CROSSING_TOLERANCE, meetings};
 use crate::offset::too_far;
 use crate::offset_parts::{MEETS, OffsetCorner, Part, ends, filling, part_of, singles, together};
 use crate::{Curve, KernelError, Point, cross, crossings, dot, gap, sub, unit};
@@ -86,7 +87,15 @@ fn bounds(curve: &Curve) -> Result<(Point, Point), KernelError> {
 /// Whether the straight and curved parts of `curve` cross each other anywhere but at the corners
 /// they share.
 pub(crate) fn crosses_itself(curve: &Curve) -> Result<bool, KernelError> {
-    let mut parts = singles(curve)?
+    parts_cross(singles(curve)?, CROSSING_TOLERANCE)
+}
+
+/// Whether any two of `parts` cross, touch or pass within `within` of each other anywhere but at
+/// the ends they share. Two parts that meet end to end must cross outright, as near the end they
+/// share they are always that close.
+pub(crate) fn parts_cross(parts: Vec<Curve>, within: f64) -> Result<bool, KernelError> {
+    let margin = within.max(JOINS);
+    let mut parts = parts
         .into_iter()
         .map(|part| Ok((bounds(&part)?, ends(&part)?, part)))
         .collect::<Result<Vec<_>, KernelError>>()?;
@@ -94,11 +103,11 @@ pub(crate) fn crosses_itself(curve: &Curve) -> Result<bool, KernelError> {
     parts.sort_by(|a, b| a.0.0[0].total_cmp(&b.0.0[0]));
     for (index, (bounds, at, part)) in parts.iter().enumerate() {
         for (other_bounds, other_at, other) in &parts[index + 1..] {
-            if other_bounds.0[0] > bounds.1[0] + JOINS {
+            if other_bounds.0[0] > bounds.1[0] + margin {
                 break;
             }
             if (1..3).any(|k| {
-                other_bounds.0[k] > bounds.1[k] + JOINS || bounds.0[k] > other_bounds.1[k] + JOINS
+                other_bounds.0[k] > bounds.1[k] + margin || bounds.0[k] > other_bounds.1[k] + margin
             }) {
                 continue;
             }
@@ -106,7 +115,11 @@ pub(crate) fn crosses_itself(curve: &Curve) -> Result<bool, KernelError> {
                 at.iter().any(|a| gap(*a, p) <= JOINS)
                     && other_at.iter().any(|a| gap(*a, p) <= JOINS)
             };
-            if crossings(part, other)?.into_iter().any(|p| !shared(p)) {
+            let joined = at
+                .iter()
+                .any(|a| other_at.iter().any(|b| gap(*a, *b) <= JOINS));
+            let near = if joined { CROSSING_TOLERANCE } else { within };
+            if meetings(part, other, near)?.into_iter().any(|p| !shared(p)) {
                 return Ok(true);
             }
         }

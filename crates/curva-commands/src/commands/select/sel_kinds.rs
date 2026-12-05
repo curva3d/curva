@@ -7,13 +7,19 @@
 //!   untrimmed, and polysurfaces are neither.
 //! - `SelDim` (every kind of dimension), `SelText`, `SelLeader`, `SelHatch` and `SelDot`.
 //! - `SelClippingPlane` (the plane's rectangle) and `SelBlockInstance`.
+//! - `SelPlanarCrv`: curves within the model's tolerance of one plane, lines included.
+//! - `SelPlanarSrf`: single surfaces, trimmed or not, that are flat exactly: to openNURBS's zero
+//!   tolerance, not the model's. Polysurfaces are left out, flat ones too.
+//! - `SelSelfIntersectingCrv`: curves that cross or touch themselves, or pass within the model's
+//!   tolerance of themselves; a closed curve's seam is not a crossing.
 
 use super::support::{adding, clipping_frames, selectable_where};
 use crate::Message;
 use crate::recipe::{Context, Made, Recipe, StepDef};
 use curva_document::annotation::Annotation;
 use curva_document::{Object, Shape};
-use curva_kernel::Body;
+use curva_kernel::{Body, Curve};
+use std::collections::HashSet;
 
 /// Which objects a command takes.
 #[derive(Clone, Copy)]
@@ -29,10 +35,13 @@ enum Kind {
     Dot,
     ClippingPlane,
     BlockInstance,
+    PlanarCrv,
+    PlanarSrf,
+    SelfIntersectingCrv,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 11] = [
+const KINDS: [(&str, Kind); 14] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -44,16 +53,33 @@ const KINDS: [(&str, Kind); 11] = [
     ("SelDot", Kind::Dot),
     ("SelClippingPlane", Kind::ClippingPlane),
     ("SelBlockInstance", Kind::BlockInstance),
+    ("SelPlanarCrv", Kind::PlanarCrv),
+    ("SelPlanarSrf", Kind::PlanarSrf),
+    ("SelSelfIntersectingCrv", Kind::SelfIntersectingCrv),
 ];
+
+/// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
+/// zero tolerance, 2⁻³². Rhino took a surface with a control point lifted 10⁻¹⁰ and left out one
+/// lifted 10⁻⁹, or 0.0009 at a tolerance of 0.001 (5 December 2026).
+const EXACTLY_FLAT: f64 = 2.328_306_436_538_696_3e-10;
 
 /// How many faces a body has, none when it cannot be read.
 fn faces(body: &Body) -> usize {
     body.face_count().unwrap_or(0)
 }
 
+/// The object's curve when it is one to select as a curve: not a point, nor a clipping plane's
+/// rectangle, which Rhino holds as a kind of its own.
+fn drawn_curve<'a>(object: &'a Object, frames: &HashSet<u64>) -> Option<&'a Curve> {
+    object
+        .curve()
+        .filter(|curve| !matches!(curve, Curve::Point { .. }) && !frames.contains(&object.id))
+}
+
 impl Kind {
-    /// Whether this kind takes `shape`; clipping planes are told apart by `frames`.
-    fn takes(self, object: &Object, frames: &std::collections::HashSet<u64>) -> bool {
+    /// Whether this kind takes `object`; clipping planes are told apart by `frames`, and curves
+    /// are flat, or near themselves, within the model's `tolerance`.
+    fn takes(self, object: &Object, frames: &HashSet<u64>, tolerance: f64) -> bool {
         let body = object.shape.body();
         let annotation = match &object.shape {
             Shape::Annotation(annotation) => Some(annotation),
@@ -84,6 +110,13 @@ impl Kind {
             Self::Dot => matches!(annotation, Some(Annotation::Dot(_))),
             Self::ClippingPlane => frames.contains(&object.id),
             Self::BlockInstance => matches!(object.shape, Shape::Instance(_)),
+            Self::PlanarCrv => drawn_curve(object, frames)
+                .is_some_and(|curve| curve.is_planar(tolerance).unwrap_or(false)),
+            Self::PlanarSrf => body.is_some_and(|b| {
+                faces(b) == 1 && b.face_is_planar(0, EXACTLY_FLAT).unwrap_or(false)
+            }),
+            Self::SelfIntersectingCrv => drawn_curve(object, frames)
+                .is_some_and(|curve| curve.crosses_itself(tolerance).unwrap_or(false)),
         }
     }
 }
@@ -102,7 +135,8 @@ impl<const K: usize> Recipe for SelKindOf<K> {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let kind = KINDS[K].1;
         let frames = clipping_frames(cx.doc);
-        let found = selectable_where(cx.doc, |object| kind.takes(object, &frames));
+        let tolerance = cx.doc.state().unit.tolerance();
+        let found = selectable_where(cx.doc, |object| kind.takes(object, &frames, tolerance));
         Ok(adding(cx.doc, found))
     }
 }
@@ -129,6 +163,12 @@ pub type SelDot = SelKindOf<8>;
 pub type SelClippingPlane = SelKindOf<9>;
 /// `SelBlockInstance`.
 pub type SelBlockInstance = SelKindOf<10>;
+/// `SelPlanarCrv`.
+pub type SelPlanarCrv = SelKindOf<11>;
+/// `SelPlanarSrf`.
+pub type SelPlanarSrf = SelKindOf<12>;
+/// `SelSelfIntersectingCrv`.
+pub type SelSelfIntersectingCrv = SelKindOf<13>;
 
 #[cfg(test)]
 mod tests {
@@ -244,6 +284,161 @@ mod tests {
         ] {
             assert_eq!(picks(&mut doc, &named, command), rhino, "{command}");
         }
+    }
+
+    /// Rhino's figure of eight, an interpolated curve through these points.
+    fn eight() -> Curve {
+        let points = [
+            [25.0, 10.0],
+            [26.0, 11.0],
+            [27.0, 10.0],
+            [28.0, 9.0],
+            [29.0, 10.0],
+            [28.0, 11.0],
+            [27.0, 10.0],
+            [26.0, 9.0],
+            [25.0, 10.0],
+        ];
+        Curve::interpolated(points.iter().map(|[x, y]| [*x, *y, 0.0]).collect(), false).unwrap()
+    }
+
+    /// Rhino's curves and surfaces for the flat and crossing selections, by name.
+    fn shapes(doc: &mut Document) -> Vec<(&'static str, u64)> {
+        let line = |a: [f64; 3], b: [f64; 3]| Curve::line(a, b).unwrap();
+        let smooth = |points: Vec<[f64; 3]>| Curve::interpolated(points, false).unwrap();
+        let curves = [
+            ("line", line([0.0, 10.0, 0.0], [3.0, 10.0, 0.0])),
+            (
+                "polyline_flat",
+                Curve::polyline(
+                    vec![[4.0, 10.0, 0.0], [6.0, 10.0, 0.0], [6.0, 12.0, 0.0]],
+                    false,
+                )
+                .unwrap(),
+            ),
+            (
+                "polyline_3d",
+                Curve::polyline(
+                    vec![[8.0, 10.0, 0.0], [10.0, 10.0, 0.0], [10.0, 12.0, 1.0]],
+                    false,
+                )
+                .unwrap(),
+            ),
+            ("circle", Curve::circle([13.0, 11.0, 0.0], 1.0).unwrap()),
+            (
+                "arc",
+                Curve::arc(
+                    [16.0, 10.0, 0.0],
+                    [17.0, 10.0, 0.0],
+                    [15.0, 10.0, 0.0],
+                    [1.0, 0.0, 0.0],
+                    [0.0, 1.0, 0.0],
+                )
+                .unwrap(),
+            ),
+            (
+                "curve_flat",
+                smooth(vec![
+                    [18.0, 10.0, 0.0],
+                    [19.0, 11.0, 0.0],
+                    [20.0, 10.0, 0.0],
+                    [21.0, 11.0, 0.0],
+                ]),
+            ),
+            (
+                "curve_3d",
+                smooth(vec![
+                    [22.0, 10.0, 0.0],
+                    [23.0, 11.0, 1.0],
+                    [24.0, 10.0, 0.0],
+                    [25.0, 11.0, 2.0],
+                ]),
+            ),
+            ("curve_eight", eight()),
+            ("line_short", line([0.0, 14.0, 0.0], [0.5, 14.0, 0.0])),
+            ("line_tiny", line([2.0, 14.0, 0.0], [2.05, 14.0, 0.0])),
+            (
+                "point",
+                Curve::Point {
+                    at: [6.0, 14.0, 0.0],
+                },
+            ),
+        ];
+        let mut named: Vec<_> = curves
+            .into_iter()
+            .map(|(name, curve)| (name, doc.add(curve)))
+            .collect();
+        let sheet = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| {
+            Body::ruled(&line(a, b), &line(c, d), false).unwrap()
+        };
+        let disc = Curve::circle([18.0, 1.0, 0.0], 1.0).unwrap();
+        let open = Body::cuboid([0.0, -5.0, 0.0], [2.0, 2.0, 2.0])
+            .unwrap()
+            .without_faces(&[0])
+            .unwrap();
+        for (name, body) in [
+            (
+                "plane_untrimmed",
+                sheet(
+                    [13.0, 0.0, 0.0],
+                    [15.0, 0.0, 0.0],
+                    [13.0, 2.0, 0.0],
+                    [15.0, 2.0, 0.0],
+                ),
+            ),
+            ("plane_trimmed", Body::planar(&[disc]).unwrap()),
+            (
+                "srf_bumpy",
+                sheet(
+                    [21.0, 0.0, 0.0],
+                    [23.0, 0.0, 1.0],
+                    [21.0, 2.0, 1.0],
+                    [23.0, 2.0, 0.0],
+                ),
+            ),
+            ("sphere", Body::sphere([10.0, 1.0, 1.0], 1.0).unwrap()),
+            ("box_open", open),
+        ] {
+            named.push((name, doc.add_body(body)));
+        }
+        doc.select(&[]);
+        run(doc, &["ClippingPlane", "19,18", "20,19"]);
+        named.push(("clipping", newest(doc)));
+        doc.select(&[]);
+        named
+    }
+
+    /// Rhino 8's picks among the same curves and surfaces, 5 December 2026 (#851).
+    #[test]
+    fn flat_and_crossing_shapes_are_picked_as_in_rhino() {
+        let mut doc = Document::default();
+        let named = shapes(&mut doc);
+        let flat = [
+            "line",
+            "polyline_flat",
+            "polyline_3d",
+            "circle",
+            "arc",
+            "curve_flat",
+            "curve_eight",
+            "line_short",
+            "line_tiny",
+        ];
+        assert_eq!(picks(&mut doc, &named, "SelPlanarCrv"), flat);
+        assert_eq!(
+            picks(&mut doc, &named, "SelPlanarSrf"),
+            ["plane_untrimmed", "plane_trimmed"]
+        );
+        assert_eq!(
+            picks(&mut doc, &named, "SelSelfIntersectingCrv"),
+            ["curve_eight"]
+        );
+        // They add to the selection, as Rhino's SelPlanarSrf kept a point selected.
+        let point = named.iter().find(|(name, _)| *name == "point").unwrap().1;
+        doc.select(&[point]);
+        run(&mut doc, &["SelPlanarSrf"]);
+        assert_eq!(doc.selection().len(), 3);
+        assert_eq!(doc.selection()[0], point);
     }
 
     /// As in Rhino, the curve selections leave a clipping plane's rectangle out: it is a kind
