@@ -47,6 +47,8 @@ pub(crate) struct Faces {
     pub(crate) turns: Option<std::sync::Arc<Vec<[u32; 4]>>>,
     /// For a big mesh, its turns as vertex numbers instead (#824).
     pub(crate) big_turns: Option<std::sync::Arc<crate::big_turns::BigTurns>>,
+    /// For a mesh whose wires are drawn apart in a window, its points and wires (`mesh_wires.rs`).
+    pub(crate) wires: Option<std::sync::Arc<crate::mesh_wires::MeshWires>>,
 }
 
 impl Faces {
@@ -631,6 +633,13 @@ impl Outlines {
             faces.colours = colours.map(std::sync::Arc::new);
             faces.turns = Some(std::sync::Arc::new(turns));
             faces.big_turns = big.map(std::sync::Arc::new);
+            // A linetype that dashes the wires keeps them as ordinary lines, which dash.
+            faces.wires = look
+                .dashes
+                .is_empty()
+                .then(|| crate::mesh_wires::MeshWires::of(mesh))
+                .flatten()
+                .map(std::sync::Arc::new);
         }
         // Its outline edges, drawn as its edges are, thicker than its wires (#663).
         let edges = crate::meshes::outline(mesh, &borders)
@@ -670,6 +679,7 @@ impl Outlines {
             kind,
             turns: None,
             big_turns: None,
+            wires: None,
             face_kind: match look.line {
                 crate::LineKind::Edge => crate::FaceKind::Nurbs,
                 crate::LineKind::MeshWire => crate::FaceKind::Mesh,

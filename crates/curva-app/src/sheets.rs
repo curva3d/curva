@@ -54,6 +54,7 @@ pub(crate) struct ModelScene {
     turns: Arc<Vec<curva_viewport::PlacedTurn>>,
     /// The same of big meshes, held once each (#824).
     big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
+    mesh_wires: Arc<Vec<curva_viewport::PlacedWires>>,
     /// What its positions are measured from: the middle of the model (#225).
     origin: Point,
     made: bool,
@@ -303,6 +304,7 @@ impl Curva {
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);
+        let mesh_wires = Arc::clone(&model.mesh_wires);
         let model_faces = Arc::clone(&model.faces);
         let origin = model.origin;
         // The camera measured as the model's positions are, from its middle (#225).
@@ -323,6 +325,7 @@ impl Curva {
             circles: Arc::default(),
             turns,
             big_turns,
+            mesh_wires,
             overlay: Arc::default(),
             preview_faces: Arc::default(),
             objects: Arc::default(),
@@ -381,6 +384,7 @@ impl Curva {
             let parts = curva_viewport::SceneParts::shared(&outlines);
             scene.turns = Arc::new(parts.turns);
             scene.big_turns = Arc::new(parts.big_turns);
+            scene.mesh_wires = Arc::new(parts.mesh_wires);
             scene.origin = origin;
             scene.made = true;
         }

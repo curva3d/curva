@@ -85,6 +85,8 @@ pub(crate) struct Scene {
     pub(crate) section_lines: Arc<Vec<Vertex>>,
     /// Big meshes' turns, as for [`Drawing::big_turns`].
     pub(crate) big_turns: Arc<Vec<crate::PlacedBigTurns>>,
+    /// Meshes' wires, as for [`Drawing::mesh_wires`].
+    pub(crate) mesh_wires: Arc<Vec<crate::PlacedWires>>,
 }
 
 /// [`draw_picture`], with uploads split into blocks of at most `chunk_bytes`.
@@ -206,6 +208,7 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         circles: Arc::clone(&scene.circles),
         turns: Arc::clone(&scene.turns),
         big_turns: Arc::clone(&scene.big_turns),
+        mesh_wires: Arc::clone(&scene.mesh_wires),
         overlay: Arc::clone(&empty),
         preview_faces: Arc::new(Vec::new()),
         objects: Arc::clone(&scene.objects),

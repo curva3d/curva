@@ -32,6 +32,8 @@ pub struct Drawing {
     pub turns: Arc<Vec<crate::PlacedTurn>>,
     /// Big meshes' turns, held once each ([`crate::SceneParts::big_turns`]).
     pub big_turns: Arc<Vec<crate::PlacedBigTurns>>,
+    /// Meshes' wires, each mesh's points held once ([`crate::SceneParts::mesh_wires`]).
+    pub mesh_wires: Arc<Vec<crate::PlacedWires>>,
     /// Which object each number in `scene` and `faces` stands for ([`crate::SceneParts`]);
     /// empty when their vertices carry no numbers.
     pub objects: Arc<Vec<u64>>,
