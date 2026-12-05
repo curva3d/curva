@@ -108,13 +108,15 @@ pub(super) struct ShapePart {
     pub(super) entity: Entity,
     /// Whether its back may be left out where none can show: closed, wound outward, not mirrored.
     pub(super) closed: bool,
-    /// The box round it, where it sits.
-    pub(super) bounds: ([f64; 3], [f64; 3]),
+    /// The ball round it, where it sits: its middle and radius.
+    pub(super) reach: ([f64; 3], f64),
+    /// Whether its back is left out in this view now.
+    pub(super) backless: bool,
 }
 
 impl ShapePart {
     /// Sets what follows from `shape` sitting at its placement: whether its back may be left out,
-    /// and its box.
+    /// and the ball round it.
     fn place(&mut self, meshes: &ShapeMeshes, shape: &PlacedShape) {
         let (outward, unplaced) = meshes.shape_of(self.shape);
         let p = &shape.placement;
@@ -122,7 +124,7 @@ impl ShapePart {
             - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0])
             + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
         self.closed = shape.closed && outward && turn > 0.0;
-        self.bounds = super::backs::placed_box(unplaced, p);
+        self.reach = super::backs::ball_round(super::backs::placed_box(unplaced, p));
     }
 }
 
@@ -155,7 +157,8 @@ impl ViewScene {
             placement: shape.placement,
             entity,
             closed: false,
-            bounds: ([0.0; 3], [0.0; 3]),
+            reach: ([0.0; 3], 0.0),
+            backless: false,
         };
         part.place(meshes, shape);
         part

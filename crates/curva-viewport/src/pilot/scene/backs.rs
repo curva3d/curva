@@ -104,21 +104,19 @@ pub(super) fn placed_box((low, high): (Point, Point), placement: &[[f64; 4]; 4])
     out
 }
 
-/// Whether the box `low` to `high` lies wholly beyond the near cut of `lens`, with room to spare
-/// for rounding on the graphics card: then the camera is outside it and the near cut slices
-/// nothing of it.
-pub(super) fn beyond_near((low, high): (Point, Point), lens: &crate::camera::Lens) -> bool {
+/// The ball round the box `low` to `high`: its middle, and half its diagonal.
+pub(super) fn ball_round((low, high): (Point, Point)) -> (Point, f64) {
+    let middle = std::array::from_fn(|k| (low[k] + high[k]) / 2.0);
+    let half = minus(high, middle);
+    (middle, dot(half, half).sqrt())
+}
+
+/// Whether the ball round `middle` of `radius` lies wholly beyond the near cut of `lens`, with room
+/// to spare for rounding on the graphics card: then the camera is outside it and the near cut
+/// slices nothing of it. One measure for each copy, as every copy is asked every frame.
+pub(super) fn beyond_near((middle, radius): (Point, f64), lens: &crate::camera::Lens) -> bool {
     let spare = lens.near.abs() * 0.1;
-    (0..8).all(|corner| {
-        let p: Point = std::array::from_fn(|k| {
-            if corner & (1 << k) == 0 {
-                low[k]
-            } else {
-                high[k]
-            }
-        });
-        dot(minus(p, lens.eye), lens.forward) > lens.near + spare
-    })
+    dot(minus(middle, lens.eye), lens.forward) - radius > lens.near + spare
 }
 
 impl ViewScene {
@@ -133,18 +131,22 @@ impl ViewScene {
         open: bool,
     ) {
         // Asked every frame, as the camera moves: nothing is made unless a copy changes.
-        let changed: Vec<(Entity, [u32; 3], crate::FaceKind, u32)> = self
+        let changed: Vec<(Entity, [u32; 3], crate::FaceKind, u32, bool)> = self
             .shape_parts
-            .values()
-            .filter(|part| {
-                let backless = !open && part.closed && beyond_near(part.bounds, lens);
-                backless != self.backless.contains(&part.entity)
+            .values_mut()
+            .filter_map(|part| {
+                let backless = !open && part.closed && beyond_near(part.reach, lens);
+                (backless != part.backless).then(|| {
+                    part.backless = backless;
+                    (part.entity, part.colour, part.kind, part.object, backless)
+                })
             })
-            .map(|part| (part.entity, part.colour, part.kind, part.object))
             .collect();
-        for (entity, colour, kind, number) in changed {
-            if !self.backless.remove(&entity) {
+        for (entity, colour, kind, number, backless) in changed {
+            if backless {
                 self.backless.insert(entity);
+            } else {
+                self.backless.remove(&entity);
             }
             let id = objects.get(number as usize);
             let picked = id.is_some_and(|id| self.picked.contains(id));
@@ -200,19 +202,26 @@ mod tests {
         assert!(!wound_outward(&one_round), "one triangle turned round");
     }
 
-    /// A box beyond the near cut is; one the camera is in, or the near cut slices, is not.
+    /// The ball round a box beyond the near cut is beyond it; round one the camera is in, or the
+    /// near cut slices, it is not.
     #[test]
     fn a_box_beyond_the_near_cut_is_and_one_round_the_camera_is_not() {
         let mut camera = crate::StandardView::Perspective.camera();
         camera.frame([-10.0; 3], [10.0; 3]);
         let lens = camera.lens();
-        assert!(beyond_near(([-10.0; 3], [10.0; 3]), &lens));
+        assert!(beyond_near(ball_round(([-10.0; 3], [10.0; 3])), &lens));
         let eye = lens.eye;
         let round_eye = (eye.map(|v| v - 1.0), eye.map(|v| v + 1.0));
-        assert!(!beyond_near(round_eye, &lens), "the camera is inside");
+        assert!(
+            !beyond_near(ball_round(round_eye), &lens),
+            "the camera is inside"
+        );
         let at_near: Point = std::array::from_fn(|k| eye[k] + lens.forward[k] * lens.near);
         let sliced = (at_near.map(|v| v - 0.5), at_near.map(|v| v + 0.5));
-        assert!(!beyond_near(sliced, &lens), "the near cut slices it");
+        assert!(
+            !beyond_near(ball_round(sliced), &lens),
+            "the near cut slices it"
+        );
     }
 
     /// A box turned a quarter round and moved stays a box round the same corners.
