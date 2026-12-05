@@ -19,6 +19,16 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 5 December 2026 (evening, headless, and a test Rhino)
+
+- **#933 on main 0a21794, against my own real commands:** MeshEllipsoid and MeshTruncatedCone are the same as Rhino (92 points, 30.5645; 132 points, 63.6767). SubDEllipsoid at 3 × 4 and SubDTruncatedCone open at 2 × 4 give Rhino's nets and extents, but Curva starts both from other counts than Rhino's own: new issue #938, with the options all four lack. `MeshPlane`'s points are now numbered along x first, as Rhino.
+- **Polygon (#934, fix for #931):** `Mode`, `Edge` (with `Flip`) and `Star` are offered; Edge from 0,0 to 4,0 at 6 sides gives a 24-long hexagon. Rhino's Vertical and AroundCurve are not added.
+- **Rhino's settings:** the run added `MeshTruncatedCone` FirstRadius 3 and Height 5 to the owner's settings file, as typing a size in that command always does.
+
+- **DupMeshHoleBoundary and DupMeshEdge (#937, main cdde3dd), against my own real commands,** with the edge picked beforehand on a 10 × 10 MeshPlane: the outer border (40, starting at the picked edge), a one-face hole (4), and the border again from a side edge, each with the same start and direction; the bottom edge run (10, breaking at the corners), the hole's single edge (1), and a welded inner edge refused with Rhino's words. All the same.
+
+- **For the owner's return, on screen:** backs of closed solids and meshes left out where none can show (#939).
+
 ## Testing stream — 5 December 2026 (afternoon, headless, and a test Rhino)
 
 - **Commands that waited for a Rhino run, now measured in real Rhino 8:** Block (objects become one instance in place; Rhino also asks a description and a URL), Insert (scale 1, and scale 2 at 90°), ExplodeBlock, MergeAllFaces (as MergeAllCoplanarFaces: 1 face, 4 edges, 200), and UnifyMeshNormals, CullDegenerateMeshFaces and RebuildMeshNormals on a sphere mesh: all the same. Polygon draws Rhino's shape (6 sides circumscribed, 34.641 from 5,2.887) but lacks Edge, Star, Vertical and AroundCurve: new issue #931.
@@ -395,7 +405,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 20 differs, 2 missing, 239 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 21 differs, 2 missing, 244 same, 71 same*.
 
 ### Curves
 
@@ -423,7 +433,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
-| Polygon | differs | #931 | 6 sides circumscribed: 34.641 from 5,2.887, as real _Polygon; Edge, Star, Vertical, AroundCurve missing, Mode is a toggle |
+| Polygon | same |  | 6 sides circumscribed: 34.641 from 5,2.887, as real _Polygon; Mode, Edge (with Flip) and Star since #934; Vertical and AroundCurve not added |
 | Helix | same |  | length 188.755 against 188.760 |
 | Spiral | same |  | 220.170 against 220.176 |
 | Points | same |  |  |
@@ -619,6 +629,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SplitDisjointMesh | same |  | boxes apart and touching at one corner point split in two; side by side or along an edge they stay one, with Rhino's message (main bad9ebc, #922) |
 | RebuildMesh | same |  | MeshBox keeps 726 points and 600 faces and loses its texture coordinates, as real RebuildMesh (main bad9ebc) |
 | MeshPolyline | same |  | L and irregular pentagon: the same triangles as real MeshPolyline; U shape: its isosceles trapezoid is split the other way (a tie, known in #927) (main 1fd4dfd) |
+| MeshEllipsoid | same |  | axes 4, 2, 1: 92 points, 100 faces, 30.5645, as real MeshEllipsoid (main 0a21794); options Corner, Diameter, FromFoci, AroundCurve missing (#938) |
+| MeshTruncatedCone | same |  | r3 to r1, h5: 132 points, 120 faces, 63.6767, as real MeshTruncatedCone; options missing (#938) |
+| DupMeshHoleBoundary | same |  | 10 x 10 MeshPlane: outer border 40 from the picked edge (3,0), a one-face hole 4 from (5,5), the border again from (0,7) running up: as real DupMeshHoleBoundary (main cdde3dd) |
+| DupMeshEdge | same |  | bottom run 0,0 to 10,0 (breaks at the corners), the hole's single edge 1, a welded inner edge refused with Rhino's words: as real DupMeshEdge (main cdde3dd) |
 
 ### SubD
 
@@ -646,6 +660,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Bevel | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | SubDLoft | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md); open cubics (#821): 10 pts, 4 faces, 10 creases, limit (0.078,0.156,0)-(7.922,2.5,10) exactly as real -SubDLoft |
 | MultiPipe | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| SubDEllipsoid | differs | #938 | at 3 x 4 the same net and extents as Rhino; starts at 10 x 10 where Rhino starts at 3 x 4 |
+| SubDTruncatedCone | differs | #938 | open at 2 x 4 the same as Rhino; starts solid at 8 x 3 where Rhino starts open at 2 x 4 |
 
 ### Annotation
 

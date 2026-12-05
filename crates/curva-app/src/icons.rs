@@ -384,6 +384,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         selection::selection_3,
         selection::selection_4,
         selection::selection_5,
+        selection::selection_6,
         editing::editing,
         organising::organising_1,
         organising::organising_2,

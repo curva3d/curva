@@ -688,6 +688,33 @@ quiet run of a first version of the change: *meshes* 17.9 and 18.0 ms on main, 1
 
 *Meshes* in Shaded now meets the 16 ms target. On *Large*, Bevy's faces take about 1 ms less.
 
+### Meshes drawn from shared positions (5 December 2026)
+
+Each corner of each mesh triangle had a position of its own, with its own normal: on *meshes*, 47
+million positions for 15.7 million triangles, where the rings have 7.8 million points. Corners of
+one point now share a position wherever they carry the same normal and colour (`meshes.rs`). The
+same machine, release builds without debug information, main (a080af8, with the backs left out)
+and then with this, run in turn. Memory is each program's peak, read from Windows' counters twice a
+second through the run. Other streams' builds and tests ran during all runs but the first, so the
+processor's work per frame cannot be compared.
+
+| *Meshes* | Shaded, main | Shaded, after | Wireframe, main | Wireframe, after |
+|---|---|---|---|---|
+| Between frames (median) | 13.4, 13.5 ms | 11.5, 10.5 ms | 12.9, 12.4 ms | 13.0, 11.7 ms |
+| Graphics memory at its peak | 2.67, 2.61 GB | 1.42, 1.36 GB | 2.86, 2.86 GB | 1.86, 1.86 GB |
+| Curva's own memory at its peak | 9.64, 10.40 GB | 6.37, 6.48 GB | 10.21, 9.52 GB | 6.75, 6.75 GB |
+| First frame | 21.9, 21.7 s | 23.2, 21.1 s | 20.8, 23.6 s | 21.3, 21.8 s |
+
+Curva's lines on the card did not change (5.1 to 5.3 ms in Shaded, 6.8 to 6.9 ms in Wireframe).
+*Large* has no meshes and did not change: 20.8 and 21.0 ms between frames, graphics memory 1.11 GB
+both times, Curva's own 3.65 and 3.67 GB.
+
+An empty scene takes 1.05 GB of graphics memory by the same counters (the window, Bevy and its
+lighting), so the rings now take about 0.3 to 0.4 GB in Shaded, from about 1.6 GB, and about
+0.8 GB in Wireframe, which also holds their silhouettes. The first frame stays at about 22 s on
+*meshes*. *Large*'s, 16.7 and 17.7 s here, was 4.4 to 5.6 s in November on a quiet machine; it is
+to be measured again on one.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva

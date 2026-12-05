@@ -121,3 +121,49 @@ fn faces_and_style_changing_together_do_not_reach_removed_parts() {
     let pixel = middle(&mut pilot, &device, &queue, &view);
     assert_ne!(pixel, BACKGROUND, "the new slab shows");
 }
+
+/// A mesh drawn from positions its corners share looks exactly as with a position for each
+/// corner: the same triangles, each corner where it was with the same normal.
+#[test]
+fn a_mesh_drawn_from_shared_positions_looks_the_same() {
+    let _turn = one_at_a_time();
+    let ring = curva_mesh::Mesh::mesh_torus(&curva_mesh::Frame::world(), 10.0, 3.0, (20, 40));
+    let picture = |drawn: curva_kernel::BodyMesh| -> Option<Vec<u8>> {
+        let (mut pilot, device, queue) = pilot()?;
+        let mut view = drawing(StandardView::Perspective, Vec::new());
+        let mut camera = StandardView::Perspective.camera();
+        camera.frame([-7.0, -7.0, -2.0], [7.0, 7.0, 2.0]);
+        view.camera = camera;
+        view.matrix = camera.matrix(f64::from(super::SIZE[0]) / f64::from(super::SIZE[1]));
+        let mut placement = [[0.0; 4]; 4];
+        (0..4).for_each(|k| placement[k][k] = 1.0);
+        view.shapes = Arc::new(vec![PlacedShape {
+            object: 0,
+            colour: [0.6; 3],
+            mesh: Arc::new(drawn),
+            placement,
+            colours: None,
+            kind: FaceKind::Mesh,
+            closed: true,
+        }]);
+        for _ in 0..3 {
+            pilot.draw(&view, super::SIZE);
+        }
+        let texture = pilot.draw(&view, super::SIZE)?;
+        Some(crate::gpu::read_texture(
+            &device,
+            &queue,
+            &texture,
+            super::SIZE,
+        ))
+    };
+    let (Some(apart), Some(shared)) = (
+        picture(crate::meshes::body_mesh(&ring).0),
+        picture(crate::meshes::shared_body_mesh(&ring).0),
+    ) else {
+        return;
+    };
+    let shown = apart.chunks(4).filter(|p| p[..3] != BACKGROUND[..3]);
+    assert!(shown.count() > 300, "the ring shows");
+    assert!(apart == shared, "the same picture");
+}

@@ -81,6 +81,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelOpenPolysrf", [], false, sel_kinds::SelOpenPolysrf),
     recipe!("SelTrimmedSrf", [], false, sel_kinds::SelTrimmedSrf),
     recipe!("SelUntrimmedSrf", [], false, sel_kinds::SelUntrimmedSrf),
+    recipe!("SelPlanarSrf", [], false, sel_kinds::SelPlanarSrf),
     recipe!("SelDim", [], false, sel_kinds::SelDim),
     recipe!("SelText", [], false, sel_kinds::SelText),
     recipe!("SelLeader", [], false, sel_kinds::SelLeader),
@@ -90,6 +91,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelBlockInstance", [], false, sel_kinds::SelBlockInstance),
     recipe!("SelShortCrv", [], false, sel_sizes::SelShortCrv),
     recipe!("SelSmall", [], false, sel_sizes::SelSmall),
+    recipe!("SelPlanarCrv", [], false, sel_kinds::SelPlanarCrv),
+    recipe!(
+        "SelSelfIntersectingCrv",
+        [],
+        false,
+        sel_kinds::SelSelfIntersectingCrv
+    ),
     listed!(
         "SelBlockInstanceNamed",
         [],
