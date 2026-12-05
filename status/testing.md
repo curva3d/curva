@@ -19,6 +19,12 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (headless, and a test Rhino)
+
+- **Groups (#951, main ec13b94), against my own real commands:** two new groups are Group01 and Group02; `-SelGroup` takes Group01, nothing for group01, and both for Group*; SetGroupName on one member renames its group; AddToGroup by name joins Group01, and a new name makes a new group; RemoveFromGroup takes out only the picked member. All as Rhino.
+- **For the owner's return, on screen:** the large model's first picture (#949).
+- **SelChain (#954, main 385a14e), against my own real command:** three lines end to end with a 45° turn before the third, a line straight on behind, and one apart. With L2 picked, Tangency takes the straight run of three, and Position the turned line too. Rhino's option was set back to Tangency.
+
 ## Testing stream — 5 December 2026 (late night, headless, and a test Rhino)
 
 - **SwapMeshEdge (#945, main bec05e8), against my own real command:** on a triangulated 10 × 10 MeshPlane the diagonal (3,3)–(4,4) turns into the same triangles as in Rhino. An inner edge between two quads and a border edge are refused, as Rhino refuses them; Rhino's message is "Select a mesh edge shared by two triangles.", Curva's "Choose a mesh edge between two triangles."
@@ -420,7 +426,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 250 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 255 same, 71 same*.
 
 ### Curves
 
@@ -762,6 +768,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelSelfIntersectingCrv | same |  | only the figure-8 taken, as real SelSelfIntersectingCrv (main 4cee4b8) |
 | SelDupAll | same |  | a line and its reverse, a circle twice: all four taken, not the box or the arc, as real SelDupAll (main d2f63b6) |
 | SelObjectsWithHistory | same |  | only the object made with history taken (Rhino: an extrusion; Curva: a mirror, its only history command here), as real SelObjectsWithHistory |
+| SelGroup | same |  | Group01 by name, group01 nothing (case counts), Group* both groups, as real -SelGroup (main ec13b94) |
+| SelChain | same |  | L2 picked: Tangency takes L0, L1, L2 and stops at a 45° turn; Position takes that line too, as real SelChain (main 385a14e) |
 
 ### Views
 
@@ -820,6 +828,9 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | BringForward | same* |  | takes objects as Rhino; draw order only visible on screen |
 | SendBackward | same* |  | takes objects as Rhino; draw order only visible on screen |
 | UnweldEdge | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| SetGroupName | same |  | a member picked renames its whole group to Doors, as real SetGroupName |
+| AddToGroup | same |  | a lone object added to Group01 by name; a new name makes a new group, as real AddToGroup |
+| RemoveFromGroup | same |  | one picked member leaves the group and the rest stay, as real RemoveFromGroup (Copy=No) |
 
 ### Files
 
