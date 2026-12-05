@@ -4,6 +4,7 @@ use crate::{MeshVertex, Vertex};
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 
+mod big_turns;
 mod circles;
 mod depth;
 mod drawing;
@@ -50,6 +51,10 @@ struct ViewSlot {
     scene: Option<Arc<Uploaded<Vertex>>>,
     /// Meshes' wires from those lines, drawn as plain one-pixel lines; shared the same way.
     wires: Option<Arc<Uploaded<Vertex>>>,
+    /// The hatch patterns' lines on this view's sections (#284).
+    section_lines: Option<Uploaded<Vertex>>,
+    /// The turns of each big mesh that may be on its silhouette in this view (#824).
+    big_runs: Vec<Vec<std::ops::Range<u32>>>,
     /// How this view draws the model.
     style: crate::Style,
 }
@@ -78,6 +83,8 @@ pub struct LineRenderer {
     circles: Option<Uploaded<crate::PlacedCircle>>,
     /// The turns of curved faces, shared the same way.
     turns: Option<Uploaded<crate::PlacedTurn>>,
+    /// Big meshes' turns, shared the same way, and what draws them (#824).
+    big_turns: big_turns::BigTurnLines,
     overlay: Option<Uploaded<Vertex>>,
     /// The ghosted faces of a command's preview.
     preview_faces: Option<Uploaded<MeshVertex>>,
@@ -195,6 +202,8 @@ impl LineRenderer {
                     grid: None,
                     scene: None,
                     wires: None,
+                    section_lines: None,
+                    big_runs: Vec::new(),
                     style: crate::Style::wireframe(),
                 }
             })
@@ -212,6 +221,7 @@ impl LineRenderer {
         let (see_through, preview) = (see_through_faces(), preview_faces());
         let see_through_faces = face("curva see-through faces", &see_through, true);
         let ghost_faces = face("curva preview faces", &preview, true);
+        let big_turns = big_turns::BigTurnLines::new(device, format, &layout);
         let circle = |ink| circles::circle_pipeline(device, format, &pipeline_layout, ink);
         Self {
             grid,
@@ -232,6 +242,7 @@ impl LineRenderer {
             surfaces: None,
             circles: None,
             turns: None,
+            big_turns,
             overlay: None,
             preview_faces: None,
             compositor: crate::glass::Compositor::new(device, format),
@@ -472,6 +483,10 @@ impl LineRenderer {
                 chunk,
             ));
         }
+        if stale(slot.section_lines.as_ref(), &drawing.section_lines) {
+            let (lines, size) = (&drawing.section_lines, LINE_VERTEX_SIZE);
+            slot.section_lines = Some(upload(device, queue, lines, line_bytes, size, 2, chunk));
+        }
         if stale(slot.scene.as_deref(), &drawing.scene) {
             self.update_scene(device, queue, drawing);
         }
@@ -538,6 +553,12 @@ impl LineRenderer {
             let bytes = turns::turn_bytes;
             let size = turns::TURN_SIZE;
             self.turns = Some(upload(device, queue, &drawing.turns, bytes, size, 1, chunk));
+        }
+        if !drawing.style.solid() {
+            self.big_turns.update(device, queue, &drawing.big_turns);
+            if let Some(slot) = self.slots.get_mut(drawing.slot) {
+                slot.big_runs = self.big_turns.runs(&drawing.matrix);
+            }
         }
         if stale(self.overlay.as_ref(), &drawing.overlay) {
             self.overlay = Some(upload(
@@ -674,11 +695,15 @@ impl LineRenderer {
                 circles::draw_circles(pass, &self.circle_lines[ink as usize], circles);
             }
         }
+        if let Some(lines) = slot.section_lines.as_ref() {
+            Self::draw_segments(pass, &self.lines[Ink::Own as usize], lines);
+        }
         // Where faces hide nothing, curved ones show their silhouettes as lines, as in Rhino.
-        if !slot.style.solid()
-            && let Some(turns) = self.turns.as_ref()
-        {
-            turns::draw_turns(pass, &self.turn_lines, turns);
+        if !slot.style.solid() {
+            if let Some(turns) = self.turns.as_ref() {
+                turns::draw_turns(pass, &self.turn_lines, turns);
+            }
+            self.big_turns.draw(pass, &slot.big_runs);
         }
         // Ghosted faces go over the lines, so lines behind a face show through it, dimmed,
         // while lines on its near side stay in front.

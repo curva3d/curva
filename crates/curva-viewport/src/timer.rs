@@ -240,6 +240,7 @@ mod tests {
 
     #[test]
     fn the_viewport_asks_only_for_the_baseline_and_extras_the_card_has() {
+        let _turn = crate::device_turn::take();
         let Some(adapter) = adapter() else {
             eprintln!("no graphics adapter, so not checked");
             return;
@@ -257,6 +258,7 @@ mod tests {
 
     #[test]
     fn without_the_cards_timer_there_is_nothing_to_time() {
+        let _turn = crate::device_turn::take();
         let Some(adapter) = adapter() else {
             eprintln!("no graphics adapter, so not checked");
             return;
@@ -269,6 +271,7 @@ mod tests {
 
     #[test]
     fn the_timer_reads_back_the_time_of_a_pass() {
+        let _turn = crate::device_turn::take();
         let Some(adapter) = adapter() else {
             eprintln!("no graphics adapter, so not checked");
             return;

@@ -786,6 +786,7 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
         display: "Wireframe".to_owned(),
         locked: false,
         hidden_layers: Vec::new(),
+        look: None,
     };
     state.layouts = vec![
         Layout {
@@ -813,6 +814,29 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
         let mut turned = state.clone();
         turned.layouts[0].details[0].projection = key.to_owned();
         assert_eq!(round_trip(&turned).layouts[0].details[0].projection, key);
+    }
+    // A detail turned another way comes back looking that way (#873), flat or in perspective.
+    let isometric = [-1.0, 1.0, -1.0];
+    for (scale, lens) in [(Some(0.02), None), (None, Some(35.0))] {
+        let mut turned = state.clone();
+        let detail = &mut turned.layouts[0].details[0];
+        detail.projection = "Perspective".to_owned();
+        detail.scale = scale;
+        detail.look = curva_document::layouts::DetailLook::new(isometric, [0.0, 0.0, 1.0], lens);
+        let (sent, back) = (detail.clone(), round_trip(&turned));
+        let back = &back.layouts[0].details[0];
+        let (was, is) = (sent.look.unwrap(), back.look.unwrap());
+        assert!(curva_kernel::gap(was.direction, is.direction) < 1e-9);
+        assert!(curva_kernel::gap(was.up, is.up) < 1e-9);
+        assert!(curva_kernel::gap(sent.target, back.target) < 1e-6);
+        match (scale, lens) {
+            (Some(scale), _) => assert!((back.scale.unwrap() - scale).abs() < 1e-12),
+            (None, lens) => {
+                assert!(back.scale.is_none());
+                assert!((is.lens.unwrap() - lens.unwrap()).abs() < 1e-9);
+                assert!((back.distance - 100.0).abs() < 1e-6, "{}", back.distance);
+            }
+        }
     }
     // Rhino keeps page units per model unit (#478): 1:50 is 0.02 in millimetres, 20 in metres.
     let ratio_written = |state: &State| {
@@ -976,6 +1000,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            look: None,
         }],
         user_text: Default::default(),
         revisions: Vec::new(),
@@ -1468,6 +1493,7 @@ fn details_keep_their_display_mode_and_lock() {
         display: display.to_owned(),
         locked,
         hidden_layers: Vec::new(),
+        look: None,
     };
     state.layouts = vec![Layout {
         id: 0,
@@ -1541,6 +1567,7 @@ fn layers_turned_off_in_a_detail_stay_off_in_it() {
         display: "Wireframe".to_owned(),
         locked: false,
         hidden_layers: hidden,
+        look: None,
     };
     state.layouts = vec![Layout {
         id: 0,
@@ -1627,6 +1654,7 @@ fn clipping_planes_come_back_cutting_the_same_side_in_the_same_views() {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            look: None,
         }],
         user_text: Default::default(),
         revisions: Vec::new(),

@@ -2,7 +2,7 @@
 //! where a dragged row would land, column dividers, a tree's arrows and drag grips, and plain
 //! fields and ticks for cells.
 
-use super::{LINE, TIGHT_GAP, colours};
+use super::{ITEM_GAP, LINE, ROW, TIGHT_GAP, colours};
 use eframe::egui;
 
 /// A header's words, small and quiet, starting at `at` (the middle of their left end).
@@ -87,6 +87,46 @@ pub(crate) fn plain_field(ui: &mut egui::Ui, text: &mut String, width: f32) -> e
             .margin(egui::Margin::symmetric(2, 0))
             .desired_width(width),
     )
+}
+
+/// A list's row across the panel, laid out by `add`: washed when `picked`, marked as chosen when
+/// `open` (the one being shown). Words in it ([`row_words`]) leave clicks to the row.
+pub(crate) fn list_row(
+    ui: &mut egui::Ui,
+    picked: bool,
+    open: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), ROW);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if open {
+        super::chosen_mark(ui.painter(), rect);
+    } else if picked {
+        super::chosen_wash(ui.painter(), rect);
+    } else if response.hovered() {
+        super::hover_wash(ui.painter(), rect);
+    }
+    let inside = egui::UiBuilder::new()
+        .max_rect(rect)
+        .layout(egui::Layout::left_to_right(egui::Align::Center));
+    ui.scope_builder(inside, |ui| {
+        ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        add(ui);
+    });
+    response
+}
+
+/// Words in a [`list_row`], cut short where they do not fit.
+pub(crate) fn row_words(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
+    ui.add(egui::Label::new(words).selectable(false).truncate());
+}
+
+/// Words at the right end of a [`list_row`], dropped when there is no room.
+pub(crate) fn row_end(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.add_space(ITEM_GAP);
+        row_words(ui, words);
+    });
 }
 
 /// A bare tick in a cell, with no name beside it.

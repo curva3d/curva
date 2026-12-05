@@ -138,3 +138,71 @@ fn flat_faces_take_the_style_s_colour_unlit_and_locked_ones_keep_their_own() {
         "a locked object keeps its own grey, as in Rhino: {locked:?}"
     );
 }
+
+/// #284: a section's hatch line lying on a slanted cut shows over the fill it lies on, and the
+/// plane that makes the cut does not cut it away.
+#[test]
+fn a_hatch_line_on_a_slanted_cut_shows_over_its_fill() {
+    use super::picture::{Scene, draw_picture_in_chunks};
+    use std::sync::Arc;
+    // The plane through the origin keeping the side `keep` points to, seen from the other side.
+    let (s, c) = 0.5f32.sin_cos();
+    let keep = [0.0, s, -c];
+    let across = [1.0, 0.0, 0.0];
+    let up = [0.0, c, s];
+    let at = |a: f32, b: f32, into: f32| -> [f32; 3] {
+        std::array::from_fn(|i| across[i] * a + up[i] * b + keep[i] * into)
+    };
+    let (yellow, blue) = ([1.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let face = |a: f32, b: f32, into: f32, colour| crate::MeshVertex {
+        position: at(a, b, into),
+        normal: keep,
+        colour,
+        object: crate::NO_OBJECT,
+        kind: crate::FaceKind::Given,
+    };
+    let quad = |into: f32, size: f32, colour| {
+        let corner = |a: f32, b: f32| face(a * size, b * size, into, colour);
+        let (low, right, high, left) = (
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            corner(1.0, 1.0),
+            corner(-1.0, 1.0),
+        );
+        vec![low, right, high, low, high, left]
+    };
+    let end = |a: f32| crate::Vertex {
+        position: at(a, 0.0, 1e-5),
+        colour: blue,
+        width: -3.0,
+        object: crate::NO_OBJECT,
+        kind: crate::LineKind::Given,
+        pattern: 0,
+    };
+    let mut camera = crate::StandardView::Top.camera();
+    camera.frame([-10.0; 3], [10.0; 3]);
+    // Every picture shows its middle, where the line crosses the fill: how blue it is.
+    let middle = |faces: Vec<crate::MeshVertex>| {
+        let picture = super::Picture {
+            faces,
+            matrix: camera.matrix(1.0),
+            light: camera.forward().map(|v| v as f32),
+            style: crate::Style::shaded(),
+            ..super::Picture::default()
+        };
+        let scene = Scene {
+            section_lines: Arc::new(vec![end(-8.0), end(8.0)]),
+            clips: vec![[-keep[0], -keep[1], -keep[2], 0.0]],
+            ..Scene::default()
+        };
+        let pixels =
+            draw_picture_in_chunks(picture, [65, 65], true, super::CHUNK_BYTES, &scene).ok()?;
+        let pixel = (32 * 65 + 32) * 4;
+        Some([pixels[pixel], pixels[pixel + 1], pixels[pixel + 2]])
+    };
+    let Some([r, g, b]) = middle(quad(1e-5, 9.0, yellow)) else {
+        eprintln!("no graphics adapter to draw with, so not checked");
+        return;
+    };
+    assert!(b > 200 && r < 80 && g < 80, "the line: {r} {g} {b}");
+}

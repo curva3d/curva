@@ -35,14 +35,14 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Ellipse | Center; end of first axis; end of second axis | `Deformable` `Vertical` `Corner` `Diameter` `FromFoci` `MarkFoci` `AroundCurve` | `Diameter` `Corner` | partly |
 | Rectangle | Two opposite corners | `3Point` `EdgeMidpoint` `Vertical` `Center` `AroundCurve` `Rounded` | `Center` `3Point` | partly |
 | Point | Pick a location | none | none | done |
-| Divide | Select curves; number of segments, or `Length` / `EqualChordLength` and a number | `Length` `EqualChordLength` `Split` `DeleteRemainder` `MarkEnds` `GroupOutput` | none | partly |
+| Divide | Select curves; number of segments, or `Length` / `EqualChordLength` and a number | `Length` `EqualChordLength` `Split` `DeleteRemainder` `MarkEnds` `GroupOutput` | `Length` `Split` | partly |
 | CloseCrv | Select open curves; Enter | `CloseWideGapsWithLine` `Tolerance` | none | partly |
 | TweenCurves | First curve; second curve; click an end to flip | `Number` `OutputLayer` `MatchMethod` `SampleNumber` `Flip` | none | partly |
-| Offset | Select a curve; click the side | `Distance` `Loose` `Corner` `Trim` `ThroughPoint` `Tolerance` `BothSides` `InCPlane` `Cap` `OutputLayer` | `Distance` `ThroughPoint` `BothSides` `Cap` | partly |
-| Fillet | First curve near its end; second curve near its end | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | `Radius` | partly |
+| Offset | Select a curve; click the side | `Distance` `Loose` `Corner` `Trim` `ThroughPoint` `Tolerance` `BothSides` `InCPlane` `Cap` `OutputLayer` | `Distance` `Corner` `ThroughPoint` `BothSides` `Cap` | partly |
+| Fillet | First curve near its end; second curve near its end | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | `Radius` `Join` `Trim` `ExtendArcsBy` | partly |
 | FilletCorners | Select polycurves; Enter; radius typed or by two points (on Rhino's Fillet page) | none | none | partly |
-| Chamfer | First curve near its end; second curve near its end | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | `Distances` | partly |
-| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveTangents` | none | partly |
+| Chamfer | First curve near its end; second curve near its end | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | `Distances` `Join` `Trim` `ExtendArcsBy` | partly |
+| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` | `Degree` `DeleteInput` `PreserveEndTangents` | partly |
 
 ## Transforms
 
@@ -154,6 +154,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | RedoView | none (End or Alt+Shift+Z in Curva) | none | none | partly |
 | CPlane | New origin, or an option | `All` `Curve` `Elevation` `Gumball` `Object` `Rotate` `Surface` `Through` `View` `World` `3Point` `Undo` `Redo` | `Curve` `Elevation` `Rotate` `Surface` `Through` `View` `World` `3Point` `Undo` `Redo` | partly |
 | Zoom | Drag a window (the default), or an option | `Window` `All` `Extents` `Selected` `1to1` `Dynamic` `Factor` `In` `Out` `Target` | `All` `Extents` `Factor` `Selected` `In` `Out` `Target` | partly |
+| Pan | Drag in a view, or an option for one step | `Down` `Left` `Right` `Up` `In` `Out` | `Down` `Left` `Right` `Up` `In` `Out` | partly |
 | ZoomExtents | none | none | none | partly |
 | ZoomSelected | none | none | none | partly |
 | NamedView | A panel in Rhino: save, restore, delete views | `List` `Save` `Restore` `Delete` `Rename` `Import` `TabVisibility` `WidgetVisibility` | `List` `Save` `Restore` `Delete` `Rename` | partly |

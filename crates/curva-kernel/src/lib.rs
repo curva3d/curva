@@ -35,6 +35,7 @@ mod body;
 mod body_edges;
 mod boolean;
 pub use boolean::Combine;
+mod arc_reach;
 mod conic;
 mod corners;
 mod cut;
@@ -47,6 +48,7 @@ pub use engine_ops::{Carry, Contact};
 mod extrude;
 pub mod hidden;
 pub mod parallel;
+mod periodic;
 pub mod rays;
 mod split;
 mod sweep;
@@ -56,8 +58,11 @@ pub use extrude::nested_groups;
 mod chamfer_corners;
 mod interp;
 mod offset;
+mod offset_crossings;
+mod offset_parts;
 mod parts_moved;
 mod rebuild;
+mod rebuild_closed;
 mod record_io;
 mod unroll_all;
 pub use record_io::{from_record_curve, to_record_curve, to_record_spline};
@@ -81,11 +86,13 @@ pub mod step;
 mod warm_up;
 pub use warm_up::warm_up;
 mod tween;
+pub use arc_reach::{ArcReach, chamfer_reaching, fillet_reaching};
 pub use body::{Body, BodyMesh};
 pub use conic::{Chamfered, Elliptical, chamfer_lines};
 pub use cut::{closest_between, crossings};
 pub use fillet::{chamfer_curves, fillet_curves};
 pub use offset::{Filleted, fillet_lines};
+pub use offset_parts::OffsetCorner;
 use std::fmt;
 pub use tween::tween_curves;
 
@@ -716,6 +723,37 @@ mod tests {
             bigger.length().unwrap(),
             2.0 * curve.length().unwrap()
         ));
+    }
+
+    #[test]
+    fn a_closed_curve_reversed_keeps_its_start() {
+        // Rhino 8, 3 December 2026 (#902), for the circle and the polyline.
+        let corners = vec![
+            [0.0; 3],
+            [10.0, 0.0, 0.0],
+            [10.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ];
+        let circle = Curve::circle([0.0; 3], 3.0).unwrap();
+        let polyline = Curve::polyline(corners.clone(), true).unwrap();
+        let smooth = Curve::interpolated(corners, true).unwrap();
+        for (curve, quarter) in [
+            (circle, Some([0.0, -3.0, 0.0])),
+            (polyline, None),
+            (smooth, None),
+        ] {
+            let turned = curve.reversed();
+            let (before, after) = (curve.divided(4).unwrap(), turned.divided(4).unwrap());
+            assert!(points_near(before[0], after[0]), "{after:?}");
+            for index in 1..4 {
+                assert!(gap(before[index], after[4 - index]) < 1e-4, "{after:?}");
+            }
+            if let Some(quarter) = quarter {
+                assert!(points_near(after[1], quarter), "{after:?}");
+            }
+            let back = turned.reversed().divided(4).unwrap();
+            assert!(points_near(before[1], back[1]));
+        }
     }
 
     #[test]

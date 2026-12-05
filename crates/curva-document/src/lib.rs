@@ -28,6 +28,7 @@ pub mod drawing;
 pub mod fields;
 pub mod formats;
 pub mod hatch;
+pub mod layout_folders;
 pub mod layouts;
 pub mod meshing;
 mod organise;

@@ -2,7 +2,7 @@
 //! the `Mesh` command, mesh file export and the mesh panel all use, so the meshing lives in one
 //! place. The settings are remembered as the `Mesh` command's options.
 
-use crate::{Document, Shape};
+use crate::{Document, Shape, State};
 use curva_mesh::{Mesh, MeshSettings};
 
 /// Where each setting is remembered: the `Mesh` command's option keys.
@@ -69,9 +69,19 @@ pub fn mesh_objects(
     ids: &[u64],
     settings: &MeshSettings,
 ) -> (Vec<(u64, String, Mesh)>, MeshNumbers) {
+    mesh_state_objects(doc.state(), ids, settings)
+}
+
+/// As [`mesh_objects`], from a copy of the model's state, which another thread can hold (#407).
+#[must_use]
+pub fn mesh_state_objects(
+    state: &State,
+    ids: &[u64],
+    settings: &MeshSettings,
+) -> (Vec<(u64, String, Mesh)>, MeshNumbers) {
     let mut meshes = Vec::new();
     let mut numbers = MeshNumbers::default();
-    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+    for object in state.objects.iter().filter(|o| ids.contains(&o.id)) {
         let Some(mesh) = mesh_of(&object.shape, settings) else {
             numbers.left_out += 1;
             continue;
