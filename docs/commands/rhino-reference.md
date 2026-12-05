@@ -123,8 +123,11 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelOpenSrf | none | none | none | partly |
 | SelTrimmedSrf | none: adds the single surfaces that are trimmed (#851) | none | none | done |
 | SelUntrimmedSrf | none: adds the single surfaces that are not, a sphere included (#851) | none | none | done |
+| SelPlanarSrf | none: adds the single surfaces that are exactly flat (openNURBS's zero tolerance, whatever the model's), trimmed or not; polysurfaces are left out, flat ones too (#851) | none | none | done |
 | SelShortCrv | Maximum length of curve to select (Enter: the last one, 0.001 at first); points and clipping planes are not curves (#851) | none | none | done |
 | SelSmall | Maximum length of bounding box diagonal (Enter: the last one, 0.001 at first); a dot counts (#851) | `OmitPoints` | `OmitPoints` | done |
+| SelPlanarCrv | none: adds the curves within the model's tolerance of one plane, lines included; points and clipping planes are not curves (#851) | none | none | done |
+| SelSelfIntersectingCrv | none: adds the curves that cross themselves; a closed curve's seam is not a crossing (#851) | none | none | done |
 | SelDim | none: adds dimensions (#851; Rhino measured with a linear one, Curva takes every kind) | none | none | done |
 | SelText | none (#851) | none | none | done |
 | SelLeader | none (#851) | none | none | done |

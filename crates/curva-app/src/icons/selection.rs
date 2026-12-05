@@ -272,6 +272,55 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
+/// Flat curves and surfaces, and curves crossing themselves (#851): a curve lying on a sheet, a
+/// sheet with its normal square to it, and a loop with its crossing ringed.
+pub(super) fn selection_6(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "selplanarcrv" | "selplanarsrf" | "selselfintersectingcrv"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    let sheet = [(11.0, 20.0), (13.0, 15.0), (20.0, 15.0), (18.0, 20.0)];
+    match key {
+        "selplanarcrv" => {
+            pen.dashed(&[sheet[0], sheet[1], sheet[2], sheet[3], sheet[0]], 1.0);
+            pen.cubic_in(
+                (12.5, 19.0),
+                (14.0, 14.5),
+                (16.0, 20.5),
+                (18.5, 16.0),
+                accent,
+            );
+        }
+        "selplanarsrf" => {
+            pen.path_in(&sheet, true, accent);
+            pen.line((15.5, 17.5), (15.5, 11.0));
+            pen.path(&[(15.5, 15.8), (17.0, 15.8), (17.0, 17.5)], false);
+        }
+        _ => {
+            pen.cubic_in(
+                (11.0, 19.5),
+                (16.0, 16.0),
+                (20.0, 10.0),
+                (15.5, 10.0),
+                accent,
+            );
+            pen.cubic_in(
+                (15.5, 10.0),
+                (11.0, 10.0),
+                (15.0, 16.0),
+                (20.0, 19.5),
+                accent,
+            );
+            pen.ring(15.5, 15.3);
+        }
+    }
+    true
+}
+
 /// Surfaces by their faces: two faces joined, a closed one, an open one (#679).
 pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
     if !matches!(key, "selpolysrf" | "selclosedsrf" | "selopensrf") {

@@ -201,8 +201,11 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelOpenPolysrf | done | Measured 5 December 2026 (#851) |
 | SelTrimmedSrf | done | Measured 5 December 2026 (#851) |
 | SelUntrimmedSrf | done | Measured 5 December 2026 (#851) |
+| SelPlanarSrf | done | Measured 5 December 2026 (#851) |
 | SelShortCrv | done | Measured 5 December 2026 (#851) |
 | SelSmall | done | Measured 5 December 2026 (#851) |
+| SelPlanarCrv | done | Measured 5 December 2026 (#851) |
+| SelSelfIntersectingCrv | done | Measured 5 December 2026 (#851) |
 | SelDim | done | Measured with a linear dimension (#851); every kind of dimension is taken |
 | SelText | done | Measured 5 December 2026 (#851) |
 | SelLeader | done | Measured 5 December 2026 (#851) |
