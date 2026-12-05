@@ -9,10 +9,10 @@ use crate::recipe::{Edit, Made};
 use curva_document::Document;
 use std::collections::HashSet;
 
-/// The selection with `found` added, as Rhino's selection commands add to it rather than
-/// replace it (measured in Rhino 8, 5 December 2026, #851), and how many were not in it before.
-fn with_added(doc: &Document, found: impl IntoIterator<Item = u64>) -> (Vec<u64>, usize) {
-    let mut selection = doc.selection();
+/// The selection `selection` with `found` added, as Rhino's selection commands add to it rather
+/// than replace it (measured in Rhino 8, 5 December 2026, #851), and how many were not in it
+/// before.
+fn with_added(mut selection: Vec<u64>, found: impl IntoIterator<Item = u64>) -> (Vec<u64>, usize) {
     let before = selection.len();
     let mut seen: HashSet<u64> = selection.iter().copied().collect();
     selection.extend(found.into_iter().filter(|id| seen.insert(*id)));
@@ -22,7 +22,13 @@ fn with_added(doc: &Document, found: impl IntoIterator<Item = u64>) -> (Vec<u64>
 
 /// What a selection recipe makes: `found` added to the selection, saying how many were added.
 pub(super) fn adding(doc: &Document, found: impl IntoIterator<Item = u64>) -> Made {
-    let (selection, added) = with_added(doc, found);
+    adding_to(doc.selection(), found)
+}
+
+/// What a selection recipe makes from `selection`, such as one it set aside while it asked
+/// ([`crate::recipe::Context::set_aside`]): `found` added to it, saying how many were added.
+pub(super) fn adding_to(selection: Vec<u64>, found: impl IntoIterator<Item = u64>) -> Made {
+    let (selection, added) = with_added(selection, found);
     Made {
         message: Some(Message::with("done.select", vec![added.to_string()])),
         edits: vec![Edit::Select(selection)],
@@ -32,7 +38,7 @@ pub(super) fn adding(doc: &Document, found: impl IntoIterator<Item = u64>) -> Ma
 
 /// Adds `found` to the selection, as Rhino does, and says how many were added.
 pub(super) fn add_to_selection(doc: &mut Document, found: impl IntoIterator<Item = u64>) -> Step {
-    let (selection, added) = with_added(doc, found);
+    let (selection, added) = with_added(doc.selection(), found);
     doc.select(&selection);
     Step::Done(Some(Message::with("done.select", vec![added.to_string()])))
 }

@@ -279,6 +279,34 @@ impl Style {
         self.any_faces(|faces| faces.opacity < 1.0)
     }
 
+    /// Whether a crossing box takes an object by its faces of `kind` alone, touching none of
+    /// its lines, as Rhino 8's crossing box and SelCrossing do (measured by the features stream,
+    /// 5 December 2026): a surface's or solid's wherever faces are drawn, flat or see-through
+    /// (Technical, Ghosted), and a mesh's only drawn opaque and lit (Shaded, Rendered). SubDs,
+    /// not measured, go as surfaces.
+    #[must_use]
+    pub fn box_takes_faces(&self, kind: FaceKind) -> bool {
+        let faces = self.faces_of(kind);
+        let Some(surfaces) = self.surfaces.filter(|_| faces.shown && faces.opacity > 0.0) else {
+            return false;
+        };
+        kind != FaceKind::Mesh || (surfaces.light != Light::Flat && faces.opacity >= 1.0)
+    }
+
+    /// Whether a crossing boundary (Rhino 8's SelBoundary) takes an object by its faces of
+    /// `kind` alone: wherever faces are drawn lit, see-through or not (Shaded, Ghosted, X-Ray),
+    /// and not where they are drawn flat (Technical, Pen) or not at all, measured as for
+    /// [`Self::box_takes_faces`].
+    #[must_use]
+    pub fn boundary_takes_faces(&self, kind: FaceKind) -> bool {
+        let faces = self.faces_of(kind);
+        faces.shown
+            && faces.opacity > 0.0
+            && self
+                .surfaces
+                .is_some_and(|surfaces| surfaces.light != Light::Flat)
+    }
+
     /// Whether the view draws faces and some kind's shown faces are as `test` says.
     fn any_faces(&self, test: impl Fn(KindFaces) -> bool) -> bool {
         self.surfaces.is_some()

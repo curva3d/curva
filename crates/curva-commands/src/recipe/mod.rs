@@ -217,9 +217,18 @@ pub struct Context<'a> {
     /// result, where it was when the latest answer was given. `None` off the views, or for an
     /// answer given without it, as in a script.
     cursor: Option<Point>,
+    /// The selection set aside by a step that a selection made beforehand does not answer.
+    set_aside: &'a [u64],
 }
 
 impl Context<'_> {
+    /// The selection made before the command, set aside while a step that it does not answer
+    /// was asked ([`StepDef::setting_selection_aside`]); empty otherwise.
+    #[must_use]
+    pub fn set_aside(&self) -> &[u64] {
+        self.set_aside
+    }
+
     /// Where the pointer is, or was when the latest answer was given, snaps and typed
     /// constraints applied: so a typed amount can go on the side the pointer is on, as Rhino puts
     /// it. See the `cursor` field.
@@ -269,6 +278,7 @@ impl Context<'_> {
             | OptionKind::Distance { default, .. }
             | OptionKind::Distances(default) => default,
             OptionKind::Whole { default, .. } => f64::from(default),
+            OptionKind::Tolerance => self.doc.state().unit.tolerance(),
             _ => return 0.0,
         };
         // Remembered for each value of another option, each with its own start, if it says so.
