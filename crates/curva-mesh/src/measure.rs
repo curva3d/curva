@@ -92,6 +92,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn two_touching_cubes_joined_are_closed_with_both_volumes() {
+        // Rhino 8: two boxes side by side, joined, are "1 closed mesh" with both volumes (#925).
+        let a = cube();
+        let b = cube().translated([1.0, 0.0, 0.0]);
+        let mut points = a.vertices().to_vec();
+        points.extend_from_slice(b.vertices());
+        let mut faces: Vec<Vec<u32>> = a.faces().map(<[u32]>::to_vec).collect();
+        faces.extend(
+            b.faces()
+                .map(|f| f.iter().map(|v| v + 8).collect::<Vec<u32>>()),
+        );
+        let joined = Mesh::new(points, &faces).unwrap();
+        assert!(!joined.non_manifold_edges().is_empty());
+        assert!(joined.is_closed());
+        assert!((joined.volume().unwrap() - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
     fn a_cube_far_from_the_origin_keeps_its_volume() {
         // At map coordinates (a million metres away, in millimetres) a sum from the origin would
         // lose most of its digits.

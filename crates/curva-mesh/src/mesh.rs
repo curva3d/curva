@@ -381,10 +381,13 @@ impl Mesh {
         edges
     }
 
-    /// Whether it encloses a volume: every edge shared by exactly two faces, as Rhino's "closed".
+    /// Whether it encloses a volume: no naked edge, every edge shared by two faces or more, as
+    /// Rhino 8's "closed". Two touching boxes joined into one mesh count, with four faces on each
+    /// shared edge: Rhino says "2 meshes joined into 1 closed mesh" and gives volume 16 for two
+    /// 2 × 2 × 2 boxes (#925).
     #[must_use]
     pub fn is_closed(&self) -> bool {
-        self.face_count() > 0 && self.edge_uses().values().all(|&n| n == 2)
+        self.face_count() > 0 && self.edge_uses().values().all(|&n| n >= 2)
     }
 
     /// The same mesh with every face turned to face the other way.
