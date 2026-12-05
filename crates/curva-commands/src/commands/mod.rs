@@ -499,6 +499,8 @@ mod tests {
         "Group",
         "Ungroup",
         "SetGroupName",
+        "AddToGroup",
+        "RemoveFromGroup",
         "Delete",
         "HideSwap",
         "EvaluatePt",

@@ -44,6 +44,10 @@ pub struct StepDef {
     pub parts: bool,
     /// For mesh parts: whether only faces are taken, as Rhino's "Select mesh faces" (#819).
     pub faces_only: bool,
+    /// For objects: whether typed words answer it too, given as [`crate::recipe::Value::Text`].
+    pub words: bool,
+    /// For objects: whether a pick takes one member of a group, not the whole group.
+    pub members: bool,
 }
 
 /// Which sort of objects a step takes.
@@ -84,6 +88,8 @@ impl StepDef {
             choice: None,
             parts: false,
             faces_only: false,
+            words: false,
+            members: false,
         }
     }
 
@@ -277,6 +283,22 @@ impl StepDef {
     #[must_use]
     pub fn grouped(mut self) -> Self {
         self.only = Only::Grouped;
+        self
+    }
+
+    /// Lets typed words answer this objects step too, as Rhino's AddToGroup takes a group's name
+    /// where it asks for a group.
+    #[must_use]
+    pub fn or_words(mut self) -> Self {
+        self.words = true;
+        self
+    }
+
+    /// Makes a pick take one member of a group rather than the whole group, as Rhino's
+    /// RemoveFromGroup picks.
+    #[must_use]
+    pub fn members(mut self) -> Self {
+        self.members = true;
         self
     }
 

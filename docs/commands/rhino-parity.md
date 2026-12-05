@@ -235,6 +235,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Group | partly | Groups do not nest yet |
 | Ungroup | done |  |
 | SetGroupName | done | Measured 5 December 2026 (#851) |
+| AddToGroup | done | Measured 5 December 2026 (#851); Curva keeps one group to an object, so an object added to a group leaves the one it was in, where Rhino let it be in both |
+| RemoveFromGroup | done | Measured 5 December 2026 (#851); `Copy` copies keep the objects' layer, name, colour and linetype, not their history |
 | Rename | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | History | partly | Options to come: `Record`, `Update`, `Lock`, `BrokenHistoryWarning` |
 

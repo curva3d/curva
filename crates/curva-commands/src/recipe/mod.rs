@@ -126,6 +126,13 @@ pub enum Edit {
     /// Makes the groups of these objects one group with this name; a group already called that
     /// takes them in, as Rhino's SetGroupName does.
     NameGroups(Vec<u64>, String),
+    /// Puts these objects in the group of this name, made if there is none (AddToGroup).
+    AddToGroup(Vec<u64>, String),
+    /// Takes these objects out of their groups, which keep the rest (RemoveFromGroup).
+    LeaveGroups(Vec<u64>),
+    /// Adds copies of these objects outside any group and selects them, leaving the objects in
+    /// their groups (RemoveFromGroup's `Copy`).
+    CopyOutOfGroups(Vec<u64>),
     /// Selects these objects, and only these.
     Select(Vec<u64>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a

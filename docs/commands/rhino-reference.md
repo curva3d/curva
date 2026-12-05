@@ -265,6 +265,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Group | Objects | none | none | partly |
 | Ungroup | Objects | none | none | partly |
 | SetGroupName | Select groups to name; New group name. Two groups picked become one with the name, and a name another group has puts them in that group (#851) | none | none | done |
+| AddToGroup | Select objects to add; Select group: a pick, or a group's name typed, and a new name makes a new group. An object in another group leaves it, as Curva keeps one group to an object; Rhino 8 let it be in both (#851) | none | none | done |
+| RemoveFromGroup | Select objects to remove from group: a pick takes one member, and the group keeps the rest; `Copy` leaves them in it and adds copies outside it, selected, and is remembered (#851) | `Copy` | `Copy` | done |
 | ShowEdges | Objects | `All` `NakedEdges` `NonManifoldEdges` | `NakedEdges` | partly |
 | Plan | none | none | none | partly |
 

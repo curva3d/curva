@@ -682,7 +682,7 @@ impl Curva {
             }
             under
         };
-        let hits = self.doc.with_groups(&self.filtered_picks(hits));
+        let hits = self.picked_with_groups(&self.filtered_picks(hits));
         let before = self.doc.selection();
         let chosen = combined_selection(before.clone(), hits, p.shift, p.remove);
         self.doc.select(&chosen);

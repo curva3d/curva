@@ -114,6 +114,37 @@ impl Document {
         count
     }
 
+    /// Rhino's RemoveFromGroup with `Copy=Yes`: copies of `ids` outside any group, keeping
+    /// their layer, name, colour, linetype, print width, user text and section style but not
+    /// their history or live booleans, and returns the copies' ids. The objects stay in their
+    /// groups.
+    pub fn copy_out_of_groups(&mut self, ids: &[u64]) -> Vec<u64> {
+        let copies: Vec<crate::Object> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| ids.contains(&object.id))
+            .map(|object| crate::Object {
+                group: None,
+                recipe: None,
+                live: None,
+                input_of: None,
+                ties: object.ties.iter().map(|_| None).collect(),
+                ..(**object).clone()
+            })
+            .collect();
+        copies
+            .into_iter()
+            .map(|mut copy| {
+                copy.id = self.state.next_id;
+                self.state.next_id += 1;
+                let id = copy.id;
+                self.state.objects.push(std::sync::Arc::new(copy));
+                id
+            })
+            .collect()
+    }
+
     /// The groups the objects `ids` are in.
     fn groups_of(&self, ids: &[u64]) -> BTreeSet<u64> {
         self.state
@@ -220,5 +251,24 @@ mod tests {
         assert_eq!(doc.state().objects[0].group, None);
         assert_eq!(doc.state().objects[1].group, Some(a));
         assert_eq!(doc.remove_from_groups(&ids[..1]), 0);
+    }
+
+    #[test]
+    fn copies_out_of_a_group_keep_their_look_but_not_the_group() {
+        let mut doc = Document::default();
+        let ids = lines(&mut doc, 2);
+        let a = doc.group(&ids);
+        doc.rename(&ids[..1], "Beam");
+        let copies = doc.copy_out_of_groups(&ids[..1]);
+        assert_eq!(copies.len(), 1);
+        let copy = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == copies[0])
+            .unwrap();
+        assert_eq!((copy.group, copy.name.as_str()), (None, "Beam"));
+        assert_eq!(doc.state().objects[0].group, Some(a));
+        assert_eq!(doc.state().objects.len(), 3);
     }
 }

@@ -164,6 +164,8 @@ pub(super) const ORDER: &[&str] = &[
     "Group",
     "Ungroup",
     "SetGroupName",
+    "AddToGroup",
+    "RemoveFromGroup",
     "ShowEdges",
     "Plan",
     "Zebra",
