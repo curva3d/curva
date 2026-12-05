@@ -355,11 +355,11 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Selections by what objects share: every copy, a linetype, history, an id (#851).
+/// Selections by what objects share: every copy, a linetype, history, an id, a group (#851).
 pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
     if !matches!(
         key,
-        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid"
+        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid" | "selgroup"
     ) {
         return false;
     }
@@ -388,6 +388,15 @@ pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow((14.5, 17.5), (17.0, 15.0));
             pen.path_in(
                 &[(15.0, 13.0), (17.0, 10.5), (20.5, 10.5), (18.5, 13.0)],
+                true,
+                accent,
+            );
+        }
+        "selgroup" => {
+            pen.rect(12.0, 12.0, 3.5, 3.5);
+            pen.ellipse((16.0, 15.5, 3.5, 3.5));
+            pen.path_in(
+                &[(10.5, 10.5), (20.5, 10.5), (20.5, 20.5), (10.5, 20.5)],
                 true,
                 accent,
             );

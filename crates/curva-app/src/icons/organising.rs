@@ -164,6 +164,18 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
                 _ => pen.line_in((3.0, 6.0), (12.0, 15.0), pen.accent()),
             }
         }
+        // A group, and a name typed for it (#851).
+        "setgroupname" => {
+            pen.rect(4.0, 3.5, 4.5, 4.5);
+            pen.ellipse((11.0, 3.5, 4.5, 4.5));
+            pen.path_in(
+                &[(2.0, 1.5), (18.0, 1.5), (18.0, 10.0), (2.0, 10.0)],
+                true,
+                pen.accent(),
+            );
+            pen.rect(3.0, 13.5, 16.0, 6.5);
+            pen.line_in((14.0, 12.0), (14.0, 21.5), pen.accent());
+        }
         _ => return false,
     }
     true

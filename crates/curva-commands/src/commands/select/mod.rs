@@ -14,6 +14,7 @@ pub(crate) mod sel_color;
 pub(crate) mod sel_crv;
 pub(crate) mod sel_dup;
 pub(crate) mod sel_filter;
+pub(crate) mod sel_group;
 pub(crate) mod sel_id;
 pub(crate) mod sel_kinds;
 pub(crate) mod sel_last;
@@ -109,6 +110,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         sel_kinds::SelObjectsWithHistory
     ),
     recipe!("SelID", [], false, sel_id::SelId),
+    recipe!("SelGroup", [], false, sel_group::SelGroup),
     listed!(
         "SelBlockInstanceNamed",
         [],

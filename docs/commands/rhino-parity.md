@@ -221,6 +221,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelLinetype | done | Measured 5 December 2026 (#851) |
 | SelObjectsWithHistory | done | Measured 5 December 2026 (#851); live booleans' results count too |
 | SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
+| SelGroup | done | Measured 5 December 2026 (#851); locked members are left out, which Rhino selected, as Curva never selects a locked object. Groups are named Group01, Group02… as Rhino names them, and keep their names in 3dm files |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |
@@ -233,6 +234,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Unlock | done |  |
 | Group | partly | Groups do not nest yet |
 | Ungroup | done |  |
+| SetGroupName | done | Measured 5 December 2026 (#851) |
 | Rename | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | History | partly | Options to come: `Record`, `Update`, `Lock`, `BrokenHistoryWarning` |
 

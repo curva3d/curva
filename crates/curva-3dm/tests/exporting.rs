@@ -127,6 +127,7 @@ pub fn sample() -> State {
     std::sync::Arc::make_mut(&mut state.objects[1]).name = "line".to_owned();
     std::sync::Arc::make_mut(&mut state.objects[1]).group = Some(7);
     std::sync::Arc::make_mut(&mut state.objects[2]).group = Some(7);
+    state.group_names.insert(7, "Pair".to_owned());
     std::sync::Arc::make_mut(&mut state.objects[2]).print_width = PrintWidth::Millimetres(0.5);
     std::sync::Arc::make_mut(&mut state.objects[3]).hidden = true;
     std::sync::Arc::make_mut(&mut state.objects[4]).locked = true;
@@ -238,6 +239,9 @@ fn a_curva_model_comes_back_the_same() {
         );
     }
     assert_eq!(after.objects[1].group, after.objects[2].group);
+    // Groups keep their names, which Rhino finds them by (#851).
+    let group = after.objects[1].group.unwrap();
+    assert_eq!(after.group_name(group), "Pair");
     assert_eq!(after.blocks.len(), 1);
     assert_eq!(after.blocks[0].name, "Box");
     assert_eq!(after.blocks[0].objects.len(), 1);
@@ -255,6 +259,34 @@ fn exporting_the_selection_takes_only_it_and_its_blocks() {
         .count();
     assert_eq!(top, 2);
     assert_eq!(model.blocks.len(), 1);
+}
+
+#[test]
+fn a_group_goes_out_under_its_number_until_it_is_named() {
+    // Rhino calls a group by its number, Group01 for the first, until it is named (#851).
+    let mut state = sample();
+    state.group_names.clear();
+    let (model, _) = curva_3dm::export::export(&state, None);
+    let names: Vec<&str> = model.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Group08"]);
+}
+
+#[test]
+fn an_imported_group_whose_name_is_taken_takes_the_next_free_number() {
+    let state = sample();
+    let (model, _) = curva_3dm::export::export(&state, None);
+    let mut doc = curva_document::Document::default();
+    let ids = [0.0, 1.0].map(|y| doc.add(Curve::line([0.0, y, 0.0], [1.0, y, 0.0]).unwrap()));
+    doc.group(&ids);
+    doc.name_groups(&ids, "Pair");
+    curva_3dm::import::import(&model, &mut doc);
+    let names: Vec<String> = doc
+        .state()
+        .groups()
+        .into_iter()
+        .map(|g| doc.state().group_name(g))
+        .collect();
+    assert_eq!(names, ["Pair", "Group02"]);
 }
 
 /// Where a written curve is at the ends of `span`, for the curves edges are written as.

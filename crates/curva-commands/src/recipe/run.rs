@@ -210,6 +210,7 @@ impl<R: Recipe> RecipeCommand<R> {
                                 o.shape.body().is_some()
                                     || matches!(o.shape, curva_document::Shape::SubD(_))
                             }
+                            Only::Grouped => o.group.is_some(),
                         }
                 })
             })
@@ -356,6 +357,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Ungroup(ids) => {
                     doc.ungroup(&ids);
+                }
+                Edit::NameGroups(ids, name) => {
+                    doc.name_groups(&ids, &name);
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),

@@ -60,6 +60,8 @@ pub enum Only {
     Meshable,
     /// What can be measured: surfaces, solids and meshes.
     Measurable,
+    /// Objects in a group.
+    Grouped,
 }
 
 impl StepDef {
@@ -268,6 +270,13 @@ impl StepDef {
     #[must_use]
     pub fn meshable(mut self) -> Self {
         self.only = Only::Meshable;
+        self
+    }
+
+    /// Takes only objects in a group, as Rhino's group commands ask for groups.
+    #[must_use]
+    pub fn grouped(mut self) -> Self {
+        self.only = Only::Grouped;
         self
     }
 

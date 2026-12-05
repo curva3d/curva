@@ -21,6 +21,7 @@ pub(crate) mod purge;
 pub(crate) mod rename;
 pub(crate) mod replace_block;
 pub(crate) mod set_document_user_text;
+pub(crate) mod set_group_name;
 pub(crate) mod set_user_text;
 mod support;
 pub(crate) mod ungroup;
@@ -35,6 +36,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Unlock", [], true, unlock::Unlock),
     recipe!("Group", [], true, group::Group),
     recipe!("Ungroup", [], true, ungroup::Ungroup),
+    recipe!("SetGroupName", [], true, set_group_name::SetGroupName),
     listed!("Block", [], true, true, block::Block),
     listed!("Insert", [], true, true, insert::Insert),
     listed!(
