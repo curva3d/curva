@@ -74,6 +74,15 @@ pub enum Curve {
     },
 }
 
+/// Points the other way round; of a closed curve, with the first still first.
+fn turned_round(points: &[Point], closed: bool) -> Vec<Point> {
+    let mut turned: Vec<Point> = points.iter().rev().copied().collect();
+    if closed {
+        turned.rotate_right(1);
+    }
+    turned
+}
+
 impl Curve {
     /// About how many bytes it holds beyond its own size, for weighing undo steps.
     #[must_use]
@@ -305,7 +314,7 @@ impl Curve {
         Ok(Self::Compound { segments })
     }
 
-    /// The same curve running the other way.
+    /// The same curve running the other way. A closed one keeps its start, as in Rhino (#902).
     #[must_use]
     pub fn reversed(&self) -> Self {
         match self {
@@ -315,10 +324,20 @@ impl Curve {
                 end: *start,
             },
             Self::Polyline { points, closed } => Self::Polyline {
-                points: points.iter().rev().copied().collect(),
+                points: turned_round(points, *closed),
                 closed: *closed,
             },
-            Self::Circle { .. } => self.clone(),
+            Self::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => Self::Circle {
+                centre: *centre,
+                radius: *radius,
+                x: *x,
+                y: y.map(|v| -v),
+            },
             Self::Arc {
                 centre,
                 radius,
@@ -355,7 +374,7 @@ impl Curve {
                 }
             }
             Self::Interpolated { points, closed } => Self::Interpolated {
-                points: points.iter().rev().copied().collect(),
+                points: turned_round(points, *closed),
                 closed: *closed,
             },
             Self::Compound { segments } => Self::Compound {
