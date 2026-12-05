@@ -240,6 +240,8 @@ pub(super) const ORDER: &[&str] = &[
     "QuadRemesh",
     "ApplyMesh",
     "OffsetMesh",
+    "DupMeshEdge",
+    "DupMeshHoleBoundary",
     "ExtractIsocurve",
     "ShrinkTrimmedSrf",
     "BlendSrf",

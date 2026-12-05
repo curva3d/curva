@@ -9,6 +9,10 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 5 December 2026
+
+**DupMeshHoleBoundary and DupMeshEdge, as Rhino 8 measured (#847):** two new commands that copy picked mesh edges as polylines. DupMeshHoleBoundary copies the whole open border through the edge, closed; DupMeshEdge copies the run of naked and unwelded edges through it, broken at `BreakAngle` (90). Not here yet: DupMeshEdge's `All`, the name on DupMeshHoleBoundary's copy, and selecting DupMeshEdge's copy.
+
 ## 1 December 2026
 
 **ApplyMesh, as Rhino 8 measured (#847):** a new command that wraps a mesh onto a surface by its texture coordinates: each point goes to the surface's point there, read across the whole domain, and the original stays. A mesh without texture coordinates is refused with Rhino's words. The mesh primitives now have the texture coordinates Rhino 8's commands give them (measured 2 December 2026): a box's sides each have the whole unit square, a cylinder, cone, torus and UV sphere run round and up, and the ends of cylinders and cones are discs in the middle of the square. Rhino gives the Quad and Triangle spheres none, so ApplyMesh refuses those in both. The surface must be one untrimmed face: Rhino takes the surface behind a trimmed one, which needs the kernel to give it (shared code).
