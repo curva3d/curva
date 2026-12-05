@@ -239,7 +239,6 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// The SubD primitives: their smooth outline, with dots for the cage's corner points.
 /// Draws the icon `key` if it is DupMeshEdge's or DupMeshHoleBoundary's; returns whether it was.
 fn dup_edges(pen: &Pen<'_>, key: &str) -> bool {
     match key {
@@ -262,6 +261,7 @@ fn dup_edges(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
+/// The SubD primitives: their smooth outline, with dots for the cage's corner points.
 fn subd_primitive(pen: &Pen<'_>, key: &str) -> bool {
     let cage: &[(f32, f32)] = match key {
         "subdbox" => {
