@@ -22,6 +22,10 @@ struct HeldShape {
     _mesh: Arc<BodyMesh>,
     handle: Handle<Mesh>,
     centre: [f64; 3],
+    /// Whether its triangles all wind outward ([`super::backs::wound_outward`]).
+    outward: bool,
+    /// The box round its corners, unplaced.
+    bounds: ([f64; 3], [f64; 3]),
     users: usize,
 }
 
@@ -43,6 +47,8 @@ impl ShapeMeshes {
             return (key, held.handle.clone(), held.centre);
         }
         let centre = middle_of(mesh);
+        let bounds = bounds_of(mesh);
+        let outward = super::backs::wound_outward(mesh);
         let handle = world
             .resource_mut::<Assets<Mesh>>()
             .add(bevy_mesh(mesh, centre, colours));
@@ -50,10 +56,21 @@ impl ShapeMeshes {
             _mesh: Arc::clone(mesh),
             handle: handle.clone(),
             centre,
+            outward,
+            bounds,
             users: 1,
         };
         self.0.insert(key, held);
         (key, handle, centre)
+    }
+
+    /// Whether shape `key` winds outward, and the box round its corners, unplaced.
+    fn shape_of(&self, key: ShapeKey) -> (bool, ([f64; 3], [f64; 3])) {
+        self.0
+            .get(&key)
+            .map_or((false, ([0.0; 3], [0.0; 3])), |held| {
+                (held.outward, held.bounds)
+            })
     }
 
     /// The point the mesh of shape `key` is measured from; the origin for one not held.
@@ -89,12 +106,27 @@ pub(super) struct ShapePart {
     shape: ShapeKey,
     placement: [[f64; 4]; 4],
     pub(super) entity: Entity,
+    /// Whether its back may be left out where none can show: closed, wound outward, not mirrored.
+    pub(super) closed: bool,
+    /// The box round it, where it sits.
+    pub(super) bounds: ([f64; 3], [f64; 3]),
+}
+
+impl ShapePart {
+    /// Sets what follows from `shape` sitting at its placement: whether its back may be left out,
+    /// and its box.
+    fn place(&mut self, meshes: &ShapeMeshes, shape: &PlacedShape) {
+        let (outward, unplaced) = meshes.shape_of(self.shape);
+        let p = &shape.placement;
+        let turn = p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1])
+            - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0])
+            + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
+        self.closed = shape.closed && outward && turn > 0.0;
+        self.bounds = super::backs::placed_box(unplaced, p);
+    }
 }
 
 impl ViewScene {
-    /// Makes this view's copies match `shapes`: a copy whose shape and placement are unchanged
-    /// stays as it is, a moved one only gets its new place, gone ones are removed. Copies are
-    /// matched by their object and their order within it (an instance has one per part).
     /// A new copy of `shape` in this view.
     fn new_part(
         &self,
@@ -115,16 +147,23 @@ impl ViewScene {
                 ChildOf(self.root),
             ))
             .id();
-        ShapePart {
+        let mut part = ShapePart {
             object: shape.object,
             colour: shape.colour.map(f32::to_bits),
             kind: shape.kind,
             shape: shape_key,
             placement: shape.placement,
             entity,
-        }
+            closed: false,
+            bounds: ([0.0; 3], [0.0; 3]),
+        };
+        part.place(meshes, shape);
+        part
     }
 
+    /// Makes this view's copies match `shapes`: a copy whose shape and placement are unchanged
+    /// stays as it is, a moved one only gets its new place, gone ones are removed. Copies are
+    /// matched by their object and their order within it (an instance has one per part).
     pub(super) fn mirror_shapes(
         &mut self,
         world: &mut World,
@@ -151,6 +190,7 @@ impl ViewScene {
                     }
                     part.colour = colour;
                     part.kind = shape.kind;
+                    part.place(meshes, shape);
                 }
                 Some(part) => {
                     meshes.give_back(world, part.shape);
@@ -166,6 +206,7 @@ impl ViewScene {
                     part.placement = shape.placement;
                     part.colour = colour;
                     part.kind = shape.kind;
+                    part.place(meshes, shape);
                 }
                 None => {
                     let part = self.new_part(world, meshes, shape);
@@ -182,6 +223,7 @@ impl ViewScene {
         for key in gone {
             if let Some(part) = self.shape_parts.remove(&key) {
                 world.despawn(part.entity);
+                self.backless.remove(&part.entity);
                 meshes.give_back(world, part.shape);
             }
         }
@@ -202,13 +244,12 @@ fn placed(placement: &[[f64; 4]; 4], centre: [f64; 3]) -> Transform {
     Transform::from_matrix(Mat4::from_cols_array_2d(&columns))
 }
 
-/// The middle of the box around `mesh`'s corners; the origin for a mesh with none.
-fn middle_of(mesh: &BodyMesh) -> [f64; 3] {
+/// The box round `mesh`'s corners; nothing but the origin for a mesh with none.
+fn bounds_of(mesh: &BodyMesh) -> ([f64; 3], [f64; 3]) {
     let Some(&first) = mesh.positions.first() else {
-        return [0.0; 3];
+        return ([0.0; 3], [0.0; 3]);
     };
-    let (low, high) = mesh
-        .positions
+    mesh.positions
         .iter()
         .fold((first, first), |(mut low, mut high), p| {
             for k in 0..3 {
@@ -216,7 +257,12 @@ fn middle_of(mesh: &BodyMesh) -> [f64; 3] {
                 high[k] = high[k].max(p[k]);
             }
             (low, high)
-        });
+        })
+}
+
+/// The middle of the box around `mesh`'s corners; the origin for a mesh with none.
+fn middle_of(mesh: &BodyMesh) -> [f64; 3] {
+    let (low, high) = bounds_of(mesh);
     std::array::from_fn(|k| (low[k] + high[k]) / 2.0)
 }
 
