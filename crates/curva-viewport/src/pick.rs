@@ -1,5 +1,7 @@
 //! Finding objects under the cursor or inside a box, and the boxes, centres and colours of objects.
 
+mod boundary;
+
 use curva_kernel::Point;
 
 use crate::{
@@ -339,19 +341,37 @@ impl Outlines {
         locked == self.filter.locked_only
     }
 
-    /// The surfaces and solids a crossing box touches through their faces alone: those with a
-    /// face under the box, though no edge of them reaches it.
+    /// The surfaces, solids and meshes a crossing box or boundary touches through their faces
+    /// alone: those with a face under it, though no edge of them reaches it, of the kinds whose
+    /// faces count (`takes`). The region is given by its corners on screen and whether a line
+    /// between two points reaches it (`reaches`, counting a line wholly inside): a triangle
+    /// reaches it when one of its sides does or it holds one of the corners.
     pub(crate) fn crossed_faces(
         &self,
         camera: &Camera,
-        low: [f64; 2],
-        high: [f64; 2],
         size: [f64; 2],
+        (corners, reaches): (&[[f64; 2]], &dyn Fn([f64; 2], [f64; 2]) -> bool),
+        takes: &dyn Fn(crate::FaceKind) -> bool,
     ) -> Vec<u64> {
-        let corners = [low, [high[0], low[1]], high, [low[0], high[1]]];
+        // What can be picked, gathered once: asking for each body went through every object.
+        let pickable: std::collections::HashSet<u64> = self
+            .objects
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| self.is_selectable(*index))
+            .map(|(_, (id, _))| *id)
+            .chain(
+                self.faces
+                    .iter()
+                    .filter(|faces| {
+                        self.lock_passes(faces.locked) && self.filter.allows(faces.kind)
+                    })
+                    .map(|faces| faces.id),
+            )
+            .collect();
         self.faces
             .iter()
-            .filter(|faces| self.can_pick(faces.id))
+            .filter(|faces| takes(faces.face_kind) && pickable.contains(&faces.id))
             .filter(|faces| {
                 let mesh = &faces.mesh;
                 mesh.triangles.iter().any(|triangle| {
@@ -360,11 +380,13 @@ impl Outlines {
                         .filter_map(|&c| faces.corner(c))
                         .filter_map(|p| camera.project(p, size))
                         .collect();
-                    let [a, b, c] = on_screen.as_slice() else {
+                    let &[a, b, c] = on_screen.as_slice() else {
                         return false;
                     };
-                    on_screen.iter().any(|p| inside_box(*p, low, high))
-                        || corners.iter().any(|q| inside_triangle(*q, *a, *b, *c))
+                    reaches(a, b)
+                        || reaches(b, c)
+                        || reaches(c, a)
+                        || corners.iter().any(|q| inside_triangle(*q, a, b, c))
                 })
             })
             .map(|faces| faces.id)
@@ -557,8 +579,10 @@ impl Outlines {
     /// The objects chosen by a box dragged on screen from `from` to `to`, as in Rhino.
     ///
     /// Dragged rightwards it is a window, taking objects wholly inside. Dragged leftwards it is
-    /// a crossing box, also taking objects it touches. Parts behind the camera are off screen,
-    /// so they stop an object counting as wholly inside and cannot be touched.
+    /// a crossing box, also taking objects it touches, by their faces too where the view's
+    /// `style` draws them so that Rhino 8 counts them ([`crate::Style::box_takes_faces`]).
+    /// Parts behind the camera are off screen, so they stop an object counting as wholly inside
+    /// and cannot be touched.
     #[must_use]
     pub fn in_box(
         &self,
@@ -566,6 +590,7 @@ impl Outlines {
         from: [f64; 2],
         to: [f64; 2],
         size: [f64; 2],
+        style: &crate::Style,
     ) -> Vec<u64> {
         let low = [from[0].min(to[0]), from[1].min(to[1])];
         let high = [from[0].max(to[0]), from[1].max(to[1])];
@@ -590,33 +615,50 @@ impl Outlines {
                 (*id, pass)
             })
             .collect();
-        // An object drawn in several pieces, such as a body's edges, is taken by a window only
-        // when every piece is inside, and by a crossing box when any piece is touched.
-        let mut chosen: Vec<u64> = Vec::new();
-        for (id, _) in &passes {
-            if chosen.contains(id) {
-                continue;
-            }
-            let mut pieces = passes.iter().filter(|(other, _)| other == id);
-            let taken = if window {
-                pieces.all(|(_, pass)| *pass)
-            } else {
-                pieces.any(|(_, pass)| *pass)
-            };
-            if taken {
-                chosen.push(*id);
-            }
-        }
-        // A crossing box also takes a surface or solid whose faces it touches.
+        let mut chosen = chosen_by_pieces(&passes, window);
         if !window {
-            for id in self.crossed_faces(camera, low, high, size) {
-                if !chosen.contains(&id) {
-                    chosen.push(id);
-                }
-            }
+            let corners = [low, [high[0], low[1]], high, [low[0], high[1]]];
+            let reaches = |a, b| touches_box(a, b, low, high);
+            let takes = |kind| style.box_takes_faces(kind);
+            add_new(
+                &mut chosen,
+                self.crossed_faces(camera, size, (&corners, &reaches), &takes),
+            );
         }
         chosen
     }
+}
+
+/// Adds to `chosen` the objects in `more` it does not hold yet, in their order.
+fn add_new(chosen: &mut Vec<u64>, more: Vec<u64>) {
+    let mut taken: std::collections::HashSet<u64> = chosen.iter().copied().collect();
+    chosen.extend(more.into_iter().filter(|id| taken.insert(*id)));
+}
+
+/// The objects chosen, from whether each piece passed, in the order the objects first come: an
+/// object drawn in several pieces, such as a body's edges, is taken by a window only when every
+/// piece passed, and by a crossing box or boundary when any did. One pass over the pieces: each
+/// piece looking for its object's others took seconds over *Large*'s.
+fn chosen_by_pieces(passes: &[(u64, bool)], window: bool) -> Vec<u64> {
+    let mut at: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+    let mut objects: Vec<(u64, bool)> = Vec::new();
+    for &(id, pass) in passes {
+        if let Some(&index) = at.get(&id) {
+            let taken = &mut objects[index].1;
+            *taken = if window {
+                *taken && pass
+            } else {
+                *taken || pass
+            };
+        } else {
+            at.insert(id, objects.len());
+            objects.push((id, pass));
+        }
+    }
+    objects
+        .into_iter()
+        .filter_map(|(id, taken)| taken.then_some(id))
+        .collect()
 }
 
 /// Whether `p` is inside the triangle `a`, `b`, `c` on screen, whichever way round it runs.

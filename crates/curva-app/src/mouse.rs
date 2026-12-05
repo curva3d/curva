@@ -220,6 +220,9 @@ pub(crate) struct Picking {
     pub(crate) remove: bool,
     /// Ctrl and Shift held together: parts of objects are picked, as in Rhino (#485).
     pub(crate) parts: bool,
+    /// How the view draws, which says whether a crossing box also takes objects by the faces
+    /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
+    pub(crate) style: curva_viewport::Style,
 }
 
 impl Picking {
@@ -477,6 +480,7 @@ impl Curva {
             shift: keys.shift,
             remove: keys.command,
             parts: self.picks_parts(keys),
+            style: self.pane_style(pane),
         };
         // Checked once, so the click that ends a command does not also change the selection.
         if self.takes_position() {
@@ -667,7 +671,7 @@ impl Curva {
         }
         let hits = if boxed {
             self.outlines
-                .in_box(&p.camera, p.local(from), p.local(to), p.size)
+                .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
             let under = self.filtered_picks(self.outlines.pick_all(
                 &p.camera,

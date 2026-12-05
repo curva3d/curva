@@ -292,7 +292,7 @@ mod tests {
         });
         assert_eq!(outlines.pick(&camera, on_held, SIZE, 6.0), Some(held));
         assert_eq!(outlines.pick(&camera, on_open, SIZE, 6.0), None);
-        let mut boxed = outlines.in_box(&camera, [0.0, 0.0], SIZE, SIZE);
+        let mut boxed = outlines.in_box(&camera, [0.0, 0.0], SIZE, SIZE, &crate::Style::shaded());
         boxed.sort_unstable();
         boxed.dedup();
         assert_eq!(boxed, [held, solid]);
@@ -306,7 +306,7 @@ mod tests {
         let mut outlines = Outlines::of(doc.state());
         let camera = Camera::default();
         let everything = |o: &Outlines| {
-            let mut found = o.in_box(&camera, [0.0, 0.0], SIZE, SIZE);
+            let mut found = o.in_box(&camera, [0.0, 0.0], SIZE, SIZE, &crate::Style::shaded());
             found.sort_unstable();
             found.dedup();
             found
@@ -421,7 +421,9 @@ mod tests {
         let camera = StandardView::Top.camera();
         let corner = |p: Point| camera.project(p, SIZE).unwrap();
         let (a, b) = (corner([-1.0, -1.0, 0.0]), corner([5.0, 5.0, 0.0]));
-        let window = |from: [f64; 2], to: [f64; 2]| outlines.in_box(&camera, from, to, SIZE);
+        let window = |from: [f64; 2], to: [f64; 2]| {
+            outlines.in_box(&camera, from, to, SIZE, &crate::Style::shaded())
+        };
         assert_eq!(window([a[0], b[1]], [b[0], a[1]]), [solid]);
         // A window over half the box takes nothing; a crossing box over it takes the solid.
         let half = corner([2.0, 5.0, 0.0]);
@@ -497,8 +499,14 @@ mod tests {
         let camera = Camera::default();
         let at = camera.project([5.0, 5.0, 0.0], SIZE).unwrap();
         let (low, high) = ([at[0] - 5.0, at[1] - 5.0], [at[0] + 5.0, at[1] + 5.0]);
-        assert_eq!(outlines.in_box(&camera, low, high, SIZE), [id]);
-        assert_eq!(outlines.in_box(&camera, high, low, SIZE), [id]);
+        assert_eq!(
+            outlines.in_box(&camera, low, high, SIZE, &crate::Style::shaded()),
+            [id]
+        );
+        assert_eq!(
+            outlines.in_box(&camera, high, low, SIZE, &crate::Style::shaded()),
+            [id]
+        );
     }
 
     #[test]
@@ -507,7 +515,11 @@ mod tests {
         let camera = Camera::default();
         let at = camera.project([60.0, -60.0, 0.0], SIZE).unwrap();
         let (low, high) = ([at[0] - 5.0, at[1] - 5.0], [at[0] + 5.0, at[1] + 5.0]);
-        assert!(outlines.in_box(&camera, high, low, SIZE).is_empty());
+        assert!(
+            outlines
+                .in_box(&camera, high, low, SIZE, &crate::Style::shaded())
+                .is_empty()
+        );
     }
 
     #[test]
@@ -541,7 +553,11 @@ mod tests {
         let (outlines, line, _) = scene();
         let camera = Camera::default();
         let (left, right) = around(&camera, [-20.0, 0.0, 0.0], [20.0, 0.0, 0.0], 3.0);
-        assert!(outlines.in_box(&camera, left, right, SIZE).contains(&line));
+        assert!(
+            outlines
+                .in_box(&camera, left, right, SIZE, &crate::Style::shaded())
+                .contains(&line)
+        );
     }
 
     #[test]
@@ -549,7 +565,11 @@ mod tests {
         let (outlines, line, _) = scene();
         let camera = Camera::default();
         let (left, right) = around(&camera, [-20.0, 0.0, 0.0], [0.0, 0.0, 0.0], 3.0);
-        assert!(!outlines.in_box(&camera, left, right, SIZE).contains(&line));
+        assert!(
+            !outlines
+                .in_box(&camera, left, right, SIZE, &crate::Style::shaded())
+                .contains(&line)
+        );
     }
 
     #[test]
@@ -557,7 +577,11 @@ mod tests {
         let (outlines, line, _) = scene();
         let camera = Camera::default();
         let (left, right) = around(&camera, [-20.0, 0.0, 0.0], [0.0, 0.0, 0.0], 3.0);
-        assert!(outlines.in_box(&camera, right, left, SIZE).contains(&line));
+        assert!(
+            outlines
+                .in_box(&camera, right, left, SIZE, &crate::Style::shaded())
+                .contains(&line)
+        );
     }
 
     #[test]
@@ -569,7 +593,10 @@ mod tests {
             [middle[0] - 2.0, middle[1] - 2.0],
             [middle[0] + 2.0, middle[1] + 2.0],
         );
-        assert_eq!(outlines.in_box(&camera, high, low, SIZE), [line]);
+        assert_eq!(
+            outlines.in_box(&camera, high, low, SIZE, &crate::Style::shaded()),
+            [line]
+        );
     }
 
     #[test]
@@ -578,8 +605,16 @@ mod tests {
         let camera = Camera::default();
         let at = camera.project([60.0, -60.0, 0.0], SIZE).unwrap();
         let (low, high) = ([at[0] - 5.0, at[1] - 5.0], [at[0] + 5.0, at[1] + 5.0]);
-        assert!(outlines.in_box(&camera, low, high, SIZE).is_empty());
-        assert!(outlines.in_box(&camera, high, low, SIZE).is_empty());
+        assert!(
+            outlines
+                .in_box(&camera, low, high, SIZE, &crate::Style::shaded())
+                .is_empty()
+        );
+        assert!(
+            outlines
+                .in_box(&camera, high, low, SIZE, &crate::Style::shaded())
+                .is_empty()
+        );
     }
 
     #[test]
@@ -624,7 +659,13 @@ mod tests {
             camera.project([150.0, 150.0, 0.0], SIZE).unwrap(),
             camera.project([250.0, 250.0, 0.0], SIZE).unwrap(),
         );
-        let crossed = outlines.in_box(&camera, [b[0], a[1]], [a[0], b[1]], SIZE);
+        let crossed = outlines.in_box(
+            &camera,
+            [b[0], a[1]],
+            [a[0], b[1]],
+            SIZE,
+            &crate::Style::shaded(),
+        );
         assert!(crossed.contains(&low) && crossed.contains(&high));
     }
 
