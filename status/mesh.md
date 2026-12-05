@@ -9,6 +9,17 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 6 December 2026
+
+**UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
+fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
+go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
+two new vertices; they stop at picked edges, borders and faces already apart, as Rhino's do (an edge apart at one end
+only does not stop the wider of the two walks, after openNURBS's `IsUnweldedEdge`). Copies made at an earlier edge are
+made again, kept vertices come first and unused ones go. Each new vertex's normal is the plain sum of its walk's face
+normals, as Rhino's: the corner-angle weighting added with mesh Bevel is gone, and Bevel's measured normals are
+unchanged. `Mesh::with_edges_unwelded`.
+
 ## 5 December 2026
 
 **CollapseMeshEdge, as Rhino 8 measured (#847):** a new command that shrinks a mesh edge to one of its points, in place. The point that stays is the one on the border or on an unwelded seam when only one end is, otherwise the lower-numbered, and it stays where it was with its normal. The faces along the edge lose a corner (triangles go, quads become triangles with Rhino's corner order) and the points are renumbered as in Rhino. Unwelded meshes behave as Rhino's do: on Rhino's own box every side's copy of the point goes or moves to the point that stays, so the box stays closed, and an edge welded at only one end gives Rhino's faces and numbering. Points no face uses afterwards go, as in Rhino. The last face is refused with Rhino's message, "Cannot collapse last mesh face." Differences: where two faces would go, Rhino leaves an empty, invalid mesh and Curva refuses; Rhino asks for one edge and Curva collapses each picked edge in turn, until a mesh-part step can be limited to one (#936). Not measured: an edge picked by clicking, and texture coordinates.
