@@ -13,6 +13,7 @@ use bevy::{
     prelude::*,
 };
 
+mod backs;
 mod looks;
 mod shapes;
 
@@ -193,8 +194,9 @@ pub(super) struct ViewScene {
     face_style: crate::Style,
     parts: HashMap<PartKey, Part>,
     /// This view's material for each colour, opacity and kind of object (each kind marks its
-    /// pixels for the outlines, #828), so a style change touches only this view.
-    materials: HashMap<([u32; 3], u32, crate::FaceKind), Handle<CurvaMaterial>>,
+    /// pixels for the outlines, #828), and with the back left out or not
+    /// (`backs.rs`), so a style change touches only this view.
+    materials: HashMap<([u32; 3], u32, crate::FaceKind, bool), Handle<CurvaMaterial>>,
     /// The colour each part and copy is shown in now, so a new selection hands Bevy only the
     /// parts whose colour changes: handing it every part made it redo them all (step 5).
     shown: HashMap<Entity, looks::Seen>,
@@ -209,6 +211,8 @@ pub(super) struct ViewScene {
     /// within it.
     shapes: Option<Arc<Vec<crate::PlacedShape>>>,
     shape_parts: HashMap<(u32, u32), shapes::ShapePart>,
+    /// The copies whose backs are left out in this view now (`backs.rs`).
+    backless: HashSet<Entity>,
 }
 
 impl ViewScene {
@@ -234,6 +238,7 @@ impl ViewScene {
                 ..default()
             });
         let (preview, standby_mesh) = spawn_preview(world, &layer);
+        backs::spawn_standby_surfaces(world, &layer);
         let backdrop = world
             .spawn((
                 MeshMaterial3d(flat),
@@ -265,6 +270,7 @@ impl ViewScene {
             parts: HashMap::new(),
             shapes: None,
             shape_parts: HashMap::new(),
+            backless: HashSet::new(),
             materials: HashMap::new(),
             shown: HashMap::new(),
             by_object: HashMap::new(),
@@ -388,6 +394,9 @@ impl ViewScene {
         // Only now, once the parts of each object are listed again: parts removed above would
         // still be listed before, and a new style reaching for them crashed (#811).
         self.restyle(world, &drawing.style);
+        // Only a Studio-lit view casts no shadows (`light`).
+        let open = !drawing.clips.is_empty() || look.lighting != Lighting::Studio;
+        self.leave_out_backs(world, &lens, &drawing.objects, open);
     }
 
     /// Puts Curva's background behind everything this view shows: a flat, unlit surface just

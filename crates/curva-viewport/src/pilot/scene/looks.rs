@@ -65,11 +65,14 @@ impl ViewScene {
             },
             |one| one.map(f32::to_bits),
         );
+        // Only an opaque copy's back is ever left out (`backs.rs`).
+        let backless = look.opacity >= 1.0 && self.backless.contains(&entity);
         let seen = Seen {
             colour,
             opacity: look.opacity.to_bits(),
             shown: look.shown,
             kind,
+            backless,
         };
         let before = self.shown.insert(entity, seen);
         if before == Some(seen) {
@@ -90,7 +93,7 @@ impl ViewScene {
         let clips = self.clips.unwrap_or_default();
         let material = self
             .materials
-            .entry((colour, seen.opacity, kind))
+            .entry((colour, seen.opacity, kind, backless))
             .or_insert_with(|| {
                 let [r, g, b] = colour.map(f32::from_bits);
                 let opacity = f32::from_bits(seen.opacity);
@@ -102,9 +105,10 @@ impl ViewScene {
                         AlphaMode::Opaque
                     },
                     unlit,
-                    // Open surfaces are seen from both sides.
-                    double_sided: true,
-                    cull_mode: None,
+                    // Open surfaces are seen from both sides; a closed one's back, where none can
+                    // show, is left out.
+                    double_sided: !backless,
+                    cull_mode: backless.then_some(bevy::render::render_resource::Face::Back),
                     ..default()
                 };
                 set_shine(&mut material, shine);
@@ -131,4 +135,6 @@ pub(super) struct Seen {
     pub(super) shown: bool,
     /// Its kind of object, which its material marks for the outlines (#828).
     pub(super) kind: FaceKind,
+    /// Whether its back is left out (`backs.rs`).
+    pub(super) backless: bool,
 }
