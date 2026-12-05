@@ -21,7 +21,9 @@ impl Curva {
         let (from, to) = box_corners(p.local(from), p.local(to), mode);
         let taken = self.outlines.in_box(&p.camera, from, to, p.size);
         let taken = self.picked_with_groups(&self.filtered_picks(taken));
+        let before = self.doc.selection();
         self.processor.select_in_box(&mut self.doc, taken);
+        self.say_selection_change(&before);
         true
     }
 
@@ -59,12 +61,18 @@ impl Curva {
         let before = self.doc.selection();
         let mut chosen = before.clone();
         chosen.extend(taken.into_iter().filter(|id| !before.contains(id)));
-        if chosen == before {
-            return;
+        if chosen != before {
+            self.doc.select(&chosen);
+            self.say_selection_change(&before);
         }
-        self.doc.select(&chosen);
+    }
+
+    /// Says what the selection gained since `before` as a pick does ("1 curve added to
+    /// selection."), as Rhino's SelWindow says it; nothing when it is unchanged.
+    fn say_selection_change(&mut self, before: &[u64]) {
+        let after = self.doc.selection();
         let said = curva_commands::selection_report::selection_change(
-            &self.doc, &before, &chosen, &self.text,
+            &self.doc, before, &after, &self.text,
         );
         if let Some(line) = said {
             self.processor.note(line);

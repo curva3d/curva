@@ -85,8 +85,13 @@ fn box_made(cx: &Context<'_>, mode: BoxMode) -> Made {
         return Made::default();
     }
     match cx.values {
+        // The interface says what was added, as a pick does and as Rhino says it ("1 curve added
+        // to selection."), whether the box was dragged or its corners typed.
         [Value::Objects(taken)] | [Value::Point(_), Value::Objects(taken)] if !taken.is_empty() => {
-            adding(cx.doc, taken.iter().copied())
+            Made {
+                message: None,
+                ..adding(cx.doc, taken.iter().copied())
+            }
         }
         [Value::Point(a), Value::Point(b)] => Made {
             view: Some(ViewRequest::SelectInBox(*a, *b, mode)),
@@ -122,6 +127,9 @@ mod tests {
         processor.select_in_box(&mut doc, vec![b, c]);
         assert!(!processor.is_running());
         assert_eq!(doc.selection(), vec![a, b, c]);
+        // The interface says what was added, as a pick does; the command adds no count of its own.
+        let said = processor.log().join("\n");
+        assert!(!said.contains("Selected"), "{said}");
     }
 
     #[test]
