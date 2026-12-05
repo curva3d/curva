@@ -8,6 +8,7 @@ pub(crate) mod sel_all;
 pub(crate) mod sel_arc;
 pub(crate) mod sel_block_instance_named;
 pub(crate) mod sel_body;
+pub(crate) mod sel_chain;
 pub(crate) mod sel_circle;
 pub(crate) mod sel_closed_crv;
 pub(crate) mod sel_color;
@@ -29,6 +30,7 @@ pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
 pub(crate) mod sel_sizes;
 pub(crate) mod show;
+pub(crate) mod show_selected;
 mod support;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -36,6 +38,7 @@ mod support;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Hide", ["h"], true, true, hide::Hide),
     listed!("Show", ["unisolate"], true, true, show::Show),
+    recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
@@ -111,6 +114,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
+    recipe!("SelChain", [], false, sel_chain::SelChain),
     listed!(
         "SelBlockInstanceNamed",
         [],

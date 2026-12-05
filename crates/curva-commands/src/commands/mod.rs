@@ -514,6 +514,7 @@ mod tests {
         "CloseCrv",
         "Hide",
         "Show",
+        "ShowSelected",
         "Rename",
         "Isolate",
         "ProjectToCPlane",
@@ -524,9 +525,12 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
+        "SplitMeshEdge",
         "RebuildMesh",
+        "Unweld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",

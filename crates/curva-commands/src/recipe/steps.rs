@@ -48,6 +48,9 @@ pub struct StepDef {
     pub words: bool,
     /// For objects: whether a pick takes one member of a group, not the whole group.
     pub members: bool,
+    /// For the first objects step: whether a selection made beforehand is set aside rather than
+    /// answering it ([`Self::setting_selection_aside`]).
+    pub aside: bool,
 }
 
 /// Which sort of objects a step takes.
@@ -66,6 +69,9 @@ pub enum Only {
     Measurable,
     /// Objects in a group.
     Grouped,
+    /// Hidden objects that can be shown: not on a layer that is off or locked, and not kept
+    /// hidden by a live boolean. While such a step asks, the interface draws them alone.
+    Hidden,
 }
 
 impl StepDef {
@@ -90,6 +96,7 @@ impl StepDef {
             faces_only: false,
             words: false,
             members: false,
+            aside: false,
         }
     }
 
@@ -286,6 +293,15 @@ impl StepDef {
         self
     }
 
+    /// Takes only hidden objects, which the interface draws alone while the step asks
+    /// ([`crate::Request::hidden_only`]), as Rhino's ShowSelected shows the hidden objects to
+    /// pick from.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.only = Only::Hidden;
+        self
+    }
+
     /// Lets typed words answer this objects step too, as Rhino's AddToGroup takes a group's name
     /// where it asks for a group.
     #[must_use]
@@ -299,6 +315,15 @@ impl StepDef {
     #[must_use]
     pub fn members(mut self) -> Self {
         self.members = true;
+        self
+    }
+
+    /// Sets a selection made beforehand aside instead of letting it answer this first objects
+    /// step, as Rhino's SelChain asks for a curve all the same and keeps that selection: the
+    /// recipe finds it in [`Context::set_aside`], and Escape gives it back.
+    #[must_use]
+    pub fn setting_selection_aside(mut self) -> Self {
+        self.aside = true;
         self
     }
 

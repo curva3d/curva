@@ -103,6 +103,9 @@ pub struct Request {
     /// For an objects step: whether only locked objects can be picked, as while UnlockSelected
     /// asks (#715); the others cannot.
     pub locked_only: bool,
+    /// For an objects step: whether the hidden objects are drawn alone, and only they can be
+    /// picked, as while Rhino's ShowSelected asks (#851).
+    pub hidden_only: bool,
     /// For a mesh parts step: whether only faces can be picked, as Rhino's "Select mesh faces"
     /// (#819); points and edges are passed over.
     pub faces_only: bool,
@@ -190,6 +193,7 @@ impl Request {
             panel: None,
             panel_only: false,
             locked_only: false,
+            hidden_only: false,
             faces_only: false,
             typed_words: false,
             members: false,
@@ -506,6 +510,19 @@ pub trait Command {
     /// stays, as Rhino keeps the copies Copy placed. Nothing stays by default.
     fn keeps_on_cancel(&self) -> bool {
         false
+    }
+
+    /// Whether the command chose the selection it ends with, as the selection commands do: the
+    /// objects picked as its answers then stay selected when they are among what it chose. No by
+    /// default.
+    fn chose_selection(&self) -> bool {
+        false
+    }
+
+    /// The selection to give back if the command is ended with Escape or fails: the one it set
+    /// aside while it ran, if it did. None by default.
+    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
+        None
     }
 
     /// The objects the preview changes in place, which the viewport hides meanwhile. None by

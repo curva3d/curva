@@ -222,12 +222,14 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelObjectsWithHistory | done | Measured 5 December 2026 (#851); live booleans' results count too |
 | SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
 | SelGroup | done | Measured 5 December 2026 (#851); locked members are left out, which Rhino selected, as Curva never selects a locked object. Groups are named Group01, Group02… as Rhino names them, and keep their names in 3dm files |
+| SelChain | partly | Measured 5 December 2026 (#851); `Next` and `All` where the chain branches are not offered: Rhino's prompt there took no typed words from a script, so what they do could not be measured. `AngleTolerance` starts at 1°, not at the model's angle tolerance, which Curva does not have yet |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |
 | SelFilter | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Hide | partly | Options to come: `-Hide` |
 | Show | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| ShowSelected | done | Measured 5 December 2026 (#851): only hidden objects can be picked, drawn alone while it asks; those picked are shown and end unselected, and a selection made beforehand is kept. Rhino first says how many hidden objects are on layers that are off; Curva says only when every one is, as Rhino does then. Curva says how many objects it showed, as its Show does |
 | HideSwap | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Isolate | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Lock | done |  |

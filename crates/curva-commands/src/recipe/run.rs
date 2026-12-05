@@ -8,8 +8,15 @@ use std::ops::ControlFlow;
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
 
 /// What a preview was made from: the answers with the pointer or typed number standing in for the
-/// step asked, the mode, the options' values, and the pointer while a number is typed.
-type Preview = (Vec<Value>, Option<&'static str>, Vec<f64>, Option<Point>);
+/// step asked, the mode, the options' values (numbers, then names), and the pointer while a
+/// number is typed.
+type Preview = (
+    Vec<Value>,
+    Option<&'static str>,
+    Vec<f64>,
+    Vec<String>,
+    Option<Point>,
+);
 
 /// Runs a [`Recipe`] as a [`Command`].
 #[derive(Default)]
@@ -34,10 +41,14 @@ pub struct RecipeCommand<R: Recipe> {
     applied: bool,
     /// Where the pointer was when the latest answer was given, for [`Context::cursor`].
     cursor: Option<Point>,
+    /// The selection made beforehand, once a step that it does not answer has set it aside.
+    set_aside: Option<Vec<u64>>,
+    /// Whether what was made set the selection, which then stays when the command ends.
+    chose: bool,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
-    fn context<'a>(&self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
+    fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         Context {
             doc,
             values,
@@ -49,6 +60,7 @@ impl<R: Recipe> RecipeCommand<R> {
             previewing: false,
             answered: values.len(),
             cursor: self.cursor,
+            set_aside: self.set_aside.as_deref().unwrap_or_default(),
         }
     }
 
@@ -77,7 +89,8 @@ impl<R: Recipe> RecipeCommand<R> {
                     }
                     OptionKind::Number(_)
                     | OptionKind::Whole { .. }
-                    | OptionKind::Distance { .. } => {
+                    | OptionKind::Distance { .. }
+                    | OptionKind::Tolerance => {
                         format!("{}={}", o.name, cx.number(o.name))
                     }
                     OptionKind::Distances(_) => {
@@ -100,7 +113,14 @@ impl<R: Recipe> RecipeCommand<R> {
             return self.finish(doc);
         };
         if step.kind == Kind::Objects {
-            if self.values.is_empty() {
+            if self.values.is_empty() && step.aside {
+                // A selection made beforehand is set aside, the first time the step is asked,
+                // rather than taken as the answer: what is picked after that answers it.
+                if self.set_aside.is_none() {
+                    self.set_aside = Some(doc.selection());
+                    doc.select(&[]);
+                }
+            } else if self.values.is_empty() {
                 // Edges picked with Ctrl+Shift stand in for curves, as Rhino lets a command take
                 // another object's edge where it asks for curves.
                 if step.only == Only::Curves
@@ -163,6 +183,7 @@ impl<R: Recipe> RecipeCommand<R> {
             faces_only: step.faces_only,
             typed_words: step.words,
             members: step.members,
+            hidden_only: step.only == Only::Hidden,
             ..Request::new(step.prompt, kind)
         })
     }
@@ -213,6 +234,7 @@ impl<R: Recipe> RecipeCommand<R> {
                                     || matches!(o.shape, curva_document::Shape::SubD(_))
                             }
                             Only::Grouped => o.group.is_some(),
+                            Only::Hidden => doc.can_show(o),
                         }
                 })
             })
@@ -315,6 +337,10 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         let message = made.message.clone();
         let view = made.view.clone();
+        self.chose = made
+            .edits
+            .iter()
+            .any(|edit| matches!(edit, Edit::Select(_)));
         Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
@@ -374,6 +400,9 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.select(&copies);
                 }
                 Edit::Select(ids) => doc.select(&ids),
+                Edit::Show(ids) => {
+                    doc.show(&ids);
+                }
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -469,7 +498,10 @@ impl<R: Recipe> RecipeCommand<R> {
                 self.ask(doc)
             }
             Some(
-                OptionKind::Number(_) | OptionKind::Whole { .. } | OptionKind::Distance { .. },
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::Tolerance,
             ) => {
                 self.typing_option = Some(name);
                 let value = self.context(doc, &self.values).number(name);
@@ -589,6 +621,14 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         !self.placed.is_empty() || self.applied
     }
 
+    fn chose_selection(&self) -> bool {
+        self.chose
+    }
+
+    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
+        self.set_aside.clone()
+    }
+
     fn preview_replaces(&self, doc: &Document, live: &Live) -> Vec<u64> {
         self.preview_made(doc, live)
             .map(|made| made.replace.iter().map(|(id, _)| *id).collect())
@@ -702,9 +742,15 @@ impl<R: Recipe> RecipeCommand<R> {
                 _ => cx.number(o.name),
             })
             .collect();
+        // A name option changed shows at once, as a number does.
+        let names: Vec<String> = R::OPTIONS
+            .iter()
+            .filter(|o| matches!(o.kind, OptionKind::Name(_)))
+            .map(|o| cx.name(o.name))
+            .collect();
         // While a number is typed the answers stay the same as the pointer moves, so it is kept too.
         let typed_at = live.number.and(live.cursor);
-        let from = (values.clone(), self.mode, options, typed_at);
+        let from = (values.clone(), self.mode, options, names, typed_at);
         if let Some((was, made)) = &*self.shown.borrow()
             && *was == from
         {

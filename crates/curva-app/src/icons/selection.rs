@@ -8,82 +8,87 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
         "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
         | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" => {
             pen.pointer();
-            match key {
-                "selall" => pen.filled(
-                    &[(11.0, 11.0), (20.0, 11.0), (20.0, 20.0), (11.0, 20.0)],
-                    theme::ACCENT,
-                ),
-                "selnone" => pen.dashed(
-                    &[
-                        (11.0, 11.0),
-                        (20.0, 11.0),
-                        (20.0, 20.0),
-                        (11.0, 20.0),
-                        (11.0, 11.0),
-                    ],
-                    1.0,
-                ),
-                "selcrv" => pen.cubic_in(
-                    (11.0, 20.0),
-                    (13.0, 11.0),
-                    (17.0, 20.0),
-                    (20.0, 11.0),
-                    pen.accent(),
-                ),
-                "selsrf" => pen.path_in(
-                    &[(11.0, 19.0), (13.0, 12.0), (20.0, 12.0), (18.0, 19.0)],
-                    true,
-                    pen.accent(),
-                ),
-                "selclosedpolysrf" => pen.cube(11.5, 11.0, 6.0),
-                "selpt" => pen.dot(16.0, 16.0),
-                "selname" => {
-                    pen.path_in(
-                        &[
-                            (11.0, 13.0),
-                            (17.0, 13.0),
-                            (20.0, 16.0),
-                            (17.0, 19.0),
-                            (11.0, 19.0),
-                        ],
-                        true,
-                        pen.accent(),
-                    );
-                }
-                "sellayer" => {
-                    for y in [12.0, 15.0, 18.0] {
-                        pen.path_in(
-                            &[(11.0, y), (15.5, y + 2.0), (20.0, y)],
-                            false,
-                            pen.accent(),
-                        );
-                    }
-                }
-                "seldup" => {
-                    pen.rect(11.0, 11.0, 6.0, 6.0);
-                    pen.path_in(
-                        &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
-                        true,
-                        pen.accent(),
-                    );
-                }
-                "sellast" => {
-                    pen.arc((11.0, 11.0, 9.0, 9.0), 90.0, 300.0);
-                    pen.line_in((15.5, 15.5), (15.5, 12.5), pen.accent());
-                }
-                "selprev" => {
-                    pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.accent());
-                    pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.accent());
-                }
-                _ => {
-                    pen.rect(11.0, 11.0, 9.0, 9.0);
-                    pen.filled(&[(11.0, 11.0), (20.0, 11.0), (11.0, 20.0)], theme::ACCENT);
-                }
-            }
+            selection_1_mark(pen, key);
         }
         _ => return false,
     }
     true
+}
+
+/// Draws the mark beside the pointer in the icons `selection_1` draws.
+fn selection_1_mark(pen: &Pen<'_>, key: &str) {
+    match key {
+        "selall" => pen.filled(
+            &[(11.0, 11.0), (20.0, 11.0), (20.0, 20.0), (11.0, 20.0)],
+            theme::ACCENT,
+        ),
+        "selnone" => pen.dashed(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 20.0),
+                (11.0, 20.0),
+                (11.0, 11.0),
+            ],
+            1.0,
+        ),
+        "selcrv" => pen.cubic_in(
+            (11.0, 20.0),
+            (13.0, 11.0),
+            (17.0, 20.0),
+            (20.0, 11.0),
+            pen.accent(),
+        ),
+        "selsrf" => pen.path_in(
+            &[(11.0, 19.0), (13.0, 12.0), (20.0, 12.0), (18.0, 19.0)],
+            true,
+            pen.accent(),
+        ),
+        "selclosedpolysrf" => pen.cube(11.5, 11.0, 6.0),
+        "selpt" => pen.dot(16.0, 16.0),
+        "selname" => {
+            pen.path_in(
+                &[
+                    (11.0, 13.0),
+                    (17.0, 13.0),
+                    (20.0, 16.0),
+                    (17.0, 19.0),
+                    (11.0, 19.0),
+                ],
+                true,
+                pen.accent(),
+            );
+        }
+        "sellayer" => {
+            for y in [12.0, 15.0, 18.0] {
+                pen.path_in(
+                    &[(11.0, y), (15.5, y + 2.0), (20.0, y)],
+                    false,
+                    pen.accent(),
+                );
+            }
+        }
+        "seldup" => {
+            pen.rect(11.0, 11.0, 6.0, 6.0);
+            pen.path_in(
+                &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        "sellast" => {
+            pen.arc((11.0, 11.0, 9.0, 9.0), 90.0, 300.0);
+            pen.line_in((15.5, 15.5), (15.5, 12.5), pen.accent());
+        }
+        "selprev" => {
+            pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.accent());
+            pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.accent());
+        }
+        _ => {
+            pen.rect(11.0, 11.0, 9.0, 9.0);
+            pen.filled(&[(11.0, 11.0), (20.0, 11.0), (11.0, 20.0)], theme::ACCENT);
+        }
+    }
 }
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
@@ -355,17 +360,26 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Selections by what objects share: every copy, a linetype, history, an id, a group (#851).
+/// Selections by what objects share: every copy, a linetype, history, an id, a group; and the
+/// curves chained to one (#851).
 pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
     if !matches!(
         key,
-        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid" | "selgroup"
+        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid" | "selgroup" | "selchain"
     ) {
         return false;
     }
     pen.pointer();
     let accent = pen.accent();
     match key {
+        "selchain" => {
+            // A line, an arc and a line, each going straight on from the one before.
+            pen.line_in((10.5, 20.0), (13.0, 15.0), accent);
+            pen.quad_in((13.0, 15.0), (15.5, 10.0), (18.0, 15.0), accent);
+            pen.line_in((18.0, 15.0), (20.5, 20.0), accent);
+            pen.dot(13.0, 15.0);
+            pen.dot(18.0, 15.0);
+        }
         "seldupall" => {
             pen.path_in(
                 &[(11.0, 11.0), (17.0, 11.0), (17.0, 17.0), (11.0, 17.0)],
