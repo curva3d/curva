@@ -12,18 +12,42 @@ use curva_kernel::Point;
 /// normals. Each triangle is listed under the face it came from, for picking faces later (#333).
 /// With it, the colour at each of its positions when the mesh has vertex colours, per vertex or
 /// per corner as stored.
+///
+/// Each corner of each triangle gets a position of its own, as a SubD shown flat colours each
+/// face's corners apart ([`crate::subds::face_colours`]); meshes share them
+/// ([`shared_body_mesh`]).
 #[must_use]
 pub(crate) fn body_mesh(mesh: &curva_mesh::Mesh) -> (BodyMesh, Option<Vec<[f32; 3]>>) {
+    drawn_mesh(mesh, false)
+}
+
+/// [`body_mesh`] with corners sharing a position wherever they carry the same normal and colour:
+/// a welded mesh draws from its own vertices, about a third as many as its corners, each of which
+/// had one of its own (on the *meshes* scene, 47 million for 15.7 million triangles). An unwelded
+/// edge, or corners of one vertex carrying different normals or colours, keep one each. Corner `k`
+/// of triangle `t` is drawn at position `triangles[t][k]`, as [`crate::turns::mesh_silhouette`]
+/// reads them.
+#[must_use]
+pub(crate) fn shared_body_mesh(mesh: &curva_mesh::Mesh) -> (BodyMesh, Option<Vec<[f32; 3]>>) {
+    drawn_mesh(mesh, true)
+}
+
+/// [`body_mesh`], or [`shared_body_mesh`] when `share`.
+fn drawn_mesh(mesh: &curva_mesh::Mesh, share: bool) -> (BodyMesh, Option<Vec<[f32; 3]>>) {
+    const NONE: u32 = u32::MAX;
     let split = mesh.triangles();
     let vertices = mesh.vertices();
     let given = !mesh.normals().is_none();
     let coloured = !mesh.colours().is_none();
     let mut colours = Vec::new();
-    // Each corner of each triangle gets its own position, so a corner's normal is its own; a
-    // smooth vertex repeats its normal at every corner, which looks the same.
+    let most = if share {
+        vertices.len()
+    } else {
+        split.triangles.len() * 3
+    };
     let mut out = BodyMesh {
-        positions: Vec::with_capacity(split.triangles.len() * 3),
-        normals: Vec::with_capacity(split.triangles.len() * 3),
+        positions: Vec::with_capacity(most),
+        normals: Vec::with_capacity(most),
         triangles: Vec::with_capacity(split.triangles.len()),
         triangle_faces: split.faces.iter().map(|&f| f as usize).collect(),
         ..BodyMesh::default()
@@ -33,11 +57,18 @@ pub(crate) fn body_mesh(mesh: &curva_mesh::Mesh) -> (BodyMesh, Option<Vec<[f32; 
     } else {
         vertex_normals(vertices, &split.triangles)
     };
+    // When sharing: the position last made for each of the mesh's vertices, and for each position
+    // the one made before it for the same vertex, if any.
+    let mut newest = if share {
+        vec![NONE; vertices.len()]
+    } else {
+        Vec::new()
+    };
+    let mut older: Vec<u32> = Vec::new();
     for (triangle, corners) in split.triangles.iter().zip(&split.corners) {
-        let first = u32::try_from(out.positions.len()).unwrap_or(u32::MAX);
-        for (&vertex, &corner) in triangle.iter().zip(corners) {
+        let mut drawn = [NONE; 3];
+        for (at, (&vertex, &corner)) in drawn.iter_mut().zip(triangle.iter().zip(corners)) {
             let v = vertex as usize;
-            out.positions.push(vertices[v]);
             let normal = if given {
                 mesh.normals()
                     .at(corner as usize, v)
@@ -46,17 +77,32 @@ pub(crate) fn body_mesh(mesh: &curva_mesh::Mesh) -> (BodyMesh, Option<Vec<[f32; 
             } else {
                 smooth[v]
             };
-            out.normals.push(normal);
-            if coloured {
-                colours.push(
-                    mesh.colours()
-                        .at(corner as usize, v)
-                        .copied()
-                        .unwrap_or([1.0; 3]),
-                );
+            let colour = coloured.then(|| {
+                mesh.colours()
+                    .at(corner as usize, v)
+                    .copied()
+                    .unwrap_or([1.0; 3])
+            });
+            let mut same = if share { newest[v] } else { NONE };
+            while same != NONE
+                && (out.normals[same as usize] != normal
+                    || colour.is_some_and(|c| colours[same as usize] != c))
+            {
+                same = older[same as usize];
             }
+            if same == NONE {
+                same = u32::try_from(out.positions.len()).unwrap_or(NONE);
+                out.positions.push(vertices[v]);
+                out.normals.push(normal);
+                colours.extend(colour);
+                if share {
+                    older.push(newest[v]);
+                    newest[v] = same;
+                }
+            }
+            *at = same;
         }
-        out.triangles.push([first, first + 1, first + 2]);
+        out.triangles.push(drawn);
     }
     (out, coloured.then_some(colours))
 }
@@ -359,13 +405,67 @@ mod tests {
 
         let up = [0.0, 0.0, 1.0];
         let side = [0.0, 1.0, 0.0];
-        let hard = Mesh::new(points, &faces)
+        let hard = Mesh::new(points.clone(), &faces)
             .unwrap()
             .with_normals(Attribute::PerCorner(vec![up, up, up, side, side, side]))
             .unwrap();
         let (drawn, _) = body_mesh(&hard);
         assert!(drawn.normals[..3].iter().all(|&n| close(n, up)));
         assert!(drawn.normals[3..].iter().all(|&n| close(n, side)));
+        // Shared, the welded fold draws from its 4 vertices; with hard corners, each of the 6
+        // corners differs from the other corners of its vertex, so each keeps its own.
+        let (welded, _) = shared_body_mesh(&Mesh::new(points, &faces).unwrap());
+        assert_eq!(welded.positions.len(), 4);
+        assert_eq!(shared_body_mesh(&hard).0.positions.len(), 6);
+    }
+
+    /// Shared, a welded mesh draws from its own vertices, each corner where it was and with the
+    /// same normal as with a position for each corner.
+    #[test]
+    fn a_welded_mesh_draws_from_its_own_vertices() {
+        let frame = curva_mesh::Frame::world();
+        let ring = Mesh::mesh_torus(&frame, 10.0, 3.0, (20, 40));
+        let (apart, _) = body_mesh(&ring);
+        let (shared, _) = shared_body_mesh(&ring);
+        assert_eq!(apart.positions.len(), 3 * apart.triangles.len());
+        assert_eq!(shared.positions.len(), ring.vertices().len());
+        assert_eq!(shared.triangle_faces, apart.triangle_faces);
+        assert_eq!(shared.triangles.len(), apart.triangles.len());
+        for (one, other) in shared.triangles.iter().zip(&apart.triangles) {
+            for k in 0..3 {
+                let (s, a) = (one[k] as usize, other[k] as usize);
+                assert_eq!(shared.positions[s], apart.positions[a]);
+                assert_eq!(shared.normals[s], apart.normals[a]);
+            }
+        }
+    }
+
+    /// Corners of one vertex coloured differently keep a position each, and corners coloured
+    /// alike share one.
+    #[test]
+    fn corners_coloured_differently_keep_their_own_positions() {
+        let (red, blue) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+        ];
+        // Vertex 1 is red in the first triangle and blue in the second; vertex 2 red in both.
+        let mesh = Mesh::new(points, &[[0, 1, 2], [2, 1, 3]])
+            .unwrap()
+            .with_colours(Attribute::PerCorner(vec![red, red, red, red, blue, red]))
+            .unwrap();
+        let (shared, colours) = shared_body_mesh(&mesh);
+        let colours = colours.expect("the corners' colours");
+        assert_eq!(shared.positions.len(), 5);
+        assert_eq!(colours.len(), 5);
+        let at = |t: usize, k: usize| colours[shared.triangles[t][k] as usize];
+        assert_eq!((at(0, 1), at(1, 1)), (red, blue));
+        assert_eq!(
+            shared.triangles[0][2], shared.triangles[1][0],
+            "vertex 2 shared"
+        );
     }
 
     /// A mesh with vertex colours shows them instead of its layer's colour, in pictures and in

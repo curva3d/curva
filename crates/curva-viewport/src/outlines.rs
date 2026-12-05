@@ -628,9 +628,9 @@ impl Outlines {
         } else {
             PickKind::Surface
         };
-        let (drawn, colours) = crate::meshes::body_mesh(mesh);
+        let (drawn, colours) = crate::meshes::shared_body_mesh(mesh);
+        let (turns, borders, wound, big) = crate::turns::mesh_silhouette(mesh, &drawn.triangles);
         self.push_faces(id, look, std::sync::Arc::new(drawn), Some(IN_PLACE), kind);
-        let (turns, borders, wound, big) = crate::turns::mesh_silhouette(mesh);
         if let Some(faces) = self.faces.last_mut() {
             faces.colours = colours.map(std::sync::Arc::new);
             faces.turns = Some(std::sync::Arc::new(turns));
