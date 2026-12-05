@@ -3,8 +3,10 @@
 //!
 //! - **The triangles** are MeshPolyline's: the hole's constrained Delaunay triangles in its own
 //!   plane ([`crate::mesh_polyline::polygon_triangles`]). Rhino gave exactly MeshPolyline's on
-//!   every hole measured, flat or not. Where four corners lie on one circle, as a square hole's
-//!   do, Rhino's diagonal changes with where the hole's loop starts, so Curva's may be the other.
+//!   every hole measured, flat or not. Where corners tie on one circle, as a square hole's do,
+//!   the points go in Rhino's order, laid the way a face across the hole runs (#946). On a square
+//!   hole this gave Rhino's diagonal for three of the four edges picked; from the fourth, Rhino's
+//!   changed with the corner its loop started at.
 //! - **The points** of the filling are copies of the hole's, after the mesh's own, so the filling is
 //!   joined to the mesh but not welded (#747). They run from one edge's lower-numbered point to its
 //!   higher one and on round: the picked edge in FillMeshHole, the hole's first open edge (in face
@@ -278,6 +280,85 @@ mod tests {
         [(3, 2), (4, 1), (4, 2)],
         [(3, 2), (4, 2), (4, 3)],
     ];
+
+    #[test]
+    fn the_triangles_are_rhinos_where_corners_tie() {
+        // Rhino 8's FillMeshHole on true grids, where a square's four corners lie on one circle
+        // (#946): a square hole picked at three of its edges, and a 2 × 2 hole picked at five,
+        // gave these triangles. Picked at 6-10, Rhino's square took the other diagonal.
+        let square = grid(3, 3, &[(1, 1)], false);
+        for (a, b) in [(5, 6), (10, 9), (9, 5)] {
+            let m = square.with_hole_filled(a, b).unwrap();
+            let rhino = [vec![(1, 1), (1, 2), (2, 1)], vec![(1, 2), (2, 1), (2, 2)]];
+            assert_eq!(triangles(&m, 8), rhino, "edge {a}-{b}");
+        }
+        let big = grid(4, 4, &[(1, 1), (2, 1), (1, 2), (2, 2)], false);
+        for (a, b) in [(6, 7), (8, 13), (18, 17), (16, 11), (7, 8)] {
+            let m = big.with_hole_filled(a, b).unwrap();
+            let rhino = RHINO_2X2.map(|t| t.to_vec()).to_vec();
+            assert_eq!(triangles(&m, 12), rhino, "edge {a}-{b}");
+        }
+    }
+
+    const RHINO_2X2: [[(i64, i64); 3]; 6] = [
+        [(1, 1), (1, 2), (2, 1)],
+        [(1, 2), (1, 3), (2, 3)],
+        [(1, 2), (2, 1), (3, 2)],
+        [(1, 2), (2, 3), (3, 2)],
+        [(2, 1), (3, 1), (3, 2)],
+        [(2, 3), (3, 2), (3, 3)],
+    ];
+
+    #[test]
+    fn fill_mesh_holes_lays_rhinos_triangles_where_corners_tie() {
+        // The testing stream's case (#946): Rhino 8's FillMeshHoles on a 10 × 10 grid without
+        // the face at (5, 5) and the four at (2..4, 2..4), each hole's triangles by grid point.
+        let skip = [(5, 5), (2, 2), (3, 2), (2, 3), (3, 3)];
+        let (m, holes) = grid(10, 10, &skip, false).with_holes_filled();
+        assert_eq!(holes, 3, "the outer border too");
+        let all = triangles(&m, 95);
+        let within = |lo: i64, hi: i64| -> Vec<Vec<(i64, i64)>> {
+            let inside = |&(i, j): &(i64, i64)| (lo..=hi).contains(&i) && (lo..=hi).contains(&j);
+            all.iter().filter(|t| t.iter().all(inside)).cloned().collect()
+        };
+        let square = [vec![(5, 5), (5, 6), (6, 5)], vec![(5, 6), (6, 5), (6, 6)]];
+        assert_eq!(within(5, 6), square);
+        let big = RHINO_2X2.map(|t| t.map(|(i, j)| (i + 1, j + 1)).to_vec());
+        assert_eq!(within(2, 4), big);
+    }
+
+    #[test]
+    fn a_hexagons_triangles_are_rhinos_from_each_edge() {
+        // Rhino 8 on a ring of six quads round a regular hexagon at x = 1120, its points stored in
+        // single precision as Rhino stores them (#946): the same four triangles from each edge
+        // picked, by the hexagon's corners.
+        #[allow(clippy::cast_possible_truncation)]
+        let point = |r: f64, k: u32| {
+            let t = f64::from(k) * std::f64::consts::FRAC_PI_3;
+            let single = |v: f64| f64::from(v as f32);
+            [single(1120.0 + r * t.cos()), single(r * t.sin()), 0.0]
+        };
+        let points: Vec<Point> = (0..12).map(|k| point(1.0 + f64::from(k / 6), k % 6)).collect();
+        let faces: Vec<Vec<u32>> = (0..6)
+            .map(|k| vec![k, 6 + k, 6 + (k + 1) % 6, (k + 1) % 6])
+            .collect();
+        let ring = Mesh::new(points.clone(), &faces).unwrap();
+        for k in 0..3 {
+            let m = ring.with_hole_filled(k, k + 1).unwrap();
+            let corner = |v: &u32| points.iter().position(|&p| p == m.vertices()[*v as usize]);
+            let mut got: Vec<Vec<usize>> = m
+                .faces()
+                .skip(6)
+                .map(|f| {
+                    let mut t: Vec<usize> = f.iter().filter_map(corner).collect();
+                    t.sort_unstable();
+                    t
+                })
+                .collect();
+            got.sort();
+            assert_eq!(got, [[0, 1, 5], [1, 2, 5], [2, 3, 4], [2, 4, 5]], "edge {k}");
+        }
+    }
 
     #[test]
     fn fill_mesh_holes_numbers_each_filling_from_its_first_open_edge() {

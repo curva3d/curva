@@ -27,7 +27,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | offset-mesh-solid | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset_solid`) | OffsetMesh (`Solid`) | none: manifold-rust has no offset or shell for meshes | manifold-rust 0.19.2 |
 | split-disjoint-mesh | `curva-mesh/src/mesh_disjoint.rs` (`Mesh::disjoint_pieces`) | SplitDisjointMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | rebuild-mesh | `curva-mesh/src/mesh_rebuild.rs` (`Mesh::rebuilt_plain`) | RebuildMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
-| mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; choosing those inside and sorting the points is Curva's | spade 2.15.1 |
+| mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; the order the points go in (Rhino's, so ties break as in Rhino), choosing those inside and sorting the points are Curva's | spade 2.15.1 |
 | swap-mesh-edge | `curva-mesh/src/mesh_swap_edge.rs` (`Mesh::with_edge_swapped`) | SwapMeshEdge | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | collapse-mesh-edge | `curva-mesh/src/mesh_collapse_edge.rs` (`Mesh::with_edge_collapsed`) | CollapseMeshEdge | none for Curva's meshes (polygons, data per corner): manifold-rust collapses edges only inside its own simplify, on closed triangle meshes | manifold-rust 0.19.2 |
 | triangles-to-quads | `curva-mesh/src/convert.rs` (`Mesh::quadrangulated`) | QuadrangulateMesh | none | manifold-rust 0.19.2 |

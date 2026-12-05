@@ -1,9 +1,10 @@
 //! Rhino 8's MeshPolyline, as measured on 3 December 2026 (#847): a closed polyline filled with
 //! triangles, one point for each corner and none between. The points are sorted by x, then y, then
 //! z, and the faces point by the polyline's direction (up when it runs anticlockwise seen from
-//! above). The triangles are the constrained Delaunay ones (spade) in the polyline's own plane;
-//! where four corners lie on one circle, as a rectangle's do, Rhino's diagonal may be the other.
-//! A polyline that crosses itself has none, and is filled by ear clipping.
+//! above). The triangles are the constrained Delaunay ones (spade) in the polyline's own plane.
+//! Where corners tie on one circle, as a rectangle's do, the triangles depend on the order the
+//! points go in, and they go in Rhino's order (see `rhino_order`). A polyline that crosses itself
+//! has none, and is filled by ear clipping.
 
 use crate::triangulate::{ear_clip, newell_normal};
 use crate::{Mesh, MeshError, Point};
@@ -25,6 +26,56 @@ fn cross(a: Point, b: Point) -> Point {
 fn unit(a: Point) -> Option<Point> {
     let length = dot(a, a).sqrt();
     (length > 0.0).then(|| a.map(|c| c / length))
+}
+
+/// Rhino's `ON_3dVector::PerpendicularTo`: a vector at right angles to `v`, made from its two
+/// largest parts as openNURBS makes it, so the plane below turns as Rhino's does.
+fn perpendicular(v: Point) -> Point {
+    let [x, y, z] = v.map(f64::abs);
+    let (i, j, a, b) = if y > x {
+        if z > y {
+            (2, 1, v[2], -v[1])
+        } else if z >= x {
+            (1, 2, v[1], -v[2])
+        } else {
+            (1, 0, v[1], -v[0])
+        }
+    } else if z > x {
+        (2, 0, v[2], -v[0])
+    } else if z > y {
+        (0, 2, v[0], -v[2])
+    } else {
+        (0, 1, v[0], -v[1])
+    };
+    let mut out = [0.0; 3];
+    out[i] = b;
+    out[j] = a;
+    out
+}
+
+/// The order the corners go into the triangulation, which decides the triangles where corners tie
+/// on one circle: up the y-axis of the plane Rhino makes from the polygon's normal
+/// (`ON_Plane::CreateFromNormal`, its x-axis from `perpendicular`), then along its x-axis, measured
+/// from the first corner. A flat polygon facing up goes by y, then x; facing down, by y, then x
+/// the other way. Measured in Rhino 8 on 5 December 2026 (#946): this gave Rhino's triangles on
+/// square and 2 × 2 holes, a hexagon and rectangles, except two, where Rhino's diagonal changed
+/// with the corner its loop started at.
+fn rhino_order(points: &[Point]) -> Option<Vec<usize>> {
+    let normal = unit(newell_normal(points))?;
+    let x = unit(perpendicular(normal))?;
+    let y = unit(cross(normal, x))?;
+    let first = *points.first()?;
+    let key = |p: Point| {
+        let d = [p[0] - first[0], p[1] - first[1], p[2] - first[2]];
+        (dot(d, y), dot(d, x))
+    };
+    let mut order: Vec<usize> = (0..points.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (ka, kb) = (key(points[a]), key(points[b]));
+        let along = |p: f64, q: f64| p.partial_cmp(&q).unwrap_or(std::cmp::Ordering::Equal);
+        along(ka.0, kb.0).then_with(|| along(ka.1, kb.1))
+    });
+    Some(order)
 }
 
 /// The points laid flat on the plane their polygon faces, anticlockwise; `None` without an area.
@@ -57,15 +108,16 @@ fn inside(polygon: &[[f64; 2]], p: [f64; 2]) -> bool {
 fn delaunay(points: &[Point]) -> Option<Vec<[usize; 3]>> {
     let flat = flat(points)?;
     let mut triangulation = ConstrainedDelaunayTriangulation::<Point2<f64>>::new();
-    let mut handles = Vec::with_capacity(flat.len());
+    let mut handles = vec![None; flat.len()];
     let mut number = HashMap::new();
-    for (k, p) in flat.iter().enumerate() {
-        let handle = triangulation.insert(Point2::new(p[0], p[1])).ok()?;
+    for k in rhino_order(points)? {
+        let handle = triangulation.insert(Point2::new(flat[k][0], flat[k][1])).ok()?;
         if number.insert(handle, k).is_some() {
             return None;
         }
-        handles.push(handle);
+        handles[k] = Some(handle);
     }
+    let handles: Vec<_> = handles.into_iter().collect::<Option<_>>()?;
     for (k, &from) in handles.iter().enumerate() {
         let to = handles[(k + 1) % handles.len()];
         if !triangulation.can_add_constraint(from, to) {
@@ -200,6 +252,26 @@ mod tests {
         };
         let rhino = [-0.325, -0.325, 0.888];
         assert!((0..3).all(|i| (n[1][i] - rhino[i]).abs() < 1e-3), "{n:?}");
+    }
+
+    #[test]
+    fn a_rectangles_diagonal_is_rhinos_where_its_corners_tie() {
+        // Rhino 8's MeshPolyline on a 4 × 3 rectangle, whose corners lie on one circle (#946),
+        // points numbered as sorted: anticlockwise from (0,0), then clockwise from (0,0). Started
+        // at (4,3), anticlockwise, Rhino took the other diagonal.
+        let acw = mesh(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]);
+        assert_eq!(faces(&acw), sorted(vec![vec![2, 1, 0], vec![1, 2, 3]]));
+        let cw = mesh(&[[0.0, 0.0], [0.0, 3.0], [4.0, 3.0], [4.0, 0.0]]);
+        assert_eq!(faces(&cw), sorted(vec![vec![0, 3, 2], vec![3, 0, 1]]));
+    }
+
+    #[test]
+    fn rhinos_plane_turns_as_open_nurbs_turns_it() {
+        // ON_Plane::CreateFromNormal: facing up, x along x; facing down, along -x; facing -y (a
+        // rectangle in XZ, as measured for MeshPolyline's texture), along -z.
+        assert_eq!(super::perpendicular([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(super::perpendicular([0.0, 0.0, -1.0]), [-1.0, 0.0, 0.0]);
+        assert_eq!(super::perpendicular([0.0, -1.0, 0.0]), [0.0, 0.0, -1.0]);
     }
 
     #[test]
