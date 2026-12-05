@@ -191,12 +191,25 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelLine | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPolyline | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelCircle | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelArc | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelCircle | partly | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked on 5 December 2026); kept as Curva's own, adding to the selection as Rhino's selections do |
+| SelArc | partly | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked on 5 December 2026); kept as Curva's own, adding to the selection as Rhino's selections do |
 | SelClosedCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelOpenCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelSrf | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelSolid | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelSolid | done | Not a command of its own in Rhino 8: typing it runs `SelPolysrf`, as here (#851) |
+| SelClosedPolysrf | done | Measured 5 December 2026 (#851) |
+| SelOpenPolysrf | done | Measured 5 December 2026 (#851) |
+| SelTrimmedSrf | done | Measured 5 December 2026 (#851) |
+| SelUntrimmedSrf | done | Measured 5 December 2026 (#851) |
+| SelShortCrv | done | Measured 5 December 2026 (#851) |
+| SelSmall | done | Measured 5 December 2026 (#851) |
+| SelDim | done | Measured with a linear dimension (#851); every kind of dimension is taken |
+| SelText | done | Measured 5 December 2026 (#851) |
+| SelLeader | done | Measured 5 December 2026 (#851) |
+| SelHatch | done | Measured 5 December 2026 (#851) |
+| SelDot | done | Measured 5 December 2026 (#851) |
+| SelClippingPlane | done | Measured 5 December 2026 (#851) |
+| SelBlockInstance | done | Measured 5 December 2026 (#851) |
 | SelPt | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelName | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelLayer | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |

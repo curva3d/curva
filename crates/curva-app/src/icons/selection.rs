@@ -5,7 +5,7 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "selall" | "selnone" | "selcrv" | "selsrf" | "selsolid" | "selpt" | "selname"
+        "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
         | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" => {
             pen.pointer();
             match key {
@@ -35,7 +35,7 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
                     true,
                     pen.accent(),
                 ),
-                "selsolid" => pen.cube(11.5, 11.0, 6.0),
+                "selclosedpolysrf" => pen.cube(11.5, 11.0, 6.0),
                 "selpt" => pen.dot(16.0, 16.0),
                 "selname" => {
                     pen.path_in(
@@ -145,6 +145,129 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
             );
         }
         _ => return false,
+    }
+    true
+}
+
+/// Polysurfaces and surfaces by what Rhino 8 sorts them by (#851): an open box, a trimmed face
+/// over its whole surface, an untrimmed one with its lines, and a small object or a short curve.
+pub(super) fn selection_4(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "selopenpolysrf" | "seltrimmedsrf" | "seluntrimmedsrf" | "selsmall" | "selshortcrv"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    let sheet = [(11.0, 19.0), (13.0, 12.0), (20.0, 12.0), (18.0, 19.0)];
+    match key {
+        "selopenpolysrf" => {
+            pen.rect(11.5, 13.4, 6.0, 6.0);
+            pen.path(
+                &[(17.5, 19.4), (19.9, 17.0), (19.9, 11.0), (17.5, 13.4)],
+                false,
+            );
+            pen.line((11.5, 13.4), (13.9, 11.0));
+            pen.dashed_in(&[(13.9, 11.0), (19.9, 11.0)], accent);
+        }
+        "seltrimmedsrf" => {
+            pen.dashed(&sheet, 1.0);
+            pen.path_in(
+                &pen.arc_points((13.0, 13.0, 5.5, 5.0), 0.0, 360.0),
+                true,
+                accent,
+            );
+        }
+        "seluntrimmedsrf" => {
+            pen.path_in(&sheet, true, accent);
+            pen.line((14.5, 19.0), (16.5, 12.0));
+            pen.line((12.0, 15.5), (19.0, 15.5));
+        }
+        "selsmall" => {
+            pen.dashed(
+                &[
+                    (11.0, 11.0),
+                    (20.0, 11.0),
+                    (20.0, 20.0),
+                    (11.0, 20.0),
+                    (11.0, 11.0),
+                ],
+                1.0,
+            );
+            pen.filled(
+                &[(14.5, 14.5), (16.5, 14.5), (16.5, 16.5), (14.5, 16.5)],
+                theme::ACCENT,
+            );
+        }
+        _ => {
+            pen.line_in((13.0, 18.0), (18.0, 13.0), accent);
+            pen.line((11.6, 16.6), (14.4, 19.4));
+            pen.line((16.6, 11.6), (19.4, 14.4));
+        }
+    }
+    true
+}
+
+/// Annotation, clipping planes and block instances, each a kind of its own in Rhino 8 (#851).
+pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "seldim"
+            | "seltext"
+            | "selleader"
+            | "selhatch"
+            | "seldot"
+            | "selclippingplane"
+            | "selblockinstance"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    match key {
+        "seldim" => {
+            pen.line((12.0, 19.0), (12.0, 13.0));
+            pen.line((20.0, 19.0), (20.0, 13.0));
+            pen.line_in((12.0, 15.0), (20.0, 15.0), accent);
+            pen.arrow_head((12.0, 15.0), (20.0, 15.0), accent);
+            pen.arrow_head((20.0, 15.0), (12.0, 15.0), accent);
+        }
+        "seltext" => {
+            pen.line_in((12.0, 12.0), (20.0, 12.0), accent);
+            pen.line_in((16.0, 12.0), (16.0, 20.0), accent);
+        }
+        "selleader" => {
+            pen.line((17.0, 12.0), (20.0, 12.0));
+            pen.line_in((17.0, 12.0), (12.0, 19.0), accent);
+            pen.arrow_head((12.0, 19.0), (17.0, 12.0), accent);
+        }
+        "selhatch" => {
+            pen.rect(11.0, 11.0, 9.0, 9.0);
+            for (a, b) in [
+                ((11.0, 15.5), (15.5, 11.0)),
+                ((11.0, 20.0), (20.0, 11.0)),
+                ((15.5, 20.0), (20.0, 15.5)),
+            ] {
+                pen.line_in(a, b, accent);
+            }
+        }
+        "seldot" => pen.filled(
+            &[(12.0, 13.0), (20.0, 13.0), (20.0, 18.0), (12.0, 18.0)],
+            theme::ACCENT,
+        ),
+        "selclippingplane" => {
+            pen.path(
+                &[(11.0, 20.0), (13.0, 15.0), (20.0, 15.0), (18.0, 20.0)],
+                true,
+            );
+            pen.line_in((15.5, 17.5), (15.5, 11.0), accent);
+            pen.arrow_head((15.5, 11.0), (15.5, 17.5), accent);
+        }
+        _ => {
+            pen.rect(12.0, 11.0, 8.0, 8.0);
+            pen.dot(12.0, 19.0);
+        }
     }
     true
 }

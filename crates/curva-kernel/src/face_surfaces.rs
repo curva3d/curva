@@ -34,6 +34,13 @@ fn untrimmed(record: &Record, face: usize) -> bool {
 }
 
 impl Body {
+    /// Whether face `face` is trimmed: more than one loop, or an edge of its loop that does not
+    /// run along a side of its surface's box, as Rhino's SelTrimmedSrf sorts surfaces (#851). A
+    /// sphere's seam and poles run along sides, so a sphere is untrimmed, as in Rhino.
+    pub fn face_is_trimmed(&self, face: usize) -> Result<bool, KernelError> {
+        Ok(!untrimmed(&self.record()?, face))
+    }
+
     /// Face `face`'s surface, cut to the face's box, when the face is untrimmed: one loop, every
     /// edge of which runs along a side of that box (seams and collapsed poles count as sides).
     /// `None` for a trimmed face, one with holes, or one whose surface has no NURBS form.
@@ -71,6 +78,16 @@ mod tests {
         let faces = cube.untrimmed_face_surfaces().unwrap();
         assert_eq!(faces.len(), 6);
         assert!(faces.iter().all(Option::is_some));
+    }
+
+    #[test]
+    fn a_disc_is_trimmed_and_a_sphere_and_a_square_are_not_as_rhino_sorts_them() {
+        let disc = Body::planar(&[Curve::circle([0.0; 3], 3.0).unwrap()]).unwrap();
+        assert!(disc.face_is_trimmed(0).unwrap());
+        let sphere = Body::sphere([0.0; 3], 5.0).unwrap();
+        assert!(!sphere.face_is_trimmed(0).unwrap());
+        let cube = Body::cuboid([0.0; 3], [2.0, 3.0, 4.0]).unwrap();
+        assert!((0..6).all(|face| !cube.face_is_trimmed(face).unwrap()));
     }
 
     #[test]
