@@ -1,40 +1,57 @@
-//! What `Fillet` and `Chamfer` share: Rhino's `Join`, `Trim` and `ExtendArcsBy` (#845, measured).
+//! What `Fillet` and `Chamfer` share: Rhino's `Join`, `Trim`, `ExtendArcsBy` and
+//! `ExtendOtherCurvesBy` (#845, measured).
 
 use crate::Message;
 use crate::commands::arguments::failed;
-use crate::recipe::{Context, Derived, Made, StepDef};
+use crate::recipe::{Context, Derived, Made, OptionDef, StepDef};
 use curva_document::Shape;
-use curva_kernel::{ArcReach, Curve};
+use curva_kernel::{ArcReach, Curve, OtherReach, Reach};
 
 /// How an arc that stops short is carried on to the corner.
 pub(super) const ARCS_BY: &str = "ExtendArcsBy";
+/// How a NURBS curve that stops short is carried on to the corner.
+pub(super) const OTHERS_BY: &str = "ExtendOtherCurvesBy";
 /// Whether the two curves and the new piece become one curve.
 pub(super) const JOIN: &str = "Join";
 /// Whether the two curves are cut back to the new piece.
 pub(super) const TRIM: &str = "Trim";
 
-/// The values `ExtendArcsBy` takes, as Rhino lists them.
-pub(super) fn arc_choices(option: &str) -> Option<Vec<String>> {
-    (option == ARCS_BY).then(|| vec!["Arc".to_owned(), "Line".to_owned()])
-}
+/// `ExtendArcsBy` as Rhino 8 has it: `Arc` until typed, which flips it.
+pub(super) const EXTEND_ARCS: OptionDef = OptionDef::flip(ARCS_BY, "Arc", "Line");
+/// `ExtendOtherCurvesBy` as Rhino 8 has it: `Line` until typed, which flips it.
+pub(super) const EXTEND_OTHERS: OptionDef = OptionDef::flip(OTHERS_BY, "Line", "Smooth");
 
-/// How arcs are carried on, as `ExtendArcsBy` says.
-pub(super) fn arcs_by(cx: &Context<'_>) -> ArcReach {
-    if cx.name(ARCS_BY) == "Line" {
-        ArcReach::Line
-    } else {
-        ArcReach::Arc
+/// How curves that stop short are carried on, as `ExtendArcsBy` and `ExtendOtherCurvesBy` say.
+pub(super) fn reach(cx: &Context<'_>) -> Reach {
+    Reach {
+        arcs: if cx.name(ARCS_BY) == "Line" {
+            ArcReach::Line
+        } else {
+            ArcReach::Arc
+        },
+        others: if cx.name(OTHERS_BY) == "Smooth" {
+            OtherReach::Smooth
+        } else {
+            OtherReach::Line
+        },
     }
 }
 
-/// A pick that offers the command's own `size` option, `Trim`, and `Join` only while trimming, as
-/// Rhino does.
-pub(super) fn offered(cx: &Context<'_>, pick: StepDef, size: &'static str) -> StepDef {
+/// A step offering the command's own `size` option if given, `Join` only while trimming as Rhino
+/// does, `Trim`, how curves are carried on to the corner, and then `more`.
+pub(super) fn offered(
+    cx: &Context<'_>,
+    step: StepDef,
+    size: Option<&'static str>,
+    more: &[&'static str],
+) -> StepDef {
+    let mut names: Vec<&'static str> = size.into_iter().collect();
     if cx.toggle(TRIM) {
-        pick.offering(&[size, JOIN, TRIM, ARCS_BY])
-    } else {
-        pick.offering(&[size, TRIM, ARCS_BY])
+        names.push(JOIN);
     }
+    names.extend([TRIM, ARCS_BY, OTHERS_BY]);
+    names.extend_from_slice(more);
+    step.offering(&names)
 }
 
 /// What is left of the two curves and the new piece between them. With `Trim`, each curve is cut
@@ -149,10 +166,19 @@ mod tests {
         processor.submit(&mut doc, "chamfer");
         assert_eq!(
             words(&processor),
-            ["Distances", "Join", "Trim", "ExtendArcsBy"]
+            [
+                "Distances",
+                "Join",
+                "Trim",
+                "ExtendArcsBy",
+                "ExtendOtherCurvesBy"
+            ]
         );
         processor.submit(&mut doc, "Trim");
-        assert_eq!(words(&processor), ["Distances", "Trim", "ExtendArcsBy"]);
+        assert_eq!(
+            words(&processor),
+            ["Distances", "Trim", "ExtendArcsBy", "ExtendOtherCurvesBy"]
+        );
     }
 
     #[test]

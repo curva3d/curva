@@ -45,6 +45,8 @@ pub struct RecipeCommand<R: Recipe> {
     set_aside: Option<Vec<u64>>,
     /// Whether what was made set the selection, which then stays when the command ends.
     chose: bool,
+    /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
+    flipped: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -61,6 +63,7 @@ impl<R: Recipe> RecipeCommand<R> {
             answered: values.len(),
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
+            flipped: &self.flipped,
         }
     }
 
@@ -80,7 +83,7 @@ impl<R: Recipe> RecipeCommand<R> {
             })
             .map(|o| {
                 let label = match o.kind {
-                    OptionKind::Toggle(_) => {
+                    OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
                         format!(
                             "{}={}",
                             o.name,
@@ -97,7 +100,9 @@ impl<R: Recipe> RecipeCommand<R> {
                         let (first, second) = (cx.number(o.name), cx.second_number(o.name));
                         format!("{}={first},{second}", o.name)
                     }
-                    OptionKind::Name(_) => format!("{}={}", o.name, cx.name(o.name)),
+                    OptionKind::Name(_) | OptionKind::Flip(..) => {
+                        format!("{}={}", o.name, cx.name(o.name))
+                    }
                     OptionKind::Mode | OptionKind::Finish | OptionKind::Undo | OptionKind::Act => {
                         o.name.to_owned()
                     }
@@ -518,6 +523,19 @@ impl<R: Recipe> RecipeCommand<R> {
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));
                 self.ask(doc)
             }
+            Some(OptionKind::Flip(first, second)) => {
+                let now = self.context(doc, &self.values).name(name);
+                let next = if now == first { second } else { first };
+                doc.remember_text(&key(R::NAME, name), next);
+                self.ask(doc)
+            }
+            Some(OptionKind::ThisRun(_)) => {
+                match self.flipped.iter().position(|f| *f == name) {
+                    Some(at) => _ = self.flipped.remove(at),
+                    None => self.flipped.push(name),
+                }
+                self.ask(doc)
+            }
             Some(
                 OptionKind::Number(_)
                 | OptionKind::Whole { .. }
@@ -704,6 +722,29 @@ fn shown_shapes(made: &Made, doc: &Document) -> Vec<Shape> {
     shown
 }
 
+/// What a number step shows: a typed number, or else the pointer's distance from where the step
+/// measures, as a click would give, or with nothing to measure yet the remembered size, as Enter
+/// would give.
+fn number_shown<R: Recipe>(step: &StepDef, doc: &Document, live: &Live) -> Option<Value> {
+    live.number
+        .or_else(|| {
+            let cursor = live.cursor?;
+            // Along a direction the size is signed, as a click gives it.
+            Some(match step.along {
+                Some((origin, direction)) => {
+                    curva_kernel::dot(curva_kernel::sub(cursor, origin), direction)
+                }
+                None => curva_kernel::gap(cursor, step.from?),
+            })
+        })
+        .filter(|size| size.abs() > f64::EPSILON)
+        .or_else(|| {
+            let (name, starting) = step.remembered?;
+            Some(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+        })
+        .map(Value::Number)
+}
+
 impl<R: Recipe> RecipeCommand<R> {
     /// What the answers so far and the pointer or typed number would make, kept while they and
     /// the options stay the same.
@@ -723,26 +764,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 // A typed number, or else the pointer's distance from where the step measures,
                 // as a click would give.
-                (Kind::Number, _, _) => values.extend(
-                    live.number
-                        .or_else(|| {
-                            let cursor = live.cursor?;
-                            // Along a direction the size is signed, as a click gives it.
-                            Some(match step.along {
-                                Some((origin, direction)) => {
-                                    curva_kernel::dot(curva_kernel::sub(cursor, origin), direction)
-                                }
-                                None => curva_kernel::gap(cursor, step.from?),
-                            })
-                        })
-                        // With nothing to measure yet, a remembered size shows, as Enter would give.
-                        .filter(|size| size.abs() > f64::EPSILON)
-                        .or_else(|| {
-                            let (name, starting) = step.remembered?;
-                            Some(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
-                        })
-                        .map(Value::Number),
-                ),
+                (Kind::Number, _, _) => values.extend(number_shown::<R>(step, doc, live)),
                 (Kind::PointOrNumber, _, _) => values.extend(
                     live.number
                         .map(Value::Number)
@@ -759,14 +781,16 @@ impl<R: Recipe> RecipeCommand<R> {
         let options: Vec<f64> = R::OPTIONS
             .iter()
             .map(|o| match o.kind {
-                OptionKind::Toggle(_) => f64::from(u8::from(cx.toggle(o.name))),
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    f64::from(u8::from(cx.toggle(o.name)))
+                }
                 _ => cx.number(o.name),
             })
             .collect();
         // A name option changed shows at once, as a number does.
         let names: Vec<String> = R::OPTIONS
             .iter()
-            .filter(|o| matches!(o.kind, OptionKind::Name(_)))
+            .filter(|o| matches!(o.kind, OptionKind::Name(_) | OptionKind::Flip(..)))
             .map(|o| cx.name(o.name))
             .collect();
         // While a number is typed the answers stay the same as the pointer moves, so it is kept too.
