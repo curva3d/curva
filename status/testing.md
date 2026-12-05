@@ -19,6 +19,11 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (headless, and a test Rhino)
+
+- **Fillet and Chamfer on NURBS curves (#966, main a6c7568), against my own real commands:** a line into an InterpCrv through 0,0 3,2 6,1 9,4, picked at the same points. Fillet 1 gives 9.518216, 10.91339 and an arc of 0.872942; Chamfer 1,1 gives 9, 10.369643 and a line of 1.815185, the same as Rhino to six places. Both prompts now offer exactly Rhino's options (with ExtendOtherCurvesBy, and Dynamic for Fillet). Fillet and Chamfer are "same".
+- **For the owner's return, on screen:** SelWindow, SelCrossing, SelVisible and SelBoundary (#965).
+
 ## Testing stream — 6 December 2026 (morning, headless, and a test Rhino)
 
 - **SplitMeshEdge (#953, main 49337ee), against my own real command,** split at a point clicked on the edge (Rhino takes no typed point there): an inner edge of the quad plane (122 points, 104 faces), a border edge (122, 102) and a diagonal of the triangulated plane (122, 202). The prompts and the faces around the edge are the same.
@@ -432,7 +437,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 257 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 21 differs, 2 missing, 259 same, 71 same*.
 
 ### Curves
 
@@ -453,10 +458,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | CloseCrv | same |  | gap closed by a line, 40 |
 | SetPt | same |  | all of X, Y, Z set by default: polyline to 0,5,0 as Rhino (no Alignment/Copy options) |
 | Offset | same |  | 46 cases as real -Offset on main 89e67cb: four corners, crossing offsets split, joined curves, BothSides (#879, #886); Loose, Trim=No, Tolerance, InCPlane, OutputLayer missing (#849) |
-| Fillet | differs | #845 | two lines r=2: 8, 8, 3.1416; line and arc r=1 as real -Fillet; Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table (main 41e57b9); NURBS curves, ExtendOtherCurvesBy and Dynamic missing (#845) |
+| Fillet | same |  | line and arc, Join, Trim, ExtendArcsBy (features stream's Rhino table); line into a 4-point InterpCrv r1: 9.518216, 10.91339, 0.872942 as real Fillet; prompt offers Rhino's options (main a6c7568) |
 | FilletCorners | same |  | rectangle r=1, 38.283 (Rhino-measured in rhino_measured.rs) |
 | TweenCurves | same |  | 11.1803 |
-| Chamfer | differs | #845 | two lines, line and arc, two distances, Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table; the second distance is offered as the first, as my own real -Chamfer (main c9eaa48); NURBS curves and ExtendOtherCurvesBy missing (#845) |
+| Chamfer | same |  | two distances, Join, Trim, ExtendArcsBy; line into a 4-point InterpCrv 1,1: 9, 10.369643, 1.815185 as real Chamfer; prompt offers Rhino's options (main a6c7568) |
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
