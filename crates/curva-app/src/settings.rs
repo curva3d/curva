@@ -266,6 +266,7 @@ impl Curva {
         }
         let display_changed = display != self.doc.state().length_display;
         ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
+        ui_kit::toggle(ui, &mut settings.trackpad, say("ui.settings.trackpad"));
         ui_kit::toggle(ui, &mut settings.check_updates, say("ui.settings.updates"));
         let mut desktop_change = None;
         // From an AppImage, a place in the desktop's applications can be added or removed.
