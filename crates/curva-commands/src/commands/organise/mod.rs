@@ -1,5 +1,6 @@
 //! Commands that organise the model: layers, properties, groups, locking, draw order and blocks.
 
+pub(crate) mod add_to_group;
 pub(crate) mod block;
 pub(crate) mod block_edit;
 pub(crate) mod block_manager;
@@ -18,9 +19,11 @@ pub(crate) mod notes;
 pub(crate) mod object_colour;
 pub(crate) mod print_width_command;
 pub(crate) mod purge;
+pub(crate) mod remove_from_group;
 pub(crate) mod rename;
 pub(crate) mod replace_block;
 pub(crate) mod set_document_user_text;
+pub(crate) mod set_group_name;
 pub(crate) mod set_user_text;
 mod support;
 pub(crate) mod ungroup;
@@ -35,6 +38,14 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Unlock", [], true, unlock::Unlock),
     recipe!("Group", [], true, group::Group),
     recipe!("Ungroup", [], true, ungroup::Ungroup),
+    recipe!("SetGroupName", [], true, set_group_name::SetGroupName),
+    recipe!("AddToGroup", [], true, add_to_group::AddToGroup),
+    recipe!(
+        "RemoveFromGroup",
+        [],
+        true,
+        remove_from_group::RemoveFromGroup
+    ),
     listed!("Block", [], true, true, block::Block),
     listed!("Insert", [], true, true, insert::Insert),
     listed!(

@@ -338,22 +338,17 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
         });
 }
 
-/// The viewports Curva opens with: the standard ones, framing `benchmark`'s scene (made in
-/// `doc`) when measuring speed.
+/// The viewports Curva opens with: the standard ones, with `benchmark`'s scene made in `doc` when
+/// measuring speed, which the first frame frames them on ([`Curva::frame_benchmark`]).
 fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pane; VIEW_SLOTS] {
     let mut panes = standard_panes();
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
     if let Some(scene) = benchmark
-        && benchmark_scene(doc, scene)
-            .inspect(|summary| println!("{summary}"))
-            .is_ok()
-        && let Some((low, high)) = Outlines::of(doc.state()).bounds()
+        && let Ok(summary) = benchmark_scene(doc, scene)
     {
-        for pane in &mut panes {
-            pane.camera.frame(low, high);
-        }
+        println!("{summary}");
     }
     panes
 }
@@ -463,6 +458,7 @@ impl Curva {
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);
         self.apply_view_request();
+        self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::current().window))
             .show(ui, |ui| self.viewports(ui, free, reach));

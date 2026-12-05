@@ -171,10 +171,15 @@ impl Out {
     /// The finished model: its group table, and a note when live booleans or History were
     /// written as plain geometry.
     pub(super) fn finish(mut self, state: &State) -> (Model, Report) {
-        let groups = self.groups.len();
-        self.model.groups = (0..groups)
-            .map(|_| model::Group {
-                name: String::new(),
+        // Each group under its name, as Rhino finds groups by name.
+        let mut in_order = vec![0; self.groups.len()];
+        for (&group, &index) in &self.groups {
+            in_order[index] = group;
+        }
+        self.model.groups = in_order
+            .into_iter()
+            .map(|group| model::Group {
+                name: state.group_name(group),
                 id: self.ids.next(),
             })
             .collect();

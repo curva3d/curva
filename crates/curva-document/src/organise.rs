@@ -28,7 +28,8 @@ impl Document {
         count
     }
 
-    /// Puts objects in one new group, out of any group they were in, and returns its id.
+    /// Puts objects in one new group, out of any group they were in, and returns its id. It is
+    /// called by its number, or by the next free one when a named group has that name.
     pub fn group(&mut self, ids: &[u64]) -> u64 {
         let group = self.state.next_group;
         self.state.next_group += 1;
@@ -37,6 +38,7 @@ impl Document {
                 std::sync::Arc::make_mut(object).group = Some(group);
             }
         }
+        self.state.settle_group_names(&[group]);
         group
     }
 
@@ -53,6 +55,9 @@ impl Document {
             if object.group.is_some_and(|group| groups.contains(&group)) {
                 std::sync::Arc::make_mut(object).group = None;
             }
+        }
+        for group in &groups {
+            self.state.group_names.remove(group);
         }
         groups.len()
     }

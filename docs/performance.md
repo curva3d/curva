@@ -715,6 +715,59 @@ lighting), so the rings now take about 0.3 to 0.4 GB in Shaded, from about 1.6 G
 *meshes*. *Large*'s, 16.7 and 17.7 s here, was 4.4 to 5.6 s in November on a quiet machine; it is
 to be measured again on one.
 
+### The first picture (5 December 2026)
+
+**What "first frame" measured.** The benchmark's line gave the time its first frame began. That
+frame then works the whole scene out before drawing it, on *Large* for about 10 s more. The line now
+gives the **first picture**: when the second frame begins, once the first is drawn. Every "first
+frame" above was measured the old way.
+
+**Two passes before it.** The benchmark worked the whole scene out once to frame the views, before
+the window's first frame, and the first frame worked it out again. The first frame now frames the
+views from what it works out (`Curva::frame_benchmark`), so there is one pass.
+
+**What a pass spent its time on**, found with timers in local builds:
+- *Snap ties* (#296, #793, 26 November): each snap site of a curve found the place it lies on by
+  working out every place of its kind on the curve again. A spline's middle needs its length and
+  three nearest-point searches, so *Large*'s 10,000 splines took about 6.4 s. A polyline's corners
+  and segment middles were worked out once for every corner, so its time grew as the square of its
+  corners. Each kind of place is now worked out once per curve and, past 8, found by its exact
+  point (`snap/ties.rs`). The ties are the same to the last digit: a test checks them against the
+  old way over points, lines, polylines that double back, closed polylines, circles, arcs, open and
+  closed splines, and compound curves whole and by segment.
+- *Curves one after another:* a curve drawn again needs nothing held between objects, so curves are
+  now worked out on all the processor's threads at once (12 here, `outlines/space.rs`). Other
+  objects still go in turn. What each draws is added in the model's order as before; a test draws
+  a mixed model both ways and compares.
+
+The same machine, quiet (no other stream's build or test ran), release builds without debug
+information. Main is 4cee4b8, and this is that with the change. The first-picture times come from
+local builds of both with timers; the times per frame from builds without them (main's from
+de42c5a, whose drawing is the same).
+
+| | *Large*, main | *Large*, this | *Meshes*, main | *Meshes*, this | *Medium*, main | *Medium*, this |
+|---|---|---|---|---|---|---|
+| First frame begins | 16.8 s | 3.6 s | 20.3 s | 1.6 s | 39.0 s | 37.4 s |
+| Working out the scene in it | 8.6 s | 7.1 s | 17.4 s | 17.2 s | 0.1 s | 1.8 s |
+| **First picture** | **29.2 s** | **14.5 s** | **46.7 s** | **26.4 s** | 39.8 s | 39.9 s |
+
+Without timers, this gave first pictures of 14.6 and 11.1 s on *Large*, 26.1 s on *meshes* and
+39.0 s on *Medium*. *Medium*'s pass is short, but on main the pass before the window had meshed
+its 500 solids already. Making that scene takes 37 s, so its first picture does not change.
+
+| Without timers | Main | This |
+|---|---|---|
+| *Large*: between frames (median), work per frame, Curva's lines on the card | 20.9, 20.9 ms; 12.6, 12.4 ms; 16.45 ms | 20.9, 20.9 ms; 14.0, 12.4 ms; 16.42 ms |
+| *Medium*: the same | 4.9 ms; 4.6 ms; 1.51 ms | 5.0 ms; 4.7 ms; 1.53 ms |
+| *Meshes*: the same | 10.5 ms; 9.5 ms; 5.26 ms | 10.5 ms; 9.5 ms; 5.27 ms |
+
+**Where *Large*'s 14.5 s go now:** 3.6 s before the first frame, 3.0 s of it making the scene;
+7.1 s working it out, of which the curves on all threads take 0.9 s and the other objects in turn
+5.6 s, 5.2 s of that on solids' exact edges for snapping (`Body::edge_curves`, one solid at a
+time); 0.8 s for the scene's parts (`SceneParts::shared`); then 2.9 s until the second frame,
+drawing the first, as on main. *Meshes*' 17 s are its 16 rings drawn in turn. Next: solids, and
+blocks of them, drawn on all threads too.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
