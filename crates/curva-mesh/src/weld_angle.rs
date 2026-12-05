@@ -38,6 +38,7 @@ impl Mesh {
     /// # Errors
     /// When the welded faces do not make a mesh.
     pub fn welded_by_angle(&self, angle: f64) -> Result<(Self, usize), MeshError> {
+        // CUSTOM MESH OPERATION: weld-by-angle
         let faces: Vec<&[u32]> = self.faces().collect();
         let normals: Vec<Point> = faces
             .iter()
