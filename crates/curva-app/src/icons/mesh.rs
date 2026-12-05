@@ -187,7 +187,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key) || dup_edges(pen, key),
+        _ => return offset_or_apply(pen, key) || edge_tools(pen, key),
     }
     true
 }
@@ -249,8 +249,9 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is DupMeshEdge's or DupMeshHoleBoundary's; returns whether it was.
-fn dup_edges(pen: &Pen<'_>, key: &str) -> bool {
+/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's or SwapMeshEdge's; returns
+/// whether it was.
+fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
             // A mesh and its bottom edge copied as a line below it.
@@ -265,6 +266,13 @@ fn dup_edges(pen: &Pen<'_>, key: &str) -> bool {
                 true,
                 pen.accent(),
             );
+        }
+        "swapmeshedge" => {
+            // Two triangles: the edge between them, dashed, gives way to the other diagonal.
+            let corners = [(2.0, 18.0), (5.0, 3.0), (20.0, 4.0), (17.0, 19.0)];
+            pen.path(&corners, true);
+            pen.dashed(&[corners[0], corners[2]], 1.0);
+            pen.line_in(corners[1], corners[3], pen.accent());
         }
         _ => return false,
     }
