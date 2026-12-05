@@ -8,6 +8,7 @@ pub(crate) mod sel_all;
 pub(crate) mod sel_arc;
 pub(crate) mod sel_block_instance_named;
 pub(crate) mod sel_body;
+pub(crate) mod sel_chain;
 pub(crate) mod sel_circle;
 pub(crate) mod sel_closed_crv;
 pub(crate) mod sel_color;
@@ -111,6 +112,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
+    recipe!("SelChain", [], false, sel_chain::SelChain),
     listed!(
         "SelBlockInstanceNamed",
         [],
