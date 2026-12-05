@@ -172,6 +172,13 @@ impl StepDef {
         }
     }
 
+    /// Asks for typed words, such as a name or an id, as Rhino's SelID asks "Object ID to
+    /// select" (#851); the answer is [`Value::Text`].
+    #[must_use]
+    pub fn text(prompt: &'static str) -> Self {
+        Self::new(prompt, Kind::Path)
+    }
+
     /// Asks for objects; a selection made beforehand answers it.
     #[must_use]
     pub fn objects(prompt: &'static str) -> Self {

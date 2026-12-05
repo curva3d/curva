@@ -48,7 +48,7 @@ pub enum Kind {
     Number,
     /// Objects, chosen in the viewport.
     Objects,
-    /// A file location.
+    /// A file location, or other typed words: a name, an id.
     Path,
     /// A position, or a typed number instead.
     PointOrNumber,

@@ -1,5 +1,6 @@
 //! `SelLayer`: selects the objects on a named layer.
 
+use super::support::add_to_selection;
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
@@ -29,11 +30,8 @@ impl Command for SelLayer {
                     .filter(|o| open.contains(&o.id) && o.layer == layer)
                     .map(|o| o.id)
                     .collect();
-                doc.select(&found);
-                Step::Done(Some(Message::with(
-                    "done.select",
-                    vec![found.len().to_string()],
-                )))
+                // Added to the selection, as Rhino's SelLayer kept a point selected (#851).
+                add_to_selection(doc, found)
             }
             _ => unexpected(),
         }
@@ -55,6 +53,19 @@ mod tests {
         doc.move_to_layer(&[a], layer);
         run(&mut doc, &["sellayer", "walls"]);
         assert_eq!(doc.selection(), [a]);
+    }
+
+    #[test]
+    fn it_adds_to_the_selection_as_in_rhino() {
+        // Rhino 8's -SelLayer kept a point on another layer selected (5 December 2026, #851).
+        let mut doc = Document::default();
+        let layer = doc.add_layer("Walls".to_owned());
+        let a = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.move_to_layer(&[a], layer);
+        doc.select(&[b]);
+        run(&mut doc, &["sellayer", "walls"]);
+        assert_eq!(doc.selection(), [a, b]);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use std::ops::ControlFlow;
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -402,6 +403,48 @@ impl<R: Recipe> RecipeCommand<R> {
         None
     }
 
+    /// What an answer gives the step it answers, or what to do instead: ask again, take an
+    /// option, or stop at an answer the step does not take.
+    fn value_of(&mut self, doc: &mut Document, answer: Option<Answer>) -> ControlFlow<Step, Value> {
+        let step = self.steps(doc).get(self.values.len()).cloned();
+        ControlFlow::Continue(match answer {
+            None => return ControlFlow::Break(self.ask(doc)),
+            Some(Answer::Option(name)) => return ControlFlow::Break(self.choose_option(doc, name)),
+            Some(Answer::Point(p)) => Value::Point(p),
+            Some(Answer::Number(n)) => Value::Number(n),
+            Some(Answer::Objects(ids)) => {
+                let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
+                    return ControlFlow::Break(crate::commands::unexpected_step());
+                };
+                let chosen = self.chosen(doc, &step, ids);
+                if !(step.least..=step.most).contains(&chosen.len()) {
+                    return ControlFlow::Break(self.ask(doc));
+                }
+                Value::Objects(chosen)
+            }
+            // Picking nothing asks again.
+            Some(Answer::Edges(picked) | Answer::Faces(picked)) if picked.is_empty() => {
+                return ControlFlow::Break(self.ask(doc));
+            }
+            Some(Answer::MeshParts(picked)) if picked.is_empty() => {
+                return ControlFlow::Break(self.ask(doc));
+            }
+            Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
+            Some(Answer::Edges(picked)) => Value::Edges(picked),
+            Some(Answer::Faces(picked)) => Value::Faces(picked),
+            Some(Answer::Empty) => match step.and_then(|s| s.remembered) {
+                Some((name, starting)) => {
+                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+                }
+                None => Value::Empty,
+            },
+            Some(Answer::Path(typed)) if step.is_some_and(|s| s.kind == Kind::Path) => {
+                Value::Text(typed)
+            }
+            Some(_) => return ControlFlow::Break(crate::commands::unexpected_step()),
+        })
+    }
+
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(_)) => {
@@ -481,41 +524,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
-        let value = match answer {
-            None => return self.ask(doc),
-            Some(Answer::Option(name)) => return self.choose_option(doc, name),
-            Some(Answer::Point(p)) => Value::Point(p),
-            Some(Answer::Number(n)) => Value::Number(n),
-            Some(Answer::Objects(ids)) => {
-                let step = self.steps(doc).get(self.values.len()).cloned();
-                let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
-                    return crate::commands::unexpected_step();
-                };
-                let chosen = self.chosen(doc, &step, ids);
-                if !(step.least..=step.most).contains(&chosen.len()) {
-                    return self.ask(doc);
-                }
-                Value::Objects(chosen)
-            }
-            // Picking nothing asks again.
-            Some(Answer::Edges(picked) | Answer::Faces(picked)) if picked.is_empty() => {
-                return self.ask(doc);
-            }
-            Some(Answer::MeshParts(picked)) if picked.is_empty() => return self.ask(doc),
-            Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
-            Some(Answer::Edges(picked)) => Value::Edges(picked),
-            Some(Answer::Faces(picked)) => Value::Faces(picked),
-            Some(Answer::Empty) => match self
-                .steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered)
-            {
-                Some((name, starting)) => {
-                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
-                }
-                None => Value::Empty,
-            },
-            Some(_) => return crate::commands::unexpected_step(),
+        let value = match self.value_of(doc, answer) {
+            ControlFlow::Continue(value) => value,
+            ControlFlow::Break(step) => return step,
         };
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());

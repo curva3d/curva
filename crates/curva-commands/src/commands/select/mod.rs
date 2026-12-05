@@ -14,10 +14,12 @@ pub(crate) mod sel_color;
 pub(crate) mod sel_crv;
 pub(crate) mod sel_dup;
 pub(crate) mod sel_filter;
+pub(crate) mod sel_id;
 pub(crate) mod sel_kinds;
 pub(crate) mod sel_last;
 pub(crate) mod sel_layer;
 pub(crate) mod sel_line;
+pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
@@ -50,7 +52,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SelPt", [], false, false, sel_pt::SelPt),
     listed!("SelName", [], false, false, sel_name::SelName),
     listed!("SelLayer", [], false, false, sel_layer::SelLayer),
-    listed!("SelDup", [], false, false, sel_dup::SelDup),
+    recipe!("SelDup", [], false, sel_dup::SelDup),
+    recipe!("SelDupAll", [], false, sel_dup::SelDupAll),
     listed!("SelLast", [], false, false, sel_last::SelLast),
     listed!("SelPrev", [], false, false, sel_prev::SelPrev),
     listed!("SelFilter", [], false, false, sel_filter::SelFilter),
@@ -98,6 +101,14 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         sel_kinds::SelSelfIntersectingCrv
     ),
+    recipe!("SelLinetype", [], false, sel_linetype::SelLinetype),
+    recipe!(
+        "SelObjectsWithHistory",
+        [],
+        false,
+        sel_kinds::SelObjectsWithHistory
+    ),
+    recipe!("SelID", [], false, sel_id::SelId),
     listed!(
         "SelBlockInstanceNamed",
         [],
