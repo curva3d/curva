@@ -4,7 +4,6 @@ fn crates/curva-3dm/src/import/surfaces.rs nurbs_surface 85
 fn crates/curva-app/src/agent.rs look_pictures 84
 fn crates/curva-app/src/command_line.rs command_line 103
 fn crates/curva-app/src/icons/selection.rs selection_1 82
-fn crates/curva-commands/src/processor.rs answer_typed 108
 fn crates/curva-document/src/annotation/arc_length.rs parts 88
 fn crates/curva-document/src/annotation/linear.rs parts 82
 fn crates/curva-document/src/hatch.rs pattern_pieces 92

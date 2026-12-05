@@ -142,6 +142,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelLinetype | Select objects with target linetype (a selection made beforehand answers it); `Linetype` asks "Linetype name" instead, whatever its case, without wildcards. Adds the curves, surfaces, polysurfaces, dimensions and leaders drawn with the same linetype, their layer's for those following it (#851) | `Linetype` | `Linetype` | done |
 | SelObjectsWithHistory | none: adds the objects made with history, and live booleans' results; not the objects they follow (#851) | none | none | done |
 | SelID | Object ID to select: one id, then it ends; a hidden or locked object is not taken (#851). Curva's ids are whole numbers, Rhino's GUIDs | none | none | done |
+| SelGroup | Group name to select (the dashed form; Rhino's own lists the groups): case counts, `*` stands for any run of characters and `?` for any one. Adds the members to the selection, leaving out hidden ones and locked ones, which Rhino 8 selected; an unknown name adds nothing and says nothing (#851) | none | none | done |
 | SelLast | none; adds to the selection, as Rhino 8's did (#851) | none | none | partly |
 | SelPrev | none | none | none | partly |
 | SelFilter | Not read: Rhino's page refused; complete from Rhino | to confirm | none | partly |
@@ -263,6 +264,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Unlock | none | none | none | partly |
 | Group | Objects | none | none | partly |
 | Ungroup | Objects | none | none | partly |
+| SetGroupName | Select groups to name; New group name. Two groups picked become one with the name, and a name another group has puts them in that group (#851) | none | none | done |
+| AddToGroup | Select objects to add; Select group: a pick, or a group's name typed, and a new name makes a new group. An object in another group leaves it, as Curva keeps one group to an object; Rhino 8 let it be in both (#851) | none | none | done |
+| RemoveFromGroup | Select objects to remove from group: a pick takes one member, and the group keeps the rest; `Copy` leaves them in it and adds copies outside it, selected, and is remembered (#851) | `Copy` | `Copy` | done |
 | ShowEdges | Objects | `All` `NakedEdges` `NonManifoldEdges` | `NakedEdges` | partly |
 | Plan | none | none | none | partly |
 

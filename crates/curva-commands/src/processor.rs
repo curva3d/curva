@@ -496,6 +496,20 @@ impl Processor {
             }
             return;
         }
+        match self.parse_typed(doc, &request, typed) {
+            Ok(answer) => self.advance(doc, Some(answer)),
+            Err(message) => self.say(&message),
+        }
+    }
+
+    /// What typed words answer `request` with, by the sort of answer it wants, or the option
+    /// they start, as in Rhino; else what to say.
+    fn parse_typed(
+        &self,
+        doc: &Document,
+        request: &Request,
+        typed: &str,
+    ) -> Result<Answer, Message> {
         let answer = match request.kind {
             Kind::Point => parse_point(typed, self.last_point, doc.work_frame(), doc.state().unit)
                 .map(Answer::Point)
@@ -508,9 +522,11 @@ impl Processor {
                 })
                 .ok_or_else(|| Message::with("error.bad_point", vec![typed.to_owned()])),
             Kind::Number => self
-                .typed_number(doc, &request, typed)
+                .typed_number(doc, request, typed)
                 .ok_or_else(|| Message::with("error.bad_number", vec![typed.to_owned()])),
             Kind::Path => Ok(Answer::Path(typed.to_owned())),
+            // Words where objects are asked for, as Rhino's AddToGroup takes a group's name.
+            Kind::Objects if request.typed_words => Ok(Answer::Path(typed.to_owned())),
             Kind::Objects => Err(Message::new("error.pick_objects")),
             Kind::Edges => Err(Message::new("error.pick_edges")),
             Kind::Faces => Err(Message::new("error.pick_faces")),
@@ -524,7 +540,7 @@ impl Processor {
             )),
         };
         // As in Rhino, the start of an option's name is enough when no other option shares it.
-        let answer = answer.or_else(|message| {
+        answer.or_else(|message| {
             let lowered = typed.to_lowercase();
             let mut starting = request
                 .options
@@ -534,11 +550,7 @@ impl Processor {
                 (Some(option), None) => Ok(Answer::Option(option)),
                 _ => Err(message),
             }
-        });
-        match answer {
-            Ok(answer) => self.advance(doc, Some(answer)),
-            Err(message) => self.say(&message),
-        }
+        })
     }
 
     /// Handles a click at a model position. Ignored when the current step takes no position.

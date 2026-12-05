@@ -22,6 +22,10 @@ pub struct State {
     pub unit: Unit,
     /// The id the next group receives.
     pub next_group: u64,
+    /// The names groups were given; a group without one is called by its number, as Rhino calls
+    /// it ([`crate::numbered_group_name`]). Files leave out an empty list.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub group_names: std::collections::BTreeMap<u64, String>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -285,6 +289,7 @@ impl State {
             next_layer,
             unit,
             next_group,
+            group_names,
             blocks,
             next_block,
             block_edit,
@@ -311,6 +316,7 @@ impl State {
             && *next_layer == other.next_layer
             && *unit == other.unit
             && *next_group == other.next_group
+            && *group_names == other.group_names
             && *blocks == other.blocks
             && *next_block == other.next_block
             && *block_edit == other.block_edit
@@ -390,6 +396,7 @@ impl Default for State {
             next_layer: first_new_layer(),
             unit: Unit::Millimetres,
             next_group: 0,
+            group_names: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,
