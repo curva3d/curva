@@ -11,6 +11,7 @@ use curva_kernel::{Curve, Point, cross};
 mod distance;
 mod enter;
 mod named_value;
+mod pointer;
 use enter::let_go_of_picks;
 
 struct Active {
@@ -551,55 +552,6 @@ impl Processor {
                 _ => Err(message),
             }
         })
-    }
-
-    /// Handles a click at a model position. Ignored when the current step takes no position.
-    pub fn click(&mut self, doc: &mut Document, at: Point) {
-        if self.working.is_some() {
-            return;
-        }
-        let pointer = self.constrained(doc, at);
-        if let Some(active) = self.active.as_mut() {
-            active.command.note_cursor(Some(pointer));
-        }
-        let Some(request) = self.request().cloned() else {
-            return;
-        };
-        // A number being typed for a size is what a click gives, not where the pointer is (#510).
-        if matches!(request.kind, Kind::Number | Kind::PointOrNumber)
-            && let Some(number) = self.pending_number.take()
-        {
-            self.typed_used = true;
-            self.advance(doc, Some(Answer::Number(number)));
-            return;
-        }
-        if request.kind == Kind::Number
-            && let Some(value) = request.along_value(at)
-        {
-            self.advance(doc, Some(Answer::Number(value)));
-            return;
-        }
-        match (request.kind, request.from) {
-            (Kind::Point, _) => {
-                let at = self.constrained(doc, at);
-                if self.pending.is_set() {
-                    self.pending = Lock::default();
-                    self.typed_used = true;
-                }
-                self.advance(doc, Some(Answer::Point(at)));
-            }
-            (Kind::PointOrNumber | Kind::PickPart, _) => {
-                self.advance(doc, Some(Answer::Point(at)));
-            }
-            (Kind::Number, Some(from)) => {
-                let distance = (0..3)
-                    .map(|axis| (at[axis] - from[axis]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                self.advance(doc, Some(Answer::Number(distance)));
-            }
-            _ => {}
-        }
     }
 
     /// Lets requests for files carry a file dialog for the interface to show

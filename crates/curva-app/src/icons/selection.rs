@@ -426,3 +426,69 @@ pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Selections by a box: a window drawn solid, a crossing box dashed, as Rhino draws them, the
+/// whole view, and a closed curve as the boundary (#851).
+pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "selwindow" | "selcrossing" | "selvisible" | "selboundary"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.accent();
+    let corners = [
+        (10.5, 10.5),
+        (20.5, 10.5),
+        (20.5, 20.5),
+        (10.5, 20.5),
+        (10.5, 10.5),
+    ];
+    match key {
+        "selwindow" => {
+            pen.path_in(&corners[..4], true, accent);
+            pen.line((13.0, 17.0), (18.0, 13.5));
+        }
+        "selcrossing" => {
+            pen.dashed_in(&corners, accent);
+            pen.line((8.0, 18.5), (16.0, 14.0));
+        }
+        "selboundary" => {
+            // A closed curve, with what lies inside it.
+            pen.cubic_in((10.0, 14.0), (10.0, 8.5), (17.0, 7.0), (20.5, 10.5), accent);
+            pen.cubic_in(
+                (20.5, 10.5),
+                (24.0, 14.0),
+                (21.0, 21.0),
+                (15.5, 20.5),
+                accent,
+            );
+            pen.cubic_in(
+                (15.5, 20.5),
+                (11.0, 20.0),
+                (10.0, 18.0),
+                (10.0, 14.0),
+                accent,
+            );
+            pen.line((13.5, 16.5), (18.0, 13.0));
+        }
+        _ => {
+            // The view's frame, with what shows in it.
+            pen.path_in(
+                &[
+                    (2.0, 15.0),
+                    (2.0, 20.5),
+                    (20.5, 20.5),
+                    (20.5, 2.0),
+                    (12.5, 2.0),
+                ],
+                false,
+                accent,
+            );
+            pen.line((12.0, 17.5), (18.0, 12.0));
+            pen.dot(15.0, 8.0);
+        }
+    }
+    true
+}

@@ -107,43 +107,55 @@ impl<R: Recipe> RecipeCommand<R> {
             .unzip()
     }
 
+    /// What a selection made beforehand does at an objects step: at the first, it answers when it
+    /// has enough of the right sort, as in Rhino, unless the step sets it aside; at a later one,
+    /// what was chosen before must not count as chosen again. Returns what follows when it
+    /// answered.
+    fn take_selection(&mut self, doc: &mut Document, step: &StepDef) -> Option<Step> {
+        if !self.values.is_empty() {
+            doc.select(&[]);
+            return None;
+        }
+        if step.aside {
+            // A selection made beforehand is set aside, the first time the step is asked,
+            // rather than taken as the answer: what is picked after that answers it. Then the
+            // step is asked again, so it can speak of what was set aside, as SelBoundary's does.
+            if self.set_aside.is_none() {
+                self.set_aside = Some(doc.selection());
+                doc.select(&[]);
+                return Some(self.ask(doc));
+            }
+            return None;
+        }
+        // Edges picked with Ctrl+Shift stand in for curves, as Rhino lets a command take another
+        // object's edge where it asks for curves.
+        if step.only == Only::Curves
+            && doc.selection().is_empty()
+            && !doc.edge_selection().is_empty()
+        {
+            let lent = doc.lend_picked_edges();
+            return Some(self.step(doc, Some(Answer::Objects(lent))));
+        }
+        if step.parts && doc.selection().is_empty() && doc.has_picked_parts() {
+            let owners = doc.picked_part_owners();
+            return Some(self.step(doc, Some(Answer::Objects(owners))));
+        }
+        let chosen = self.chosen(doc, step, doc.selection());
+        if (step.least..=step.most).contains(&chosen.len()) {
+            return Some(self.step(doc, Some(Answer::Objects(chosen))));
+        }
+        None
+    }
+
     fn ask(&mut self, doc: &mut Document) -> Step {
         let steps = self.steps(doc);
         let Some(step) = steps.get(self.values.len()).cloned() else {
             return self.finish(doc);
         };
-        if step.kind == Kind::Objects {
-            if self.values.is_empty() && step.aside {
-                // A selection made beforehand is set aside, the first time the step is asked,
-                // rather than taken as the answer: what is picked after that answers it.
-                if self.set_aside.is_none() {
-                    self.set_aside = Some(doc.selection());
-                    doc.select(&[]);
-                }
-            } else if self.values.is_empty() {
-                // Edges picked with Ctrl+Shift stand in for curves, as Rhino lets a command take
-                // another object's edge where it asks for curves.
-                if step.only == Only::Curves
-                    && doc.selection().is_empty()
-                    && !doc.edge_selection().is_empty()
-                {
-                    let lent = doc.lend_picked_edges();
-                    return self.step(doc, Some(Answer::Objects(lent)));
-                }
-                if step.parts && doc.selection().is_empty() && doc.has_picked_parts() {
-                    let owners = doc.picked_part_owners();
-                    return self.step(doc, Some(Answer::Objects(owners)));
-                }
-                // A selection made beforehand answers the first step asking for objects, as in
-                // Rhino, when it has enough of the right sort.
-                let chosen = self.chosen(doc, &step, doc.selection());
-                if (step.least..=step.most).contains(&chosen.len()) {
-                    return self.step(doc, Some(Answer::Objects(chosen)));
-                }
-            } else {
-                // What was chosen before must not count as chosen again.
-                doc.select(&[]);
-            }
+        if step.kind == Kind::Objects
+            && let Some(answered) = self.take_selection(doc, &step)
+        {
+            return answered;
         }
         if let Some((option, words)) = step.choice {
             let shown = self.context(doc, &self.values).name(option);
@@ -184,6 +196,7 @@ impl<R: Recipe> RecipeCommand<R> {
             typed_words: step.words,
             members: step.members,
             hidden_only: step.only == Only::Hidden,
+            in_box: step.in_box,
             ..Request::new(step.prompt, kind)
         })
     }
@@ -235,6 +248,10 @@ impl<R: Recipe> RecipeCommand<R> {
                             }
                             Only::Grouped => o.group.is_some(),
                             Only::Hidden => doc.can_show(o),
+                            Only::ClosedCurves => {
+                                o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
+                                    && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)
+                            }
                         }
                 })
             })
@@ -457,6 +474,10 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(Answer::Option(name)) => return ControlFlow::Break(self.choose_option(doc, name)),
             Some(Answer::Point(p)) => Value::Point(p),
             Some(Answer::Number(n)) => Value::Number(n),
+            // A box dragged where a point step takes one answers it with what the box took.
+            Some(Answer::Objects(ids)) if step.as_ref().is_some_and(|s| s.in_box.is_some()) => {
+                Value::Objects(ids)
+            }
             Some(Answer::Objects(ids)) => {
                 let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
                     return ControlFlow::Break(crate::commands::unexpected_step());
