@@ -255,7 +255,8 @@ mod tests {
     fn ring() -> BigTurns {
         let frame = curva_mesh::Frame::world();
         let mesh = curva_mesh::Mesh::mesh_torus(&frame, 10.0, 3.0, (300, 350));
-        let (.., big) = crate::turns::mesh_silhouette(&mesh);
+        let drawn = crate::meshes::shared_body_mesh(&mesh).0;
+        let (.., big) = crate::turns::mesh_silhouette(&mesh, &drawn.triangles);
         big.expect("a big mesh has big turns")
     }
 
