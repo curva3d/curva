@@ -48,6 +48,9 @@ pub struct StepDef {
     pub words: bool,
     /// For objects: whether a pick takes one member of a group, not the whole group.
     pub members: bool,
+    /// For the first objects step: whether a selection made beforehand is set aside rather than
+    /// answering it ([`Self::setting_selection_aside`]).
+    pub aside: bool,
 }
 
 /// Which sort of objects a step takes.
@@ -90,6 +93,7 @@ impl StepDef {
             faces_only: false,
             words: false,
             members: false,
+            aside: false,
         }
     }
 
@@ -299,6 +303,15 @@ impl StepDef {
     #[must_use]
     pub fn members(mut self) -> Self {
         self.members = true;
+        self
+    }
+
+    /// Sets a selection made beforehand aside instead of letting it answer this first objects
+    /// step, as Rhino's SelChain asks for a curve all the same and keeps that selection: the
+    /// recipe finds it in [`Context::set_aside`], and Escape gives it back.
+    #[must_use]
+    pub fn setting_selection_aside(mut self) -> Self {
+        self.aside = true;
         self
     }
 

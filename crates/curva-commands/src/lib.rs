@@ -508,6 +508,19 @@ pub trait Command {
         false
     }
 
+    /// Whether the command chose the selection it ends with, as the selection commands do: the
+    /// objects picked as its answers then stay selected when they are among what it chose. No by
+    /// default.
+    fn chose_selection(&self) -> bool {
+        false
+    }
+
+    /// The selection to give back if the command is ended with Escape or fails: the one it set
+    /// aside while it ran, if it did. None by default.
+    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
+        None
+    }
+
     /// The objects the preview changes in place, which the viewport hides meanwhile. None by
     /// default.
     fn preview_replaces(&self, _doc: &Document, _live: &Live) -> Vec<u64> {

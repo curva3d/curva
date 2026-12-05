@@ -222,6 +222,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelObjectsWithHistory | done | Measured 5 December 2026 (#851); live booleans' results count too |
 | SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
 | SelGroup | done | Measured 5 December 2026 (#851); locked members are left out, which Rhino selected, as Curva never selects a locked object. Groups are named Group01, Group02… as Rhino names them, and keep their names in 3dm files |
+| SelChain | partly | Measured 5 December 2026 (#851); `Next` and `All` where the chain branches are not offered: Rhino's prompt there took no typed words from a script, so what they do could not be measured. `AngleTolerance` starts at 1°, not at the model's angle tolerance, which Curva does not have yet |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |

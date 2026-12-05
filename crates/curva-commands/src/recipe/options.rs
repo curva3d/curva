@@ -32,6 +32,9 @@ pub enum OptionKind {
     /// Chamfer's `Distances=1,2`; remembered between runs. The second is
     /// [`Context::second_number`].
     Distances(f64),
+    /// A length, zero or more, that is the model's absolute tolerance until another is typed,
+    /// as Rhino's SelChain starts its `GapTolerance`; remembered between runs.
+    Tolerance,
     /// A way of making the result, such as Arc's `StartPoint`: choosing it switches to it for this
     /// run, and the steps can change with it.
     Mode,
@@ -122,6 +125,17 @@ impl OptionDef {
         }
     }
 
+    /// A length option that is the model's absolute tolerance until another is typed
+    /// ([`OptionKind::Tolerance`]).
+    #[must_use]
+    pub const fn tolerance(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Tolerance,
+            per: None,
+        }
+    }
+
     /// Two lengths asked one after the other, both `default` until others are typed.
     #[must_use]
     pub const fn distances(name: &'static str, default: f64) -> Self {
@@ -144,7 +158,7 @@ impl OptionDef {
                     vec![name, low.to_string(), high.to_string()],
                 ))
             }
-            OptionKind::Distance { zero: true, .. } if value < 0.0 => {
+            OptionKind::Distance { zero: true, .. } | OptionKind::Tolerance if value < 0.0 => {
                 Some(Message::with("error.option_negative", vec![name]))
             }
             OptionKind::Distance { zero: false, .. } | OptionKind::Distances(_) if value <= 0.0 => {
