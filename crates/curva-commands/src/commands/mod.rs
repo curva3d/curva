@@ -527,6 +527,7 @@ mod tests {
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
+        "SplitMeshEdge",
         "RebuildMesh",
         "MeshPolyline",
         "MultiPipe",
