@@ -19,6 +19,14 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 5 December 2026 (night, headless)
+
+- **For the owner's return, on screen:** meshes drawn from shared positions (#943).
+
+- **FillMeshHole and FillMeshHoles (#942, main 7d19ae4), against my own real commands:** a 10 × 10 MeshPlane with a square hole and an 8-point hole. Point and face counts are Rhino's (124/97, 128/101; FillMeshHoles 172/141 with the outer border filled too, as Rhino), but each hole is fanned from another corner, so the triangles differ: new issue #946.
+
+- **SelPlanarCrv, SelPlanarSrf and SelSelfIntersectingCrv (#944, main 4cee4b8), against my own real commands,** on one scene of curves, surfaces, a box and a point: each takes what Rhino takes (planar curves including a 3D line; only the single flat surface, not the box; only the figure-8). SelClosedCrv and SelPolysrf on the same scene also match.
+
 ## Testing stream — 5 December 2026 (evening, headless, and a test Rhino)
 
 - **#933 on main 0a21794, against my own real commands:** MeshEllipsoid and MeshTruncatedCone are the same as Rhino (92 points, 30.5645; 132 points, 63.6767). SubDEllipsoid at 3 × 4 and SubDTruncatedCone open at 2 × 4 give Rhino's nets and extents, but Curva starts both from other counts than Rhino's own: new issue #938, with the options all four lack. `MeshPlane`'s points are now numbered along x first, as Rhino.
@@ -405,7 +413,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 21 differs, 2 missing, 244 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 246 same, 71 same*.
 
 ### Curves
 
@@ -611,7 +619,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Check | same* |  | "good mesh" report |
 | MeshRepair | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | UnifyMeshNormals | same |  | sphere mesh: 0 faces turned, as real UnifyMeshNormals |
-| FillMeshHoles | same | #747 | 161/138/100 as Rhino |
+| FillMeshHoles | differs | #946 | three holes filled (outer border too), 172 points, 141 faces as real FillMeshHoles; triangles fanned from another corner (main 7d19ae4) |
 | CullDegenerateMeshFaces | same |  | sphere mesh: 0 faces taken out, as real CullDegenerateMeshFaces |
 | RebuildMeshNormals | same |  | sphere mesh: 92 points, 100 faces kept, as real RebuildMeshNormals |
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
@@ -633,6 +641,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshTruncatedCone | same |  | r3 to r1, h5: 132 points, 120 faces, 63.6767, as real MeshTruncatedCone; options missing (#938) |
 | DupMeshHoleBoundary | same |  | 10 x 10 MeshPlane: outer border 40 from the picked edge (3,0), a one-face hole 4 from (5,5), the border again from (0,7) running up: as real DupMeshHoleBoundary (main cdde3dd) |
 | DupMeshEdge | same |  | bottom run 0,0 to 10,0 (breaks at the corners), the hole's single edge 1, a welded inner edge refused with Rhino's words: as real DupMeshEdge (main cdde3dd) |
+| FillMeshHole | differs | #946 | 10 x 10 plane, square and 8-point holes: same counts as real FillMeshHole (124/97, 128/101), triangles fanned from another corner (main 7d19ae4) |
 
 ### SubD
 
@@ -739,6 +748,9 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | HideSwap | same |  |  |
 | SelColor | same |  | fixed in #758: picked object selects [0,2] as Rhino |
 | SelBlockInstanceNamed | same |  | wildcards (#782): T* selects all 3 |
+| SelPlanarCrv | same |  | circle, 3D line, figure-8 and flat polyline taken; 3D polyline and point not, as real SelPlanarCrv (main 4cee4b8) |
+| SelPlanarSrf | same |  | plane taken; sphere, box and curved strip not, as real SelPlanarSrf (main 4cee4b8) |
+| SelSelfIntersectingCrv | same |  | only the figure-8 taken, as real SelSelfIntersectingCrv (main 4cee4b8) |
 
 ### Views
 
