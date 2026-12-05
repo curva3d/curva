@@ -176,10 +176,10 @@ fn round(v: u32, fan: &[Corner], faces_on: &EdgeFaces) -> Vec<(usize, Link)> {
     let crossed: BTreeSet<u32> = edges.iter().copied().collect();
     for &n in neighbours.difference(&crossed) {
         for &f in faces_along(faces_on, v, n) {
-            if let Some(i) = corner_on(fan, f, n) {
-                if !order.iter().any(|&(j, _)| j == i) {
-                    order.push((i, Link::Jump));
-                }
+            if let Some(i) = corner_on(fan, f, n)
+                && !order.iter().any(|&(j, _)| j == i)
+            {
+                order.push((i, Link::Jump));
             }
         }
     }
