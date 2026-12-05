@@ -16,6 +16,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 5 December 2026 (owner's answers in chat)
+
+- **Owner's decisions, 5 December:** a CLA run started by a `recheck` comment counts while #905 is open; #898 and #900 stay; CLA becomes required once #905 is fixed. #892 may merge despite the earlier Windows crash. Closed interpolated curves in saved files take Rhino's shape too. Trackpad: two fingers orbit, as Rhino for Mac, behind a setting. `Project` goes to the Status panel. A double-click outside a detail during a command stays ignored. The speed test is quarantined.
+- **Merged:** reversing turns circles and keeps closed curves' start (#904); smooth closed curves by periodic points (#892); closed `InterpCrv` as Rhino's periodic cubic (#907); `Project` in the Status panel (#918); trackpad setting (#920, #876); `CrvSeam` (#921, part of #846). The testing stream confirmed #907 and #921 against Rhino.
+- **Waiting for the owner to merge:** #917 quarantines `many_boxes_are_drawn_quickly` (#865) and starts `docs/quarantine.md`. Its weakened-tests check flags the quarantine the owner asked for, and the automatic safety check left the merge to the owner.
+- **Not done:** the solidcore report (`E:\curva-scratch\features\solidcore-issue-post.md`) was blocked by the automatic safety check; the owner may post it. The trackpad setting has not been tried on a trackpad.
+- **Test build for the owner:** a release copy of main in `E:\curva-scratch\features\test-build\`.
+- **Next:** the rest of #874, #845, #849, #842, the rest of #846 (MakePeriodic), #851.
+
 ## Features stream — 3 December 2026 (owner away until about 8 December)
 
 - **Merged, layouts:** layouts are a flat 2D space (#881); `Pan` (#883); work inside a detail, whose own line of sight is kept, also from `.3dm`, DWG and DXF (#888); the Layouts panel as a list with folders and sheet numbers (#898).
