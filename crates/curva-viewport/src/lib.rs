@@ -17,6 +17,7 @@ mod meshes;
 mod outline;
 mod outlines;
 mod palette;
+mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
