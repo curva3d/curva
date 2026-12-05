@@ -159,6 +159,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelObjectsWithHistory",
     "SelID",
     "SelGroup",
+    "SelChain",
     "Lock",
     "Unlock",
     "Group",

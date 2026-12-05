@@ -355,17 +355,26 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Selections by what objects share: every copy, a linetype, history, an id, a group (#851).
+/// Selections by what objects share: every copy, a linetype, history, an id, a group; and the
+/// curves chained to one (#851).
 pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
     if !matches!(
         key,
-        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid" | "selgroup"
+        "seldupall" | "sellinetype" | "selobjectswithhistory" | "selid" | "selgroup" | "selchain"
     ) {
         return false;
     }
     pen.pointer();
     let accent = pen.accent();
     match key {
+        "selchain" => {
+            // A line, an arc and a line, each going straight on from the one before.
+            pen.line_in((10.5, 20.0), (13.0, 15.0), accent);
+            pen.quad_in((13.0, 15.0), (15.5, 10.0), (18.0, 15.0), accent);
+            pen.line_in((18.0, 15.0), (20.5, 20.0), accent);
+            pen.dot(13.0, 15.0);
+            pen.dot(18.0, 15.0);
+        }
         "seldupall" => {
             pen.path_in(
                 &[(11.0, 11.0), (17.0, 11.0), (17.0, 17.0), (11.0, 17.0)],

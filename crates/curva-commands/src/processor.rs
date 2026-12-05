@@ -623,6 +623,10 @@ impl Processor {
                     doc.restore(active.before);
                 }
             }
+            // A selection it set aside comes back.
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
+            }
             self.say(&Message::new("note.cancelled"));
         }
     }
@@ -773,10 +777,14 @@ impl Processor {
                 self.view_requests.push_back(request);
             }
             Step::Failed(message) => {
-                if let Some(active) = self.active.take()
-                    && active.def.records_undo
-                {
-                    doc.restore(active.before);
+                if let Some(active) = self.active.take() {
+                    if active.def.records_undo {
+                        doc.restore(active.before);
+                    }
+                    // A selection it set aside comes back, as on Escape.
+                    if let Some(selection) = active.command.selection_on_cancel() {
+                        doc.select(&selection);
+                    }
                 }
                 self.say(&message);
             }
