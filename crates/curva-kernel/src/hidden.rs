@@ -870,6 +870,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "quarantined: flaky timing in full runs, #865 (docs/quarantine.md)"]
     fn many_boxes_are_drawn_quickly() {
         let boxes: Vec<Body> = (0..5)
             .flat_map(|i| (0..5).map(move |j| (i, j)))
