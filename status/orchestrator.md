@@ -43,6 +43,10 @@ it is lifted.*
    bring the branch up to date (`git fetch origin`, `git rebase origin/main`), rerun the tests,
    push, and merge again. The "weakened tests" check is not required by the queue, so its flag
    still means: don't merge until the owner says yes, asked through the orchestrator (direction 1).
+   **With auto-merge on** (`gh pr merge <number> --auto --squash`), GitHub merges without waiting
+   for the "weakened tests" check. So after every push, look at that check on the new head; if it
+   flags, run `gh pr merge <number> --disable-auto` at once and ask the owner through the
+   orchestrator.
 6. **All streams: Curva now lives on the internal drive C:** (since 6 December 2026, the owner's
    decision). Why: `E:` is a USB drive (Samsung T5) that froze every git command twice on
    6 December, for 25 and over 40 minutes, under five streams' builds.
@@ -52,6 +56,13 @@ it is lifted.*
      (set `CARGO_TARGET_DIR`), `-j 2`. No build folder per pull request any more. Budget about
      20 GB each; the orchestrator checks C:'s free space at every check-in and empties build
      folders if it drops below 50 GB.
+   - **After switching worktrees, force a rebuild of Curva's own crates** (found by display,
+     6 December). With a shared build folder, Cargo judges files by timestamp, so a worktree made
+     before your last build elsewhere can look "already built". Cargo then runs the other
+     worktree's test binaries, and new tests "pass" by not existing. Before building in a
+     different worktree than last time:
+     `git ls-files -z '*.rs' '*Cargo.toml' | xargs -0 touch`, and check that the test count or
+     the new test names match your branch. CI always builds fresh and is not affected.
    - Scratch `C:\curva-scratch\<stream>`. `E:\curva-samples` stays on E:, read only (copy a sample
      to your scratch for timing runs). Old `E:\curva-scratch` stays as it is.
    - **Don't build or run git on `E:` again**, except once to push work that exists only there.
