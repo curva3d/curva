@@ -8,6 +8,12 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 6 December 2026
+
+**Done**
+- ***meshes*' first picture at about 15 s, from 27 s: meshes are drawn on all threads too, each big one on a thread of its own** (display-on-Bevy step 5, `outlines/space.rs`). The *meshes* scene's 16 rings of 980,000 triangles were drawn one after another. Objects go on threads in runs of at least 64, so the rings would all have shared one run: a mesh now counts as one object for each thousand faces, so each big mesh gets a run of its own, while small objects still share. Measured in turn both ways round: 26.7 s against 15.7 and 13.7 s with nothing else building, 35–36 s against 18.7 s while another stream built. The memory peak is unchanged (about 6.4 GB private, 1.4 GB graphics), and so are the time between frames, *Large* and *Medium* (`docs/performance.md`). Tests: meshes drawn at once draw exactly as drawn in turn; big meshes go in runs of their own, small objects share, every object once and in order.
+- **Issues retitled by the orchestrator:** #227 is now display-on-Bevy step 5 (speed targets and Rhino figures, this work), #226 step 6 (styles as settings, with ambient occlusion and shadows on recommended cards); `bevy-pilot.md`'s steps 5 and 6 were replaced by `display-on-bevy.md`.
+
 ## 5 December 2026
 
 **Done**
