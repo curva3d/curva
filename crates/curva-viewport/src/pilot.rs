@@ -421,10 +421,7 @@ const PICTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Pictures {
     fn new() -> Result<Self, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-                .map_err(|error| error.to_string())?;
+        let (instance, adapter) = crate::timer::headless_adapter()?;
         let (device, queue) =
             pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
                 .map_err(|error| error.to_string())?;
@@ -661,10 +658,7 @@ mod tests {
 
     /// Bevy on a device made as Curva makes its own; `None` on a machine with no graphics.
     fn pilot() -> Option<(Pilot, wgpu::Device, wgpu::Queue)> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-                .ok()?;
+        let (instance, adapter) = crate::timer::headless_adapter().ok()?;
         let (device, queue) =
             pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
                 .ok()?;
@@ -823,10 +817,7 @@ mod tests {
 
     /// As [`pilot`], on a device whose buffers hold at most `most_bytes`.
     fn pilot_within(most_bytes: u64) -> Option<(Pilot, wgpu::Device, wgpu::Queue)> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-                .ok()?;
+        let (instance, adapter) = crate::timer::headless_adapter().ok()?;
         let mut descriptor = crate::device_descriptor(&adapter, true);
         descriptor.required_limits.max_buffer_size = most_bytes;
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).ok()?;
@@ -1176,10 +1167,7 @@ mod tests {
     fn lines_on_bevy_views_hide_behind_bevy_surfaces() {
         use egui_wgpu::CallbackTrait;
         let _turn = one_at_a_time();
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let Ok(adapter) =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-        else {
+        let Ok((instance, adapter)) = crate::timer::headless_adapter() else {
             return;
         };
         let (device, queue) =

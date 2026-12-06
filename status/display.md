@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Done**
+- **Windows CI's viewport tests use DirectX's newer shader compiler: about 6 s a Bevy test instead of 19** (#1035, from testing's measurements; `timer.rs` `headless_adapter`, `.github/workflows/checks.yml`). The viewport tests took 1,194 s on the Windows runner, 44 s on Ubuntu. The runner has no graphics card, so they draw on DirectX's software card (WARP), which compiles Bevy's shaders afresh in each test; wgpu takes DirectX's newer compiler (DXC) only when it finds `dxcompiler.dll`, else the old one (FXC), silently. Measured here on WARP, one Bevy test: 19.4 s with FXC, 5.7 s with DXC (5.1 s on the RTX 3060); FXC forced with DXC at hand, 19.8 s. The whole suite on WARP with DXC: 410 s, all 298 passing. Every graphics device Curva makes without a window (pictures, the hidden numbers picture, the tests) now comes from one place that reads wgpu's settings from the environment (`WGPU_DX12_COMPILER`, `WGPU_ADAPTER_NAME`, `WGPU_BACKEND`), and the Windows job puts the newest Windows SDK's `dxcompiler.dll` on its path and requires DXC, so a missing one fails rather than going slow. Windows' share of the time is not yet measured on the runner itself.
+
 ## 6 December 2026
 
 **Done**
