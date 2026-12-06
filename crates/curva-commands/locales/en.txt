@@ -615,6 +615,7 @@ ui.update.available = Curva {0} is available. Click here to update.
 ui.update.downloading = Downloading Curva {0}. Curva will close, update and open again.
 ui.update.failed = The update could not be installed: {0}
 ui.update.done = Updated to Curva {0}. See what is new.
+ui.bevy.failed = The graphics card refused to draw the views' surfaces ({0}), so only lines are shown. Restarting Curva may help; this is also written in curva.log.
 ui.assistant.connect = Connect an account, a local model, or an API key.
 ui.assistant.chatgpt = ChatGPT
 ui.assistant.local = Local model

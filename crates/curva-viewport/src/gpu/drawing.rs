@@ -81,6 +81,10 @@ impl Drawing {
         encoder: &mut wgpu::CommandEncoder,
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
+        let bevy_failed = picture.is_none()
+            && resources
+                .get::<Pilot>()
+                .is_some_and(|pilot| pilot.failure().is_some());
         let Some(renderer) = resources.get_mut::<LineRenderer>() else {
             return Vec::new();
         };
@@ -111,8 +115,10 @@ impl Drawing {
             return Vec::new();
         };
         // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
-        // it, hidden by Bevy's depth.
-        if let Some(picture) = picture {
+        // it, hidden by Bevy's depth. After Bevy failed (`pilot/failure.rs`), the lines are
+        // drawn on the background alone, so the model still shows.
+        let area = [low.x, low.y, high.x - low.x, high.y - low.y];
+        if let Some(picture) = &picture {
             let (x, y) = (low.x as u32, low.y as u32);
             encoder.copy_texture_to_texture(
                 picture.colour.as_image_copy(),
@@ -128,17 +134,18 @@ impl Drawing {
                     depth_or_array_layers: 1,
                 },
             );
-            let area = [low.x, low.y, high.x - low.x, high.y - low.y];
-            lines_on_bevy(
-                renderer,
-                (device, queue),
-                encoder,
-                self,
-                &picture,
-                [&colour, &depth],
-                (area, pixel),
-            );
+        } else if !bevy_failed {
+            return Vec::new();
         }
+        lines_on_bevy(
+            renderer,
+            (device, queue),
+            encoder,
+            self,
+            picture.as_ref(),
+            [&colour, &depth],
+            (area, pixel),
+        );
         Vec::new()
     }
 
@@ -386,18 +393,19 @@ fn fit(pass: &mut wgpu::RenderPass<'_>, area: [f32; 4]) {
 /// (`targets`: its colour and depth), over `area` (left, top, width, height in pixels) with
 /// `pixel` sizes as [`LineRenderer::update`] takes them: the depth of Bevy's `picture` is handed
 /// over first, so they are hidden behind Bevy's surfaces as behind Curva's own, and the outlines
-/// read each pixel's kind of object from its alpha.
+/// read each pixel's kind of object from its alpha. Without a picture (Bevy failed), the grid and
+/// lines are drawn alone: there are no surfaces to hide them or to outline.
 fn lines_on_bevy(
     renderer: &mut LineRenderer,
     (device, queue): (&wgpu::Device, &wgpu::Queue),
     encoder: &mut wgpu::CommandEncoder,
     drawing: &Drawing,
-    picture: &BevyPicture,
+    picture: Option<&BevyPicture>,
     [colour, depth]: [&wgpu::TextureView; 2],
     (area, pixel): ([f32; 4], [f32; 3]),
 ) {
     renderer.update(device, queue, drawing, pixel);
-    if let Some(bevy_depth) = picture.depth.as_ref() {
+    if let Some(bevy_depth) = picture.and_then(|picture| picture.depth.as_ref()) {
         let handover = renderer
             .handover
             .get_or_insert_with(|| super::depth::Handover::new(device));
@@ -416,7 +424,9 @@ fn lines_on_bevy(
         fit(&mut pass, area);
         renderer.draw_grid(&mut pass, drawing.slot);
     }
-    if renderer.outlines_wanted(drawing.slot, !drawing.shapes.is_empty()) {
+    if let Some(picture) = picture
+        && renderer.outlines_wanted(drawing.slot, !drawing.shapes.is_empty())
+    {
         let kinds = picture
             .colour
             .create_view(&wgpu::TextureViewDescriptor::default());
