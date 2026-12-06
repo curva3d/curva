@@ -91,6 +91,7 @@ impl Out {
                 Some(clip) => clipping_plane(o, clip, &self.model.model_views, &t.detail_ids),
                 None => geometry_of(
                     &o.shape,
+                    o.space,
                     &t.block_ids,
                     &t.pattern_index,
                     &t.style_ids,
