@@ -40,6 +40,9 @@ pub struct Look {
     /// Whether the view's sun casts shadows, whatever the lighting: in the Studio look it is added
     /// softly for them ([`crate::Style::shadows`]).
     pub shadows: bool,
+    /// How far the darkening where surfaces meet reaches, in the model's units; `None` for none
+    /// ([`crate::Style::occlusion`]). Set only where the card can draw it.
+    pub occlusion: Option<f32>,
 }
 
 impl Default for Look {
@@ -48,6 +51,7 @@ impl Default for Look {
             lighting: Lighting::Studio,
             shine: 0.6,
             shadows: false,
+            occlusion: None,
         }
     }
 }

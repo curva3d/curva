@@ -74,6 +74,9 @@ pub(crate) struct Pilot {
     /// The format of the pictures Bevy draws: the scene texture's, in its sRGB form, so a copy
     /// moves the stored bytes unchanged.
     format: TextureFormat,
+    /// Whether the card draws Bevy's ambient occlusion: it writes five pictures at once, which
+    /// only a recommended card's device is asked for (`device_descriptor`).
+    can_occlude: bool,
 }
 
 impl Pilot {
@@ -129,6 +132,8 @@ impl Pilot {
             look: Look::default(),
             skies: None,
             format: format.add_srgb_suffix(),
+            can_occlude: device.limits().max_storage_textures_per_shader_stage
+                >= crate::timer::OCCLUSION_STORAGE,
         }
     }
 
@@ -224,6 +229,14 @@ impl Pilot {
                 lit.lighting = Lighting::Sunlit;
             }
             lit.shadows |= drawing.style.shadows;
+            // Its Ambient occlusion layer, on a card that can draw it; weaker cards run with
+            // the effects off (spec `display-on-bevy.md`).
+            if self.can_occlude && lit.occlusion.is_none() {
+                lit.occlusion = drawing
+                    .style
+                    .occlusion
+                    .map(|mm| mm * drawing.style.units_per_metre / 1000.0);
+            }
             view.scene.update(world, &mut self.meshes, drawing, lit);
             let lens = drawing.camera.lens();
             if view.placed != Some((lens, size)) {
@@ -287,8 +300,8 @@ fn picture_of(apps: &SubApps, view: &PilotView) -> Option<(wgpu::Texture, Option
     Some(((*colour).clone(), depth))
 }
 
-/// A view Bevy drew this frame: its picture, and its depth (four samples per pixel, reversed:
-/// near is 1).
+/// A view Bevy drew this frame: its picture, and its depth (four samples per pixel, one with
+/// ambient occlusion; reversed: near is 1).
 pub(crate) struct BevyPicture {
     pub(crate) colour: wgpu::Texture,
     pub(crate) depth: Option<wgpu::Texture>,
@@ -565,6 +578,42 @@ fn light_view(
         },
         sky,
     ));
+    occlude(&mut world.entity_mut(view.camera), look.occlusion);
+}
+
+/// Gives a camera Bevy's ambient occlusion reaching `radius` (in the model's units), or takes it
+/// away. It needs one sample per pixel, so a view with it is smoothed afterwards (SMAA, which
+/// keeps the picture still from frame to frame where TAA's jitter would make Curva's lines,
+/// hidden by Bevy's depth, shimmer), and its depth reaches Curva's lines with one sample
+/// (`gpu/depth.rs`).
+fn occlude(camera: &mut EntityWorldMut, radius: Option<f32>) {
+    use bevy::anti_alias::smaa::Smaa;
+    use bevy::core_pipeline::prepass::{DepthPrepass, NormalPrepass};
+    use bevy::pbr::ScreenSpaceAmbientOcclusion;
+    match radius {
+        Some(radius) => {
+            camera.insert((
+                Msaa::Off,
+                Smaa::default(),
+                ScreenSpaceAmbientOcclusion {
+                    radius: radius.max(f32::MIN_POSITIVE),
+                    // As thick as a tenth of its reach: thin walls let light pass behind them.
+                    constant_object_thickness: radius / 10.0,
+                    ..default()
+                },
+            ));
+        }
+        None => {
+            // With the prepasses it brought: nothing else reads them.
+            camera.remove::<(
+                Smaa,
+                ScreenSpaceAmbientOcclusion,
+                DepthPrepass,
+                NormalPrepass,
+            )>();
+            camera.insert(Msaa::Sample4);
+        }
+    }
 }
 
 /// Draws `picture` as a view Bevy draws, through the window's own path: Bevy's surfaces in
@@ -973,6 +1022,7 @@ mod tests {
         pilot.look = Look {
             lighting: Lighting::Sunlit,
             shadows: true,
+            occlusion: None,
             ..Look::default()
         };
         let small = whole_picture(&mut pilot, &device, &queue, &slab_and_box(1.0));
@@ -996,6 +1046,7 @@ mod tests {
         let sunlit = Look {
             lighting: Lighting::Sunlit,
             shadows: true,
+            occlusion: None,
             ..Look::default()
         };
         pilot.look = sunlit;
@@ -1048,6 +1099,38 @@ mod tests {
                 "{lighting:?}: turned off again, no shadow"
             );
         }
+    }
+
+    /// A style's Ambient occlusion layer darkens where surfaces meet, on a card that draws it
+    /// (#226): a box standing on a slab darkens the slab round its foot, and turned off again
+    /// the picture is as before. On a card that cannot, the picture is unchanged.
+    #[test]
+    fn the_ambient_occlusion_layer_darkens_where_surfaces_meet() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, queue)) = pilot() else {
+            return;
+        };
+        let plain = slab_and_box(1.0);
+        let mut occluded = plain.clone();
+        // The box is 4 mm wide and 6 mm tall.
+        occluded.style.occlusion = Some(3.0);
+        let without = whole_picture(&mut pilot, &device, &queue, &plain);
+        let with = whole_picture(&mut pilot, &device, &queue, &occluded);
+        if pilot.can_occlude {
+            let darker = with
+                .chunks(4)
+                .zip(without.chunks(4))
+                .filter(|(w, o)| (0..3).all(|c| w[c] + 8 < o[c]))
+                .count();
+            assert!(darker > 15, "{darker} pixels darker");
+        } else {
+            assert_eq!(with, without, "no ambient occlusion on this card");
+        }
+        assert_eq!(
+            whole_picture(&mut pilot, &device, &queue, &plain),
+            without,
+            "turned off again, as before"
+        );
     }
 
     /// A new selection recolours only the objects whose selection changed (step 5), and does so
@@ -1174,6 +1257,19 @@ mod tests {
     /// below it does not. Drawn through the window's own path (`Drawing::prepare`).
     #[test]
     fn lines_on_bevy_views_hide_behind_bevy_surfaces() {
+        lines_hide_behind_bevy_surfaces(None);
+    }
+
+    /// So they are in a view with ambient occlusion, whose depth has one sample per pixel where
+    /// others have four (`gpu/depth.rs`), on a card that draws it.
+    #[test]
+    fn lines_hide_behind_bevy_surfaces_with_ambient_occlusion() {
+        lines_hide_behind_bevy_surfaces(Some(5.0));
+    }
+
+    /// A red line above a face shows and a blue one below it does not, in a view whose Ambient
+    /// occlusion layer reaches `occlusion` millimetres, or has none.
+    fn lines_hide_behind_bevy_surfaces(occlusion: Option<f32>) {
         use egui_wgpu::CallbackTrait;
         let _turn = one_at_a_time();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -1200,6 +1296,7 @@ mod tests {
             4.0,
         );
         let mut view = drawing(StandardView::Top, square([0.0, 0.0, 1.0], [0.6; 3]));
+        view.style.occlusion = occlusion;
         view.scene = Arc::new(lines);
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: SIZE,

@@ -30,6 +30,20 @@ pub fn device_descriptor(adapter: &wgpu::Adapter, extras: bool) -> wgpu::DeviceD
                 max_texture_dimension_2d: 8192,
                 ..wgpu::Limits::downlevel_webgl2_defaults()
             }
+        } else if extras {
+            wgpu::Limits {
+                // Bevy's ambient occlusion writes five pictures at once and is left out on a card
+                // with fewer (`Pilot::can_occlude`): a recommended card has them (spec
+                // `display-on-bevy.md`, effects on recommended cards).
+                max_storage_textures_per_shader_stage: adapter
+                    .limits()
+                    .max_storage_textures_per_shader_stage
+                    .clamp(
+                        baseline_limits().max_storage_textures_per_shader_stage,
+                        OCCLUSION_STORAGE,
+                    ),
+                ..baseline_limits()
+            }
         } else {
             baseline_limits()
         },
@@ -46,6 +60,9 @@ pub fn baseline_limits() -> wgpu::Limits {
         ..wgpu::Limits::default()
     }
 }
+
+/// The pictures one shader stage writes at once that Bevy's ambient occlusion needs.
+pub(crate) const OCCLUSION_STORAGE: u32 = 5;
 
 /// The optional extras the viewport uses when a card has them.
 pub const OPTIONAL_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY;

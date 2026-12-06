@@ -28,6 +28,10 @@ pub struct Style {
     /// spec `views-and-styles.md` §2.1). Unlike Rhino 8's Shaded mode, whose default light from
     /// the viewer casts them, by the spec.
     pub shadows: bool,
+    /// How far the darkening where surfaces meet reaches, in millimetres, where the Ambient
+    /// occlusion layer shows (spec `views-and-styles.md` §2.1); `None` where it does not, and
+    /// for the Vector engine, which has none. Drawn on recommended cards only.
+    pub occlusion: Option<f32>,
     /// The faces of NURBS, meshes and SubD objects, each as the style sets them apart.
     pub faces: [KindFaces; 3],
     /// How lines thin and fade with distance (spec §2.2, "by distance"); `None` where they do
@@ -185,6 +189,8 @@ impl Style {
             },
             hidden_lines: view.hidden_lines.shown,
             shadows: view.shadows.shown,
+            occlusion: (view.occlusion.shown && view.engine != Engine::Vector)
+                .then_some(view.occlusion.spread),
             faces: [FacedKind::Nurbs, FacedKind::Mesh, FacedKind::Subd]
                 .map(|kind| KindFaces::of(view, kind)),
             distance: DistanceFade::of(view),
