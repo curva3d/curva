@@ -19,6 +19,13 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (later)
+
+- **Decision 0042 read.** The testing stream now reads `status/orchestrator.md` first each session. It follows the orchestrator's first direction for testing (#976).
+- **#925 closed, fixed.** On main 74a7bce, with #928 and #929, `MeshBox 0,0,0 2,2,0 2` gives Volume 8, and VolumeCentroid and AreaCentroid both at 1,1,1, as Rhino 8. Two boxes joined into one mesh give Volume 16 and Area 48, as Rhino; VolumeCentroid is 2,1,1. Volume, VolumeCentroid and AreaCentroid are now Same.
+- **#906 closed, fixed.** Closed `InterpCrv` matches Rhino 8 since #907, and stays the same after `Flip` (measured on main 81e8951).
+- **Waiting:** #938 (after #961 merges) and #688 (after #725 merges).
+
 ## Testing stream — 6 December 2026 (headless, and a test Rhino)
 
 - **Fillet and Chamfer on NURBS curves (#966, main a6c7568), against my own real commands:** a line into an InterpCrv through 0,0 3,2 6,1 9,4, picked at the same points. Fillet 1 gives 9.518216, 10.91339 and an arc of 0.872942; Chamfer 1,1 gives 9, 10.369643 and a line of 1.815185, the same as Rhino to six places. Both prompts now offer exactly Rhino's options (with ExtendOtherCurvesBy, and Dynamic for Fillet). Fillet and Chamfer are "same".
@@ -438,7 +445,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 19 differs, 2 missing, 261 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 264 same, 71 same*.
 
 ### Curves
 
@@ -535,7 +542,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 
 | Command | State | Issue | Notes |
 |---|---|---|---|
-| Volume | differs | #925 | 150; closed meshes refused (Rhino: MeshBox 8) |
+| Volume | same |  | closed meshes since #928/#929: MeshBox 8, two joined boxes 16 (Rhino 8, 16) (main 74a7bce) |
 | Box | same |  | fixed in #717; all ways match |
 | Sphere | same |  |  |
 | Cylinder | same |  | preview now curves only, as Rhino's (#671, checked by hand in Rhino) |
@@ -616,8 +623,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | EvaluatePt | same |  |  |
 | Radius | same |  | click on a circle: 5.000 |
 | What | differs | #842 | one line for the selection; Rhino describes each object |
-| AreaCentroid | differs | #925 | point at 5,2,0 for a 10x4 plane; meshes refused (Rhino: 1,1,1) |
-| VolumeCentroid | differs | #925 | 5, 2.5, 1.5 in both; meshes refused (Rhino: 1,1,1) |
+| AreaCentroid | same |  | point at 5,2,0 for a 10x4 plane; MeshBox 1,1,1 as Rhino (main 74a7bce) |
+| VolumeCentroid | same |  | 5, 2.5, 1.5 in both; MeshBox 1,1,1 and two joined boxes 2,1,1, as Rhino (main 74a7bce) |
 | ShowEdges | same |  | box 12 edges 0 naked; holed plane 5 edges 5 naked, as Rhino |
 | Plan | same* |  | no prompt, as Rhino |
 | Zebra | missing |  | set aside until the display moves to Bevy (Curva's message) |
