@@ -61,6 +61,9 @@ it is lifted.*
      removing fails, or the safety check refuses, leave it and don't ask the owner: the
      orchestrator clears leftovers. Old `E:\curva-*` folders: tell the orchestrator which you no
      longer need; don't delete on E: yourselves.
+7. **#1049 moves from features to mesh** (6 December 2026). Why: it is about DXF and DWG files
+   losing their meshes, which is mesh code. Features already holds the other seven interop gaps
+   from testing's round-trip sweep (#1045–#1048, #1050–#1052), plus #136, #963 and #476.
 
 ## Next issues per stream
 
