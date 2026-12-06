@@ -392,6 +392,7 @@ mod tests {
         "SwapMeshEdge",
         "CollapseMeshEdge",
         "CollapseMeshVertex",
+        "CollapseMeshFace",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -1203,6 +1204,7 @@ mod tests {
                 "CullDegenerateMeshFaces",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1222,6 +1224,7 @@ mod tests {
                 "Contour",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CopyLayout"
             ]
         );

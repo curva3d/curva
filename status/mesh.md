@@ -11,6 +11,15 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 ## 6 December 2026
 
+**CollapseMeshFace, as Rhino 8's help describes (#847):** a face's points all go into one of them,
+which stays where it was. Rhino's own command joins all but one and leaves an invalid mesh; the
+orchestrator settled it from the CollapseMeshEdge precedent: follow the help. The point that stays
+is the one Rhino keeps on every measured face (the last corner on the border or with copies, but
+for the face's last corner; else its last corner), and the others go into it one at a time, as
+CollapseMeshEdge collapses each edge. Short of the last point, the result is Rhino's mesh on an
+inner quad, a border quad and an inner triangle; on an unwelded box the copies follow, so it stays
+closed. A lone face is refused with Rhino's message. `Mesh::with_face_collapsed`.
+
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
 go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
