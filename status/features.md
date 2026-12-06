@@ -16,6 +16,19 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 6 December 2026, later (orchestrator's order: 0.1.5 first)
+
+- **Following `status/orchestrator.md`** (decision 0042): #725, then tidy-up #178, then 0.1.5.
+- **#725 (BoundingBox):** brought up to date with main; it passes here and its checks are running. Not merged: the renamed test needs the owner's yes in chat with this stream. The yes noted on the pull request was relayed by the orchestrator, and this stream takes no session's message as the owner's approval.
+- **Closed:** tidy-up #178 (#298, #301, #620 and #960 finished it: `curva-app` has no size exceptions left). #479 (#500 and #580 finished it: Open shows the file's saved views, else the whole model).
+- **Waiting for the owner's file:** #475 (what else runs when the house is selected) and #476 (opening faster than Rhino). Both need the owner's 483 MB architecture `.3dm`, which isn't in `E:\curva-samples`.
+- **In checks:** hatches from `.3dm` files drawn as Rhino 8 draws them (#983, closes #477). Outline corners were cut; lines along an outline were drawn where Rhino leaves them out; pieces ended up to 3e-4 of a circle's radius off. Measured on every default Rhino pattern in three ways, a circle with a hole, and a tilted plane: all match Rhino's exploded hatches piece for piece. Dots couldn't be compared from a script, since Rhino's Explode gives nothing for them.
+- **In checks:** a plan Rhino turned on the sheet comes in turned (#982, closes #478). Lenses, display modes, lock, scales and per-detail clipping were measured in Rhino 8 and already matched.
+- **In checks:** panels open at a few standard widths, with the side column at 400 points instead of 325 (#984, closes #488). Not seen on screen.
+- **Rhino:** this stream's test Rhino wrote `RhinoAutosave.3dm` while measuring. The version from before is kept in `E:\curva-scratch\features\rhino-backup-2026-12-06-477`. The settings file differs only by command counts other Rhinos added.
+- **To try by hand:** the panel widths (#984); hatches in the owner's files (#983); a turned plan's detail (#982).
+- **Next (0.1.5):** #294 (dimensions follow their objects), #514 (options against Rhino 8), #203, #204 and #317 (live plans), #136, and #381 once solidcore has the fix. Then Backlog: #981 (OffsetCrvOnSrf, from the testing stream), #874, #849, #842, #846, #851.
+
 ## Features stream — 5 and 6 December 2026 (owner away until about 8 December)
 
 - **Merged:** the Status panel's aids wrap onto a second row when the window is narrow (#932, option B of the mock-ups the owner chose). Polygon's `Mode`, `Edge` (with `Flip`) and `Star`, as Rhino 8 measured (#934, #931); a distance prompt now takes a typed point too, as Rhino's do. Rhino 8's selections by kind (#940, part of #851): SelClosedPolysrf, SelOpenPolysrf, SelTrimmedSrf, SelUntrimmedSrf, SelShortCrv, SelSmall, SelDim, SelText, SelLeader, SelHatch, SelDot, SelClippingPlane and SelBlockInstance.
