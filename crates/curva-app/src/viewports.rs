@@ -341,67 +341,11 @@ impl Curva {
     }
 
     /// Carries out the changes of view commands asked for, oldest first.
-    /// Saves the last-used viewport's camera under `name`.
-    fn save_view_as(&mut self, name: String) {
-        let pane = &self.panes[self.active];
-        let mut view = pane.camera.saved(name.clone(), pane.view);
-        view.style = Some(pane.style_name());
-        self.doc.save_view(view);
-        let said = self
-            .text
-            .render(&Message::with("done.namedview.save", vec![name]));
-        self.processor.note(said);
-    }
-
-    /// Each viewport takes the view the file just opened was saved with for it, as Rhino shows a
-    /// file as it was left; the others stay fitted to the model (#479).
-    fn show_opened_views(&mut self) {
-        let opened = self.doc.take_opened_views();
-        let keys = self.panes.each_ref().map(|pane| pane.view.key());
-        let found = curva_document::views_for_viewports(&opened, &keys);
-        for (pane, saved) in self.panes.iter_mut().zip(found) {
-            if let Some(saved) = saved {
-                pane.camera = Camera::from_saved(saved);
-            }
-        }
-    }
-
     pub(crate) fn apply_view_request(&mut self) {
         while let Some(request) = self.processor.take_view_request() {
             if !self.keeps_flat(&request) {
                 self.apply_view(request);
             }
-        }
-    }
-
-    /// Saves the active viewport's plane under `name`.
-    fn save_cplane_as(&mut self, name: String) {
-        let plane = self.panes[self.active].plane;
-        self.doc.save_cplane(curva_document::SavedCPlane {
-            name: name.clone(),
-            origin: plane.origin,
-            x: plane.x,
-            y: plane.y,
-        });
-        let said = self
-            .text
-            .render(&Message::with("done.namedcplane.save", vec![name]));
-        self.processor.note(said);
-    }
-
-    /// Shows the view saved as `name` in the active viewport, which becomes the saved view's
-    /// kind (top, perspective and so on) if it was another.
-    fn restore_view(&mut self, name: &str) {
-        if let Some(saved) = self.doc.saved_view(name).cloned() {
-            let pane = &mut self.panes[self.active];
-            if let Some(kind) = StandardView::from_key(&saved.kind)
-                && kind != pane.view
-            {
-                *pane = Pane::new(kind);
-            }
-            pane.camera = Camera::from_saved(&saved);
-            pane.named = Some(saved.name);
-            saved.style.inspect(|style| pane.set_style(style));
         }
     }
 
@@ -422,6 +366,14 @@ impl Curva {
             ViewRequest::ZoomTarget(at) => {
                 self.panes[self.active].camera.target = at;
             }
+            ViewRequest::SelectInBox(a, b, mode) => self.select_typed_box(a, b, mode),
+            ViewRequest::SelectVisible => self.select_visible(),
+            ViewRequest::SelectInBoundary {
+                points,
+                boundary,
+                window,
+                precise,
+            } => self.select_in_boundary(&points, boundary, window, precise),
             ViewRequest::SaveView(name) => self.save_view_as(name),
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),

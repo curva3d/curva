@@ -221,6 +221,8 @@ pub struct Context<'a> {
     cursor: Option<Point>,
     /// The selection set aside by a step that a selection made beforehand does not answer.
     set_aside: &'a [u64],
+    /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
+    flipped: &'a [&'static str],
 }
 
 impl Context<'_> {
@@ -247,15 +249,16 @@ impl Context<'_> {
                 .doc
                 .remembered(&key(self.command, name))
                 .map_or(default, |v| v != 0.0),
+            Some(OptionKind::ThisRun(default)) => default != self.flipped.contains(&name),
             _ => false,
         }
     }
 
-    /// A name option's value.
+    /// A name option's value, or which of its two a flipped one holds.
     #[must_use]
     pub fn name(&self, name: &str) -> String {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
-            Some(OptionKind::Name(default)) => self
+            Some(OptionKind::Name(default) | OptionKind::Flip(default, _)) => self
                 .doc
                 .remembered_text(&key(self.command, name))
                 .unwrap_or(default)
