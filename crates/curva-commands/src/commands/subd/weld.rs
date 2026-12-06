@@ -4,10 +4,11 @@
 //! point (the middle one; the ends stay whole) and four creased border edges, with no message;
 //! welding those borders gives the box back. Edges that cannot be used are left alone.
 //!
-//! On meshes UnweldEdge gives each point on the picked edges a vertex for each side, with
-//! ModifyNormals (Yes, as Rhino) the normals of each side (measured on a mesh box the same day:
-//! one folded edge, 26 vertices become 28; see `Mesh::with_edges_unwelded`). Rhino's
-//! SharpCorners and WeldEdge on meshes are not here yet.
+//! On meshes UnweldEdge gives each end of each picked edge a new vertex for each side, numbered
+//! as Rhino numbers them, and with ModifyNormals (Yes, as Rhino) the plain sum of each side's
+//! face normals (measured on a mesh box the same day, and on fans of faces on 5 and 6 December
+//! 2026; see `Mesh::with_edges_unwelded`). Rhino's SharpCorners and WeldEdge on meshes are not
+//! here yet.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};

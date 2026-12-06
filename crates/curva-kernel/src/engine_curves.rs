@@ -98,13 +98,26 @@ pub(crate) fn nurbs_engine_curve(
     nurbs_data(degree, knots, points, weights).map(CoreCurve::from)
 }
 
-/// Evenly spaced points along an engine curve, by its parameter.
-pub(crate) fn sampled(curve: &CoreCurve, steps: usize) -> Result<Vec<Point>, KernelError> {
+/// Evenly spaced points along an engine curve, by its parameter, and the points at each of
+/// `knots` inside it too, so a corner where it turns sharply is kept exactly. A polyline held as
+/// a NURBS curve kept its corners only where an even step fell on them, so hatches from `.3dm`
+/// files, whose outlines are held so, came in with their corners cut (#477).
+pub(crate) fn sampled(
+    curve: &CoreCurve,
+    steps: usize,
+    knots: &[f64],
+) -> Result<Vec<Point>, KernelError> {
     let kernel = Kernel::default();
     let interval = curve.natural_interval();
-    let mut out = Vec::with_capacity(steps + 1);
-    for step in 0..=steps {
-        let t = interval.min() + interval.length() * step as f64 / steps as f64;
+    let (low, high) = (interval.min(), interval.max());
+    let mut along: Vec<f64> = (0..=steps)
+        .map(|step| low + interval.length() * step as f64 / steps as f64)
+        .collect();
+    along.extend(knots.iter().copied().filter(|k| *k > low && *k < high));
+    along.sort_by(f64::total_cmp);
+    along.dedup_by(|a, b| (*a - *b).abs() <= interval.length() * 1e-12);
+    let mut out = Vec::with_capacity(along.len());
+    for t in along {
         let at = curve.evaluate_point(&kernel, t).map_err(engine_error)?;
         out.push([at.x, at.y, at.z]);
     }
