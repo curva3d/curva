@@ -447,18 +447,12 @@ impl Pictures {
     }
 
     /// Draws `drawings` one after another in one frame of the window, as egui draws a window's
-    /// views and a sheet's details.
+    /// views and a sheet's details: each is prepared on the frame's one encoder, and the frame
+    /// goes to the graphics card in one submission, so every write the views make lands before
+    /// any of them is drawn (#1003).
     fn draw_frame(&mut self, drawings: &mut [Drawing], size: [u32; 2]) {
-        self.frame += 1;
-        for drawing in drawings {
-            drawing.frame = self.frame;
-            self.prepare(drawing, size);
-        }
-    }
-
-    /// Hands `drawing` to the graphics card as egui does.
-    fn prepare(&mut self, drawing: &Drawing, size: [u32; 2]) {
         use egui_wgpu::CallbackTrait;
+        self.frame += 1;
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: size,
             pixels_per_point: 1.0,
@@ -466,13 +460,17 @@ impl Pictures {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let extra = drawing.prepare(
-            &self.device,
-            &self.queue,
-            &screen,
-            &mut encoder,
-            &mut self.resources,
-        );
+        let mut extra = Vec::new();
+        for drawing in drawings {
+            drawing.frame = self.frame;
+            extra.extend(drawing.prepare(
+                &self.device,
+                &self.queue,
+                &screen,
+                &mut encoder,
+                &mut self.resources,
+            ));
+        }
         self.queue
             .submit(extra.into_iter().chain([encoder.finish()]));
     }

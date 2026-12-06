@@ -38,8 +38,19 @@ or a saved one, parallel or perspective), scale, display mode and layer visibili
 - **Detail** (Rhino's command and options, recorded in `rhino-reference.md` from Rhino 8's help):
   adds a detail by two corners with the view and scale chosen at the prompts, and enables (enters),
   disables, locks, unlocks and scales details.
+- **Selecting a detail:** click its frame. Measured in Rhino 8 on 6 December 2026 (#1003), with
+  Rhino's own pick: a click on the frame picks the detail, and a click inside it, even 2 mm in, picks
+  nothing. A selected detail's frame shows in the selection's colour, and the gumball comes on it.
 - **Entering a detail:** double-click it, as in Rhino. Inside, pan, zoom and model editing act on the
-  model; double-click outside to leave. A locked detail cannot be panned or zoomed.
+  model; double-click outside to leave. A locked detail cannot be panned or zoomed. A view picked
+  inside, by command or in the Display panel, changes that detail only. Rhino's Perspective command
+  in an active detail measured the same, the page staying flat.
+- **Being inside a detail shows**, as in Rhino 8 (measured 6 December 2026, #1003):
+  - its frame is drawn thicker, two points where it is one, in the frame's colour;
+  - inside, the model is drawn as its own viewports draw it, on its display mode's background, with
+    the grid if the grid is on.
+
+  Rhino's active detail goes from a one-pixel frame to two, and shows the viewport's grey and grid.
 - **Scale:** typed as `1:50`, `2:1`, `1/4" = 1'-0"` or `1" = 20'`, from a list of the set's standard
   scales, or as Rhino's paper-length = model-length pair. The scale is kept while the frame is
   resized; changing the document's units keeps every detail at its scale.
