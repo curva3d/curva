@@ -422,6 +422,46 @@ mod tests {
     }
 
     #[test]
+    fn a_dimension_follows_the_corners_of_a_reshaped_polyline() {
+        use crate::annotation::{Dimension, DimensionKind};
+        let mut doc = Document::default();
+        let polyline = |corner: Point| Curve::Polyline {
+            points: vec![[0.0, 0.0, 0.0], corner, [40.0, 30.0, 0.0]],
+            closed: false,
+        };
+        let shape = doc.add(polyline([40.0, 0.0, 0.0]));
+        let dimension = doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Aligned,
+            first: [40.0, 0.0, 0.0],
+            second: [40.0, 30.0, 0.0],
+            line: [50.0, 15.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: doc.current_annotation_style(),
+            text: None,
+        }));
+        let tie = |i: usize, at: Point| {
+            Some(Tie {
+                object: shape,
+                part: None,
+                place: Place::Corner(i),
+                at,
+            })
+        };
+        doc.set_ties(
+            dimension,
+            vec![tie(1, [40.0, 0.0, 0.0]), tie(2, [40.0, 30.0, 0.0])],
+        );
+        // The middle corner dragged down: only the first end of the dimension follows it.
+        doc.replace(shape, polyline([40.0, -10.0, 0.0]));
+        doc.refresh_history();
+        let d = dimension_of(&doc, dimension);
+        assert_eq!((d.first, d.second), ([40.0, -10.0, 0.0], [40.0, 30.0, 0.0]));
+        assert!((d.value() - 40.0).abs() < 1e-9);
+        assert_eq!(doc.ties_of(dimension).iter().flatten().count(), 2);
+    }
+
+    #[test]
     fn a_point_tied_to_a_solid_edge_follows_the_solid() {
         let mut doc = Document::default();
         let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());

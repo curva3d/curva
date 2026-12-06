@@ -1,0 +1,8 @@
+//! Curva's building model (milestone M4, decision 0042): walls, doors and other smart objects
+//! made with OPO, Curva's object format (decision 0043). This is the only crate that calls the
+//! OPO crates.
+//!
+//! Spec: `docs/specs/opo-walls-and-doors.md`.
+
+pub mod convert;
+pub mod walls;
