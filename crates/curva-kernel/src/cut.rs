@@ -11,7 +11,7 @@ use solidcore::{Kernel, Point3};
 /// How far apart two curves may be, in millimetres, for a sampled crossing to be considered.
 const SAMPLED_CROSSING_TOLERANCE: f64 = 1e-2;
 /// How far apart two curves may be after refining, in millimetres, to really cross.
-const CROSSING_TOLERANCE: f64 = 1e-6;
+pub(crate) const CROSSING_TOLERANCE: f64 = 1e-6;
 /// How close two crossings may be, in millimetres, before they count as one.
 const SAME_POINT: f64 = 1e-5;
 /// Most rounds of refining a crossing.
@@ -515,13 +515,21 @@ fn carry_seam(mut pieces: Vec<Curve>) -> Result<Vec<Curve>, KernelError> {
 
 /// The points where two curves cross or touch.
 pub fn crossings(a: &Curve, b: &Curve) -> Result<Vec<Point>, KernelError> {
+    meetings(a, b, CROSSING_TOLERANCE)
+}
+
+/// The points of `a` where it crosses `b`, touches it, or passes within `within` of it (at the
+/// nearest points of the two there); [`crossings`] when `within` is [`CROSSING_TOLERANCE`].
+pub(crate) fn meetings(a: &Curve, b: &Curve, within: f64) -> Result<Vec<Point>, KernelError> {
+    let within = within.max(CROSSING_TOLERANCE);
+    let near = SAMPLED_CROSSING_TOLERANCE.max(2.0 * within);
     let (path_a, path_b) = (a.sample()?, b.sample()?);
     let mut found: Vec<Point> = Vec::new();
     for pair_a in path_a.windows(2) {
         for pair_b in path_b.windows(2) {
             let (s, t) = closest_between((pair_a[0], pair_a[1]), (pair_b[0], pair_b[1]));
             let start = along(pair_a[0], pair_a[1], s);
-            if gap(start, along(pair_b[0], pair_b[1], t)) > SAMPLED_CROSSING_TOLERANCE {
+            if gap(start, along(pair_b[0], pair_b[1], t)) > near {
                 continue;
             }
             // Sampling cuts corners off curves, so walk between the two real curves.
@@ -534,9 +542,7 @@ pub fn crossings(a: &Curve, b: &Curve) -> Result<Vec<Point>, KernelError> {
                 on_a = a.closest_point(on_b)?;
                 on_b = b.closest_point(on_a)?;
             }
-            if gap(on_a, on_b) <= CROSSING_TOLERANCE
-                && found.iter().all(|p| gap(*p, on_a) > SAME_POINT)
-            {
+            if gap(on_a, on_b) <= within && found.iter().all(|p| gap(*p, on_a) > SAME_POINT) {
                 found.push(on_a);
             }
         }

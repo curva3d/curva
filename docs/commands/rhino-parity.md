@@ -32,7 +32,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Arc | partly | Options to come: `Center`, `Tilted`, `Length`, `Midpoint`, `Deformable`, `Direction`, `ThroughPoint`, `Tangent`, `Extension` |
 | Ellipse | partly | Options to come: `Deformable`, `Vertical`, `FromFoci`, `MarkFoci`, `AroundCurve` |
 | Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve`, `Rounded` |
-| Polygon | partly | Options to come: `Edge`, `Star`, `Vertical`, `AroundCurve` |
+| Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
 | Points | partly | Options to come: `MarkPoints` |
 | Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
@@ -47,9 +47,9 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Offset | partly | Options to come: `Loose`, `Corner`, `Trim`, `Tolerance`, `InCPlane`, `Cap`, `OutputLayer` |
 | OffsetMultiple | partly | Options to come: `Corner`, `BothSides` |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
-| Fillet | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy`, `Dynamic` |
+| Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| Chamfer | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy` |
+| Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
 | Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
@@ -191,28 +191,58 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelLine | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPolyline | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelCircle | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelArc | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelCircle | partly | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked on 5 December 2026); kept as Curva's own, adding to the selection as Rhino's selections do |
+| SelArc | partly | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked on 5 December 2026); kept as Curva's own, adding to the selection as Rhino's selections do |
 | SelClosedCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelOpenCrv | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelSrf | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelSolid | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelSolid | done | Not a command of its own in Rhino 8: typing it runs `SelPolysrf`, as here (#851) |
+| SelClosedPolysrf | done | Measured 5 December 2026 (#851) |
+| SelOpenPolysrf | done | Measured 5 December 2026 (#851) |
+| SelTrimmedSrf | done | Measured 5 December 2026 (#851) |
+| SelUntrimmedSrf | done | Measured 5 December 2026 (#851) |
+| SelPlanarSrf | done | Measured 5 December 2026 (#851) |
+| SelShortCrv | done | Measured 5 December 2026 (#851) |
+| SelSmall | done | Measured 5 December 2026 (#851) |
+| SelPlanarCrv | done | Measured 5 December 2026 (#851) |
+| SelSelfIntersectingCrv | done | Measured 5 December 2026 (#851) |
+| SelDim | done | Measured with a linear dimension (#851); every kind of dimension is taken |
+| SelText | done | Measured 5 December 2026 (#851) |
+| SelLeader | done | Measured 5 December 2026 (#851) |
+| SelHatch | done | Measured 5 December 2026 (#851) |
+| SelDot | done | Measured 5 December 2026 (#851) |
+| SelClippingPlane | done | Measured 5 December 2026 (#851) |
+| SelBlockInstance | done | Measured 5 December 2026 (#851) |
 | SelPt | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelName | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelLayer | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SelDup | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| SelDup | done | Measured 5 December 2026 (#851); of each set Curva leaves the first made, where Rhino left one it chose |
+| SelDupAll | done | Measured 5 December 2026 (#851) |
+| SelLinetype | done | Measured 5 December 2026 (#851) |
+| SelObjectsWithHistory | done | Measured 5 December 2026 (#851); live booleans' results count too |
+| SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
+| SelGroup | done | Measured 5 December 2026 (#851); locked members are left out, which Rhino selected, as Curva never selects a locked object. Groups are named Group01, Group02… as Rhino names them, and keep their names in 3dm files |
+| SelChain | partly | Measured 5 December 2026 (#851); `Next` and `All` where the chain branches are not offered: Rhino's prompt there took no typed words from a script, so what they do could not be measured. `AngleTolerance` starts at 1°, not at the model's angle tolerance, which Curva does not have yet |
+| SelWindow | done | Measured 5 December 2026 (#851). Rhino works on the screen's pixels: a line poking out of its window by a tenth of a pixel counted as inside, where Curva's box leaves out what pokes out at all. Typed corners are taken in the last-used viewport |
+| SelCrossing | done | Measured 5 December 2026 (#851); typed corners are taken in the last-used viewport |
+| SelVisible | done | Measured 5 December 2026 (#851): Enter takes everything with a part in the last-used viewport, and a box there is a crossing box |
+| SelBoundary | done | Measured 5 December 2026 (#851); worked out in the last-used viewport. A curved boundary is taken through its drawn points, so with `Precise=Yes` an object within a hair of a curved boundary can come out otherwise than in Rhino's exact test. Seen edge-on, Rhino still took the objects lying inside the boundary in its plane; in Curva the boundary is a line on the screen there and has no inside |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |
 | SelFilter | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Hide | partly | Options to come: `-Hide` |
 | Show | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
+| ShowSelected | done | Measured 5 December 2026 (#851): only hidden objects can be picked, drawn alone while it asks; those picked are shown and end unselected, and a selection made beforehand is kept. Rhino first says how many hidden objects are on layers that are off; Curva says only when every one is, as Rhino does then. Curva says how many objects it showed, as its Show does |
 | HideSwap | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Isolate | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Lock | done |  |
 | Unlock | done |  |
 | Group | partly | Groups do not nest yet |
 | Ungroup | done |  |
+| SetGroupName | done | Measured 5 December 2026 (#851) |
+| AddToGroup | done | Measured 5 December 2026 (#851); Curva keeps one group to an object, so an object added to a group leaves the one it was in, where Rhino let it be in both |
+| RemoveFromGroup | done | Measured 5 December 2026 (#851); `Copy` copies keep the objects' layer, name, colour and linetype, not their history |
 | Rename | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | History | partly | Options to come: `Record`, `Update`, `Lock`, `BrokenHistoryWarning` |
 
@@ -223,14 +253,14 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Distance | partly | Options to come: `Units` |
 | Length | partly | Options to come: `Units` |
 | Area | partly | Options to come: `Units` |
-| Volume | partly | Options to come: `Units` |
+| Volume | partly | Closed meshes too (#925). Options to come: `Units` |
 | Angle | partly | Options to come: `TwoObjects` |
 | Radius | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | EvaluatePt | done | |
 | What | done | |
 | BoundingBox | partly | Options to come: `CoordinateSystem`, `Cumulative`, `Output` |
-| AreaCentroid | partly | A solid's area centre is worked out from its mesh; closed curves to come |
-| VolumeCentroid | done | |
+| AreaCentroid | partly | A solid's area centre is worked out from its mesh; meshes too (#925); closed curves to come |
+| VolumeCentroid | done | Closed meshes too (#925) |
 | CurvatureGraph | done |  |
 | Zebra | partly | Stripes on the whole viewport, run again to stop; stripe direction, size and colour to come |
 | ShowEdges | partly | Shows naked edges or all; `NonManifoldEdges` to come |

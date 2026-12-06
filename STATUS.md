@@ -1,8 +1,12 @@
 # Status
 
-Curva is built by three streams of work, each in its own sessions. Each stream writes only its own
-status page, so two sessions never edit the same file:
+Curva is built by five streams of work, each in its own sessions, coordinated by an orchestrator
+(decision 0042). Each writes only its own status page, so two sessions never edit the same file.
+This page is written only by the orchestrator.
 
+- **Orchestrator** (from 6 December 2026: orders every stream's work, may pause a stream or move
+  an issue; writes no feature code): [`status/orchestrator.md`](status/orchestrator.md). **Every
+  session reads it first.**
 - **Features** (commands, NURBS geometry, documents, files, and the interface outside the viewport):
   [`status/features.md`](status/features.md). It also holds the project's history up to
   15 November 2026.
@@ -10,11 +14,13 @@ status page, so two sessions never edit the same file:
   [`status/display.md`](status/display.md).
 - **Mesh** (mesh and SubD objects, from 16 November 2026):
   [`status/mesh.md`](status/mesh.md).
+- **Architecture** (the Architecture specialization, M4, from 6 December 2026; starts with OPO
+  walls and doors): [`status/architecture.md`](status/architecture.md).
 - **Testing** (from 25 November 2026: tests every command against real Rhino 8 and files the
   differences as `rhino-parity` issues for the other streams; changes no code they own):
   [`status/testing.md`](status/testing.md).
 
-Read all three before starting work; write only yours. Who owns what is in `AGENTS.md`.
+Read them before starting work; write only yours. Who owns what is in `AGENTS.md`.
 
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
 

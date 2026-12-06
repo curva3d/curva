@@ -24,6 +24,9 @@ subdiv-kernels = { version = "=0.1.0", default-features = false }
 # own sines), so the copy uses ordered maps and the libm crate (MIT or Apache-2.0). Offered to its author in vidstige/quadrs#1; when a release has the fix, go back to
 # `quadrs = "=<that version>"` and delete vendor/ (issue #349, decision 0036).
 quadrs = { path = "vendor/quadrs" }
+# MeshPolyline's triangles (constrained Delaunay). MIT or Apache-2.0; already in the lock file
+# through the modelling kernel.
+spade = "2.15.1"
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }

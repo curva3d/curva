@@ -117,21 +117,34 @@ pub(crate) fn sorted_sides(triangles: &[[u32; 3]], count: usize) -> Vec<(u64, u3
     sides
 }
 
+/// What [`mesh_silhouette`] gives: a mesh's turns, its outline edges, whether it is closed and
+/// wound one way round, and for a big mesh its [`BigTurns`] instead of the turns.
+pub(crate) type Silhouette = (Vec<[u32; 4]>, Vec<[u32; 2]>, bool, Option<BigTurns>);
+
 /// A mesh's turns and its outline edges, and for a mesh past [`MOST_TURNED_TRIANGLES`] its
-/// [`BigTurns`] instead of the turns, from one sorting of its triangles' sides.
+/// [`BigTurns`] instead of the turns, from one sorting of its triangles' sides, and whether it is
+/// closed and wound one way round.
 ///
-/// The turns are as its faces are drawn ([`crate::meshes::body_mesh`], which gives triangle `t`
-/// corners `3t` to `3t + 2`): triangles meeting at an angle on a side they share by vertex
+/// The turns are as its faces are drawn, `drawn` being their triangles: corner `k` of triangle `t`
+/// is position `drawn[t][k]` ([`crate::meshes::shared_body_mesh`]). They are triangles meeting at an angle on a side they share by vertex
 /// number, so where the mesh is welded, however sharp. The outline edges are the sides used by
 /// one triangle only, by vertex number: its open borders and both sides of every unwelded seam
 /// ([`crate::meshes::outline`]), as Rhino 8 draws them; a face's own diagonals are always
 /// shared, so these are the edges of its faces used once.
-pub(crate) fn mesh_silhouette(
-    mesh: &curva_mesh::Mesh,
-) -> (Vec<[u32; 4]>, Vec<[u32; 2]>, Option<BigTurns>) {
+pub(crate) fn mesh_silhouette(mesh: &curva_mesh::Mesh, drawn: &[[u32; 3]]) -> Silhouette {
     let triangles = mesh.triangles().triangles;
     let points = mesh.vertices();
     let sides = sorted_sides(&triangles, points.len());
+    // Closed and wound one way round: each side is two triangles', which run along it opposite
+    // ways.
+    let wound = !sides.is_empty()
+        && sides.chunk_by(|a, b| a.0 == b.0).all(|run| match *run {
+            [(_, one, k), (_, other, j)] => {
+                let (one, other) = (&triangles[one as usize], &triangles[other as usize]);
+                other[usize::from(j)] == one[(usize::from(k) + 1) % 3]
+            }
+            _ => false,
+        });
     let borders = sides
         .chunk_by(|a, b| a.0 == b.0)
         .filter(|run| run.len() == 1)
@@ -139,13 +152,18 @@ pub(crate) fn mesh_silhouette(
         .collect();
     if triangles.len() > MOST_TURNED_TRIANGLES {
         let big = BigTurns::of(points, &triangles, &sides);
-        return (Vec::new(), borders, big);
+        return (Vec::new(), borders, wound, big);
     }
     let normal = |t: u32| {
         let [a, b, c] = triangles[t as usize].map(|v| points[v as usize]);
         unit(cross(minus(b, a), minus(c, a)))
     };
-    let corner = |t: u32, k: u8| 3 * t + u32::from(k % 3);
+    // A corner past the drawn triangles is no position: its turn is left out (`turns_of`).
+    let corner = |t: u32, k: u8| {
+        drawn
+            .get(t as usize)
+            .map_or(u32::MAX, |drawn| drawn[usize::from(k % 3)])
+    };
     let turns = sides
         .chunk_by(|a, b| a.0 == b.0)
         .filter_map(|run| match *run {
@@ -158,13 +176,14 @@ pub(crate) fn mesh_silhouette(
             _ => None,
         })
         .collect();
-    (turns, borders, None)
+    (turns, borders, wound, None)
 }
 
 /// [`mesh_silhouette`]'s turns and outline edges.
 #[cfg(test)]
 pub(crate) fn mesh_turns_and_borders(mesh: &curva_mesh::Mesh) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
-    let (turns, borders, _) = mesh_silhouette(mesh);
+    let drawn = crate::meshes::shared_body_mesh(mesh).0;
+    let (turns, borders, ..) = mesh_silhouette(mesh, &drawn.triangles);
     (turns, borders)
 }
 
@@ -300,6 +319,29 @@ mod tests {
         assert_eq!(mesh_turns_and_borders(&cylinder).0.len(), 16 * 4);
         let box_mesh = curva_mesh::Mesh::mesh_box(&frame, [10.0; 3], [4; 3]);
         assert!(mesh_turns_and_borders(&box_mesh).0.is_empty());
+    }
+
+    /// A mesh's turns reach the same points whether its faces are drawn with a position for each
+    /// corner or sharing them.
+    #[test]
+    fn a_mesh_s_turns_reach_the_same_points_drawn_either_way() {
+        let frame = curva_mesh::Frame::world();
+        let cylinder = curva_mesh::Mesh::mesh_cylinder(&frame, 5.0, 10.0, (4, 16), true, true);
+        let points = |drawn: &BodyMesh| -> Vec<[[u64; 3]; 4]> {
+            let (turns, ..) = mesh_silhouette(&cylinder, &drawn.triangles);
+            let mut points: Vec<_> = turns
+                .iter()
+                .map(|turn| turn.map(|v| drawn.positions[v as usize].map(f64::to_bits)))
+                .collect();
+            points.sort_unstable();
+            points
+        };
+        let (apart, _) = crate::meshes::body_mesh(&cylinder);
+        let (shared, _) = crate::meshes::shared_body_mesh(&cylinder);
+        assert!(shared.positions.len() < apart.positions.len() / 2);
+        let turned = points(&apart);
+        assert_eq!(turned.len(), 16 * 4);
+        assert_eq!(points(&shared), turned);
     }
 
     /// A mesh past [`MOST_TURNED_TRIANGLES`], such as a scan, places no turns, though curved all over

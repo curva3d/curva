@@ -44,6 +44,16 @@ pub struct StepDef {
     pub parts: bool,
     /// For mesh parts: whether only faces are taken, as Rhino's "Select mesh faces" (#819).
     pub faces_only: bool,
+    /// For objects: whether typed words answer it too, given as [`crate::recipe::Value::Text`].
+    pub words: bool,
+    /// For objects: whether a pick takes one member of a group, not the whole group.
+    pub members: bool,
+    /// For the first objects step: whether a selection made beforehand is set aside rather than
+    /// answering it ([`Self::setting_selection_aside`]).
+    pub aside: bool,
+    /// For a point: a box dragged in a viewport answers it with the objects it takes, in this
+    /// mode ([`Self::selecting_in_box`]).
+    pub in_box: Option<crate::BoxMode>,
 }
 
 /// Which sort of objects a step takes.
@@ -58,6 +68,15 @@ pub enum Only {
     Bodies,
     /// What can be meshed: surfaces, solids and SubDs.
     Meshable,
+    /// What can be measured: surfaces, solids and meshes.
+    Measurable,
+    /// Objects in a group.
+    Grouped,
+    /// Hidden objects that can be shown: not on a layer that is off or locked, and not kept
+    /// hidden by a live boolean. While such a step asks, the interface draws them alone.
+    Hidden,
+    /// Closed curves, as Rhino's SelBoundary takes: not a clipping plane's rectangle.
+    ClosedCurves,
 }
 
 impl StepDef {
@@ -80,6 +99,10 @@ impl StepDef {
             choice: None,
             parts: false,
             faces_only: false,
+            words: false,
+            members: false,
+            aside: false,
+            in_box: None,
         }
     }
 
@@ -170,6 +193,13 @@ impl StepDef {
         }
     }
 
+    /// Asks for typed words, such as a name or an id, as Rhino's SelID asks "Object ID to
+    /// select" (#851); the answer is [`Value::Text`].
+    #[must_use]
+    pub fn text(prompt: &'static str) -> Self {
+        Self::new(prompt, Kind::Path)
+    }
+
     /// Asks for objects; a selection made beforehand answers it.
     #[must_use]
     pub fn objects(prompt: &'static str) -> Self {
@@ -248,10 +278,74 @@ impl StepDef {
         self
     }
 
+    /// Takes only surfaces, solids and meshes, as Rhino's Volume and centroids do (#925).
+    #[must_use]
+    pub fn measurable(mut self) -> Self {
+        self.only = Only::Measurable;
+        self
+    }
+
     /// Takes only what can be meshed: surfaces, solids and SubDs.
     #[must_use]
     pub fn meshable(mut self) -> Self {
         self.only = Only::Meshable;
+        self
+    }
+
+    /// Takes only objects in a group, as Rhino's group commands ask for groups.
+    #[must_use]
+    pub fn grouped(mut self) -> Self {
+        self.only = Only::Grouped;
+        self
+    }
+
+    /// Takes only hidden objects, which the interface draws alone while the step asks
+    /// ([`crate::Request::hidden_only`]), as Rhino's ShowSelected shows the hidden objects to
+    /// pick from.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.only = Only::Hidden;
+        self
+    }
+
+    /// Takes only closed curves, as Rhino's SelBoundary asks.
+    #[must_use]
+    pub fn closed_curves(mut self) -> Self {
+        self.only = Only::ClosedCurves;
+        self
+    }
+
+    /// Lets typed words answer this objects step too, as Rhino's AddToGroup takes a group's name
+    /// where it asks for a group.
+    #[must_use]
+    pub fn or_words(mut self) -> Self {
+        self.words = true;
+        self
+    }
+
+    /// Makes a pick take one member of a group rather than the whole group, as Rhino's
+    /// RemoveFromGroup picks.
+    #[must_use]
+    pub fn members(mut self) -> Self {
+        self.members = true;
+        self
+    }
+
+    /// Lets a box dragged in a viewport answer this point step at once with the objects it takes,
+    /// in `mode` whichever way it is dragged, as Rhino's SelWindow asks; a click or a typed point
+    /// is a corner, as usual ([`crate::Request::in_box`]).
+    #[must_use]
+    pub fn selecting_in_box(mut self, mode: crate::BoxMode) -> Self {
+        self.in_box = Some(mode);
+        self
+    }
+
+    /// Sets a selection made beforehand aside instead of letting it answer this first objects
+    /// step, as Rhino's SelChain asks for a curve all the same and keeps that selection: the
+    /// recipe finds it in [`Context::set_aside`], and Escape gives it back.
+    #[must_use]
+    pub fn setting_selection_aside(mut self) -> Self {
+        self.aside = true;
         self
     }
 

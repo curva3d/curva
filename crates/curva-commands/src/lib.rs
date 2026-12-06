@@ -48,7 +48,7 @@ pub enum Kind {
     Number,
     /// Objects, chosen in the viewport.
     Objects,
-    /// A file location.
+    /// A file location, or other typed words: a name, an id.
     Path,
     /// A position, or a typed number instead.
     PointOrNumber,
@@ -103,9 +103,22 @@ pub struct Request {
     /// For an objects step: whether only locked objects can be picked, as while UnlockSelected
     /// asks (#715); the others cannot.
     pub locked_only: bool,
+    /// For an objects step: whether the hidden objects are drawn alone, and only they can be
+    /// picked, as while Rhino's ShowSelected asks (#851).
+    pub hidden_only: bool,
+    /// For a point step: a box dragged in a viewport answers it at once with the objects the box
+    /// takes, in this mode whichever way it is dragged, as Rhino's SelWindow asks (#851). A click
+    /// or a typed point is a corner, as usual.
+    pub in_box: Option<BoxMode>,
     /// For a mesh parts step: whether only faces can be picked, as Rhino's "Select mesh faces"
     /// (#819); points and edges are passed over.
     pub faces_only: bool,
+    /// For an objects step: whether typed words answer it too, as Rhino's AddToGroup takes a
+    /// group's name where it asks for a group.
+    pub typed_words: bool,
+    /// For an objects step: whether a pick takes one member of a group rather than the whole
+    /// group, as Rhino's RemoveFromGroup picks.
+    pub members: bool,
 }
 
 /// A panel of the interface a step can open.
@@ -184,7 +197,11 @@ impl Request {
             panel: None,
             panel_only: false,
             locked_only: false,
+            hidden_only: false,
+            in_box: None,
             faces_only: false,
+            typed_words: false,
+            members: false,
         }
     }
 
@@ -376,6 +393,16 @@ impl PanStep {
     }
 }
 
+/// How a box drawn for a selection takes objects, as Rhino's SelWindow and SelCrossing do
+/// whichever way round the box is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxMode {
+    /// Only objects wholly inside it.
+    Window,
+    /// Objects inside it or crossing it.
+    Crossing,
+}
+
 /// A change of view, which the interface carries out as the document knows nothing of views.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ViewRequest {
@@ -404,6 +431,27 @@ pub enum ViewRequest {
     OpenedViews,
     /// Fit the selection in every viewport.
     ZoomSelected,
+    /// Add to the selection what the box between two typed corners takes in the last-used
+    /// viewport, in this mode whichever way round they were typed, as Rhino's SelWindow and
+    /// SelCrossing do (#851).
+    SelectInBox(Point, Point, BoxMode),
+    /// Add to the selection everything with a part in the last-used viewport, as Rhino's
+    /// SelVisible does when Enter answers it (#851).
+    SelectVisible,
+    /// Add to the selection what lies inside a closed curve as the last-used viewport shows it,
+    /// leaving the curve itself out, as Rhino's SelBoundary does (#851).
+    SelectInBoundary {
+        /// The points the boundary is drawn through, in the model.
+        points: Vec<Point>,
+        /// The boundary curve, which ends unselected.
+        boundary: u64,
+        /// Whether only what is wholly inside is taken (`SelectionMode=Window`), or what crosses
+        /// the boundary too.
+        window: bool,
+        /// Whether what is inside is taken exactly (`Precise=Yes`), or on the screen's pixels,
+        /// where the boundary's own pixels count as outside.
+        precise: bool,
+    },
     /// Go back to four viewports in their standard arrangement.
     FourViews,
     /// Give the last-used viewport a construction plane of its own.
@@ -498,6 +546,19 @@ pub trait Command {
     /// stays, as Rhino keeps the copies Copy placed. Nothing stays by default.
     fn keeps_on_cancel(&self) -> bool {
         false
+    }
+
+    /// Whether the command chose the selection it ends with, as the selection commands do: the
+    /// objects picked as its answers then stay selected when they are among what it chose. No by
+    /// default.
+    fn chose_selection(&self) -> bool {
+        false
+    }
+
+    /// The selection to give back if the command is ended with Escape or fails: the one it set
+    /// aside while it ran, if it did. None by default.
+    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
+        None
     }
 
     /// The objects the preview changes in place, which the viewport hides meanwhile. None by

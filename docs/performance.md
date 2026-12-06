@@ -499,6 +499,40 @@ selectable object at each change, 10 ms on *Large*, which a click never does, no
 benchmark now selects a solid when there is one, as that is the case that recolours Bevy's
 surfaces.
 
+### Choosing by box and boundary (5 December 2026)
+
+`examples/pick_costs.rs` times choosing over a scene like *Large* (40,000 circles, 10,000 splines,
+10,000 solids copied from 100 shapes, 2,000 instances of a tree block of two solids), seen whole
+from the top in a 1920 × 1080 view: a box 100 pixels across in the middle and a box round
+everything, as a window and as a crossing box, and boundaries of 40 corners bending in and out,
+100 pixels across and round most of the view.
+
+On main, each piece an object is drawn as (an edge, a curve) looked through every piece for its
+object's others, so the time grew as the square of the pieces, and a crossing box asked, for each
+surface, whether its object could be picked by going through every object. Both are now one pass:
+a table of where each object stands in the list, and a set of what can be picked. Every point was
+also put on screen by working the camera out again (`Camera::project`), now worked out once for
+all of them, and every triangle of every surface was tested against the region, now only those of
+bodies whose box shows over the box round the region, and of those only the triangles that do. A
+window boundary checks each piece's lines only against the edges near it, and one point: when no
+line meets the boundary, the piece lies on one side of it. Main's crossing box took faces in every
+style, as Shaded does now.
+
+Main and then this, release builds, one after the other with other streams' builds running (13
+build processes during the second run), so a few tens of milliseconds either way are noise. Main
+had no boundaries.
+
+| Over the *Large*-like scene, seen whole | Main (faces always) | This, Wireframe | This, Shaded |
+|---|---|---|---|
+| Window, a 100-pixel box (2,425 objects) | 3,122 ms | 54 ms | 56 ms |
+| Crossing, a 100-pixel box (2,544 objects) | 10,144 ms | 105 ms | 99 ms |
+| Window, a box round everything (62,000) | 4,211 ms | 63 ms | 63 ms |
+| Crossing, a box round everything (62,000) | 2,647 ms | 61 ms | 80 ms |
+| Window, a 100-pixel boundary (910) | | 153 ms | 120 ms |
+| Crossing, a 100-pixel boundary (1,297; 1,305 in Shaded) | | 100 ms | 336 ms |
+| Window, a boundary round most of the view (61,271) | | 193 ms | 211 ms |
+| Crossing, a boundary round most of the view (61,413) | | 83 ms | 122 ms |
+
 ## Memory on *Large*: copies share their mesh for picking (18 November 2026, #153)
 
 Curva's main memory on *Large* was mostly copies of the same meshes. Each copy of a body kept
@@ -628,6 +662,145 @@ builds running on the machine:
 
 With the cursor on a ring, the kinds on at first take 7.0 and 7.6 ms after, 21.6 and 26.4 ms the
 slowest; that was not measured before the change.
+
+### The *Meshes* scene again (5 December 2026)
+
+`curva --orbit-benchmark --scene meshes`, RTX 3060, release build without debug information, no
+other build running. Main as of 2e8b8ab, then with snapping pairing only the segments near enough
+(#867 follow-up), run in turn:
+
+| *Meshes* | Shaded, main | Wireframe, main | Wireframe, after |
+|---|---|---|---|
+| Between frames (median) | 24.4, 24.3 ms | 18.7, 17.8, 17.9, 19.2 ms | 15.2, 15.1 ms |
+| Snapping per frame | 9.4, 10.1 ms | 9.9, 9.5, 9.5, 10.8 ms | 6.0, 5.9 ms |
+| Work per frame | 15.6, 16.7 ms | 16.4, 15.6, 15.6, 18.0 ms | 12.1, 11.9 ms |
+| Curva's lines on the card | 11.3, 11.0 ms | 12.9, 12.8 ms | (not changed) |
+
+On 23 November the frame gap was 16.6 ms in Shaded, before Knot and Vertex snaps (#692) slowed
+snapping here to about 35 ms; #867 brought that back. Wireframe now meets the 16 ms target. Shaded
+is held by the graphics card: the frame gap is well above the processor's work.
+
+`snap_costs`, the default snaps, per snap, main then after, two rounds in turn: between rings 9.6
+and 10.7 ms, then 5.9 and 6.3 ms; on a ring 7.1 and 9.1 ms, then 5.0 and 5.4 ms. Perp alone on a ring
+measured 8.0 and 12.7 ms on main and 11.6 and 11.9 ms after: too noisy to say whether it changed.
+
+### Meshes' wires from each mesh's points (5 December 2026)
+
+The same scene and machine, nothing else building, main (with #923) and then with meshes' wires
+drawn from each mesh's points (`mesh_wires.rs`), run in turn:
+
+| *Meshes* | Shaded, main | Shaded, after | Wireframe, main | Wireframe, after |
+|---|---|---|---|---|
+| Between frames (median) | 23.8, 23.8 ms | 18.4, 18.4 ms | 14.8, 14.8 ms | 10.8, 10.9 ms |
+| Curva's lines on the card | 10.6, 10.6 ms | 5.2, 5.2 ms | 12.6, 12.6 ms | 6.9, 6.9 ms |
+| Work per frame | 10.3, 10.1 ms | 10.6, 9.7 ms | 9.7, 9.8 ms | 9.7, 9.8 ms |
+
+Memory while orbiting in Shaded, read per program from Windows' counters: graphics memory at its
+peak 3.6 GB on main, 2.7 GB after; Curva's own about 12.5 GB on main, about 9.6 GB after.
+
+Shaded stays over the 16 ms target, held by the graphics card: with Curva's lines at 5 ms, most of
+its time is Bevy drawing the 15.7 million triangles.
+
+### Backs left out where none can show (5 December 2026)
+
+The same machine, release builds without debug information, main (33409b7) and then with closed
+shapes' backs left out where none can show (`pilot/scene/backs.rs`), run in turn:
+
+| | Main | After |
+|---|---|---|
+| *Meshes*, Shaded, between frames (median) | 18.0, 17.9 ms | 13.6, 13.4 ms |
+| *Meshes*, Wireframe, between frames (median) | 10.8, 10.8 ms | 10.7, 11.0 ms |
+| *Medium*, between frames (median) | 5.8 ms | 5.9 ms |
+| *Large*, between frames (median) | 22.2, 22.2 ms | 20.8, 20.9 ms |
+| *Large*, Curva's lines on the card | 16.45, 16.45 ms | 16.44, 16.50 ms |
+
+Other streams' builds and tests ran during most of these runs (not the Wireframe ones), so the
+processor's work per frame cannot be compared: it ranged from 12.5 to 14.7 ms on *Large* for main
+alone. The frame gaps on *meshes* and *Large*, which the graphics card holds, agree with an earlier
+quiet run of a first version of the change: *meshes* 17.9 and 18.0 ms on main, 13.4 and 13.5 after;
+*Large* 22.1 and 21.0 ms. Wireframe draws no faces in Bevy, so it does not change.
+
+*Meshes* in Shaded now meets the 16 ms target. On *Large*, Bevy's faces take about 1 ms less.
+
+### Meshes drawn from shared positions (5 December 2026)
+
+Each corner of each mesh triangle had a position of its own, with its own normal: on *meshes*, 47
+million positions for 15.7 million triangles, where the rings have 7.8 million points. Corners of
+one point now share a position wherever they carry the same normal and colour (`meshes.rs`). The
+same machine, release builds without debug information, main (a080af8, with the backs left out)
+and then with this, run in turn. Memory is each program's peak, read from Windows' counters twice a
+second through the run. Other streams' builds and tests ran during all runs but the first, so the
+processor's work per frame cannot be compared.
+
+| *Meshes* | Shaded, main | Shaded, after | Wireframe, main | Wireframe, after |
+|---|---|---|---|---|
+| Between frames (median) | 13.4, 13.5 ms | 11.5, 10.5 ms | 12.9, 12.4 ms | 13.0, 11.7 ms |
+| Graphics memory at its peak | 2.67, 2.61 GB | 1.42, 1.36 GB | 2.86, 2.86 GB | 1.86, 1.86 GB |
+| Curva's own memory at its peak | 9.64, 10.40 GB | 6.37, 6.48 GB | 10.21, 9.52 GB | 6.75, 6.75 GB |
+| First frame | 21.9, 21.7 s | 23.2, 21.1 s | 20.8, 23.6 s | 21.3, 21.8 s |
+
+Curva's lines on the card did not change (5.1 to 5.3 ms in Shaded, 6.8 to 6.9 ms in Wireframe).
+*Large* has no meshes and did not change: 20.8 and 21.0 ms between frames, graphics memory 1.11 GB
+both times, Curva's own 3.65 and 3.67 GB.
+
+An empty scene takes 1.05 GB of graphics memory by the same counters (the window, Bevy and its
+lighting), so the rings now take about 0.3 to 0.4 GB in Shaded, from about 1.6 GB, and about
+0.8 GB in Wireframe, which also holds their silhouettes. The first frame stays at about 22 s on
+*meshes*. *Large*'s, 16.7 and 17.7 s here, was 4.4 to 5.6 s in November on a quiet machine; it is
+to be measured again on one.
+
+### The first picture (5 December 2026)
+
+**What "first frame" measured.** The benchmark's line gave the time its first frame began. That
+frame then works the whole scene out before drawing it, on *Large* for about 10 s more. The line now
+gives the **first picture**: when the second frame begins, once the first is drawn. Every "first
+frame" above was measured the old way.
+
+**Two passes before it.** The benchmark worked the whole scene out once to frame the views, before
+the window's first frame, and the first frame worked it out again. The first frame now frames the
+views from what it works out (`Curva::frame_benchmark`), so there is one pass.
+
+**What a pass spent its time on**, found with timers in local builds:
+- *Snap ties* (#296, #793, 26 November): each snap site of a curve found the place it lies on by
+  working out every place of its kind on the curve again. A spline's middle needs its length and
+  three nearest-point searches, so *Large*'s 10,000 splines took about 6.4 s. A polyline's corners
+  and segment middles were worked out once for every corner, so its time grew as the square of its
+  corners. Each kind of place is now worked out once per curve and, past 8, found by its exact
+  point (`snap/ties.rs`). The ties are the same to the last digit: a test checks them against the
+  old way over points, lines, polylines that double back, closed polylines, circles, arcs, open and
+  closed splines, and compound curves whole and by segment.
+- *Curves one after another:* a curve drawn again needs nothing held between objects, so curves are
+  now worked out on all the processor's threads at once (12 here, `outlines/space.rs`). Other
+  objects still go in turn. What each draws is added in the model's order as before; a test draws
+  a mixed model both ways and compares.
+
+The same machine, quiet (no other stream's build or test ran), release builds without debug
+information. Main is 4cee4b8, and this is that with the change. The first-picture times come from
+local builds of both with timers; the times per frame from builds without them (main's from
+de42c5a, whose drawing is the same).
+
+| | *Large*, main | *Large*, this | *Meshes*, main | *Meshes*, this | *Medium*, main | *Medium*, this |
+|---|---|---|---|---|---|---|
+| First frame begins | 16.8 s | 3.6 s | 20.3 s | 1.6 s | 39.0 s | 37.4 s |
+| Working out the scene in it | 8.6 s | 7.1 s | 17.4 s | 17.2 s | 0.1 s | 1.8 s |
+| **First picture** | **29.2 s** | **14.5 s** | **46.7 s** | **26.4 s** | 39.8 s | 39.9 s |
+
+Without timers, this gave first pictures of 14.6 and 11.1 s on *Large*, 26.1 s on *meshes* and
+39.0 s on *Medium*. *Medium*'s pass is short, but on main the pass before the window had meshed
+its 500 solids already. Making that scene takes 37 s, so its first picture does not change.
+
+| Without timers | Main | This |
+|---|---|---|
+| *Large*: between frames (median), work per frame, Curva's lines on the card | 20.9, 20.9 ms; 12.6, 12.4 ms; 16.45 ms | 20.9, 20.9 ms; 14.0, 12.4 ms; 16.42 ms |
+| *Medium*: the same | 4.9 ms; 4.6 ms; 1.51 ms | 5.0 ms; 4.7 ms; 1.53 ms |
+| *Meshes*: the same | 10.5 ms; 9.5 ms; 5.26 ms | 10.5 ms; 9.5 ms; 5.27 ms |
+
+**Where *Large*'s 14.5 s go now:** 3.6 s before the first frame, 3.0 s of it making the scene;
+7.1 s working it out, of which the curves on all threads take 0.9 s and the other objects in turn
+5.6 s, 5.2 s of that on solids' exact edges for snapping (`Body::edge_curves`, one solid at a
+time); 0.8 s for the scene's parts (`SceneParts::shared`); then 2.9 s until the second frame,
+drawing the first, as on main. *Meshes*' 17 s are its 16 rings drawn in turn. Next: solids, and
+blocks of them, drawn on all threads too.
 
 ## Real project files (19 November 2026)
 

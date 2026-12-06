@@ -9,7 +9,8 @@
 
 use crate::check::{EdgeUse, Topology, distance};
 use crate::mesh::{NewCorner, index};
-use crate::triangulate::{ear_clip, newell_normal};
+use crate::mesh_hole_fill::Filling;
+use crate::triangulate::newell_normal;
 use crate::{Attribute, Mesh, Point};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -181,13 +182,18 @@ impl Mesh {
     }
 
     /// Normals worked out again from the faces, as Rhino's RebuildMeshNormals: each the average of
-    /// the faces around it, weighted by their area.
+    /// the faces around it, every face counting the same whatever its size (measured in Rhino 8,
+    /// 3 December 2026).
     ///
     /// Where a point had several normals (a hard edge), each keeps its own side of the edge, so
     /// creases stay sharp; a mesh without normals gets one per point.
     // CUSTOM MESH OPERATION: rebuild-normals
     #[must_use]
     pub fn with_rebuilt_normals(&self) -> Self {
+        let unit = |s: Point| {
+            let l = distance(s, [0.0; 3]);
+            if l > 0.0 { s.map(|c| c / l) } else { [0.0; 3] }
+        };
         let old = self.normals();
         let mut group: HashMap<(u32, Option<[u64; 3]>), usize> = HashMap::new();
         let mut corner_group = vec![0; self.corners().len()];
@@ -198,7 +204,7 @@ impl Mesh {
                 .iter()
                 .map(|&v| self.vertices()[v as usize])
                 .collect();
-            let n = newell_normal(&points);
+            let n = unit(newell_normal(&points));
             for c in self.face_range(f) {
                 let v = self.corners()[c];
                 let key = (v, old.at(c, v as usize).map(|n| n.map(f64::to_bits)));
@@ -213,10 +219,6 @@ impl Mesh {
                 }
             }
         }
-        let unit = |s: Point| {
-            let l = distance(s, [0.0; 3]);
-            if l > 0.0 { s.map(|c| c / l) } else { [0.0; 3] }
-        };
         let groups_per_vertex = {
             let mut count = vec![0; self.vertex_count()];
             for &(v, _) in group.keys() {
@@ -241,36 +243,24 @@ impl Mesh {
     /// Each hole closed with triangles, as Rhino's FillMeshHoles, and how many holes. A hole is a
     /// loop of open edges; one that touches itself at a point is filled as two holes. The filling
     /// has its own copies of the border's points, joined to the mesh there but not welded, as in
-    /// Rhino 8 (#747: a 10 × 10 mesh plane filled has 161 points, 40 of them the filling's).
+    /// Rhino 8 (#747: a 10 × 10 mesh plane filled has 161 points, 40 of them the filling's). How
+    /// each filling is laid out, as measured in Rhino: `mesh_hole_fill.rs`.
     // CUSTOM MESH OPERATION: fill-holes
     #[must_use]
     pub fn with_holes_filled(&self) -> (Self, usize) {
-        let loops = self.hole_corner_loops();
-
-        let mut faces: Vec<Vec<NewCorner>> = (0..self.face_count())
-            .map(|f| self.corners_of(&self.face_range(f).collect::<Vec<_>>(), false))
-            .collect();
+        let mut faces = self.own_faces();
         let mut kept = self.all_vertices();
         let mut filled = 0;
-        for ring in loops.iter().filter(|r| r.len() >= 3) {
-            let first = kept.len();
-            kept.extend(ring.iter().map(|c| c.vertex));
-            let points: Vec<Point> = ring
-                .iter()
-                .map(|c| self.vertices()[c.vertex as usize])
-                .collect();
-            for triangle in ear_clip(&points) {
-                faces.push(
-                    triangle
-                        .iter()
-                        .map(|&k| NewCorner {
-                            vertex: index(first + k),
-                            from: ring[k].from,
-                            flip: false,
-                        })
-                        .collect(),
-                );
-            }
+        for ring in self.hole_corner_loops() {
+            // Rhino numbers each filling's points from the hole's first open edge.
+            let Some(edge) = ring.get(..2).map(|c| (c[0].place, c[1].place)) else {
+                continue;
+            };
+            let Some(filling) = Filling::of(self, &ring, edge) else {
+                continue;
+            };
+            faces.extend(filling.faces(kept.len()));
+            kept.extend(filling.corners.iter().map(|c| c.vertex));
             filled += 1;
         }
         if filled == 0 {
@@ -279,9 +269,16 @@ impl Mesh {
         (self.rebuilt(&kept, &faces), filled)
     }
 
+    /// Its faces as they are, to rebuild it with more.
+    pub(crate) fn own_faces(&self) -> Vec<Vec<NewCorner>> {
+        (0..self.face_count())
+            .map(|f| self.corners_of(&self.face_range(f).collect::<Vec<_>>(), false))
+            .collect()
+    }
+
     /// Each hole as a loop of corners running the way a face across it must: a loop of open edges,
     /// one that touches itself at a point split in two.
-    fn hole_corner_loops(&self) -> Vec<Vec<HoleCorner>> {
+    pub(crate) fn hole_corner_loops(&self) -> Vec<Vec<HoleCorner>> {
         let topology = Topology::of(self);
         let mut naked: Vec<EdgeUse> = topology
             .edges
@@ -398,10 +395,10 @@ impl Mesh {
 /// A corner of a hole's filling: its place, the vertex there, and the corner beside the hole whose
 /// normal, texture coordinate and colour it copies.
 #[derive(Clone, Copy, Debug)]
-struct HoleCorner {
-    place: u32,
-    vertex: u32,
-    from: usize,
+pub(crate) struct HoleCorner {
+    pub(crate) place: u32,
+    pub(crate) vertex: u32,
+    pub(crate) from: usize,
 }
 
 /// A loop of corners split where it passes a place twice, into loops that do not.
@@ -592,6 +589,33 @@ mod tests {
 
         let sharp = loose_cube().welded(0.0).0.with_rebuilt_normals();
         assert_eq!(sharp.normals(), loose_cube().welded(0.0).0.normals());
+    }
+
+    /// Rhino 8's RebuildMeshNormals on 3 December 2026: a 1 × 1 face and an upright 1 × 5 one, the
+    /// second as a quad and as two triangles.
+    #[test]
+    fn rebuilt_normals_count_every_face_the_same_as_rhino() {
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 5.0],
+            [1.0, 1.0, 5.0],
+        ];
+        let quads: [&[u32]; 2] = [&[0, 1, 2, 3], &[1, 4, 5, 2]];
+        let split: [&[u32]; 3] = [&[0, 1, 2, 3], &[1, 4, 5], &[1, 5, 2]];
+        for (faces, rhino) in [
+            (&quads[..], [-0.5_f64.sqrt(), 0.0, 0.5_f64.sqrt()]),
+            (&split[..], [-0.8_f64.sqrt(), 0.0, 0.2_f64.sqrt()]),
+        ] {
+            let m = Mesh::new(points.clone(), faces).unwrap();
+            let rebuilt = m.with_rebuilt_normals();
+            let Attribute::PerVertex(n) = rebuilt.normals() else {
+                panic!("one normal per point")
+            };
+            assert!((0..3).all(|i| (n[1][i] - rhino[i]).abs() < 1e-6), "{n:?}");
+        }
     }
 
     #[test]

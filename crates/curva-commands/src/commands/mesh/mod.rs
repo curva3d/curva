@@ -3,12 +3,22 @@
 pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
+pub(crate) mod collapse_edge;
+pub(crate) mod dup_edges;
+pub(crate) mod ellipsoid;
 pub(crate) mod faces;
+pub(crate) mod fill_hole;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
+pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
+pub(crate) mod rebuild;
+pub(crate) mod split_disjoint;
+pub(crate) mod split_edge;
+pub(crate) mod swap_edge;
+pub(crate) mod unweld;
 
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
@@ -17,13 +27,23 @@ pub(crate) use boolean::{
 pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
+pub(crate) use collapse_edge::CollapseMeshEdge;
+pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
+pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
+pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
+pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
+pub(crate) use rebuild::RebuildMesh;
+pub(crate) use split_disjoint::SplitDisjointMesh;
+pub(crate) use split_edge::SplitMeshEdge;
+pub(crate) use swap_edge::SwapMeshEdge;
+pub(crate) use unweld::Unweld;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -34,11 +54,14 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshSphere", [], true, MeshSphere),
     recipe!("MeshCylinder", [], true, MeshCylinder),
     recipe!("MeshCone", [], true, MeshCone),
+    recipe!("MeshTruncatedCone", [], true, MeshTruncatedCone),
+    recipe!("MeshEllipsoid", [], true, MeshEllipsoid),
     recipe!("MeshTorus", [], true, MeshTorus),
     recipe!("Check", [], true, Check),
     recipe!("MeshRepair", [], true, MeshRepair),
     recipe!("UnifyMeshNormals", [], true, UnifyMeshNormals),
     recipe!("FillMeshHoles", [], true, FillMeshHoles),
+    recipe!("FillMeshHole", [], true, FillMeshHole),
     recipe!("CullDegenerateMeshFaces", [], true, CullDegenerateMeshFaces),
     recipe!("RebuildMeshNormals", [], true, RebuildMeshNormals),
     recipe!("ReduceMesh", [], true, ReduceMesh),
@@ -53,6 +76,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
+    recipe!("Unweld", [], true, Unweld),
+    recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
+    recipe!("RebuildMesh", [], true, RebuildMesh),
+    recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("DupMeshEdge", [], true, DupMeshEdge),
+    recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
+    recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
+    recipe!("CollapseMeshEdge", [], true, CollapseMeshEdge),
+    recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -62,15 +94,24 @@ pub(crate) const TAB: &[&str] = &[
     "MeshSphere",
     "MeshCylinder",
     "MeshCone",
+    "MeshTruncatedCone",
+    "MeshEllipsoid",
     "MeshTorus",
     "MeshPlane",
+    "MeshPolyline",
     "ReduceMesh",
     "TriangulateMesh",
     "QuadrangulateMesh",
     "QuadRemesh",
     "ApplyMesh",
     "OffsetMesh",
+    "DupMeshEdge",
+    "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "SplitDisjointMesh",
+    "SwapMeshEdge",
+    "CollapseMeshEdge",
+    "SplitMeshEdge",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
@@ -78,6 +119,9 @@ pub(crate) const TAB: &[&str] = &[
     "Check",
     "MeshRepair",
     "FillMeshHoles",
+    "FillMeshHole",
+    "RebuildMesh",
+    "Unweld",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",

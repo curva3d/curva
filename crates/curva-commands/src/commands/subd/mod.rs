@@ -18,6 +18,7 @@ mod to_nurbs;
 mod to_subd;
 mod weld;
 
+use crate::commands::mesh::ellipsoid::{SubDEllipsoid, SubDTruncatedCone};
 use crate::commands::mesh::primitives::{
     SubDBox, SubDCone, SubDCylinder, SubDPlane, SubDSphere, SubDTorus,
 };
@@ -45,6 +46,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SubDSphere", [], true, SubDSphere),
     recipe!("SubDCylinder", [], true, SubDCylinder),
     recipe!("SubDCone", [], true, SubDCone),
+    recipe!("SubDTruncatedCone", [], true, SubDTruncatedCone),
+    recipe!("SubDEllipsoid", [], true, SubDEllipsoid),
     recipe!("SubDTorus", [], true, SubDTorus),
     recipe!("ToSubD", [], true, ToSubD),
     recipe!("SubDDisplayToggle", [], true, SubDDisplayToggle),
@@ -72,6 +75,8 @@ pub(crate) const TAB: &[&str] = &[
     "SubDSphere",
     "SubDCylinder",
     "SubDCone",
+    "SubDTruncatedCone",
+    "SubDEllipsoid",
     "SubDTorus",
     "ToSubD",
     "SubDDisplayToggle",

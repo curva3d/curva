@@ -32,6 +32,7 @@ mod aiming;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
+mod box_selections;
 mod clipping;
 mod command_jobs;
 mod command_line;
@@ -51,6 +52,7 @@ mod layout;
 mod menus;
 mod mesh_preview;
 mod mouse;
+mod named_views;
 mod notices;
 mod pan;
 mod pane_drawing;
@@ -58,6 +60,7 @@ mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
@@ -182,7 +185,9 @@ struct Curva {
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
-    drawn: Option<(State, Vec<u64>)>,
+    /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
+    /// while ShowSelected asks.
+    drawn: Option<(State, Vec<u64>, bool)>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,
@@ -337,22 +342,17 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
         });
 }
 
-/// The viewports Curva opens with: the standard ones, framing `benchmark`'s scene (made in
-/// `doc`) when measuring speed.
+/// The viewports Curva opens with: the standard ones, with `benchmark`'s scene made in `doc` when
+/// measuring speed, which the first frame frames them on ([`Curva::frame_benchmark`]).
 fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pane; VIEW_SLOTS] {
     let mut panes = standard_panes();
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
     if let Some(scene) = benchmark
-        && benchmark_scene(doc, scene)
-            .inspect(|summary| println!("{summary}"))
-            .is_ok()
-        && let Some((low, high)) = Outlines::of(doc.state()).bounds()
+        && let Ok(summary) = benchmark_scene(doc, scene)
     {
-        for pane in &mut panes {
-            pane.camera.frame(low, high);
-        }
+        println!("{summary}");
     }
     panes
 }
@@ -462,6 +462,7 @@ impl Curva {
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);
         self.apply_view_request();
+        self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::current().window))
             .show(ui, |ui| self.viewports(ui, free, reach));

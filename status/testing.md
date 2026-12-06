@@ -19,6 +19,79 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (headless, and a test Rhino)
+
+- **Fillet and Chamfer on NURBS curves (#966, main a6c7568), against my own real commands:** a line into an InterpCrv through 0,0 3,2 6,1 9,4, picked at the same points. Fillet 1 gives 9.518216, 10.91339 and an arc of 0.872942; Chamfer 1,1 gives 9, 10.369643 and a line of 1.815185, the same as Rhino to six places. Both prompts now offer exactly Rhino's options (with ExtendOtherCurvesBy, and Dynamic for Fillet). Fillet and Chamfer are "same".
+- **For the owner's return, on screen:** SelWindow, SelCrossing, SelVisible and SelBoundary (#965).
+- **#946 fixed, rechecked on main 74a7bce (#957):** FillMeshHole and FillMeshHoles now give Rhino's triangles in both holes, MeshPolyline lays the U's tie as Rhino, and SwapMeshEdge refuses with Rhino's words, "Select a mesh edge shared by two triangles." FillMeshHole and FillMeshHoles are "same".
+
+## Testing stream — 6 December 2026 (morning, headless, and a test Rhino)
+
+- **SplitMeshEdge (#953, main 49337ee), against my own real command,** split at a point clicked on the edge (Rhino takes no typed point there): an inner edge of the quad plane (122 points, 104 faces), a border edge (122, 102) and a diagonal of the triangulated plane (122, 202). The prompts and the faces around the edge are the same.
+- **For the owner's return, on screen:** box and crossing selection by display style (#955), and ShowSelected's pick among hidden objects (#958). SelBoundary itself is still to come from the features stream.
+- **Unweld (#956, main b364374), against my own real command:** at Rhino's default angle of 10, with ModifyNormals on, a 10 × 10 MeshSphere goes from 92 to 342 points and a MeshBox stays at 726, as in Rhino; the prompt is the same.
+
+## Testing stream — 6 December 2026 (headless, and a test Rhino)
+
+- **Groups (#951, main ec13b94), against my own real commands:** two new groups are Group01 and Group02; `-SelGroup` takes Group01, nothing for group01, and both for Group*; SetGroupName on one member renames its group; AddToGroup by name joins Group01, and a new name makes a new group; RemoveFromGroup takes out only the picked member. All as Rhino.
+- **For the owner's return, on screen:** the large model's first picture (#949).
+- **SelChain (#954, main 385a14e), against my own real command:** three lines end to end with a 45° turn before the third, a line straight on behind, and one apart. With L2 picked, Tangency takes the straight run of three, and Position the turned line too. Rhino's option was set back to Tangency.
+
+## Testing stream — 5 December 2026 (late night, headless, and a test Rhino)
+
+- **SwapMeshEdge (#945, main bec05e8), against my own real command:** on a triangulated 10 × 10 MeshPlane the diagonal (3,3)–(4,4) turns into the same triangles as in Rhino. An inner edge between two quads and a border edge are refused, as Rhino refuses them; Rhino's message is "Select a mesh edge shared by two triangles.", Curva's "Choose a mesh edge between two triangles."
+
+- **SelDupAll, SelDup and SelObjectsWithHistory (#948, main d2f63b6), against my own real commands:** a line and its reverse, a circle twice, a box and an arc. SelDupAll takes the four copies, SelDup one of each pair (the reversed line and the second circle, the same ones Rhino took), and SelObjectsWithHistory only the object made with history. SelLinetype and SelID were not run.
+- **CollapseMeshEdge (#950, main d2f63b6), against my own real command:** on a 10 × 10 MeshPlane, an inner edge and a border edge collapse to 120 points with the same faces as Rhino (98 quads and 2 triangles; 99 and 1).
+
+## Testing stream — 5 December 2026 (night, headless)
+
+- **For the owner's return, on screen:** meshes drawn from shared positions (#943).
+
+- **FillMeshHole and FillMeshHoles (#942, main 7d19ae4), against my own real commands:** a 10 × 10 MeshPlane with a square hole and an 8-point hole. Point and face counts are Rhino's (124/97, 128/101; FillMeshHoles 172/141 with the outer border filled too, as Rhino), but each hole is fanned from another corner, so the triangles differ: new issue #946.
+
+- **SelPlanarCrv, SelPlanarSrf and SelSelfIntersectingCrv (#944, main 4cee4b8), against my own real commands,** on one scene of curves, surfaces, a box and a point: each takes what Rhino takes (planar curves including a 3D line; only the single flat surface, not the box; only the figure-8). SelClosedCrv and SelPolysrf on the same scene also match.
+
+## Testing stream — 5 December 2026 (evening, headless, and a test Rhino)
+
+- **#933 on main 0a21794, against my own real commands:** MeshEllipsoid and MeshTruncatedCone are the same as Rhino (92 points, 30.5645; 132 points, 63.6767). SubDEllipsoid at 3 × 4 and SubDTruncatedCone open at 2 × 4 give Rhino's nets and extents, but Curva starts both from other counts than Rhino's own: new issue #938, with the options all four lack. `MeshPlane`'s points are now numbered along x first, as Rhino.
+- **Polygon (#934, fix for #931):** `Mode`, `Edge` (with `Flip`) and `Star` are offered; Edge from 0,0 to 4,0 at 6 sides gives a 24-long hexagon. Rhino's Vertical and AroundCurve are not added.
+- **Rhino's settings:** the run added `MeshTruncatedCone` FirstRadius 3 and Height 5 to the owner's settings file, as typing a size in that command always does.
+
+- **DupMeshHoleBoundary and DupMeshEdge (#937, main cdde3dd), against my own real commands,** with the edge picked beforehand on a 10 × 10 MeshPlane: the outer border (40, starting at the picked edge), a one-face hole (4), and the border again from a side edge, each with the same start and direction; the bottom edge run (10, breaking at the corners), the hole's single edge (1), and a welded inner edge refused with Rhino's words. All the same.
+
+- **For the owner's return, on screen:** backs of closed solids and meshes left out where none can show (#939).
+
+## Testing stream — 5 December 2026 (afternoon, headless, and a test Rhino)
+
+- **Commands that waited for a Rhino run, now measured in real Rhino 8:** Block (objects become one instance in place; Rhino also asks a description and a URL), Insert (scale 1, and scale 2 at 90°), ExplodeBlock, MergeAllFaces (as MergeAllCoplanarFaces: 1 face, 4 edges, 200), and UnifyMeshNormals, CullDegenerateMeshFaces and RebuildMeshNormals on a sphere mesh: all the same. Polygon draws Rhino's shape (6 sides circumscribed, 34.641 from 5,2.887) but lacks Edge, Star, Vertical and AroundCurve: new issue #931.
+- **#929 (mesh half of #925), on main 1fd4dfd:** two boxes side by side, or sharing an edge, joined into one mesh are closed, volume 16, as Rhino. Volume and the centroids taking meshes is still open (#925).
+- **MeshPolyline (#927, main 1fd4dfd), against my own real command:** an L and an irregular pentagon give the same triangles. In a U, the isosceles trapezoid at its foot is split along the other diagonal; its corners lie on one circle, so it is the tie #927 lists.
+- **For the owner's return, on screen:** the Status panel's aids wrapping (#932), and mesh wires drawn from each mesh's points (#930).
+
+## Testing stream — 5 December 2026 (headless)
+
+- **Rechecked on main 81e8951:** the closed `InterpCrv` (#907) gives the four curves measured in real Rhino 8 on 3 December, the same after Flip; InterpCrv is "same" again. The texture coordinates of MeshBox, MeshSphere, MeshCylinder, MeshCone and MeshTorus (#908) match real Rhino 8 point for point. The 14 saved scenario sets are unchanged.
+- **CrvSeam's pull request #921 (1492c65)** gives the same results as the branch checked on 3 December: all one-curve and two-curve cases, Flip on circles included.
+- **CrvSeam on main bad9ebc (#921):** the same as the pull request. In the earlier Flip set, the case of a circle flipped by CrvSeam now runs clockwise from 3,0, as Rhino.
+- **SplitDisjointMesh and RebuildMesh (#922, main bad9ebc), against my own real commands:** two boxes apart, or touching at one corner point, split in two; boxes side by side, or sharing an edge, stay one with Rhino's message. RebuildMesh on a MeshBox keeps 726 points and 600 faces and drops the texture coordinates, as Rhino.
+- **New issue #925:** Volume, VolumeCentroid and AreaCentroid refuse meshes; Rhino measures closed ones (MeshBox 8, centroid 1,1,1). Two touching boxes joined are one closed mesh in Rhino (volume 16), not in Curva.
+- **For the owner's return, on screen:** trackpad gestures (#920), snapping near big meshes (#923).
+
+## Testing stream — 3 December 2026 (night, headless, and a test Rhino)
+
+- **CrvSeam on branch 846-crvseam (eb21ed9, on top of #892), against my own real `CrvSeam`:** moving the seam on a rectangle (corner, middle, 10,1.5), a circle, a smooth closed curve (at a knot, near the start, between knots) and a joined curve; Flip on a rectangle and a smooth curve; two rectangles with Enter, Automatic and Natural. Starts, directions and control points are the same. Flip does nothing on a circle.
+- **New issue #902:** main's `Flip` leaves a circle as it was and moves a closed polyline's start.
+- **#904 (11b89fb, fix for #902), on its branch:** Flip reverses a circle and keeps its start, and a closed polyline keeps its start at 0,0, as my own real `_Flip`. Arc, ellipse and an open joined curve reverse (not measured in Rhino). The 78 other scenarios match main c9eaa48.
+- **CrvSeam again (9d9f0e6):** Flip on a circle, and two circles running opposite ways with Enter, Automatic and Natural, are now as Rhino. The 14 earlier cases are unchanged.
+- **New issue #906:** a closed `InterpCrv` is 40.027183 long against Rhino's 39.88725, and Flip changes its shape. Older than #904.
+- **CLA check:** the workflow has failed to start on every pull request since 22:47 UTC on 2 December; cause unknown. #901 is held for the owner for that reason.
+- **ApplyMesh (#861, main 76a8850), against my own real `_ApplyMesh`:** a 10 x 10 `MeshPlane` onto a quarter arc of radius 5 extruded by 3, and onto a plane: every original point lands in the same place. On a sphere Rhino makes nothing and Curva makes a mesh; the mesh stream was told (#847). `MeshPlane`'s points are numbered differently in the two programs. The 78 other scenarios match c9eaa48.
+- **For testers:** two Rhinos that close in turn overwrite each other's settings file. Copy the settings file before and after, and compare with copies from earlier in the day before saying whose a value was.
+- **Closed `InterpCrv` (branch 906-closed-interpcrv, 9391332, fix for #906, draft #907 held for the owner), against my own real `_InterpCrv` and `_Flip`:** four closed curves (5 points 39.887252, a square 43.808602, a triangle 29.320307, 7 uneven points 48.266183): lengths and extents within 0.001, lengths within 0.000003, and the same after Flip. The 89 other scenarios match #904's branch.
+- **Texture coordinates (#908, branch 847-primitive-texture 255619d, not merged), against my own real commands:** MeshBox 4 x 3 x 2, MeshSphere (UV) r3, MeshCylinder and MeshCone r3 h10, MeshTorus 10 and 2, all at 10 x 10 faces. Every distinct pair of point and texture coordinate is the same to 0.001 (720, 92, 132, 112 and 100). To recheck on main.
+- **Rechecked on main adb6964 (5 December):** #892 and #904 are in. The rebuilt circles show Rhino's 8 and 12 points; the closed `Curve`, the circle and polyline Flips, and Chamfer's distances are as on their branches. 106 saved scenarios give the same results, except those rebuilt circles' points, which now match Rhino. Rebuild and Flip are "same" again. The closed `InterpCrv` (#906) still differs on main: its fix is #907, waiting for the owner.
+
 ## Testing stream — 3 December 2026 (evening, headless, and a test Rhino)
 
 - **Checked on branches, before merging (recheck on main):**
@@ -365,7 +438,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 230 same, 79 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 19 differs, 2 missing, 261 same, 71 same*.
 
 ### Curves
 
@@ -373,11 +446,11 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 |---|---|---|---|
 | Line | same |  | typed points, BothSides |
 | Polyline | same |  | fixed in #668 (start point closes it); checked in the app |
-| InterpCrv | same |  | fixed in #701: 22.091092 against 22.091093 |
+| InterpCrv | same |  | open: fixed in #701, 22.091092 against 22.091093; closed: four curves as real _InterpCrv, the same after Flip (main 81e8951, #907) |
 | Circle | same |  | fixed in #717 |
 | Point | same |  |  |
 | Divide | same |  | circle into 6; Length 10 and 40 on a circle, Split into 4 on a line and a circle, as real -Divide (main f2f9efb) |
-| Rebuild | differs | #887 | free-form 21.978043 against 21.97804 (#716), lines, arcs and circles as real -Rebuild in shape (main 678a3c2); rebuilt closed curves are not periodic |
+| Rebuild | same |  | free-form 21.978043 against 21.97804 (#716); lines, arcs and circles as real -Rebuild; closed results show Rhino's periodic points, 8 and 12 (main adb6964) |
 | PointsOn | same |  | surfaces too (#785) |
 | PointsOff | same |  | turns control points off with no prompt; Rhino's PointsOff likewise |
 | InsertKnot | same |  | click at 5,2: shape kept (12.188403), 1 point added, as Rhino's 5 control points |
@@ -386,14 +459,14 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | CloseCrv | same |  | gap closed by a line, 40 |
 | SetPt | same |  | all of X, Y, Z set by default: polyline to 0,5,0 as Rhino (no Alignment/Copy options) |
 | Offset | same |  | 46 cases as real -Offset on main 89e67cb: four corners, crossing offsets split, joined curves, BothSides (#879, #886); Loose, Trim=No, Tolerance, InCPlane, OutputLayer missing (#849) |
-| Fillet | differs | #845 | two lines r=2: 8, 8, 3.1416; line and arc r=1 as real -Fillet; Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table (main 41e57b9); NURBS curves, ExtendOtherCurvesBy and Dynamic missing (#845) |
+| Fillet | same |  | line and arc, Join, Trim, ExtendArcsBy (features stream's Rhino table); line into a 4-point InterpCrv r1: 9.518216, 10.91339, 0.872942 as real Fillet; prompt offers Rhino's options (main a6c7568) |
 | FilletCorners | same |  | rectangle r=1, 38.283 (Rhino-measured in rhino_measured.rs) |
 | TweenCurves | same |  | 11.1803 |
-| Chamfer | differs | #845 | two lines, line and arc, two distances, Join, Trim=No and ExtendArcsBy as the features stream's real Rhino table; the second distance is offered as the first, as my own real -Chamfer (main c9eaa48); NURBS curves and ExtendOtherCurvesBy missing (#845) |
+| Chamfer | same |  | two distances, Join, Trim, ExtendArcsBy; line into a 4-point InterpCrv 1,1: 9, 10.369643, 1.815185 as real Chamfer; prompt offers Rhino's options (main a6c7568) |
 | Ellipse | same |  |  |
 | Arc | same |  | fixed in #717: three 3D points in their plane |
 | Rectangle | same |  | fixed in #717 |
-| Polygon | same* |  | 6 sides circumscribed: 34.641; Rhino's Edge, Star options missing (reference row) |
+| Polygon | same |  | 6 sides circumscribed: 34.641 from 5,2.887, as real _Polygon; Mode, Edge (with Flip) and Star since #934; Vertical and AroundCurve not added |
 | Helix | same |  | length 188.755 against 188.760 |
 | Spiral | same |  | 220.170 against 220.176 |
 | Points | same |  |  |
@@ -416,6 +489,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Weight | same |  | point 1 to weight 5: 13.496487, top 4.6947, as Rhino |
 | TextObject | same* |  | Curves/Surfaces/Solids/Font like Rhino's CreateGeometry; Rhino run of the output pending |
 | Curve | same |  | control points, degree 3 |
+| CrvSeam | same |  | seam moves on a rectangle, circle, smooth closed curve and joined curve, Flip, two curves with Enter, Automatic and Natural, as real CrvSeam (main bad9ebc, #921) |
 
 ### Surfaces
 
@@ -461,7 +535,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 
 | Command | State | Issue | Notes |
 |---|---|---|---|
-| Volume | same |  | 150 |
+| Volume | differs | #925 | 150; closed meshes refused (Rhino: MeshBox 8) |
 | Box | same |  | fixed in #717; all ways match |
 | Sphere | same |  |  |
 | Cylinder | same |  | preview now curves only, as Rhino's (#671, checked by hand in Rhino) |
@@ -473,7 +547,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | BooleanSplit | same |  | fixed in #721: two closed 500 solids |
 | Paraboloid | same |  | fixed in #721: from the focus |
 | Pyramid | same |  | 198.1368 in both |
-| MergeAllFaces | same* |  |  |
+| MergeAllFaces | same |  | two joined planes merge to 1 face, 4 edges, 200, as real MergeAllCoplanarFaces |
 | Wirecut | same | #729 | keeps one piece (500) as Rhino |
 | EditBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
 | BreakBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
@@ -505,7 +579,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Orient | same |  |  |
 | Smooth | same | #737 | default 0.2: 12.0950 as Rhino |
 | History | same* |  | toggles history for mirrors and offsets; Rhino's History is a settings prompt (Record=No Update=Yes Lock=No) |
-| Flip | same |  | surfaces too (#783): plane normal +Z → −Z |
+| Flip | same |  | surfaces too (#783): plane normal +Z → −Z; a circle reverses and a closed polyline keeps its start, as real _Flip (main adb6964) |
 | ProjectToCPlane | same |  |  |
 | Join | same |  | curves; two planes become one polysurface (2 faces, 200) and 6 box faces a solid (1000), as Rhino (#850, #854) |
 | Explode | same |  | curves; a box gives 6 surfaces, as Rhino (#850, #854) |
@@ -542,8 +616,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | EvaluatePt | same |  |  |
 | Radius | same |  | click on a circle: 5.000 |
 | What | differs | #842 | one line for the selection; Rhino describes each object |
-| AreaCentroid | same |  | point at 5,2,0 for a 10x4 plane |
-| VolumeCentroid | same |  | 5, 2.5, 1.5 in both |
+| AreaCentroid | differs | #925 | point at 5,2,0 for a 10x4 plane; meshes refused (Rhino: 1,1,1) |
+| VolumeCentroid | differs | #925 | 5, 2.5, 1.5 in both; meshes refused (Rhino: 1,1,1) |
 | ShowEdges | same |  | box 12 edges 0 naked; holed plane 5 edges 5 naked, as Rhino |
 | Plan | same* |  | no prompt, as Rhino |
 | Zebra | missing |  | set aside until the display moves to Bevy (Curva's message) |
@@ -569,10 +643,10 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshTorus | same |  | 100/100/100, 690.983 |
 | Check | same* |  | "good mesh" report |
 | MeshRepair | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
-| UnifyMeshNormals | same* |  | sphere mesh: 0 faces turned |
-| FillMeshHoles | same | #747 | 161/138/100 as Rhino |
-| CullDegenerateMeshFaces | same* |  | sphere mesh: 0 faces taken out |
-| RebuildMeshNormals | same* |  | sphere mesh: normals rebuilt, no change |
+| UnifyMeshNormals | same |  | sphere mesh: 0 faces turned, as real UnifyMeshNormals |
+| FillMeshHoles | same |  | three holes filled (outer border too), 172 points, 141 faces, the holes' triangles as real FillMeshHoles (main 74a7bce) |
+| CullDegenerateMeshFaces | same |  | sphere mesh: 0 faces taken out, as real CullDegenerateMeshFaces |
+| RebuildMeshNormals | same |  | sphere mesh: 92 points, 100 faces kept, as real RebuildMeshNormals |
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | TriangulateMesh | same |  | 121/200/0 in both |
 | QuadrangulateMesh | same |  | measured in Rhino 8 by the mesh stream (defaults 5° and 2) |
@@ -584,6 +658,19 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MeshBooleanSplit | same | #755 | 875 + 125 pieces with Rhino's points |
 | QuadRemesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | OffsetMesh | same |  | box by 1: 1387.9498, by -1: 692.0502, Solid: 48 points, 12 quads, 387.9498 (headless on d5589e8, against the mesh stream's Rhino figures in #853) |
+| ApplyMesh | differs | #847 | 10 x 10 MeshPlane onto an extruded quarter arc and a plane: all 121 points as real _ApplyMesh (main 76a8850); on a sphere Rhino makes nothing, Curva a mesh (#847) |
+| SplitDisjointMesh | same |  | boxes apart and touching at one corner point split in two; side by side or along an edge they stay one, with Rhino's message (main bad9ebc, #922) |
+| RebuildMesh | same |  | MeshBox keeps 726 points and 600 faces and loses its texture coordinates, as real RebuildMesh (main bad9ebc) |
+| MeshPolyline | same |  | L, U and irregular pentagon: the same triangles as real MeshPolyline, the U's tie included (main 74a7bce) |
+| MeshEllipsoid | same |  | axes 4, 2, 1: 92 points, 100 faces, 30.5645, as real MeshEllipsoid (main 0a21794); options Corner, Diameter, FromFoci, AroundCurve missing (#938) |
+| MeshTruncatedCone | same |  | r3 to r1, h5: 132 points, 120 faces, 63.6767, as real MeshTruncatedCone; options missing (#938) |
+| DupMeshHoleBoundary | same |  | 10 x 10 MeshPlane: outer border 40 from the picked edge (3,0), a one-face hole 4 from (5,5), the border again from (0,7) running up: as real DupMeshHoleBoundary (main cdde3dd) |
+| DupMeshEdge | same |  | bottom run 0,0 to 10,0 (breaks at the corners), the hole's single edge 1, a welded inner edge refused with Rhino's words: as real DupMeshEdge (main cdde3dd) |
+| FillMeshHole | same |  | 10 x 10 plane, square and 8-point holes: the same counts and triangles as real FillMeshHole (main 74a7bce, #957) |
+| SwapMeshEdge | same |  | triangulated 10 x 10 plane, diagonal (3,3)-(4,4): the same 18 triangles as real SwapMeshEdge; quad and border edges refused (Rhino's words: "Select a mesh edge shared by two triangles.") (main bec05e8) |
+| CollapseMeshEdge | same |  | 10 x 10 MeshPlane, inner edge (3,3)-(4,3) and border edge (3,0)-(4,0): 120 points, the same faces as real CollapseMeshEdge (main d2f63b6) |
+| SplitMeshEdge | same |  | 10 x 10 plane split at 3.5052 on an inner edge (122/104), a border edge (122/102) and a triangulated diagonal (122/202): the same faces as real SplitMeshEdge, clicked on the edge (main 49337ee) |
+| Unweld | same |  | angle 10 (Rhino's default): MeshSphere 92 to 342 points, MeshBox stays 726, as real Unweld (main b364374) |
 
 ### SubD
 
@@ -611,6 +698,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Bevel | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | SubDLoft | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md); open cubics (#821): 10 pts, 4 faces, 10 creases, limit (0.078,0.156,0)-(7.922,2.5,10) exactly as real -SubDLoft |
 | MultiPipe | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| SubDEllipsoid | differs | #938 | at 3 x 4 the same net and extents as Rhino; starts at 10 x 10 where Rhino starts at 3 x 4 |
+| SubDTruncatedCone | differs | #938 | open at 2 x 4 the same as Rhino; starts solid at 8 x 3 where Rhino starts open at 2 x 4 |
 
 ### Annotation
 
@@ -672,7 +761,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | SelPt | same |  |  |
 | SelName | same | #743 | exact name and al* wildcard both select as Rhino |
 | SelLayer | same* |  | Default selects both objects on it |
-| SelDup | same |  |  |
+| SelDup | same |  | a reversed line and a second circle taken (one of each pair), as real SelDup (main d2f63b6) |
 | SelLast | same |  |  |
 | SelPrev | same |  |  |
 | SelFilter | same* |  | Curva-only command name; Rhino uses the Filter bar |
@@ -688,6 +777,13 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | HideSwap | same |  |  |
 | SelColor | same |  | fixed in #758: picked object selects [0,2] as Rhino |
 | SelBlockInstanceNamed | same |  | wildcards (#782): T* selects all 3 |
+| SelPlanarCrv | same |  | circle, 3D line, figure-8 and flat polyline taken; 3D polyline and point not, as real SelPlanarCrv (main 4cee4b8) |
+| SelPlanarSrf | same |  | plane taken; sphere, box and curved strip not, as real SelPlanarSrf (main 4cee4b8) |
+| SelSelfIntersectingCrv | same |  | only the figure-8 taken, as real SelSelfIntersectingCrv (main 4cee4b8) |
+| SelDupAll | same |  | a line and its reverse, a circle twice: all four taken, not the box or the arc, as real SelDupAll (main d2f63b6) |
+| SelObjectsWithHistory | same |  | only the object made with history taken (Rhino: an extrusion; Curva: a mirror, its only history command here), as real SelObjectsWithHistory |
+| SelGroup | same |  | Group01 by name, group01 nothing (case counts), Group* both groups, as real -SelGroup (main ec13b94) |
+| SelChain | same |  | L2 picked: Tangency takes L0, L1, L2 and stops at a 45° turn; Position takes that line too, as real SelChain (main 385a14e) |
 
 ### Views
 
@@ -723,11 +819,11 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Unlock | same |  |  |
 | Group | same | #752 | groups a single object, as Rhino (fba9278) |
 | Ungroup | same* |  | breaks up the group |
-| Block | same* |  | objects become an instance; base point, then name |
-| Insert | same* |  | name, point, scale, rotation, as Rhino's -Insert |
+| Block | same |  | objects become one instance in place, base point then name, as real -Block (Rhino also asks a description and URL) |
+| Insert | same |  | at 10,0,0 scale 1, and at 20,0,0 scale 2 rotated 90: as real -Insert |
 | BlockManager | same* |  | opens the manager panel; Rhino's -BlockManager options list (Properties Export Delete Update ...) |
 | BlockEdit | same* |  | picks an instance; Rhino's -BlockEdit offers Open/SaveAndClose/DiscardAndCancel |
-| ExplodeBlock | same* |  | instance at 10,0 explodes to box 10..11 and circle at 13,0 |
+| ExplodeBlock | same |  | the scale-2, 90° instance explodes to box 18..20 and circle 18..22 by 4..8, as real ExplodeBlock |
 | ReplaceBlock | same* |  | selects instances then the new block, as Rhino |
 | ChangeLayer | same* |  | to an existing layer, typed |
 | MatchProperties | same* |  | objects to change, then the source, as Rhino's MatchProperties (Select objects to modify) |
@@ -746,6 +842,9 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | BringForward | same* |  | takes objects as Rhino; draw order only visible on screen |
 | SendBackward | same* |  | takes objects as Rhino; draw order only visible on screen |
 | UnweldEdge | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
+| SetGroupName | same |  | a member picked renames its whole group to Doors, as real SetGroupName |
+| AddToGroup | same |  | a lone object added to Group01 by name; a new name makes a new group, as real AddToGroup |
+| RemoveFromGroup | same |  | one picked member leaves the group and the rest stay, as real RemoveFromGroup (Copy=No) |
 
 ### Files
 

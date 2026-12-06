@@ -8,6 +8,10 @@ use super::*;
 pub enum OptionKind {
     /// Yes or no, flipped by choosing it; remembered between runs.
     Toggle(bool),
+    /// Yes or no for this run only, flipped by choosing it: each run starts at the default, as
+    /// Rhino's Fillet goes back to `Dynamic=No` (#845). Read with
+    /// [`Context::toggle`](super::Context::toggle).
+    ThisRun(bool),
     /// A number, typed after choosing it; remembered between runs.
     Number(f64),
     /// A whole number from `low` to `high`, typed after choosing it, such as a curve's degree;
@@ -32,6 +36,9 @@ pub enum OptionKind {
     /// Chamfer's `Distances=1,2`; remembered between runs. The second is
     /// [`Context::second_number`].
     Distances(f64),
+    /// A length, zero or more, that is the model's absolute tolerance until another is typed,
+    /// as Rhino's SelChain starts its `GapTolerance`; remembered between runs.
+    Tolerance,
     /// A way of making the result, such as Arc's `StartPoint`: choosing it switches to it for this
     /// run, and the steps can change with it.
     Mode,
@@ -40,9 +47,16 @@ pub enum OptionKind {
     Finish,
     /// Takes back the last answer, as Rhino's `Undo` option does while drawing.
     Undo,
+    /// Does something in the middle of the run, such as CrvSeam's `Flip`: choosing it is an answer
+    /// of its own, [`Value::Word`], which the recipe finds among the others in its place.
+    Act,
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
+    /// One of two names, flipped by choosing it, as Rhino's `ExtendArcsBy` flips between `Arc`
+    /// and `Line` (#845): the first until the other is chosen. Read with
+    /// [`Context::name`](super::Context::name); remembered between runs.
+    Flip(&'static str, &'static str),
 }
 
 /// One option of a command.
@@ -68,6 +82,16 @@ pub struct Per {
 }
 
 impl OptionDef {
+    /// An option that is an answer of its own ([`OptionKind::Act`]).
+    #[must_use]
+    pub const fn act(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Act,
+            per: None,
+        }
+    }
+
     /// The same number option, remembered for each value of the name option `by`, starting at
     /// the value `starting` gives for it, as Rhino's MeshSphere keeps `Subdivisions` per style
     /// (Quad 2, Triangle 1).
@@ -89,6 +113,16 @@ impl OptionDef {
         }
     }
 
+    /// A yes-or-no option for this run only, `default` as each run starts.
+    #[must_use]
+    pub const fn this_run(name: &'static str, default: bool) -> Self {
+        Self {
+            name,
+            kind: OptionKind::ThisRun(default),
+            per: None,
+        }
+    }
+
     /// A number option.
     #[must_use]
     pub const fn number(name: &'static str, default: f64) -> Self {
@@ -105,6 +139,17 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Distance { default, zero },
+            per: None,
+        }
+    }
+
+    /// A length option that is the model's absolute tolerance until another is typed
+    /// ([`OptionKind::Tolerance`]).
+    #[must_use]
+    pub const fn tolerance(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Tolerance,
             per: None,
         }
     }
@@ -131,7 +176,7 @@ impl OptionDef {
                     vec![name, low.to_string(), high.to_string()],
                 ))
             }
-            OptionKind::Distance { zero: true, .. } if value < 0.0 => {
+            OptionKind::Distance { zero: true, .. } | OptionKind::Tolerance if value < 0.0 => {
                 Some(Message::with("error.option_negative", vec![name]))
             }
             OptionKind::Distance { zero: false, .. } | OptionKind::Distances(_) if value <= 0.0 => {
@@ -178,6 +223,16 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Name(default),
+            per: None,
+        }
+    }
+
+    /// A choice of two names that choosing flips, `first` until `second` is chosen.
+    #[must_use]
+    pub const fn flip(name: &'static str, first: &'static str, second: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Flip(first, second),
             per: None,
         }
     }

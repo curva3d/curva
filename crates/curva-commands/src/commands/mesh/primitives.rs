@@ -12,16 +12,16 @@ use curva_document::Shape;
 use curva_kernel::{Curve, Point, cross};
 use curva_mesh::{Frame, Mesh, SmoothError, SphereStyle, SubD};
 
-const SMALLEST: f64 = 1e-9;
+pub(super) const SMALLEST: f64 = 1e-9;
 const MOST_FACES: u32 = 1000;
 const CENTER: &str = "Center";
 const BOTH_SIDES: &str = "BothSides";
-const DIAMETER: &str = "Diameter";
-const SOLID: &str = "Solid";
-const CAP_STYLE: &str = "CapFaceStyle";
+pub(super) const DIAMETER: &str = "Diameter";
+pub(super) const SOLID: &str = "Solid";
+pub(super) const CAP_STYLE: &str = "CapFaceStyle";
 const STYLE: &str = "Style";
-const VERTICAL: &str = "VerticalFaces";
-const AROUND: &str = "AroundFaces";
+pub(super) const VERTICAL: &str = "VerticalFaces";
+pub(super) const AROUND: &str = "AroundFaces";
 const SUBDIVISIONS: &str = "Subdivisions";
 const TWO_POINT: &str = "2Point";
 
@@ -31,11 +31,11 @@ const fn faces(name: &'static str) -> OptionDef {
 
 /// A face count: 10 for a mesh, as Rhino 8's mesh primitives, or `subd` for a SubD, as its SubD
 /// primitives (measured with Enter at every option).
-const fn faces_for(name: &'static str, is_subd: bool, subd: u32) -> OptionDef {
+pub(super) const fn faces_for(name: &'static str, is_subd: bool, subd: u32) -> OptionDef {
     OptionDef::whole(name, if is_subd { subd } else { 10 }, 1, MOST_FACES)
 }
 
-fn count(cx: &Context<'_>, name: &str) -> u32 {
+pub(super) fn count(cx: &Context<'_>, name: &str) -> u32 {
     cx.number(name) as u32
 }
 
@@ -44,7 +44,7 @@ fn plus(p: Point, d: Point, by: f64) -> Point {
 }
 
 /// The plane being drawn on as a frame at `origin`, its third direction the plane's normal.
-fn frame_at(cx: &Context<'_>, origin: Point) -> Frame {
+pub(super) fn frame_at(cx: &Context<'_>, origin: Point) -> Frame {
     let [x, y] = cx.plane();
     Frame {
         origin,
@@ -55,7 +55,7 @@ fn frame_at(cx: &Context<'_>, origin: Point) -> Frame {
 }
 
 /// A mesh, or a SubD cage when `subd`.
-fn either(
+pub(super) fn either(
     subd: bool,
     mesh: impl FnOnce() -> Mesh,
     cage: impl FnOnce() -> Result<SubD, SmoothError>,
@@ -69,7 +69,7 @@ fn either(
     }
 }
 
-fn added(shape: Result<Shape, Message>, done: &'static str) -> Result<Made, Message> {
+pub(super) fn added(shape: Result<Shape, Message>, done: &'static str) -> Result<Made, Message> {
     Ok(Made {
         add: vec![shape?],
         message: Some(Message::new(done)),
@@ -94,7 +94,7 @@ fn ring_guide(corner: Point, x: Point, y: Point, [wide, deep]: [f64; 2]) -> Made
 }
 
 /// A circle's outline while its centre and radius are being picked.
-fn circle_guide(cx: &Context<'_>, centre: Point, r: f64) -> Made {
+pub(super) fn circle_guide(cx: &Context<'_>, centre: Point, r: f64) -> Made {
     let [x, y] = cx.plane();
     Made {
         guides: Curve::circle_on(centre, r, x, y).ok().into_iter().collect(),
@@ -273,7 +273,7 @@ impl<const SUBD: bool> Recipe for Planed<SUBD> {
 }
 
 /// A radius typed or picked, or a diameter with `Diameter` on.
-fn radius(cx: &Context<'_>, index: usize) -> Option<f64> {
+pub(super) fn radius(cx: &Context<'_>, index: usize) -> Option<f64> {
     let size = number(cx, index)?;
     Some(if cx.toggle(DIAMETER) {
         size / 2.0
@@ -283,7 +283,7 @@ fn radius(cx: &Context<'_>, index: usize) -> Option<f64> {
 }
 
 /// The centre and radius steps that `Sphere`, `Cylinder`, `Cone` and `Torus` begin with.
-fn circle_steps(
+pub(super) fn circle_steps(
     cx: &Context<'_>,
     shape: &'static str,
     offered: &'static [&'static str],
@@ -414,7 +414,7 @@ impl<const SUBD: bool> Recipe for Sphered<SUBD> {
 }
 
 /// The height step of a cylinder or cone, along the plane's normal from the base's centre.
-fn height_step(
+pub(super) fn height_step(
     cx: &Context<'_>,
     prompt: &'static str,
     offered: &'static [&'static str],
@@ -427,11 +427,11 @@ fn height_step(
 }
 
 /// Whether the caps are quads: `CapFaceStyle` Quad, which Rhino honours for an even count around.
-fn quad_caps(cx: &Context<'_>) -> bool {
+pub(super) fn quad_caps(cx: &Context<'_>) -> bool {
     cx.name(CAP_STYLE) == "Quad" && count(cx, AROUND).is_multiple_of(2)
 }
 
-fn cap_choices(option: &str) -> Option<Vec<String>> {
+pub(super) fn cap_choices(option: &str) -> Option<Vec<String>> {
     (option == CAP_STYLE).then(|| ["Tri", "Quad"].map(str::to_owned).to_vec())
 }
 

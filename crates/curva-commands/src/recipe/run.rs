@@ -2,13 +2,25 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use std::ops::ControlFlow;
+
+mod preview;
+
+use preview::shown_shapes;
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
 
 /// What a preview was made from: the answers with the pointer or typed number standing in for the
-/// step asked, the mode, the options' values, and the pointer while a number is typed.
-type Preview = (Vec<Value>, Option<&'static str>, Vec<f64>, Option<Point>);
+/// step asked, the mode, the options' values (numbers, then names), and the pointer while a
+/// number is typed.
+type Preview = (
+    Vec<Value>,
+    Option<&'static str>,
+    Vec<f64>,
+    Vec<String>,
+    Option<Point>,
+);
 
 /// Runs a [`Recipe`] as a [`Command`].
 #[derive(Default)]
@@ -33,10 +45,16 @@ pub struct RecipeCommand<R: Recipe> {
     applied: bool,
     /// Where the pointer was when the latest answer was given, for [`Context::cursor`].
     cursor: Option<Point>,
+    /// The selection made beforehand, once a step that it does not answer has set it aside.
+    set_aside: Option<Vec<u64>>,
+    /// Whether what was made set the selection, which then stays when the command ends.
+    chose: bool,
+    /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
+    flipped: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
-    fn context<'a>(&self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
+    fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         Context {
             doc,
             values,
@@ -48,6 +66,8 @@ impl<R: Recipe> RecipeCommand<R> {
             previewing: false,
             answered: values.len(),
             cursor: self.cursor,
+            set_aside: self.set_aside.as_deref().unwrap_or_default(),
+            flipped: &self.flipped,
         }
     }
 
@@ -67,7 +87,7 @@ impl<R: Recipe> RecipeCommand<R> {
             })
             .map(|o| {
                 let label = match o.kind {
-                    OptionKind::Toggle(_) => {
+                    OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
                         format!(
                             "{}={}",
                             o.name,
@@ -76,19 +96,64 @@ impl<R: Recipe> RecipeCommand<R> {
                     }
                     OptionKind::Number(_)
                     | OptionKind::Whole { .. }
-                    | OptionKind::Distance { .. } => {
+                    | OptionKind::Distance { .. }
+                    | OptionKind::Tolerance => {
                         format!("{}={}", o.name, cx.number(o.name))
                     }
                     OptionKind::Distances(_) => {
                         let (first, second) = (cx.number(o.name), cx.second_number(o.name));
                         format!("{}={first},{second}", o.name)
                     }
-                    OptionKind::Name(_) => format!("{}={}", o.name, cx.name(o.name)),
-                    OptionKind::Mode | OptionKind::Finish | OptionKind::Undo => o.name.to_owned(),
+                    OptionKind::Name(_) | OptionKind::Flip(..) => {
+                        format!("{}={}", o.name, cx.name(o.name))
+                    }
+                    OptionKind::Mode | OptionKind::Finish | OptionKind::Undo | OptionKind::Act => {
+                        o.name.to_owned()
+                    }
                 };
                 (o.name, label)
             })
             .unzip()
+    }
+
+    /// What a selection made beforehand does at an objects step: at the first, it answers when it
+    /// has enough of the right sort, as in Rhino, unless the step sets it aside; at a later one,
+    /// what was chosen before must not count as chosen again. Returns what follows when it
+    /// answered.
+    fn take_selection(&mut self, doc: &mut Document, step: &StepDef) -> Option<Step> {
+        if !self.values.is_empty() {
+            doc.select(&[]);
+            return None;
+        }
+        if step.aside {
+            // A selection made beforehand is set aside, the first time the step is asked,
+            // rather than taken as the answer: what is picked after that answers it. Then the
+            // step is asked again, so it can speak of what was set aside, as SelBoundary's does.
+            if self.set_aside.is_none() {
+                self.set_aside = Some(doc.selection());
+                doc.select(&[]);
+                return Some(self.ask(doc));
+            }
+            return None;
+        }
+        // Edges picked with Ctrl+Shift stand in for curves, as Rhino lets a command take another
+        // object's edge where it asks for curves.
+        if step.only == Only::Curves
+            && doc.selection().is_empty()
+            && !doc.edge_selection().is_empty()
+        {
+            let lent = doc.lend_picked_edges();
+            return Some(self.step(doc, Some(Answer::Objects(lent))));
+        }
+        if step.parts && doc.selection().is_empty() && doc.has_picked_parts() {
+            let owners = doc.picked_part_owners();
+            return Some(self.step(doc, Some(Answer::Objects(owners))));
+        }
+        let chosen = self.chosen(doc, step, doc.selection());
+        if (step.least..=step.most).contains(&chosen.len()) {
+            return Some(self.step(doc, Some(Answer::Objects(chosen))));
+        }
+        None
     }
 
     fn ask(&mut self, doc: &mut Document) -> Step {
@@ -96,31 +161,10 @@ impl<R: Recipe> RecipeCommand<R> {
         let Some(step) = steps.get(self.values.len()).cloned() else {
             return self.finish(doc);
         };
-        if step.kind == Kind::Objects {
-            if self.values.is_empty() {
-                // Edges picked with Ctrl+Shift stand in for curves, as Rhino lets a command take
-                // another object's edge where it asks for curves.
-                if step.only == Only::Curves
-                    && doc.selection().is_empty()
-                    && !doc.edge_selection().is_empty()
-                {
-                    let lent = doc.lend_picked_edges();
-                    return self.step(doc, Some(Answer::Objects(lent)));
-                }
-                if step.parts && doc.selection().is_empty() && doc.has_picked_parts() {
-                    let owners = doc.picked_part_owners();
-                    return self.step(doc, Some(Answer::Objects(owners)));
-                }
-                // A selection made beforehand answers the first step asking for objects, as in
-                // Rhino, when it has enough of the right sort.
-                let chosen = self.chosen(doc, &step, doc.selection());
-                if (step.least..=step.most).contains(&chosen.len()) {
-                    return self.step(doc, Some(Answer::Objects(chosen)));
-                }
-            } else {
-                // What was chosen before must not count as chosen again.
-                doc.select(&[]);
-            }
+        if step.kind == Kind::Objects
+            && let Some(answered) = self.take_selection(doc, &step)
+        {
+            return answered;
         }
         if let Some((option, words)) = step.choice {
             let shown = self.context(doc, &self.values).name(option);
@@ -158,6 +202,10 @@ impl<R: Recipe> RecipeCommand<R> {
             corner: step.corner,
             panel: step.panel,
             faces_only: step.faces_only,
+            typed_words: step.words,
+            members: step.members,
+            hidden_only: step.only == Only::Hidden,
+            in_box: step.in_box,
             ..Request::new(step.prompt, kind)
         })
     }
@@ -200,9 +248,18 @@ impl<R: Recipe> RecipeCommand<R> {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
                             Only::Bodies => o.shape.body().is_some(),
+                            Only::Measurable => {
+                                o.shape.body().is_some() || o.shape.mesh().is_some()
+                            }
                             Only::Meshable => {
                                 o.shape.body().is_some()
                                     || matches!(o.shape, curva_document::Shape::SubD(_))
+                            }
+                            Only::Grouped => o.group.is_some(),
+                            Only::Hidden => doc.can_show(o),
+                            Only::ClosedCurves => {
+                                o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
+                                    && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)
                             }
                         }
                 })
@@ -306,6 +363,10 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         let message = made.message.clone();
         let view = made.view.clone();
+        self.chose = made
+            .edits
+            .iter()
+            .any(|edit| matches!(edit, Edit::Select(_)));
         Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
@@ -351,7 +412,23 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::Ungroup(ids) => {
                     doc.ungroup(&ids);
                 }
+                Edit::NameGroups(ids, name) => {
+                    doc.name_groups(&ids, &name);
+                }
+                Edit::AddToGroup(ids, name) => {
+                    doc.add_to_group(&ids, &name);
+                }
+                Edit::LeaveGroups(ids) => {
+                    doc.remove_from_groups(&ids);
+                }
+                Edit::CopyOutOfGroups(ids) => {
+                    let copies = doc.copy_out_of_groups(&ids);
+                    doc.select(&copies);
+                }
                 Edit::Select(ids) => doc.select(&ids),
+                Edit::Show(ids) => {
+                    doc.show(&ids);
+                }
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -397,6 +474,52 @@ impl<R: Recipe> RecipeCommand<R> {
         None
     }
 
+    /// What an answer gives the step it answers, or what to do instead: ask again, take an
+    /// option, or stop at an answer the step does not take.
+    fn value_of(&mut self, doc: &mut Document, answer: Option<Answer>) -> ControlFlow<Step, Value> {
+        let step = self.steps(doc).get(self.values.len()).cloned();
+        ControlFlow::Continue(match answer {
+            None => return ControlFlow::Break(self.ask(doc)),
+            Some(Answer::Option(name)) => return ControlFlow::Break(self.choose_option(doc, name)),
+            Some(Answer::Point(p)) => Value::Point(p),
+            Some(Answer::Number(n)) => Value::Number(n),
+            // A box dragged where a point step takes one answers it with what the box took.
+            Some(Answer::Objects(ids)) if step.as_ref().is_some_and(|s| s.in_box.is_some()) => {
+                Value::Objects(ids)
+            }
+            Some(Answer::Objects(ids)) => {
+                let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
+                    return ControlFlow::Break(crate::commands::unexpected_step());
+                };
+                let chosen = self.chosen(doc, &step, ids);
+                if !(step.least..=step.most).contains(&chosen.len()) {
+                    return ControlFlow::Break(self.ask(doc));
+                }
+                Value::Objects(chosen)
+            }
+            // Picking nothing asks again.
+            Some(Answer::Edges(picked) | Answer::Faces(picked)) if picked.is_empty() => {
+                return ControlFlow::Break(self.ask(doc));
+            }
+            Some(Answer::MeshParts(picked)) if picked.is_empty() => {
+                return ControlFlow::Break(self.ask(doc));
+            }
+            Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
+            Some(Answer::Edges(picked)) => Value::Edges(picked),
+            Some(Answer::Faces(picked)) => Value::Faces(picked),
+            Some(Answer::Empty) => match step.and_then(|s| s.remembered) {
+                Some((name, starting)) => {
+                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+                }
+                None => Value::Empty,
+            },
+            Some(Answer::Path(typed)) if step.is_some_and(|s| s.kind == Kind::Path || s.words) => {
+                Value::Text(typed)
+            }
+            Some(_) => return ControlFlow::Break(crate::commands::unexpected_step()),
+        })
+    }
+
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(_)) => {
@@ -404,8 +527,24 @@ impl<R: Recipe> RecipeCommand<R> {
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));
                 self.ask(doc)
             }
+            Some(OptionKind::Flip(first, second)) => {
+                let now = self.context(doc, &self.values).name(name);
+                let next = if now == first { second } else { first };
+                doc.remember_text(&key(R::NAME, name), next);
+                self.ask(doc)
+            }
+            Some(OptionKind::ThisRun(_)) => {
+                match self.flipped.iter().position(|f| *f == name) {
+                    Some(at) => _ = self.flipped.remove(at),
+                    None => self.flipped.push(name),
+                }
+                self.ask(doc)
+            }
             Some(
-                OptionKind::Number(_) | OptionKind::Whole { .. } | OptionKind::Distance { .. },
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::Tolerance,
             ) => {
                 self.typing_option = Some(name);
                 let value = self.context(doc, &self.values).number(name);
@@ -443,6 +582,10 @@ impl<R: Recipe> RecipeCommand<R> {
                 self.values.pop();
                 self.ask(doc)
             }
+            Some(OptionKind::Act) => {
+                self.values.push(Value::Word(name));
+                self.ask(doc)
+            }
             None => crate::commands::unexpected_step(),
         }
     }
@@ -472,41 +615,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
-        let value = match answer {
-            None => return self.ask(doc),
-            Some(Answer::Option(name)) => return self.choose_option(doc, name),
-            Some(Answer::Point(p)) => Value::Point(p),
-            Some(Answer::Number(n)) => Value::Number(n),
-            Some(Answer::Objects(ids)) => {
-                let step = self.steps(doc).get(self.values.len()).cloned();
-                let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
-                    return crate::commands::unexpected_step();
-                };
-                let chosen = self.chosen(doc, &step, ids);
-                if !(step.least..=step.most).contains(&chosen.len()) {
-                    return self.ask(doc);
-                }
-                Value::Objects(chosen)
-            }
-            // Picking nothing asks again.
-            Some(Answer::Edges(picked) | Answer::Faces(picked)) if picked.is_empty() => {
-                return self.ask(doc);
-            }
-            Some(Answer::MeshParts(picked)) if picked.is_empty() => return self.ask(doc),
-            Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
-            Some(Answer::Edges(picked)) => Value::Edges(picked),
-            Some(Answer::Faces(picked)) => Value::Faces(picked),
-            Some(Answer::Empty) => match self
-                .steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered)
-            {
-                Some((name, starting)) => {
-                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
-                }
-                None => Value::Empty,
-            },
-            Some(_) => return crate::commands::unexpected_step(),
+        let value = match self.value_of(doc, answer) {
+            ControlFlow::Continue(value) => value,
+            ControlFlow::Break(step) => return step,
         };
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());
@@ -553,6 +664,14 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         !self.placed.is_empty() || self.applied
     }
 
+    fn chose_selection(&self) -> bool {
+        self.chose
+    }
+
+    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
+        self.set_aside.clone()
+    }
+
     fn preview_replaces(&self, doc: &Document, live: &Live) -> Vec<u64> {
         self.preview_made(doc, live)
             .map(|made| made.replace.iter().map(|(id, _)| *id).collect())
@@ -586,102 +705,5 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .iter()
             .filter_map(|shape| shape.body().cloned())
             .collect()
-    }
-}
-
-/// What a preview shows of `made`: its shapes, with block instances opened into the shapes they
-/// draw, placed, so a block being copied, moved or placed shows too (#507: instances showed
-/// nothing, as their lines live in their definition).
-fn shown_shapes(made: &Made, doc: &Document) -> Vec<Shape> {
-    let mut shown = Vec::new();
-    for shape in made.shapes() {
-        match shape {
-            Shape::Instance(instance) => shown.extend(
-                doc.instance_shapes(instance)
-                    .into_iter()
-                    .map(|(shape, _)| shape),
-            ),
-            shape => shown.push(shape.clone()),
-        }
-    }
-    shown
-}
-
-impl<R: Recipe> RecipeCommand<R> {
-    /// What the answers so far and the pointer or typed number would make, kept while they and
-    /// the options stay the same.
-    fn preview_made(&self, doc: &Document, live: &Live) -> Option<Made> {
-        let steps = self.steps(doc);
-        let mut values = self.values.clone();
-        let mut held = None;
-        if let Some(step) = steps.get(values.len()) {
-            match (step.kind, step.sets, live.number) {
-                // A number being typed for the option the step sets shows at once.
-                (Kind::Point | Kind::PickPart, Some(name), Some(number)) => {
-                    held = Some((name, number));
-                    values.extend(live.cursor.map(Value::Point));
-                }
-                (Kind::Point | Kind::PickPart, _, _) => {
-                    values.extend(live.cursor.map(Value::Point))
-                }
-                // A typed number, or else the pointer's distance from where the step measures,
-                // as a click would give.
-                (Kind::Number, _, _) => values.extend(
-                    live.number
-                        .or_else(|| {
-                            let cursor = live.cursor?;
-                            // Along a direction the size is signed, as a click gives it.
-                            Some(match step.along {
-                                Some((origin, direction)) => {
-                                    curva_kernel::dot(curva_kernel::sub(cursor, origin), direction)
-                                }
-                                None => curva_kernel::gap(cursor, step.from?),
-                            })
-                        })
-                        // With nothing to measure yet, a remembered size shows, as Enter would give.
-                        .filter(|size| size.abs() > f64::EPSILON)
-                        .or_else(|| {
-                            let (name, starting) = step.remembered?;
-                            Some(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
-                        })
-                        .map(Value::Number),
-                ),
-                (Kind::PointOrNumber, _, _) => values.extend(
-                    live.number
-                        .map(Value::Number)
-                        .or_else(|| live.cursor.map(Value::Point)),
-                ),
-                _ => {}
-            }
-        }
-        let mut cx = self.context(doc, &values);
-        cx.held = held;
-        cx.previewing = true;
-        cx.cursor = live.cursor;
-        cx.answered = self.values.len();
-        let options: Vec<f64> = R::OPTIONS
-            .iter()
-            .map(|o| match o.kind {
-                OptionKind::Toggle(_) => f64::from(u8::from(cx.toggle(o.name))),
-                _ => cx.number(o.name),
-            })
-            .collect();
-        // While a number is typed the answers stay the same as the pointer moves, so it is kept too.
-        let typed_at = live.number.and(live.cursor);
-        let from = (values.clone(), self.mode, options, typed_at);
-        if let Some((was, made)) = &*self.shown.borrow()
-            && *was == from
-        {
-            return Some(made.clone());
-        }
-        let mut made = self.recipe.make(&cx).ok()?;
-        // What is already in the model is not shown again.
-        let placed = self.placed.len();
-        let from_add = placed.min(made.add.len());
-        made.add.drain(..from_add);
-        made.derived
-            .drain(..(placed - from_add).min(made.derived.len()));
-        *self.shown.borrow_mut() = Some((from, made.clone()));
-        Some(made)
     }
 }

@@ -93,6 +93,25 @@ impl Periodic {
         })
     }
 
+    /// The same curve starting at the knot nearest `u`, of a turn from 0 to 1.
+    pub(crate) fn turned_to_knot(&self, u: f64) -> Result<Curve, KernelError> {
+        let away = |index: &usize| (self.knots[*index] - u).abs();
+        let first = (0..self.points.len())
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .unwrap_or(0);
+        let round = Round { knots: &self.knots };
+        let mut points = self.points.clone();
+        points.rotate_left(first);
+        let turned = Self {
+            degree: self.degree,
+            knots: (0..self.knots.len())
+                .map(|k| round.knot((first + k) as i64))
+                .collect(),
+            points: Vec::new(),
+        };
+        turned.with_points(points)
+    }
+
     /// The same curve with other control points, as many as it has.
     pub(crate) fn with_points(&self, mut points: Vec<Point>) -> Result<Curve, KernelError> {
         let (p, count) = (self.degree as i64, points.len() as i64);

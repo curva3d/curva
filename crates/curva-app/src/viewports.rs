@@ -18,6 +18,8 @@ pub(crate) struct ViewportCache {
     pub(crate) turns: Arc<Vec<curva_viewport::PlacedTurn>>,
     /// Big meshes' turns, held once each.
     pub(crate) big_turns: Arc<Vec<curva_viewport::PlacedBigTurns>>,
+    /// Meshes' wires, each mesh's points held once.
+    pub(crate) mesh_wires: Arc<Vec<curva_viewport::PlacedWires>>,
     /// What the mesh panel's settings would make, while it is open (#407).
     pub(crate) mesh_preview: mesh_preview::MeshPreview,
     /// What the scene's positions are measured from ([`curva_viewport::SceneParts::origin`]).
@@ -233,12 +235,20 @@ impl Curva {
     /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
     pub(crate) fn refresh_scene(&mut self) {
         let selection = self.doc.selection();
-        let (model_same, selection_same) = self
-            .drawn
-            .as_ref()
-            .map_or((false, false), |(state, chosen)| {
-                (state.same_as(self.doc.state()), chosen == &selection)
-            });
+        // While ShowSelected asks, the hidden objects are drawn alone, as in Rhino (#851).
+        let hidden_only = self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.hidden_only);
+        let (model_same, selection_same) =
+            self.drawn
+                .as_ref()
+                .map_or((false, false), |(state, chosen, alone)| {
+                    (
+                        state.same_as(self.doc.state()) && *alone == hidden_only,
+                        chosen == &selection,
+                    )
+                });
         // A changed model is drawn again, reusing what unchanged objects drew as; a changed
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
@@ -251,8 +261,20 @@ impl Curva {
                 theme::current().viewport.ink
             };
             let seen = self.state_to_draw().into_owned();
-            self.outlines =
-                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes).inked(ink);
+            self.outlines = if hidden_only {
+                // A cache of their own, so the model's meshes are still held when the step ends:
+                // the model's cache drops every object missing from the state it is given.
+                let mut meshes = MeshCache::default();
+                meshes.fields = self.drawing.meshes.fields.clone();
+                Outlines::of_space(
+                    &only_hidden(&self.doc, &seen),
+                    self.doc.space(),
+                    &mut meshes,
+                )
+            } else {
+                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes)
+            }
+            .inked(ink);
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
         }
@@ -265,6 +287,7 @@ impl Curva {
             self.drawing.circles = Arc::new(parts.circles);
             self.drawing.turns = Arc::new(parts.turns);
             self.drawing.big_turns = Arc::new(parts.big_turns);
+            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
             if parts.origin != self.drawing.origin {
                 // Previews measured from the old origin are made again.
                 self.ghosted.0.clear();
@@ -275,7 +298,7 @@ impl Curva {
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
-            self.drawn = Some((self.doc.state().clone(), selection));
+            self.drawn = Some((self.doc.state().clone(), selection, hidden_only));
         }
         // The filter can change without the model changing, so it is passed on every frame.
         // Rhino's selection filter is applied to what a pick finds (`filtered_picks`).
@@ -318,67 +341,11 @@ impl Curva {
     }
 
     /// Carries out the changes of view commands asked for, oldest first.
-    /// Saves the last-used viewport's camera under `name`.
-    fn save_view_as(&mut self, name: String) {
-        let pane = &self.panes[self.active];
-        let mut view = pane.camera.saved(name.clone(), pane.view);
-        view.style = Some(pane.style_name());
-        self.doc.save_view(view);
-        let said = self
-            .text
-            .render(&Message::with("done.namedview.save", vec![name]));
-        self.processor.note(said);
-    }
-
-    /// Each viewport takes the view the file just opened was saved with for it, as Rhino shows a
-    /// file as it was left; the others stay fitted to the model (#479).
-    fn show_opened_views(&mut self) {
-        let opened = self.doc.take_opened_views();
-        let keys = self.panes.each_ref().map(|pane| pane.view.key());
-        let found = curva_document::views_for_viewports(&opened, &keys);
-        for (pane, saved) in self.panes.iter_mut().zip(found) {
-            if let Some(saved) = saved {
-                pane.camera = Camera::from_saved(saved);
-            }
-        }
-    }
-
     pub(crate) fn apply_view_request(&mut self) {
         while let Some(request) = self.processor.take_view_request() {
             if !self.keeps_flat(&request) {
                 self.apply_view(request);
             }
-        }
-    }
-
-    /// Saves the active viewport's plane under `name`.
-    fn save_cplane_as(&mut self, name: String) {
-        let plane = self.panes[self.active].plane;
-        self.doc.save_cplane(curva_document::SavedCPlane {
-            name: name.clone(),
-            origin: plane.origin,
-            x: plane.x,
-            y: plane.y,
-        });
-        let said = self
-            .text
-            .render(&Message::with("done.namedcplane.save", vec![name]));
-        self.processor.note(said);
-    }
-
-    /// Shows the view saved as `name` in the active viewport, which becomes the saved view's
-    /// kind (top, perspective and so on) if it was another.
-    fn restore_view(&mut self, name: &str) {
-        if let Some(saved) = self.doc.saved_view(name).cloned() {
-            let pane = &mut self.panes[self.active];
-            if let Some(kind) = StandardView::from_key(&saved.kind)
-                && kind != pane.view
-            {
-                *pane = Pane::new(kind);
-            }
-            pane.camera = Camera::from_saved(&saved);
-            pane.named = Some(saved.name);
-            saved.style.inspect(|style| pane.set_style(style));
         }
     }
 
@@ -399,6 +366,14 @@ impl Curva {
             ViewRequest::ZoomTarget(at) => {
                 self.panes[self.active].camera.target = at;
             }
+            ViewRequest::SelectInBox(a, b, mode) => self.select_typed_box(a, b, mode),
+            ViewRequest::SelectVisible => self.select_visible(),
+            ViewRequest::SelectInBoundary {
+                points,
+                boundary,
+                window,
+                precise,
+            } => self.select_in_boundary(&points, boundary, window, precise),
             ViewRequest::SaveView(name) => self.save_view_as(name),
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),
@@ -755,10 +730,44 @@ impl Curva {
     }
 }
 
+/// `seen` with only the hidden objects that can be shown, each drawn as if shown, so they alone
+/// are drawn and picked while ShowSelected asks (#851).
+fn only_hidden(doc: &curva_document::Document, seen: &State) -> State {
+    let mut alone = seen.clone();
+    alone.objects = seen
+        .objects
+        .iter()
+        .filter(|object| doc.can_show(object))
+        .map(|object| {
+            let mut shown = Arc::clone(object);
+            Arc::make_mut(&mut shown).hidden = false;
+            shown
+        })
+        .collect();
+    alone
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use eframe::egui::{pos2, vec2};
+
+    #[test]
+    fn showselected_draws_the_hidden_objects_alone_as_if_shown() {
+        let mut doc = curva_document::Document::default();
+        let line = |y: f64| curva_kernel::Curve::line([0.0, y, 0.0], [1.0, y, 0.0]).unwrap();
+        let shown = doc.add(line(0.0));
+        let hidden = doc.add(line(1.0));
+        let off_layer = doc.add(line(2.0));
+        let off = doc.add_layer("Off".to_owned());
+        doc.move_to_layer(&[off_layer], off);
+        doc.hide(&[hidden, off_layer]);
+        doc.set_layer_visible(off, false);
+        let alone = only_hidden(&doc, doc.state());
+        let ids: Vec<(u64, bool)> = alone.objects.iter().map(|o| (o.id, o.hidden)).collect();
+        assert_eq!(ids, vec![(hidden, false)]);
+        assert!(doc.state().objects.iter().any(|o| o.id == shown));
+    }
 
     fn area() -> egui::Rect {
         egui::Rect::from_min_size(pos2(10.0, 20.0), vec2(800.0, 600.0))

@@ -526,6 +526,7 @@ fn picture_drawing(
         turns: Arc::default(),
         section_lines: Arc::default(),
         big_turns: Arc::default(),
+        mesh_wires: Arc::default(),
         objects: Arc::new(objects),
         selection: Arc::default(),
         overlay: Arc::default(),
@@ -641,6 +642,7 @@ pub fn save_png(path: &std::path::Path, size: [u32; 2], pixels: &[u8]) -> Result
 mod tests {
     use super::*;
 
+    mod backs;
     mod faces;
     mod grid;
     mod outlines;
@@ -705,6 +707,7 @@ mod tests {
             turns: Arc::default(),
             section_lines: Arc::default(),
             big_turns: Arc::default(),
+            mesh_wires: Arc::default(),
             objects: Arc::new(vec![7]),
             selection: Arc::default(),
             overlay: Arc::default(),
@@ -766,6 +769,7 @@ mod tests {
             placement: slab.placement(),
             colours: None,
             kind: crate::FaceKind::Nurbs,
+            closed: true,
         }]);
         let shown = middle(&mut pilot, &device, &queue, &view);
         assert_ne!(shown, background, "a new shape shows at once");
@@ -851,6 +855,7 @@ mod tests {
             placement: body.placement(),
             colours: None,
             kind: crate::FaceKind::Nurbs,
+            closed: true,
         };
         let mut view = drawing(StandardView::Top, Vec::new());
         view.shapes = Arc::new(vec![copy(&slab), copy(&away)]);
@@ -1024,6 +1029,7 @@ mod tests {
             placement: body.placement(),
             colours: None,
             kind: crate::FaceKind::Nurbs,
+            closed: true,
         };
         let mut view = drawing(StandardView::Top, Vec::new());
         view.objects = Arc::new(vec![7, 8]);

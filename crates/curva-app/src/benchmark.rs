@@ -18,6 +18,9 @@ pub(crate) struct Benchmark {
     /// *Large*, which a click does not do, and doing it at each change was most of what selecting
     /// seemed to cost.
     pub(crate) first: Option<u64>,
+    /// Whether the views are framed on the scene yet, which the first frame does from what it
+    /// works out to draw ([`Curva::frame_benchmark`]).
+    pub(crate) framed: bool,
 }
 
 /// How often `--select` changes the selection, in frames.
@@ -73,10 +76,11 @@ impl Benchmark {
     }
 }
 
-/// What the benchmark orbits instead of a generated scene with `--open <file>`.
+/// What the benchmark orbits instead of a generated scene with `--open <file>`, and framing the
+/// views on what it orbits.
 impl Curva {
-    /// Opens `path` as the Open command would (a `.3dm`, `.dwg`, `.dxf` or `.curva` file), says
-    /// how long that took and what came in, and frames every view on it.
+    /// Opens `path` as the Open command would (a `.3dm`, `.dwg`, `.dxf` or `.curva` file), and
+    /// says how long that took and what came in; the first frame frames the views on it.
     pub(crate) fn open_for_benchmark(&mut self, path: &std::path::Path) {
         let started = std::time::Instant::now();
         self.processor.submit(&mut self.doc, "Open");
@@ -87,10 +91,27 @@ impl Curva {
             self.doc.state().objects.len(),
             started.elapsed().as_secs_f64()
         );
-        if let Some((low, high)) = Outlines::of(self.doc.state()).bounds() {
+    }
+
+    /// When measuring speed, frames every view on the scene in the first frame, from what that
+    /// frame works out to draw. Working out the whole scene once more only to frame the views,
+    /// before the window's first frame, took as long as drawing it (10 s on *Large*).
+    pub(crate) fn frame_benchmark(&mut self) {
+        if self
+            .benchmark
+            .as_ref()
+            .is_none_or(|benchmark| benchmark.framed)
+        {
+            return;
+        }
+        self.refresh_scene();
+        if let Some((low, high)) = self.outlines.bounds() {
             for pane in &mut self.panes {
                 pane.camera.frame(low, high);
             }
+        }
+        if let Some(benchmark) = &mut self.benchmark {
+            benchmark.framed = true;
         }
     }
 }
@@ -561,10 +582,11 @@ impl Benchmark {
         let settled_snaps = self.snapping.get(SETTLE_FRAMES..).unwrap_or_default();
         let snapping = settled_snaps.iter().sum::<f64>() / settled_snaps.len().max(1) as f64;
         let first_snap = self.snapping.first().copied().unwrap_or_default();
-        // egui counts time from the window opening, so this is how long the scene took to show.
+        // egui counts time from the window opening. The first frame works out the whole scene
+        // and then draws it, so its picture is up when the second frame starts.
         println!(
-            "first frame: {:.1} s after the window opened",
-            self.times[0]
+            "first picture: {:.1} s after the window opened",
+            self.times.get(1).copied().unwrap_or_default()
         );
         println!("snapping per frame: {snapping:.2} ms (the first: {first_snap:.1} ms)");
         // Like the frame gaps, leaving out the opening frames, whose first upload of a large

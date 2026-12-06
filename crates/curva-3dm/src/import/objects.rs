@@ -80,6 +80,9 @@ pub(super) fn bring_in(
     clipping_planes_in(model, state, &look, &came);
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
+    // A name the model's groups already have goes to the model's group; the file's takes the
+    // next free numbered name.
+    state.settle_group_names(&look.group_ids);
     repairs
 }
 
@@ -192,13 +195,16 @@ fn lookups(model: &Model, state: &mut State, report: &mut Report) -> Lookups {
         .iter()
         .map(|id| id.unwrap_or(fallback))
         .collect();
-    // Groups: a new Curva group for each of the file's.
+    // Groups: a new Curva group for each of the file's, with its name.
     look.group_ids = model
         .groups
         .iter()
-        .map(|_| {
+        .map(|group| {
             let id = state.next_group;
             state.next_group += 1;
+            if !group.name.is_empty() {
+                state.group_names.insert(id, group.name.clone());
+            }
             id
         })
         .collect();

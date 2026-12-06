@@ -45,6 +45,18 @@ pub(super) fn mesh_1(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line((11.0, 13.0), (11.0, 17.0));
             }
         }
+        "meshellipsoid" => {
+            pen.ellipse((2.0, 5.0, 18.0, 12.0));
+            pen.ellipse((7.0, 5.0, 8.0, 12.0));
+            pen.line((2.0, 11.0), (20.0, 11.0));
+        }
+        "meshtruncatedcone" => {
+            pen.ellipse((3.0, 15.0, 16.0, 5.0));
+            pen.ellipse((7.0, 3.0, 8.0, 3.0));
+            for (top, bottom) in [(7.0, 3.0), (11.0, 11.0), (15.0, 19.0)] {
+                pen.line((top, 4.5), (bottom, 17.5));
+            }
+        }
         "meshcylinder" | "meshcone" => {
             pen.ellipse((4.0, 15.0, 14.0, 5.0));
             let top = if key == "meshcylinder" {
@@ -93,6 +105,16 @@ pub(super) fn mesh_2(pen: &Pen<'_>, key: &str) -> bool {
             if key == "rebuildmeshnormals" {
                 pen.dot(11.0, 19.0);
             }
+        }
+        "fillmeshhole" => {
+            // One hole filled, its two triangles drawn.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
+            pen.path_in(
+                &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+                true,
+                pen.accent(),
+            );
+            pen.line_in((8.0, 14.0), (14.0, 8.0), pen.accent());
         }
         "fillmeshholes" => {
             grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
@@ -165,12 +187,13 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key),
+        _ => return offset_or_apply(pen, key) || edge_tools(pen, key) || weld_tools(pen, key),
     }
     true
 }
 
-/// Draws the icon `key` if it is OffsetMesh's or ApplyMesh's; returns whether it was.
+/// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's or RebuildMesh's;
+/// returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -188,6 +211,27 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "splitdisjointmesh" => {
+            // Two pieces of mesh with a gap between them.
+            grid(pen, (2.0, 2.0), (9.0, 20.0), 2);
+            pen.path_in(
+                &[(13.0, 2.0), (20.0, 2.0), (20.0, 20.0), (13.0, 20.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        "meshpolyline" => {
+            // A closed polyline and the triangles that fill it.
+            let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
+            pen.line(corners[0], corners[2]);
+            pen.path_in(&corners, true, pen.accent());
+        }
+        "rebuildmesh" => {
+            // A mesh and the arrow that makes it again.
+            grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
+            pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 270.0);
+            pen.line_in((20.0, 11.0), (17.0, 8.0), pen.accent());
+        }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.
             grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
@@ -199,6 +243,62 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 false,
                 pen.accent(),
             );
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
+/// CollapseMeshEdge's or SplitMeshEdge's; returns whether it was.
+fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "dupmeshedge" => {
+            // A mesh and its bottom edge copied as a line below it.
+            grid(pen, (2.0, 2.0), (20.0, 14.0), 2);
+            pen.line_in((2.0, 19.0), (20.0, 19.0), pen.accent());
+        }
+        "dupmeshholeboundary" => {
+            // A mesh with a hole, the hole's edge drawn round.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
+            pen.path_in(
+                &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        "swapmeshedge" => {
+            // Two triangles: the edge between them, dashed, gives way to the other diagonal.
+            let corners = [(2.0, 18.0), (5.0, 3.0), (20.0, 4.0), (17.0, 19.0)];
+            pen.path(&corners, true);
+            pen.dashed(&[corners[0], corners[2]], 1.0);
+            pen.line_in(corners[1], corners[3], pen.accent());
+        }
+        "collapsemeshedge" => {
+            // A mesh's faces meeting at the point an edge shrank to, the arrow along that edge.
+            let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+            pen.path(&corners, true);
+            for corner in corners {
+                pen.line((7.0, 11.0), corner);
+            }
+            pen.line_in((18.0, 11.0), (9.5, 11.0), pen.accent());
+            pen.arrow_head((9.5, 11.0), (18.0, 11.0), pen.accent());
+            pen.dot(7.0, 11.0);
+        }
+        "splitmeshedge" => {
+            // Two quads whose shared edge has two points on it, the faces beside it fanned to them
+            // as Rhino splits them.
+            let points = [(11.0, 8.5), (11.0, 13.5)];
+            pen.path(&[(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)], true);
+            for side in [2.0, 20.0] {
+                pen.line((side, 3.0), points[0]);
+                pen.line((side, 19.0), points[0]);
+                pen.line((side, 19.0), points[1]);
+            }
+            pen.line_in((11.0, 3.0), (11.0, 19.0), pen.accent());
+            for (x, y) in points {
+                pen.dot(x, y);
+            }
         }
         _ => return false,
     }
@@ -226,6 +326,17 @@ fn subd_primitive(pen: &Pen<'_>, key: &str) -> bool {
         "subdsphere" => {
             pen.ellipse((3.0, 3.0, 16.0, 16.0));
             &[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)]
+        }
+        "subdellipsoid" => {
+            pen.ellipse((2.0, 6.0, 18.0, 10.0));
+            &[(2.0, 6.0), (20.0, 6.0), (20.0, 16.0), (2.0, 16.0)]
+        }
+        "subdtruncatedcone" => {
+            pen.ellipse((3.0, 15.0, 16.0, 5.0));
+            pen.ellipse((7.0, 3.0, 8.0, 3.0));
+            pen.line((7.0, 4.5), (3.0, 17.5));
+            pen.line((15.0, 4.5), (19.0, 17.5));
+            &[(6.0, 2.0), (16.0, 2.0), (3.0, 20.0), (19.0, 20.0)]
         }
         "subdcylinder" | "subdcone" => {
             pen.ellipse((4.0, 15.0, 14.0, 5.0));
@@ -434,6 +545,26 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
             grid(pen, (2.0, 15.0), (20.0, 20.0), 2);
             pen.path_in(&[(2.0, 7.0), (2.0, 15.0)], false, pen.accent());
             pen.path_in(&[(20.0, 7.0), (20.0, 15.0)], false, pen.accent());
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is Unweld's; returns whether it was.
+fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "unweld" => {
+            // A mesh folded along its middle, the fold come apart: each side on its own points.
+            pen.path(&[(2.0, 6.0), (10.0, 3.0), (10.0, 17.0), (2.0, 20.0)], true);
+            pen.path(
+                &[(12.0, 3.0), (20.0, 6.0), (20.0, 20.0), (12.0, 17.0)],
+                true,
+            );
+            pen.line((2.0, 13.0), (10.0, 10.0));
+            pen.line((12.0, 10.0), (20.0, 13.0));
+            pen.line_in((10.0, 3.0), (10.0, 17.0), pen.accent());
+            pen.line_in((12.0, 3.0), (12.0, 17.0), pen.accent());
         }
         _ => return false,
     }

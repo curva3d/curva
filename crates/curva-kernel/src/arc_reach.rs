@@ -1,8 +1,11 @@
 //! Arcs that stop short of the corner a fillet or chamfer is for, as Rhino's `ExtendArcsBy` carries
 //! them on (#845, measured): round their own circle, or straight along their end tangent.
 
+use crate::corner_smooth::{chamfer_smooth, fillet_smooth, is_smooth};
 use crate::fillet::{carrier_of, end_segment, meetings};
-use crate::{Chamfered, Curve, KernelError, Point, chamfer_curves, cross, fillet_curves, gap};
+use crate::{
+    Chamfered, Curve, KernelError, Point, Reach, chamfer_curves, cross, fillet_curves, gap,
+};
 
 /// How an arc that stops short is carried on to the corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,19 +123,23 @@ fn reaching(
     }
 }
 
-/// [`fillet_curves`] with arcs that stop short carried on to the corner, `by` whichever way.
+/// [`fillet_curves`] with curves that stop short carried on to the corner as `by` says: arcs
+/// either way, and NURBS curves, which are rounded as Rhino rounds them (#845).
 pub fn fillet_reaching(
     (first, first_pick): (&Curve, Point),
     (second, second_pick): (&Curve, Point),
     radius: f64,
     same: bool,
-    by: ArcReach,
+    by: Reach,
 ) -> Result<Vec<Curve>, KernelError> {
     if same {
         return fillet_curves(first, first_pick, second, second_pick, radius, same);
     }
-    let a = reaching(first, first_pick, (second, second_pick), by)?;
-    let b = reaching(second, second_pick, (first, first_pick), by)?;
+    if is_smooth(first) || is_smooth(second) {
+        return fillet_smooth((first, first_pick), (second, second_pick), radius, by);
+    }
+    let a = reaching(first, first_pick, (second, second_pick), by.arcs)?;
+    let b = reaching(second, second_pick, (first, first_pick), by.arcs)?;
     let mut made = fillet_curves(&a.curve, a.pick, &b.curve, b.pick, radius, same)?.into_iter();
     let (Some(one), Some(two)) = (made.next(), made.next()) else {
         return Err(KernelError("those curves could not be rounded".to_owned()));
@@ -142,14 +149,22 @@ pub fn fillet_reaching(
     Ok(whole)
 }
 
-/// [`chamfer_curves`] with arcs that stop short carried on to the corner, `by` whichever way.
+/// [`chamfer_curves`] with curves that stop short carried on to the corner as `by` says: arcs
+/// either way, and NURBS curves, which are chamfered as Rhino chamfers them (#845).
 pub fn chamfer_reaching(
     (first, first_pick, first_distance): (&Curve, Point, f64),
     (second, second_pick, second_distance): (&Curve, Point, f64),
-    by: ArcReach,
+    by: Reach,
 ) -> Result<Chamfered, KernelError> {
-    let a = reaching(first, first_pick, (second, second_pick), by)?;
-    let b = reaching(second, second_pick, (first, first_pick), by)?;
+    if is_smooth(first) || is_smooth(second) {
+        return chamfer_smooth(
+            (first, first_pick, first_distance),
+            (second, second_pick, second_distance),
+            by,
+        );
+    }
+    let a = reaching(first, first_pick, (second, second_pick), by.arcs)?;
+    let b = reaching(second, second_pick, (first, first_pick), by.arcs)?;
     let done = chamfer_curves(
         &a.curve,
         a.pick,
@@ -168,6 +183,14 @@ pub fn chamfer_reaching(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `by` for arcs, NURBS curves carried on straight.
+    fn arcs(by: ArcReach) -> Reach {
+        Reach {
+            arcs: by,
+            others: crate::OtherReach::Line,
+        }
+    }
 
     /// The arc round 5,0 of radius 5 between two angles in degrees, from the first to the second.
     fn arc(from: f64, to: f64) -> Curve {
@@ -206,13 +229,14 @@ mod tests {
             // Drawn either way round, the arc gives the same.
             for arc in [arc(90.0, 150.0), arc(150.0, 90.0)] {
                 let made =
-                    fillet_reaching((&line, picked), (&arc, on_arc), 1.0, false, by).unwrap();
+                    fillet_reaching((&line, picked), (&arc, on_arc), 1.0, false, arcs(by)).unwrap();
                 let got = lengths(&made);
                 let near = |got: &[f64], want: [f64; 3]| {
                     got.len() == 3 && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-5)
                 };
                 assert!(near(&got, fillet), "{by:?} fillet {got:?}");
-                let done = chamfer_reaching((&line, picked, 1.0), (&arc, on_arc, 1.0), by).unwrap();
+                let done =
+                    chamfer_reaching((&line, picked, 1.0), (&arc, on_arc, 1.0), arcs(by)).unwrap();
                 let got = lengths(&[done.first, done.second, done.across]);
                 assert!(near(&got, chamfer), "{by:?} chamfer {got:?}");
             }
@@ -229,7 +253,7 @@ mod tests {
                 (&arc(90.0, 180.0), on_arc),
                 1.0,
                 false,
-                by,
+                arcs(by),
             )
             .unwrap();
             assert!(matches!(made[1], Curve::Arc { .. }), "{by:?}");

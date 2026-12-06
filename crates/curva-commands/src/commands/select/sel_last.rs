@@ -1,6 +1,7 @@
 //! `SelLast`: selects what the last command made or changed.
 
-use crate::{Answer, Command, Message, Step};
+use super::support::add_to_selection;
+use crate::{Answer, Command, Step};
 use curva_document::Document;
 
 /// The running command.
@@ -15,11 +16,8 @@ impl Command for SelLast {
             .into_iter()
             .filter(|id| open.contains(id))
             .collect();
-        doc.select(&found);
-        Step::Done(Some(Message::with(
-            "done.select",
-            vec![found.len().to_string()],
-        )))
+        // Added to the selection, as Rhino's SelLast kept another object selected (#851).
+        add_to_selection(doc, found)
     }
 }
 
@@ -38,6 +36,19 @@ mod tests {
         let selected = doc.selection();
         assert_eq!(selected.len(), 1);
         assert_ne!(selected[0], id);
+    }
+
+    #[test]
+    fn it_adds_to_the_selection_as_in_rhino() {
+        // Rhino 8's SelLast kept another object selected (5 December 2026, #851).
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let other = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["move", "0,0", "5,0", "sn"]);
+        doc.select(&[other]);
+        run(&mut doc, &["sellast"]);
+        assert_eq!(doc.selection(), [id, other]);
     }
 
     #[test]

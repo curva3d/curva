@@ -6,6 +6,7 @@ use curva_kernel::{Curve, Point};
 use crate::{CURVE_COLOUR, PickFilter, PickKind, mesh_box, snap};
 
 mod pieces;
+mod space;
 use pieces::{edge_curves, line_kind_of};
 
 /// Where a copy of a shape sits: a 4 × 4 matrix for points written as rows, `p' = p·A + t`
@@ -47,6 +48,10 @@ pub(crate) struct Faces {
     pub(crate) turns: Option<std::sync::Arc<Vec<[u32; 4]>>>,
     /// For a big mesh, its turns as vertex numbers instead (#824).
     pub(crate) big_turns: Option<std::sync::Arc<crate::big_turns::BigTurns>>,
+    /// Whether they close their shape, wound one way round: a solid, or such a mesh.
+    pub(crate) closed: bool,
+    /// For a mesh whose wires are drawn apart in a window, its points and wires (`mesh_wires.rs`).
+    pub(crate) wires: Option<std::sync::Arc<crate::mesh_wires::MeshWires>>,
 }
 
 impl Faces {
@@ -368,60 +373,6 @@ impl Outlines {
         Self::of_space(state, None, cache)
     }
 
-    /// The objects in one space: the model's (`None`) or a layout's sheet (spec `layouts.md`).
-    #[must_use]
-    pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
-        cache.refresh(state);
-        // What blocks draw from besides themselves; while unchanged, so is an unchanged instance.
-        let context_same = cache
-            .context
-            .as_ref()
-            .is_some_and(|held| same_context(held, state));
-        let mut outlines = Self::default();
-        let mut earlier = std::mem::take(&mut cache.drawn);
-        for object in state.objects.iter().filter(|o| o.space == space) {
-            let layer = state.layers.iter().find(|l| l.id == object.layer);
-            // Its layer and the layer's parents, whose being off or locked rules it too.
-            let chain: Vec<Layer> = state
-                .layer_chain(object.layer)
-                .into_iter()
-                .cloned()
-                .collect();
-            // Text with fields, scale bars and tables read other things, which can change without
-            // them, so those are always drawn again; other annotation and instances too when the
-            // settings they read changed, or an instance's blocks hold such shapes; any other
-            // object only when it or its layers changed.
-            let part = match earlier.remove(&object.id) {
-                Some((was, was_chain, part))
-                    if std::sync::Arc::ptr_eq(&was, object)
-                        && was_chain == chain
-                        && !has_fields(&object.shape)
-                        && match &object.shape {
-                            Shape::Instance(instance) => {
-                                context_same && !block_has_fields(state, instance.definition, 0)
-                            }
-                            Shape::Annotation(_) => context_same,
-                            _ => true,
-                        } =>
-                {
-                    part
-                }
-                _ => Self::of_object(state, object, layer, cache),
-            };
-            outlines.append(&part);
-            cache
-                .drawn
-                .insert(object.id, (std::sync::Arc::clone(object), chain, part));
-        }
-        if !context_same {
-            cache.context = Some(State {
-                objects: Vec::new(),
-                ..state.clone()
-            });
-        }
-        outlines
-    }
-
     /// Adds `other`'s objects after its own.
     // CUSTOM BEVY PART: far-origin
     /// What a window scene measures positions from (#225, custom part `far-origin`): the middle
@@ -624,13 +575,21 @@ impl Outlines {
         } else {
             PickKind::Surface
         };
-        let (drawn, colours) = crate::meshes::body_mesh(mesh);
+        let (drawn, colours) = crate::meshes::shared_body_mesh(mesh);
+        let (turns, borders, wound, big) = crate::turns::mesh_silhouette(mesh, &drawn.triangles);
         self.push_faces(id, look, std::sync::Arc::new(drawn), Some(IN_PLACE), kind);
-        let (turns, borders, big) = crate::turns::mesh_silhouette(mesh);
         if let Some(faces) = self.faces.last_mut() {
             faces.colours = colours.map(std::sync::Arc::new);
             faces.turns = Some(std::sync::Arc::new(turns));
             faces.big_turns = big.map(std::sync::Arc::new);
+            faces.closed = wound;
+            // A linetype that dashes the wires keeps them as ordinary lines, which dash.
+            faces.wires = look
+                .dashes
+                .is_empty()
+                .then(|| crate::mesh_wires::MeshWires::of(mesh))
+                .flatten()
+                .map(std::sync::Arc::new);
         }
         // Its outline edges, drawn as its edges are, thicker than its wires (#663).
         let edges = crate::meshes::outline(mesh, &borders)
@@ -670,6 +629,8 @@ impl Outlines {
             kind,
             turns: None,
             big_turns: None,
+            closed: kind == PickKind::Solid,
+            wires: None,
             face_kind: match look.line {
                 crate::LineKind::Edge => crate::FaceKind::Nurbs,
                 crate::LineKind::MeshWire => crate::FaceKind::Mesh,
@@ -715,7 +676,7 @@ impl Outlines {
             };
             let mut sites = snap::piece_sites(look.line, &outline, &points);
             if look.line == crate::LineKind::Curve {
-                snap::ties::tie_sites(&mut sites, &mut self.ties, id, edge, &outline);
+                snap::ties::tie_sites(&mut sites, &mut self.ties, id, edge, &outline, &points);
             }
             self.sites.extend(sites);
             // Snap places come from every sampled point; drawing, picking and boxes need fewer.

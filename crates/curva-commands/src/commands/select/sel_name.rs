@@ -1,18 +1,21 @@
 //! `SelName`, as in Rhino: selects the objects whose name matches, whatever its case, with `*` for
 //! any run of letters and `?` for any one (#743).
 
+use super::support::add_to_selection;
 use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
+use crate::{Answer, Command, Kind, Request, Step};
 use curva_document::Document;
 
-/// The running command.
 /// Whether `name` matches `pattern`, whatever their case: `*` stands for any run of characters,
 /// `?` for any one.
 pub(crate) fn matches(pattern: &str, name: &str) -> bool {
-    let (p, n): (Vec<char>, Vec<char>) = (
-        pattern.to_lowercase().chars().collect(),
-        name.to_lowercase().chars().collect(),
-    );
+    wildcard(&pattern.to_lowercase(), &name.to_lowercase())
+}
+
+/// Whether `name` matches `pattern`, case and all, as Rhino's SelGroup matches group names: `*`
+/// stands for any run of characters, `?` for any one.
+pub(crate) fn wildcard(pattern: &str, name: &str) -> bool {
+    let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
     // `ok[j]`: whether the pattern so far matches the first `j` characters of the name.
     let mut ok = vec![false; n.len() + 1];
     ok[0] = true;
@@ -34,6 +37,7 @@ pub(crate) fn matches(pattern: &str, name: &str) -> bool {
     ok[n.len()]
 }
 
+/// The running command.
 #[derive(Default)]
 pub struct SelName;
 
@@ -50,11 +54,8 @@ impl Command for SelName {
                     .filter(|o| open.contains(&o.id) && matches(&name, &o.name))
                     .map(|o| o.id)
                     .collect();
-                doc.select(&found);
-                Step::Done(Some(Message::with(
-                    "done.select",
-                    vec![found.len().to_string()],
-                )))
+                // Added to the selection, as Rhino's SelName kept a point selected (#851).
+                add_to_selection(doc, found)
             }
             _ => unexpected(),
         }
@@ -84,5 +85,17 @@ mod tests {
         doc.rename(&[a], "Beam");
         run(&mut doc, &["selname", "beam"]);
         assert_eq!(doc.selection(), [a]);
+    }
+
+    #[test]
+    fn it_adds_to_the_selection_as_in_rhino() {
+        // Rhino 8's -SelName kept a point selected (5 December 2026, #851).
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.rename(&[a], "Beam");
+        doc.select(&[b]);
+        run(&mut doc, &["selname", "beam"]);
+        assert_eq!(doc.selection(), [a, b]);
     }
 }

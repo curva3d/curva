@@ -72,8 +72,9 @@ impl Curva {
         }
     }
 
-    /// Ortho, Planar, grid snap, SmartTrack, the gumball and the selection filter, with Rhino's keys for
-    /// ortho and grid snap.
+    /// Ortho, Planar, Project, grid snap, SmartTrack, the gumball and the selection filter, with
+    /// Rhino's keys for ortho and grid snap. Project acts on snapped points, so it is greyed while
+    /// Osnap is off, as before it moved here from the snap row (owner, 5 December 2026).
     fn modelling_aids(&mut self, ui: &mut egui::Ui) {
         if ui.input(|input| input.key_pressed(egui::Key::F8)) {
             self.ortho = !self.ortho;
@@ -82,9 +83,10 @@ impl Curva {
             self.grid_snap = !self.grid_snap;
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let [ortho, planar, grid, track, gumball, filter] = [
+        let [ortho, planar, project, grid, track, gumball, filter] = [
             "ui.ortho",
             "ui.planar",
+            "ui.snap.project",
             "ui.grid_aid",
             "ui.smart_track",
             "ui.gumball",
@@ -93,9 +95,12 @@ impl Curva {
         .map(say);
         let filter_lit = self.pick_filter.in_force() || self.filter_row;
         let mut item = None;
-        ui_kit::chip_line(ui, |ui| {
+        // On as many rows as the panel's width needs, so none is cut off in a narrow window
+        // (owner, 5 December 2026); one row where there is room.
+        ui_kit::chip_row(ui, |ui| {
             ui_kit::toggle(ui, &mut self.ortho, ortho);
             ui_kit::toggle(ui, &mut self.planar, planar);
+            ui_kit::toggle_when(ui, self.snaps.on, &mut self.snaps.project, project);
             ui_kit::toggle(ui, &mut self.grid_snap, grid);
             ui_kit::toggle(ui, &mut self.snaps.track, track);
             ui_kit::toggle(ui, &mut self.gumball_on, gumball);

@@ -1,6 +1,8 @@
-//! `SelCrv`: selects every curve that can be selected.
+//! `SelCrv`: adds every curve that can be selected to the selection, as Rhino does; points and
+//! clipping planes are kinds of their own there.
 
-use crate::{Answer, Command, Message, Step};
+use super::support::{add_to_selection, clipping_frames, selectable_where};
+use crate::{Answer, Command, Step};
 use curva_document::Document;
 use curva_kernel::Curve;
 
@@ -10,24 +12,14 @@ pub struct SelCrv;
 
 impl Command for SelCrv {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let open = doc.selectable();
-        let found: Vec<u64> = doc
-            .state()
-            .objects
-            .iter()
-            .filter(|object| {
-                open.contains(&object.id)
-                    && object
-                        .curve()
-                        .is_some_and(|c| !matches!(c, Curve::Point { .. }))
-            })
-            .map(|object| object.id)
-            .collect();
-        doc.select(&found);
-        Step::Done(Some(Message::with(
-            "done.select",
-            vec![found.len().to_string()],
-        )))
+        let frames = clipping_frames(doc);
+        let found = selectable_where(doc, |object| {
+            !frames.contains(&object.id)
+                && object
+                    .curve()
+                    .is_some_and(|c| !matches!(c, Curve::Point { .. }))
+        });
+        add_to_selection(doc, found)
     }
 }
 

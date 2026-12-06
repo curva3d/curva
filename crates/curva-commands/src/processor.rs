@@ -8,8 +8,10 @@ use curva_document::units::parse_length;
 use curva_document::{Document, State, Unit};
 use curva_kernel::{Curve, Point, cross};
 
+mod distance;
 mod enter;
 mod named_value;
+mod pointer;
 use enter::let_go_of_picks;
 
 struct Active {
@@ -495,6 +497,20 @@ impl Processor {
             }
             return;
         }
+        match self.parse_typed(doc, &request, typed) {
+            Ok(answer) => self.advance(doc, Some(answer)),
+            Err(message) => self.say(&message),
+        }
+    }
+
+    /// What typed words answer `request` with, by the sort of answer it wants, or the option
+    /// they start, as in Rhino; else what to say.
+    fn parse_typed(
+        &self,
+        doc: &Document,
+        request: &Request,
+        typed: &str,
+    ) -> Result<Answer, Message> {
         let answer = match request.kind {
             Kind::Point => parse_point(typed, self.last_point, doc.work_frame(), doc.state().unit)
                 .map(Answer::Point)
@@ -506,10 +522,12 @@ impl Processor {
                         .map(Answer::Point)
                 })
                 .ok_or_else(|| Message::with("error.bad_point", vec![typed.to_owned()])),
-            Kind::Number => parse_length(typed, doc.state().unit)
-                .map(Answer::Number)
+            Kind::Number => self
+                .typed_number(doc, request, typed)
                 .ok_or_else(|| Message::with("error.bad_number", vec![typed.to_owned()])),
             Kind::Path => Ok(Answer::Path(typed.to_owned())),
+            // Words where objects are asked for, as Rhino's AddToGroup takes a group's name.
+            Kind::Objects if request.typed_words => Ok(Answer::Path(typed.to_owned())),
             Kind::Objects => Err(Message::new("error.pick_objects")),
             Kind::Edges => Err(Message::new("error.pick_edges")),
             Kind::Faces => Err(Message::new("error.pick_faces")),
@@ -523,7 +541,7 @@ impl Processor {
             )),
         };
         // As in Rhino, the start of an option's name is enough when no other option shares it.
-        let answer = answer.or_else(|message| {
+        answer.or_else(|message| {
             let lowered = typed.to_lowercase();
             let mut starting = request
                 .options
@@ -533,60 +551,7 @@ impl Processor {
                 (Some(option), None) => Ok(Answer::Option(option)),
                 _ => Err(message),
             }
-        });
-        match answer {
-            Ok(answer) => self.advance(doc, Some(answer)),
-            Err(message) => self.say(&message),
-        }
-    }
-
-    /// Handles a click at a model position. Ignored when the current step takes no position.
-    pub fn click(&mut self, doc: &mut Document, at: Point) {
-        if self.working.is_some() {
-            return;
-        }
-        let pointer = self.constrained(doc, at);
-        if let Some(active) = self.active.as_mut() {
-            active.command.note_cursor(Some(pointer));
-        }
-        let Some(request) = self.request().cloned() else {
-            return;
-        };
-        // A number being typed for a size is what a click gives, not where the pointer is (#510).
-        if matches!(request.kind, Kind::Number | Kind::PointOrNumber)
-            && let Some(number) = self.pending_number.take()
-        {
-            self.typed_used = true;
-            self.advance(doc, Some(Answer::Number(number)));
-            return;
-        }
-        if request.kind == Kind::Number
-            && let Some(value) = request.along_value(at)
-        {
-            self.advance(doc, Some(Answer::Number(value)));
-            return;
-        }
-        match (request.kind, request.from) {
-            (Kind::Point, _) => {
-                let at = self.constrained(doc, at);
-                if self.pending.is_set() {
-                    self.pending = Lock::default();
-                    self.typed_used = true;
-                }
-                self.advance(doc, Some(Answer::Point(at)));
-            }
-            (Kind::PointOrNumber | Kind::PickPart, _) => {
-                self.advance(doc, Some(Answer::Point(at)));
-            }
-            (Kind::Number, Some(from)) => {
-                let distance = (0..3)
-                    .map(|axis| (at[axis] - from[axis]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                self.advance(doc, Some(Answer::Number(distance)));
-            }
-            _ => {}
-        }
+        })
     }
 
     /// Lets requests for files carry a file dialog for the interface to show
@@ -609,6 +574,10 @@ impl Processor {
                 } else {
                     doc.restore(active.before);
                 }
+            }
+            // A selection it set aside comes back.
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
             }
             self.say(&Message::new("note.cancelled"));
         }
@@ -760,10 +729,14 @@ impl Processor {
                 self.view_requests.push_back(request);
             }
             Step::Failed(message) => {
-                if let Some(active) = self.active.take()
-                    && active.def.records_undo
-                {
-                    doc.restore(active.before);
+                if let Some(active) = self.active.take() {
+                    if active.def.records_undo {
+                        doc.restore(active.before);
+                    }
+                    // A selection it set aside comes back, as on Escape.
+                    if let Some(selection) = active.command.selection_on_cancel() {
+                        doc.select(&selection);
+                    }
                 }
                 self.say(&message);
             }
