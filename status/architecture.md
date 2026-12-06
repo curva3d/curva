@@ -22,8 +22,9 @@ goes straight to features. *(Added to every status page at the owner's request.)
 - **Spec for approval:** `docs/specs/opo-walls-and-doors.md`, PR #975, with pictures, eleven "OPO
   could improve" points and five Curva issues (filed once the spec is approved).
 - **Section 5b:** PR #977 (OPO replaces `.curvaobj`, decision 0043).
-
-- **Since:** #977 queued to merge; the five Curva issues drafted in `E:rva-scratchrchitecture` (filed on approval); spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances (study copies in `E:bim-study`, GPL, read only).
+- **While waiting:** the five Curva issues are drafted in `E:\curva-scratch\architecture\`, to file
+  on approval. Spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances
+  (study copies in `E:\bim-study`, GPL, read only). #977 is in the merge queue.
 
 **Waiting on the owner:** spec approval; the 26 November checklist (not found in any repository);
 the choices in the spec's §9.
