@@ -29,6 +29,7 @@ mod mesh_split_edge;
 mod mesh_swap_edge;
 mod mesh_unweld;
 mod mesh_unweld_angle;
+mod mesh_unweld_vertex;
 mod nurbs;
 mod pack;
 mod primitives;
