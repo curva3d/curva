@@ -1,0 +1,19 @@
+[package]
+name = "curva-architecture"
+description = "Curva's building model: walls, doors and other OPO objects, and the one place that calls the OPO crates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+curva-kernel = { path = "../curva-kernel" }
+# The OPO engine (decision 0043, spec docs/specs/opo-walls-and-doors.md). MIT or Apache-2.0. Only
+# on GitHub so far, so pinned to a commit; move to a crates.io version once OPO publishes one.
+opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420ce101787758f6c9753d94548cc229f371" }
+# 2D booleans for wall layer areas. MIT or Apache-2.0; already brought in by opo-engine.
+geo = "0.33"
