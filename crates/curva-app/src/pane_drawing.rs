@@ -39,8 +39,9 @@ impl Curva {
             clips,
             slot: pane,
             // No grid on a layout's paper, as in Rhino 8, whose page shows none even with its grid
-            // on (#830).
-            grid: if self.settings.grid && self.sheets.open.is_none() {
+            // on (#830); a detail being worked in shows the model's, as Rhino's active one does
+            // (#1003).
+            grid: if self.settings.grid && !self.shows_sheet(pane) {
                 Arc::clone(&self.panes[pane].grid)
             } else {
                 Arc::default()

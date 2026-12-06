@@ -17,6 +17,14 @@ pub(crate) struct StillSheet {
     outlines: Outlines,
 }
 
+impl StillSheet {
+    /// The colour the sheet shows object `id` in when it is not selected; `None` when the sheet
+    /// does not draw it.
+    pub(crate) fn colour_of(&self, id: u64) -> Option<[f32; 3]> {
+        self.outlines.colour_of(id, &[])
+    }
+}
+
 /// Half of what a flat or perspective view shows up and down at its target.
 fn half_height(camera: &curva_viewport::Camera) -> f64 {
     let mut unit = *camera;
