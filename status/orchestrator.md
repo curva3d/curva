@@ -41,9 +41,9 @@ takes the first issue here that nobody has claimed.*
 | Stream | Next, in order |
 |---|---|
 | features | #725 (finish or close, direction 2) → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #477 (.3dm hatches) → #478 (.3dm layout details) → #476 (.3dm opening speed and accuracy). Then the rest of 0.1.5 (#488, #294, #514, #381, #203/#204/#317, #136), then Backlog, starting with your plan: #874, #849, #842, #846, #851 |
-| display | Merge #970 (direction 3) → **0.1.5:** #226 (Bevy step 5, under way) → #227 (Bevy step 6: measure and report) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then Backlog: #911 (audit F-01, critical: sheet on screen and PDF drawn by separate code), #899 |
+| display | Merge #970 (direction 3) → **0.1.5:** #226 (Bevy step 5, under way) → #227 (Bevy step 6: measure and report) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then Backlog: #899, and #911 (audit F-01, critical: sheet on screen and PDF drawn by separate code) once the owner makes the `audit` issues `agent-ready` |
 | mesh | Merge #961, #962, #964, #969 (direction 4) → **0.1.5:** #270 (mesh primitives, What, Properties, Join, Explode: check what's left, close if done) → #329 (QuadRemesh on quadrs, part 1) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847, #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
-| architecture | **M4:** #973 (OPO walls and doors; pull request #975 open). Next, file M4 issues from what #973 finds: the building-model spec and `crates/curva-architecture`. #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream. Ask there if the work needs it sooner |
+| architecture | **M4:** #973 (OPO walls and doors; pull request #975 open). Next, file M4 issues from what #973 finds: the building-model spec and `crates/curva-architecture`. #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner to make it `agent-ready`. Ask there if the work needs it sooner |
 | testing | Confirm against Rhino 8 and close if fixed: #925 (after #928 and #929), #906 (after #907; Flip still to check), #938 (after #961 merges), #688 (after #725 merges) → the 0.1.7 hand checks still open (snapping, typing after a viewport click, previews, gumball, clipboard, orbiting during Box's preview, closing and restoring a panel) → rerun the Same\* rows in Rhino |
 
 ## 6 December 2026 — first orchestrator session (about 02:45 UTC)
@@ -78,7 +78,7 @@ takes the first issue here that nobody has claimed.*
 - #917 (quarantine #865, features) and #725 (BoundingBox, features): waiting for the owner,
   because "weakened tests" flags them.
 - #910 (audit report, docs only): checks green, open since 4 December. Its findings are already
-  issues #911 to #916. It can merge.
+  issues #911 to #916. Merged by the orchestrator (#910); the `audit` issues stay off `agent-ready` until the owner says so.
 - #206 (spec: shadows in drawings): waiting for the owner's approval since 19 November.
 
 **Owner's answers, same session:** he agreed with every recommendation.
