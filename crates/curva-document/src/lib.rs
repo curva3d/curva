@@ -31,6 +31,7 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod meshing;
+pub mod opo;
 mod organise;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
@@ -146,6 +147,9 @@ fn weigh(state: &State, beside: &State) -> usize {
                 Shape::Body(body) if !faces.contains(&body.faces_key()) => body.held_bytes(),
                 Shape::Mesh(mesh) => mesh_bytes(mesh),
                 Shape::SubD(subd) => mesh_bytes(subd.cage()),
+                Shape::Opo(opo) => (opo.inputs.values())
+                    .map(|points| std::mem::size_of_val(points.as_slice()))
+                    .sum(),
                 Shape::Body(_) | Shape::Instance(_) | Shape::Annotation(_) => 0,
             }
     };
@@ -234,6 +238,9 @@ pub struct Document {
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
+    /// Builds this document's OPO objects in place of the builder `opo::set_builder` set, as
+    /// tests do. Not saved, and not part of undo.
+    opo_builder: Option<opo::Builder>,
 }
 
 impl Document {

@@ -44,7 +44,7 @@ pub fn mesh_of(shape: &Shape, settings: &MeshSettings) -> Option<Mesh> {
         Shape::Mesh(mesh) => Some(mesh.clone()),
         Shape::SubD(subd) => subd.surface(settings.checked().subd_level).ok(),
         Shape::Body(body) => Mesh::from_body_with(body, settings).ok(),
-        Shape::Curve(_) | Shape::Instance(_) | Shape::Annotation(_) => None,
+        Shape::Curve(_) | Shape::Instance(_) | Shape::Opo(_) | Shape::Annotation(_) => None,
     };
     mesh.filter(|m| m.face_count() > 0)
 }
