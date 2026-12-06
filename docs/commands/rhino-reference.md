@@ -553,8 +553,9 @@ Rhino users build title blocks from curves and text with fields, which is what T
 
 ## Architecture (architecture stream)
 
-Not in Rhino itself; the nearest is VisualARQ's `vaWall`. Spec: `docs/specs/opo-walls-and-doors.md`.
+Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `docs/specs/opo-walls-and-doors.md`.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Wall | (VisualARQ `vaWall`) Start point; next points; Enter ends | (VisualARQ) `Style` `Alignment` `Height` `Close` `Undo` | `Height` (2700 mm) `Alignment` (Centre, CoreCentre, LeftFace, RightFace, LeftCore, RightCore) `Flip` `Close` `Undo`. One wall for each straight piece, joined at corners by OPO; the preview is the real wall. Adds plain solids until walls are objects (#988); no wall types yet | partly |
+| Wall | (VisualARQ `vaWall`) Start point; next points; Enter ends | (VisualARQ) `Style` `Alignment` `Height` `Close` `Undo` | `Height` (2700 mm) `Alignment` (Centre, CoreCentre, LeftFace, RightFace, LeftCore, RightCore) `Flip` `Close` `Undo`. One wall object for the run, a wall for each straight piece, joined at corners by OPO; the preview is the real wall. No wall types yet | partly |
+| Door | (VisualARQ `vaDoor`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Flip` | `Hinge` (Left, Right) `Opens` (In: towards the pointer's side; Out). Follows the pointer along the nearest wall, cut in, swing showing; a typed number is the distance from the nearer end. The door belongs to its wall and slides along it. No door types, width or height yet | partly |

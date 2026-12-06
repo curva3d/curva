@@ -3,13 +3,15 @@
 //! `Alignment` (which line of the build-up follows the clicks), `Flip` (which side the build-up
 //! lies), `Close` and `Undo`.
 //!
-//! Until walls are objects of their own (#988) it adds plain solids; the layer hatches wait for
-//! plans that show them (#987). Walls stand upright on the height of the first point.
+//! It adds one wall object for the run (#988), which the document builds with
+//! `curva_architecture::builder`; the layer hatches wait for plans that show them (#987). Walls
+//! stand upright on the height of the first point.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::walls::{Alignment, Detail, WallSettings, build_walls};
+use curva_architecture::walls::{Alignment, Detail, WALL_TYPE, WallSettings, build_walls};
 use curva_document::Shape;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 const CLOSE: &str = "Close";
@@ -71,11 +73,29 @@ impl Recipe for Wall {
             .iter()
             .map(|p| [p[0] * unit, p[1] * unit, p[2] * unit])
             .collect();
+        let flip = cx.toggle(FLIP);
         let settings = WallSettings {
             height: cx.number(HEIGHT) * unit,
             alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
-            flip: cx.toggle(FLIP),
+            flip,
         };
+        let pieces = points.len() - 1;
+        let message = Some(Message::with("done.wall", vec![pieces.to_string()]));
+        if !cx.previewing {
+            // One wall object for the run, built by the document from its path and values. Its
+            // path runs the way the build-up lies, so flipping is drawing the other way.
+            if flip {
+                points.reverse();
+            }
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, points);
+            wall.values = settings.values();
+            return Ok(Made {
+                add: vec![Shape::Opo(wall)],
+                message,
+                ..Made::default()
+            });
+        }
+        // The preview: the same walls built here as plain solids, before there is an object.
         let built = build_walls(&[corners], &settings, Detail::Medium)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         let back = 1.0 / unit;
@@ -95,10 +115,9 @@ impl Recipe for Wall {
             };
             add.push(Shape::Body(body));
         }
-        let count = add.len();
         Ok(Made {
             add,
-            message: Some(Message::with("done.wall", vec![count.to_string()])),
+            message,
             ..Made::default()
         })
     }
@@ -109,12 +128,14 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
 
+    /// The volumes of the solids the wall objects are built of.
     fn volumes(doc: &Document) -> Vec<f64> {
         doc.state()
             .objects
             .iter()
-            .filter_map(|o| o.shape.body())
-            .map(|b| b.volume().unwrap())
+            .filter_map(|o| o.shape.as_instance())
+            .flat_map(|i| doc.instance_shapes(&i))
+            .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
     }
 
@@ -123,6 +144,10 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         assert!(!processor.is_running());
+        // One wall object, kept with its path and values.
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 1);
+        assert!(doc.opo_object(objects[0].id).is_some());
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
         // The library wall is 230 mm thick; 2.7 m high by default.
