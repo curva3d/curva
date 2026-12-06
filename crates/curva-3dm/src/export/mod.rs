@@ -466,6 +466,7 @@ fn colour_of(c: [f32; 3]) -> [u8; 3] {
 
 fn geometry_of(
     shape: &Shape,
+    space: Option<u64>,
     blocks: &BTreeMap<u64, Uuid>,
     patterns: &BTreeMap<String, i32>,
     styles: &StyleIds,
@@ -484,7 +485,7 @@ fn geometry_of(
             let xform = std::array::from_fn(|i2| std::array::from_fn(|j| i.placement[j][i2]));
             Geometry::Instance { block, xform }
         }
-        Shape::Annotation(a) => return annotation_geometry(a, patterns, styles, state),
+        Shape::Annotation(a) => return annotation_geometry(a, space, patterns, styles, state),
         Shape::Mesh(m) => Geometry::Mesh(m.clone()),
         Shape::SubD(s) => Geometry::SubD(s.clone()),
     })
