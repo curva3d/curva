@@ -829,6 +829,28 @@ parts handed to the graphics card (0.8 s; making them at once saved only 0.1 to 
 first frame (0.7 to 2 s, the graphics pipelines made in it among it), and the exact edges, still
 8 s of the threads' time, which copies of one shape could share (#963).
 
+### Meshes on all threads (6 December 2026)
+
+*meshes*' pass drew its 16 rings, 980,000 triangles each, one after another. Meshes now go on all
+threads too (`outlines/space.rs`). Runs had at least 64 objects each, so the 16 rings would all
+have gone in one run on one thread: a mesh now counts as one object for each thousand faces, so
+each big ring goes in a run of its own, while small objects still share runs. Drawn one per run
+on all threads at once, the rings did not raise the memory peak.
+
+The same machine, release builds without debug information, main with #970 against this, run in
+turn both ways round. The first three runs had nothing else building; the last three ran while
+another stream built (14 builds or tests running).
+
+| *meshes* | main | this |
+|---|---|---|
+| **First picture**, quiet | **26.7 s** | **15.7 s, 13.7 s** |
+| **First picture**, busy | **35.2 s, 36.4 s** | **18.7 s** |
+| Time between frames (median) | 10.4 to 14.4 ms | 10.3 to 13.3 ms |
+| Private memory peak | 6.34 to 6.45 GB | 6.32 to 6.45 GB |
+| Graphics memory peak | 1.36 to 1.42 GB | 1.36 to 1.42 GB |
+
+*Large* and *Medium* hold no meshes, so their runs are split as before (*Large* 8.1 s, busy).
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
