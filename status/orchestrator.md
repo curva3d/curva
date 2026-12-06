@@ -13,10 +13,11 @@ it is lifted.*
    M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
    not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
    for work with no release chosen; only the owner moves issues into a release.
-2. **Features: finish or close pull request #725 (BoundingBox, #688)** (since 6 December 2026).
-   Why: no commits since 25 November. Bring it up to date with `main`. Its only failing check is
-   "weakened tests" (a test renamed because Rhino's BoundingBox adds a box). That has gone to the
-   owner. Merge on his yes; close on his no. Instructions are in the pull request.
+2. **Features: finish and merge pull request #725 (BoundingBox, #688)** (since 6 December 2026).
+   Why: no commits since 25 November. **The owner allowed the renamed test** on 6 December: Rhino's
+   BoundingBox adds a box, so the old test checked the wrong behaviour. Bring the branch up to date
+   with `main`, rerun the tests and merge. The weakened-tests flag is expected; the owner's yes is
+   noted in the pull request.
 3. **Display: merge #970 at the start of your next session, before new work** (since 6 December
    2026). Why: it is finished and every check passes. Finished pull requests left open overnight
    cause clashes.
@@ -80,6 +81,14 @@ takes the first issue here that nobody has claimed.*
   issues #911 to #916. It can merge.
 - #206 (spec: shadows in drawings): waiting for the owner's approval since 19 November.
 
-**Waiting for the owner:** #206 (approve or not), #725 (the renamed BoundingBox test), #917 (the
-quarantine), the merge queue (only he can turn it on), and whether a release milestone takes
-anything from Backlog.
+**Owner's answers, same session:** he agreed with every recommendation.
+- **Shadows spec approved.** #206 clashed with `main`, so it was redone as #978 (docs only) and
+  #206 was closed.
+- **#725's renamed test is allowed.** Features finishes and merges it (direction 2).
+- **#917's quarantine may merge.** Brought up to date with `main` by the orchestrator; it merges
+  once its checks pass.
+- **Merge queue: yes.** The orchestrator's attempt to switch it on was blocked by the session's
+  safety check, so the owner switches it on himself. Direction 5 stays until he does.
+
+**Still waiting for the owner:** switching on the merge queue, and whether a release milestone
+takes anything from Backlog.

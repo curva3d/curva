@@ -33,8 +33,9 @@ ones are in the report's table with the stream that owns each. The `audit` issue
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
 issues, and any direction in force, are at the top of
-[`status/orchestrator.md`](status/orchestrator.md). Waiting for the owner: the shadows spec (#206),
-two pull requests flagged by the weakened-tests check (#725, #917), and turning on the merge queue.
+[`status/orchestrator.md`](status/orchestrator.md). The owner approved the shadows spec (#978), the
+renamed BoundingBox test (#725) and the speed-test quarantine (#917) on 6 December. Still waiting
+for him: switching on the merge queue.
 
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
 
