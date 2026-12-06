@@ -217,13 +217,7 @@ impl Pilot {
                 view.placed = None;
                 view.lit = None;
             }
-            // A style lit by the sun, as Massing is, lights its view by the sun (#551); one with its
-            // Shadows layer on casts shadows from the view's sun, whatever the lighting.
-            let mut lit = self.look;
-            if drawing.style.light() == Some(crate::Light::Sun) {
-                lit.lighting = Lighting::Sunlit;
-            }
-            lit.shadows |= drawing.style.shadows;
+            let lit = lit_by(self.look, &drawing.style);
             view.scene.update(world, &mut self.meshes, drawing, lit);
             let lens = drawing.camera.lens();
             if view.placed != Some((lens, size)) {
@@ -255,6 +249,21 @@ impl Pilot {
             .map(|(drawing, _)| picture_of(&apps, self.views.get(&drawing.slot)?))
             .collect()
     }
+}
+
+/// The look a view drawn in `style` gets from Curva's `look`: a style lit by the sun, as Massing
+/// is, lights its view by the sun (#551); one with its Shadows layer on casts shadows from the
+/// view's sun, whatever the lighting, as dark and coloured as the layer says (#226).
+fn lit_by(look: Look, style: &crate::Style) -> Look {
+    let mut lit = look;
+    if style.light() == Some(crate::Light::Sun) {
+        lit.lighting = Lighting::Sunlit;
+    }
+    if style.shadows {
+        lit.shadows = true;
+        lit.shadow_tone = style.shadow_tone;
+    }
+    lit
 }
 
 /// Has `camera` draw this frame, on `background`.
@@ -644,6 +653,7 @@ mod tests {
     mod faces;
     mod grid;
     mod outlines;
+    mod shadows;
     mod sheets;
     mod wires;
 
@@ -1024,6 +1034,8 @@ mod tests {
         let plain = slab_and_box(1.0);
         let mut shadowed = plain.clone();
         shadowed.style.shadows = true;
+        // Full shadows, plain to see: how dark they are is `tests/shadows.rs`'s.
+        shadowed.style.shadow_tone = crate::ShadowTone::default();
         for lighting in [Lighting::Studio, Lighting::Sunlit] {
             pilot.look = Look {
                 lighting,

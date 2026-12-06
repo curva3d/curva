@@ -28,6 +28,8 @@ pub struct Style {
     /// spec `views-and-styles.md` §2.1). Unlike Rhino 8's Shaded mode, whose default light from
     /// the viewer casts them, by the spec.
     pub shadows: bool,
+    /// How dark those shadows are and the colour they darken towards (#226).
+    pub shadow_tone: ShadowTone,
     /// The faces of NURBS, meshes and SubD objects, each as the style sets them apart.
     pub faces: [KindFaces; 3],
     /// How lines thin and fade with distance (spec §2.2, "by distance"); `None` where they do
@@ -36,6 +38,28 @@ pub struct Style {
     /// How many of the model's units make a metre, for `distance`: 1000 for a model in
     /// millimetres, as new models are ([`Style::in_units`]).
     pub units_per_metre: f32,
+}
+
+/// How a style's shadows look (the Shadows layer's strength and colour, spec
+/// `views-and-styles.md` §2.1): in shadow, a face keeps the part of the sun's light that
+/// `strength` leaves, and the rest turns to `colour`'s, so black at full strength takes all the
+/// sun's light away and white none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShadowTone {
+    /// How dark, 0 (no shadow) to 1.
+    pub strength: f32,
+    /// The colour shadows darken towards, red, green and blue from 0 to 1 as stored.
+    pub colour: [f32; 3],
+}
+
+impl Default for ShadowTone {
+    /// Full shadows: none of the sun's light where it is blocked.
+    fn default() -> Self {
+        Self {
+            strength: 1.0,
+            colour: [0.0; 3],
+        }
+    }
 }
 
 /// Lines thinning and fading toward the background with distance: as drawn from `near` to
@@ -185,6 +209,10 @@ impl Style {
             },
             hidden_lines: view.hidden_lines.shown,
             shadows: view.shadows.shown,
+            shadow_tone: ShadowTone {
+                strength: view.shadows.strength.clamp(0.0, 1.0),
+                colour: view.shadows.colour.to_f32(),
+            },
             faces: [FacedKind::Nurbs, FacedKind::Mesh, FacedKind::Subd]
                 .map(|kind| KindFaces::of(view, kind)),
             distance: DistanceFade::of(view),
