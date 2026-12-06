@@ -1899,6 +1899,7 @@ name = "curva-commands"
 version = "0.1.7"
 dependencies = [
  "curva-3dm",
+ "curva-architecture",
  "curva-document",
  "curva-formats",
  "curva-kernel",
