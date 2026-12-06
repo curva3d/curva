@@ -25,6 +25,7 @@ pin Rhino-measured results. Newest first.*
 - **#925 closed, fixed.** On main 74a7bce, with #928 and #929, `MeshBox 0,0,0 2,2,0 2` gives Volume 8, and VolumeCentroid and AreaCentroid both at 1,1,1, as Rhino 8. Two boxes joined into one mesh give Volume 16 and Area 48, as Rhino; VolumeCentroid is 2,1,1. Volume, VolumeCentroid and AreaCentroid are now Same.
 - **#906 closed, fixed.** Closed `InterpCrv` matches Rhino 8 since #907, and stays the same after `Flip` (measured on main 81e8951).
 - **Waiting:** #938 (after #961 merges) and #688 (after #725 merges).
+- **Same\* rows rerun in a test Rhino 8** (spawned for this, settings unchanged but for command counts): DimArea (10×5 plane: Rhino's leader 50.00), DimVolume (10×5×3 box: 150.00), MoveFace and PushPull (top face up 2: volume 250, box to z=5), DupFaceBorder (top face: one curve of 30). Each matches Curva, so all five are now Same. Rhino 8 has no DimArcLength or ExtrudeFace command; DimCurveLength, OffsetCrvOnSrf, Check and Audit need a pick or open a window and wait for a screen.
 
 ## Testing stream — 6 December 2026 (headless, and a test Rhino)
 
@@ -445,7 +446,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 264 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 269 same, 66 same*.
 
 ### Curves
 
@@ -512,7 +513,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ExtrudeCrvToPoint | same |  | side 175.62 in both |
 | RailRevolve | same |  | 314.129 against 314.159 |
 | ExtractSrf | same |  | 50 in both |
-| DupFaceBorder | same* |  | top face: 30 |
+| DupFaceBorder | same |  | top face: 30; Rhino 8 _DupFaceBorder on the top face: one curve, 30 (6 Dec) |
 | EdgeSrf | same |  | area 102.9399 |
 | NetworkSrf | same |  | 109.8230 against 109.8216 |
 | Patch | same |  | fixed in #717 for four sides: 102.9399 against 102.9385 |
@@ -558,8 +559,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Wirecut | same | #729 | keeps one piece (500) as Rhino |
 | EditBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
 | BreakBoolean | same* |  | Curva-only (live booleans); no Rhino 8 command to compare |
-| MoveFace | same* |  | top up 2: 250 |
-| PushPull | same* |  | alias of MoveFace; Rhino 8 PushPull asks for a surface |
+| MoveFace | same |  | top up 2: 250; Rhino 8 _MoveFace on the top face: 250, box to z=5 (6 Dec) |
+| PushPull | same |  | alias of MoveFace; Rhino 8 _PushPull with the top face preselected, 2: 250, as Curva (6 Dec) |
 | Cap | same |  | 785.398 in both |
 | ExtrudeFace | same* |  | top 2: 250 |
 | ChamferSrf | same | #732 | chamfer 14.1421, inputs trimmed to 90/90 as Rhino |
@@ -721,8 +722,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | DimAngle | same* |  | first line, or Points, as Rhino |
 | DimOrdinate | same* |  | Rhino's steps and options |
 | DimCurveLength | same* |  | 31.42 |
-| DimArea | same* |  | 50 |
-| DimVolume | same* |  | 150 |
+| DimArea | same |  | 50 for a 10x5 plane; Rhino 8 DimArea leader 50.00 (test Rhino, 6 Dec) |
+| DimVolume | same |  | 150 for a 10x5x3 box; Rhino 8 DimVolume leader 150.00 (test Rhino, 6 Dec) |
 | DimArcLength | same* |  | 7.854 |
 | Leader | same |  |  |
 | Dot | same |  |  |
