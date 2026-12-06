@@ -36,6 +36,8 @@ pub enum CollapseRefusal {
     LastFace,
     /// Curva's own: a face would come back to a point it already has.
     Pinched,
+    /// No such face (CollapseMeshFace).
+    NotAFace,
 }
 
 /// Each copy of the point that goes in a face along the edge, with the point it goes into and
@@ -56,25 +58,42 @@ impl Mesh {
         b: u32,
     ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
         let topology = Topology::of(self);
-        let place = &topology.place;
-        let ends = place.get(a as usize).zip(place.get(b as usize));
-        let (&pa, &pb) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
-        let uses = topology
-            .edges
-            .get(&(pa.min(pb), pa.max(pb)))
-            .ok_or(CollapseRefusal::NotAnEdge)?;
-        let fixed = |p: u32| {
-            place.iter().filter(|&&q| q == p).count() > 1
-                || topology
-                    .edges
-                    .iter()
-                    .any(|(&(x, y), u)| (x == p || y == p) && u.len() == 1)
-        };
-        let (stays, goes) = match (fixed(pa), fixed(pb)) {
+        let (pa, pb) = edge_ends(&topology, a, b)?;
+        let (stays, goes) = match (fixed(&topology, pa), fixed(&topology, pb)) {
             (true, false) => (pa, pb),
             (false, true) => (pb, pa),
             _ => (pa.min(pb), pa.max(pb)),
         };
+        self.collapsed_into(&topology, stays, goes)
+    }
+
+    /// The edge between points `stays` and `goes` collapsed as [`Mesh::with_edge_collapsed`]
+    /// collapses it, but with `stays` the point that stays, whichever it would keep.
+    ///
+    /// # Errors
+    /// When the edge cannot be collapsed, saying why.
+    pub(crate) fn with_edge_collapsed_onto(
+        &self,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let topology = Topology::of(self);
+        let (ps, pg) = edge_ends(&topology, stays, goes)?;
+        self.collapsed_into(&topology, ps, pg)
+    }
+
+    /// The edge between places `stays` and `goes` collapsed, `stays` staying.
+    fn collapsed_into(
+        &self,
+        topology: &Topology,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let place = &topology.place;
+        let uses = topology
+            .edges
+            .get(&(stays.min(goes), stays.max(goes)))
+            .ok_or(CollapseRefusal::NotAnEdge)?;
         let into = self.copies_into(uses, place, goes);
         let mut went: HashMap<u32, u32> = into.iter().map(|(&g, &(s, _))| (g, s)).collect();
         let faces = self.collapsed_faces(uses, place, &into, &mut went)?;
@@ -186,6 +205,28 @@ impl Mesh {
     }
 }
 
+/// The places at the ends of the edge between points `a` and `b`.
+fn edge_ends(topology: &Topology, a: u32, b: u32) -> Result<(u32, u32), CollapseRefusal> {
+    let place = &topology.place;
+    let ends = place.get(a as usize).zip(place.get(b as usize));
+    let (&pa, &pb) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
+    if topology.edges.contains_key(&(pa.min(pb), pa.max(pb))) {
+        Ok((pa, pb))
+    } else {
+        Err(CollapseRefusal::NotAnEdge)
+    }
+}
+
+/// Whether place `p` is fixed: on the mesh's border, or with copies (other points at its place,
+/// as along an unwelded edge).
+pub(crate) fn fixed(topology: &Topology, p: u32) -> bool {
+    topology.place.iter().filter(|&&q| q == p).count() > 1
+        || topology
+            .edges
+            .iter()
+            .any(|(&(x, y), u)| (x == p || y == p) && u.len() == 1)
+}
+
 /// A face with one corner joined to the next: the second dropped, and the face starting after the
 /// joined corner so that it comes last, as Rhino lays a quad that lost a corner.
 fn joined(mut face: Vec<NewCorner>) -> Vec<NewCorner> {
@@ -215,13 +256,13 @@ fn repaired(face: &mut Vec<NewCorner>, place: &[u32]) -> Option<(u32, u32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::CollapseRefusal;
     use crate::{Attribute, Mesh, Point};
 
     /// The 3 × 3 grid measured in Rhino 8, its points nudged off a square grid.
     #[allow(clippy::approx_constant)] // 3.14 is a measured point, not π
-    const GRID: [Point; 16] = [
+    pub(crate) const GRID: [Point; 16] = [
         [0.0, 0.0, 0.0],
         [1.21, 0.05, 0.0],
         [2.14, 0.1, 0.0],
@@ -246,7 +287,7 @@ mod tests {
 
     /// An `n` × `n` grid on the first rows and columns of [`GRID`], of quads or of triangles split
     /// from each quad's first corner, as measured.
-    fn grid(n: u32, triangles: bool) -> Mesh {
+    pub(crate) fn grid(n: u32, triangles: bool) -> Mesh {
         let points = (0..=n)
             .flat_map(|j| (0..=n).map(move |i| GRID[(4 * j + i) as usize]))
             .collect();
@@ -267,7 +308,7 @@ mod tests {
 
     /// Rhino 8's `Mesh.CreateFromBox` of a 2 × 2 × 2 box, `n` faces along each side: six sides,
     /// every one with points of its own.
-    fn rhino_box(n: u32) -> Mesh {
+    pub(crate) fn rhino_box(n: u32) -> Mesh {
         let sides: [(Point, Point, Point); 6] = [
             ([0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
             ([0.0, 0.0, 2.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
@@ -297,7 +338,7 @@ mod tests {
         mesh(points, &faces)
     }
 
-    fn faces(m: &Mesh) -> Vec<Vec<u32>> {
+    pub(crate) fn faces(m: &Mesh) -> Vec<Vec<u32>> {
         m.faces().map(<[u32]>::to_vec).collect()
     }
 
