@@ -210,6 +210,28 @@ fn an_unwelded_box_stays_closed() {
         assert!(out.vertices().iter().all(|&p| p != went), "{went:?}");
         assert_eq!(out.vertices()[number[c].unwrap() as usize], stays);
     }
+    // Rhino 8, measured on 6 December 2026, joined 4 into 1 and 0 into 3 there: the copies of 0
+    // went to 3's place, the left side's copy of 3 went, and the face was left as the edge 1-3,
+    // closed. Collapsing that edge with 1 staying gives Curva's mesh.
+    let mut points = m.vertices().to_vec();
+    points[38] = points[3];
+    points[45] = points[3];
+    let points = (0..)
+        .zip(points)
+        .filter(|(v, _)| ![0, 4, 46].contains(v))
+        .map(|(_, p)| p)
+        .collect();
+    let mut left: Vec<Vec<u32>> = vec![vec![1, 3, 0], vec![2, 0, 5, 4], vec![0, 3, 6, 5]];
+    for a in [7, 8, 10, 11, 16, 17, 19, 20, 25, 26, 28, 29, 34, 35, 37, 38] {
+        left.push(vec![a, a + 1, a + 4, a + 3]);
+    }
+    left.extend([vec![46, 45, 43], vec![43, 44, 47, 46]]);
+    left.extend([vec![45, 46, 49, 48], vec![46, 47, 50, 49]]);
+    let rhinos = Mesh::new(points, &left).unwrap().with_rebuilt_normals();
+    assert!(rhinos.is_closed());
+    let (closed, _) = rhinos.with_edge_collapsed_onto(0, 2).unwrap();
+    assert_eq!(faces(&out), faces(&closed));
+    assert_eq!(out.vertices(), closed.vertices());
 }
 
 #[test]

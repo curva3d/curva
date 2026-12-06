@@ -2,22 +2,23 @@
 //! the face goes and the faces round it close up, as Rhino 8's help describes ("moves the
 //! vertices of a mesh face to a single vertex").
 //!
-//! Rhino's command, measured on 5 December 2026, stops one point short: it joins all but one of
-//! the face's points and leaves the face as an edge, printing "Output mesh is invalid.". Curva
+//! Rhino's command, measured on 5 and 6 December 2026, stops one join short: it joins all but one
+//! of the face's points and leaves the face as an edge, printing "Output mesh is invalid.". Curva
 //! follows the help and joins that last point too (decided on 6 December 2026, as for
 //! CollapseMeshEdge).
 //!
 //! - **Which point stays:** the last of the face's corners that is fixed (on the mesh's border, or
 //!   with copies, as for CollapseMeshEdge), leaving out the face's last corner; with none, the
-//!   face's last corner. Rhino keeps that point on every measured face: an inner quad listed from
-//!   each of its corners, a border quad, a corner quad and an inner triangle.
+//!   face's last corner. Rhino keeps that point on every measured grid face: an inner quad listed
+//!   from each of its corners, a border quad, a corner quad and an inner triangle. On its own
+//!   unwelded box Rhino joined two pairs instead, keeping that point and one more.
 //! - **The others go** one at a time, round the face from the point that stays, each as
 //!   CollapseMeshEdge collapses the edge to it with that point staying: their copies, the faces
 //!   round them and the numbering change as there. A point that only the face used goes with it,
 //!   and its copies (on an unwelded box's other sides) go as its edge to the point that stays
 //!   takes them. Short of the last point, this gives exactly the mesh Rhino leaves on the inner
-//!   and border quads and the inner triangle. On the corner quad Rhino leaves out another point,
-//!   and collapsing the edge it leaves gives Curva's mesh.
+//!   and border quads and the inner triangle. On the corner quad and the box Rhino joins others,
+//!   and collapsing the edge it leaves gives Curva's mesh, as on every measured face.
 //! - **Refused** as CollapseMeshEdge refuses: when no face would be left, as for a lone face, with
 //!   Rhino's "Cannot collapse last mesh face." (On a lone quad, Rhino asks for a face again.)
 
