@@ -96,13 +96,20 @@ impl Curva {
         {
             self.paint_snap_marker(ui, pane, rect, size, hit);
         }
+        // A box is drawn where a selection is dragged, and where SelWindow and its kin ask.
+        let in_box = self
+            .processor
+            .current_request()
+            .and_then(|request| request.in_box);
         let dragging = self.panes[pane]
             .gestures
             .pressed_at
             .zip(ui.input(|input| input.pointer.latest_pos()))
-            .filter(|(from, to)| !self.takes_position() && is_box_drag(*from, *to));
+            .filter(|(from, to)| {
+                (in_box.is_some() || !self.takes_position()) && is_box_drag(*from, *to)
+            });
         if let Some((from, to)) = dragging {
-            paint_selection_box(ui, rect, from, to);
+            paint_selection_box(ui, rect, from, to, in_box);
         }
     }
 }
