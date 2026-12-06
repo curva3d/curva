@@ -114,13 +114,13 @@ fn chosen_shapes(doc: &curva_document::Document, ids: &[u64]) -> Vec<curva_docum
         .filter(|object| chosen.contains(&object.id))
         .take(MOST_PREVIEW_OBJECTS)
     {
-        match &object.shape {
-            curva_document::Shape::Instance(instance) => shapes.extend(
-                doc.instance_shapes(instance)
+        match object.shape.as_instance() {
+            Some(instance) => shapes.extend(
+                doc.instance_shapes(&instance)
                     .into_iter()
                     .map(|(shape, _)| shape),
             ),
-            shape => shapes.push(shape.clone()),
+            None => shapes.push(object.shape.clone()),
         }
     }
     shapes
@@ -160,13 +160,13 @@ pub(crate) fn opened(
 ) -> Vec<curva_document::Shape> {
     let mut out = Vec::new();
     for shape in shapes {
-        match shape {
-            curva_document::Shape::Instance(instance) => out.extend(
-                doc.instance_shapes(instance)
+        match shape.as_instance() {
+            Some(instance) => out.extend(
+                doc.instance_shapes(&instance)
                     .into_iter()
                     .map(|(shape, _)| shape),
             ),
-            shape => out.push(shape.clone()),
+            None => out.push(shape.clone()),
         }
     }
     out

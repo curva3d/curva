@@ -23,11 +23,11 @@ fn around(boxes: impl Iterator<Item = (Point, Point)>) -> Option<(Point, Point)>
 
 /// An object's extent, a block's from what it draws.
 pub(crate) fn bounds_of(doc: &Document, object: &Object) -> Option<(Point, Point)> {
-    let Shape::Instance(instance) = &object.shape else {
+    let Some(instance) = object.shape.as_instance() else {
         return object.shape.bounds();
     };
     around(
-        doc.instance_shapes(instance)
+        doc.instance_shapes(&instance)
             .iter()
             .filter_map(|(shape, _)| shape.bounds()),
     )
@@ -81,8 +81,9 @@ pub(crate) fn deform_all(
             // Each point moved, as Rhino deforms a mesh; a SubD by its cage.
             Shape::Mesh(m) => Shape::Mesh(m.deformed(map)),
             Shape::SubD(s) => Shape::SubD(s.deformed(map)),
-            // A block is deformed by exploding it first, as in Rhino; text keeps its shape.
-            Shape::Instance(_) | Shape::Annotation(_) => continue,
+            // A block is deformed by exploding it first, as in Rhino; text keeps its shape; an
+            // OPO object is rebuilt from its own values, never bent.
+            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
         };
         made.replace.push((object.id, shape));
     }

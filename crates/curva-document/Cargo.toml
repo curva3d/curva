@@ -17,6 +17,8 @@ curva-mesh = { path = "../curva-mesh" }
 serde = { version = "1", features = ["derive", "rc"] }
 # Exact numbers in files: a body read back a hair off can differ from the one saved.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# OPO types' bytes in files as text (`opo`); already in the tree through other crates.
+base64 = "0.22"
 # The .curva file is a zip package (decision 0015). Only deflate, through zlib-rs, which is pure
 # Rust; none of the C compressors.
 zip = { version = "9.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }

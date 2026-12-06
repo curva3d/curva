@@ -405,6 +405,13 @@ impl Curva {
                         .render(&Message::with("ui.properties.subd_counts", counts)),
                 );
             }
+            Shape::Opo(opo) => {
+                let kind = opo.opo_type.clone();
+                ui.label(
+                    self.text
+                        .render(&Message::with("ui.properties.opo", vec![kind])),
+                );
+            }
             Shape::Instance(instance) => {
                 let name = self
                     .doc

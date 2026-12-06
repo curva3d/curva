@@ -63,7 +63,11 @@ fn stretched_shape(
             }
             Ok(Shape::Body(made))
         }
-        Shape::Instance(_) | Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) => {
+        Shape::Instance(_)
+        | Shape::Opo(_)
+        | Shape::Annotation(_)
+        | Shape::Mesh(_)
+        | Shape::SubD(_) => {
             // The stretch as one affine map, placed on the instance, the text, the mesh or the
             // SubD's cage.
             let stretch = |v: Point| -> Point {

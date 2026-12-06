@@ -1909,6 +1909,7 @@ dependencies = [
 name = "curva-document"
 version = "0.1.7"
 dependencies = [
+ "base64",
  "curva-kernel",
  "curva-mesh",
  "jiff",
