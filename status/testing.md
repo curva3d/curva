@@ -102,6 +102,45 @@ Milestone 0.1.5: 52 closed, 25 open. The open items are 24 issues and PR #1018. 
 - Owner-only spec and plan work while the owner is away: #489, #490, #491.
 - Possibly #235: it's a finished experiment waiting on a decision, not release work.
 
+### Where the macOS CI time goes (7 December 2026, from logs only)
+
+The `checks (macos-latest)` job runs on `macos-26-arm64`. I read the step times and logs of its successful runs on 6 December. The figures cover the job's own running time, not the time it waited for a Mac runner: #1034's merge-queue run waited 87 minutes before it started.
+
+| Step | Before #1034 (runs 47690927020, 47690435536, 47662756692) | With #1034 (runs 47691377844, 47696152391) |
+|---|---|---|
+| Clippy | 5.0–5.5 min | 1.7–3.1 min |
+| Build the tests | 15–16 min: about 12 min compiling, then about 3 min linking the test binaries with debug info | 2.6–5.9 min, with debug info off |
+| Tests | 13 min | 6.6–7.9 min |
+| Whole job | 30–34 min (30 runs averaged 28 min; the longest took 38) | 11.4 and 17.4 min |
+
+**The tests step, by test binary.** Each figure is the old run, then the #1034 run.
+
+| Test binary | Before #1034 | With #1034 |
+|---|---|---|
+| curva-mesh unit tests | 185 s | 106 s |
+| curva-commands unit tests | 164 s | 76 s |
+| curva-viewport unit tests | 157 s | 87 s |
+| curva-kernel unit tests | 75 s | 38 s |
+| `rhino_measured` | 54 s | 27 s |
+| curva-3dm `reading` | 54 s | 20 s |
+| `rhino_measured_sweeps` | 25 s | 11 s |
+| curva-app unit tests | 25 s | 12 s |
+
+Everything else takes under 11 s, and the doc-tests take 2–6 s in all. Two tests in curva-mesh's `to_nurbs` run for over 60 seconds each in a debug build: `faces_pack_as_rhinos_pack_faces` and `around_star_points_the_patches_stay_close_and_close_up`. They hold up the rest of curva-mesh's binary.
+
+**What cuts it, without dropping a test:**
+
+1. **#1034 as it stands.** The dependency cache and turning off debug info already take the job from about 32 minutes to 11–17 minutes:
+   - The test build no longer recompiles every dependency (12 min down to under 3 min when the cache hits).
+   - Linking without debug info saves about 3 minutes.
+
+   The tests step also ran about 2× faster in the two runs with #1034. Two runs can't separate debug info from runner-to-runner variation.
+2. **Run the test binaries side by side.** `cargo test` runs one binary at a time, so the step takes the sum of the binaries (397 s). With `cargo nextest run` plus a separate `cargo test --doc`, every test from every binary shares the runner's 3 cores. The step would then be bounded by the longest test (over 60 s) and the total work divided by the cores: about 2.5–3 min instead of 7. It needs nextest installed from a pinned, cached release. The doc-tests stay under `cargo test --doc`.
+3. **Optimise the hot code under test.** Setting `[profile.test.package.curva-mesh] opt-level = 1` (and the same for solidcore, which curva-mesh calls) would speed up the two 60-second tests several times over. The cost is a slower build of those crates, which the cache absorbs. I haven't measured it, so it needs one trial run before we keep it.
+4. **Nothing Mac-specific is worth doing.** Without debug info, linking is no longer a large share. The newer macOS linker is already in use, and there's no dsymutil step because debug info is off.
+
+**Not a CI-speed problem.** The worst cost is waiting for a Mac runner: 87 minutes in the queue against an 11-minute job. The concurrency group in `testing-ci-concurrency` cancels superseded PR runs, so they free their Mac runners for the queue.
+
 ### Speed against Rhino 8 (6 December 2026)
 
 Ten common modelling commands were timed on the same inputs. Curva was main 4d8218a, run headless in a release build through the command processor; Rhino 8 used RunScript with redraw off. Neither time includes display meshing. Curva's figure is the mean of 3 runs and Rhino's the mean of 2, on the same Windows machine.
