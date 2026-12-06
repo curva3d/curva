@@ -8,6 +8,38 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 6 December 2026 — first session: OPO wall and door tested (#973)
+
+**Done:**
+- **Studied OPO** (`opo` decisions 0021 to 0029, `creating-walls.md`, the `opo-rs` crates, the
+  library's wall and door). Applications use one crate, `opo-engine`: load, evaluate, `build_scene`
+  (joins, openings), exact geometry only.
+- **Tested wall and door in Curva** with a throwaway program, `experiments/opo-wall-door` (its own
+  workspace, not in Curva's build). It works: the door is placed and cut, corners join, Curva's
+  kernel builds every solid exactly at all three levels, pictures from `curva --picture`. The slow
+  part is Curva's kernel (0.1 to 1 s per wall with a door, 1.8 s for a 9-wall house); OPO itself
+  takes under 10 ms.
+- **Spec for approval:** `docs/specs/opo-walls-and-doors.md`, PR #975, with pictures, eleven "OPO
+  could improve" points and five Curva issues (filed once the spec is approved).
+- **Section 5b:** PR #977 (OPO replaces `.curvaobj`, decision 0043).
+- **While waiting:** the five Curva issues are drafted in `E:\curva-scratch\architecture\`, to file
+  on approval. Spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances
+  (study copies in `E:\bim-study`, GPL, read only). #977 is in the merge queue.
+
+**Owner's answers (via the orchestrator):** spec approved; option A for double-click; Curva mirrors doors; OPO points go to OPO; checklist not found, so the spec guesses it (§10). Curva issues filed: #987 to #991.
+
+**Known problems found:** door hinge and swing flips don't change OPO's geometry; Curva's plan cuts
+the closed door leaf where OPO draws it open; no IFC writer on either side.
+
+**Handoff notes:**
+- OPO study copies and built objects: `E:\opo-study` (`built/` holds the library wall and door,
+  `pics/` the raw pictures, `.cache/` the IFC schema data). Read-only; never push from them.
+- Build folders: `E:\curva-target-973` (Curva release, for pictures) and `E:\curva-target-973x`
+  (the test). Remove them and the worktrees `E:\curva-973` and `E:\curva-973b` when #975 and #977
+  close.
+- The release binary is `curva-app.exe`; picture mode reads a model with
+  `--run "Import;<path>"`.
+
 ## 6 December 2026 — stream started (decision 0042)
 
 **Started** by the owner, before the big-scene speed target is met (his choice: the first weeks

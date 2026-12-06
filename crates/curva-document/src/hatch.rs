@@ -198,11 +198,14 @@ pub fn pat_file_patterns(text: &str) -> Result<Vec<Pattern>, String> {
 /// rather than freezing the program.
 pub const MOST_PIECES: usize = 20_000;
 
+/// Moves a place where a pattern line crosses a ring onto the true outline, given the ring's
+/// index, the place and the line's direction.
+pub type Exact<'a> = &'a dyn Fn(usize, [f64; 2], [f64; 2]) -> [f64; 2];
+
 /// The pieces of a pattern's lines inside a region, in the region's plane coordinates. `rings`
 /// are closed polygons (outer outline and holes alike; inside is even–odd), `scale` multiplies
 /// the pattern's sizes, `rotation` (radians) turns it about `base`.
 #[must_use]
-// CUSTOM KERNEL OPERATION: hatch-patterns
 pub fn pattern_pieces(
     pattern: &Pattern,
     rings: &[Vec<[f64; 2]>],
@@ -210,90 +213,201 @@ pub fn pattern_pieces(
     rotation: f64,
     base: [f64; 2],
 ) -> Vec<([f64; 2], [f64; 2])> {
+    pattern_pieces_exact(pattern, rings, (scale, rotation), base, &|_, at, _| at)
+}
+
+/// As [`pattern_pieces`], with `(scale, rotation)` together, and each place a line crosses a ring
+/// handed to `exact`, to be moved onto the curve the ring was drawn from.
+#[must_use]
+// CUSTOM KERNEL OPERATION: hatch-patterns
+pub fn pattern_pieces_exact(
+    pattern: &Pattern,
+    rings: &[Vec<[f64; 2]>],
+    (scale, rotation): (f64, f64),
+    base: [f64; 2],
+    exact: Exact<'_>,
+) -> Vec<([f64; 2], [f64; 2])> {
     let mut pieces = Vec::new();
     let points: Vec<[f64; 2]> = rings.iter().flatten().copied().collect();
     if points.is_empty() || !scale.is_finite() || scale <= 0.0 {
         return pieces;
     }
-    for family in &pattern.lines {
-        let spacing = (family.spacing * scale).abs();
-        if !spacing.is_finite() || spacing <= 1e-12 {
+    for line in &pattern.lines {
+        let Some(family) = Family::new(line, scale, rotation, base) else {
             continue;
+        };
+        if family
+            .add_pieces(rings, &points, exact, &mut pieces)
+            .is_break()
+        {
+            break;
         }
-        let angle = family.angle.to_radians() + rotation;
+    }
+    pieces
+}
+
+/// One family of a pattern's lines, scaled and turned into the region's plane.
+struct Family {
+    origin: [f64; 2],
+    along: [f64; 2],
+    across: [f64; 2],
+    spacing: f64,
+    shift: f64,
+    dashes: Vec<f64>,
+    period: f64,
+}
+
+impl Family {
+    fn new(line: &PatternLine, scale: f64, rotation: f64, base: [f64; 2]) -> Option<Self> {
+        let spacing = (line.spacing * scale).abs();
+        if !spacing.is_finite() || spacing <= 1e-12 {
+            return None;
+        }
+        let angle = line.angle.to_radians() + rotation;
         let along = [angle.cos(), angle.sin()];
-        let across = [-along[1], along[0]];
         // The family's origin, turned with the pattern about the base point.
         let (s, c) = rotation.sin_cos();
-        let o = [family.origin[0] * scale, family.origin[1] * scale];
-        let origin = [base[0] + o[0] * c - o[1] * s, base[1] + o[0] * s + o[1] * c];
-        let rel = |p: [f64; 2]| [p[0] - origin[0], p[1] - origin[1]];
-        let dot = |a: [f64; 2], b: [f64; 2]| a[0] * b[0] + a[1] * b[1];
+        let o = [line.origin[0] * scale, line.origin[1] * scale];
+        // The spacing's sign says which way successive lines go; either way, cover the region.
+        let sign = line.spacing.signum() * scale.signum();
+        let dashes: Vec<f64> = line.dashes.iter().map(|d| d * scale).collect();
+        Some(Self {
+            origin: [base[0] + o[0] * c - o[1] * s, base[1] + o[0] * s + o[1] * c],
+            along,
+            across: [-along[1], along[0]],
+            spacing,
+            shift: line.shift * scale * sign,
+            period: dashes.iter().map(|d| d.abs()).sum(),
+            dashes,
+        })
+    }
+
+    /// How far `p` is along the lines and across them, from the family's origin.
+    fn place(&self, p: [f64; 2]) -> (f64, f64) {
+        let rel = [p[0] - self.origin[0], p[1] - self.origin[1]];
+        let dot = |a: [f64; 2]| rel[0] * a[0] + rel[1] * a[1];
+        (dot(self.along), dot(self.across))
+    }
+
+    /// The point `t` along the line `offset` across.
+    fn at(&self, offset: f64, t: f64) -> [f64; 2] {
+        std::array::from_fn(|i| self.origin[i] + self.across[i] * offset + self.along[i] * t)
+    }
+
+    /// Adds the pieces of every line of the family that crosses the region, stopping at
+    /// [`MOST_PIECES`].
+    fn add_pieces(
+        &self,
+        rings: &[Vec<[f64; 2]>],
+        points: &[[f64; 2]],
+        exact: Exact<'_>,
+        pieces: &mut Vec<([f64; 2], [f64; 2])>,
+    ) -> std::ops::ControlFlow<()> {
         let (low, high) = points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-            let v = dot(rel(*p), across);
+            let v = self.place(*p).1;
             (lo.min(v), hi.max(v))
         });
-        // The spacing's sign says which way successive lines go; either way, cover the region.
-        let sign = family.spacing.signum() * scale.signum();
-        let shift = family.shift * scale * sign;
-        let dashes: Vec<f64> = family.dashes.iter().map(|d| d * scale).collect();
-        let period: f64 = dashes.iter().map(|d| d.abs()).sum();
-        let first = (low / spacing).floor() as i64;
-        let last = (high / spacing).ceil() as i64;
+        // How near a corner must be to a line to count as on it.
+        let tolerance = (high - low).max(self.spacing) * 1e-9;
+        let first = (low / self.spacing).floor() as i64;
+        let last = (high / self.spacing).ceil() as i64;
         for k in first..=last {
-            let offset = k as f64 * spacing;
-            // Where this line crosses the rings, as distances along it.
-            let mut hits = Vec::new();
-            for ring in rings {
-                for (i, a) in ring.iter().enumerate() {
-                    let b = ring[(i + 1) % ring.len()];
-                    let (da, db) = (dot(rel(*a), across) - offset, dot(rel(b), across) - offset);
-                    if (da > 0.0) != (db > 0.0) {
-                        let t = da / (da - db);
-                        let p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-                        hits.push(dot(rel(p), along));
-                    }
+            let offset = k as f64 * self.spacing;
+            for span in self.spans(rings, offset, tolerance, exact) {
+                self.add_dashes(k, offset, span, pieces);
+                if pieces.len() >= MOST_PIECES {
+                    return std::ops::ControlFlow::Break(());
                 }
             }
-            hits.sort_by(f64::total_cmp);
-            let at = |t: f64| {
-                [
-                    origin[0] + across[0] * offset + along[0] * t,
-                    origin[1] + across[1] * offset + along[1] * t,
-                ]
-            };
-            for &[from, to] in hits.as_chunks::<2>().0 {
-                if dashes.is_empty() || period < 1e-12 {
-                    pieces.push((at(from), at(to)));
-                } else {
-                    // Dashes start from where the line's own shift puts them.
-                    let phase = k as f64 * shift;
-                    let mut t = phase + ((from - phase) / period).floor() * period;
-                    'dashes: while t < to {
-                        for d in &dashes {
-                            let end = t + d.abs();
-                            if *d >= 0.0 {
-                                let (a, b) = (t.max(from), end.min(to));
-                                if *d == 0.0 && t >= from && t <= to {
-                                    pieces.push((at(t), at(t)));
-                                } else if b > a {
-                                    pieces.push((at(a), at(b)));
-                                }
-                            }
-                            t = end;
-                            if pieces.len() >= MOST_PIECES || t >= to {
-                                break 'dashes;
-                            }
-                        }
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    /// The stretches of the line `offset` across that lie strictly inside the region, as
+    /// distances along it. As in Rhino 8, a line along an outline leaves that outline out: one
+    /// along the outer edge draws nothing, one along a hole's edge stops at the hole (#477).
+    fn spans(
+        &self,
+        rings: &[Vec<[f64; 2]>],
+        offset: f64,
+        tolerance: f64,
+        exact: Exact<'_>,
+    ) -> Vec<[f64; 2]> {
+        let mut hits = Vec::new();
+        let mut on = Vec::new();
+        for (r, ring) in rings.iter().enumerate() {
+            for (i, a) in ring.iter().enumerate() {
+                let b = ring[(i + 1) % ring.len()];
+                let ((ta, da), (tb, db)) = (self.place(*a), self.place(b));
+                let side = |d: f64| {
+                    if (d - offset).abs() <= tolerance {
+                        0.0
+                    } else {
+                        d - offset
+                    }
+                };
+                let (da, db) = (side(da), side(db));
+                if da == 0.0 && db == 0.0 {
+                    on.push([ta.min(tb), ta.max(tb)]);
+                } else if (da > 0.0) != (db > 0.0) {
+                    let t = da / (da - db);
+                    let p = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t);
+                    hits.push(self.place(exact(r, p, self.along)).0);
+                }
+            }
+        }
+        hits.sort_by(f64::total_cmp);
+        let mut spans: Vec<[f64; 2]> = hits.as_chunks::<2>().0.to_vec();
+        for [c0, c1] in on {
+            spans = spans
+                .into_iter()
+                .flat_map(|[a, b]| {
+                    if c1 <= a || c0 >= b {
+                        return vec![[a, b]];
+                    }
+                    [[a, c0], [c1, b]]
+                        .into_iter()
+                        .filter(|[p, q]| q > p)
+                        .collect()
+                })
+                .collect();
+        }
+        spans
+    }
+
+    /// Adds the dashes of line `k` that fall in `[from, to]`, or all of it for a solid line.
+    fn add_dashes(
+        &self,
+        k: i64,
+        offset: f64,
+        [from, to]: [f64; 2],
+        pieces: &mut Vec<([f64; 2], [f64; 2])>,
+    ) {
+        if self.dashes.is_empty() || self.period < 1e-12 {
+            pieces.push((self.at(offset, from), self.at(offset, to)));
+            return;
+        }
+        // Dashes start from where the line's own shift puts them.
+        let phase = k as f64 * self.shift;
+        let mut t = phase + ((from - phase) / self.period).floor() * self.period;
+        while t < to {
+            for d in &self.dashes {
+                let end = t + d.abs();
+                if *d >= 0.0 {
+                    let (a, b) = (t.max(from), end.min(to));
+                    if *d == 0.0 && t >= from && t <= to {
+                        pieces.push((self.at(offset, t), self.at(offset, t)));
+                    } else if b > a {
+                        pieces.push((self.at(offset, a), self.at(offset, b)));
                     }
                 }
-                if pieces.len() >= MOST_PIECES {
-                    return pieces;
+                t = end;
+                if pieces.len() >= MOST_PIECES || t >= to {
+                    return;
                 }
             }
         }
     }
-    pieces
 }
 
 #[cfg(test)]

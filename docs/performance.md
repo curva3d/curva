@@ -802,6 +802,55 @@ time); 0.8 s for the scene's parts (`SceneParts::shared`); then 2.9 s until the 
 drawing the first, as on main. *Meshes*' 17 s are its 16 rings drawn in turn. Next: solids, and
 blocks of them, drawn on all threads too.
 
+### Solids on all threads (6 December 2026)
+
+After curves, *Large*'s pass spent 5.1 s on its 10,000 solids' exact edges for snapping
+(`Body::edge_curves`), one solid at a time. Solids, surfaces and instances of blocks holding only
+curves, solids and surfaces now go on all threads too, in runs, each with a cache of its own
+(`outlines/space.rs`). The geometry engine is one for the whole program, behind a lock: drawn that
+way at first, the threads waited for one another, 63 s of their time for no gain. Each run now asks
+an engine of its own (`curva_kernel::parallel::on_own_engine`), as importing and repairing do.
+
+The same machine, quiet, release builds without debug information, main 49337ee against this. The
+timers' runs come from local builds of both with timers; the first pictures without timers from
+builds without them.
+
+| | *Large*, main | *Large*, this | *Medium*, main | *Medium*, this |
+|---|---|---|---|---|
+| Working out the scene | 7.0 s, 6.9 s | 3.0 s, 2.8 s | 1.8 s | 1.9 s |
+| Of which solids' exact edges | 5.1 s, in turn | 8.0 s of the threads' time | 0.01 s | 0.02 s |
+| **First picture** (without timers) | **12.3 s, 12.9 s** | **9.5 s, 9.3 s** | 39.4 s | 40.7 s |
+
+*meshes*' first picture is unchanged (26.3 s against 26.6 s). The work per frame stays within the
+runs' spread (12.3 to 15.0 ms on *Large* both ways).
+
+What *Large*'s first picture still waits for: making the scene (2.7 s, the benchmark's own), the
+parts handed to the graphics card (0.8 s; making them at once saved only 0.1 to 0.2 s), drawing the
+first frame (0.7 to 2 s, the graphics pipelines made in it among it), and the exact edges, still
+8 s of the threads' time, which copies of one shape could share (#963).
+
+### Meshes on all threads (6 December 2026)
+
+*meshes*' pass drew its 16 rings, 980,000 triangles each, one after another. Meshes now go on all
+threads too (`outlines/space.rs`). Runs had at least 64 objects each, so the 16 rings would all
+have gone in one run on one thread: a mesh now counts as one object for each thousand faces, so
+each big ring goes in a run of its own, while small objects still share runs. Drawn one per run
+on all threads at once, the rings did not raise the memory peak.
+
+The same machine, release builds without debug information, main with #970 against this, run in
+turn both ways round. The first three runs had nothing else building; the last three ran while
+another stream built (14 builds or tests running).
+
+| *meshes* | main | this |
+|---|---|---|
+| **First picture**, quiet | **26.7 s** | **15.7 s, 13.7 s** |
+| **First picture**, busy | **35.2 s, 36.4 s** | **18.7 s** |
+| Time between frames (median) | 10.4 to 14.4 ms | 10.3 to 13.3 ms |
+| Private memory peak | 6.34 to 6.45 GB | 6.32 to 6.45 GB |
+| Graphics memory peak | 1.36 to 1.42 GB | 1.36 to 1.42 GB |
+
+*Large* and *Medium* hold no meshes, so their runs are split as before (*Large* 8.1 s, busy).
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
