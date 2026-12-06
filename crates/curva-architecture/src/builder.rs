@@ -10,12 +10,16 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use crate::doors::{DOOR_TYPE, DoorPlacement, PlacedDoor};
-use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build};
+use crate::joins::{self, Bounds};
+use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use std::collections::{BTreeSet, HashSet};
+
+/// How near, in millimetres, the end of a wall must come to another wall to meet it.
+const TOUCHING: f64 = 1.0;
 
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
@@ -37,10 +41,29 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None => {}
         }
     }
+    // Where the walls stood before, so the walls they met there let go of their corners: their
+    // built copies as built, where they stood (a moved wall's placement has moved already).
+    let was: Vec<Bounds> = walls
+        .iter()
+        .filter_map(|&wall| {
+            let built = doc.opo_object(wall)?.built?;
+            let copy = doc.definitions().iter().find(|d| d.id == built)?;
+            copy.objects
+                .iter()
+                .filter_map(|o| o.shape.bounds())
+                .reduce(|(lo, hi), (a, b)| {
+                    (
+                        std::array::from_fn(|k| lo[k].min(a[k])),
+                        std::array::from_fn(|k| hi[k].max(b[k])),
+                    )
+                })
+        })
+        .collect();
     let unit = doc.state().unit.millimetres();
-    let mut out: Vec<Rebuilt> = walls
+    let all = joins::walls(doc);
+    let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        .filter_map(|wall| rebuild_wall(doc, wall, unit, None).ok())
+        .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
         .flatten()
         .collect();
     // A door's copy is made once: later doors of the same key, and doors whose copy the
@@ -110,14 +133,25 @@ pub fn door_preview(doc: &Document, wall: u64, door: Host) -> Result<Vec<Shape>,
     let path = wall_path(doc, wall)?;
     let frame =
         host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    // The walls it meets too, so the corners show joined as they will be.
+    let group = joins::groups(
+        &joins::walls(doc),
+        &BTreeSet::from([wall]),
+        &[],
+        TOUCHING / unit,
+    )
+    .into_iter()
+    .next()
+    .unwrap_or_else(|| vec![wall]);
     let mut shapes = Vec::new();
-    for made in rebuild_wall(doc, wall, unit, Some(door))? {
+    for made in rebuild_group(doc, &group, unit, Some(door))? {
         let placed = made.object == NEW_DOOR;
+        let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
             shapes.push(match shape {
                 Shape::Body(b) if placed => Shape::Body(b.transformed(frame).map_err(fail)?),
                 Shape::Curve(c) if placed => Shape::Curve(c.mapped_affine(frame).map_err(fail)?),
-                shape if made.object == wall => shape,
+                shape if a_wall => shape,
                 _ => continue,
             });
         }
@@ -138,52 +172,71 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .ok_or_else(|| WallError(format!("{id} is no wall with a path")))
 }
 
-/// One wall and the doors in it, built; with `new_door` too, as [`NEW_DOOR`], when one is being
-/// placed.
-fn rebuild_wall(
+/// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
+/// as [`NEW_DOOR`], when one is being placed in one of them.
+fn rebuild_group(
     doc: &Document,
-    id: u64,
+    walls: &[u64],
     unit: f64,
     new_door: Option<Host>,
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let wall = doc
-        .opo_object(id)
-        .ok_or_else(|| WallError(format!("{id} is no wall")))?;
-    let path: Vec<Point> = wall_path(doc, id)?
-        .iter()
-        .map(|p| p.map(|c| c * unit))
-        .collect();
+    let mut runs = Vec::new();
     let mut doors = Vec::new();
     let mut hosted = Vec::new();
-    let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
-        let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
-        Some((door, object.host?))
-    });
-    for (door, host) in in_wall.chain(new_door.map(|h| (NEW_DOOR, h))) {
-        let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
-            continue;
-        };
-        doors.push(DoorPlacement {
-            wall: piece,
-            at,
-            hinge_flipped: host.hinge_flipped,
-            swing_flipped: host.swing_flipped,
+    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
+    let (mut first_piece, mut first_solid) = (0, 0);
+    let mut starts = Vec::new();
+    for &id in walls {
+        let wall = doc
+            .opo_object(id)
+            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
+        let path: Vec<Point> = wall_path(doc, id)?
+            .iter()
+            .map(|p| p.map(|c| c * unit))
+            .collect();
+        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
+            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
+            Some((door, object.host?))
         });
-        hosted.push(door);
+        let new = new_door.filter(|h| h.wall == id).map(|h| (NEW_DOOR, h));
+        for (door, host) in in_wall.chain(new) {
+            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
+                continue;
+            };
+            doors.push(DoorPlacement {
+                wall: first_piece + piece,
+                at,
+                hinge_flipped: host.hinge_flipped,
+                swing_flipped: host.swing_flipped,
+            });
+            hosted.push(door);
+        }
+        let solids = path
+            .windows(2)
+            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
+            .count();
+        starts.push((id, first_solid..first_solid + solids));
+        first_piece += path.len() - 1;
+        first_solid += solids;
+        runs.push((path, WallSettings::from_values(&wall.values)));
     }
-    let settings = WallSettings::from_values(&wall.values);
-    let built = build(&[path], &doors, &settings, Detail::Medium)?;
+    let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
-    let mut shapes = Vec::new();
-    for body in built.solids {
-        shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
+    let mut out = Vec::new();
+    for (id, range) in starts {
+        let mut shapes = Vec::new();
+        for (body, wall) in built.solids.iter().zip(&built.solid_walls) {
+            if range.contains(wall) {
+                shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
+            }
+        }
+        out.push(Rebuilt {
+            object: id,
+            key: format!("wall {id}"),
+            shapes: Some(shapes),
+            placement: Some(PLACED_AS_IS),
+        });
     }
-    let mut out = vec![Rebuilt {
-        object: id,
-        key: format!("wall {id}"),
-        shapes: Some(shapes),
-        placement: Some(PLACED_AS_IS),
-    }];
     for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
         out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
     }

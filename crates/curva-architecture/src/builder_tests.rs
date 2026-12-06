@@ -249,3 +249,28 @@ fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
     let (lo, hi) = swing(true);
     assert!(lo[1] < -700.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
 }
+
+#[test]
+fn walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away() {
+    let (mut doc, first, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let mut second =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    // Mitred: the first wall reaches the outer corner, half a thickness past the drawn line.
+    let (_, hi) = bounds(&shapes(&doc, first));
+    assert!((hi[0] - 5115.0).abs() < 1.0, "{hi:?}");
+    let (lo, _) = bounds(&shapes(&doc, second));
+    assert!((lo[1] + 115.0).abs() < 1.0, "{lo:?}");
+    // Moved away, the first wall ends square at its drawn end again.
+    doc.translate(&[second], [9000.0, 9000.0, 0.0]);
+    doc.refresh_history();
+    let (_, hi) = bounds(&shapes(&doc, first));
+    assert!((hi[0] - 5000.0).abs() < 1.0, "{hi:?}");
+}
