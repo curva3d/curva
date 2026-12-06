@@ -9,6 +9,17 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 6 December 2026
+
+**UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
+fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
+go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
+two new vertices; they stop at picked edges, borders and faces already apart, as Rhino's do (an edge apart at one end
+only does not stop the wider of the two walks, after openNURBS's `IsUnweldedEdge`). Copies made at an earlier edge are
+made again, kept vertices come first and unused ones go. Each new vertex's normal is the plain sum of its walk's face
+normals, as Rhino's: the corner-angle weighting added with mesh Bevel is gone, and Bevel's measured normals are
+unchanged. `Mesh::with_edges_unwelded`.
+
 ## 5 December 2026
 
 **SubDEllipsoid and SubDTruncatedCone start from Rhino 8's counts (#938):** SubDEllipsoid now starts at 3 faces up and 4 around (10 points, 8 faces), and SubDTruncatedCone open, at 2 faces up and 4 around (12 points, 8 faces). These are the values the testing stream measured in a fresh Rhino 8, where Curva started at 10 by 10 and at a closed 8 by 3. Not here yet: the rest of #938, Rhino's other ways to pick the four primitives.
@@ -17,7 +28,7 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 **SwapMeshEdge refuses in Rhino 8's words:** an edge it cannot swap now gets "Select a mesh edge shared by two triangles.", the words the testing stream found in Rhino, where Curva said "Choose a mesh edge between two triangles."
 
-**Unweld, as Rhino 8 measured (#847):** a new command that unwelds meshes along their folds, in place. Round each point, faces next to each other come apart where their normals turn by more than the angle (10 at first), and each piece gets a point of its own, so the mesh shades with a hard edge there. The numbering is Rhino's: points that stay in one piece keep their vertex and come first, the new ones follow point by point, and points no face uses go. With `ModifyNormals` (on at first) each new point takes the plain sum of its faces' normals, as measured; without it, each keeps its old normal. The order round each point is Rhino's own, so at an edge with three or more faces the same faces stay together as in Rhino. Rhino asks again after a typed angle, until Enter; Curva takes the typed angle. Found while measuring, and next: Rhino's UnweldEdge numbers its points as Unweld does and sums its normals without weighting by corner angle, and Curva's UnweldEdge does neither yet.
+**Unweld, as Rhino 8 measured (#847):** a new command that unwelds meshes along their folds, in place. Round each point, faces next to each other come apart where their normals turn by more than the angle (10 at first), and each piece gets a point of its own, so the mesh shades with a hard edge there. The numbering is Rhino's: points that stay in one piece keep their vertex and come first, the new ones follow point by point, and points no face uses go. With `ModifyNormals` (on at first) each new point takes the plain sum of its faces' normals, as measured; without it, each keeps its old normal. The order round each point is Rhino's own, so at an edge with three or more faces the same faces stay together as in Rhino. Rhino asks again after a typed angle, until Enter; Curva takes the typed angle. Found while measuring: Rhino's UnweldEdge numbers its points as Unweld does and sums its normals without weighting by corner angle, which Curva's UnweldEdge now does too (see UnweldEdge above).
 
 **SplitMeshEdge, as Rhino 8 measured (#847):** a new command that splits a mesh edge at points picked on it, in place. After the edge, it asks for points on it until Enter; the pointer stays on the edge, and a typed number is a distance from the edge's lower-numbered point. The new points are sorted along the edge and numbered after the mesh's points, with their normals, texture coordinates and colours in proportion. The faces along the edge become Rhino's triangles: a quad's far triangle goes to the point nearest the middle, and the pieces of the edge go to the corners beside its ends. Unwelded meshes behave as Rhino's do: a face with copies gives its triangles points of their own, and points no face uses then go. Differences: Rhino snaps a pick near an end to the end (which alone gives faces with no area, and with other points changes nothing), and Curva asks for such a point again; on Rhino's own box Rhino kept only one of two points, and Curva keeps both; Rhino asks for another edge after each edge's points, and Curva asks for points on each picked edge in turn (#936). A face of more than four corners, which Rhino does not have, takes the points as corners. Not measured: which of two points exactly as near the middle Rhino takes.
 
