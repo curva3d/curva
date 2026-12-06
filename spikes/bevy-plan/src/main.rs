@@ -45,6 +45,8 @@ const PX_PER_MM: f64 = 6.0;
 /// The zoomed comparison: 4x, centred on a cut wall and the hatch (page millimetres, y up).
 const ZOOM: f64 = 4.0;
 const ZOOM_CENTRE: [f64; 2] = [120.0, 108.5];
+/// With `CHECKS=1`, the zoomed comparison looks at the words and dashes instead.
+const CHECKS_ZOOM_CENTRE: [f64; 2] = [70.0, 33.0];
 /// How finely round caps and joins are cut into triangles, in paper millimetres.
 const TOLERANCE: f32 = 0.005;
 
@@ -53,7 +55,26 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
 
     let started = Instant::now();
-    let page = plan_page();
+    let mut page = plan_page();
+    let zoom_centre = if std::env::var_os("CHECKS").is_some() {
+        CHECKS_ZOOM_CENTRE
+    } else {
+        ZOOM_CENTRE
+    };
+    // `CHECKS=1`: dashed lines and words below the plan, for the open checks.
+    if std::env::var_os("CHECKS").is_some() {
+        page.marks.extend(check_marks());
+    }
+    // `COPIES=n`: every mark n times over, exactly on itself, for a sheet n times as full; the
+    // picture stays the same, so it still compares with the print.
+    let copies: usize = std::env::var("COPIES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(1);
+    let one = page.marks.clone();
+    for _ in 1..copies {
+        page.marks.extend(one.iter().cloned());
+    }
     let lines = page
         .marks
         .iter()
@@ -71,9 +92,9 @@ fn main() {
     let reference = rasterise_pdf(&pdf, size, 1.0, [0.0, 0.0]);
     save_png(&out.join("plan-pdf.png"), size, &reference);
     let zoom_low = [
-        ZOOM_CENTRE[0] - PAGE[0] / ZOOM / 2.0,
+        zoom_centre[0] - PAGE[0] / ZOOM / 2.0,
         // Top edge of the zoomed window, measured down from the page's top, for hayro.
-        PAGE[1] - (ZOOM_CENTRE[1] + PAGE[1] / ZOOM / 2.0),
+        PAGE[1] - (zoom_centre[1] + PAGE[1] / ZOOM / 2.0),
     ];
     let reference_zoom = rasterise_pdf(&pdf, size, ZOOM, zoom_low);
     save_png(&out.join("plan-pdf-zoom.png"), size, &reference_zoom);
@@ -107,7 +128,7 @@ fn main() {
         );
         println!("1x:  {}", difference(&pixels, &reference));
 
-        viewer.look(ZOOM, ZOOM_CENTRE);
+        viewer.look(ZOOM, zoom_centre);
         let zoomed = viewer.picture();
         save_png(
             &out.join(format!("plan-bevy-{samples}x-zoom.png")),
@@ -177,6 +198,7 @@ fn page_mesh(page: &Page) -> Mesh {
                 closed,
                 colour,
                 width,
+                dashes,
                 ..
             } => {
                 // A hairline (0) draws a quarter point wide, as the PDF does.
@@ -189,18 +211,32 @@ fn page_mesh(page: &Page) -> Mesh {
                     .with_line_width(mm as f32)
                     .with_line_cap(LineCap::Round)
                     .with_line_join(LineJoin::Round);
-                stroke
-                    .tessellate_path(
-                        &path_of(points, *closed),
-                        &options,
-                        &mut BuffersBuilder::new(&mut buffers, |v: StrokeVertex| {
-                            v.position().to_array()
-                        }),
-                    )
-                    .unwrap();
+                // lyon does not dash: Curva cuts the dashes itself, each drawn as an open line
+                // with round ends, as the PDF's round caps end every dash.
+                let runs = if dashes.is_empty() {
+                    vec![(points.clone(), *closed)]
+                } else {
+                    dashes_of(points, *closed, dashes)
+                        .into_iter()
+                        .map(|dash| (dash, false))
+                        .collect()
+                };
+                for (run, closed) in &runs {
+                    stroke
+                        .tessellate_path(
+                            &path_of(run, *closed),
+                            &options,
+                            &mut BuffersBuilder::new(&mut buffers, |v: StrokeVertex| {
+                                v.position().to_array()
+                            }),
+                        )
+                        .unwrap();
+                }
                 colour
             }
-            Mark::Fill { contours, colour } => {
+            Mark::Fill {
+                contours, colour, ..
+            } => {
                 let mut builder = Path::builder();
                 for contour in contours {
                     for (i, p) in contour.iter().enumerate() {
@@ -255,10 +291,14 @@ struct Viewer {
 
 impl Viewer {
     fn new(mesh: Mesh, size: [u32; 2], samples: u32) -> Self {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        // From the environment, as Curva's headless devices (#1035): `WGPU_ADAPTER_NAME` picks the
+        // software card to check a machine without a graphics card.
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(&instance, None))
                 .unwrap();
+        eprintln!("adapter: {:?}", adapter.get_info().name);
         // The recommended card's full features (decision 0026), for eight samples per pixel.
         let mut descriptor = curva_viewport::device_descriptor(&adapter, true);
         descriptor.required_features = adapter.features()
@@ -553,11 +593,13 @@ fn plan_page() -> Page {
                         colour: [0.0; 3],
                         width: 0.5,
                         dashes: Vec::new(),
+                        source: None,
                     });
                 }
                 marks.push(Mark::Fill {
                     contours,
                     colour: [0.0; 3],
+                    source: None,
                 });
             }
         }
@@ -582,6 +624,7 @@ fn plan_page() -> Page {
         &view,
         Options {
             tangent_edges: false,
+            first_from: None,
         },
     )
     .unwrap();
@@ -605,6 +648,7 @@ fn plan_page() -> Page {
             colour: [(0.75 * t) as f32; 3],
             width: 0.35 - 0.22 * t,
             dashes: Vec::new(),
+            source: None,
         });
     }
     // One hatch: diagonal lines across the table, 2 mm apart on paper.
@@ -622,6 +666,7 @@ fn plan_page() -> Page {
             colour: [0.5; 3],
             width: 0.13,
             dashes: Vec::new(),
+            source: None,
         });
         c += 2.0;
     }
@@ -713,4 +758,128 @@ fn save_png(path: &std::path::Path, size: [u32; 2], pixels: &[u8]) {
         .unwrap()
         .write_image_data(&pixels[..(size[0] * size[1] * 4) as usize])
         .unwrap();
+}
+
+/// The dashes of a run of points: `pattern`'s lengths in millimetres drawn and left out in turn,
+/// as a PDF dashes a line. The pattern runs on round corners, a dash that turns a corner keeps it,
+/// and a closed run carries on through its closing side. An odd pattern repeats, as in a PDF.
+fn dashes_of(points: &[[f64; 2]], closed: bool, pattern: &[f64]) -> Vec<Vec<[f64; 2]>> {
+    let mut pattern: Vec<f64> = pattern.iter().map(|d| d.abs()).collect();
+    if pattern.len() % 2 == 1 {
+        pattern.extend_from_within(..);
+    }
+    if points.len() < 2 || pattern.iter().sum::<f64>() <= 0.0 {
+        return vec![points.to_vec()];
+    }
+    let mut run = points.to_vec();
+    if closed {
+        run.push(points[0]);
+    }
+    let mut out = Vec::new();
+    let (mut slot, mut left) = (0, pattern[0]);
+    let mut current = vec![run[0]];
+    for pair in run.windows(2) {
+        let (mut a, b) = (pair[0], pair[1]);
+        let mut length = (b[0] - a[0]).hypot(b[1] - a[1]);
+        while length > 1e-12 {
+            let step = left.min(length);
+            let t = step / length;
+            let c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            if slot % 2 == 0 {
+                current.push(c);
+            }
+            left -= step;
+            length -= step;
+            a = c;
+            if left <= 1e-12 {
+                if slot % 2 == 0 {
+                    out.push(std::mem::take(&mut current));
+                }
+                slot = (slot + 1) % pattern.len();
+                left = pattern[slot];
+                if slot % 2 == 0 {
+                    current = vec![a];
+                }
+            }
+        }
+        // The corner, kept in a dash that turns it.
+        if slot % 2 == 0 && current.last() != Some(&b) {
+            current.push(b);
+        }
+    }
+    if slot % 2 == 0 && current.len() > 1 {
+        out.push(current);
+    }
+    out
+}
+
+/// Dashed lines and words below the plan, for the open checks (#235): dashed lines of several
+/// patterns and widths, a dashed run that turns corners and a dashed closed outline; then words at
+/// three sizes, made as a sheet's text prints (`layout_page`: letters filled).
+fn check_marks() -> Vec<Mark> {
+    let line = |points: Vec<[f64; 2]>, closed: bool, dashes: Vec<f64>, width: f64| Mark::Line {
+        points,
+        closed,
+        colour: [0.0; 3],
+        width,
+        dashes,
+        source: None,
+    };
+    let mut marks = Vec::new();
+    let patterns = [
+        (vec![2.0, 1.0], 0.25),
+        (vec![6.0, 1.0, 1.0, 1.0], 0.18),
+        (vec![0.5, 0.5], 0.13),
+        (vec![3.0], 0.35),
+    ];
+    for (row, (pattern, width)) in patterns.into_iter().enumerate() {
+        let y = 10.0 + row as f64 * 5.0;
+        marks.push(line(vec![[20.0, y], [200.0, y]], false, pattern, width));
+    }
+    let zigzag = vec![[220.0, 10.0], [240.0, 28.0], [260.0, 10.0], [280.0, 28.0], [300.0, 10.0]];
+    marks.push(line(zigzag, false, vec![4.0, 1.5], 0.25));
+    // Five corners: hayro redraws a four-cornered square outline as a rectangle from another
+    // corner, which moves its dashes away from where a PDF puts them, so it can't judge one.
+    let outline = vec![[320.0, 8.0], [400.0, 8.0], [400.0, 24.0], [360.0, 30.0], [320.0, 24.0]];
+    marks.push(line(outline, true, vec![3.0, 1.5], 0.25));
+    marks.extend(text_marks());
+    marks
+}
+
+/// Words on a sheet as `curva_viewport::print::layout_page` makes them: filled letters.
+fn text_marks() -> Vec<Mark> {
+    use curva_document::annotation::{Annotation, Text};
+    let mut doc = curva_document::Document::default();
+    let sheet = doc.add_layout_sized(
+        "Checks".to_owned(),
+        PAGE,
+        curva_document::layouts::PaperUnit::Millimetres,
+    );
+    doc.set_space(Some(sheet));
+    let words = [
+        ("GROUND FLOOR PLAN 1:50", 5.0),
+        ("Kitchen   Living room   Bedroom 2   Bath   Hall", 2.5),
+        ("Walls 0.5 mm; lines below 0.35 to 0.13 mm; hatch 0.13 mm, 2 mm apart", 1.8),
+    ];
+    for (row, (content, height)) in words.into_iter().enumerate() {
+        let style = doc.current_annotation_style();
+        doc.add_annotation(Annotation::Text(Text {
+            content: content.to_owned(),
+            origin: [20.0, 56.0 - row as f64 * 7.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height,
+            font: None,
+            align: Default::default(),
+            style,
+        }));
+    }
+    let page = curva_viewport::print::layout_page(
+        &doc,
+        sheet,
+        &curva_document::fields::FieldContext::default(),
+        curva_viewport::print::PrintColour::Display,
+    )
+    .unwrap();
+    page.marks
 }
