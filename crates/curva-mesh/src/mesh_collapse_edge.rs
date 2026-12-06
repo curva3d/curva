@@ -59,10 +59,6 @@ impl Mesh {
         let place = &topology.place;
         let ends = place.get(a as usize).zip(place.get(b as usize));
         let (&pa, &pb) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
-        let uses = topology
-            .edges
-            .get(&(pa.min(pb), pa.max(pb)))
-            .ok_or(CollapseRefusal::NotAnEdge)?;
         let fixed = |p: u32| {
             place.iter().filter(|&&q| q == p).count() > 1
                 || topology
@@ -75,6 +71,22 @@ impl Mesh {
             (false, true) => (pb, pa),
             _ => (pa.min(pb), pa.max(pb)),
         };
+        self.collapsed_into(&topology, stays, goes)
+    }
+
+    /// The edge between places `stays` and `goes` collapsed, the point at `goes` going into the one
+    /// at `stays` (see the module notes), with each old point's new number.
+    pub(crate) fn collapsed_into(
+        &self,
+        topology: &Topology,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let place = &topology.place;
+        let uses = topology
+            .edges
+            .get(&(stays.min(goes), stays.max(goes)))
+            .ok_or(CollapseRefusal::NotAnEdge)?;
         let into = self.copies_into(uses, place, goes);
         let mut went: HashMap<u32, u32> = into.iter().map(|(&g, &(s, _))| (g, s)).collect();
         let faces = self.collapsed_faces(uses, place, &into, &mut went)?;
@@ -215,7 +227,7 @@ fn repaired(face: &mut Vec<NewCorner>, place: &[u32]) -> Option<(u32, u32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::CollapseRefusal;
     use crate::{Attribute, Mesh, Point};
 
@@ -267,7 +279,7 @@ mod tests {
 
     /// Rhino 8's `Mesh.CreateFromBox` of a 2 × 2 × 2 box, `n` faces along each side: six sides,
     /// every one with points of its own.
-    fn rhino_box(n: u32) -> Mesh {
+    pub(crate) fn rhino_box(n: u32) -> Mesh {
         let sides: [(Point, Point, Point); 6] = [
             ([0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
             ([0.0, 0.0, 2.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
@@ -514,6 +526,28 @@ mod tests {
         for (n, r) in after.iter().zip(rhino) {
             assert!((0..3).all(|i| (n[i] - r[i]).abs() < 1e-4), "{n:?}");
         }
+    }
+
+    #[test]
+    fn texture_coordinates_stay_with_their_points_as_in_rhino() {
+        // Measured in Rhino 8 on the 3 × 3 grid with a texture coordinate for each point: edge
+        // 5-6 collapsed into 5, and every other point kept its own.
+        let m = grid(3, false);
+        let texture: Vec<[f64; 2]> = m
+            .vertices()
+            .iter()
+            .map(|p| [p[0] / 4.0, p[1] / 4.0])
+            .collect();
+        let m = m
+            .with_texture(Attribute::PerVertex(texture.clone()))
+            .unwrap();
+        let out = collapsed(&m, (5, 6), &[(6, 5)], &[]);
+        let Attribute::PerVertex(after) = out.texture() else {
+            panic!("texture coordinates for each point")
+        };
+        let mut kept = texture;
+        kept.remove(6);
+        assert_eq!(after, &kept);
     }
 
     #[test]
