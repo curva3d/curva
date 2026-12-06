@@ -178,3 +178,45 @@ fn ordinate_dimensions_rhino_wrote_come_in_measuring_the_same() {
     assert_eq!(got[1].0, OrdinateAxis::X);
     assert!((got[1].1 - 30.0).abs() < 1e-9);
 }
+
+#[test]
+fn block_definitions_without_instances_come_in_from_dxf_and_dwg() {
+    // Rhino 8's DXF and DWG of "Used Block" placed once and "Unused Block" and "Unused Line
+    // Block" with no instances (#1048). Rhino keeps all three; Purge is what removes the unused
+    // ones. Rhino also writes an empty "_EmptyDefinition", which it does not read back as a
+    // block, and the layouts' and dimensions' own blocks (named with "*"), which are not blocks
+    // in Curva either.
+    for (name, format) in [
+        ("rhino8_unused_blocks.dxf", curva_dxf::Format::Dxf),
+        ("rhino8_unused_blocks.dwg", curva_dxf::Format::Dwg),
+    ] {
+        let path = format!("{}/tests/files/{name}", env!("CARGO_MANIFEST_DIR"));
+        let cad = curva_dxf::read(&std::fs::read(path).unwrap(), format).unwrap();
+        let mut doc = Document::default();
+        curva_dxf::import(&cad, &mut doc);
+        let mut names: Vec<&str> = doc.definitions().iter().map(|b| b.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            ["Unused Block", "Unused Line Block", "Used Block"],
+            "{name}"
+        );
+        assert!(
+            doc.definitions().iter().all(|b| b.objects.len() == 1),
+            "{name}"
+        );
+        // Only the used one is placed in the model.
+        let placed = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.shape.as_instance().is_some())
+            .count();
+        assert_eq!(placed, 1, "{name}");
+        // And Curva writes them all again.
+        let (bytes, _) = curva_dxf::export(&doc, None, format).unwrap();
+        let mut again = Document::default();
+        curva_dxf::import(&curva_dxf::read(&bytes, format).unwrap(), &mut again);
+        assert_eq!(again.definitions().len(), 3, "{name} written by Curva");
+    }
+}
