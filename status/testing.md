@@ -23,6 +23,7 @@ pin Rhino-measured results. Newest first.*
 
 - **Fillet and Chamfer on NURBS curves (#966, main a6c7568), against my own real commands:** a line into an InterpCrv through 0,0 3,2 6,1 9,4, picked at the same points. Fillet 1 gives 9.518216, 10.91339 and an arc of 0.872942; Chamfer 1,1 gives 9, 10.369643 and a line of 1.815185, the same as Rhino to six places. Both prompts now offer exactly Rhino's options (with ExtendOtherCurvesBy, and Dynamic for Fillet). Fillet and Chamfer are "same".
 - **For the owner's return, on screen:** SelWindow, SelCrossing, SelVisible and SelBoundary (#965).
+- **#946 fixed, rechecked on main 74a7bce (#957):** FillMeshHole and FillMeshHoles now give Rhino's triangles in both holes, MeshPolyline lays the U's tie as Rhino, and SwapMeshEdge refuses with Rhino's words, "Select a mesh edge shared by two triangles." FillMeshHole and FillMeshHoles are "same".
 
 ## Testing stream — 6 December 2026 (morning, headless, and a test Rhino)
 
@@ -437,7 +438,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 21 differs, 2 missing, 259 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 19 differs, 2 missing, 261 same, 71 same*.
 
 ### Curves
 
@@ -643,7 +644,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Check | same* |  | "good mesh" report |
 | MeshRepair | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | UnifyMeshNormals | same |  | sphere mesh: 0 faces turned, as real UnifyMeshNormals |
-| FillMeshHoles | differs | #946 | three holes filled (outer border too), 172 points, 141 faces as real FillMeshHoles; triangles fanned from another corner (main 7d19ae4) |
+| FillMeshHoles | same |  | three holes filled (outer border too), 172 points, 141 faces, the holes' triangles as real FillMeshHoles (main 74a7bce) |
 | CullDegenerateMeshFaces | same |  | sphere mesh: 0 faces taken out, as real CullDegenerateMeshFaces |
 | RebuildMeshNormals | same |  | sphere mesh: 92 points, 100 faces kept, as real RebuildMeshNormals |
 | ReduceMesh | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
@@ -660,12 +661,12 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ApplyMesh | differs | #847 | 10 x 10 MeshPlane onto an extruded quarter arc and a plane: all 121 points as real _ApplyMesh (main 76a8850); on a sphere Rhino makes nothing, Curva a mesh (#847) |
 | SplitDisjointMesh | same |  | boxes apart and touching at one corner point split in two; side by side or along an edge they stay one, with Rhino's message (main bad9ebc, #922) |
 | RebuildMesh | same |  | MeshBox keeps 726 points and 600 faces and loses its texture coordinates, as real RebuildMesh (main bad9ebc) |
-| MeshPolyline | same |  | L and irregular pentagon: the same triangles as real MeshPolyline; U shape: its isosceles trapezoid is split the other way (a tie, known in #927) (main 1fd4dfd) |
+| MeshPolyline | same |  | L, U and irregular pentagon: the same triangles as real MeshPolyline, the U's tie included (main 74a7bce) |
 | MeshEllipsoid | same |  | axes 4, 2, 1: 92 points, 100 faces, 30.5645, as real MeshEllipsoid (main 0a21794); options Corner, Diameter, FromFoci, AroundCurve missing (#938) |
 | MeshTruncatedCone | same |  | r3 to r1, h5: 132 points, 120 faces, 63.6767, as real MeshTruncatedCone; options missing (#938) |
 | DupMeshHoleBoundary | same |  | 10 x 10 MeshPlane: outer border 40 from the picked edge (3,0), a one-face hole 4 from (5,5), the border again from (0,7) running up: as real DupMeshHoleBoundary (main cdde3dd) |
 | DupMeshEdge | same |  | bottom run 0,0 to 10,0 (breaks at the corners), the hole's single edge 1, a welded inner edge refused with Rhino's words: as real DupMeshEdge (main cdde3dd) |
-| FillMeshHole | differs | #946 | 10 x 10 plane, square and 8-point holes: same counts as real FillMeshHole (124/97, 128/101), triangles fanned from another corner (main 7d19ae4) |
+| FillMeshHole | same |  | 10 x 10 plane, square and 8-point holes: the same counts and triangles as real FillMeshHole (main 74a7bce, #957) |
 | SwapMeshEdge | same |  | triangulated 10 x 10 plane, diagonal (3,3)-(4,4): the same 18 triangles as real SwapMeshEdge; quad and border edges refused (Rhino's words: "Select a mesh edge shared by two triangles.") (main bec05e8) |
 | CollapseMeshEdge | same |  | 10 x 10 MeshPlane, inner edge (3,3)-(4,3) and border edge (3,0)-(4,0): 120 points, the same faces as real CollapseMeshEdge (main d2f63b6) |
 | SplitMeshEdge | same |  | 10 x 10 plane split at 3.5052 on an inner edge (122/104), a border edge (122/102) and a triangulated diagonal (122/202): the same faces as real SplitMeshEdge, clicked on the edge (main 49337ee) |
