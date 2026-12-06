@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Done**
+- **A sheet's own circles, faces and curved silhouettes show over its details** (#1030, found by the features stream; `gpu/shared.rs`, `gpu.rs`). On a sheet with details, the sheet is drawn again over each detail after the details are prepared (#826), but its circles, faces and turns of curved faces were one copy for all views, which by then held the last detail's: a circle on the sheet vanished over a detail, and the detail's model could show in the sheet's colours there. Each view now keeps its own, shared with the views showing the same ones, as its lines already were, so views of one model still send them once; meshes' wires and big turns, held once for all views, are drawn over a detail only when they are the sheet's own. In a frame of a sheet and its details, the sheet's and the model's faces, circles and turns are no longer sent again each time the other is drawn (meshes' wires still are). Test: a circle on the sheet shows over a detail that has none, and is hidden by the detail without the sheet's pass. **Not yet:** a sheet's own meshes' wires inside a detail's frame (sheets rarely hold meshes; filed if needed). Builds on #1032's selection tables (features stream).
+
 ## 6 December 2026
 
 **Done**

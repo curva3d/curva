@@ -62,6 +62,8 @@ struct ViewSlot {
     section_lines: Option<Uploaded<Vertex>>,
     /// The turns of each big mesh that may be on its silhouette in this view (#824).
     big_runs: Vec<Vec<std::ops::Range<u32>>>,
+    /// Its faces, circles and turns, and which meshes' wires and big turns it wants (#1030).
+    data: shared::ViewData,
     /// How this view draws the model.
     style: crate::Style,
 }
@@ -85,11 +87,6 @@ pub struct LineRenderer {
     /// A command's preview, ghosted in every display mode.
     ghost_faces: wgpu::RenderPipeline,
     slots: Vec<ViewSlot>,
-    surfaces: Option<Uploaded<MeshVertex>>,
-    /// The whole circles, shared by every view drawing the model's lines.
-    circles: Option<Uploaded<crate::PlacedCircle>>,
-    /// The turns of curved faces, shared the same way.
-    turns: Option<Uploaded<crate::PlacedTurn>>,
     /// Big meshes' turns, shared the same way, and what draws them (#824).
     big_turns: big_turns::BigTurnLines,
     /// Meshes' wires drawn from each mesh's points (`mesh_wires.rs`).
@@ -228,6 +225,7 @@ impl LineRenderer {
                     wires: None,
                     section_lines: None,
                     big_runs: Vec::new(),
+                    data: shared::ViewData::default(),
                     style: crate::Style::wireframe(),
                 }
             })
@@ -263,9 +261,6 @@ impl LineRenderer {
             handover: None,
             layout,
             slots,
-            surfaces: None,
-            circles: None,
-            turns: None,
             big_turns,
             mesh_wires,
             overlay: None,
@@ -558,7 +553,12 @@ impl LineRenderer {
         self.slots.get(slot).is_some_and(|slot| {
             slot.style.solid()
                 && slot.style.outlines.shown
-                && (shapes || self.surfaces.as_ref().is_some_and(|faces| faces.count > 0))
+                && (shapes
+                    || slot
+                        .data
+                        .faces
+                        .as_ref()
+                        .is_some_and(|faces| faces.count > 0))
         })
     }
 
@@ -582,7 +582,7 @@ impl LineRenderer {
             return;
         };
         pass.set_bind_group(0, &slot.bind_group, &[]);
-        let faces = self.surfaces.as_ref().filter(|faces| faces.count > 0);
+        let faces = slot.data.faces.as_deref().filter(|faces| faces.count > 0);
         // The grid goes first, writing no depth, so whatever lies on it or near it draws over
         // it, as in Rhino; drawn after faces, it showed through faces lying exactly on it.
         Self::grid_lines(pass, &self.grid, slot);
@@ -643,7 +643,7 @@ impl LineRenderer {
             return;
         };
         pass.set_bind_group(0, &slot.bind_group, &[]);
-        let faces = self.surfaces.as_ref().filter(|faces| faces.count > 0);
+        let faces = slot.data.faces.as_deref().filter(|faces| faces.count > 0);
         // The model's lines take each kind's look from the view's style, and a style with hidden
         // lines draws them dotted where faces hide them; previews and markers (the overlay) are
         // drawn as given.
@@ -658,8 +658,10 @@ impl LineRenderer {
             if let Some(wires) = slot.wires.as_deref() {
                 Self::draw_thin(pass, &self.thin_lines[ink as usize], wires);
             }
-            self.mesh_wires.draw(pass, ink);
-            if let Some(circles) = self.circles.as_ref() {
+            if self.mesh_wires.holds(&slot.data.mesh_wires) {
+                self.mesh_wires.draw(pass, ink);
+            }
+            if let Some(circles) = slot.data.circles.as_deref() {
                 circles::draw_circles(pass, &self.circle_lines[ink as usize], circles);
             }
         }
@@ -668,10 +670,12 @@ impl LineRenderer {
         }
         // Where faces hide nothing, curved ones show their silhouettes as lines, as in Rhino.
         if !slot.style.solid() {
-            if let Some(turns) = self.turns.as_ref() {
+            if let Some(turns) = slot.data.turns.as_deref() {
                 turns::draw_turns(pass, &self.turn_lines, turns);
             }
-            self.big_turns.draw(pass, &slot.big_runs);
+            if self.big_turns.holds(&slot.data.big_turns) {
+                self.big_turns.draw(pass, &slot.big_runs);
+            }
         }
         // Ghosted faces go over the lines, so lines behind a face show through it, dimmed,
         // while lines on its near side stay in front.
