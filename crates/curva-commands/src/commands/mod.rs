@@ -33,6 +33,7 @@ macro_rules! recipe {
 
 mod analyze;
 mod annotate;
+mod architecture;
 mod arguments;
 mod edit;
 mod files;
@@ -134,6 +135,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     layouts::COMMANDS,
     analyze::COMMANDS,
     select::COMMANDS,
+    architecture::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
 ];
@@ -346,6 +348,7 @@ mod tests {
         ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
+        ("Wall", &["0,0", "3000,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
         ("Dim", &["0,0", "10,0"]),
