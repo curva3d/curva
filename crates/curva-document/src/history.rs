@@ -129,9 +129,12 @@ impl Document {
     /// changed (`tie`). An object whose source has gone forgets its recipe and stays as it is. A
     /// source that can no longer give a result leaves the object as it was. Objects are in order
     /// of making, so a chain of recipes updates in one pass.
+    /// Doors and windows then follow their walls, and OPO objects out of date are rebuilt
+    /// (`opo`).
     pub fn refresh_history(&mut self) {
         self.refresh_curve_history();
         self.refresh_live();
+        self.refresh_opo();
         self.refresh_ties();
     }
 
