@@ -1,6 +1,6 @@
 # Spec: OPO walls and doors in Curva
 
-**Status:** Draft for the owner's approval · 6 December 2026 · architecture stream, issue #973.
+**Status:** Approved (relayed by the orchestrator) · 6 December 2026 · architecture stream, issue #973.
 **Covers:** the owner's request of 6 December 2026 (decision 0042): look at OPO, understand it, test
 walls and doors with it, and suggest how OPO and Curva can improve. Follows OPO decisions 0021
 (OPO is Curva's object format), 0025 (wall and door first), 0026 (joins), 0028 (a wall is one
@@ -196,22 +196,22 @@ point says what was tried and what happened.*
 
 ## 7. How Curva could improve
 
-*As issues for the owning streams, to file once this spec is approved (each describes a need, not
+*Filed as issues for the owning streams: #987, #988, #989, #990, #991 (each describes a need, not
 the code).*
 
-1. **display: the plan shows object symbols and per-layer hatches.** The live plan's vector page
+1. **(#987) display: the plan shows object symbols and per-layer hatches.** The live plan's vector page
    needs, besides the cut, marks an object hands it (an open door leaf, a swing) and hatches per
    wall layer by material, and must be able to leave chosen parts out of the cut. Today the
    Architectural style draws every cut solid black and does not show the hatches (pictures in §1).
-2. **features: a shape kind for OPO objects** in `curva-document`, saved in `.curva` and kept
+2. **(#988) features: a shape kind for OPO objects** in `curva-document`, saved in `.curva` and kept
    through `.3dm` round trips, and placements that follow a host (a door that moves with its wall).
-3. **features (kernel): faster solids for repeated objects.** A wall with a door takes 0.1 to 1 s
+3. **(#989) features (kernel): faster solids for repeated objects.** A wall with a door takes 0.1 to 1 s
    to build; a round 75 mm handle extrusion takes 75 ms, against 20 ms for a box. Look at why a circle
    made of four arcs is slow to extrude, and let the document place one built door many times.
-4. **features: IFC 4.3 export** of walls, openings and doors, using OPO's writer if OPO adds one (§6
+4. **(#990) features: IFC 4.3 export** of walls, openings and doors, using OPO's writer if OPO adds one (§6
    point 8), otherwise one shared Rust writer. Architecture open decision 4 (which IFC library)
    needs an answer.
-5. **display: `curva --picture` framing.** Pictures frame the whole model loosely (the corner fills
+5. **(#991) display: `curva --picture` framing.** Pictures frame the whole model loosely (the corner fills
    a third of the picture). A `--zoom` or "frame selected" option would make agent pictures
    readable without cropping.
 
@@ -247,18 +247,35 @@ do. From CreaBIM, A would take: overrides found by comparing with the type, so n
 them; one undo step when a type change rewrites every instance; and "Reset to type" and "Duplicate
 type" beside "Apply to type".
 
-## 9. Decisions for the owner
+## 9. Decisions (6 December 2026)
 
-1. **Approve this spec** (how walls and doors are held, drawn and edited)? *Recommended: yes.*
-2. **The 26 November checklist:** paste it or say where it is, so the test can be checked against
-   it.
-3. **What a double-click edits** (how CreaBIM and ConstructCraft do it: §8b):
-   - A. **This wall or door only** (its values override the type, Archicad's way), with an "Apply to
-     type" button. *Recommended:* it is what a Rhino user expects from Properties.
-   - B. Its type, so every wall of that type changes (Revit's way).
-4. **Doors' hinge and swing until OPO mirrors them** (OPO point 3):
-   - A. **Curva mirrors the door itself meanwhile**, and drops that once OPO does it. *Recommended:*
-     doors can't wait.
-   - B. Wait for OPO.
-5. **Take the eleven OPO points to the OPO repositories?** Points 2, 3 and 4 block a good door in
-   Curva; the rest can follow.
+The owner accepted the orchestrator's recommendations ("let's follow your recommendations"),
+relayed by the orchestrator session (decision 0042):
+
+1. **Spec approved.**
+2. **The 26 November checklist** was not found. Work goes ahead without it; §10 lists what it most
+   likely covers, so the owner can check it later.
+3. **A double-click edits this wall or door only,** with "Apply to type" (also "Reset to type" and
+   "Duplicate type", §8b). An instance stores only the values that differ from its type.
+4. **Curva mirrors the door for hinge and swing** until OPO does it (OPO point 3); dropped then.
+5. **The eleven OPO points go to the OPO repositories,** the three blockers first (points 2, 3 and
+   4). Drafted as issue texts for the owner; this stream does not write to the OPO repositories
+   (owner's rule in #973).
+
+## 10. What the 26 November checklist probably covers
+
+Read from OPO decision 0025 ("wall and door end to end", "drawing conventions become written
+rules") and `creating-walls.md`. To check against the real list when it turns up:
+
+- [ ] Draw a straight wall by its path, with a wall type (layers), alignment and height.
+- [ ] Walls join at L, T and X corners the same way in 3D and in plan (OPO 0026).
+- [ ] A door is placed in a wall, slides along it, and cuts its opening; the wall shows the cut.
+- [ ] Hinge side and swing side flip the door, in 3D and in plan.
+- [ ] Moving or stretching a wall keeps its doors in it.
+- [ ] Each level of detail (low, medium, high) gives the right 3D and plan.
+- [ ] The plan cuts the wall at the cut height, hatches each layer by material, and draws the door
+      open with its swing; it matches the PDF.
+- [ ] Editing values (size, layers, height) rebuilds live; one undo step per edit.
+- [ ] Saves and reopens with no library installed; round trips through `.3dm`, DXF and DWG.
+- [ ] Exports to IFC with the right classes, opening and door relations, and storey.
+- [ ] Fast enough for a house (live plans: under 50 ms for one edited wall).

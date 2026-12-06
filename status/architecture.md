@@ -26,8 +26,7 @@ goes straight to features. *(Added to every status page at the owner's request.)
   on approval. Spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances
   (study copies in `E:\bim-study`, GPL, read only). #977 is in the merge queue.
 
-**Waiting on the owner:** spec approval; the 26 November checklist (not found in any repository);
-the choices in the spec's §9.
+**Owner's answers (via the orchestrator):** spec approved; option A for double-click; Curva mirrors doors; OPO points go to OPO; checklist not found, so the spec guesses it (§10). Curva issues filed: #987 to #991.
 
 **Known problems found:** door hinge and swing flips don't change OPO's geometry; Curva's plan cuts
 the closed door leaf where OPO draws it open; no IFC writer on either side.
