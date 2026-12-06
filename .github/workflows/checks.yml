@@ -59,10 +59,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install cargo-deny
+      # cargo-nextest at a fixed version, so a new release can't change how the tests run.
+      - name: Install cargo-deny and cargo-nextest
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-deny,cargo-nextest@0.9.152
       - name: Formatting
         run: cargo fmt --all --check
       - name: Clippy
@@ -70,8 +71,21 @@ jobs:
       # Building and running the tests as separate steps changes nothing that runs, but the log
       # then shows how long each takes.
       - name: Build the tests
-        run: cargo test --locked --no-run
+        run: cargo nextest run --locked --no-run
+      # Every test of every test program shares the machine's cores (.config/nextest.toml), where
+      # `cargo test` ran one test program at a time. The same tests run: the next step checks that
+      # nextest finds every test `cargo test` would.
       - name: Tests
-        run: cargo test --locked
+        run: cargo nextest run --locked --profile ci
+      - name: Same tests as cargo test
+        shell: bash
+        run: |
+          libtest=$(cargo test --locked -- --list --format terse 2>/dev/null | grep -E ': test$' | grep -vcE ' \(line [0-9]+\)')
+          nextest=$(cargo nextest list --locked --run-ignored all --message-format oneline | grep -c .)
+          echo "cargo test lists $libtest tests; nextest lists $nextest"
+          test "$libtest" -eq "$nextest"
+      # nextest doesn't run the examples in documentation comments; cargo test does.
+      - name: Doc-tests
+        run: cargo test --locked --doc
       - name: Licences and dependencies
         run: cargo deny check
