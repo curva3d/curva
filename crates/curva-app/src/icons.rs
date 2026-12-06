@@ -8,6 +8,7 @@
 use crate::theme;
 use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
+mod architecture;
 mod curves;
 mod editing;
 mod files;
@@ -394,6 +395,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         measuring::measuring_1,
         measuring::measuring_2,
         files::files,
+        architecture::architecture,
         views::views_1,
         views::views_2,
     ];
