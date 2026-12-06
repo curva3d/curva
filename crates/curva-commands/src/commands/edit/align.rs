@@ -6,8 +6,8 @@
 
 use crate::Message;
 use crate::commands::Change;
+use crate::commands::edit::support::bounds_of;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_document::{Document, Object, Shape};
 use curva_kernel::{Point, dot};
 
 /// Rhino's ways of aligning, by the names Rhino takes.
@@ -24,22 +24,6 @@ const ALIGNS: [&str; 7] = [
 /// `Align`.
 #[derive(Default)]
 pub struct Align;
-
-/// An object's extent, a block's from what it draws.
-fn bounds_of(doc: &Document, object: &Object) -> Option<(Point, Point)> {
-    let Shape::Instance(instance) = &object.shape else {
-        return object.shape.bounds();
-    };
-    doc.instance_shapes(instance)
-        .iter()
-        .filter_map(|(shape, _)| shape.bounds())
-        .reduce(|(lo, hi), (a, b)| {
-            (
-                std::array::from_fn(|i| lo[i].min(a[i])),
-                std::array::from_fn(|i| hi[i].max(b[i])),
-            )
-        })
-}
 
 /// What a way of aligning lines up along the plane's X and along its Y: for each, which end of
 /// the extent (-1 the low end, 0 the middle, 1 the high end), or `None` when it leaves that way
