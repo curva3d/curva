@@ -180,6 +180,26 @@ impl Pilot {
             .map(|(colour, depth)| BevyPicture { colour, depth })
     }
 
+    /// How `drawing`'s surfaces look: every view's look, with what its style changes. A style lit
+    /// by the sun, as Massing is, lights its view by the sun (#551); one with its Shadows layer on
+    /// casts shadows from the view's sun, whatever the lighting; and its Ambient occlusion layer
+    /// shows on a card that can draw it, weaker cards running with the effects off (spec
+    /// `display-on-bevy.md`).
+    fn look_of(look: Look, can_occlude: bool, drawing: &Drawing) -> Look {
+        let mut lit = look;
+        if drawing.style.light() == Some(crate::Light::Sun) {
+            lit.lighting = Lighting::Sunlit;
+        }
+        lit.shadows |= drawing.style.shadows;
+        if can_occlude && lit.occlusion.is_none() {
+            lit.occlusion = drawing
+                .style
+                .occlusion
+                .map(|layer| layer.spread * drawing.style.units_per_metre / 1000.0);
+        }
+        lit
+    }
+
     /// Has Bevy draw each of `views`, at its size, in one update, and returns their pictures and
     /// depths in order; `None` for one Bevy has not made yet.
     fn draw_all(
@@ -222,21 +242,7 @@ impl Pilot {
                 view.placed = None;
                 view.lit = None;
             }
-            // A style lit by the sun, as Massing is, lights its view by the sun (#551); one with its
-            // Shadows layer on casts shadows from the view's sun, whatever the lighting.
-            let mut lit = self.look;
-            if drawing.style.light() == Some(crate::Light::Sun) {
-                lit.lighting = Lighting::Sunlit;
-            }
-            lit.shadows |= drawing.style.shadows;
-            // Its Ambient occlusion layer, on a card that can draw it; weaker cards run with
-            // the effects off (spec `display-on-bevy.md`).
-            if self.can_occlude && lit.occlusion.is_none() {
-                lit.occlusion = drawing
-                    .style
-                    .occlusion
-                    .map(|mm| mm * drawing.style.units_per_metre / 1000.0);
-            }
+            let lit = Self::look_of(self.look, self.can_occlude, drawing);
             view.scene.update(world, &mut self.meshes, drawing, lit);
             let lens = drawing.camera.lens();
             if view.placed != Some((lens, size)) {
@@ -598,12 +604,15 @@ fn occlude(camera: &mut EntityWorldMut, radius: Option<f32>) {
                 ScreenSpaceAmbientOcclusion {
                     radius: radius.max(f32::MIN_POSITIVE),
                     // As thick as a tenth of its reach: thin walls let light pass behind them.
-                    constant_object_thickness: radius / 10.0,
+                    // As thick as its reach: a model's walls and boxes are solid, not shells,
+                    // so light does not pass behind them.
+                    constant_object_thickness: radius,
                     ..default()
                 },
             ));
         }
-        None => {
+        // Only a camera that had it changes: Bevy redoes a view's set-up for each change.
+        None if camera.contains::<ScreenSpaceAmbientOcclusion>() => {
             // With the prepasses it brought: nothing else reads them.
             camera.remove::<(
                 Smaa,
@@ -613,6 +622,7 @@ fn occlude(camera: &mut EntityWorldMut, radius: Option<f32>) {
             )>();
             camera.insert(Msaa::Sample4);
         }
+        None => {}
     }
 }
 
@@ -1113,7 +1123,11 @@ mod tests {
         let plain = slab_and_box(1.0);
         let mut occluded = plain.clone();
         // The box is 4 mm wide and 6 mm tall.
-        occluded.style.occlusion = Some(3.0);
+        occluded.style.occlusion = Some(crate::Occlusion {
+            spread: 3.0,
+            strength: 0.45,
+            colour: [0.0; 3],
+        });
         let without = whole_picture(&mut pilot, &device, &queue, &plain);
         let with = whole_picture(&mut pilot, &device, &queue, &occluded);
         if pilot.can_occlude {
@@ -1296,7 +1310,11 @@ mod tests {
             4.0,
         );
         let mut view = drawing(StandardView::Top, square([0.0, 0.0, 1.0], [0.6; 3]));
-        view.style.occlusion = occlusion;
+        view.style.occlusion = occlusion.map(|spread| crate::Occlusion {
+            spread,
+            strength: 0.45,
+            colour: [0.0; 3],
+        });
         view.scene = Arc::new(lines);
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: SIZE,

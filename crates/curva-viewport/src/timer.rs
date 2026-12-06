@@ -64,8 +64,13 @@ pub fn baseline_limits() -> wgpu::Limits {
 /// The pictures one shader stage writes at once that Bevy's ambient occlusion needs.
 pub(crate) const OCCLUSION_STORAGE: u32 = 5;
 
-/// The optional extras the viewport uses when a card has them.
-pub const OPTIONAL_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY;
+/// The optional extras the viewport uses when a card has them: the card's timer, and the texture
+/// formats the card itself allows beyond the baseline's. Bevy asks the card which formats it
+/// allows (its ambient occlusion writes half-size floats where the card allows it), so the device
+/// must allow them too: without them the first such picture is refused, and Bevy, after any
+/// refusal, stops drawing every view, without a word where its log is not built in.
+pub const OPTIONAL_FEATURES: wgpu::Features =
+    wgpu::Features::TIMESTAMP_QUERY.union(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
 
 /// Most viewport passes timed in one frame: the four viewports and the detail views of a sheet.
 const MOST_PASSES: u32 = (crate::VIEW_SLOTS + crate::DETAIL_SLOTS) as u32;

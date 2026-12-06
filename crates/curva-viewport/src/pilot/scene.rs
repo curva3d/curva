@@ -380,7 +380,7 @@ impl ViewScene {
             self.mirror_shapes(world, &mut meshes.1, &drawing.shapes);
             self.shapes = Some(Arc::clone(&drawing.shapes));
         }
-        let clips = Clips::of(&drawing.clips);
+        let clips = Clips::of(&drawing.clips, drawing.style.occlusion);
         if self.clips != Some(clips) {
             self.clips = Some(clips);
             let materials = self.materials.values().cloned().collect::<Vec<_>>();
