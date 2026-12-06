@@ -26,24 +26,41 @@ does not read code.
 ## Where work comes from
 
 - **GitHub Issues are the backlog.** Only pick up issues labelled `agent-ready`.
+- **Read `status/orchestrator.md` first, every session** (decision 0042). It says which stream
+  takes what next and whether your stream is paused. Its directions come before your own plan,
+  and never before the owner's.
 - **Claim before starting:** open a draft pull request linked to the issue, then move the label to
   `in-progress`. Skip issues that are already claimed.
 - **One agent, one issue, one branch, one worktree.**
 - **Larger features need an approved spec** in `docs/specs/` before code is written.
 - **Small pull requests:** one concern each, ideally a few hundred lines.
 
-## Streams (owner's rules, 15 and 16 November 2026)
+## Streams (owner's rules, 15 and 16 November and 6 December 2026)
 
-Work runs in three streams, each in its own sessions. A session says which stream it is in.
+Work runs in five streams, each in its own sessions, coordinated by the orchestrator (below). A
+session says which stream it is in. The testing stream is described under "Avoiding clashes".
 
 | Stream | Does | Picks up issues labelled | Owns |
 |---|---|---|---|
 | **display** | The viewport: drawing, display modes, speed on large scenes | `display` | The inside of `crates/curva-viewport` |
 | **mesh** (from 16 November 2026, decision 0032) | Mesh and SubD objects: their geometry, commands, files and tests | `mesh` | The inside of `crates/curva-mesh`, and its own new files elsewhere (below) |
-| **features** | Everything else: commands, NURBS geometry, documents, files, the interface | `agent-ready` issues with neither `display` nor `mesh` | Everything not owned by the other two |
+| **architecture** (from 6 December 2026, decision 0042) | The Architecture specialization (M4): smart objects through OPO, levels, walls, slabs, openings, doors, windows, types; their plans and sections; IFC | `architecture` | The inside of `crates/curva-architecture` (new), and its own new files elsewhere (below) |
+| **features** | Everything else: commands, NURBS geometry, documents, files, the interface | `agent-ready` issues with none of `display`, `mesh` or `architecture` | Everything not owned by the others |
 
-- **Each stream writes only its own status file:** `status/display.md`, `status/mesh.md` or
-  `status/features.md`. `STATUS.md` only points to them; do not write progress there.
+- **Each stream writes only its own status file:** `status/display.md`, `status/mesh.md`,
+  `status/architecture.md` or `status/features.md`. `STATUS.md` is written only by the
+  orchestrator.
+- **The architecture stream owns the inside of `crates/curva-architecture`** (Curva's building
+  model, and the only place that calls the OPO crates from `github.com/opo-format/opo-rs`). It
+  follows the same rules as the mesh stream below: in code other streams own, it adds its own new
+  files only (architecture commands under `crates/curva-commands/src/commands/architecture/`, an
+  architecture module in `curva-document`, IFC and `.opo` reading and writing in their own files),
+  plus one-line registrations. Any other change to shared code goes through an issue for the
+  owning stream. Plans and sections drawn from the model use the shared views-and-sheets core; a
+  change it needs there is a `display` or `agent-ready` issue.
+- **OPO work belongs in the OPO repositories, Curva work in Curva** (OPO decision 0025). When the
+  architecture stream finds something OPO should change, it writes it up for the owner, who decides
+  whether to open it in the OPO repositories. It never edits them from a Curva session.
 - **The display stream owns the inside of `crates/curva-viewport`.** Other streams use only its
   public functions and types. If they need a viewport change (a new function, a fix, a different
   look), they open an issue labelled `display` describing what they need and why, instead of
@@ -96,6 +113,44 @@ where their pull requests clash. Between 19 and 26 November 2026 the most-clashe
   it. If the queue removes it, bring the branch up to date (above) and merge again.
 - **The testing stream** (from 25 November 2026, `status/testing.md`) changes no code the other
   streams own. It files what it finds as `rhino-parity` issues for them.
+
+## The orchestrator (owner's rule, 6 December 2026, decision 0042)
+
+One session, opened by the owner like the others, says it is **the orchestrator**. It sees across
+all streams so the owner doesn't have to.
+
+**What it does**
+- **Keeps the backlog in order.** Every open issue has a stream label (or `agent-ready` for
+  features) and a milestone. It sets each stream's next few issues, in order, in
+  `status/orchestrator.md`.
+- **Routes work between streams.** Requests one stream files for another (a `display` issue from
+  features, a kernel need from mesh) get labelled, ordered and, if urgent, put at the top of that
+  stream's list.
+- **Watches clashes and merges.** It looks at open pull requests for overlap (two streams in the
+  same file or the same problem), finished pull requests left unmerged, claims gone stale (rule
+  above), and `main` breaking after two merges together. It fixes the queue, not the code: it asks
+  the stream that owns the code, through an issue or `status/orchestrator.md`.
+- **Watches the machine.** Five sessions share one Windows machine. It keeps an eye on disk space
+  and on builds slowing each other down, and can ask a stream to wait while display measures speed.
+- **Prepares releases** when the owner asks: what is on `main`, what is still open in the
+  milestone, the draft notes.
+- **Reports to the owner** in one short message when he opens the session, in the plain-language
+  style above: what moved, what is stuck, what needs his decision (as choices with a
+  recommendation).
+
+**What it may direct**
+- **Pause a stream** (for example while `main` is broken, or to stop two streams solving the same
+  thing), and **move an issue from one stream to another**, changing its labels. It writes each
+  direction at the top of `status/orchestrator.md` with the reason, and lifts it there when done.
+  Every stream reads that file at the start of each session and follows it.
+
+**What it does not do**
+- It writes **no feature code** and doesn't edit code a stream owns. It may make tidy fixes to the
+  backlog, labels, milestones, `STATUS.md` and its own status file.
+- It never overrides the owner, `docs/architecture.md` or these rules, and doesn't decide anything
+  under "What only the owner decides". It changes this file only with the owner's approval.
+- It doesn't merge other streams' pull requests unless their stream has ended its session and
+  left them finished, with all checks passing.
 
 ## Code rules (architecture section 17)
 
@@ -213,5 +268,6 @@ test or reference, new dependencies with licence implications, releases. Everyth
 
 ## Ending a session
 
-Update your stream's status file (`status/display.md`, `status/mesh.md` or `status/features.md`): what changed,
+Update your stream's status file (`status/display.md`, `status/mesh.md`, `status/architecture.md`,
+`status/features.md`, `status/testing.md`, or `status/orchestrator.md` for the orchestrator): what changed,
 what is in progress, known problems, handoff notes.
