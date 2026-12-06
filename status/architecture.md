@@ -23,6 +23,8 @@ goes straight to features. *(Added to every status page at the owner's request.)
   could improve" points and five Curva issues (filed once the spec is approved).
 - **Section 5b:** PR #977 (OPO replaces `.curvaobj`, decision 0043).
 
+- **Since:** #977 queued to merge; the five Curva issues drafted in `E:rva-scratchrchitecture` (filed on approval); spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances (study copies in `E:bim-study`, GPL, read only).
+
 **Waiting on the owner:** spec approval; the 26 November checklist (not found in any repository);
 the choices in the spec's §9.
 

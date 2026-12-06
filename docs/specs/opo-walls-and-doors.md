@@ -229,12 +229,30 @@ the code).*
    plans targets.
 7. IFC export (features issue 4).
 
+## 8b. Type and instance in CreaBIM and ConstructCraft (for decision 3)
+
+Both are GPL-3.0 Rust BIM tools, so only their designs were read (6 December 2026), no code taken.
+
+| | CreaBIM | ConstructCraft |
+|---|---|---|
+| A type | An element of its own, so it saves and undoes like anything else. A wall type holds its layers (through an assembly), thickness, material, location line and default height. | A separate list of types. A wall type holds its layers, function and curtain grid. |
+| An instance | Holds every value itself: the type's values are written into it, so drawing and export read only the instance. | Holds its path, height, top, location line and a `type_id`; the layers are read from the type. Doors keep host, offset, hinge and swing flips on the instance. Placed components keep a map of the values that differ from their type. |
+| Editing one wall | Changes that wall only. After each edit, every value that differs from the type is marked as an override, found rather than declared. | Thickness and layers can't change on one wall; you change its type ("Edit Type", Revit's way). Components can override their numeric and text values. |
+| Changing the type | Rewrites every instance in one undo step, except its overrides. "Reset to type" clears them; "Duplicate type" makes a new one. | Changes every instance; `elements_set_type` swaps the type of many at once. |
+
+**What this means for Curva:** CreaBIM is decision 3's option A. ConstructCraft is option B for
+walls and A for placed objects. OPO fits A directly: an object is a type plus the values it's
+evaluated with, so an instance stores only the values that differ, as ConstructCraft's components
+do. From CreaBIM, A would take: overrides found by comparing with the type, so nobody has to mark
+them; one undo step when a type change rewrites every instance; and "Reset to type" and "Duplicate
+type" beside "Apply to type".
+
 ## 9. Decisions for the owner
 
 1. **Approve this spec** (how walls and doors are held, drawn and edited)? *Recommended: yes.*
 2. **The 26 November checklist:** paste it or say where it is, so the test can be checked against
    it.
-3. **What a double-click edits:**
+3. **What a double-click edits** (how CreaBIM and ConstructCraft do it: §8b):
    - A. **This wall or door only** (its values override the type, Archicad's way), with an "Apply to
      type" button. *Recommended:* it is what a Rhino user expects from Properties.
    - B. Its type, so every wall of that type changes (Revit's way).
