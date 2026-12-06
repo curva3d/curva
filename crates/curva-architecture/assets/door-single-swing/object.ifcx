@@ -1,0 +1,1784 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/door-single-swing/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.2.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-06"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "61a85322-3a05-5b44-b79b-bd49ea886bc1",
+      "children": {
+        "Model_lining_1": "a7089fc5-4703-5101-acd7-f1f3625a83fd",
+        "Model_stop_1": "eea3a96f-b410-56f3-a6d9-d11f8836d8a8",
+        "Model_front_casing_1": "d2f25c54-2c5a-5f68-9e8b-1e19b6a4cfc7",
+        "Model_back_casing_1": "77a5279d-bf4d-5c67-9fcc-2508630e9524",
+        "Model_leaf_1": "ba537fef-06af-5c23-a0dc-612229dc2edf",
+        "Model_leaf_2": "6af15090-0525-5274-a9a2-c18b5fa87eb6",
+        "Model_handle_simple_1": "650cb8e3-811d-556b-9ea0-22f11310b28f",
+        "Model_handle_simple_2": "fa3444c1-1be8-5a01-842a-be7911ec1103",
+        "Plan_leaf_open_sym_1": "bbc283ec-2544-5c6d-84f0-a9fb570eaa9c",
+        "Plan_swing_arc_sym_1": "03093662-8d54-5d6e-a946-7241601c34d3",
+        "Plan_cut_1": "b869c6f5-8b53-58c9-9c73-0e1c044b28ba",
+        "Plan_projected": "b12a40a7-1831-5074-840a-4973626dc08a"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcDoor",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcDoor"
+        },
+        "bsi::ifc::prop::Name": "Single swing door",
+        "bsi::ifc::prop::TypeName": "Single swing door 900 × 2100 opening",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/door-single-swing",
+          "name": "Single swing door",
+          "version": "0.2.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Single swing door with frame, rebated or flush leaf, lever handle, three levels of detail and size catalogues for generic metric, UK and US.",
+          "tags": [
+            "door",
+            "single swing",
+            "generic"
+          ],
+          "references": [
+            {
+              "role": "parametric basis",
+              "name": "bim-all-doors (dormakaba)",
+              "used": "Dimension chain with selectable nominal reference (opening, frame outside, leaf, clear passage); frame types; rebate and leaf lap logic; frame system defaults (lining, stop, lap, gaps); default 115 mm wall.",
+              "license": "CC0-1.0",
+              "uri": "https://github.com/dormakaba/bim-all-doors",
+              "version": "commit 9a174ae (11 Jun 2026), v1.90"
+            },
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 Pset_DoorLiningProperties, Pset_DoorPanelProperties",
+              "used": "Names and meaning of LiningDepth, LiningThickness, CasingThickness, CasingDepth, ThresholdThickness, ThresholdDepth, PanelDepth.",
+              "license": "buildingSMART",
+              "uri": "https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/Pset_DoorLiningProperties.htm"
+            },
+            {
+              "role": "frame variants",
+              "name": "OSArch door/window generator discussion (Door Frame Set)",
+              "used": "Hollow metal and lining-with-stop frame types.",
+              "license": "CC-BY-4.0",
+              "uri": "https://community.osarch.org/discussion/comment/24127/"
+            },
+            {
+              "role": "sizes",
+              "name": "Generic metric openings (no EU door size norm exists)",
+              "used": "Openings 700-1100 x 2100 mm, default 900 x 2100. Not a norm."
+            },
+            {
+              "role": "sizes",
+              "name": "BS 4787 (UK metric) and UK imperial door sizes",
+              "used": "Leaf sizes 2040 × 526…926 (40 mm) and 1981 × 610…838 (35 mm)."
+            },
+            {
+              "role": "sizes",
+              "name": "UK door makers' metric size guides (BS 4787 sizes: 2040 mm high, 526/626/726/826/926 mm wide, 40 mm thick)",
+              "used": "UK metric leaf sizes and thickness as offered by makers (BS 4787 sizes).",
+              "uri": "https://www.emeralddoors.co.uk/door-size-guide"
+            },
+            {
+              "role": "sizes",
+              "name": "US industry standard door sizes",
+              "used": "Leaf 24, 28, 30, 32, 36 in × 80 in; rough opening = leaf + 2 in × + 2½ in."
+            },
+            {
+              "role": "rules",
+              "name": "ISO 21542:2021 (EU: EN 17210 functional requirements), ADA 2010 Standards §404",
+              "used": "Accessibility rule set layers."
+            },
+            {
+              "role": "rules",
+              "name": "2010 ADA Standards for Accessible Design",
+              "used": "404.2.3 clear width and 404.2.7 hardware heights in the US ADA rule set layer."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "nominal_reference",
+            "type": "choice",
+            "default": "opening",
+            "label": "Nominal size refers to",
+            "group": "Size",
+            "options": [
+              "opening",
+              "frame_outside",
+              "leaf",
+              "clear_passage"
+            ],
+            "option_labels": {
+              "opening": "Wall opening",
+              "frame_outside": "Frame outside",
+              "leaf": "Door leaf",
+              "clear_passage": "Clear passage (frame)"
+            },
+            "description": "Which measure the nominal width/height describe. UK and US sizes name the leaf."
+          },
+          {
+            "name": "nominal_width",
+            "type": "length",
+            "default": 0.9,
+            "label": "Nominal width",
+            "group": "Size",
+            "limits": {
+              "min": 0.4,
+              "max": 1.4,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "nominal_height",
+            "type": "length",
+            "default": 2.1,
+            "label": "Nominal height",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "frame_type",
+            "type": "choice",
+            "default": "wrap_around",
+            "label": "Frame type",
+            "group": "Frame",
+            "options": [
+              "wrap_around",
+              "block",
+              "lining",
+              "hollow_metal"
+            ],
+            "option_labels": {
+              "wrap_around": "Wrap-around frame (Umfassungszarge)",
+              "block": "Block frame (Blockzarge)",
+              "lining": "Lining with applied stop and architraves",
+              "hollow_metal": "Hollow metal frame"
+            }
+          },
+          {
+            "name": "block_depth",
+            "type": "length",
+            "default": 0.1,
+            "label": "Block frame depth",
+            "group": "Frame",
+            "visible": "frame_type = \"block\"",
+            "limits": {
+              "min": 0.04,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "lining_thickness",
+            "type": "length",
+            "default": 0.017,
+            "label": "Lining thickness",
+            "group": "Frame",
+            "limits": {
+              "min": 0.01,
+              "max": 0.1
+            },
+            "description": "Frame member width in the plane of the leaf, opening side (IFC LiningThickness)."
+          },
+          {
+            "name": "casing_width",
+            "type": "length",
+            "default": 0.06,
+            "label": "Casing / architrave width",
+            "group": "Frame",
+            "visible": "frame_type != \"block\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.15
+            },
+            "description": "IFC CasingThickness (dimension in the plane of the leaf)."
+          },
+          {
+            "name": "casing_depth",
+            "type": "length",
+            "default": 0.01,
+            "label": "Casing / architrave depth",
+            "group": "Frame",
+            "visible": "frame_type != \"block\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "IFC CasingDepth (dimension perpendicular to the leaf)."
+          },
+          {
+            "name": "stop_width",
+            "type": "length",
+            "default": 0.015,
+            "label": "Stop / rebate width",
+            "group": "Frame",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "How far the stop projects into the opening, per side: frame rebate minus clear passage."
+          },
+          {
+            "name": "stop_depth",
+            "type": "length",
+            "default": 0.038,
+            "label": "Applied stop depth",
+            "group": "Frame",
+            "visible": "frame_type = \"lining\"",
+            "limits": {
+              "min": 0.01,
+              "max": 0.06
+            }
+          },
+          {
+            "name": "fit_gap",
+            "type": "length",
+            "default": 0.005,
+            "label": "Fitting gap, sides",
+            "group": "Frame system",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "Wall opening to frame outside, per side."
+          },
+          {
+            "name": "fit_gap_top",
+            "type": "length",
+            "default": 0.005,
+            "label": "Fitting gap, top",
+            "group": "Frame system",
+            "limits": {
+              "min": 0.0,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "leaf_type",
+            "type": "choice",
+            "default": "rebated",
+            "label": "Leaf edge",
+            "group": "Leaf",
+            "options": [
+              "rebated",
+              "flush"
+            ],
+            "option_labels": {
+              "rebated": "Rebated (gefälzt)",
+              "flush": "Flush (stumpf)"
+            }
+          },
+          {
+            "name": "leaf_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Leaf thickness",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.025,
+              "max": 0.08,
+              "step": {
+                "metric": 0.001,
+                "imperial": 0.0015875
+              }
+            },
+            "description": "IFC PanelDepth."
+          },
+          {
+            "name": "leaf_lap",
+            "type": "length",
+            "default": 0.0095,
+            "label": "Leaf lap, sides",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.02
+            },
+            "description": "How far a rebated leaf overlaps the frame rebate at each side."
+          },
+          {
+            "name": "leaf_lap_top",
+            "type": "length",
+            "default": 0.009,
+            "label": "Leaf lap, top",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.02
+            }
+          },
+          {
+            "name": "leaf_lap_thickness",
+            "type": "length",
+            "default": 0.013,
+            "label": "Leaf lap thickness",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.005,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "leaf_gap",
+            "type": "length",
+            "default": 0.003,
+            "label": "Leaf gap to frame",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.01
+            }
+          },
+          {
+            "name": "floor_gap",
+            "type": "length",
+            "default": 0.007,
+            "label": "Gap under leaf",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "threshold",
+            "type": "boolean",
+            "default": false,
+            "label": "Threshold",
+            "group": "Threshold"
+          },
+          {
+            "name": "threshold_thickness",
+            "type": "length",
+            "default": 0.015,
+            "label": "Threshold thickness",
+            "group": "Threshold",
+            "visible": "threshold",
+            "limits": {
+              "min": 0.003,
+              "max": 0.05
+            },
+            "description": "IFC ThresholdThickness."
+          },
+          {
+            "name": "handle_height",
+            "type": "length",
+            "default": 1.0,
+            "label": "Handle height",
+            "group": "Hardware",
+            "limits": {
+              "min": 0.8,
+              "max": 1.25,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            },
+            "description": "Finished floor to centre of the lever."
+          },
+          {
+            "name": "backset",
+            "type": "length",
+            "default": 0.055,
+            "label": "Backset",
+            "group": "Hardware",
+            "limits": {
+              "min": 0.04,
+              "max": 0.1
+            },
+            "description": "Leaf edge (lock side) to centre of the handle."
+          },
+          {
+            "name": "key_rose",
+            "type": "boolean",
+            "default": true,
+            "label": "Key rose below handle",
+            "group": "Hardware"
+          },
+          {
+            "name": "key_distance",
+            "type": "length",
+            "default": 0.072,
+            "label": "Handle to key distance",
+            "group": "Hardware",
+            "visible": "key_rose",
+            "limits": {
+              "min": 0.05,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "opening_angle",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Plan opening angle",
+            "group": "Drawing",
+            "limits": {
+              "min": 30.0,
+              "max": 180.0,
+              "step": {
+                "metric": 15.0,
+                "imperial": 15.0
+              }
+            }
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Frame material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leaf_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Leaf material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "hardware_material",
+            "type": "material",
+            "default": "stainless_steel",
+            "label": "Hardware material",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "bottom_gap",
+              "expr": "floor_gap + (if threshold then threshold_thickness else 0)",
+              "note": "Finished floor to underside of leaf."
+            },
+            {
+              "name": "opening_width",
+              "expr": "if nominal_reference = \"opening\" then nominal_width else if nominal_reference = \"frame_outside\" then nominal_width + 2 * fit_gap else if nominal_reference = \"leaf\" then (if leaf_type = \"rebated\" then nominal_width - 2 * leaf_lap else nominal_width + 2 * leaf_gap) + 2 * lining_thickness + 2 * fit_gap else nominal_width + 2 * stop_width + 2 * lining_thickness + 2 * fit_gap"
+            },
+            {
+              "name": "opening_height",
+              "expr": "if nominal_reference = \"opening\" then nominal_height else if nominal_reference = \"frame_outside\" then nominal_height + fit_gap_top else if nominal_reference = \"leaf\" then (if leaf_type = \"rebated\" then nominal_height - leaf_lap_top + bottom_gap else nominal_height + leaf_gap + bottom_gap) + lining_thickness + fit_gap_top else nominal_height + stop_width + lining_thickness + fit_gap_top"
+            },
+            {
+              "name": "frame_width",
+              "expr": "opening_width - 2 * fit_gap"
+            },
+            {
+              "name": "frame_height",
+              "expr": "opening_height - fit_gap_top"
+            },
+            {
+              "name": "rebate_width",
+              "expr": "frame_width - 2 * lining_thickness"
+            },
+            {
+              "name": "rebate_height",
+              "expr": "frame_height - lining_thickness"
+            },
+            {
+              "name": "clear_width",
+              "expr": "rebate_width - 2 * stop_width",
+              "note": "Clear passage of the frame, door closed."
+            },
+            {
+              "name": "clear_height",
+              "expr": "rebate_height - stop_width"
+            },
+            {
+              "name": "leaf_width",
+              "expr": "if leaf_type = \"rebated\" then rebate_width + 2 * leaf_lap else rebate_width - 2 * leaf_gap"
+            },
+            {
+              "name": "leaf_height",
+              "expr": "if leaf_type = \"rebated\" then rebate_height + leaf_lap_top - bottom_gap else rebate_height - leaf_gap - bottom_gap"
+            },
+            {
+              "name": "usable_clear_width",
+              "expr": "clear_width - leaf_thickness",
+              "note": "Clear width with the leaf open at 90°: the open leaf takes its thickness off the hinge side."
+            },
+            {
+              "name": "wall_centre",
+              "expr": "(host.face_front - host.face_back) / 2",
+              "note": "Centre of the wall thickness, from the wall's location line (proposal 0004)."
+            },
+            {
+              "name": "seat_y",
+              "expr": "if frame_type = \"block\" then host.core_front - block_depth / 2 else wall_centre",
+              "note": "Where the door's centre plane sits in the wall: block frames against the front of the core, frames that span the wall on its centre."
+            },
+            {
+              "name": "lining_depth",
+              "expr": "if frame_type = \"block\" then block_depth else host.thickness",
+              "note": "IFC LiningDepth; wrap-around, lining and hollow metal frames span the wall."
+            },
+            {
+              "name": "has_casing",
+              "expr": "frame_type != \"block\""
+            },
+            {
+              "name": "casing_d",
+              "expr": "if has_casing then casing_depth else 0"
+            },
+            {
+              "name": "frame_front",
+              "expr": "lining_depth / 2",
+              "note": "Swing-side face of the lining (y)."
+            },
+            {
+              "name": "leaf_front",
+              "expr": "if leaf_type = \"rebated\" then frame_front + leaf_lap_thickness else frame_front"
+            },
+            {
+              "name": "leaf_back",
+              "expr": "leaf_front - leaf_thickness"
+            },
+            {
+              "name": "stop_back",
+              "expr": "if frame_type = \"lining\" then leaf_back - stop_depth else -lining_depth / 2"
+            },
+            {
+              "name": "front_casing_inset",
+              "expr": "if leaf_type = \"rebated\" then leaf_lap + mm(2) else 0",
+              "note": "Front casing steps back so the rebated leaf lap sits beside it."
+            },
+            {
+              "name": "hinge",
+              "expr": "[-leaf_width / 2, leaf_front]"
+            },
+            {
+              "name": "leaf_tip",
+              "expr": "[hinge[1] + leaf_width * cos(opening_angle), hinge[2] + leaf_width * sin(opening_angle)]"
+            },
+            {
+              "name": "hinge_sym",
+              "expr": "[hinge[1], frame_front]",
+              "note": "Hinge of the plan symbols, on the frame face, so the drawn leaf touches the frame."
+            },
+            {
+              "name": "handle_x",
+              "expr": "leaf_width / 2 - backset"
+            },
+            {
+              "name": "hinge_count",
+              "expr": "if leaf_height > mm(2300) then 3 else 2"
+            },
+            {
+              "name": "hinge_z",
+              "expr": "[bottom_gap + mm(250), bottom_gap + leaf_height - mm(250), bottom_gap + leaf_height / 2]",
+              "note": "Typical hinge positions (250 mm from leaf ends, third hinge centred). Not a norm value."
+            }
+          ],
+          "checks": [
+            {
+              "id": "leaf_min",
+              "expr": "leaf_width >= mm(400)",
+              "severity": "error",
+              "message": "Door leaf is narrower than 400 mm."
+            },
+            {
+              "id": "single_leaf_max",
+              "expr": "leaf_width <= mm(1250)",
+              "severity": "warning",
+              "message": "Leaf wider than 1250 mm: consider a double door."
+            },
+            {
+              "id": "leaf_fits_frame",
+              "expr": "leaf_thickness + (if frame_type = \"lining\" then stop_depth else mm(5)) <= lining_depth",
+              "severity": "error",
+              "message": "Leaf and stop do not fit in the frame depth."
+            },
+            {
+              "id": "handle_on_leaf",
+              "expr": "handle_height + mm(30) < bottom_gap + leaf_height and backset < leaf_width / 2",
+              "severity": "error",
+              "message": "Handle lies outside the leaf."
+            },
+            {
+              "id": "clear_width",
+              "expr": "rules.accessibility = null or (if rules.accessibility.measure = \"clear_passage\" then clear_width else usable_clear_width) >= rules.accessibility.min_clear_width",
+              "severity": "warning",
+              "message": "Clear width is below the accessibility minimum of the active rule set."
+            },
+            {
+              "id": "handle_range",
+              "expr": "rules.accessibility = null or rules.accessibility.handle_min = null or (handle_height >= rules.accessibility.handle_min and handle_height <= rules.accessibility.handle_max)",
+              "severity": "warning",
+              "message": "Handle height is outside the range of the active accessibility rule set."
+            }
+          ],
+          "rulesets": [
+            {
+              "id": "accessibility",
+              "default": null,
+              "note": "No accessibility requirement by default. Layers activate one, e.g. layers/ruleset-iso-21542.ifcx or layers/ruleset-us-ada.ifcx.",
+              "fields": {
+                "min_clear_width": "length",
+                "measure": "choice: clear_passage | usable_clear_width",
+                "handle_min": "length",
+                "handle_max": "length"
+              }
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "opening",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, 0]",
+              "max": "[opening_width / 2, opening_height]"
+            }
+          },
+          {
+            "id": "frame_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-frame_width / 2, 0]",
+              "max": "[frame_width / 2, frame_height]"
+            }
+          },
+          {
+            "id": "rebate_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-rebate_width / 2, -mm(1)]",
+              "max": "[rebate_width / 2, rebate_height]"
+            }
+          },
+          {
+            "id": "clear_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-clear_width / 2, -mm(1)]",
+              "max": "[clear_width / 2, clear_height]"
+            }
+          },
+          {
+            "id": "casing_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "has_casing",
+            "args": {
+              "min": "[-frame_width / 2 - casing_width, 0]",
+              "max": "[frame_width / 2 + casing_width, frame_height + casing_width]"
+            }
+          },
+          {
+            "id": "front_casing_hole",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "has_casing",
+            "args": {
+              "min": "[-rebate_width / 2 - front_casing_inset, -mm(1)]",
+              "max": "[rebate_width / 2 + front_casing_inset, rebate_height + front_casing_inset]"
+            }
+          },
+          {
+            "id": "leaf_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-leaf_width / 2, bottom_gap]",
+              "max": "[leaf_width / 2, bottom_gap + leaf_height]"
+            }
+          },
+          {
+            "id": "leaf_core_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "min": "[-rebate_width / 2 + leaf_gap, bottom_gap]",
+              "max": "[rebate_width / 2 - leaf_gap, rebate_height - leaf_gap]"
+            }
+          },
+          {
+            "id": "lining_profile",
+            "op": "difference",
+            "args": {
+              "a": "frame_outline",
+              "b": "rebate_outline"
+            }
+          },
+          {
+            "id": "lining",
+            "op": "extrude",
+            "args": {
+              "profile": "lining_profile",
+              "from": "-lining_depth / 2",
+              "to": "lining_depth / 2"
+            }
+          },
+          {
+            "id": "stop_profile",
+            "op": "difference",
+            "args": {
+              "a": "rebate_outline",
+              "b": "clear_outline"
+            }
+          },
+          {
+            "id": "stop",
+            "op": "extrude",
+            "args": {
+              "profile": "stop_profile",
+              "from": "stop_back",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "front_casing",
+            "op": "extrude",
+            "when": "has_casing",
+            "args": {
+              "profile": "difference(casing_outline, front_casing_hole)",
+              "from": "frame_front",
+              "to": "frame_front + casing_d"
+            }
+          },
+          {
+            "id": "back_casing",
+            "op": "extrude",
+            "when": "has_casing",
+            "args": {
+              "profile": "difference(casing_outline, rebate_outline)",
+              "from": "-frame_front - casing_d",
+              "to": "-frame_front"
+            }
+          },
+          {
+            "id": "threshold_body",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "threshold",
+            "args": {
+              "profile": "rectangle([-rebate_width / 2, 0], [rebate_width / 2, threshold_thickness])",
+              "from": "-lining_depth / 2",
+              "to": "lining_depth / 2"
+            }
+          },
+          {
+            "id": "leaf_flush",
+            "op": "extrude",
+            "when": "leaf_type = \"flush\"",
+            "args": {
+              "profile": "leaf_outline",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_lap_part",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_outline",
+              "from": "leaf_front - leaf_lap_thickness",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_core",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_core_outline",
+              "from": "leaf_back",
+              "to": "leaf_front - leaf_lap_thickness"
+            }
+          },
+          {
+            "id": "leaf",
+            "op": "union",
+            "args": {
+              "items": "[leaf_flush, leaf_lap_part, leaf_core]"
+            },
+            "note": "Union skips steps whose 'when' is false."
+          },
+          {
+            "id": "panel_low",
+            "op": "extrude",
+            "args": {
+              "profile": "frame_outline",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "frame_low",
+            "op": "union",
+            "args": {
+              "items": "[box([-frame_width / 2, -lining_depth / 2, 0], [-rebate_width / 2, lining_depth / 2, rebate_height]), box([rebate_width / 2, -lining_depth / 2, 0], [frame_width / 2, lining_depth / 2, rebate_height])]"
+            },
+            "note": "Low detail: the frame as two jambs."
+          },
+          {
+            "id": "rose_front",
+            "op": "extrude",
+            "plane": "xz",
+            "args": {
+              "profile": "circle([handle_x, handle_height], mm(26))",
+              "from": "leaf_front",
+              "to": "leaf_front + mm(8)"
+            }
+          },
+          {
+            "id": "neck_front",
+            "op": "extrude",
+            "plane": "xz",
+            "args": {
+              "profile": "circle([handle_x, handle_height], mm(9.5))",
+              "from": "leaf_front + mm(8)",
+              "to": "leaf_front + mm(55)"
+            }
+          },
+          {
+            "id": "lever_front",
+            "op": "extrude",
+            "plane": "yz",
+            "args": {
+              "profile": "circle([leaf_front + mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x - mm(130)",
+              "to": "handle_x + mm(9.5)"
+            }
+          },
+          {
+            "id": "rose_back",
+            "op": "extrude",
+            "plane": "xz",
+            "args": {
+              "profile": "circle([handle_x, handle_height], mm(26))",
+              "from": "leaf_back - mm(8)",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "neck_back",
+            "op": "extrude",
+            "plane": "xz",
+            "args": {
+              "profile": "circle([handle_x, handle_height], mm(9.5))",
+              "from": "leaf_back - mm(55)",
+              "to": "leaf_back - mm(8)"
+            }
+          },
+          {
+            "id": "lever_back",
+            "op": "extrude",
+            "plane": "yz",
+            "args": {
+              "profile": "circle([leaf_back - mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x - mm(130)",
+              "to": "handle_x + mm(9.5)"
+            }
+          },
+          {
+            "id": "key_rose_front",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "key_rose",
+            "args": {
+              "profile": "circle([handle_x, handle_height - key_distance], mm(20))",
+              "from": "leaf_front",
+              "to": "leaf_front + mm(8)"
+            }
+          },
+          {
+            "id": "key_rose_back",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "key_rose",
+            "args": {
+              "profile": "circle([handle_x, handle_height - key_distance], mm(20))",
+              "from": "leaf_back - mm(8)",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "handle",
+            "op": "union",
+            "args": {
+              "items": "[rose_front, neck_front, lever_front, rose_back, neck_back, lever_back, key_rose_front, key_rose_back]"
+            }
+          },
+          {
+            "id": "lever_simple_profile",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[handle_x - mm(130), handle_height - mm(10)]",
+              "max": "[handle_x + mm(10), handle_height + mm(10)]"
+            }
+          },
+          {
+            "id": "handle_simple",
+            "op": "union",
+            "args": {
+              "items": "[extrude(lever_simple_profile, leaf_front, leaf_front + mm(55)), extrude(lever_simple_profile, leaf_back - mm(55), leaf_back)]"
+            }
+          },
+          {
+            "id": "hinge_knuckle",
+            "op": "circle",
+            "plane": "xy",
+            "args": {
+              "center": "hinge",
+              "radius": "mm(7)"
+            }
+          },
+          {
+            "id": "hinges",
+            "op": "union",
+            "args": {
+              "items": "[extrude(hinge_knuckle, hinge_z[1] - mm(50), hinge_z[1] + mm(50)), extrude(hinge_knuckle, hinge_z[2] - mm(50), hinge_z[2] + mm(50)), if hinge_count = 3 then extrude(hinge_knuckle, hinge_z[3] - mm(50), hinge_z[3] + mm(50)) else null]"
+            }
+          },
+          {
+            "id": "void",
+            "op": "extrude",
+            "args": {
+              "profile": "opening",
+              "from": "-host.face_back - seat_y - mm(10)",
+              "to": "host.face_front - seat_y + mm(10)"
+            }
+          },
+          {
+            "id": "jamb_left_plan",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[rectangle([-frame_width / 2, -lining_depth / 2], [-rebate_width / 2, lining_depth / 2]), rectangle([-rebate_width / 2, stop_back], [-clear_width / 2, leaf_back]), if has_casing then rectangle([-frame_width / 2 - casing_width, frame_front], [-rebate_width / 2 - front_casing_inset, frame_front + casing_d]) else null, if has_casing then rectangle([-frame_width / 2 - casing_width, -frame_front - casing_d], [-rebate_width / 2, -frame_front]) else null]"
+            }
+          },
+          {
+            "id": "jamb_right_plan",
+            "op": "mirror",
+            "args": {
+              "geometry": "jamb_left_plan",
+              "axis": "\"x\""
+            }
+          },
+          {
+            "id": "leaf_closed_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-leaf_width / 2, leaf_back]",
+              "max": "[leaf_width / 2, leaf_front]"
+            }
+          },
+          {
+            "id": "leaf_open_plan",
+            "op": "rotate",
+            "args": {
+              "geometry": "leaf_closed_plan",
+              "center": "hinge",
+              "angle": "opening_angle"
+            }
+          },
+          {
+            "id": "leaf_line_sym",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "hinge_sym",
+              "end": "[hinge_sym[1] + leaf_width * cos(opening_angle), hinge_sym[2] + leaf_width * sin(opening_angle)]"
+            },
+            "note": "Low detail: the open leaf as a line from the frame face."
+          },
+          {
+            "id": "leaf_open_sym",
+            "op": "rotate",
+            "args": {
+              "geometry": "move(leaf_closed_plan, [0, frame_front - leaf_front])",
+              "center": "hinge_sym",
+              "angle": "opening_angle"
+            },
+            "note": "Medium detail: the open leaf, touching the frame face."
+          },
+          {
+            "id": "swing_arc_sym",
+            "op": "arc",
+            "plane": "xy",
+            "args": {
+              "center": "hinge_sym",
+              "radius": "leaf_width",
+              "start_angle": "0",
+              "end_angle": "opening_angle"
+            },
+            "note": "Swing of the plan symbols, from the frame face."
+          },
+          {
+            "id": "leaf_line_plan",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "hinge",
+              "end": "leaf_tip"
+            }
+          },
+          {
+            "id": "swing_arc_plan",
+            "op": "arc",
+            "plane": "xy",
+            "args": {
+              "center": "hinge",
+              "radius": "leaf_width",
+              "start_angle": "0",
+              "end_angle": "opening_angle"
+            }
+          },
+          {
+            "id": "swing_indicator",
+            "op": "polyline",
+            "plane": "xz",
+            "args": {
+              "points": "[[-leaf_width / 2, bottom_gap], [leaf_width / 2, bottom_gap + leaf_height / 2], [-leaf_width / 2, bottom_gap + leaf_height]]"
+            },
+            "note": "Two corners on the hinge side, the point on the opening (handle) side."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "panel_low",
+                "part": "Leaf",
+                "category": "leaf",
+                "material": "leaf_material"
+              },
+              {
+                "geometry": "frame_low",
+                "material": "frame_material",
+                "part": "Frame",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "lining",
+                "material": "frame_material",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "stop",
+                "material": "frame_material",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "front_casing",
+                "material": "frame_material",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "back_casing",
+                "material": "frame_material",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "threshold_body",
+                "material": "frame_material",
+                "part": "Threshold",
+                "category": "sill"
+              },
+              {
+                "geometry": "leaf",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "handle_simple",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "lining",
+                "material": "frame_material",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "stop",
+                "material": "frame_material",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "front_casing",
+                "material": "frame_material",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "back_casing",
+                "material": "frame_material",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "threshold_body",
+                "material": "frame_material",
+                "part": "Threshold",
+                "category": "sill"
+              },
+              {
+                "geometry": "leaf",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "handle",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "hinges",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_line_sym",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_open_sym",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "note": "Frame, casings and stop are cut from the 3D at the view's cut height; the leaf is drawn open with its swing.",
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_open_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_plan",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "elevation.low",
+            "context": "elevation",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "frame_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.medium",
+            "context": "elevation",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "casing_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "frame_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "lever_simple_profile",
+                "class": "projected"
+              },
+              {
+                "geometry": "swing_indicator",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "elevation.high",
+            "context": "elevation",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "derive": {
+              "from": "model.high",
+              "method": "project"
+            },
+            "overlay": [
+              {
+                "geometry": "swing_indicator",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "from": "thickness",
+              "default": 0.115
+            },
+            "face_front": {
+              "type": "length",
+              "from": "face_front",
+              "default": 0.0575
+            },
+            "face_back": {
+              "type": "length",
+              "from": "face_back",
+              "default": 0.0575
+            },
+            "core_front": {
+              "type": "length",
+              "from": "core_front",
+              "default": 0.0575
+            },
+            "core_back": {
+              "type": "length",
+              "from": "core_back",
+              "default": 0.0575
+            }
+          },
+          "seat": {
+            "to": "axis",
+            "offset": "seat_y"
+          },
+          "head": "[[-opening_width / 2, 0, opening_height], [opening_width / 2, 0, opening_height]]",
+          "void": {
+            "geometry": "void",
+            "ifc": "IfcOpeningElement"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Centre of the opening width, at finished floor level, on the host's axis. x along the wall, y through it (front = swing side), z up."
+          },
+          "flip": {
+            "x": {
+              "label": "Hinge side",
+              "values": [
+                "left",
+                "right"
+              ]
+            },
+            "y": {
+              "label": "Swing side",
+              "values": [
+                "front",
+                "back"
+              ]
+            }
+          },
+          "snap_points": [
+            {
+              "name": "opening_left",
+              "point": "[-opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_right",
+              "point": "[opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_head",
+              "point": "[0, 0, opening_height]"
+            }
+          ]
+        },
+        "opo::handles": [
+          {
+            "parameter": "nominal_width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[opening_width / 2, 0, opening_height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "nominal_height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, opening_height]",
+            "axis": "z"
+          },
+          {
+            "parameter": "handle_height",
+            "view": [
+              "elevation"
+            ],
+            "at": "[handle_x, 0, handle_height]",
+            "axis": "z"
+          },
+          {
+            "parameter": "opening_angle",
+            "view": [
+              "plan"
+            ],
+            "at": "leaf_tip",
+            "kind": "angle",
+            "center": "hinge"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          },
+          "stainless_steel": {
+            "label": "Stainless steel",
+            "category": "steel",
+            "colour": "#b8bcc2",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Stainless steel"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcDoor",
+          "predefinedType": "DOOR",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "frame_width",
+            "bsi::ifc::prop::OverallHeight": "frame_height",
+            "bsi::ifc::prop::OperationType": "if flip.x = \"right\" then \"SINGLE_SWING_RIGHT\" else \"SINGLE_SWING_LEFT\"",
+            "bsi::ifc::prop::LiningDepth": "lining_depth",
+            "bsi::ifc::prop::LiningThickness": "lining_thickness",
+            "bsi::ifc::prop::CasingThickness": "if has_casing then casing_width else null",
+            "bsi::ifc::prop::CasingDepth": "if has_casing then casing_depth else null",
+            "bsi::ifc::prop::ThresholdThickness": "if threshold then threshold_thickness else 0",
+            "bsi::ifc::prop::ThresholdDepth": "if threshold then lining_depth else null",
+            "bsi::ifc::prop::PanelDepth": "leaf_thickness",
+            "bsi::ifc::prop::PanelWidth": "1",
+            "bsi::ifc::prop::PanelOperation": "\"SWINGING\"",
+            "bsi::ifc::prop::PanelPosition": "\"MIDDLE\""
+          },
+          "property_sets": {
+            "Pset_DoorLiningProperties": [
+              "LiningDepth",
+              "LiningThickness",
+              "CasingThickness",
+              "CasingDepth",
+              "ThresholdThickness",
+              "ThresholdDepth"
+            ],
+            "Pset_DoorPanelProperties": [
+              "PanelDepth",
+              "PanelWidth",
+              "PanelOperation",
+              "PanelPosition"
+            ]
+          },
+          "parameter_pset": "OPO_Parameters",
+          "note": "IFC4.3 deprecates IfcDoorLiningProperties/IfcDoorPanelProperties in favour of these property sets. All parameters are also written to OPO_Parameters."
+        },
+        "bsi::ifc::prop::OverallWidth": 0.89,
+        "bsi::ifc::prop::OverallHeight": 2.095,
+        "bsi::ifc::prop::OperationType": "SINGLE_SWING_LEFT",
+        "bsi::ifc::prop::LiningDepth": 0.115,
+        "bsi::ifc::prop::LiningThickness": 0.017,
+        "bsi::ifc::prop::CasingThickness": 0.06,
+        "bsi::ifc::prop::CasingDepth": 0.01,
+        "bsi::ifc::prop::ThresholdThickness": 0.0,
+        "bsi::ifc::prop::PanelDepth": 0.04,
+        "bsi::ifc::prop::PanelWidth": 1.0,
+        "bsi::ifc::prop::PanelOperation": "SWINGING",
+        "bsi::ifc::prop::PanelPosition": "MIDDLE"
+      }
+    },
+    {
+      "path": "a7089fc5-4703-5101-acd7-f1f3625a83fd",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.445, -0.0575, 2.095], [-0.445, -0.0575, 0.0], [-0.427999999, -0.0575, 0.0], [-0.427999999, -0.0575, 2.077999999], [0.427999999, -0.0575, 2.077999999], [0.427999999, -0.0575, 0.0], [0.445, -0.0575, 0.0], [0.445, -0.0575, 2.095], [-0.445, 0.0575, 2.095], [-0.445, 0.0575, 0.0], [-0.427999999, 0.0575, 0.0], [-0.427999999, 0.0575, 2.077999999], [0.427999999, 0.0575, 2.077999999], [0.427999999, 0.0575, 0.0], [0.445, 0.0575, 0.0], [0.445, 0.0575, 2.095]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "eea3a96f-b410-56f3-a6d9-d11f8836d8a8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.427999999, -0.0575, 2.078], [-0.427999999, -0.0575, -0.001], [-0.413000001, -0.0575, -0.001], [-0.413000001, -0.0575, 2.062999999], [0.413000001, -0.0575, 2.062999999], [0.413000001, -0.0575, -0.001], [0.427999999, -0.0575, -0.001], [0.427999999, -0.0575, 2.078], [-0.427999999, 0.0305, 2.078], [-0.427999999, 0.0305, -0.001], [-0.413000001, 0.0305, -0.001], [-0.413000001, 0.0305, 2.062999999], [0.413000001, 0.0305, 2.062999999], [0.413000001, 0.0305, -0.001], [0.427999999, 0.0305, -0.001], [0.427999999, 0.0305, 2.078]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d2f25c54-2c5a-5f68-9e8b-1e19b6a4cfc7",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.505000001, 0.0575, 2.155], [-0.505000001, 0.0575, 0.0], [-0.4395, 0.0575, 0.0], [-0.4395, 0.0575, 2.089499999], [0.4395, 0.0575, 2.089499999], [0.4395, 0.0575, 0.0], [0.505000001, 0.0575, 0.0], [0.505000001, 0.0575, 2.155], [-0.505000001, 0.0675, 2.155], [-0.505000001, 0.0675, 0.0], [-0.4395, 0.0675, 0.0], [-0.4395, 0.0675, 2.089499999], [0.4395, 0.0675, 2.089499999], [0.4395, 0.0675, 0.0], [0.505000001, 0.0675, 0.0], [0.505000001, 0.0675, 2.155]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "77a5279d-bf4d-5c67-9fcc-2508630e9524",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.505000001, -0.0675, 2.155], [-0.505000001, -0.0675, 0.0], [-0.427999999, -0.0675, 0.0], [-0.427999999, -0.0675, 2.078], [0.427999999, -0.0675, 2.078], [0.427999999, -0.0675, 0.0], [0.505000001, -0.0675, 0.0], [0.505000001, -0.0675, 2.155], [-0.505000001, -0.0575, 2.155], [-0.505000001, -0.0575, 0.0], [-0.427999999, -0.0575, 0.0], [-0.427999999, -0.0575, 2.078], [0.427999999, -0.0575, 2.078], [0.427999999, -0.0575, 0.0], [0.505000001, -0.0575, 0.0], [0.505000001, -0.0575, 2.155]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "ba537fef-06af-5c23-a0dc-612229dc2edf",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4375, 0.0575, 0.007], [0.4375, 0.0575, 0.007], [0.4375, 0.0575, 2.087], [-0.4375, 0.0575, 2.087], [-0.4375, 0.0705, 0.007], [0.4375, 0.0705, 0.007], [0.4375, 0.0705, 2.087], [-0.4375, 0.0705, 2.087]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "6af15090-0525-5274-a9a2-c18b5fa87eb6",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.425, 0.0305, 0.007], [0.425, 0.0305, 0.007], [0.425, 0.0305, 2.075], [-0.425, 0.0305, 2.075], [-0.425, 0.0575, 0.007], [0.425, 0.0575, 0.007], [0.425, 0.0575, 2.075], [-0.425, 0.0575, 2.075]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "650cb8e3-811d-556b-9ea0-22f11310b28f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.2525, 0.0705, 0.99], [0.3925, 0.0705, 0.99], [0.3925, 0.0705, 1.01], [0.2525, 0.0705, 1.01], [0.2525, 0.1255, 0.99], [0.3925, 0.1255, 0.99], [0.3925, 0.1255, 1.01], [0.2525, 0.1255, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "fa3444c1-1be8-5a01-842a-be7911ec1103",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.2525, -0.0245, 0.99], [0.3925, -0.0245, 0.99], [0.3925, -0.0245, 1.01], [0.2525, -0.0245, 1.01], [0.2525, 0.0305, 0.99], [0.3925, 0.0305, 0.99], [0.3925, 0.0305, 1.01], [0.2525, 0.0305, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "bbc283ec-2544-5c6d-84f0-a9fb570eaa9c",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.3975, 0.0575, 0.0], [-0.3975, 0.9325, 0.0], [-0.4375, 0.9325, 0.0], [-0.4375, 0.0575, 0.0], [-0.3975, 0.0575, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "03093662-8d54-5d6e-a946-7241601c34d3",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.4375, 0.0575, 0.0], [0.424206784, 0.209442155, 0.0], [0.384731043, 0.356767625, 0.0], [0.320272228, 0.495, 0.0], [0.232788888, 0.619939158, 0.0], [0.124939158, 0.727788888, 0.0], [0.0, 0.815272228, 0.0], [-0.138232375, 0.879731043, 0.0], [-0.285557845, 0.919206784, 0.0], [-0.4375, 0.9325, 0.0]],
+          "curveVertexCounts": [10]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "b869c6f5-8b53-58c9-9c73-0e1c044b28ba",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.445, 0.0575, 0.0], [-0.445, -0.0575, 0.0], [-0.427999999, -0.0575, 0.0], [-0.427999999, 0.0575, 0.0], [-0.445, 0.0575, 0.0], [0.427999999, 0.0575, 0.0], [0.427999999, -0.0575, 0.0], [0.445, -0.0575, 0.0], [0.445, 0.0575, 0.0], [0.427999999, 0.0575, 0.0]],
+          "curveVertexCounts": [5, 5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b12a40a7-1831-5074-840a-4973626dc08a",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.445, -0.0575, 0.0], [-0.427999999, -0.0575, 0.0], [-0.445, 0.0575, 0.0], [-0.445, -0.0575, 0.0], [-0.427999999, 0.0575, 0.0], [-0.445, 0.0575, 0.0], [-0.427999999, 0.0575, 0.0], [-0.427999999, -0.0575, 0.0], [0.427999999, -0.0575, 0.0], [0.445, -0.0575, 0.0], [0.427999999, 0.0575, 0.0], [0.427999999, -0.0575, 0.0], [0.445, 0.0575, 0.0], [0.427999999, 0.0575, 0.0], [0.445, 0.0575, 0.0], [0.445, -0.0575, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

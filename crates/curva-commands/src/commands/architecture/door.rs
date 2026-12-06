@@ -1,0 +1,190 @@
+//! `Door` (spec `docs/specs/opo-walls-and-doors.md` §3): move over a wall and the door follows the
+//! pointer along it, already cut in, its swing showing; a click places it. A typed number places it
+//! that far from the nearer end of the wall under the pointer. Options: `Hinge` (Left, Right) and
+//! `Opens` (In: towards the side of the wall the pointer is on; Out: away from it).
+//!
+//! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
+//! it slides along its wall. Type, width and height wait for door types (spec §2).
+
+use crate::Message;
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::builder::{WallPick, door_preview, wall_near};
+use curva_architecture::doors::DOOR_TYPE;
+use curva_document::Shape;
+use curva_document::opo::{Host, OpoObject, PATH};
+use curva_kernel::Point;
+
+const HINGE: &str = "Hinge";
+const OPENS: &str = "Opens";
+
+/// How far from a wall's drawn line, in millimetres, the pointer still picks it.
+const REACH: f64 = 1000.0;
+
+/// How far a door's middle keeps from the ends of its wall, in millimetres: half a door's width,
+/// so it stays whole in the wall.
+const FROM_END: f64 = 500.0;
+
+/// The recipe.
+#[derive(Default)]
+pub struct Door;
+
+impl Recipe for Door {
+    const NAME: &'static str = "door";
+    const OPTIONS: &'static [OptionDef] =
+        &[OptionDef::name(HINGE, "Left"), OptionDef::name(OPENS, "In")];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            HINGE => Some(vec!["Left".into(), "Right".into()]),
+            OPENS => Some(vec!["In".into(), "Out".into()]),
+            _ => None,
+        }
+    }
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::point_or_number("prompt.door.place").offering(&[HINGE, OPENS])]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let Some(host) = host(cx) else {
+            return if cx.previewing || cx.values.is_empty() {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.door.no_wall"))
+            };
+        };
+        if cx.previewing {
+            let add = door_preview(cx.doc, host.wall, host)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            return Ok(Made {
+                add,
+                ..Made::default()
+            });
+        }
+        Ok(Made {
+            add: vec![Shape::Opo(OpoObject::new(DOOR_TYPE).hosted(host))],
+            message: Some(Message::new("done.door")),
+            ..Made::default()
+        })
+    }
+}
+
+/// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
+/// which way it hinges and opens.
+fn host(cx: &Context<'_>) -> Option<Host> {
+    let unit = cx.doc.state().unit.millimetres();
+    let reach = REACH / unit;
+    let (at, typed) = match cx.values.first() {
+        Some(Value::Point(p)) => (*p, None),
+        Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
+        _ => (cx.cursor()?, None),
+    };
+    let pick = wall_near(cx.doc, at, reach)?;
+    let length = wall_length(cx, pick.wall)?;
+    let distance = match typed {
+        // From the nearer end, as in Archicad and Revit.
+        Some(n) if pick.distance <= length / 2.0 => n,
+        Some(n) => length - n,
+        None => pick.distance,
+    };
+    let margin = (FROM_END / unit).min(length / 2.0);
+    Some(Host {
+        hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+        swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
+        ..Host::new(pick.wall, distance.clamp(margin, length - margin))
+    })
+}
+
+/// A door not flipped opens to the left of its wall's path: opening in, towards the pointer, is
+/// flipped when the pointer is on the right; opening out, the other way.
+fn swing_flipped(pick: &WallPick, opens_in: bool) -> bool {
+    pick.left != opens_in
+}
+
+/// The length of a wall's path in plan.
+fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
+    let path: &Vec<Point> = cx.doc.opo_object(wall)?.inputs.get(PATH)?;
+    Some(
+        path.windows(2)
+            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+            .sum(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::Host;
+
+    /// A document with one wall along x, 5000 long, drawn with the Wall command.
+    fn with_wall() -> Document {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        doc
+    }
+
+    fn door_host(doc: &Document) -> Host {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).and_then(|x| x.host))
+            .expect("a door in a wall")
+    }
+
+    #[test]
+    fn a_click_by_a_wall_puts_a_door_in_it() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["door", "2000,300"]);
+        assert!(!processor.is_running());
+        let host = door_host(&doc);
+        assert_eq!(host.distance, 2000.0);
+        // Opening in, towards the click, which is to the left of the wall: not flipped.
+        assert!(!host.swing_flipped && !host.hinge_flipped);
+        // The door is built, standing in its wall.
+        let door = doc.state().objects.last().unwrap().id;
+        assert!(doc.opo_object(door).unwrap().built.is_some());
+    }
+
+    #[test]
+    fn hinge_and_opens_flip_the_door() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["door", "hinge", "right", "opens", "out", "2000,300"],
+        );
+        let host = door_host(&doc);
+        assert!(host.hinge_flipped && host.swing_flipped);
+    }
+
+    #[test]
+    fn a_door_keeps_whole_inside_its_wall() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "4900,-200"]);
+        let host = door_host(&doc);
+        assert_eq!(host.distance, 4500.0);
+        // Below the wall, opening in, towards the click: flipped.
+        assert!(host.swing_flipped);
+    }
+
+    #[test]
+    fn away_from_walls_nothing_is_placed() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "2000,3000"]);
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn the_preview_shows_the_door_cut_into_the_wall() {
+        let mut doc = with_wall();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "door");
+        let shown = processor.preview(&doc, Some([2000.0, 300.0, 0.0]), "");
+        assert!(!shown.is_empty());
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "the preview changed the model"
+        );
+    }
+}
