@@ -240,7 +240,8 @@ impl Picks {
             texture,
             view,
             rows,
-            // Never the same as a drawing's lists, so the first drawing writes the table.
+            // Never the same as a drawing's lists, so the first drawing selecting anything writes
+            // the table; until then its zeros, as made, are right.
             objects: Arc::default(),
             selection: Arc::default(),
         }
@@ -277,7 +278,7 @@ pub(crate) fn table_bytes(rows: u32, objects: &[u64], selection: &[u64]) -> Vec<
     bytes
 }
 
-/// A view's bindings: its camera and the selection table.
+/// A view's bindings: its camera and its selection table.
 pub(crate) fn bind_view(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
