@@ -14,6 +14,7 @@ workspace = true
 curva-document = { path = "../curva-document" }
 curva-kernel = { path = "../curva-kernel" }
 curva-mesh = { path = "../curva-mesh" }
+curva-architecture = { path = "../curva-architecture" }
 
 [dev-dependencies]
 # The full list of formats, which the interface hands every model, for the commands' tests.
