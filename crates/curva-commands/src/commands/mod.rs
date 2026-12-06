@@ -533,6 +533,8 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Needs a wall to place the door in.
+        "Door",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",

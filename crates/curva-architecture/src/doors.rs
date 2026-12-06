@@ -3,7 +3,7 @@
 //! for hinge and swing by Curva until OPO does (spec decision 4, opo-format/opo#48).
 
 use crate::convert::{self, MM, Report};
-use crate::walls::{Built, WallError, built_in, failed};
+use crate::walls::{Built, WallError, built_in, failed, fingerprint};
 use curva_kernel::{Body, Curve};
 use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Scene};
 use serde_json::Map;
@@ -13,10 +13,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// The built-in single swing door (see `assets/README.md`).
 const DOOR_OBJECT: &[u8] = include_bytes!("../assets/door-single-swing/object.ifcx");
 
+/// The key the built-in door type goes by in a document.
+pub const DOOR_TYPE: &str = "door-single-swing";
+
+/// The built-in door type's file, as a document keeps it.
+#[must_use]
+pub fn door_type_file() -> &'static [u8] {
+    DOOR_OBJECT
+}
+
 /// The built-in door type, loaded once.
 fn door_type() -> Result<&'static (Library, Object), WallError> {
     static DOOR: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
-    DOOR.get_or_init(|| built_in("door-single-swing", DOOR_OBJECT))
+    DOOR.get_or_init(|| built_in(DOOR_TYPE, DOOR_OBJECT))
         .as_ref()
         .map_err(Clone::clone)
 }
@@ -145,6 +154,10 @@ pub(crate) fn add(
             p.centre[1] + across[1] * depth,
         ];
         let copy = door_copy(object, origin, p.along, &mut built.report)?;
+        built.placed.push(PlacedDoor {
+            copy: Arc::clone(&copy),
+            depth: depth * MM,
+        });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
         let sx = if door.hinge_flipped { -1.0 } else { 1.0 };
@@ -166,9 +179,20 @@ pub(crate) fn add(
 }
 
 /// A door built once in its own frame, in millimetres.
-struct DoorCopy {
-    solids: Vec<Body>,
-    symbols: Vec<Curve>,
+#[derive(Debug)]
+pub(crate) struct DoorCopy {
+    /// A fingerprint of what it was built from, the same for doors alike.
+    pub(crate) key: u64,
+    pub(crate) solids: Vec<Body>,
+    pub(crate) symbols: Vec<Curve>,
+}
+
+/// A door as built in its wall: its copy, and how far its frame's origin (the middle of the
+/// door's depth) lies to the left of the wall's path, in millimetres.
+#[derive(Clone, Debug)]
+pub(crate) struct PlacedDoor {
+    pub(crate) copy: Arc<DoorCopy>,
+    pub(crate) depth: f64,
 }
 
 /// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each
@@ -225,7 +249,11 @@ fn door_copy(
         .map(convert::curve)
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    let copy = Arc::new(DoorCopy { solids, symbols });
+    let copy = Arc::new(DoorCopy {
+        key: fingerprint(key.as_bytes()),
+        solids,
+        symbols,
+    });
     let mut kept = copies.lock().map_err(failed)?;
     if kept.len() >= MOST_COPIES {
         kept.clear();

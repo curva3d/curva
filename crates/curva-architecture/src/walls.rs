@@ -7,7 +7,7 @@
 
 use crate::convert::{self, MM, Report};
 pub use crate::doors::DoorPlacement;
-use crate::doors::{self, Counted};
+use crate::doors::{self, Counted, PlacedDoor};
 use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Library, Object, Placement, Scene, build_scene};
 use opo_model::Lod;
@@ -17,6 +17,15 @@ use std::sync::OnceLock;
 
 /// The library wall (class template `IfcWall`), built in (see `assets/README.md`).
 const WALL_TEMPLATE: &[u8] = include_bytes!("../assets/IfcWall/object.ifcx");
+
+/// The key the built-in wall type goes by in a document.
+pub const WALL_TYPE: &str = "IfcWall";
+
+/// The built-in wall type's file, as a document keeps it.
+#[must_use]
+pub fn wall_type_file() -> &'static [u8] {
+    WALL_TEMPLATE
+}
 
 /// Which line of the wall's build-up sits on the drawn line (OPO's `location_line`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,7 +77,15 @@ impl Alignment {
             .find(|a| a.name().eq_ignore_ascii_case(name))
     }
 
-    const fn opo(self) -> &'static str {
+    /// The alignment OPO's `location_line` names.
+    #[must_use]
+    pub fn from_opo(name: &str) -> Option<Alignment> {
+        Self::ALL.into_iter().find(|a| a.opo() == name)
+    }
+
+    /// Its name as OPO's `location_line`.
+    #[must_use]
+    pub const fn opo(self) -> &'static str {
         match self {
             Alignment::Centre => "wall_centre",
             Alignment::CoreCentre => "core_centre",
@@ -123,6 +140,36 @@ impl Default for WallSettings {
     }
 }
 
+impl WallSettings {
+    /// The wall type's values for these settings, in OPO's units (metres), as a wall object keeps
+    /// them. `flip` is not among them: an object keeps its path the way the build-up lies.
+    #[must_use]
+    pub fn values(&self) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("top_mode".into(), json!("unconnected"));
+        values.insert("unconnected_height".into(), json!(self.height / MM));
+        values.insert("location_line".into(), json!(self.alignment.opo()));
+        values
+    }
+
+    /// The settings a wall object's values give, the defaults for any it lacks.
+    #[must_use]
+    pub fn from_values(values: &Map<String, Value>) -> Self {
+        let mut settings = Self::default();
+        if let Some(h) = values.get("unconnected_height").and_then(Value::as_f64) {
+            settings.height = h * MM;
+        }
+        if let Some(a) = values
+            .get("location_line")
+            .and_then(Value::as_str)
+            .and_then(Alignment::from_opo)
+        {
+            settings.alignment = a;
+        }
+        settings
+    }
+}
+
 /// One wall layer where the plan cuts it, for hatching.
 #[derive(Clone, Debug)]
 pub struct LayerHatch {
@@ -147,6 +194,9 @@ pub struct Built {
     pub symbols: Vec<Curve>,
     /// What the kernel did, and any cut it could not make.
     pub report: Report,
+    /// Each door built in its own frame, in the order given, for objects that place their own
+    /// copies.
+    pub(crate) placed: Vec<PlacedDoor>,
 }
 
 /// Why walls could not be built.
@@ -191,7 +241,7 @@ fn wall_type() -> Result<&'static (Library, Object), WallError> {
 }
 
 /// A short fingerprint of the built-in file, so a changed file goes to a fresh folder.
-fn fingerprint(bytes: &[u8]) -> u64 {
+pub(crate) fn fingerprint(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -221,7 +271,7 @@ pub fn build(
         return Err(WallError(format!("height {} mm", settings.height)));
     }
     let (library, wall) = wall_type()?;
-    let values = wall_values(settings);
+    let values = settings.values();
     let (paths, bases, counted) = pieces(runs, settings.flip);
     let walls = paths
         .iter()
@@ -248,15 +298,6 @@ pub fn build(
     add_walls(&scene, &bases, &mut built)?;
     doors::add(&scene, &placed, doors, &bases, &mut built)?;
     Ok(built)
-}
-
-/// The wall type's values for these settings.
-fn wall_values(settings: &WallSettings) -> Map<String, Value> {
-    let mut values = Map::new();
-    values.insert("top_mode".into(), json!("unconnected"));
-    values.insert("unconnected_height".into(), json!(settings.height / MM));
-    values.insert("location_line".into(), json!(settings.alignment.opo()));
-    values
 }
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped),
