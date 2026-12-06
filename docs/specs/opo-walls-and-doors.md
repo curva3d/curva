@@ -194,20 +194,20 @@ point says what was tried and what happened.*
     validator) and the triangle mesher, and the crates are only on GitHub. *Suggest:* publish them
     on crates.io with versions, so Curva can pin a version instead of a commit.
 
-*Found while building walls and doors into Curva (M4, #1006, #1021), 6 December 2026; not filed yet.
-For the orchestrator to file.*
+*Found while building walls and doors into Curva (M4, #1006, #1021), 6 December 2026; filed by the
+orchestrator the same day, each as "not a blocker; Curva works around it".*
 
-12. **(not filed) Objects load only from a folder.** *Tried:* loading the wall and door types a `.3dm`
+12. **(opo-format/opo-rs#72) Objects load only from a folder.** *Tried:* loading the wall and door types a `.3dm`
     file carries (#1013 keeps each type's bytes in the document). *Happened:* `Library::load` reads
     a folder, so Curva writes each type to a temporary folder first (`walls::built_in`). *Suggest:*
     `Library::load_bytes(name, bytes)`, so an application can evaluate a type it holds in memory.
-13. **(not filed) Moving a solid moves its directions as points.** *Tried:* putting door solids into
+13. **(opo-format/opo-rs#73) Moving a solid moves its directions as points.** *Tried:* putting door solids into
     the door's own frame with `Body::mapped`, so doors alike in walls at any angle key the same.
     *Happened:* `mapped` maps an extrusion direction as `f(d) − f(0)`. That is right, but it brings
     rounding back, and the keys then differed by a few 1e-16 between angles. Curva maps directions
     itself (`doors::in_frame`). *Suggest:* `mapped` takes a point map and a vector map, or the
     engine offers `transformed(matrix)` for affine maps.
-14. **(not filed) A hosted object has no frame of its own.** *Tried:* placing one built door many
+14. **(opo-format/opo#50) A hosted object has no frame of its own.** *Tried:* placing one built door many
     times, and mirroring it for hinge and swing (point 3). *Happened:* the evaluated door says
     nothing about where its middle is across the wall, or which line it turns about when it opens
     the other way. Curva works it out from the door's control points (the middle of its depth),
