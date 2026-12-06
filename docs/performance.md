@@ -851,6 +851,45 @@ another stream built (14 builds or tests running).
 
 *Large* and *Medium* hold no meshes, so their runs are split as before (*Large* 8.1 s, busy).
 
+### Copies share their exact edges (7 December 2026, #963)
+
+*Large*'s exact edges for snapping still took 8 s of the threads' time. Its 10,000 solids are
+copies of 100 shapes, and each copy worked its edges out from its own record. A shape now works
+them out once, from its faces as made, and keeps them beside its shared display mesh; each copy
+only places them (`Body::edge_curves` and `Body::edge_curve`, `body_edges.rs`).
+
+`cargo run --release -p curva-kernel --example body_costs`, main dce6dcd against this, three runs
+each in turn both ways round while other streams built (3 to 5 compilers running): the rounded box
+above, moved.
+
+| | Main | This |
+|---|---|---|
+| Its exact edges, the first time | 6.6 to 7.1 ms | 2.2 to 2.4 ms |
+| The same again (average of 20) | 2.1 to 2.2 ms | 0.014 to 0.016 ms |
+| The exact edges of 100 new copies of it (average of 5) | 555 to 801 ms | 1.4 to 1.8 ms |
+
+`curva --orbit-benchmark --scene large`, release builds without debug information, six runs each
+in turn both ways round. Other streams built all the while (7 to 11 compilers running, the
+processor 88 to 99 % busy), so every time is longer than on a quiet machine.
+
+| *Large*, busy | Main | This |
+|---|---|---|
+| **First picture** | **9.6 to 11.2 s** (median 9.9 s) | **8.5 to 9.6 s** (median 8.9 s) |
+| Time between frames (median) | 21.3 to 21.8 ms | 21.1 to 22.7 ms |
+| Work per frame | 18.9 to 19.8 ms | 18.9 to 22.2 ms |
+
+Four more runs each, with only 3 to 5 compilers running:
+
+| *Large*, quieter | Main | This |
+|---|---|---|
+| **First picture** | **7.7 to 9.7 s** | **6.3 to 7.4 s** |
+| Time between frames (median) | 20.9 to 21.3 ms | 20.9 to 21.1 ms |
+| Work per frame | 15.0 to 18.3 ms | 15.3 to 17.8 ms |
+
+In the runs with the same load, the work per frame was 0.3 ms more on this branch (15.3 to 15.4 ms
+against 15.0 to 15.1 ms), though it changes nothing done per frame; snapping per frame took 0.37
+to 0.38 ms against 0.36 ms.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
