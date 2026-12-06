@@ -8,23 +8,27 @@ stream reads this page first, every session, and follows the directions below. N
 *Each direction says which stream, what, why and since when. The orchestrator removes it here when
 it is lifted.*
 
-1. **All streams: 0.1.5 issues before Backlog issues** (since 6 December 2026). Why: the owner's
+1. **All streams: the owner talks only to the orchestrator; never wait on him** (since 6 December
+   2026, the owner's words). Why: streams were found idle, waiting for answers he had already
+   given or for checks to finish. When you need a decision, send it to the orchestrator session
+   with `send_message`, as a short choice with your recommendation, and **keep working on
+   something else meanwhile**. Don't ask the owner in your own chat. Don't end a turn just to wait
+   for checks: check your pull requests after each step and queue them as they pass. The
+   orchestrator checks every stream about every 20 minutes. When it quotes the owner's words, that
+   is his decision (`AGENTS.md`, from pull request #993).
+2. **All streams: 0.1.5 issues before Backlog issues** (since 6 December 2026). Why: the owner's
    instruction. Open items from his first impressions are in milestone 0.1.5 and come first; then
    M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
    not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
    for work with no release chosen; only the owner moves issues into a release.
-2. **Features: finish and merge pull request #725 (BoundingBox, #688)** (since 6 December 2026).
-   Why: no commits since 25 November. **The owner allowed the renamed test** on 6 December: Rhino's
-   BoundingBox adds a box, so the old test checked the wrong behaviour. Bring the branch up to date
-   with `main`, rerun the tests and merge. The weakened-tests flag is expected; the owner's yes is
-   noted in the pull request.
-3. **Display: merge #970 at the start of your next session, before new work** (since 6 December
-   2026). Why: it is finished and every check passes. Finished pull requests left open overnight
-   cause clashes.
-4. **Mesh: get #969 (Weld) and #962 (CollapseMeshVertex) green and merge #961, #962, #964 and #969
-   one at a time before starting another command** (since 6 December 2026). Why: four mesh pull
-   requests are open together. #969 and #962 fail checks. All four add to the same shared lists
-   (`order.rs`, `en.txt`, `rhino-reference.md`).
+3. **Features: merge pull request #725 (BoundingBox, #688) once #993 merges** (since 6 December
+   2026). **The owner allowed the renamed test** on 6 December: Rhino's BoundingBox adds a box,
+   so the old test checked the wrong behaviour. His words to the orchestrator: "let's follow your
+   recomendations". It is up to date and passes; it waits only for #993's rule, which makes the
+   orchestrator's relay his decision.
+4. **Mesh: queue #962 and #969 again once #961 and #964 merge** (since 6 December 2026). Why: all
+   four add to the same shared lists (`order.rs`, `en.txt`, `rhino-reference.md`); the queue
+   found #962 and #969 clash with the two ahead. Rebase, rerun the tests, queue one at a time.
 5. **All streams: merging now goes through GitHub's merge queue** (since 6 December 2026; the
    owner switched it on). **`gh pr merge` doesn't work here**: it fails with "Auto merge is not
    allowed for this repository" (found by the architecture stream). Once your own checks pass, add
@@ -38,7 +42,7 @@ it is lifted.*
    top of everything ahead of it, then merges it: allow up to about 45 minutes. If the queue removes a pull request,
    bring the branch up to date (`git fetch origin`, `git rebase origin/main`), rerun the tests,
    push, and merge again. The "weakened tests" check is not required by the queue, so its flag
-   still means: stop and ask the owner first (`AGENTS.md`).
+   still means: don't merge until the owner says yes, asked through the orchestrator (direction 1).
 6. **All streams: cleaning up worktrees and build folders** (since 6 December 2026). The
    orchestrator cleared 26 leftover folders on 6 December: E: went from 24 GB free to 140 GB. Many
    had been left because deleting them failed. When your pull request merges or closes:
@@ -63,11 +67,11 @@ takes the first issue here that nobody has claimed.*
 
 | Stream | Next, in order |
 |---|---|
-| features | #725 (finish or close, direction 2) → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #477 (.3dm hatches) → #478 (.3dm layout details) → #476 (.3dm opening speed and accuracy). Then the rest of 0.1.5 (#488, #294, #514, #381, #203/#204/#317, #136), then Backlog, starting with your plan: #874, #849, #842, #846, #851 |
-| display | Merge #970 (direction 3) → **0.1.5:** #226 (Bevy step 5, under way) → #227 (Bevy step 6: measure and report) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then #911 (audit F-01, critical: the sheet on screen and the PDF drawn by separate code; made `agent-ready` by the owner on 6 December), then #899 |
-| mesh | Merge #961, #962, #964, #969 (direction 4) → **0.1.5:** #270 (mesh primitives, What, Properties, Join, Explode: check what's left, close if done) → #329 (QuadRemesh on quadrs, part 1) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847, #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
-| architecture | **M4:** #973 (OPO walls and doors; pull request #975 open). Next, file M4 issues from what #973 finds: the building-model spec and `crates/curva-architecture`. #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner to make it `agent-ready`. Ask there if the work needs it sooner |
-| testing | Confirm against Rhino 8 and close if fixed: #925 (after #928 and #929), #906 (after #907; Flip still to check), #938 (after #961 merges), #688 (after #725 merges) → the 0.1.7 hand checks still open (snapping, typing after a viewport click, previews, gumball, clipboard, orbiting during Box's preview, closing and restoring a panel) → rerun the Same\* rows in Rhino |
+| features | Merge #725 once #993 merges (direction 3); queue #982–#985 as they pass → #294 (under way) → **#988 (M4: a shape kind for OPO objects and host-following placements; it blocks architecture's step 2)** → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #476 (.3dm opening speed and accuracy) → the rest of 0.1.5 (#514, #381, #203/#204/#317, #136), then Backlog, starting with #996 (closing with unsaved changes loses the work) and your plan: #874, #849, #842, #846, #851 |
+| display | Queue #986 and the Bevy warm-up as they pass → **0.1.5:** #227 (display-on-Bevy step 5: speed targets and Rhino figures, under way) → #226 (step 6: styles as settings; shadows come from the view's sun in every style, by the approved spec) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then #911 (audit F-01, critical: the sheet on screen and the PDF drawn by separate code; made `agent-ready` by the owner on 6 December), #997 (tab names for screen readers), then #899 |
+| mesh | #961, #962, #964, #969 through the queue (direction 4) → **0.1.5:** #329 (QuadRemesh: the owner chose to record AdaptiveSize and guide curves as known differences, not to patch quadrs further) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847 (CollapseMeshFace as Rhino's help describes, not its invalid mesh, decided from the CollapseMeshEdge precedent), #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
+| architecture | **M4:** spec approved by the owner on 6 December (#975, merged). #995 (#992, `crates/curva-architecture`) → #998 (Wall command with a live preview, in your own files until #988 lands) → the rest of M4 from #987–#991. The 11 OPO points are filed in the OPO repositories (blockers opo-rs#65, opo#48, opo-rs#66). #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner |
+| testing | Confirm against Rhino 8 and close if fixed: #925 (after #928 and #929), #906 (after #907; Flip still to check), #938 (after #961 merges), #688 (after #725 merges) → rerun the Same\* rows in Rhino. The five 0.1.7 hand checks that need a screen (snapping, typing after a viewport click, previews, gumball, orbiting during Box's preview) wait until the owner is back at the machine; panels and the Edit-menu clipboard passed on 6 December |
 
 ## 6 December 2026 — first orchestrator session (about 02:45 UTC)
 
@@ -119,3 +123,22 @@ takes the first issue here that nobody has claimed.*
 
 **Still waiting for the owner:** whether a release milestone takes anything from Backlog, the
 architecture stream's five questions on #975, and whether #912 to #916 (audit) become `agent-ready`.
+
+**Later the same day (about 08:00–09:00 UTC)**
+- The owner found streams waiting for him and said that must not happen. Direction 1 now says
+  streams send decisions to the orchestrator and keep working; he talks only to the orchestrator.
+  The orchestrator checks every stream about every 20 minutes. `AGENTS.md` gets the same rule in
+  #993 (the owner approved changing it).
+- Owner's answers, all as recommended: #975's spec approved (double-click edits one wall, with
+  "Apply to type"; Curva mirrors doors until OPO does; the OPO points go to OPO); #329 records two
+  QuadRemesh options as known differences; auto-merge may be switched on (he does it himself:
+  the session can't change repository settings).
+- Settled by the orchestrator from earlier decisions or specs: CollapseMeshFace follows Rhino's
+  help, not its invalid mesh (as CollapseMeshEdge); shadows in studio-lit styles come from the
+  view's sun (approved spec); testing's screen checks wait for the owner's return.
+- Filed the 11 OPO points in the owner's OPO repositories (opo-rs#65–#71, opo#48–#49,
+  library#124–#125). #988 moved to M4 and to the top of features' list, because it blocks
+  architecture. Merged: #975, #977, #979, #980.
+- **Machine:** from about 16:37 local time, every `git status` on the machine hung for about 25
+  minutes, and the stuck git processes couldn't be stopped. `E:` is a USB SSD (Samsung T5). It
+  cleared by itself. If git hangs everywhere again, tell the orchestrator.
