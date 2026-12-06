@@ -142,55 +142,55 @@ One undo step per edit, as everywhere. `Explode` turns an OPO object into plain 
 
 ## 6. How OPO could improve
 
-*For the owner to take to the OPO repositories (`AGENTS.md`: this stream never edits them). Each
+*Filed in the OPO repositories by the orchestrator for the owner, 6 December 2026 (`AGENTS.md`: this stream never edits them). Each
 point says what was tried and what happened.*
 
-1. **The wall-and-door checklist approved on 26 November is not written down.** *Tried:* searched
+1. **(opo-format/opo#49) The wall-and-door checklist approved on 26 November is not written down.** *Tried:* searched
    `opo`, `opo-rs` and `library` (files, issues, pull requests; PR #36 mentions "the approved
    checklist") and Curva's repository. *Happened:* not found, so the test could not be checked
    against it. *Suggest:* commit it, e.g. `opo/docs/applications/wall-and-door-checklist.md`.
-2. **Plan symbols from the engine are not the plan OPO draws.** *Tried:* `plan_symbols(lod)` for the
+2. **(opo-format/opo-rs#65) Plan symbols from the engine are not the plan OPO draws.** *Tried:* `plan_symbols(lod)` for the
    door at each level, and `opo scene` for the same corner. *Happened:* the engine gives the swing
    arc (and at low detail the open leaf line), but at medium and high OPO's own drawing also shows
    the open leaf as a hatched band, which the engine does not hand over. *Suggest:* the engine
    returns everything OPO's drawing shows that is not cut from the 3D, and says which parts (by
    category, proposal 0005) the application must leave out of its cut at that level, e.g. a
    `plan_cut_parts(lod)`.
-3. **Hinge side and swing side change nothing in the geometry.** *Tried:* evaluating the door with
+3. **(opo-format/opo#48) Hinge side and swing side change nothing in the geometry.** *Tried:* evaluating the door with
    `flip: {x: right, y: back}`. *Happened:* 3D and plan symbols identical; only the IFC
    OperationType changed (`SINGLE_SWING_RIGHT`). `build_scene`'s placement has no flip either. The
    spec (chapter 4) names flip axes but not who mirrors. *Suggest:* the spec says the engine mirrors
    on the flip axes, and `Placement` takes the flips.
-4. **The application cannot give the engine the storey or the cut height.** *Tried:* a wall with
+4. **(opo-format/opo-rs#66) The application cannot give the engine the storey or the cut height.** *Tried:* a wall with
    `top_mode: storey`. *Happened:* always 3 m high: the engine fixes the level at 3 m and the plan cut
    at 1.2 m, and `evaluate` only takes the host. The test used "unconnected" walls instead.
    *Suggest:* `evaluate` takes a context (level elevation and height, cut height).
-5. **The wall's 3D corner and its plan layers disagree.** *Tried:* an L corner of two default walls.
+5. **(opo-format/opo-rs#67) The wall's 3D corner and its plan layers disagree.** *Tried:* an L corner of two default walls.
    *Happened:* the 3D solid is mitred (outer face to 5.115 m, inner to 4.885 m), while OPO's own plan
    runs the second wall's block core through the corner. *Suggest:* the solid's outline is the union
    of the joined layer outlines, so 3D and plan agree.
-6. **Layer areas come back unfinished.** *Tried:* hatching `SceneWall.layers`. *Happened:* each is a
+6. **(opo-format/opo-rs#68) Layer areas come back unfinished.** *Tried:* hatching `SceneWall.layers`. *Happened:* each is a
    tree "band minus opening footprint", so the application needs its own 2D booleans to get the
    area to hatch (the test used `geo`). *Suggest:* the engine returns finished areas (loops).
-7. **Small rounding in wall outlines.** *Tried:* reading the corner's coordinates. *Happened:*
+7. **(opo-format/opo-rs#69) Small rounding in wall outlines.** *Tried:* reading the corner's coordinates. *Happened:*
    0.11499999143 instead of 0.115, 1.2e-8 instead of 0 (single-precision rounding in the joins).
    Harmless on screen, but Curva's snaps, dimensions and IFC then show 114.99999 mm. *Suggest:* joins
    in double precision, or snap results to the input values.
-8. **No IFC writer.** *Tried:* looking for IFC 4.3 (STEP) output in `opo-rs`. *Happened:* none; IFC is
+8. **(opo-format/opo-rs#70) No IFC writer.** *Tried:* looking for IFC 4.3 (STEP) output in `opo-rs`. *Happened:* none; IFC is
    read (schemas) but never written. *Suggest:* an `opo-ifc` writer for scenes (walls, openings,
    doors as `IfcWall`, `IfcOpeningElement`, `IfcDoor` with extrusions and booleans), which Curva would
    use rather than write its own (Curva rule: look for existing before custom).
-9. **Building the library on Windows needs workarounds.** *Tried:* the library's `justfile` steps to
+9. **(opo-format/library#124) Building the library on Windows needs workarounds.** *Tried:* the library's `justfile` steps to
    make the wall (`opo ifc`, `opo generate`). *Happened:* the IFC download uses
    `git fetch --filter=blob:none`, which failed on Windows Git ("unable to read sha1 file", every
    file); a plain shallow fetch worked (36 MB). The steps also need bash. *Suggest:* drop the filter,
    or publish the built library (`.opo` files) as a release so applications need not build it.
-10. **The wall is a class template, not a wall type.** *Tried:* finding "the wall in library".
+10. **(opo-format/library#125) The wall is a class template, not a wall type.** *Tried:* finding "the wall in library".
     *Happened:* there is no `objects/wall-*`; the wall is the generated `IfcWall` template with one
     default build-up (plaster, block, plaster) and four concrete and precast property sets that don't
     belong on a block wall. *Suggest:* a few wall types as objects (block, brick cavity, stud
     partition), each a set of values for the template.
-11. **The engine pulls in more than an application needs.** `opo-engine` depends on `opo-check` (the
+11. **(opo-format/opo-rs#71) The engine pulls in more than an application needs.** `opo-engine` depends on `opo-check` (the
     validator) and the triangle mesher, and the crates are only on GitHub. *Suggest:* publish them
     on crates.io with versions, so Curva can pin a version instead of a commit.
 
@@ -259,7 +259,7 @@ relayed by the orchestrator session (decision 0042):
    "Duplicate type", §8b). An instance stores only the values that differ from its type.
 4. **Curva mirrors the door for hinge and swing** until OPO does it (OPO point 3); dropped then.
 5. **The eleven OPO points go to the OPO repositories,** the three blockers first (points 2, 3 and
-   4). Drafted as issue texts for the owner; this stream does not write to the OPO repositories
+   4). Filed by the orchestrator (links in §6); this stream does not write to the OPO repositories
    (owner's rule in #973).
 
 ## 10. What the 26 November checklist probably covers
