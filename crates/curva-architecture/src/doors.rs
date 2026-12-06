@@ -83,9 +83,9 @@ pub(crate) struct Placed {
     along: [f64; 2],
 }
 
-/// Each piece as doors count them: its wall in the scene and its ends as drawn (metres), or
-/// `None` for a piece too short to be a wall.
-pub(crate) type Counted = Vec<Option<(usize, [f64; 2], [f64; 2])>>;
+/// Each piece as doors count them: its wall in the scene, its ends as drawn (metres) and whether
+/// its path runs the other way (flipped), or `None` for a piece too short to be a wall.
+pub(crate) type Counted = Vec<Option<(usize, [f64; 2], [f64; 2], bool)>>;
 
 /// The doors evaluated against their walls, placed so their middle is at `at` along the drawn
 /// line.
@@ -93,12 +93,11 @@ pub(crate) fn evaluate(
     doors: &[DoorPlacement],
     counted: &Counted,
     walls: &[Evaluated<'_>],
-    flip: bool,
 ) -> Result<(Vec<Evaluated<'static>>, Vec<Placed>), WallError> {
     let mut objects = Vec::new();
     let mut placed = Vec::new();
     for door in doors {
-        let Some(Some((wall, a, b))) = counted.get(door.wall).copied() else {
+        let Some(Some((wall, a, b, flip))) = counted.get(door.wall).copied() else {
             return Err(WallError(format!(
                 "a door names wall {}, which is not drawn",
                 door.wall

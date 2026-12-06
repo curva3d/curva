@@ -197,6 +197,9 @@ pub struct Built {
     /// Each door built in its own frame, in the order given, for objects that place their own
     /// copies.
     pub(crate) placed: Vec<PlacedDoor>,
+    /// For each of `solids`, which wall it is: the pieces of all runs counted in order, those
+    /// under a millimetre left out.
+    pub(crate) solid_walls: Vec<usize>,
 }
 
 /// Why walls could not be built.
@@ -270,19 +273,40 @@ pub fn build(
     if !(settings.height > 0.0 && settings.height.is_finite()) {
         return Err(WallError(format!("height {} mm", settings.height)));
     }
+    let runs: Vec<(Vec<Point>, WallSettings)> =
+        runs.iter().map(|run| (run.clone(), *settings)).collect();
+    build_runs(&runs, doors, detail)
+}
+
+/// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
+/// or alignments, joined where they meet.
+///
+/// # Errors
+///
+/// When a height is not a positive number, or OPO cannot evaluate or join the walls.
+pub fn build_runs(
+    runs: &[(Vec<Point>, WallSettings)],
+    doors: &[DoorPlacement],
+    detail: Detail,
+) -> Result<Built, WallError> {
+    if let Some((_, s)) = runs
+        .iter()
+        .find(|(_, s)| !(s.height > 0.0 && s.height.is_finite()))
+    {
+        return Err(WallError(format!("height {} mm", s.height)));
+    }
     let (library, wall) = wall_type()?;
-    let values = settings.values();
-    let (paths, bases, counted) = pieces(runs, settings.flip);
+    let (paths, bases, counted) = pieces(runs);
     let walls = paths
         .iter()
-        .map(|path| {
+        .map(|(path, values)| {
             let mut inputs = Map::new();
             inputs.insert("path".into(), Value::clone(path));
-            wall.evaluate(library, &values, &inputs, None)
+            wall.evaluate(library, values, &inputs, None)
                 .map_err(failed)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let (door_objects, placed) = doors::evaluate(doors, &counted, &walls, settings.flip)?;
+    let (door_objects, placed) = doors::evaluate(doors, &counted, &walls)?;
     let placements: Vec<Placement<'_, '_>> = placed
         .iter()
         .zip(&door_objects)
@@ -300,14 +324,18 @@ pub fn build(
     Ok(built)
 }
 
-/// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped),
-/// its base height (millimetres), and the pieces as doors count them.
-fn pieces(runs: &[Vec<Point>], flip: bool) -> (Vec<Value>, Vec<f64>, Counted) {
+/// One wall for OPO: its path (metres) and values.
+type Piece = (Value, Map<String, Value>);
+
+/// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
+/// and values, its base height (millimetres), and the pieces as doors count them.
+fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
     let mut counted = Counted::new();
-    for run in runs {
+    for (run, settings) in runs {
         let Some(first) = run.first() else { continue };
+        let values = settings.values();
         for pair in run.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
@@ -315,9 +343,9 @@ fn pieces(runs: &[Vec<Point>], flip: bool) -> (Vec<Value>, Vec<f64>, Counted) {
                 continue;
             }
             let (a, b) = ([a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]);
-            counted.push(Some((paths.len(), a, b)));
-            let (s, e) = if flip { (b, a) } else { (a, b) };
-            paths.push(json!([s, e]));
+            counted.push(Some((paths.len(), a, b, settings.flip)));
+            let (s, e) = if settings.flip { (b, a) } else { (a, b) };
+            paths.push((json!([s, e]), values.clone()));
             bases.push(first[2]);
         }
     }
@@ -326,10 +354,11 @@ fn pieces(runs: &[Vec<Point>], flip: bool) -> (Vec<Value>, Vec<f64>, Counted) {
 
 /// The scene's walls and their layer hatches added to `built`.
 fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
-    for (w, base) in scene.walls.iter().zip(bases) {
+    for (index, (w, base)) in scene.walls.iter().zip(bases).enumerate() {
         let lift = [0.0, 0.0, *base];
         if let Some(body) = convert::body(&w.body, &mut built.report).map_err(failed)? {
             built.solids.push(body.translated(lift));
+            built.solid_walls.push(index);
         }
         for (layer, (area, material)) in w.layers.iter().enumerate() {
             let loops: Vec<Curve> = convert::hatch_loops(area)
