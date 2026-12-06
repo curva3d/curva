@@ -9,8 +9,10 @@ use std::sync::Mutex;
 
 mod clip;
 mod scene;
+mod warm;
 pub use scene::{Lighting, Look};
 use scene::{SharedMeshes, ViewScene};
+pub use warm::PilotStarting;
 
 use crate::Drawing;
 use crate::camera::Lens;
@@ -673,6 +675,39 @@ mod tests {
         let seed = PilotSeed { instance, adapter };
         let pilot = Pilot::new(&seed, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);
         Some((pilot, device, queue))
+    }
+
+    /// Bevy started on a thread of its own while the window opens has made the pipelines a
+    /// shaded view needs, so the first view drawn after makes none: they took about a second of
+    /// the first frame. Without its small first view, it would have made none yet.
+    #[test]
+    fn bevy_started_ahead_has_made_the_first_views_pipelines() {
+        let _turn = one_at_a_time();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
+            return;
+        };
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
+                .expect("device");
+        let seed = PilotSeed { instance, adapter };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let starting = PilotStarting::start(seed, device, queue, format).expect("a thread");
+        let mut pilot = starting.finish().expect("Bevy started");
+        let made = pilot.pipelines();
+        assert!(made > 0, "no pipelines made ahead");
+        let view = drawing(StandardView::Perspective, square([0.0, 0.0, 1.0], [0.5; 3]));
+        // Drawn a few times, as the window does, until every texture its lighting needs is ready.
+        for _ in 0..4 {
+            assert!(pilot.draw(&view, SIZE).is_some());
+        }
+        assert_eq!(
+            pilot.pipelines(),
+            made,
+            "the first view made pipelines of its own"
+        );
     }
 
     /// A square much larger than the view, through the origin, facing along `normal`, as object
