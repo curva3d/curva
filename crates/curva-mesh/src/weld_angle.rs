@@ -13,17 +13,28 @@
 //!   two faces touching at one point stay apart. A mesh with nothing to join is left as it was;
 //!   Weld never parts points.
 //! - Rhino works through the edges in its topology order: by the places at their ends, lower
-//!   first, places numbered by their first point. Along each edge it joins both ends.
+//!   first. Places are numbered by the first point there that a face uses: on meshes with points
+//!   no face uses, Rhino's Weld ordered them so, though its topology counts every point. Along
+//!   each edge it joins both ends.
 //! - Each joining averages the two sides' normals (the sum made one unit long), texture
 //!   coordinates and colours, so a point joined in turn round a fan leans to the later faces. A
 //!   point's normal starts as its faces'. The copies at the last place (Rhino's last topology
 //!   vertex) join without averaging and take the later face's values: on two tilted fans the
 //!   outer point there kept one face's normal while every other point averaged, which looks like
 //!   a loop that stops one short. Points that join nothing keep their normals.
-//! - The points kept are old points, in their old order; the rest go. Of two copies, Rhino keeps
-//!   the one in the face whose edge runs from the higher place to the lower. That fits every
-//!   measured pair of faces and 11 of the prism's 12 cap edges, but round a cap or a fan of three
-//!   it is not always Rhino's choice, so the numbering can differ there (the rule is not known).
+//! - The points kept are old points, in their old order; the rest go. Which copy Rhino keeps,
+//!   measured on 21 meshes made from the prism and two 2 × 2 grids with every face apart:
+//!   1. A copy already kept stays kept when it joins one that was not.
+//!   2. Otherwise, a face whose own point at either end of the edge is already kept keeps its
+//!      copies along that edge.
+//!   3. Otherwise, the face whose edge runs from the higher place to the lower keeps them.
+//!
+//!   That gives Rhino's choice on every measured mesh but one: the whole prism's bottom cap,
+//!   where Rhino keeps the first face's copies of the middle and of the point at 0°. The sides
+//!   decide it: with the side from 300° to 360° there, Rhino keeps those copies; without it, the
+//!   ones Curva keeps. That side joins nothing and changes no place's number, but it closes the
+//!   faces round the point at 0°, so Rhino may go round each point in turn, as CollapseMeshVertex
+//!   does. So the numbering can still differ round closed fans.
 
 use crate::triangulate::newell_normal;
 use crate::{Attribute, Mesh, MeshError, Point};
@@ -39,6 +50,15 @@ impl Mesh {
     /// When the welded faces do not make a mesh.
     pub fn welded_by_angle(&self, angle: f64) -> Result<(Self, usize), MeshError> {
         // CUSTOM MESH OPERATION: weld-by-angle
+        let (welding, joined) = self.welding(angle);
+        if !joined {
+            return Ok((self.clone(), 0));
+        }
+        welding.finish(self)
+    }
+
+    /// The points joined at `angle`, and whether any were.
+    fn welding(&self, angle: f64) -> (Welding, bool) {
         let faces: Vec<&[u32]> = self.faces().collect();
         let normals: Vec<Point> = faces
             .iter()
@@ -54,8 +74,9 @@ impl Mesh {
         let limit = angle.to_radians().cos() - 1e-12;
         let mut joined = false;
         // Rhino leaves its last place unaveraged.
-        let last = self.places().into_iter().max().unwrap_or(0);
-        for (&(low, high), along) in &self.edge_sides(&faces) {
+        let place = self.used_places(&faces);
+        let last = place.iter().copied().max().unwrap_or(0);
+        for (&(low, high), along) in &edge_sides(&faces, &place) {
             for (i, f) in along.iter().enumerate() {
                 for g in &along[i + 1..] {
                     if dot(normals[f.face], normals[g.face]) >= limit {
@@ -64,38 +85,55 @@ impl Mesh {
                 }
             }
         }
-        if !joined {
-            return Ok((self.clone(), 0));
-        }
-        welding.finish(self)
+        (welding, joined)
     }
 
-    /// Each edge, by the places at its ends (lower first), with the faces along it in face order.
-    fn edge_sides(&self, faces: &[&[u32]]) -> BTreeMap<(u32, u32), Vec<Side>> {
+    /// Each point's place, numbered by the first point there that a face uses: Rhino's Weld
+    /// orders places so, as measured on meshes with unused points (see the module notes).
+    fn used_places(&self, faces: &[&[u32]]) -> Vec<u32> {
         let place = self.places();
-        let mut edges: BTreeMap<(u32, u32), Vec<Side>> = BTreeMap::new();
-        for (face, corners) in faces.iter().enumerate() {
-            for k in 0..corners.len() {
-                let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
-                let (pa, pb) = (place[a as usize], place[b as usize]);
-                if pa == pb {
-                    continue;
-                }
-                let (key, low, high) = if pa < pb {
-                    ((pa, pb), a, b)
-                } else {
-                    ((pb, pa), b, a)
-                };
-                edges.entry(key).or_default().push(Side {
-                    face,
-                    low,
-                    high,
-                    runs_down: pa > pb,
-                });
-            }
+        let mut first = vec![u32::MAX; place.len()];
+        for &v in faces.iter().copied().flatten() {
+            let p = place[v as usize] as usize;
+            first[p] = first[p].min(v);
         }
-        edges
+        place
+            .iter()
+            .map(|&p| {
+                if first[p as usize] == u32::MAX {
+                    p
+                } else {
+                    first[p as usize]
+                }
+            })
+            .collect()
     }
+}
+
+/// Each edge, by the places at its ends (lower first), with the faces along it in face order.
+fn edge_sides(faces: &[&[u32]], place: &[u32]) -> BTreeMap<(u32, u32), Vec<Side>> {
+    let mut edges: BTreeMap<(u32, u32), Vec<Side>> = BTreeMap::new();
+    for (face, corners) in faces.iter().enumerate() {
+        for k in 0..corners.len() {
+            let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
+            let (pa, pb) = (place[a as usize], place[b as usize]);
+            if pa == pb {
+                continue;
+            }
+            let (key, low, high) = if pa < pb {
+                ((pa, pb), a, b)
+            } else {
+                ((pb, pa), b, a)
+            };
+            edges.entry(key).or_default().push(Side {
+                face,
+                low,
+                high,
+                runs_down: pa > pb,
+            });
+        }
+    }
+    edges
 }
 
 /// A face along an edge: the points it uses at the edge's lower and higher ends, and whether it
@@ -142,10 +180,21 @@ impl Welding {
     /// Joins along an edge between faces `f` and the later `g`, averaging at the ends asked;
     /// whether anything joined.
     fn edge(&mut self, f: &Side, g: &Side, average: [bool; 2]) -> bool {
-        let f_kept = f.runs_down;
+        let f_kept = match (self.kept_here(f), self.kept_here(g)) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => f.runs_down,
+        };
         let low = self.join(f.low, g.low, f_kept, average[0]);
         let high = self.join(f.high, g.high, f_kept, average[1]);
         low || high
+    }
+
+    /// Whether the side's own corner at either end is already a kept point.
+    fn kept_here(&self, s: &Side) -> bool {
+        [s.low, s.high]
+            .iter()
+            .any(|&v| self.joined[v as usize] && self.parent[v as usize] == v)
     }
 
     fn join(&mut self, x: u32, y: u32, x_kept: bool, average: bool) -> bool {
@@ -153,6 +202,11 @@ impl Welding {
         if rx == ry {
             return false;
         }
+        let x_kept = match (self.joined[rx], self.joined[ry]) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => x_kept,
+        };
         let (keep, gone) = if x_kept { (rx, ry) } else { (ry, rx) };
         self.parent[gone] = crate::mesh::index(keep);
         self.joined[keep] = true;
@@ -294,3 +348,7 @@ fn unit(p: Point) -> Point {
 #[cfg(test)]
 #[path = "weld_angle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "weld_survivors_tests.rs"]
+mod survivors_tests;
