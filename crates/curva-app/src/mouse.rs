@@ -14,6 +14,10 @@ pub(crate) struct MouseState {
     pub(crate) resting: Option<(Point, f64, bool)>,
     /// Rhino's selection menu, while a click over several objects asks which one (#530).
     pub(crate) choosing: Option<crate::selection_menu::Choosing>,
+    /// Tab stepping through the objects under the pointer, as the last press left it (#1005).
+    pub(crate) stepping: Option<crate::selection_menu::Stepping>,
+    /// The viewport the pointer was over at the last frame, for keys read before the viewports.
+    pub(crate) over: Option<usize>,
     /// The objects whose edges or faces are picked, each with the copy of it they were picked
     /// on: when one changes, its numbered edges and faces may no longer be the same ones.
     pub(crate) parts_on: Vec<(u64, curva_kernel::Body)>,

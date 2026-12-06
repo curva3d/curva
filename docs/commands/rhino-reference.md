@@ -506,7 +506,7 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | SubDEllipsoid | As MeshEllipsoid | `VerticalFaces` (3) `AroundFaces` (4) `CapFaceStyle` (Quad) (a fresh Rhino 8: 8 faces) `Corner` `Diameter` `FromFoci` `AroundCurve` | `VerticalFaces` `AroundFaces` `CapFaceStyle`; the cage is MeshEllipsoid's, stretched along each axis until the smooth surface is as long as the mesh, as measured in Rhino 8 | partly |
 | SubDTorus | As MeshTorus | `VerticalFaces` (6) `AroundFaces` (10) (measured: 60 faces) `FixInnerDimension`; the circle's ways | `VerticalFaces` `AroundFaces`; the smooth surface passes through the torus | partly |
 | ToSubD | Meshes, surfaces and extrusions (measured: polysurfaces are refused); Enter | `UseMesh` (ControlPoints at first, measured) `MeshCreases` (off) `MeshCorners` (off), PackFaces, DeleteInput | `UseMesh` `MeshCreases` `MeshCorners` for meshes. As measured in Rhino 8: the mesh's points are the cage, unwelded edges stay smooth, an open border is creased with no corners, and the mesh stays (a 2 × 2 × 2 box mesh gives 24 faces and 26 points). Surfaces as Rhino 8 fits them (measured): the cage is the control net of the surface rebuilt as a uniform cubic through its Greville points, borders creased, trims and holes ignored (a capped extruded circle: 8 sides, two 8-sided caps, rims creased, 50.2041 m³; a sphere: 32 quads and 16 triangles on 42 points). Curva has no extrusions, so polysurfaces are taken in their place: a prism creases its cap rims as Rhino's extrusions do (a box its top and bottom, 8 edges), other polysurfaces their sharp edges. Not yet: a box drawn on a plane other than Top creases the top and bottom as seen from Top; cones (Rhino keeps kinks at the circle's double knots) and holed extrusions (Rhino joins the inner and outer walls) differ | partly |
-| SubDDisplayToggle | Nothing to pick (Tab in Rhino) | none | none; every SubD in the model switches between smooth and flat whatever is selected, with Rhino's message, as measured in Rhino 8; undoable, and with Tab when nothing is typed and no command is running | done |
+| SubDDisplayToggle | Nothing to pick (Tab in Rhino) | none | none; every SubD in the model switches between smooth and flat whatever is selected, with Rhino's message, as measured in Rhino 8; undoable, and with Tab when nothing is typed, no command is running and the pointer is not resting over several objects (#1005) | done |
 | ToNURBS | SubDs, meshes or curves; Enter | `DeleteInput` (off at first, measured), PackFaces (on), Curves | `DeleteInput` `PackFaces`; SubDs, meshes and curves. Meshes become one surface per face as MeshToNURB makes them (Rhino 8: a 2 × 2 × 2 box mesh gives a solid of 24 faces); curves become NURBS curves as Rhino 8 makes them (a line degree 1 with 2 points, a circle degree 2 with 9, a line joined to a half circle one degree-2 curve of 7, measured). As measured in Rhino 8: the SubD stays and a closed one becomes a closed polysurface of the same volume (a 4 m cube cage of 2 × 2 a side: 50.3587 m³). `PackFaces` joins the patches as Rhino does (6 faces for a box, 1 for an open plane or tube, the side of a cylinder with triangle caps as 1 and each triangle as 3); a torus comes out as 2 faces where Rhino makes 1, which the kernel cannot make solid | partly |
 | Crease | SubD edges; Enter | none | the picked SubD cage edges become creases, their ends darts; a picked face changes nothing; "Added creases to 1 object." (measured in Rhino 8) | done |
 | RemoveCrease | SubD edges; Enter | none | the picked creases become smooth again; "Removed creases from 1 object." (measured in Rhino 8) | done |
@@ -550,3 +550,31 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | RebuildMesh | Select meshes to rebuild | PreserveTextureCoordinates (off), PreserveVertexColors (off) | `PreserveTextureCoordinates` `PreserveVertexColors` (both off at first). As measured in Rhino 8: the mesh is changed in place and keeps its faces as they are, unwelded edges, duplicates and turned faces too; points no face uses, texture coordinates and colours go (unless kept), and normals are worked out again with every face counting the same. Rhino turns n-gons back into the quads and triangles under them; Curva's faces of more than four corners become triangles | done |
 | MeshPolyline | Select closed polylines | none | none. As measured in Rhino 8: each closed polyline gives its own mesh, nested ones too, and stays; one point for each corner, sorted by x, then y, then z; two triangles fewer than corners, facing by the polyline's direction. The triangles are the constrained Delaunay ones, which match Rhino's on an L and a twisted quad; where corners lie on one circle, as a rectangle's do, Rhino's diagonal may be the other. Open polylines and curved curves are refused, as in Rhino. A polyline that crosses itself can differ: of the four corners (0,0) (4,4) (4,0) (0,3) Rhino makes one triangle and Curva two. Rhino also gives texture coordinates (the mesh's bounding rectangle over the unit square, turned in a way not worked out); Curva does not yet | partly |
 | Unweld | Select polygon meshes to unweld; angle tolerance (10 at first); Enter | `ModifyNormals` (Yes) | `ModifyNormals` (Yes at first, remembered, as Rhino). As measured in Rhino 8: each mesh comes apart in place along the edges where its faces fold by more than the angle. Round each point, faces in a row stay together when they share its vertex and turn by no more than the angle, and an edge of three or more faces parts them all. A point whose faces make one piece keeps its vertex; the others get a vertex for each piece, numbered after the kept ones, point by point, so a seam already apart is renumbered; points no face uses go. Each new vertex keeps its texture coordinate and colour and, with ModifyNormals, takes the plain sum of its faces' normals. Nothing is said when done. Rhino asks again after a typed angle until Enter; Curva takes the typed angle | done |
+
+## Picking in the viewports
+
+These aren't commands, but they are checked against Rhino 8 the same way.
+
+- **What a click can pick.** Measured in Rhino 8 on 6 December 2026, with Rhino's own pick, alike in
+  Wireframe, Shaded, Ghosted and Technical:
+  - every object whose curves or edges come within the pick box;
+  - every object with a face under the pointer, however far behind.
+
+  So a surface lying on a box's face comes with the box, a box behind another comes with it, and a curve
+  lying on or floating above a surface comes with the surface. Boxes, flat surfaces and lines were
+  measured; Curva treats meshes and SubDs as it does surfaces. Curva lists the ones it finds through
+  their lines first, nearest the pointer first, then the ones it finds through their faces, front first.
+  Rhino's pick box reached 10 pixels each way from the pointer on the machine measured
+  (`MousePickboxRadius`); Curva's reach is 6.
+- **The selection menu (#530).** A click where several objects could be meant lists them, as Rhino's menu
+  does. Tab moves through the menu, Enter, Space or a click takes the entry, and Escape or None leaves
+  the selection as it was.
+- **Tab over several objects (#1005).** This goes beyond Rhino, at the owner's request. With the pointer
+  resting over several objects and no menu open, each Tab selects the next of them, as a click on it alone
+  would, and goes round to the first after the last. Rhino has no such key: there a click opens the menu,
+  which Curva keeps too.
+
+  Tab keeps its other meanings in these cases:
+  - something is typed, so Tab completes the command name;
+  - a step asks for anything but objects, such as a point, edges or faces;
+  - the pointer is over one object or none. Then Tab runs SubDDisplayToggle if no command is running.

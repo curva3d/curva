@@ -220,6 +220,58 @@ mod tests {
         assert!(outlines.pick_all(&camera, away, SIZE, 6.0).is_empty());
     }
 
+    /// A flat square surface `side` wide, from `corner` at its height.
+    fn square(corner: Point, side: f64) -> curva_kernel::Body {
+        let [x, y, z] = corner;
+        let ring = vec![
+            [x, y, z],
+            [x + side, y, z],
+            [x + side, y + side, z],
+            [x, y + side, z],
+        ];
+        curva_kernel::Body::planar(&[Curve::polyline(ring, true).unwrap()]).unwrap()
+    }
+
+    #[test]
+    fn a_click_offers_every_object_with_a_face_under_the_pointer_as_rhino_does() {
+        // Measured in Rhino 8, 6 December 2026, alike in every display mode (#1005).
+        let mut doc = Document::default();
+        let low = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [400.0, 400.0, 40.0]).unwrap());
+        let high = doc
+            .add_body(curva_kernel::Body::cuboid([0.0, 0.0, 100.0], [400.0, 400.0, 40.0]).unwrap());
+        let lying = doc.add_body(square([100.0, 100.0, 140.0], 200.0));
+        let outlines = Outlines::of(doc.state());
+        let camera = StandardView::Top.camera();
+        // Inside the surface lying on the upper box: it and the box, then the box behind.
+        let inside = camera.project([150.0, 250.0, 0.0], SIZE).unwrap();
+        let under = outlines.pick_all(&camera, inside, SIZE, 6.0);
+        assert_eq!(under.len(), 3, "{under:?}");
+        assert!(under[..2].contains(&high) && under[..2].contains(&lying));
+        assert_eq!(under[2], low);
+        // On the upper box beside the surface: the two boxes, the nearer first.
+        let beside = camera.project([350.0, 50.0, 0.0], SIZE).unwrap();
+        assert_eq!(
+            outlines.pick_all(&camera, beside, SIZE, 6.0),
+            vec![high, low]
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_curve_lying_on_a_surface_offers_both_as_rhino_does() {
+        let mut doc = Document::default();
+        let surface = doc.add_body(square([0.0; 3], 400.0));
+        let line = doc.add(Curve::line([100.0, 200.0, 0.0], [300.0, 200.0, 0.0]).unwrap());
+        let outlines = Outlines::of(doc.state());
+        let camera = StandardView::Top.camera();
+        let on_line = camera.project([200.0, 200.0, 0.0], SIZE).unwrap();
+        assert_eq!(
+            outlines.pick_all(&camera, on_line, SIZE, 6.0),
+            vec![line, surface]
+        );
+        let away = camera.project([200.0, 300.0, 0.0], SIZE).unwrap();
+        assert_eq!(outlines.pick_all(&camera, away, SIZE, 6.0), vec![surface]);
+    }
+
     #[test]
     fn a_pick_finds_the_exact_point_on_the_curve() {
         let (outlines, _, _) = scene();

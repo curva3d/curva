@@ -2,9 +2,60 @@
 //! nearest first, to choose the one meant. The one highlighted shows selected while the menu is
 //! open; Tab moves to the next, Enter or a click takes it, Escape or `None` leaves the selection
 //! as it was.
+//!
+//! Beyond Rhino, at the owner's request (#1005): with the pointer resting over several objects
+//! and no menu open, each Tab selects the next of them, as a click on it alone would.
 
 use crate::*;
 use curva_document::annotation::Annotation;
+
+/// Tab stepping through the objects under the pointer (#1005), as the last press left it.
+pub(crate) struct Stepping {
+    /// The viewport the pointer was over.
+    pane: usize,
+    /// The objects under the pointer, in the order Tab goes through them.
+    ids: Vec<u64>,
+    /// The one Tab selected last.
+    index: usize,
+}
+
+/// Where Tab goes among `ids`, the objects under the pointer in `pane` nearest first, after the
+/// last press (`last`). While the same objects are there it goes on to the next, in the order
+/// first found, so a pointer moved a little does not start it again; otherwise it starts after
+/// the last of them already selected, or at the nearest.
+pub(crate) fn step(
+    last: Option<&Stepping>,
+    pane: usize,
+    ids: &[u64],
+    selected: &[u64],
+) -> Stepping {
+    if let Some(last) = last.filter(|last| last.pane == pane && same_objects(&last.ids, ids)) {
+        return Stepping {
+            pane,
+            ids: last.ids.clone(),
+            index: next(last.index, last.ids.len()),
+        };
+    }
+    let index =
+        (ids.iter().rposition(|id| selected.contains(id))).map_or(0, |at| next(at, ids.len()));
+    Stepping {
+        pane,
+        ids: ids.to_vec(),
+        index,
+    }
+}
+
+/// Whether two lists hold the same objects, in any order.
+fn same_objects(a: &[u64], b: &[u64]) -> bool {
+    a.len() == b.len() && a.iter().all(|id| b.contains(id))
+}
+
+/// Whether Tab steps through the objects under the pointer: with no other text box taking keys,
+/// nothing typed, and no command running or one asking for objects. Elsewhere Tab keeps its own
+/// meanings: completing a command name being typed, and SubDDisplayToggle.
+pub(crate) fn tab_steps(typed: &str, other_box: bool, asking: Option<Kind>) -> bool {
+    typed.trim().is_empty() && !other_box && asking.is_none_or(|kind| kind == Kind::Objects)
+}
 
 /// The menu while it is open.
 pub(crate) struct Choosing {
@@ -69,6 +120,57 @@ impl Curva {
             choosing.shift,
             choosing.remove,
         )
+    }
+
+    /// Tab with the pointer resting over several objects, outside the menu: the next of them is
+    /// selected, as a click on it alone would select it (#1005). Over one object or none, Tab goes
+    /// on to the command line.
+    pub(crate) fn tab_through_objects(&mut self, ctx: &egui::Context) {
+        let tab = ctx.input(|input| input.key_pressed(egui::Key::Tab) && input.modifiers.is_none());
+        let asking = self.processor.current_request().map(|request| request.kind);
+        let other_box = self.naming_layer || self.gumball_state.gumball_typing.is_some();
+        if !tab || self.mouse.choosing.is_some() || !tab_steps(&self.typed, other_box, asking) {
+            return;
+        }
+        let Some(pane) = self.mouse.over else {
+            return;
+        };
+        let (Some((rect, _)), Some(pointer)) = (
+            self.pane_areas.get(pane).copied().flatten(),
+            ctx.input(|input| input.pointer.hover_pos()),
+        ) else {
+            return;
+        };
+        if self.shows_sheet(pane) || self.inside_detail().is_some() {
+            return;
+        }
+        let local = pointer - rect.min;
+        let under = self.filtered_picks(self.outlines.pick_all(
+            &self.panes[pane].camera,
+            [f64::from(local.x), f64::from(local.y)],
+            pane_size(rect),
+            PICK_REACH,
+        ));
+        if under.len() < 2 {
+            return;
+        }
+        ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+        let before = self.doc.selection();
+        let stepping = step(self.mouse.stepping.as_ref(), pane, &under, &before);
+        // As a plain click on it: picked points and parts of objects let go, its group comes too.
+        self.doc.select_grips(&[]);
+        self.doc.select_edges(&[]);
+        self.doc.select_faces(&[]);
+        self.doc.select_mesh_parts(&[]);
+        let chosen = self.picked_with_groups(&[stepping.ids[stepping.index]]);
+        self.doc.select(&chosen);
+        let said = curva_commands::selection_report::selection_change(
+            &self.doc, &before, &chosen, &self.text,
+        );
+        if let Some(line) = said {
+            self.processor.note(line);
+        }
+        self.mouse.stepping = Some(stepping);
     }
 
     /// Opens the menu for a click at `at` over `ids`, showing the nearest selected.
@@ -177,10 +279,74 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn tab_goes_round_the_entries() {
         assert_eq!(super::next(0, 3), 1);
         assert_eq!(super::next(2, 3), 0);
         assert_eq!(super::next(0, 0), 0);
+    }
+
+    /// The object each Tab selects, over `under` in pane 0, from a selection of `selected`.
+    fn stepped(under: &[u64], selected: &[u64], presses: usize) -> Vec<u64> {
+        let (mut last, mut selection, mut picked) = (None, selected.to_vec(), Vec::new());
+        for _ in 0..presses {
+            let now: Stepping = step(last.as_ref(), 0, under, &selection);
+            selection = vec![now.ids[now.index]];
+            picked.push(now.ids[now.index]);
+            last = Some(now);
+        }
+        picked
+    }
+
+    #[test]
+    fn each_tab_over_objects_on_top_of_each_other_selects_the_next_going_round() {
+        assert_eq!(
+            stepped(&[7, 8, 9], &[], 4),
+            [7, 8, 9, 7],
+            "the nearest first"
+        );
+        assert_eq!(
+            stepped(&[7, 8, 9], &[7], 2),
+            [8, 9],
+            "after the one selected"
+        );
+        assert_eq!(stepped(&[7, 8, 9], &[3], 1), [7], "the selection elsewhere");
+    }
+
+    #[test]
+    fn tab_goes_on_while_the_same_objects_are_under_the_pointer() {
+        let first = step(None, 0, &[7, 8, 9], &[]);
+        // The pointer moved a little and the nearest changed: still the next in the first order.
+        let then = step(Some(&first), 0, &[8, 7, 9], &[7]);
+        assert_eq!(then.ids[then.index], 8);
+        // Other objects, or another viewport: it starts again.
+        let other = step(Some(&then), 0, &[5, 8], &[8]);
+        assert_eq!(other.ids[other.index], 5);
+        let elsewhere = step(Some(&then), 1, &[7, 8, 9], &[]);
+        assert_eq!(elsewhere.ids[elsewhere.index], 7);
+    }
+
+    #[test]
+    fn tab_steps_only_outside_typing_and_steps_that_ask_for_points() {
+        assert!(tab_steps("", false, None), "no command");
+        assert!(
+            tab_steps("  ", false, Some(Kind::Objects)),
+            "a step asking for objects"
+        );
+        assert!(
+            !tab_steps("Mov", false, None),
+            "Tab completes the name typed"
+        );
+        assert!(!tab_steps("", true, None), "another text box has the keys");
+        assert!(
+            !tab_steps("", false, Some(Kind::Point)),
+            "a step asking for a point"
+        );
+        assert!(
+            !tab_steps("", false, Some(Kind::Edges)),
+            "a step asking for edges"
+        );
     }
 }
