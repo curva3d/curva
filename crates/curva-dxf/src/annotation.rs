@@ -322,58 +322,74 @@ pub(crate) fn hatch_in(entity: &CadHatch, state: &State) -> Option<(Hatch, Optio
         return None;
     }
     let mm = state.unit.millimetres();
-    let known = state
-        .patterns()
-        .into_iter()
-        .find(|p| p.name.eq_ignore_ascii_case(&entity.pattern.name));
-    let (pattern, scale, added) = if entity.is_solid {
-        ("Solid".to_owned(), 1.0, None)
-    } else if let Some(known) = known {
-        // The scale from the first line's spacing, as written, against the pattern's own.
-        let scale = match (entity.pattern.lines.first(), known.lines.first()) {
-            (Some(line), Some(own)) if own.spacing.abs() > 1e-12 => {
-                let (s, c) = line.angle.sin_cos();
-                let across = (-line.offset.x * s + line.offset.y * c).abs();
-                across * mm / own.spacing.abs()
-            }
-            _ => entity.pattern_scale,
-        };
-        (known.name, scale, None)
+    // The hatch's scale (code 41) and turn (code 52); the pattern lines in the file are drawn at
+    // both (#1055).
+    let scale = if entity.pattern_scale.is_finite() && entity.pattern_scale > 1e-12 {
+        entity.pattern_scale
     } else {
-        // A pattern of the file's own, kept in millimetres at a scale of one.
+        1.0
+    };
+    let rotation = if entity.pattern_angle.is_finite() {
+        entity.pattern_angle
+    } else {
+        0.0
+    };
+    let name = if entity.pattern.name.trim().is_empty() {
+        "Imported".to_owned()
+    } else {
+        entity.pattern.name.clone()
+    };
+    // A pattern the model holds of its own, from this file or before it, is kept, as Rhino
+    // keeps it.
+    let held = state
+        .hatch_patterns
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(&name))
+        .map(|p| p.name.clone());
+    let (pattern, added) = if entity.is_solid {
+        ("Solid".to_owned(), None)
+    } else if let Some(held) = held {
+        (held, None)
+    } else {
+        // The file's own pattern, as the file draws it, even where Curva has one of the same
+        // name: Rhino's Hatch1 is not Curva's (as for .3dm, #477). Kept in millimetres, at a
+        // scale of one and unturned.
+        let (ts, tc) = rotation.sin_cos();
         let lines = entity
             .pattern
             .lines
             .iter()
             .map(|line| {
                 let (s, c) = line.angle.sin_cos();
+                let (x, y) = (line.base_point.x, line.base_point.y);
                 PatternLine {
-                    angle: line.angle.to_degrees(),
-                    origin: [line.base_point.x * mm, line.base_point.y * mm],
-                    shift: (line.offset.x * c + line.offset.y * s) * mm,
-                    spacing: (-line.offset.x * s + line.offset.y * c) * mm,
-                    dashes: line.dash_lengths.iter().map(|d| d * mm).collect(),
+                    angle: (line.angle - rotation).to_degrees(),
+                    origin: [
+                        (x * tc + y * ts) / scale * mm,
+                        (-x * ts + y * tc) / scale * mm,
+                    ],
+                    shift: (line.offset.x * c + line.offset.y * s) / scale * mm,
+                    spacing: (-line.offset.x * s + line.offset.y * c) / scale * mm,
+                    dashes: line.dash_lengths.iter().map(|d| d / scale * mm).collect(),
                 }
             })
             .collect();
-        let name = if entity.pattern.name.trim().is_empty() {
-            "Imported".to_owned()
-        } else {
-            entity.pattern.name.clone()
-        };
         let own = Pattern {
             name: name.clone(),
             description: entity.pattern.description.clone(),
             lines,
         };
-        (name, 1.0, Some(own))
+        // Curva's own pattern of that name, as Curva writes it, needs nothing added.
+        let built_in = state
+            .patterns()
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(&name));
+        match built_in {
+            Some(p) if same_pattern(&p, &own) => (p.name, None),
+            _ => (name, Some(own)),
+        }
     };
     let base = from_object([0.0, 0.0, entity.elevation], normal);
-    let rotation = if added.is_some() {
-        0.0
-    } else {
-        entity.pattern_angle
-    };
     Some((
         Hatch {
             loops,
@@ -386,6 +402,25 @@ pub(crate) fn hatch_in(entity: &CadHatch, state: &State) -> Option<(Hatch, Optio
         },
         added,
     ))
+}
+
+/// Whether two patterns draw the same lines, to rounding in the file.
+fn same_pattern(a: &Pattern, b: &Pattern) -> bool {
+    let near = |x: f64, y: f64| (x - y).abs() <= 1e-6 * (1.0 + x.abs().max(y.abs()));
+    let turn = |x: f64, y: f64| {
+        let d = (x - y).rem_euclid(360.0);
+        d.min(360.0 - d) <= 1e-6
+    };
+    a.lines.len() == b.lines.len()
+        && a.lines.iter().zip(&b.lines).all(|(p, q)| {
+            turn(p.angle, q.angle)
+                && near(p.origin[0], q.origin[0])
+                && near(p.origin[1], q.origin[1])
+                && near(p.shift, q.shift)
+                && near(p.spacing, q.spacing)
+                && p.dashes.len() == q.dashes.len()
+                && p.dashes.iter().zip(&q.dashes).all(|(x, y)| near(*x, *y))
+        })
 }
 
 #[cfg(test)]
