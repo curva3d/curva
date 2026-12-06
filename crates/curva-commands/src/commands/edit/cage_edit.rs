@@ -68,7 +68,7 @@ impl Recipe for CageEdit {
                 Shape::Body(b) => b.bounds().map(|(l, h)| vec![l, h]).unwrap_or_default(),
                 Shape::Mesh(m) => m.vertices().to_vec(),
                 Shape::SubD(s) => s.cage().vertices().to_vec(),
-                Shape::Instance(_) => Vec::new(),
+                Shape::Instance(_) | Shape::Opo(_) => Vec::new(),
                 Shape::Annotation(_) => object
                     .shape
                     .bounds()

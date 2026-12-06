@@ -52,6 +52,30 @@ pub struct Object {
 }
 
 impl Object {
+    /// A plain object: shown, unnamed, on `layer`, everything else by its layer.
+    #[must_use]
+    pub fn plain(id: u64, shape: Shape, layer: u64) -> Self {
+        Self {
+            id,
+            shape,
+            layer,
+            hidden: false,
+            name: String::new(),
+            recipe: None,
+            print_width: PrintWidth::ByLayer,
+            locked: false,
+            group: None,
+            live: None,
+            input_of: None,
+            colour: None,
+            linetype: Linetype::ByLayer,
+            user_text: std::collections::BTreeMap::new(),
+            space: None,
+            section: None,
+            ties: Vec::new(),
+        }
+    }
+
     /// The curve, if this object is one.
     #[must_use]
     pub fn curve(&self) -> Option<&Curve> {
@@ -76,6 +100,8 @@ struct StoredObject {
     mesh: Option<curva_mesh::Mesh>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     subd: Option<curva_mesh::SubD>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opo: Option<crate::opo::OpoObject>,
     #[serde(default)]
     layer: u64,
     #[serde(default)]
@@ -120,6 +146,7 @@ impl TryFrom<StoredObject> for Object {
             stored.annotation.map(Shape::Annotation),
             stored.mesh.map(Shape::Mesh),
             stored.subd.map(Shape::SubD),
+            stored.opo.map(Shape::Opo),
         ]
         .into_iter()
         .flatten()
@@ -160,6 +187,7 @@ impl From<Object> for StoredObject {
             annotation: None,
             mesh: None,
             subd: None,
+            opo: None,
             layer: object.layer,
             hidden: object.hidden,
             name: object.name,
@@ -183,6 +211,7 @@ impl From<Object> for StoredObject {
             Shape::Annotation(annotation) => stored.annotation = Some(annotation),
             Shape::Mesh(mesh) => stored.mesh = Some(mesh),
             Shape::SubD(subd) => stored.subd = Some(subd),
+            Shape::Opo(opo) => stored.opo = Some(opo),
         }
         stored
     }

@@ -87,13 +87,13 @@ fn marks_of(
     });
     let width = object.print_width.resolved(layer).unwrap_or(0.0);
     let dashes = state.object_pattern(object).to_vec();
-    let shapes: Vec<Shape> = match &object.shape {
-        Shape::Instance(instance) => state
-            .instance_shapes(instance)
+    let shapes: Vec<Shape> = match object.shape.as_instance() {
+        Some(instance) => state
+            .instance_shapes(&instance)
             .into_iter()
             .map(|(shape, _)| shape)
             .collect(),
-        shape => vec![shape.clone()],
+        None => vec![object.shape.clone()],
     };
     let line = |points: &[Point], marks: &mut Vec<Mark>| {
         for run in placing.line(points) {
@@ -112,6 +112,7 @@ fn marks_of(
             Shape::Curve(_)
             | Shape::Body(_)
             | Shape::Instance(_)
+            | Shape::Opo(_)
             | Shape::Mesh(_)
             | Shape::SubD(_) => {
                 for points in shape_lines(&shape) {
@@ -167,7 +168,7 @@ fn shape_lines(shape: &Shape) -> Vec<Vec<Point>> {
         // A SubD prints the lines it draws: its creases and borders, or shown flat its cage's
         // edges (#324).
         Shape::SubD(subd) => sampled(crate::subds::drawing(subd, [0.0; 3]).lines),
-        Shape::Instance(_) | Shape::Annotation(_) => Vec::new(),
+        Shape::Instance(_) | Shape::Opo(_) | Shape::Annotation(_) => Vec::new(),
     }
 }
 

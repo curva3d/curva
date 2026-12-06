@@ -92,7 +92,11 @@ pub(crate) fn gumball_extruded(
         }
         Shape::Body(body) if !body.is_solid() => Some(body.extruded_straight(axis, distance)),
         Shape::Body(_) => None,
-        Shape::Instance(_) | Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) => None,
+        Shape::Instance(_)
+        | Shape::Opo(_)
+        | Shape::Annotation(_)
+        | Shape::Mesh(_)
+        | Shape::SubD(_) => None,
     }
 }
 
@@ -421,9 +425,9 @@ impl Curva {
                             )
                             .unwrap_or(shape.clone()))
                         }
-                        // A block stays a block and text keeps its shape: their stretch is
-                        // skipped.
-                        Shape::Instance(_) | Shape::Annotation(_) => continue,
+                        // A block stays a block, text keeps its shape and an OPO object is
+                        // rebuilt from its own values: their stretch is skipped.
+                        Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
                     };
                     match stretched {
                         Ok(made) => self.doc.replace_shape(id, made),

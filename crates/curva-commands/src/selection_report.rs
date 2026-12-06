@@ -7,7 +7,7 @@ use curva_document::annotation::Annotation;
 use curva_document::{Document, Shape};
 
 /// The kinds, in the order Rhino lists them, each with its words for one and for several.
-const KINDS: [(&str, &str); 12] = [
+const KINDS: [(&str, &str); 13] = [
     ("kind.point.one", "kind.point.many"),
     ("kind.open_curve.one", "kind.open_curve.many"),
     ("kind.closed_curve.one", "kind.closed_curve.many"),
@@ -23,6 +23,7 @@ const KINDS: [(&str, &str); 12] = [
     ("kind.dimension.one", "kind.dimension.many"),
     ("kind.leader.one", "kind.leader.many"),
     ("kind.block.one", "kind.block.many"),
+    ("kind.opo.one", "kind.opo.many"),
 ];
 
 /// Which of [`KINDS`] a shape is.
@@ -53,6 +54,7 @@ fn kind_of(shape: &Shape) -> usize {
         Shape::Annotation(Annotation::Leader(_)) => 10,
         Shape::Annotation(_) => 9,
         Shape::Instance(_) => 11,
+        Shape::Opo(_) => 12,
     }
 }
 

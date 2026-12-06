@@ -22,8 +22,8 @@ impl Command for Count {
                 Shape::Body(b) if b.is_solid() => solids += 1,
                 Shape::Body(_) => surfaces += 1,
                 Shape::Instance(_) => blocks += 1,
-                // Annotation, meshes and SubDs count in the total only.
-                Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) => {}
+                // Annotation, meshes, SubDs and OPO objects count in the total only.
+                Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) | Shape::Opo(_) => {}
             }
         }
         Step::Done(Some(Message::with(
