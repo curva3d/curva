@@ -8,35 +8,78 @@ stream reads this page first, every session, and follows the directions below. N
 *Each direction says which stream, what, why and since when. The orchestrator removes it here when
 it is lifted.*
 
-- *(None yet.)*
+1. **All streams: 0.1.5 issues before Backlog issues** (since 6 December 2026). Why: the owner's
+   instruction. Open items from his first impressions are in milestone 0.1.5 and come first; then
+   M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
+   not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
+   for work with no release chosen; only the owner moves issues into a release.
+2. **Features: finish or close pull request #725 (BoundingBox, #688)** (since 6 December 2026).
+   Why: no commits since 25 November. Bring it up to date with `main`. Its only failing check is
+   "weakened tests" (a test renamed because Rhino's BoundingBox adds a box). That has gone to the
+   owner. Merge on his yes; close on his no. Instructions are in the pull request.
+3. **Display: merge #970 at the start of your next session, before new work** (since 6 December
+   2026). Why: it is finished and every check passes. Finished pull requests left open overnight
+   cause clashes.
+4. **Mesh: get #969 (Weld) and #962 (CollapseMeshVertex) green and merge #961, #962, #964 and #969
+   one at a time before starting another command** (since 6 December 2026). Why: four mesh pull
+   requests are open together. #969 and #962 fail checks. All four add to the same shared lists
+   (`order.rs`, `en.txt`, `rhino-reference.md`).
+5. **All streams: until the owner turns on the merge queue, bring your branch up to date with
+   `main` right before merging, even when GitHub shows no conflict** (since 6 December 2026). Why:
+   the merge queue is still off. Two pull requests that each passed on their own broke `main` when
+   merged together (#965 and #966; fixed by #972).
+6. **All streams: disk E: is 94% full (30 GB free; `E:\curva\target` alone is 69 GB)** (since
+   6 December 2026). Remove each worktree and its build folder as soon as its pull request merges
+   or closes. Don't start a second full build folder while another stream is building.
 
 ## Next issues per stream
 
-*The orchestrator fills this in at its first session, from the open issues and milestones.*
+*In order. Tidy-up first: each session starts with one open `tidy-up` issue in code it owns, then
+takes the first issue here that nobody has claimed.*
 
 | Stream | Next, in order |
 |---|---|
-| features | — |
-| display | — |
-| mesh | — |
-| architecture | #973: OPO walls and doors (study, test in Curva, improvements) |
-| testing | — |
+| features | #725 (finish or close, direction 2) → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #477 (.3dm hatches) → #478 (.3dm layout details) → #476 (.3dm opening speed and accuracy). Then the rest of 0.1.5 (#488, #294, #514, #381, #203/#204/#317, #136), then Backlog, starting with your plan: #874, #849, #842, #846, #851 |
+| display | Merge #970 (direction 3) → **0.1.5:** #226 (Bevy step 5, under way) → #227 (Bevy step 6: measure and report) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then Backlog: #911 (audit F-01, critical: sheet on screen and PDF drawn by separate code), #899 |
+| mesh | Merge #961, #962, #964, #969 (direction 4) → **0.1.5:** #270 (mesh primitives, What, Properties, Join, Explode: check what's left, close if done) → #329 (QuadRemesh on quadrs, part 1) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847, #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
+| architecture | **M4:** #973 (OPO walls and doors; pull request #975 open). Next, file M4 issues from what #973 finds: the building-model spec and `crates/curva-architecture`. #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream. Ask there if the work needs it sooner |
+| testing | Confirm against Rhino 8 and close if fixed: #925 (after #928 and #929), #906 (after #907; Flip still to check), #938 (after #961 merges), #688 (after #725 merges) → the 0.1.7 hand checks still open (snapping, typing after a viewport click, previews, gumball, clipboard, orbiting during Box's preview, closing and restoring a panel) → rerun the Same\* rows in Rhino |
 
-## 6 December 2026 — set up (before the first orchestrator session)
+## 6 December 2026 — first orchestrator session (about 02:45 UTC)
 
-**Set up** at the owner's request (decision 0042): this page, `status/architecture.md`, the rules
-in `AGENTS.md`, and the `architecture` label. The architecture stream's first issue is #973
-(OPO walls and doors).
+**Found on arrival**
+- Decision 0042's rules, this page and `status/architecture.md` are in pull request #974. It is
+  not merged yet: its checks were still running. This page is stacked on it.
+- **What merged since 3 December (about 55 pull requests):** features finished most of #851
+  (selections) plus Fillet/Chamfer on curves (#966), groups, Polygon and CrvSeam. Mesh added a long
+  run of #847 mesh-edge commands (Swap, Collapse, Split, Unweld, Fill, MeshPolyline, new
+  primitives). Display: *Large*'s first picture went from 29 s to 14.5 s (9.4 s in #970), meshes
+  use much less graphics memory, and Wireframe on *meshes* is under 16 ms. Testing confirmed each
+  against Rhino 8. `main` broke once when #965 and #966 merged together; #972 fixed it.
+- **Sessions:** the architecture stream is running (#973, pull request #975). Features, display,
+  mesh and testing have ended their turns.
 
-**Found while setting up, for the first orchestrator session to deal with:**
-- **12 issues are labelled `in-progress` with no activity since 21 November** (#514, #491, #490,
-  #489, #479, #476, #475, #448, #333, #294, #203, #178). Under the stale-claim rule they should go
-  back to `agent-ready`, unless a stream says it is still on them.
-- **Pull request #206** (spec: shadows in drawings, for the owner's approval) has waited since
-  19 November. Ask the owner, or close it.
-- **Pull request #725** (BoundingBox, #688) has had no activity since 25 November. Ask its stream to
-  finish it or close it.
-- **The merge queue is not on yet.** The "Protect main" rule requires the three checks but not the
-  queue, so two pull requests can still merge together and break `main` (as #965 and #966 did,
-  fixed by #972). Only the owner can turn it on (steps in the 26 November chat: tick "Require merge
-  queue", method Squash).
+**Done**
+- **12 stale claims released** (#514, #491, #490, #489, #479, #476, #475, #448, #333, #294,
+  #203, #178). None had an open pull request or a stream on it. Each is back to `agent-ready`
+  for the features stream, with a note of what already merged for it. Several may be finished
+  (#479, #475, #448, #294) and only need checking and closing.
+- **Every open issue has a stream label and a milestone** (66 issues). New milestone **Backlog**
+  holds the 38 with no release chosen. #916 (audit F-06) went to M4 because architecture objects
+  need it. #925 is now mesh only: the mesh stream did the work.
+- **#725:** asked the features stream, in the pull request, to finish it or close it.
+
+**Open pull requests (6 December, 02:45 UTC)**
+- #974 (decision 0042): checks running.
+- #970 (display): finished, every check green, waiting to merge.
+- #961, #964 (mesh): checks running. #962 and #969 (mesh): checks failing.
+- #971 (testing status): checks running.
+- #917 (quarantine #865, features) and #725 (BoundingBox, features): waiting for the owner,
+  because "weakened tests" flags them.
+- #910 (audit report, docs only): checks green, open since 4 December. Its findings are already
+  issues #911 to #916. It can merge.
+- #206 (spec: shadows in drawings): waiting for the owner's approval since 19 November.
+
+**Waiting for the owner:** #206 (approve or not), #725 (the renamed BoundingBox test), #917 (the
+quarantine), the merge queue (only he can turn it on), and whether a release milestone takes
+anything from Backlog.
