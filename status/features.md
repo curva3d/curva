@@ -821,3 +821,9 @@ required check, and pull requests that touch no website files merge without it.
 - Serpentine3D's geometry is done by OpenCascade (C++), so its geometric logic cannot be ported
   directly; only commands, prompts, options and interaction flow port. See decision 0003.
 - The kernel choice is untested. M0 exists to test it before M1 starts. See decision 0004.
+
+**Logo (6 December 2026, decision 0044)**
+- The owner chose the Round 18 "Strong" ribbon, black and white only. All logo assets were regenerated from it: `docs/design/brand/` (icons, marks, lockups), `packaging/icons/` (`curva.svg`, PNGs, `curva.ico`, hicolor sizes), `website/public/assets/` (favicons, header marks, `og.png`) and the README renders.
+- Not yet checked: a Windows build and installer showing the new icon, and the website build. Small sizes (16 and 24 px) are soft; a separate small mark is possible if needed.
+- The owner has not approved merging. The pull request stays a draft until he does.
+
