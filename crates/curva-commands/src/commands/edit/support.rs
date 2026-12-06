@@ -32,8 +32,9 @@ pub(crate) fn deform_all(
             // Each point moved, as Rhino deforms a mesh; a SubD by its cage.
             Shape::Mesh(m) => Shape::Mesh(m.deformed(map)),
             Shape::SubD(s) => Shape::SubD(s.deformed(map)),
-            // A block is deformed by exploding it first, as in Rhino; text keeps its shape.
-            Shape::Instance(_) | Shape::Annotation(_) => continue,
+            // A block is deformed by exploding it first, as in Rhino; text keeps its shape; an
+            // OPO object is rebuilt from its own values, never bent.
+            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
         };
         made.replace.push((object.id, shape));
     }

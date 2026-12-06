@@ -236,7 +236,7 @@ fn blocks_needed(state: &State, chosen: &[&Object], ids: &mut Ids) -> BTreeMap<u
     let mut needed: Vec<u64> = Vec::new();
     let mut queue: Vec<&Object> = chosen.to_vec();
     while let Some(o) = queue.pop() {
-        if let Shape::Instance(i) = &o.shape
+        if let Some(i) = o.shape.as_instance()
             && !needed.contains(&i.definition)
         {
             needed.push(i.definition);
@@ -428,6 +428,7 @@ fn kind_of(shape: &Shape) -> &'static str {
         Shape::Curve(_) => "curves",
         Shape::Body(_) => "polysurfaces",
         Shape::Instance(_) => "block instances",
+        Shape::Opo(_) => "walls, doors and other OPO objects",
         Shape::Annotation(_) => "texts",
         Shape::Mesh(_) => "meshes",
         Shape::SubD(_) => "SubDs",
@@ -454,7 +455,8 @@ fn geometry_of(
         Shape::Curve(Curve::Point { at }) => Geometry::Point(*at),
         Shape::Curve(c) => Geometry::Curve(curve(c)?),
         Shape::Body(b) => Geometry::Brep(brep(&b.portable_record().map_err(|e| e.0)?)?),
-        Shape::Instance(i) => {
+        Shape::Instance(_) | Shape::Opo(_) => {
+            let i = shape.as_instance().ok_or("an OPO object not built yet")?;
             let block = *blocks
                 .get(&i.definition)
                 .ok_or("a block that is not defined")?;

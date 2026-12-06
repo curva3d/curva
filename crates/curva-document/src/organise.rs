@@ -266,6 +266,17 @@ impl Document {
                     (!self.state.blocks.iter().any(|d| d.id == i.definition))
                         .then(|| "a block instance of a missing definition".to_owned())
                 }
+                crate::Shape::Opo(o) => match o.built {
+                    Some(built) if !self.state.blocks.iter().any(|d| d.id == built) => {
+                        Some("an OPO object whose built copy is missing".to_owned())
+                    }
+                    _ => self.opo_type(&o.opo_type).is_none().then(|| {
+                        format!(
+                            "an OPO object of a type the file does not hold ({})",
+                            o.opo_type
+                        )
+                    }),
+                },
                 // Checked by `Check` (#273), as Rhino's Audit leaves meshes to it.
                 crate::Shape::Annotation(_) | crate::Shape::Mesh(_) | crate::Shape::SubD(_) => None,
             };

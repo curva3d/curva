@@ -183,14 +183,15 @@ type Pieces = Vec<(Curve, Option<usize>)>;
 /// What an object draws, each with its mesh-cache key: itself, or for an instance its definition's
 /// objects, placed, all under its own id.
 fn parts_of(state: &State, object: &Object) -> Vec<(Shape, u64)> {
-    match &object.shape {
-        Shape::Instance(instance) => state
-            .instance_shapes(instance)
+    // An OPO object draws as its built copy, as an instance does.
+    match object.shape.as_instance() {
+        Some(instance) => state
+            .instance_shapes(&instance)
             .into_iter()
             .enumerate()
             .map(|(index, (shape, _))| (shape, INSTANCE_KEYS + (object.id << 12) + index as u64))
             .collect(),
-        shape => vec![(shape.clone(), object.id)],
+        None => vec![(object.shape.clone(), object.id)],
     }
 }
 
@@ -451,8 +452,8 @@ impl Outlines {
                     (kind, seam_edges) = (body_kind, seams);
                     edges
                 }
-                // Instances inside definitions are opened before this.
-                Shape::Instance(_) => continue,
+                // Instances and OPO objects inside definitions are opened before this.
+                Shape::Instance(_) | Shape::Opo(_) => continue,
                 // A mesh shades from its own triangles, placed already, and draws its wires in
                 // every view, in its own colour, as Rhino 8 does in Wireframe, Shaded and
                 // Ghosted (#472).
@@ -498,7 +499,7 @@ impl Outlines {
     /// Drops the ties of an object whose pieces are not its own to tie: only an object's own
     /// curve or edges can be tied, not a block instance's parts (#296).
     fn untie_unless_own(&mut self, object: &Object) {
-        if matches!(object.shape, Shape::Instance(_)) {
+        if matches!(object.shape, Shape::Instance(_) | Shape::Opo(_)) {
             snap::ties::forget(&mut self.sites, &mut self.ties);
         }
     }
