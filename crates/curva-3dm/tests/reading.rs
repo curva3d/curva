@@ -791,3 +791,59 @@ fn rhinos_turned_details_show_the_model_where_rhino_does() {
     }
     assert_eq!(layout.details.len(), 2);
 }
+
+#[test]
+fn a_plan_rhino_turned_on_the_sheet_comes_in_turned() {
+    // Rhino 8, 6 December 2026 (#478): a Top detail at 1:50 whose camera was turned 30° about
+    // its line of sight, as a plan is turned to fit the sheet. Rhino gives it this camera; it came
+    // in square. Set on a detail of another Rhino file, as Rhino's own is too big to keep.
+    let path = format!(
+        "{}/tests/turned_details/v8_detail_turned.3dm",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut model = curva_3dm::read::read(&std::fs::read(path).unwrap()).unwrap();
+    let up = [-0.499_999_999_999_999_94, 0.866_025_403_784_438_7, 0.0];
+    let detail = model
+        .objects
+        .iter_mut()
+        .find_map(|o| match &mut o.geometry {
+            curva_3dm::model::Geometry::Detail(d) => Some(d),
+            _ => None,
+        })
+        .unwrap();
+    detail.view.parallel = true;
+    detail.view.direction = [0.0, 0.0, -1.0];
+    detail.view.up = up;
+    detail.view.target = [2000.0, 1500.0, 0.0];
+    detail.view.location = [2000.0, 1500.0, 10_000.0];
+    detail.ratio = 0.02;
+    let (doc, _) = curva_3dm::import::open(&model);
+    let turned = &doc.state().layouts[0].details[0];
+    assert_eq!(turned.projection, "Top");
+    let look = turned.look.expect("turned");
+    assert_eq!(look.direction, [0.0, 0.0, -1.0]);
+    assert!(
+        (0..3).all(|k| (look.up[k] - up[k]).abs() < 1e-12),
+        "{look:?}"
+    );
+    assert_eq!(turned.line_of_sight(), (look.direction, look.up));
+    // Square, it keeps none, as before.
+    detail_square(&model);
+}
+
+/// The same detail square on the sheet comes in with no turn.
+fn detail_square(model: &curva_3dm::model::Model) {
+    let mut model = model.clone();
+    for o in &mut model.objects {
+        if let curva_3dm::model::Geometry::Detail(d) = &mut o.geometry {
+            d.view.up = [0.0, 1.0, 0.0];
+        }
+    }
+    let (doc, _) = curva_3dm::import::open(&model);
+    assert!(
+        doc.state().layouts[0]
+            .details
+            .iter()
+            .all(|d| d.look.is_none() || d.scale.is_none())
+    );
+}
