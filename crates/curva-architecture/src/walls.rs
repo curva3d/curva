@@ -6,8 +6,10 @@
 //! object shows.
 
 use crate::convert::{self, MM, Report};
+pub use crate::doors::DoorPlacement;
+use crate::doors::{self, Counted};
 use curva_kernel::{Body, Curve, Point};
-use opo_engine::{Body as OpoBody, Library, Object, Placement, build_scene};
+use opo_engine::{Library, Object, Placement, Scene, build_scene};
 use opo_model::Lod;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -159,16 +161,13 @@ impl std::fmt::Display for WallError {
 
 impl std::error::Error for WallError {}
 
-fn failed(e: impl std::fmt::Display) -> WallError {
+pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
     WallError(e.to_string())
 }
 
-/// The built-in single swing door (see `assets/README.md`).
-const DOOR_OBJECT: &[u8] = include_bytes!("../assets/door-single-swing/object.ifcx");
-
 /// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
 /// folder (OPO point: load from bytes), so it is written to a cache folder first.
-fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), WallError> {
+pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), WallError> {
     let root: PathBuf = std::env::temp_dir()
         .join(format!("curva-opo-{}", env!("CARGO_PKG_VERSION")))
         .join(format!("{:016x}", fingerprint(bytes)));
@@ -189,90 +188,6 @@ fn wall_type() -> Result<&'static (Library, Object), WallError> {
     WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
         .as_ref()
         .map_err(Clone::clone)
-}
-
-/// The built-in door type, loaded once.
-fn door_type() -> Result<&'static (Library, Object), WallError> {
-    static DOOR: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
-    DOOR.get_or_init(|| built_in("door-single-swing", DOOR_OBJECT))
-        .as_ref()
-        .map_err(Clone::clone)
-}
-
-/// A door in one of the walls.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct DoorPlacement {
-    /// Which wall: the straight pieces of all runs counted in order, from 0.
-    pub wall: usize,
-    /// How far the middle of the door is from the start of its piece, as drawn, in millimetres.
-    pub at: f64,
-    /// Hinges on the other jamb.
-    pub hinge_flipped: bool,
-    /// Opens to the other side of the wall.
-    pub swing_flipped: bool,
-}
-
-/// Every control point of a solid.
-fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
-    match b {
-        OpoBody::Extrusion { outer, holes, .. } => {
-            for l in std::iter::once(outer).chain(holes) {
-                for c in &l.0 {
-                    out.extend(&c.points);
-                }
-            }
-        }
-        OpoBody::Union { of } => of.iter().for_each(|p| body_points(p, out)),
-        OpoBody::Difference { from, minus } => {
-            body_points(from, out);
-            minus.iter().for_each(|p| body_points(p, out));
-        }
-    }
-}
-
-/// A solid reflected by `f`, its loops turned back so they keep their sense (OPO's own `mapped`
-/// does not).
-fn reflected(b: &OpoBody, f: &impl Fn([f64; 3]) -> [f64; 3]) -> OpoBody {
-    match b {
-        OpoBody::Extrusion {
-            outer,
-            holes,
-            direction,
-        } => {
-            let (o, d) = (f([0.0; 3]), f(*direction));
-            OpoBody::Extrusion {
-                outer: outer.mapped(f).reversed(),
-                holes: holes.iter().map(|h| h.mapped(f).reversed()).collect(),
-                direction: [d[0] - o[0], d[1] - o[1], d[2] - o[2]],
-            }
-        }
-        OpoBody::Union { of } => OpoBody::Union {
-            of: of.iter().map(|p| reflected(p, f)).collect(),
-        },
-        OpoBody::Difference { from, minus } => OpoBody::Difference {
-            from: Box::new(reflected(from, f)),
-            minus: minus.iter().map(|p| reflected(p, f)).collect(),
-        },
-    }
-}
-
-/// The reflection in the upright plane through `c` (metres) facing `u` (unit, in plan).
-fn reflection(c: [f64; 2], u: [f64; 2]) -> impl Fn([f64; 3]) -> [f64; 3] {
-    move |p: [f64; 3]| {
-        let s = 2.0 * ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1]);
-        [p[0] - s * u[0], p[1] - s * u[1], p[2]]
-    }
-}
-
-/// Where along `u` the points' middle is, measured from `o`.
-fn middle(points: &[[f64; 3]], o: [f64; 2], u: [f64; 2]) -> f64 {
-    let (lo, hi) = points
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-            let t = (p[0] - o[0]) * u[0] + (p[1] - o[1]) * u[1];
-            (lo.min(t), hi.max(t))
-        });
-    if lo.is_finite() { (lo + hi) / 2.0 } else { 0.0 }
 }
 
 /// A short fingerprint of the built-in file, so a changed file goes to a fresh folder.
@@ -306,32 +221,9 @@ pub fn build(
         return Err(WallError(format!("height {} mm", settings.height)));
     }
     let (library, wall) = wall_type()?;
-    let mut values = Map::new();
-    values.insert("top_mode".into(), json!("unconnected"));
-    values.insert("unconnected_height".into(), json!(settings.height / MM));
-    values.insert("location_line".into(), json!(settings.alignment.opo()));
-
-    let mut pieces = Vec::new();
-    let mut bases = Vec::new();
-    // For each piece as counted by doors: its wall in the scene, and its ends as drawn (metres).
-    type Drawn = (usize, [f64; 2], [f64; 2]);
-    let mut counted: Vec<Option<Drawn>> = Vec::new();
-    for run in runs {
-        let Some(first) = run.first() else { continue };
-        for pair in run.windows(2) {
-            let (a, b) = (pair[0], pair[1]);
-            if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
-                counted.push(None);
-                continue;
-            }
-            let (a, b) = ([a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]);
-            counted.push(Some((pieces.len(), a, b)));
-            let (s, e) = if settings.flip { (b, a) } else { (a, b) };
-            pieces.push(json!([s, e]));
-            bases.push(first[2]);
-        }
-    }
-    let evaluated = pieces
+    let values = wall_values(settings);
+    let (paths, bases, counted) = pieces(runs, settings.flip);
+    let walls = paths
         .iter()
         .map(|path| {
             let mut inputs = Map::new();
@@ -340,48 +232,7 @@ pub fn build(
                 .map_err(failed)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let refs: Vec<_> = evaluated.iter().collect();
-
-    // Doors: evaluated against their wall, placed so their middle is at `at` along the drawn line.
-    struct Placed {
-        wall: usize,
-        insertion: f64,
-        centre: [f64; 2],
-        along: [f64; 2],
-    }
-    let mut door_objects = Vec::new();
-    let mut placed = Vec::new();
-    for door in doors {
-        let Some(Some((wall_index, a, b))) = counted.get(door.wall).copied() else {
-            return Err(WallError(format!(
-                "a door names wall {}, which is not drawn",
-                door.wall
-            )));
-        };
-        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
-        let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-        let at = door.at / MM;
-        let centre = [a[0] + along[0] * at, a[1] + along[1] * at];
-        let (library, object) = door_type()?;
-        let host = evaluated[wall_index].provides().map_err(failed)?;
-        let d = object
-            .evaluate(library, &Map::new(), &Map::new(), Some(&host))
-            .map_err(failed)?;
-        // The door's own middle across its width, from its opening.
-        let mut local = Vec::new();
-        if let Some(void) = d.void().map_err(failed)? {
-            body_points(&void, &mut local);
-        }
-        let mid = middle(&local, [0.0, 0.0], [1.0, 0.0]);
-        let from_start = if settings.flip { length - at } else { at };
-        placed.push(Placed {
-            wall: wall_index,
-            insertion: from_start - mid,
-            centre,
-            along,
-        });
-        door_objects.push(d);
-    }
+    let (door_objects, placed) = doors::evaluate(doors, &counted, &walls, settings.flip)?;
     let placements: Vec<Placement<'_, '_>> = placed
         .iter()
         .zip(&door_objects)
@@ -391,10 +242,50 @@ pub fn build(
             at: p.insertion,
         })
         .collect();
+    let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
-
     let mut built = Built::default();
-    for (w, base) in scene.walls.iter().zip(&bases) {
+    add_walls(&scene, &bases, &mut built)?;
+    doors::add(&scene, &placed, doors, &bases, &mut built)?;
+    Ok(built)
+}
+
+/// The wall type's values for these settings.
+fn wall_values(settings: &WallSettings) -> Map<String, Value> {
+    let mut values = Map::new();
+    values.insert("top_mode".into(), json!("unconnected"));
+    values.insert("unconnected_height".into(), json!(settings.height / MM));
+    values.insert("location_line".into(), json!(settings.alignment.opo()));
+    values
+}
+
+/// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped),
+/// its base height (millimetres), and the pieces as doors count them.
+fn pieces(runs: &[Vec<Point>], flip: bool) -> (Vec<Value>, Vec<f64>, Counted) {
+    let mut paths = Vec::new();
+    let mut bases = Vec::new();
+    let mut counted = Counted::new();
+    for run in runs {
+        let Some(first) = run.first() else { continue };
+        for pair in run.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
+                counted.push(None);
+                continue;
+            }
+            let (a, b) = ([a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]);
+            counted.push(Some((paths.len(), a, b)));
+            let (s, e) = if flip { (b, a) } else { (a, b) };
+            paths.push(json!([s, e]));
+            bases.push(first[2]);
+        }
+    }
+    (paths, bases, counted)
+}
+
+/// The scene's walls and their layer hatches added to `built`.
+fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
+    for (w, base) in scene.walls.iter().zip(bases) {
         let lift = [0.0, 0.0, *base];
         if let Some(body) = convert::body(&w.body, &mut built.report).map_err(failed)? {
             built.solids.push(body.translated(lift));
@@ -413,47 +304,7 @@ pub fn build(
             }
         }
     }
-    for ((object, p), door) in scene.objects.iter().zip(&placed).zip(doors) {
-        let lift = [0.0, 0.0, bases[p.wall]];
-        // Mirror planes: across the width through the door's middle (hinge), and along the wall
-        // through the middle of the door's depth (swing).
-        let mut world = Vec::new();
-        for part in &object.parts {
-            body_points(&part.body, &mut world);
-        }
-        let across = [-p.along[1], p.along[0]];
-        let depth = middle(&world, p.centre, across);
-        let swing_centre = [
-            p.centre[0] + across[0] * depth,
-            p.centre[1] + across[1] * depth,
-        ];
-        let hinge = reflection(p.centre, p.along);
-        let swing = reflection(swing_centre, across);
-        let mirror = |q: [f64; 3]| {
-            let q = if door.hinge_flipped { hinge(q) } else { q };
-            if door.swing_flipped { swing(q) } else { q }
-        };
-        let mirrored = door.hinge_flipped != door.swing_flipped;
-        for part in &object.parts {
-            let body = if mirrored {
-                reflected(&part.body, &mirror)
-            } else if door.hinge_flipped {
-                part.body.mapped(&mirror)
-            } else {
-                part.body.clone()
-            };
-            if let Some(b) = convert::body(&body, &mut built.report).map_err(failed)? {
-                built.doors.push(b.translated(lift));
-            }
-        }
-        for symbol in &object.symbols {
-            for c in &symbol.curves {
-                let c = convert::curve(&c.mapped(&mirror)).map_err(failed)?;
-                built.symbols.push(c.translated(lift));
-            }
-        }
-    }
-    Ok(built)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -676,6 +527,40 @@ mod tests {
         for b in &flipped.doors {
             assert!(b.volume().expect("volume") > 0.0);
         }
+    }
+
+    #[test]
+    fn doors_alike_are_built_once_in_walls_at_any_angle() {
+        // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
+        let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+        let runs = [
+            vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+            vec![[0.0, 3000.0, 0.0], [6000.0 * c, 3000.0 + 6000.0 * s, 0.0]],
+        ];
+        let doors: Vec<DoorPlacement> = [(0, false), (0, true), (1, false), (1, true)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (wall, flipped))| DoorPlacement {
+                wall,
+                at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
+                hinge_flipped: flipped,
+                swing_flipped: flipped,
+            })
+            .collect();
+        let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
+        assert!(built.report.reused >= 3, "{:?}", built.report);
+        assert!(built.report.failed.is_empty());
+        // Every door is placed: the same number of solids each, all whole.
+        assert_eq!(built.doors.len() % 4, 0);
+        for b in &built.doors {
+            assert!(b.volume().expect("volume") > 0.0);
+        }
+        // The doors in the turned wall lie along it.
+        let one = built.doors.len() / 4;
+        let (lo, hi) = built.doors[2 * one].bounds().expect("box");
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let off_line = (mid[1] - 3000.0) * c - mid[0] * s;
+        assert!(off_line.abs() < 300.0, "{mid:?}");
     }
 
     #[test]
