@@ -14,6 +14,8 @@ mod arrange;
 use arrange::across;
 mod drop;
 pub use drop::*;
+mod widths;
+pub use widths::*;
 
 /// Space between a panel and the window's edge, and between panels: the grid's step.
 pub const GAP: f32 = 24.0;
@@ -309,9 +311,6 @@ impl Default for Layout {
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub const FLOATING_STANDARD: Vec2 = vec2(560.0, 460.0);
 
-/// How wide the Style panel opens.
-pub const STYLES_WIDTH: f32 = 440.0;
-
 /// Where a panel brought back without a standard place opens, from the window's top left, and
 /// its size: the Style panel as a tall column beside the Layers panel, as in its mock-up; the
 /// others in the middle, as Settings opens.
@@ -328,14 +327,6 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
 
 /// The widest the command bar is in the standard arrangement.
 pub const COMMAND_WIDTH: f32 = 720.0;
-
-/// The width of the Layers and Properties column in the standard layout, which the agent panel
-/// below it shares so their edges line up (spec `feedback-0.4.2.md` §5).
-pub const SIDE_WIDTH: f32 = 325.0;
-
-/// The narrowest the Display panel opens at: its two halves, the display mode and the view,
-/// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
-pub const DISPLAY_WIDTH: f32 = 290.0;
 
 impl Layout {
     /// The place of a panel.
@@ -419,7 +410,7 @@ impl Layout {
             // A side panel laid across the top or bottom keeps a sensible height, and a bar
             // stood up keeps a sensible width.
             Dock::Top | Dock::Bottom => ([0.0, old.size[1].clamp(64.0, 200.0)], Align::Fill),
-            Dock::Left | Dock::Right => ([old.size[0].max(220.0), 0.0], Align::Fill),
+            Dock::Left | Dock::Right => ([standard_width(old.size[0]), 0.0], Align::Fill),
             Dock::Floating { .. } => ([floating_size.x, floating_size.y], Align::Fill),
         };
         let mut places: Vec<Place> = self
@@ -608,6 +599,11 @@ impl Layout {
         for place in &mut self.places {
             if place.pieces == [Piece::Display] {
                 place.size[0] = place.size[0].max(DISPLAY_WIDTH);
+            }
+            // A panel at the side column's old width, which dragging never gives (it settles on
+            // whole gaps), was never resized: it opens at the new one (#488).
+            if place.size[0] == OLD_SIDE_WIDTH {
+                place.size[0] = SIDE_WIDTH;
             }
         }
         self
@@ -1036,6 +1032,34 @@ mod tests {
         let back = floating.moved(Piece::Layers, Dock::Right, Vec2::ZERO);
         let rect = |l: &Layout| rect_of(&l.arrange(screen).0, Piece::Layers);
         assert_eq!(rect(&back), rect(&layout));
+    }
+
+    /// Panels open at a few standard widths, wider than before, and a layout saved at the old
+    /// standard side width opens at the new one while one dragged wider or narrower keeps its
+    /// width (#488).
+    #[test]
+    fn panels_open_at_standard_widths() {
+        let side = |layout: &Layout| {
+            let place = layout
+                .places
+                .iter()
+                .find(|p| p.pieces.contains(&Piece::Layers));
+            place.unwrap().size[0]
+        };
+        assert_eq!(side(&Layout::default()), SIDE_WIDTH);
+        for (saved, opens) in [(OLD_SIDE_WIDTH, SIDE_WIDTH), (288.0, 288.0), (480.0, 480.0)] {
+            let mut old = Layout::default();
+            for place in &mut old.places {
+                if place.pieces.contains(&Piece::Layers) {
+                    place.size[0] = saved;
+                }
+            }
+            assert_eq!(side(&old.completed()), opens);
+        }
+        // Docked on the left, a panel takes the standard width it fits.
+        let display = Layout::default().moved(Piece::Display, Dock::Left, Vec2::ZERO);
+        let place = display.places.iter().find(|p| p.pieces == [Piece::Display]);
+        assert!(PANEL_WIDTHS.contains(&place.unwrap().size[0]), "{place:?}");
     }
 
     #[test]
