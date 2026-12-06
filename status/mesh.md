@@ -11,6 +11,13 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 ## 6 December 2026
 
+**QuadRemesh's last two Rhino options are known differences (#329, decision 0044):** the owner
+chose to leave Rhino 8's adaptive size (`AdaptiveSize`, `AdaptiveQuadCount`) and guide curves out,
+rather than patch quadrs further. Curva's quads stay about one size, as quadrs 1.0.0 makes them;
+the reference row says so and stays `partly`. Everything else in QuadRemesh is in and measured
+(target count and edge length, hard edges, SubD output, symmetry). #329 closes; going back to the
+released quadrs (#349) waits on its author.
+
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
 go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
