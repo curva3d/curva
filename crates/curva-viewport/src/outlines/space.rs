@@ -97,18 +97,13 @@ fn drawn_at_once(
     kept: &[(Vec<Layer>, Option<Outlines>)],
 ) -> Vec<Option<Outlines>> {
     let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
-    let run = objects
-        .len()
-        .div_ceil(4 * rayon::current_num_threads())
-        .max(64);
-    let runs: Vec<Vec<Option<Outlines>>> = objects
-        .par_chunks(run)
-        .zip(kept.par_chunks(run))
-        .map(|(objects, kept)| {
+    let runs: Vec<Vec<Option<Outlines>>> = runs_of(objects)
+        .into_par_iter()
+        .map(|run| {
             curva_kernel::parallel::on_own_engine(|| {
                 let mut own = MeshCache::default();
-                let mut drawn = Vec::with_capacity(objects.len());
-                for (object, (_, part)) in objects.iter().zip(kept) {
+                let mut drawn = Vec::with_capacity(run.len());
+                for (object, (_, part)) in objects[run.clone()].iter().zip(&kept[run]) {
                     drawn.push(
                         (part.is_none() && on_any_thread(state, &object.shape, 0)).then(|| {
                             Outlines::of_object(state, object, layer_of(object), &mut own)
@@ -120,6 +115,32 @@ fn drawn_at_once(
         })
         .collect();
     runs.into_iter().flatten().collect()
+}
+
+/// `objects` split into runs of about the same work, in order: four for each of the processor's
+/// threads, though none of fewer than 64 objects, which would ask for more geometry engines than
+/// the work is worth. A mesh counts as one object for each thousand faces, so the *meshes*
+/// scene's 16 big rings go on threads of their own rather than all in one run.
+fn runs_of(objects: &[&Arc<Object>]) -> Vec<std::ops::Range<usize>> {
+    let work = |object: &Object| match &object.shape {
+        Shape::Mesh(mesh) => 1 + mesh.face_count() / 1000,
+        _ => 1,
+    };
+    let all: usize = objects.iter().map(|o| work(o)).sum();
+    let each = all.div_ceil(4 * rayon::current_num_threads()).max(64);
+    let mut runs = Vec::new();
+    let (mut start, mut so_far) = (0, 0);
+    for (i, object) in objects.iter().enumerate() {
+        so_far += work(object);
+        if so_far >= each {
+            runs.push(start..i + 1);
+            (start, so_far) = (i + 1, 0);
+        }
+    }
+    if start < objects.len() {
+        runs.push(start..objects.len());
+    }
+    runs
 }
 
 /// Whether a shape draws from nothing held between objects, so it can be drawn on any thread: a
@@ -189,6 +210,35 @@ mod tests {
         let drawn = Outlines::of(doc.state());
         assert_eq!(drawn, drawn_in_turn(doc.state()));
         assert!(drawn.objects.len() > 100, "{}", drawn.objects.len());
+    }
+
+    /// Big meshes go in runs of their own, so they are drawn on different threads, while small
+    /// objects share runs; the runs cover every object once, in order.
+    #[test]
+    fn big_meshes_go_in_runs_of_their_own() {
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = curva_document::Document::default();
+        for i in 0..4 {
+            for j in 0..20 {
+                let x = f64::from(i * 20 + j);
+                doc.add(Curve::line([x, 0.0, 0.0], [x, 1.0, 0.0]).unwrap());
+            }
+            let ring = Mesh::mesh_torus(&Frame::world(), 8.0, 2.0, (256, 256));
+            assert!(ring.face_count() >= 64_000, "{}", ring.face_count());
+            doc.add_shape(Shape::Mesh(ring));
+        }
+        let objects: Vec<&Arc<Object>> = doc.state().objects.iter().collect();
+        let runs = runs_of(&objects);
+        let covered: Vec<usize> = runs.iter().flat_map(Clone::clone).collect();
+        assert_eq!(covered, (0..objects.len()).collect::<Vec<_>>());
+        let with_ring = |run: &std::ops::Range<usize>| {
+            objects[run.clone()]
+                .iter()
+                .filter(|o| matches!(o.shape, Shape::Mesh(_)))
+                .count()
+        };
+        assert!(runs.iter().all(|run| with_ring(run) <= 1), "{runs:?}");
+        assert!(runs.iter().any(|run| run.len() > 1), "{runs:?}");
     }
 
     /// Meshes drawn all at once, boxes with unwelded edges and curved rings among solids and
