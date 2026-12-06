@@ -1,0 +1,8 @@
+# OPO objects built into Curva
+
+- `IfcWall/object.ifcx`: the OPO library's wall (class template `IfcWall`), built with `opo
+  generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0 (the library's
+  `REUSE.toml`). Built in so walls work with no library installed (architecture §10b).
+
+The OPO engine loads objects only from a folder, so the crate writes these to a cache folder
+the first time they are needed.

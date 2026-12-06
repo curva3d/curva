@@ -5,3 +5,4 @@
 //! Spec: `docs/specs/opo-walls-and-doors.md`.
 
 pub mod convert;
+pub mod walls;

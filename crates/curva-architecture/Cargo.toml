@@ -15,5 +15,8 @@ curva-kernel = { path = "../curva-kernel" }
 # The OPO engine (decision 0043, spec docs/specs/opo-walls-and-doors.md). MIT or Apache-2.0. Only
 # on GitHub so far, so pinned to a commit; move to a crates.io version once OPO publishes one.
 opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420ce101787758f6c9753d94548cc229f371" }
+opo-model = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420ce101787758f6c9753d94548cc229f371" }
 # 2D booleans for wall layer areas. MIT or Apache-2.0; already brought in by opo-engine.
 geo = "0.33"
+# The values OPO objects are evaluated with. MIT or Apache-2.0; already in the workspace.
+serde_json = "1"

@@ -1890,6 +1890,8 @@ dependencies = [
  "curva-kernel",
  "geo",
  "opo-engine",
+ "opo-model",
+ "serde_json",
 ]
 
 [[package]]
