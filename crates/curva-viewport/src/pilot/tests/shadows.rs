@@ -39,7 +39,11 @@ fn a_shadow_is_as_dark_and_coloured_as_its_style_says() {
         ..Look::default()
     };
     let black = [0.0; 3];
-    let tone = |strength: f32, colour: [f32; 3]| ShadowTone { strength, colour };
+    let tone = |strength: f32, colour: [f32; 3]| ShadowTone {
+        strength,
+        colour,
+        crisp: false,
+    };
     let off = whole_picture(&mut pilot, &device, &queue, &slab_and_box(1.0));
     let mut picture =
         |tone: ShadowTone| whole_picture(&mut pilot, &device, &queue, &shadowed(tone));
@@ -84,4 +88,46 @@ fn a_shadow_is_as_dark_and_coloured_as_its_style_says() {
         .filter(|(_, (o, h))| o.iter().zip(h.iter()).any(|(x, y)| x.abs_diff(*y) > 6))
         .count();
     assert!(lit_alike <= 8, "{lit_alike} lit pixels changed");
+}
+
+/// A crisp Shadows layer draws sharp shadow edges, a soft one soft edges: along the edge, the
+/// soft shadow has more pixels part way between lit and in shadow.
+#[test]
+fn a_crisp_shadow_has_sharper_edges_than_a_soft_one() {
+    let _turn = one_at_a_time();
+    let Some((mut pilot, device, queue)) = pilot() else {
+        return;
+    };
+    pilot.look = Look {
+        lighting: Lighting::Sunlit,
+        ..Look::default()
+    };
+    let off = whole_picture(&mut pilot, &device, &queue, &slab_and_box(1.0));
+    let mut picture = |crisp: bool| {
+        let tone = ShadowTone {
+            crisp,
+            ..ShadowTone::default()
+        };
+        whole_picture(&mut pilot, &device, &queue, &shadowed(tone))
+    };
+    let (soft, crisp) = (picture(false), picture(true));
+    let sum = |p: &[u8]| i32::from(p[0]) + i32::from(p[1]) + i32::from(p[2]);
+    // Darker than with no shadow, but not as dark as the shadow's middle.
+    let part_way = |picture: &[u8]| -> usize {
+        let darkened: Vec<i32> = picture
+            .chunks(4)
+            .zip(off.chunks(4))
+            .map(|(p, o)| sum(o) - sum(p))
+            .collect();
+        let deepest = darkened.iter().copied().max().unwrap_or(0);
+        darkened
+            .iter()
+            .filter(|&&d| d > 24 && d < deepest * 3 / 4)
+            .count()
+    };
+    let (soft_edge, crisp_edge) = (part_way(&soft), part_way(&crisp));
+    assert!(
+        crisp_edge < soft_edge,
+        "crisp {crisp_edge} part-way pixels, soft {soft_edge}"
+    );
 }

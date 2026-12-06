@@ -573,6 +573,12 @@ fn light_view(
             ..default()
         },
         sky,
+        // Sharp shadow edges for a crisp Shadows layer, Bevy's soft ones otherwise (#226).
+        if look.shadow_tone.crisp {
+            bevy::light::ShadowFilteringMethod::Hardware2x2
+        } else {
+            bevy::light::ShadowFilteringMethod::Gaussian
+        },
     ));
 }
 

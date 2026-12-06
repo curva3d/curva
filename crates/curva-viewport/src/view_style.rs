@@ -4,7 +4,8 @@
 
 use crate::{EDGE_ON_FACES_COLOUR, FaceKind, LineTable};
 use curva_document::style::{
-    ColourFrom, Engine, FacedKind, OcclusionLight, OutlineChoice, VectorFaces, ViewStyle,
+    ColourFrom, Engine, FacedKind, OcclusionLight, OutlineChoice, ShadowEdge, VectorFaces,
+    ViewStyle,
 };
 
 /// Rows of the face table ([`Style::face_rows`]): two for each [`FaceKind`].
@@ -52,6 +53,9 @@ pub struct ShadowTone {
     pub strength: f32,
     /// The colour shadows darken towards, red, green and blue from 0 to 1 as stored.
     pub colour: [f32; 3],
+    /// Sharp edges, as the Crisp edge and the Vector engine have; soft ones otherwise. Drawn
+    /// as Bevy's own shadows either way, not yet as exact shapes (`live-plans.md` §11).
+    pub crisp: bool,
 }
 
 impl Default for ShadowTone {
@@ -60,6 +64,7 @@ impl Default for ShadowTone {
         Self {
             strength: 1.0,
             colour: [0.0; 3],
+            crisp: false,
         }
     }
 }
@@ -226,6 +231,7 @@ impl Style {
             shadow_tone: ShadowTone {
                 strength: view.shadows.strength.clamp(0.0, 1.0),
                 colour: view.shadows.colour.to_f32(),
+                crisp: view.shadows.edge == ShadowEdge::Crisp || view.engine == Engine::Vector,
             },
             finish: FinishLook {
                 grain: view.finish.grain.clamp(0.0, 1.0),
