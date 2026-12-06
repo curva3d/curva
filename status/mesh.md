@@ -9,6 +9,22 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Ctrl+Shift double-click picks edge loops and border chains, as Rhino 8 (#333):** a Ctrl+Shift double-click on an edge
+of a mesh or a SubD now picks the run of edges through it, as measured in Rhino 8 on 29 loops and on how a loop adds to
+and takes from what is already picked. On a mesh, an edge inside
+runs straight on through points with four edges, triangles round them or not, and stops at points with three, five or
+six edges; a loop that meets a hole's corner goes on along the hole's side, and one round Rhino's own box crosses its
+unwelded edges and closes. An edge on a mesh's border picks the border, which goes on round a point with three edges or
+a triangle there: so a quad grid's side stops at the grid's corners and at a hole's corners, while a triangle grid's
+whole border is taken. On a SubD, a crease (its border too) picks the creases through every point where exactly two
+meet, corners included; a smooth edge runs straight on, crossing a crease but stopping when it reaches one. With edges
+already picked, each way stops at the first of them, so a double-click between two picked edges picks just the edges
+between; when the double-click's first click let the edge go, the whole loop goes. Not here yet: Rhino's other
+double-clicks (edge rings with Alt, face loops and point chains, measured but not in #333's ask), and the same gesture
+in a command's prompt for mesh parts (not measured). `Mesh::edge_loop`, `SubD::edge_loop`.
+
 ## 6 December 2026
 
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half

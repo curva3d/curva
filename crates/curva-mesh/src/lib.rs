@@ -8,6 +8,7 @@ mod body_grid;
 pub mod boolean;
 mod check;
 mod convert;
+mod edge_loops;
 mod ellipsoid;
 mod fill;
 mod from_body;
@@ -63,6 +64,7 @@ mod weld_angle;
 
 pub use check::MeshCheck;
 pub use curva_kernel::Point;
+pub use edge_loops::EdgeLoop;
 pub use from_body::density_tolerances;
 pub use insert_edge::{InsertAmount, InsertSide};
 pub use mesh::{Attribute, Mesh, MeshError};
