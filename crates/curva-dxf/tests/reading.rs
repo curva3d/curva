@@ -220,3 +220,19 @@ fn block_definitions_without_instances_come_in_from_dxf_and_dwg() {
         assert_eq!(again.definitions().len(), 3, "{name} written by Curva");
     }
 }
+
+#[test]
+fn rhinos_empty_layers_come_in() {
+    // Rhino 8's DXF of two ordinate dimensions lists "Defpoints", AutoCAD's layer for
+    // dimension points, with nothing on it; every layer in the LAYER table comes in (#1052).
+    let doc = open("rhino8_ordinate.dxf");
+    let state = doc.state();
+    let paths: Vec<String> = state
+        .layers
+        .iter()
+        .map(|l| state.layer_path(l.id))
+        .collect();
+    for want in ["0", "Default", "Defpoints"] {
+        assert!(paths.iter().any(|p| p == want), "{want} in {paths:?}");
+    }
+}

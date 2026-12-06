@@ -569,6 +569,12 @@ pub fn export(
         for id in every {
             writer.block(id);
         }
+        // Every layer, with something on it or not, as Rhino writes them (#1052); those in use
+        // are written already.
+        let every: Vec<u64> = doc.state().layers.iter().map(|l| l.id).collect();
+        for id in every {
+            writer.layer(id);
+        }
     }
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),

@@ -548,6 +548,11 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         blocks: BTreeMap::new(),
         unknown_linetypes: BTreeMap::new(),
     };
+    // Every layer in the LAYER table, with something on it or not, in the file's order, as Rhino
+    // reads them (#1052).
+    for layer in cad.layers.iter() {
+        reader.layer(doc, &layer.name);
+    }
     reader.model_space(doc, &mut report);
     // Layouts: each with its paper space's drawing on its sheet, and its viewports as details.
     let open = doc.space();
