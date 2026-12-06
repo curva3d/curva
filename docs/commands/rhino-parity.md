@@ -47,9 +47,9 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Offset | partly | Options to come: `Loose`, `Corner`, `Trim`, `Tolerance`, `InCPlane`, `Cap`, `OutputLayer` |
 | OffsetMultiple | partly | Options to come: `Corner`, `BothSides` |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
-| Fillet | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy`, `Dynamic` |
+| Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| Chamfer | partly | Options to come: `Join`, `Trim`, `ExtendArcsBy`, `ExtendOtherCurvesBy` |
+| Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
 | Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
@@ -223,6 +223,10 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | SelID | done | Measured 5 December 2026 (#851); Curva's ids are whole numbers, Rhino's GUIDs |
 | SelGroup | done | Measured 5 December 2026 (#851); locked members are left out, which Rhino selected, as Curva never selects a locked object. Groups are named Group01, Group02… as Rhino names them, and keep their names in 3dm files |
 | SelChain | partly | Measured 5 December 2026 (#851); `Next` and `All` where the chain branches are not offered: Rhino's prompt there took no typed words from a script, so what they do could not be measured. `AngleTolerance` starts at 1°, not at the model's angle tolerance, which Curva does not have yet |
+| SelWindow | done | Measured 5 December 2026 (#851). Rhino works on the screen's pixels: a line poking out of its window by a tenth of a pixel counted as inside, where Curva's box leaves out what pokes out at all. Typed corners are taken in the last-used viewport |
+| SelCrossing | done | Measured 5 December 2026 (#851); typed corners are taken in the last-used viewport |
+| SelVisible | done | Measured 5 December 2026 (#851): Enter takes everything with a part in the last-used viewport, and a box there is a crossing box |
+| SelBoundary | done | Measured 5 December 2026 (#851); worked out in the last-used viewport. A curved boundary is taken through its drawn points, so with `Precise=Yes` an object within a hair of a curved boundary can come out otherwise than in Rhino's exact test. Seen edge-on, Rhino still took the objects lying inside the boundary in its plane; in Curva the boundary is a line on the screen there and has no inside |
 | SelLast | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelPrev | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SelColor | partly | Picks the colour from an object (its layer's), not from a colour list |

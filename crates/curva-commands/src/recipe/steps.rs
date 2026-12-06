@@ -51,6 +51,9 @@ pub struct StepDef {
     /// For the first objects step: whether a selection made beforehand is set aside rather than
     /// answering it ([`Self::setting_selection_aside`]).
     pub aside: bool,
+    /// For a point: a box dragged in a viewport answers it with the objects it takes, in this
+    /// mode ([`Self::selecting_in_box`]).
+    pub in_box: Option<crate::BoxMode>,
 }
 
 /// Which sort of objects a step takes.
@@ -72,6 +75,8 @@ pub enum Only {
     /// Hidden objects that can be shown: not on a layer that is off or locked, and not kept
     /// hidden by a live boolean. While such a step asks, the interface draws them alone.
     Hidden,
+    /// Closed curves, as Rhino's SelBoundary takes: not a clipping plane's rectangle.
+    ClosedCurves,
 }
 
 impl StepDef {
@@ -97,6 +102,7 @@ impl StepDef {
             words: false,
             members: false,
             aside: false,
+            in_box: None,
         }
     }
 
@@ -302,6 +308,13 @@ impl StepDef {
         self
     }
 
+    /// Takes only closed curves, as Rhino's SelBoundary asks.
+    #[must_use]
+    pub fn closed_curves(mut self) -> Self {
+        self.only = Only::ClosedCurves;
+        self
+    }
+
     /// Lets typed words answer this objects step too, as Rhino's AddToGroup takes a group's name
     /// where it asks for a group.
     #[must_use]
@@ -315,6 +328,15 @@ impl StepDef {
     #[must_use]
     pub fn members(mut self) -> Self {
         self.members = true;
+        self
+    }
+
+    /// Lets a box dragged in a viewport answer this point step at once with the objects it takes,
+    /// in `mode` whichever way it is dragged, as Rhino's SelWindow asks; a click or a typed point
+    /// is a corner, as usual ([`crate::Request::in_box`]).
+    #[must_use]
+    pub fn selecting_in_box(mut self, mode: crate::BoxMode) -> Self {
+        self.in_box = Some(mode);
         self
     }
 
