@@ -107,8 +107,10 @@ A smart object (a door, window, tree, person, furniture piece, wall style) carri
   - fixed geometry (an imported tree model)
   - 2D drawings (a hand-drawn plan symbol)
   - a mix of the above
-- **Logic in a sandbox:** parametric logic is written in Rhai or as a WebAssembly module, so downloaded objects can't harm the user's computer.
-- **An open format:** a smart object can be saved as its own file (`.curvaobj`). The format is documented, so anyone can make and share objects.
+- **The format is OPO** (decision 0043, following OPO's decision 0021): smart objects are saved and shared as `.opo` files, the open, vendor-neutral format at `github.com/opo-format`. An `.opo` is an IFC5 (IFCX) document with an `opo::` extension, packaged as a zip, so every object carries its IFC class and property sets from the start. Curva reads and writes it through the Rust crates in `opo-rs`, called only from `crates/curva-architecture`. The format Curva had planned for itself, `.curvaobj`, is cancelled.
+- **Logic in a sandbox:** an object's rules are formulas in a small subset of FEEL, a standard expression language with no loops, files or network, so downloaded objects can't harm the user's computer. OPO allows an optional sandboxed WebAssembly step for rare, complex objects.
+- **Exact geometry:** OPO hands Curva exact geometry only (OPO decision 0029): NURBS curves, areas bounded by them, extrusions, and unions and differences of those. Curva builds the solids with its own kernel, so walls and doors are exact solids like everything else, and IFC 4.3 export stays exact.
+- **Walls and their joins:** Curva finds where walls meet and hands the meeting to OPO, which computes the corner from the wall types (OPO decision 0026), so every OPO application draws the same corner. A wall is one solid in 3D; its layers are hatched where it is cut (OPO decision 0028).
 
 ## 5c. Native MCP
 
@@ -355,12 +357,12 @@ An **open-core model**: Curva itself stays free and open source, and paid online
 |---|---|
 | The full application, every specialization | Everything in Curva |
 | A built-in library of the basic, necessary objects: wall styles, door and window styles, simple trees and people, each with drawing representations | A large online library of smart objects: furniture, vegetation, people, fixtures, façade systems, urban elements |
-| Making, saving and sharing your own `.curvaobj` objects | Online services, for example cloud sync of libraries across machines, team libraries, and later possibly cloud rendering or collaboration |
+| Making, saving and sharing your own OPO objects (`.opo`) | Online services, for example cloud sync of libraries across machines, team libraries, and later possibly cloud rendering or collaboration |
 
 **Principles for this, decided early:**
 
 - **Never paywall basics.** Everything needed to model and draw a real project stays free. Pro adds breadth and convenience.
-- **The object format stays open** (`.curvaobj`), so the community and manufacturers can publish objects too. A marketplace for third-party objects is a possible later step.
+- **The object format stays open** (OPO, `.opo`, decision 0043), so the community and manufacturers can publish objects too. A marketplace for third-party objects is a possible later step.
 - **Files never depend on the subscription.** A `.curva` file carries the definitions of the objects it uses, so it opens for anyone, with or without Pro.
 - **Code and content are licensed separately.** The application is GPL-3.0-or-later with a plugin exception; the reusable libraries are MIT OR Apache-2.0 (decision 0025). Free library objects use an open content licence (for example CC-BY). Pro library content is licensed to subscribers.
 - **Before going commercial, clear the name** (section 10c).
@@ -451,7 +453,7 @@ SolidCraft and solidcore are about a month old (started October 2026). Re-check 
 | Scope is enormous (Rhino + Archicad + urban + analysis) | One milestone at a time, each usable on its own. Specializations share the core, so each one adds tools, not a new program |
 | Specializations drift into separate worlds | The shared-vs-unique rule in section 3, checked at every milestone |
 | The native format locks users in, or old files break | 3DM, STEP, IFC and USD export. Format versioning, with tests that open every older version |
-| Downloaded smart objects contain code | Object logic runs only in the Rhai / WebAssembly sandbox, with no file or network access |
+| Downloaded smart objects contain code | OPO objects carry formulas only (a FEEL subset with no loops, files or network), plus at most a sandboxed WebAssembly step with no file or network access (decision 0043) |
 | An AI agent makes unwanted changes through MCP | One undo step per agent action, approval for destructive actions, visible activity |
 | AI-written code nobody fully reviews | Strong tests, Rust's compiler checks, known-answer tests, CI as the gate, and the user's hands-on acceptance of every command |
 
