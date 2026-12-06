@@ -133,6 +133,7 @@ impl Curve {
             } => sampled(
                 &nurbs_engine_curve(*degree, knots, points, weights)?,
                 SAMPLES_PER_POINT * points.len(),
+                knots,
             )?,
             Self::Compound { segments } => {
                 let mut out: Vec<Point> = Vec::new();
@@ -281,4 +282,32 @@ pub(crate) fn clamp_span(
     let kept_points = points[first - 1..last + 1 - degree].to_vec();
     let scaled = kept.iter().map(|k| (k - start) / (end - start)).collect();
     (scaled, kept_points)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Curve;
+
+    /// A polyline held as a NURBS curve, as Rhino 8 keeps a hatch's outlines, keeps its corners
+    /// when drawn: they were cut where no even step fell on them (#477).
+    #[test]
+    fn a_degree_one_nurbs_curve_keeps_its_corners() {
+        let corners = vec![
+            [0.0; 3],
+            [20.0, 0.0, 0.0],
+            [20.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [0.0; 3],
+        ];
+        // By length along it, as Rhino numbers them.
+        let knots = vec![0.0, 0.0, 20.0, 30.0, 50.0, 60.0, 60.0];
+        let curve = Curve::nurbs(1, knots, corners.clone(), vec![]).unwrap();
+        let drawn = curve.sample().unwrap();
+        for corner in &corners {
+            assert!(
+                drawn.iter().any(|p| crate::gap(*p, *corner) < 1e-12),
+                "{corner:?} not among the points"
+            );
+        }
+    }
 }
