@@ -217,15 +217,13 @@ impl Pilot {
                 view.placed = None;
                 view.lit = None;
             }
-            // A style lit by the sun, as Massing is, lights its view by the sun, with shadows (#551).
-            let lit = if drawing.style.light() == Some(crate::Light::Sun) {
-                Look {
-                    lighting: Lighting::Sunlit,
-                    ..self.look
-                }
-            } else {
-                self.look
-            };
+            // A style lit by the sun, as Massing is, lights its view by the sun (#551); one with its
+            // Shadows layer on casts shadows from the view's sun, whatever the lighting.
+            let mut lit = self.look;
+            if drawing.style.light() == Some(crate::Light::Sun) {
+                lit.lighting = Lighting::Sunlit;
+            }
+            lit.shadows |= drawing.style.shadows;
             view.scene.update(world, &mut self.meshes, drawing, lit);
             let lens = drawing.camera.lens();
             if view.placed != Some((lens, size)) {
@@ -974,6 +972,7 @@ mod tests {
         };
         pilot.look = Look {
             lighting: Lighting::Sunlit,
+            shadows: true,
             ..Look::default()
         };
         let small = whole_picture(&mut pilot, &device, &queue, &slab_and_box(1.0));
@@ -996,6 +995,7 @@ mod tests {
         let view = slab_and_box(1.0e6);
         let sunlit = Look {
             lighting: Lighting::Sunlit,
+            shadows: true,
             ..Look::default()
         };
         pilot.look = sunlit;
@@ -1009,6 +1009,45 @@ mod tests {
         let turned = whole_picture(&mut pilot, &device, &queue, &view);
         let apart = differing(&from_the_start, &turned, 6);
         assert!(apart <= 8, "{apart} pixels differ");
+    }
+
+    /// A style's Shadows layer casts shadows from the view's sun whatever the lighting (#226,
+    /// spec `views-and-styles.md` §2.1): in the Studio look, a box standing on a slab casts its
+    /// shadow once the layer is on, and none while it is off, with the faces as bright as before
+    /// (only darker pixels change); in the Sunlit look, the sun casts one only while it is on.
+    #[test]
+    fn the_shadows_layer_casts_shadows_from_the_views_sun() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, queue)) = pilot() else {
+            return;
+        };
+        let plain = slab_and_box(1.0);
+        let mut shadowed = plain.clone();
+        shadowed.style.shadows = true;
+        for lighting in [Lighting::Studio, Lighting::Sunlit] {
+            pilot.look = Look {
+                lighting,
+                ..Look::default()
+            };
+            let without = whole_picture(&mut pilot, &device, &queue, &plain);
+            let with = whole_picture(&mut pilot, &device, &queue, &shadowed);
+            // Only darker: a shadow adds nothing.
+            let darker = with
+                .chunks(4)
+                .zip(without.chunks(4))
+                .filter(|(w, o)| (0..3).all(|c| w[c] <= o[c]) && (0..3).any(|c| w[c] + 12 < o[c]))
+                .count();
+            assert!(darker > 15, "{lighting:?}: {darker} pixels in shadow");
+            assert!(
+                differing(&with, &without, 12) <= darker + 8,
+                "{lighting:?}: only the shadow differs"
+            );
+            assert_eq!(
+                whole_picture(&mut pilot, &device, &queue, &plain),
+                without,
+                "{lighting:?}: turned off again, no shadow"
+            );
+        }
     }
 
     /// A new selection recolours only the objects whose selection changed (step 5), and does so
