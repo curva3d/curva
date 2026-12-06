@@ -1,9 +1,10 @@
-//! `Move`, as in Rhino: moves objects, or picked control points, from one point to another. With
+//! `Move`, as in Rhino: moves objects, or picked control points, from one point to another. Enter
+//! for the point to move from takes the middle of the box around them, as in Rhino 8. With
 //! `Vertical`, the move goes straight up or down from the plane being drawn on, following the
-//! mouse. Rhino's `Normal` and Enter for the bounding box centre are still to come
-//! (`docs/commands/rhino-reference.md`).
+//! mouse. Rhino's `Normal` is still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
+use crate::commands::edit::support::box_centre;
 use crate::commands::{Change, changed};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::{Point, cross, sub};
@@ -18,6 +19,19 @@ pub struct MoveObjects;
 /// (Ctrl+Shift) are picked, which move instead of whole objects, as in Rhino.
 fn picked_first(cx: &Context<'_>) -> usize {
     usize::from(!cx.doc.has_picked_parts())
+}
+
+/// Where a move or copy starts: the point given as answer `at`, or with Enter the middle of the
+/// box around what moves, as in Rhino 8.
+pub(super) fn start(cx: &Context<'_>, at: usize) -> Option<Point> {
+    match cx.values.get(at)? {
+        Value::Point(p) => Some(*p),
+        Value::Empty => match cx.values.first() {
+            Some(Value::Objects(ids)) if at > 0 => box_centre(cx, ids),
+            _ => box_centre(cx, &cx.doc.picked_part_owners()),
+        },
+        _ => None,
+    }
 }
 
 /// Where the move ends: the point given, or the height given straight out of the plane.
@@ -54,9 +68,9 @@ impl Recipe for MoveObjects {
             steps.push(StepDef::objects("prompt.move.objects").offering(&[]));
         }
         if cx.values.len() >= first {
-            steps.push(StepDef::point("prompt.move.from"));
+            steps.push(StepDef::point("prompt.move.from").optional());
         }
-        if let Some(from) = cx.values.get(first).and_then(Value::point) {
+        if let Some(from) = start(cx, first) {
             steps.push(end_step(cx, "prompt.move.to", from));
         }
         steps
@@ -64,7 +78,7 @@ impl Recipe for MoveObjects {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let first = picked_first(cx);
-        let Some(from) = cx.values.get(first).and_then(Value::point) else {
+        let Some(from) = start(cx, first) else {
             return Ok(Made::default());
         };
         let Some(to) = end(cx, from, cx.values.get(first + 1)) else {
@@ -109,6 +123,48 @@ mod tests {
         let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
         doc.select(&[id]);
         doc
+    }
+
+    #[test]
+    fn enter_moves_from_the_middle_of_the_box_around_the_objects() {
+        // Measured in Rhino 8: a curve with control points (0,0) (1,4) (2,0) (3,0) and a point
+        // at (10,10,4), moved with Enter to 0,0,0, moved by (-5,-5,-2).
+        let mut doc = Document::default();
+        let points = vec![[0.0; 3], [1.0, 4.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
+        let curve = doc.add(Curve::control_point(points, 3, false).unwrap());
+        let point = doc.add(Curve::Point {
+            at: [10.0, 10.0, 4.0],
+        });
+        doc.select(&[curve, point]);
+        let processor = run(&mut doc, &["move"]);
+        assert!(
+            processor
+                .prompt()
+                .unwrap()
+                .starts_with("Point to move from. Press Enter to use bounding box center")
+        );
+        run(&mut doc, &["move", "", "0,0,0"]);
+        let start = doc.state().objects[0].curve().unwrap().sample().unwrap()[0];
+        assert_eq!(start, [-5.0, -5.0, -2.0]);
+        let point = doc.state().objects[1].curve().unwrap().sample().unwrap()[0];
+        assert_eq!(point, [5.0, 5.0, 2.0]);
+    }
+
+    #[test]
+    fn enter_moves_picked_control_points_from_their_own_middle() {
+        let mut doc = Document::default();
+        let id = doc
+            .add(Curve::polyline(vec![[0.0; 3], [2.0, 0.0, 0.0], [4.0, 0.0, 0.0]], false).unwrap());
+        doc.select(&[id]);
+        doc.points_on(&[id]);
+        doc.select_grips(&[(id, 1)]);
+        run(&mut doc, &["move", "", "0,3"]);
+        let points = doc.state().objects[0]
+            .curve()
+            .unwrap()
+            .control_points()
+            .unwrap();
+        assert_eq!(points, [[0.0; 3], [0.0, 3.0, 0.0], [4.0, 0.0, 0.0]]);
     }
 
     #[test]
