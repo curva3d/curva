@@ -19,6 +19,113 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 7 December 2026
+
+- **Round-trip sweep (decision 0023), Curva main dce6dcd against Rhino 8.** One model went both ways in each format. Rhino 8 save → Curva open → Curva save → Rhino 8 open, and Curva save → Rhino 8 open → Rhino 8 save → Curva open. Nine gaps were filed:
+  - **.3dm (features):** dimensions have no text and no arrowheads in Rhino (#1045); a sphere's bounding box (#1046); an extrusion becomes a polysurface (#1047).
+  - **All three formats (features):** unused block definitions are dropped (#1048).
+  - **DXF/DWG:**
+    - meshes are left out (#1049, mesh);
+    - surfaces and solids are left out on save (#1050);
+    - a leader's text is split off (#1051);
+    - empty layers are dropped (#1052);
+    - a pattern hatch's scale changes, 2 → 0.083 (#1055, architecture).
+  - The full matrix is below.
+- **Round-trip tests** (`curva-formats/tests/round_trip.rs`, PR after #1034) pin what passes today, using three small fixtures saved by Rhino 8. No Rhino is needed in CI.
+- **#476 timings.** Curva opens a 231 MB, 2,015-polysurface .3dm in 3.66 s; Rhino takes 3.7–4.7 s. Healing afterwards takes 102 s on 12 cores. One 2,406-face plate heals in 38–41 s on the pinned solidcore and 20–23 s on solidcore main. Without the healer it takes about 0.1 s. Meshing: Curva 13.3 s on 12 threads, Rhino 34–39 s.
+- **#136.** `Body::extruded` is 99% of ExtrudeCrv's time, inside solidcore's extrude. solidcore main extrudes 10× faster, but its `from_smb` is 13× slower, so the round trip through native text has to go with the bump.
+- **Doors against VisualARQ** (on #1008). Architecture fixed two of three differences (the swing flip, and the missing leaf in Medium and High plans). The third (frame at z −1) comes from the OPO definition.
+- **CI #1034.** Windows 59 → 37 min, Ubuntu 21 → 17, macOS 32 → 24 (before the cache warms). Display found why Windows' viewport tests are slow: FXC (#1035).
+- **Also filed:** #1020 (Perspective lens), #1024 (Shear prompt), #1031 (Wall, for VisualARQ), #1039 (FilletEdge 6× slower).
+- **Rhino's default template** has been "VisualARQ 3 - Meters" since at least 2 December. The test runs don't change it.
+
+### Round-trip matrix (7 December 2026)
+
+Model: curves (line, polyline, arc, circle, ellipse, NURBS, point), a plane surface, box, extrusion cylinder, sphere, a mesh, text, aligned and radial dimensions, a leader, solid and pattern hatches, a block with 2 instances, nested layers, and a layout with a detail and sheet text.
+Directions: Rhino save → Curva open → Curva save → Rhino open, and Curva save → Rhino open → Rhino save → Curva open.
+
+| Object | .3dm | DXF | DWG |
+|---|---|---|---|
+| Curves, points | kept (exact lengths) | kept; Rhino reads the same kinds | as DXF |
+| Surfaces and solids | kept (area, volume); extrusion → polysurface #1047; sphere bounding box wrong in Rhino #1046 | left out on save #1050 (Rhino writes edges) | as DXF |
+| Mesh | kept (vertex and face counts) | left out both ways #1049 (mesh stream) | as DXF |
+| Text | kept (Inter written as Arial) | kept (TEXT, not MTEXT) | as DXF |
+| Dimensions | no text and no arrowheads in Rhino #1045 | kept, values '10' and 'R2' | as DXF |
+| Leader | kept | text split into a separate TEXT #1051 | as DXF |
+| Hatches | kept (pattern, scale, angle, area) | pattern kept; a pattern hatch's scale changes (Rhino's Hatch1 at 2 opens at 0.083) #1055 | as DXF |
+| Blocks | instances kept; unused definitions dropped #1048 | as .3dm | as DXF |
+| Layers | kept with hierarchy and colours | empty layers dropped both ways #1052; nesting via '$' as Rhino | as DXF |
+| Layout | page, detail and sheet text kept ('Page 1') | Rhino reads no paper space even from its own DXF, so this can't be judged through Rhino; Curva brings in AutoCAD's empty Layout1/Layout2 from Rhino's DXF | as DXF |
+
+
+### 0.1.5 release audit (7 December 2026)
+
+Milestone 0.1.5: 52 closed, 25 open. The open items are 24 issues and PR #1018. Queue positions are from the merge queue at about 03:20 on 7 December. This is input to the release plan; it decides nothing.
+
+| Issue | What | Owner | State | What blocks it | Screen / owner |
+|---|---|---|---|---|---|
+| #1004 | Gumball Alt-drag copies | features | done, awaiting merge (#1017, queue 2) | the queue | screen to confirm |
+| #329 | QuadRemesh part 1 | mesh | done, awaiting merge (#1018, queue 3) | the queue | — |
+| #1003 | Layout detail highlight and clicks | features | done, awaiting merge (#1032, queue 6) | the queue | screen to confirm |
+| #227 | Bevy step 5: speed | display | in progress (#1014, queue 9) | the queue, then the rest of step 5 | — |
+| #226 | Bevy step 6: styles | display | in progress (#1027, queue 11, AO is part 2 of the step) | the queue, then the rest of step 6 | screen for the look |
+| #1028 | Bevy errors stop every view | display | done, awaiting merge (#1038, queue 17) | the queue | — |
+| #1005 | Tab cycles overlapping objects | features | done, PR #1022 green, not queued yet | #1007 merging first (features then rebases and queues #1022) | screen to confirm |
+| #514 | Options audit against Rhino | features | in progress (#1036, auto-merge on, one check pending) | that check | — |
+| #1035 | Viewport GPU tests 20 min on Windows CI | display | PR #1040, **weakened-tests check fails** | that check | — |
+| #476 | .3dm opening faster than Rhino | features | in progress: opening is as fast as Rhino (3.7 s for 231 MB); healing afterwards takes 102 s on 12 cores | solidcore's healer (main is about 1.3–1.8× faster); solidcore bump | — |
+| #136 | ExtrudeCrv 60 ms | features | measured, not fixed | solidcore bump: main extrudes 10× faster but from_smb is 13× slower, so the round trip through native text has to go; the 0037 patch question | — |
+| #317 | Large scene's plan build | features | partly done (5 PRs merged, crossings 700 s → 2 s); no one on it now | the engine running one cut at a time (solidcore#3358, open since 19 Nov) | owner to be told how far from target |
+| #203 | Live plans: profile the build | features | partly done (#309, #315); claim released 6 Dec | nothing; not picked up | — |
+| #204 | Live plans step 4 | features | not started | #317 first (owner's order, 17 Nov) | — |
+| #205 | Live plans display, steps 5–7 | display | not started | #204, and display-on-Bevy | screen |
+| #333 | Picking mesh and SubD parts | mesh (moved from features) | mostly merged (7 PRs); claim released 6 Dec; what's left isn't written down | nothing; not picked up | — |
+| #235 | Can Bevy draw plans as the print? | display | results posted 16 Nov; open | a decision on the result (0027 follow-up) | owner |
+| #1002 | Two-step commands freeze before the next preview | display | not started (preview build times posted) | the on-screen pause hasn't been measured | screen |
+| #475 | Selecting the house model freezes Curva | features | #499 fix merged; can't confirm | the owner's 483 MB file and a screen | owner and screen |
+| #489 | Spec: shortcut and mouse profiles | features | not started (research and spec) | owner discussion of the spec | owner |
+| #490 | Plan: Layouts and Views panels | features | plan in #492 merged; not started | owner review | owner |
+| #491 | Plan: print panel | features | plan in #492 merged; not started | owner review | owner |
+| #381 | Delete the patched solidcore-ops copy | features | done on features' solidcore bump branch | that bump merging | — |
+| #349 | Back to quadrs from crates.io | mesh | blocked (#1018 queued, unrelated) | the quadrs author's release (external) | — |
+
+**What stands between us and 0.1.5:**
+- **Seven fixes are in the queue** (#1017, #1018, #1032, #1014, #1027, #1038, plus #1036 with auto-merge on).
+- **Two PRs are outside it:** #1022 waits for #1007 to merge, and #1040 fails weakened-tests (the orchestrator has asked display about it).
+- **Real work not done:** #136 and #476 (solidcore bump), #317, then #204 and #205 (live plans), #203, #333, #1002.
+- **Waiting on the owner:** #235, #475, #489–#491.
+- **Screen checks after merge:** #1003, #1004, #1005.
+
+**Backlog candidates:**
+- Blocked on outside projects: #349.
+- Live plans chain, unlikely soon: #204 and #205 behind #317.
+- Owner-only spec and plan work while the owner is away: #489, #490, #491.
+- Possibly #235: it's a finished experiment waiting on a decision, not release work.
+
+### Speed against Rhino 8 (6 December 2026)
+
+Ten common modelling commands were timed on the same inputs. Curva was main 4d8218a, run headless in a release build through the command processor; Rhino 8 used RunScript with redraw off. Neither time includes display meshing. Curva's figure is the mean of 3 runs and Rhino's the mean of 2, on the same Windows machine.
+
+| Command (input) | Curva | Rhino 8 | Curva ÷ Rhino |
+|---|---|---|---|
+| Box (10 × 10 × 10) | 3.8 ms | 10 ms | 0.4× |
+| ExtrudeCrv (closed 10 × 5 rectangle, 10) | 16 ms | 6.0 ms | 2.7× |
+| BooleanUnion (two overlapping boxes) | 77 ms | 75 ms | 1.0× |
+| BooleanDifference (box minus a cylinder through it) | 190 ms | 86 ms | 2.2× |
+| FilletEdge (all 12 box edges, r = 1)¹ | 920 ms | 153 ms | **6.0× → #1039** |
+| Array (1 box → 10 × 10 × 10) | 2.5 ms | 1.17 s | 0.002× |
+| Move (1,000 boxes) | 2.5 ms | 1.5 s | 0.002× |
+| Copy (1,000 boxes) | 5.6 ms | 384 ms | 0.015× |
+| Join (6 faces of an exploded box) | 4.6 ms | 86 ms | 0.05× |
+| Offset (rectangle, 1) | 0.2 ms | 8.0 ms | 0.03× |
+| Loft (3 circles; 9 runs for Curva) | 31 ms | 8.7 ms | 3.6× |
+| Mesh (sphere r = 5, default settings, 2,048 faces in both) | 137 ms | 87 ms | 1.6× |
+| ExtrudeCrv (200 circles, #136) | 20 s | 0.73 s | 27× (#136; solidcore main is 10× faster) |
+
+¹ For FilletEdge, Rhino's time is `Brep.CreateFilletEdges`, because a scripted FilletEdge didn't take preselected edges.
+
+Every result matched Rhino's in faces, solidity and volume. Curva's Array, Move and Copy share one body between copies and only change placements, which is why they take microseconds to milliseconds. Rhino copies the geometry.
+
 ## Testing stream — 6 December 2026 (evening)
 
 - **Owner's hand checks, 6 December** (empty model): snapping, typing after a viewport click, Box's previews, the gumball move, orbiting during Box's preview, and copy and paste all **passed**. He found #1002, #1003, #1004 and #1005. Each now has a comment from me:
