@@ -332,7 +332,7 @@ pub(crate) fn end_segment(
 }
 
 /// A kept line put back onto the rest of its polyline.
-fn rebuilt(kept: Curve, rest: Option<PolylineRest>) -> Result<Curve, KernelError> {
+pub(crate) fn rebuilt(kept: Curve, rest: Option<PolylineRest>) -> Result<Curve, KernelError> {
     let Some((mut path, joint)) = rest else {
         return Ok(kept);
     };

@@ -50,6 +50,18 @@ impl Processor {
             return true;
         }
         self.answer_typed(doc, option);
+        // A choice of two flips when chosen, as Rhino's `ExtendArcsBy` does (#845): unless it now
+        // holds what was asked for, it flips back and the two are said.
+        if !self.asks_for_option() && !matches!(now, "Yes" | "No") {
+            let flipped = self.options().into_iter().find(|(o, _)| o == option);
+            let flipped = flipped.and_then(|(_, l)| l.split_once('=').map(|(_, v)| v.to_owned()));
+            if let Some(flipped) = flipped.filter(|v| !v.eq_ignore_ascii_case(&value)) {
+                self.answer_typed(doc, option);
+                let both = format!("{now}, {flipped}");
+                self.say(&Message::with("error.bad_choice", vec![both]));
+            }
+            return true;
+        }
         // An option that asks for its value gets it: two of them when it holds two.
         let values: Vec<&str> = if now.contains(',') {
             value.split(',').map(str::trim).collect()

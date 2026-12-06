@@ -291,30 +291,13 @@ impl Curva {
 /// and a box, a sphere and a flat four-sided surface as in Rhino's example.
 pub(crate) fn look_pictures(out: &std::path::Path) -> Result<(), String> {
     use curva_viewport::{Lighting, Look, Style};
-    let text = |error: curva_kernel::KernelError| error.to_string();
     std::fs::create_dir_all(out).map_err(|error| error.to_string())?;
     let mut building = Document::default();
     benchmark_scene(
         &mut building,
         BenchmarkScene::named("building").ok_or("no building scene")?,
     )?;
-    let mut shapes = Document::default();
-    shapes.add_body(
-        curva_kernel::Body::cuboid([3000.0, 2500.0, 0.0], [1600.0, 1600.0, 2000.0])
-            .map_err(text)?,
-    );
-    shapes.add_body(curva_kernel::Body::sphere([4200.0, -800.0, 900.0], 900.0).map_err(text)?);
-    let outline = curva_kernel::Curve::polyline(
-        vec![
-            [-3000.0, -2500.0, 0.0],
-            [1200.0, -3200.0, 0.0],
-            [1500.0, 1800.0, 0.0],
-            [-2600.0, 2600.0, 0.0],
-        ],
-        true,
-    )
-    .map_err(text)?;
-    shapes.add_body(curva_kernel::Body::planar(&[outline]).map_err(text)?);
+    let shapes = look_shapes()?;
     let looks = [
         (
             "studio",
@@ -374,9 +357,41 @@ pub(crate) fn look_pictures(out: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The shapes the look pictures show, as in Rhino's example: a box, a sphere and a flat
+/// four-sided surface.
+fn look_shapes() -> Result<Document, String> {
+    let text = |error: curva_kernel::KernelError| error.to_string();
+    let mut shapes = Document::default();
+    shapes.add_body(
+        curva_kernel::Body::cuboid([3000.0, 2500.0, 0.0], [1600.0, 1600.0, 2000.0])
+            .map_err(text)?,
+    );
+    shapes.add_body(curva_kernel::Body::sphere([4200.0, -800.0, 900.0], 900.0).map_err(text)?);
+    let outline = curva_kernel::Curve::polyline(
+        vec![
+            [-3000.0, -2500.0, 0.0],
+            [1200.0, -3200.0, 0.0],
+            [1500.0, 1800.0, 0.0],
+            [-2600.0, 2600.0, 0.0],
+        ],
+        true,
+    )
+    .map_err(text)?;
+    shapes.add_body(curva_kernel::Body::planar(&[outline]).map_err(text)?);
+    Ok(shapes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_look_pictures_show_a_box_a_sphere_and_a_flat_surface() {
+        let shapes = look_shapes().unwrap();
+        let objects = &shapes.state().objects;
+        assert_eq!(objects.len(), 3);
+        assert!(objects.iter().all(|o| o.shape.body().is_some()));
+    }
 
     /// The pixels of a PNG file's bytes, four a pixel; `None` if they are not one.
     fn pixels_of(png_bytes: &[u8]) -> Option<Vec<u8>> {

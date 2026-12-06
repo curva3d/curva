@@ -19,6 +19,12 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (morning, headless, and a test Rhino)
+
+- **SplitMeshEdge (#953, main 49337ee), against my own real command,** split at a point clicked on the edge (Rhino takes no typed point there): an inner edge of the quad plane (122 points, 104 faces), a border edge (122, 102) and a diagonal of the triangulated plane (122, 202). The prompts and the faces around the edge are the same.
+- **For the owner's return, on screen:** box and crossing selection by display style (#955), and ShowSelected's pick among hidden objects (#958). SelBoundary itself is still to come from the features stream.
+- **Unweld (#956, main b364374), against my own real command:** at Rhino's default angle of 10, with ModifyNormals on, a 10 × 10 MeshSphere goes from 92 to 342 points and a MeshBox stays at 726, as in Rhino; the prompt is the same.
+
 ## Testing stream — 6 December 2026 (headless, and a test Rhino)
 
 - **Groups (#951, main ec13b94), against my own real commands:** two new groups are Group01 and Group02; `-SelGroup` takes Group01, nothing for group01, and both for Group*; SetGroupName on one member renames its group; AddToGroup by name joins Group01, and a new name makes a new group; RemoveFromGroup takes out only the picked member. All as Rhino.
@@ -426,7 +432,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 255 same, 71 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 23 differs, 2 missing, 257 same, 71 same*.
 
 ### Curves
 
@@ -657,6 +663,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | FillMeshHole | differs | #946 | 10 x 10 plane, square and 8-point holes: same counts as real FillMeshHole (124/97, 128/101), triangles fanned from another corner (main 7d19ae4) |
 | SwapMeshEdge | same |  | triangulated 10 x 10 plane, diagonal (3,3)-(4,4): the same 18 triangles as real SwapMeshEdge; quad and border edges refused (Rhino's words: "Select a mesh edge shared by two triangles.") (main bec05e8) |
 | CollapseMeshEdge | same |  | 10 x 10 MeshPlane, inner edge (3,3)-(4,3) and border edge (3,0)-(4,0): 120 points, the same faces as real CollapseMeshEdge (main d2f63b6) |
+| SplitMeshEdge | same |  | 10 x 10 plane split at 3.5052 on an inner edge (122/104), a border edge (122/102) and a triangulated diagonal (122/202): the same faces as real SplitMeshEdge, clicked on the edge (main 49337ee) |
+| Unweld | same |  | angle 10 (Rhino's default): MeshSphere 92 to 342 points, MeshBox stays 726, as real Unweld (main b364374) |
 
 ### SubD
 
