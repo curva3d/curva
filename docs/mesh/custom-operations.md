@@ -40,6 +40,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | quad-remesh-count | `curva-mesh/src/quad_remesh.rs` (`Mesh::quad_remeshed`) | QuadRemesh | quadrs' face count is rough (a fifth over is common, against the spec's 10%), so Curva runs it again with the request scaled, up to three tries | quadrs 1.0.0 |
 | quad-remesh-hard-edges | `curva-mesh/src/quad_remesh.rs` (`onto_hard_edges`) | QuadRemesh (`DetectHardEdges`) | quadrs, with the `crease_angle` option Curva added to its copy, brings points within about a fifth of a quad of each hard edge; Rhino puts them exactly on, corners included | quadrs 1.0.0 |
 | mesh-intersect | `curva-mesh/src/mesh_intersect.rs` (`intersect_meshes`), with `mesh_intersect_join.rs` and `mesh_overlap.rs` | MeshIntersect | none: manifold-rust joins and cuts closed solids, and gives no curves where meshes cross | manifold-rust 0.19.2 |
+| mesh-split | `curva-mesh/src/mesh_split.rs` (`split_mesh`), with `mesh_split_cuts.rs`, `mesh_split_divide.rs` and `mesh_split_pieces.rs` | MeshSplit | spade divides each cut triangle along its cuts; finding the cuts, sharing points between faces and gathering the pieces are Curva's. manifold-rust cuts only closed solids by closed solids, into closed triangle meshes | spade 2.15.1, manifold-rust 0.19.2 |
 
 ## Patched copies of libraries
 

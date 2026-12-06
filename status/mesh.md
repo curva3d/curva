@@ -11,6 +11,22 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 ## 7 December 2026
 
+**MeshSplit, as Rhino 8 measured (#847):** a new command that cuts meshes into pieces where other objects cut them. The
+pieces take the mesh's place on its layer, and the cutters stay. Cutters can be meshes, surfaces, solids and SubDs
+(meshed in memory) and curves, which cut as walls standing on them along the construction plane's Z. Faces are split
+into triangles as Rhino splits them, so a cutter's diagonals cut too. The new points are numbered as Rhino numbered them
+where a flat cutter crossed a flat mesh. A welded mesh's pieces share the points along the cut, while unwelded faces get
+their own. Where a cutter's faces lie on the mesh, it is cut round where they overlap and along the edges both have
+there, so a box standing on a sheet cuts it round its foot. The options are as in Rhino: `Tolerance` (Auto 1e-7,
+Document or Zero), `CoplanarFaces` (Keep and Drop split the same, as in Rhino 8), `CreateNgons` (each part of a cut
+face is one face where it can be), `DiscardUnsplitMeshes` (No gives back a mesh cut only partway too) and
+`PermitSplittingInputsWithEachOther` (the meshes to split can be cutters too, each cut by the others). Its messages are
+Rhino's. Where Curva differs: IP is not offered. The pieces come in the order of their first faces; Rhino's came in no
+order found, and it numbered new points in other orders where boxes were cut. A part of a face with a cut ending inside
+it is left as triangles, where Rhino keeps one n-gon. Pieces after the first keep the mesh's layer but not its name and
+colour. Rhino's walls from curves add points beside Curva's. 24 geometry tests from the measurements, and four command
+tests. `split_mesh`.
+
 **MeshIntersect, as Rhino 8 measured (#847):** a new command that draws polylines where meshes cross, on the current
 layer, keeping the meshes; surfaces, solids and SubDs are meshed first, in memory only, as in Rhino. Each pair of meshes
 is crossed. Quads split along their shorter diagonal, as Rhino splits them, and each point is where an edge of one mesh
