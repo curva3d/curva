@@ -31,6 +31,27 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((5.0, 15.0), (5.0, 3.0));
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
+        "wallrectangle" => {
+            // A room from above: thick walls all round, its two corners marked.
+            pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
+            pen.path(&[(6.0, 6.0), (16.0, 6.0), (16.0, 16.0), (6.0, 16.0)], true);
+            pen.dot(2.0, 20.0);
+            pen.dot(20.0, 2.0);
+        }
+        "wallfromcurves" => {
+            // A thin polyline, dashed, with a thick wall laid along it.
+            pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
+            pen.path_in(
+                &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(2.0, 8.0), (9.0, 8.0), (9.0, 18.0), (20.0, 18.0)],
+                false,
+                pen.accent(),
+            );
+        }
         _ => return false,
     }
     true

@@ -378,5 +378,7 @@ pub(super) const ORDER: &[&str] = &[
     "SetDisplayMode",
     "Styles",
     "Wall",
+    "WallRectangle",
+    "WallFromCurves",
     "Door",
 ];
