@@ -145,6 +145,7 @@ pub fn sample() -> State {
             0,
         )],
         linked: None,
+        opo: None,
     });
     state.next_block = 1;
     for dx in [20.0, 25.0] {
@@ -191,6 +192,7 @@ fn measure(shape: &Shape) -> (f64, f64) {
         Shape::Body(b) => (b.area().unwrap(), b.volume().unwrap_or(0.0)),
         Shape::Instance(i) => (i.placement[3][0], i.definition as f64),
         Shape::Annotation(_) => unreachable!("the sample has no annotation"),
+        Shape::Opo(_) => unreachable!("the sample has no OPO object"),
         Shape::Mesh(m) => (m.area(), m.volume().unwrap_or(0.0)),
         Shape::SubD(s) => (s.cage().area(), s.cage().volume().unwrap_or(0.0)),
     }
