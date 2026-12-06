@@ -26,9 +26,16 @@ it is lifted.*
    requests are open together. #969 and #962 fail checks. All four add to the same shared lists
    (`order.rs`, `en.txt`, `rhino-reference.md`).
 5. **All streams: merging now goes through GitHub's merge queue** (since 6 December 2026; the
-   owner switched it on). `gh pr merge <number> --squash` adds the pull request to the queue.
-   GitHub runs the three checks again on top of everything ahead of it, then merges it: allow up
-   to about 45 minutes. Merge only when your own checks pass. If the queue removes a pull request,
+   owner switched it on). **`gh pr merge` doesn't work here**: it fails with "Auto merge is not
+   allowed for this repository" (found by the architecture stream). Once your own checks pass, add
+   the pull request to the queue with:
+
+   ```
+   gh api graphql -f query='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{position}}}' -f id="$(gh pr view <number> --json id --jq .id)"
+   ```
+
+   It answers with the pull request's place in the queue. GitHub runs the three checks again on
+   top of everything ahead of it, then merges it: allow up to about 45 minutes. If the queue removes a pull request,
    bring the branch up to date (`git fetch origin`, `git rebase origin/main`), rerun the tests,
    push, and merge again. The "weakened tests" check is not required by the queue, so its flag
    still means: stop and ask the owner first (`AGENTS.md`).
