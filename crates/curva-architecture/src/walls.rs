@@ -530,6 +530,66 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_shows_the_leaf_at_every_detail() {
+        // The swing arc and the leaf: a line at low detail, the open leaf's outline above it.
+        for detail in [Detail::Low, Detail::Medium, Detail::High] {
+            let built = build(
+                &[vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]],
+                &[DoorPlacement {
+                    at: 2500.0,
+                    ..DoorPlacement::default()
+                }],
+                &WallSettings::default(),
+                detail,
+            )
+            .expect("builds");
+            assert!(
+                built.symbols.len() >= 2,
+                "{detail:?}: {}",
+                built.symbols.len()
+            );
+            if detail != Detail::Low {
+                assert!(
+                    built.symbols.iter().any(|c| c.is_closed().unwrap_or(false)),
+                    "{detail:?}: no leaf outline"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_flipped_swing_mirrors_the_door_about_the_wall_centre() {
+        // Across the wall (y), each door solid flipped is the same solid mirrored about the
+        // wall's centre line, y = 0, not about the middle of the door's own uneven depth.
+        let across = |built: &Built| -> Vec<(f64, f64)> {
+            built
+                .doors
+                .iter()
+                .map(|b| {
+                    let (lo, hi) = b.bounds().expect("box");
+                    (lo[1], hi[1])
+                })
+                .collect()
+        };
+        let base = across(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            ..DoorPlacement::default()
+        }));
+        let swing = across(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            swing_flipped: true,
+            ..DoorPlacement::default()
+        }));
+        assert_eq!(base.len(), swing.len());
+        for ((lo, hi), (flo, fhi)) in base.iter().zip(&swing) {
+            assert!(
+                (lo + fhi).abs() < 0.01 && (hi + flo).abs() < 0.01,
+                "{lo}…{hi} flipped to {flo}…{fhi}"
+            );
+        }
+    }
+
+    #[test]
     fn doors_alike_are_built_once_in_walls_at_any_angle() {
         // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
         let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
