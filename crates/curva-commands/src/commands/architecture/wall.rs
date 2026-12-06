@@ -84,7 +84,12 @@ pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<
         flip,
     };
     let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
-    let message = Some(Message::with("done.wall", vec![pieces.to_string()]));
+    let key = if pieces == 1 {
+        "done.wall.one"
+    } else {
+        "done.wall"
+    };
+    let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     if !cx.previewing {
         // Built by the document from each path and the values. A path runs the way the
@@ -155,6 +160,11 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         assert!(!processor.is_running());
+        assert!(
+            processor.log().iter().any(|l| l.contains("Made 1 wall.")),
+            "{:?}",
+            processor.log()
+        );
         // One wall object, kept with its path and values.
         let objects = &doc.state().objects;
         assert_eq!(objects.len(), 1);

@@ -38,6 +38,7 @@ prompt.export.objects = Select objects to export
 done.line = Created a line.
 done.polyline = Created a polyline with {0} points.
 done.wall = Made {0} walls.
+done.wall.one = Made 1 wall.
 done.door = Placed a door.
 done.interpcrv = Created a curve through {0} points.
 done.curve = Created a control-point curve with {0} points.
