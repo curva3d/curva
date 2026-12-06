@@ -25,10 +25,13 @@ it is lifted.*
    one at a time before starting another command** (since 6 December 2026). Why: four mesh pull
    requests are open together. #969 and #962 fail checks. All four add to the same shared lists
    (`order.rs`, `en.txt`, `rhino-reference.md`).
-5. **All streams: until the owner turns on the merge queue, bring your branch up to date with
-   `main` right before merging, even when GitHub shows no conflict** (since 6 December 2026). Why:
-   the merge queue is still off. Two pull requests that each passed on their own broke `main` when
-   merged together (#965 and #966; fixed by #972).
+5. **All streams: merging now goes through GitHub's merge queue** (since 6 December 2026; the
+   owner switched it on). `gh pr merge <number> --squash` adds the pull request to the queue.
+   GitHub runs the three checks again on top of everything ahead of it, then merges it: allow up
+   to about 45 minutes. Merge only when your own checks pass. If the queue removes a pull request,
+   bring the branch up to date (`git fetch origin`, `git rebase origin/main`), rerun the tests,
+   push, and merge again. The "weakened tests" check is not required by the queue, so its flag
+   still means: stop and ask the owner first (`AGENTS.md`).
 6. **All streams: disk E: is 94% full (30 GB free; `E:\curva\target` alone is 69 GB)** (since
    6 December 2026). Remove each worktree and its build folder as soon as its pull request merges
    or closes. Don't start a second full build folder while another stream is building.
@@ -87,8 +90,12 @@ takes the first issue here that nobody has claimed.*
 - **#725's renamed test is allowed.** Features finishes and merges it (direction 2).
 - **#917's quarantine may merge.** Brought up to date with `main` by the orchestrator; it merges
   once its checks pass.
-- **Merge queue: yes.** The orchestrator's attempt to switch it on was blocked by the session's
-  safety check, so the owner switches it on himself. Direction 5 stays until he does.
+- **Merge queue: on.** The session's safety check blocked the orchestrator from switching it on,
+  so the owner switched it on himself: Squash, groups of 1 to 5, 90-minute check timeout.
+  Confirmed through GitHub's settings. Direction 5 now says how to merge through it.
+- **Merged by the orchestrator:** #974's rules were already merged; #976 (this page), #978, #917
+  and #910.
 
-**Still waiting for the owner:** switching on the merge queue, and whether a release milestone
-takes anything from Backlog.
+**Still waiting for the owner:** whether a release milestone takes anything from Backlog, and
+whether the `audit` issues (#911 to #916) become `agent-ready`. The recommendation is #911 to the
+display stream first.
