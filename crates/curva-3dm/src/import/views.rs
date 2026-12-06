@@ -136,13 +136,17 @@ pub(super) fn detail_in(
     } else {
         "Perspective"
     };
-    // Kept as it looks, so an isometric is not turned into a perspective (#873).
-    let look = (projection == "Perspective")
-        .then(|| curva_document::layouts::DetailLook::new(v.direction, v.up, lens_of(v)))
-        .flatten();
+    // Kept as it looks, so an isometric is not turned into a perspective (#873), and a plan
+    // turned on the sheet stays turned (#478: it came in square).
+    let look = if projection == "Perspective" {
+        curva_document::layouts::DetailLook::new(v.direction, v.up, lens_of(v))
+    } else {
+        turned(projection, v.up)
+    };
     let apart = sub(v.target, v.location);
-    // The target on the line of sight, as the view's middle is the frame's.
-    let target: P3 = match look.map(|l| (l.direction, dot3(apart, l.direction))) {
+    // A perspective's target on its line of sight, as the view's middle is the frame's.
+    let sight = look.filter(|_| projection == "Perspective");
+    let target: P3 = match sight.map(|l| (l.direction, dot3(apart, l.direction))) {
         Some((way, along)) if along > 1e-12 => {
             std::array::from_fn(|k| (v.location[k] + way[k] * along) * model_scale)
         }
@@ -176,6 +180,15 @@ pub(super) fn detail_in(
             look,
         },
     ))
+}
+
+/// How a flat standard view looks with `up` at the top of the sheet, when that is not its own
+/// up: looking exactly along the standard view, turned about it. `None` when it is square.
+fn turned(projection: &str, up: P3) -> Option<curva_document::layouts::DetailLook> {
+    let (way, standard) = curva_document::layouts::flat_view_axes(projection)?;
+    let look = curva_document::layouts::DetailLook::new(way, up, None)?;
+    // Turned by more than a millionth of a radian.
+    (dot3(look.up, standard) < 1.0 - 5e-13).then_some(look)
 }
 
 /// A perspective view's lens in millimetres, whose 24 mm of film span the view's height as in
