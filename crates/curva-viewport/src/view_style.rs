@@ -30,6 +30,8 @@ pub struct Style {
     pub shadows: bool,
     /// How dark those shadows are and the colour they darken towards (#226).
     pub shadow_tone: ShadowTone,
+    /// What lies over the whole picture: grain, a darkened border, a wash from the top (#226).
+    pub finish: FinishLook,
     /// The faces of NURBS, meshes and SubD objects, each as the style sets them apart.
     pub faces: [KindFaces; 3],
     /// How lines thin and fade with distance (spec §2.2, "by distance"); `None` where they do
@@ -60,6 +62,18 @@ impl Default for ShadowTone {
             colour: [0.0; 3],
         }
     }
+}
+
+/// A style's Finish layer (spec `views-and-styles.md` §2.1), each 0 (none) to 1, drawn over the
+/// view's whole picture as it goes to the screen (`finish.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FinishLook {
+    /// Paper grain: lighter and darker specks.
+    pub grain: f32,
+    /// A darkened border.
+    pub vignette: f32,
+    /// A soft gradient towards white from the top.
+    pub wash: f32,
 }
 
 /// Lines thinning and fading toward the background with distance: as drawn from `near` to
@@ -212,6 +226,11 @@ impl Style {
             shadow_tone: ShadowTone {
                 strength: view.shadows.strength.clamp(0.0, 1.0),
                 colour: view.shadows.colour.to_f32(),
+            },
+            finish: FinishLook {
+                grain: view.finish.grain.clamp(0.0, 1.0),
+                vignette: view.finish.vignette.clamp(0.0, 1.0),
+                wash: view.finish.wash.clamp(0.0, 1.0),
             },
             faces: [FacedKind::Nurbs, FacedKind::Mesh, FacedKind::Subd]
                 .map(|kind| KindFaces::of(view, kind)),

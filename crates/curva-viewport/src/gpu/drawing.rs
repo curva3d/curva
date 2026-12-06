@@ -110,6 +110,12 @@ impl Drawing {
         let Some((low, high)) = self.pixel_area(size, screen.pixels_per_point) else {
             return Vec::new();
         };
+        renderer.compositor.set_finish(
+            queue,
+            self.slot,
+            [low.x, low.y, high.x, high.y],
+            self.style.finish,
+        );
         // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
         // it, hidden by Bevy's depth.
         if let Some(picture) = picture {
@@ -280,7 +286,7 @@ impl egui_wgpu::CallbackTrait for Drawing {
         resources: &egui_wgpu::CallbackResources,
     ) {
         if let Some(renderer) = resources.get::<LineRenderer>() {
-            renderer.compositor.copy_to_screen(pass);
+            renderer.compositor.copy_to_screen(pass, self.slot);
         }
     }
 }

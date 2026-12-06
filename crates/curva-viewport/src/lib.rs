@@ -6,6 +6,7 @@ mod circles;
 mod detail_view;
 mod device_turn;
 mod fills;
+mod finish;
 mod glass;
 mod gpu;
 mod gumball;
@@ -54,7 +55,7 @@ pub use subd_parts::{PartShape, subd_parts};
 pub use timer::{OPTIONAL_FEATURES, baseline_limits, device_descriptor};
 pub use turns::PlacedTurn;
 pub use view_style::{
-    KindFaces, Light, MOST_OUTLINE_PIXELS, OutlineLook, ShadowTone, Style, Surfaces,
+    FinishLook, KindFaces, Light, MOST_OUTLINE_PIXELS, OutlineLook, ShadowTone, Style, Surfaces,
 };
 pub use views::StandardView;
 
