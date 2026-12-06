@@ -545,6 +545,7 @@ impl Curva {
         let hovered = shown
             .iter()
             .find_map(|(pane, rect, response)| response.hover_pos().map(|at| (*pane, *rect, at)));
+        self.mouse.over = hovered.map(|(pane, ..)| pane);
         let aimed = self.aim_pointer(ui, hovered);
         let cursor = aimed.map(|(at, _)| at);
         self.paint_pointer_tags(ui, hovered, cursor);
