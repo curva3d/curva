@@ -15,9 +15,9 @@ use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 const CLOSE: &str = "Close";
-const HEIGHT: &str = "Height";
-const ALIGNMENT: &str = "Alignment";
-const FLIP: &str = "Flip";
+pub(super) const HEIGHT: &str = "Height";
+pub(super) const ALIGNMENT: &str = "Alignment";
+pub(super) const FLIP: &str = "Flip";
 
 /// The recipe.
 #[derive(Default)]
@@ -67,60 +67,71 @@ impl Recipe for Wall {
         if points.len() < 2 {
             return Ok(Made::default());
         }
-        // OPO and the building model work in millimetres; the model may not.
-        let unit = cx.doc.state().unit.millimetres();
-        let corners: Vec<Point> = points
-            .iter()
-            .map(|p| [p[0] * unit, p[1] * unit, p[2] * unit])
+        walls_made(cx, vec![points])
+    }
+}
+
+/// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment` and `Flip`:
+/// one wall object for each run, or for the preview the same walls built here as plain solids,
+/// before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
+pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<Made, Message> {
+    // OPO and the building model work in millimetres; the model may not.
+    let unit = cx.doc.state().unit.millimetres();
+    let flip = cx.toggle(FLIP);
+    let settings = WallSettings {
+        height: cx.number(HEIGHT) * unit,
+        alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
+        flip,
+    };
+    let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
+    let message = Some(Message::with("done.wall", vec![pieces.to_string()]));
+    let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
+    if !cx.previewing {
+        // Built by the document from each path and the values. A path runs the way the
+        // build-up lies, so flipping is drawing the other way.
+        let add = runs
+            .into_iter()
+            .map(|mut run| {
+                if flip {
+                    run.reverse();
+                }
+                let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, run);
+                wall.values = settings.values();
+                Shape::Opo(wall)
+            })
             .collect();
-        let flip = cx.toggle(FLIP);
-        let settings = WallSettings {
-            height: cx.number(HEIGHT) * unit,
-            alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
-            flip,
-        };
-        let pieces = points.len() - 1;
-        let message = Some(Message::with("done.wall", vec![pieces.to_string()]));
-        if !cx.previewing {
-            // One wall object for the run, built by the document from its path and values. Its
-            // path runs the way the build-up lies, so flipping is drawing the other way.
-            if flip {
-                points.reverse();
-            }
-            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, points);
-            wall.values = settings.values();
-            return Ok(Made {
-                add: vec![Shape::Opo(wall)],
-                message,
-                ..Made::default()
-            });
-        }
-        // The preview: the same walls built here as plain solids, before there is an object.
-        let built = build_walls(&[corners], &settings, Detail::Medium)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-        let back = 1.0 / unit;
-        let scale = [
-            [back, 0.0, 0.0, 0.0],
-            [0.0, back, 0.0, 0.0],
-            [0.0, 0.0, back, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let mut add = Vec::new();
-        for body in built.solids {
-            let body = if (unit - 1.0).abs() < f64::EPSILON {
-                body
-            } else {
-                body.transformed(scale)
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
-            };
-            add.push(Shape::Body(body));
-        }
-        Ok(Made {
+        return Ok(Made {
             add,
             message,
             ..Made::default()
-        })
+        });
     }
+    for run in &mut runs {
+        for p in run.iter_mut() {
+            *p = p.map(|c| c * unit);
+        }
+    }
+    let built = build_walls(&runs, &settings, Detail::Medium).map_err(|e| failed(&e))?;
+    let back = 1.0 / unit;
+    let scale = [
+        [back, 0.0, 0.0, 0.0],
+        [0.0, back, 0.0, 0.0],
+        [0.0, 0.0, back, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let mut add = Vec::new();
+    for body in built.solids {
+        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
+            body
+        } else {
+            body.transformed(scale).map_err(|e| failed(&e))?
+        }));
+    }
+    Ok(Made {
+        add,
+        message,
+        ..Made::default()
+    })
 }
 
 #[cfg(test)]
