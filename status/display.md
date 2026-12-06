@@ -8,6 +8,12 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Done**
+- **Scorecard against the display targets, with the first picture on both clocks** (display-on-Bevy step 5, #227; `benchmark.rs`, `docs/performance.md`). The benchmark now prints the first picture counted from the window opening and from the model being ready, as the orchestrator read the spec on 7 December: the target counts from the model being ready, and both are always given. Every target in `display-on-bevy.md` §2 is met but one, which is on the line: *Large*'s first picture is 4.8 to 5.1 s from the model being ready (one run 7.2 s), 7.8 to 8.0 s from the window opening, measured while other streams built. Graphics memory counts the scene's share above the empty window's 1.05 GB: *Large* 0.06 to 0.12 GB, *meshes* 0.31 GB. *Large*'s first picture next waits on #963 (features stream: copies sharing their exact edges).
+- **#235's open checks** (spike branch `235-plan-checks`, not merged; results on the issue). Bevy matches the print with dashes and words too: with 8 samples per pixel, no pixels are off by more than a quarter at 1× or 4×. It redraws in 3 to 6 ms even on a sheet 50 times as full (8.2 million triangles). On a machine without a graphics card the picture is just as accurate, but each redraw takes about 350 ms. **Found:** hayro, the reference renderer, redraws a four-sided square outline as a rectangle from another corner, which moves its dashes; the PDF is right. The choice of one engine or two (decision 0027) is with the owner.
+
 ## 6 December 2026
 
 **Done**

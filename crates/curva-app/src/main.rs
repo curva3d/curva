@@ -277,10 +277,8 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
-            benchmark: benchmark.map(|scene| Benchmark {
-                select: scene.select,
-                ..Benchmark::default()
-            }),
+            // Made after `starting_panes` has made the model.
+            benchmark: benchmark.map(Benchmark::of),
             autosave,
             settings: theme::file()
                 .filter(|_| benchmark.is_none())
