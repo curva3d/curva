@@ -405,6 +405,7 @@ mod tests {
         "MeshBooleanDifference",
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
+        "MeshIntersect",
         "TriangulateMesh",
         "QuadrangulateMesh",
         "ExtractMeshFaces",

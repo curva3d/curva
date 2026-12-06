@@ -9,6 +9,20 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**MeshIntersect, as Rhino 8 measured (#847):** a new command that draws polylines where meshes cross, on the current
+layer, keeping the meshes; surfaces, solids and SubDs are meshed first, in memory only, as in Rhino. Each pair of meshes
+is crossed. Quads split along their shorter diagonal, as Rhino splits them, and each point is where an edge of one mesh
+goes through the other, so points in a straight row stay; where a third mesh crosses a polyline, it gets a point there
+too. `Tolerance` is Auto (1e-7: Rhino took sheets 1e-8 apart as lying in one plane, and 1e-6 apart not), Document or
+Zero. `CoplanarFaces=Polylines` outlines where faces of two meshes overlap in one plane, with a point wherever an edge
+crosses the outline; Drop leaves those faces out. It says "A total of N intersections were computed.", as Rhino does.
+Where Curva differs: `CoplanarFaces=Mesh` makes a mesh of the overlap, as Rhino's help says, where Rhino 8 made none.
+Rhino's polylines start and run in no order found; Curva's follow a set one that matches most of what was measured.
+Where three meshes meet, Rhino 8 turns two of its polylines through a point on neither mesh, and where two meshes lie
+exactly in one plane it also gives the edges both have there; Curva does neither. `intersect_meshes`.
+
 ## 6 December 2026
 
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
