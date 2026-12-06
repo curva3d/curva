@@ -1,0 +1,23 @@
+# A throwaway test of OPO walls and doors in Curva (#973). Not part of Curva's workspace and not
+# production code: it only exists to try the OPO crates against Curva's kernel and pictures.
+[package]
+name = "opo-wall-door"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[dependencies]
+opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420" }
+opo-model = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420" }
+geo = "0.33"
+serde_json = "1"
+curva-kernel = { path = "../../crates/curva-kernel" }
+curva-document = { path = "../../crates/curva-document" }
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
