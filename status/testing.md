@@ -19,6 +19,17 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 6 December 2026 (morning)
+
+- **DimCurveLength Same:** a circle of radius 5 gives a 31.42 leader in Rhino 8, the same as Curva (picks posted as clicks).
+- **OffsetCrvOnSrf differs, #981 filed (features).** A line on a 10×10 plane, offset by 2: both put it at y=7. Rhino's command then extends it to the surface edges (length 10; Curva 8). Rhino takes the side from where the surface was picked, with a Flip option, and never asks `Side to offset`.
+- **0.1.7 hand checks waiting for a screen** (orchestrator's choice (a)): snapping, typing after a viewport click, previews, gumball, and orbiting during Box's preview. The owner's desktop session is disconnected, so mouse input can't reach Curva; they run when the owner is back.
+- **0.1.7 checks done without a screen** (accesskit build of main 53899ee, its own app-data folder, driven through UI Automation):
+  - **Closing and restoring a panel passes.** The AI Assistant's close mark closes it, and Curva says where to bring it back. View → AI Assistant brings it back to the same place. Closed, it stays closed after a restart. Settings → Interface's switch brings it back too.
+  - **Clipboard passes from the Edit menu.** A sphere, Edit → Copy, then Edit → Paste: Select All finds 2 objects. The menu path leaves the Windows clipboard alone. Ctrl+C, which writes Curva's mark there, waits for a screen.
+- **#996 filed (features).** Closing the window with unsaved changes closes at once and loses them; the recovery copy is deleted too. Rhino 8 asks `Save changes to Untitled?` with Yes, No and Cancel (measured in a test Rhino).
+- **#997 filed (display).** `ui_kit` tabs and list items have no accessible name: the Settings tabs read as blank tabs.
+
 ## Testing stream — 6 December 2026 (later)
 
 - **Decision 0042 read.** The testing stream now reads `status/orchestrator.md` first each session. It follows the orchestrator's first direction for testing (#976).
@@ -446,7 +457,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 16 differs, 2 missing, 269 same, 66 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 17 differs, 2 missing, 270 same, 64 same*.
 
 ### Curves
 
@@ -528,7 +539,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Sweep2 | same | #667 | sections anywhere match (91.0738, 104.9644); two end arcs 125.7622 against Rhino 125.6062 (0.1%) |
 | Pull | same |  | sphere off-pole 2.861035 (exact; Rhino 2.861113), bilinear surface 6.0 at the same place; over the pole Curva fails ("no face to measure from") and Rhino wanders (26.77); Curva also takes polysurfaces |
 | InterpCrvOnSrf | same |  | 15.8639 through 3 points on a plane |
-| OffsetCrvOnSrf | same* |  | line on plane offset 2: y=7, length 8 |
+| OffsetCrvOnSrf | differs | #981 | y=7 both; Rhino extends to the surface edges (length 10, Curva 8) and takes the side from the surface pick |
 | UnrollSrf | same |  | fixed in #722: 3 pieces, rectangle 314.159 |
 | FilletSrf | same | #732 | fillet 15.708, inputs trimmed to 90/90 as Rhino |
 | SplitSrf | same |  | 20 and 30, as Rhino's Split |
@@ -721,7 +732,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | DimDiameter | same |  | 10 in both |
 | DimAngle | same* |  | first line, or Points, as Rhino |
 | DimOrdinate | same* |  | Rhino's steps and options |
-| DimCurveLength | same* |  | 31.42 |
+| DimCurveLength | same |  | 31.42; Rhino 8 _DimCurveLength on a circle r=5: leader 31.42 (6 Dec) |
 | DimArea | same |  | 50 for a 10x5 plane; Rhino 8 DimArea leader 50.00 (test Rhino, 6 Dec) |
 | DimVolume | same |  | 150 for a 10x5x3 box; Rhino 8 DimVolume leader 150.00 (test Rhino, 6 Dec) |
 | DimArcLength | same* |  | 7.854 |
