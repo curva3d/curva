@@ -187,7 +187,8 @@ of directions over the surface and grows quads along it.
 - **What Rhino's QuadRemesh has and quadrs lacks:** hard edges kept, guide curves, symmetry,
   adaptive size, and output as a SubD. Curva adds these on top, in the same interface, as listed
   custom operations (§3.4). Most of them steer the field of directions before quadrs grows the
-  quads, which is how Instant Meshes was designed to be steered.
+  quads, which is how Instant Meshes was designed to be steered. *(6 December 2026: adaptive size
+  and guide curves were left out as known differences, decision 0044.)*
 - **Honest risk:** quadrs is young and experimental: one author, about 3,000 lines, unchanged
   since March 2026. Curva pins it and does not depend on its author: if it stops fitting, Curva
   writes its own QuadRemesh behind the same interface (QuadriFlow's published method, the better
