@@ -68,6 +68,9 @@ it is lifted.*
    and stand alone, features would not reach them for days, and architecture has room while its
    stack waits on the merge queue. #1048 (unused block definitions dropped on .3dm open) is close
    to its OPO-types-in-the-document work; #1055 (DXF/DWG hatch scale) sits in the same code as #1052.
+9. **#333 moves from features to mesh** (6 December 2026). Why: it is picking points, edges and faces
+   of meshes and SubDs, written for the mesh stream; features had released its claim and it sat
+   unowned in 0.1.5 (testing's release audit).
 
 ## Next issues per stream
 
