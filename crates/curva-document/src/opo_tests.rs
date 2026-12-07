@@ -27,6 +27,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     key: format!("wall {id}"),
                     shapes: Some(shapes),
                     placement: Some(PLACED_AS_IS),
+                    opo_type: None,
                 })
             } else {
                 let width = object
@@ -46,6 +47,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     key,
                     shapes,
                     placement: None,
+                    opo_type: None,
                 })
             }
         })
@@ -255,4 +257,43 @@ fn without_a_builder_doors_still_follow_their_walls() {
     doc.refresh_history();
     assert_eq!(door_at(&doc, door), [2000.0, 500.0, 0.0]);
     assert_eq!(doc.opo_object(wall).unwrap().built, None);
+}
+
+/// The stand-in builder, also bringing each object's type as a built-in one.
+fn build_bringing_types(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
+    build(doc, ids)
+        .into_iter()
+        .map(|made| {
+            let key = doc
+                .opo_object(made.object)
+                .map(|o| o.opo_type.clone())
+                .unwrap_or_default();
+            Rebuilt {
+                opo_type: Some(OpoType {
+                    key,
+                    bytes: Arc::from(&b"built-in"[..]),
+                }),
+                ..made
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_type_the_builder_brings_fills_in_one_the_document_lacks_and_leaves_its_own() {
+    // As the Wall and Door commands draw with built-in types: the document keeps them, so saved
+    // files carry them; a type it holds already, as from a file, stays.
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(build_bringing_types));
+    doc.add_opo_type(OpoType {
+        key: DOOR.to_owned(),
+        bytes: Arc::from(&b"door type"[..]),
+    });
+    let path = vec![[0.0; 3], [5000.0, 0.0, 0.0]];
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(PATH, path));
+    doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 2000.0)));
+    doc.refresh_history();
+    assert_eq!(&*doc.opo_type(WALL).unwrap().bytes, b"built-in");
+    assert_eq!(&*doc.opo_type(DOOR).unwrap().bytes, b"door type");
+    assert_eq!(doc.opo_types().len(), 2);
 }
