@@ -78,6 +78,7 @@ impl Curva {
                 building: true,
                 house: false,
                 meshes: 0,
+                occlusion: false,
             };
             let _ = benchmark_scene(&mut self.doc, scene);
             self.processor.submit(&mut self.doc, "ZoomExtents");
