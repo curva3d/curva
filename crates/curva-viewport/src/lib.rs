@@ -65,7 +65,8 @@ pub use outlines::*;
 pub use palette::*;
 pub use pick::*;
 pub use pilot::{
-    Lighting, Look, PilotSeed, PilotStarting, bevy_picture, save_bevy_picture, save_png,
+    Lighting, Look, PilotSeed, PilotStarting, bevy_failure, bevy_picture, save_bevy_picture,
+    save_png,
 };
 
 const GRID_HALF_SIZE: i32 = 100;

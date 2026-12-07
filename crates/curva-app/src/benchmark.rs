@@ -21,6 +21,11 @@ pub(crate) struct Benchmark {
     /// Whether the views are framed on the scene yet, which the first frame does from what it
     /// works out to draw ([`Curva::frame_benchmark`]).
     pub(crate) framed: bool,
+    /// When the scene's model was made, and when the second frame began, with the first picture
+    /// up: the first picture counted from the model being ready, as the display's target is
+    /// (spec `display-on-bevy.md` §2, the orchestrator's reading, 7 December 2026).
+    pub(crate) model_ready: Option<std::time::Instant>,
+    pub(crate) picture_up: Option<std::time::Instant>,
 }
 
 /// How often `--select` changes the selection, in frames.
@@ -553,9 +558,21 @@ pub(crate) fn snap_label(kind: SnapKind) -> &'static str {
 }
 
 impl Benchmark {
+    /// The benchmark of `scene`, made once its model is ready, which starts that clock.
+    pub(crate) fn of(scene: BenchmarkScene) -> Self {
+        Self {
+            select: scene.select,
+            model_ready: Some(std::time::Instant::now()),
+            ..Self::default()
+        }
+    }
+
     /// Notes one frame. Returns whether enough have been seen.
     pub(crate) fn record(&mut self, ui: &egui::Ui, frame: &eframe::Frame) -> bool {
         self.times.push(ui.input(|input| input.time));
+        if self.times.len() == 2 {
+            self.picture_up = Some(std::time::Instant::now());
+        }
         // The card's timer starts with the first frame and starts again once the window has
         // settled, like the frame gaps.
         if self.times.len() == 1 || self.times.len() == SETTLE_FRAMES {
@@ -588,9 +605,18 @@ impl Benchmark {
         let first_snap = self.snapping.first().copied().unwrap_or_default();
         // egui counts time from the window opening. The first frame works out the whole scene
         // and then draws it, so its picture is up when the second frame starts.
+        // Both clocks: what the user waits from the window opening, the benchmark's own model
+        // building included; and from the model being ready, the display's target.
+        let from_model = self
+            .model_ready
+            .zip(self.picture_up)
+            .map(|(ready, up)| up.saturating_duration_since(ready).as_secs_f64());
         println!(
-            "first picture: {:.1} s after the window opened",
-            self.times.get(1).copied().unwrap_or_default()
+            "first picture: {:.1} s after the window opened{}",
+            self.times.get(1).copied().unwrap_or_default(),
+            from_model.map_or_else(String::new, |s| format!(
+                ", {s:.1} s after the model was ready"
+            ))
         );
         println!("snapping per frame: {snapping:.2} ms (the first: {first_snap:.1} ms)");
         // Like the frame gaps, leaving out the opening frames, whose first upload of a large

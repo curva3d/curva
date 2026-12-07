@@ -58,6 +58,9 @@ pub struct Processor {
 
 impl Default for Processor {
     fn default() -> Self {
+        // Walls, doors and other OPO objects are built by curva-architecture (#988), for every
+        // document from the first command processor on: the app, the MCP server and tests alike.
+        curva_document::opo::set_builder(curva_architecture::builder::rebuild);
         Self {
             active: None,
             last: None,

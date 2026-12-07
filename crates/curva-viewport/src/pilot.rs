@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 mod clip;
+mod failure;
+pub use failure::bevy_failure;
 mod scene;
 mod warm;
 pub use scene::{Lighting, Look};
@@ -123,6 +125,7 @@ impl Pilot {
             ..default()
         });
         clip::install(&mut app);
+        failure::install(app.world_mut());
         one_thread(&mut app);
         keep_buffers_within(&mut app, device.limits().max_buffer_size);
         app.finish();
@@ -140,21 +143,31 @@ impl Pilot {
     }
 
     /// Has Bevy draw `drawing`'s view, `size` pixels, and returns the picture; `None` while
-    /// Bevy has not made it yet.
+    /// Bevy has not made it yet, or after it failed.
     #[cfg(test)]
     pub(crate) fn draw(&mut self, drawing: &Drawing, size: [u32; 2]) -> Option<wgpu::Texture> {
-        self.draw_all(&[(drawing, size)])
-            .pop()
-            .flatten()
-            .map(|(colour, _)| colour)
+        self.picture(drawing, size).map(|picture| picture.colour)
     }
 
     /// The picture Bevy last drew of view `slot`, without drawing it again: a view not drawn since
     /// keeps it, as each update draws only the views handed to it.
     pub(crate) fn last_picture(&self, slot: usize) -> Option<BevyPicture> {
         let apps = self.apps.lock().ok()?;
+        if apps.main.world().contains_resource::<failure::Failure>() {
+            return None;
+        }
         let (colour, depth) = picture_of(&apps, self.views.get(&slot)?)?;
         Some(BevyPicture { colour, depth })
+    }
+
+    /// Why Bevy stopped drawing (`failure.rs`); `None` while it draws.
+    pub(crate) fn failure(&self) -> Option<String> {
+        let apps = self
+            .apps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let failure = apps.main.world().get_resource::<failure::Failure>()?;
+        Some(failure.0.clone())
     }
 
     /// How many pipelines Bevy has made so far, for the frame log and its tests.
@@ -174,8 +187,12 @@ impl Pilot {
     }
 
     /// Has Bevy draw `drawing`'s view, `size` pixels, and returns its picture and depth; `None`
-    /// while Bevy has not made it yet.
+    /// while Bevy has not made it yet, or after it failed (`failure.rs`): it draws nothing more,
+    /// and its last pictures are stale.
     pub(crate) fn picture(&mut self, drawing: &Drawing, size: [u32; 2]) -> Option<BevyPicture> {
+        if self.failure().is_some() {
+            return None;
+        }
         self.draw_all(&[(drawing, size)])
             .pop()
             .flatten()
@@ -1272,6 +1289,35 @@ mod tests {
         }
         let texture = pilot.draw(&empty, [32, 32]).expect("resized");
         assert_eq!([texture.width(), texture.height()], [32, 32]);
+    }
+
+    /// When the graphics card refuses work on Curva's device, Bevy stops drawing, and Curva knows
+    /// why rather than showing stale or blank pictures without a word (#1028).
+    #[test]
+    fn a_refusal_by_the_card_stops_bevy_and_says_why() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, _queue)) = pilot() else {
+            return;
+        };
+        let empty = drawing(StandardView::Top, Vec::new());
+        assert!(pilot.draw(&empty, SIZE).is_some());
+        assert_eq!(pilot.failure(), None);
+        // A buffer both read and written by the processor is refused without a feature Curva
+        // never asks for.
+        drop(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("refused on purpose"),
+            size: 4,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+            mapped_at_creation: false,
+        }));
+        // Bevy reads the refusal at the start of its next update.
+        let _ = pilot.draw(&empty, SIZE);
+        let reason = pilot.failure().expect("Bevy's failure kept");
+        assert!(reason.starts_with("Validation: "), "{reason}");
+        assert!(reason.contains("refused on purpose"), "{reason}");
+        assert!(pilot.draw(&empty, SIZE).is_none());
+        assert!(pilot.last_picture(empty.slot).is_none());
+        assert!(crate::bevy_failure().is_some());
     }
 
     /// Behind the scene is Curva's own background: its top colour at the top, its bottom colour
