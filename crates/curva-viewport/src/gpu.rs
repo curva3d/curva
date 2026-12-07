@@ -45,7 +45,12 @@ impl Ink {
 /// What each view keeps for itself on the graphics card.
 struct ViewSlot {
     uniforms: wgpu::Buffer,
+    /// Its camera and its selection table, bound together.
     bind_group: wgpu::BindGroup,
+    /// Its own selection table: views of one frame can number different objects, as a sheet and
+    /// its details do, and the frame's writes all land before it is drawn, so a table shared by
+    /// every view would hold only the last view's (#1003).
+    picks: Picks,
     grid: Option<Uploaded<Vertex>>,
     /// Shared between views drawing the same lines: shaded and wireframe views draw edges in
     /// different colours, so there are at most two different ones.
@@ -97,10 +102,8 @@ pub struct LineRenderer {
     timer: Option<crate::timer::GpuTimer>,
     /// Draws outlines of curved shapes from the depth picture (#182).
     outliner: crate::outline::Outliner,
-    /// The bindings every view uses, kept to bind again when the selection table grows.
+    /// The bindings every view uses, kept to bind a view again when its selection table grows.
     layout: wgpu::BindGroupLayout,
-    /// The selection table.
-    picks: Picks,
     /// The largest block one upload is split into ([`CHUNK_BYTES`]; smaller in tests).
     chunk_bytes: u64,
 }
@@ -205,7 +208,6 @@ impl LineRenderer {
     #[must_use]
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let layout = Self::camera_layout(device);
-        let picks = Picks::new(device, 1);
         let slots = (0..VIEW_SLOTS + DETAIL_SLOTS)
             .map(|_| {
                 let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
@@ -214,10 +216,12 @@ impl LineRenderer {
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
+                let picks = Picks::new(device, 1);
                 let bind_group = bind_view(device, &layout, &uniforms, &picks);
                 ViewSlot {
                     uniforms,
                     bind_group,
+                    picks,
                     grid: None,
                     scene: None,
                     wires: None,
@@ -257,7 +261,6 @@ impl LineRenderer {
             outliner: crate::outline::Outliner::new(device, format),
             handover: None,
             layout,
-            picks,
             slots,
             surfaces: None,
             circles: None,
@@ -435,33 +438,37 @@ impl LineRenderer {
         self.timer.as_ref()?.per_frame_ms()
     }
 
-    /// Writes the selection table again when the numbered objects or the selection changed: one
-    /// byte per object, so even a large scene's table is a small, quick copy. The views of a
-    /// frame share the lists, so only the first of them writes.
+    /// Writes view `slot`'s selection table again when its numbered objects or its selection
+    /// changed: one byte per object, so even a large scene's table is a small, quick copy. Each
+    /// view writes its own, as a sheet's details number other objects than the sheet (#1003).
     fn update_picks(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        objects: &Arc<Vec<u64>>,
-        selection: &Arc<Vec<u64>>,
+        slot: usize,
+        (objects, selection): (&Arc<Vec<u64>>, &Arc<Vec<u64>>),
     ) {
-        if Arc::ptr_eq(&self.picks.objects, objects)
-            && Arc::ptr_eq(&self.picks.selection, selection)
-        {
+        let Some(view) = self.slots.get_mut(slot) else {
+            return;
+        };
+        let held = &view.picks;
+        let same = Arc::ptr_eq(&held.objects, objects) && Arc::ptr_eq(&held.selection, selection);
+        // With nothing selected, before or now, the table is all zeros either way, as a detail's
+        // always is.
+        if same || (selection.is_empty() && held.selection.is_empty()) {
             return;
         }
         let rows = (objects.len() as u32).div_ceil(PICK_ROW).max(1);
-        if rows > self.picks.rows {
-            // Grown with room to spare, so a model growing object by object rarely binds again.
-            self.picks = Picks::new(device, rows.next_power_of_two());
-            for slot in &mut self.slots {
-                slot.bind_group = bind_view(device, &self.layout, &slot.uniforms, &self.picks);
-            }
+        if rows > view.picks.rows {
+            // Grown with room to spare, so a model growing object by object rarely binds again;
+            // only this view is bound again.
+            view.picks = Picks::new(device, rows.next_power_of_two());
+            view.bind_group = bind_view(device, &self.layout, &view.uniforms, &view.picks);
         }
-        let bytes = table_bytes(self.picks.rows, objects, selection);
-        self.picks.write(queue, &bytes);
-        self.picks.objects = Arc::clone(objects);
-        self.picks.selection = Arc::clone(selection);
+        let bytes = table_bytes(view.picks.rows, objects, selection);
+        view.picks.write(queue, &bytes);
+        view.picks.objects = Arc::clone(objects);
+        view.picks.selection = Arc::clone(selection);
     }
 
     /// Sends one view's camera and grid, and anything that changed, to the graphics card.
@@ -472,8 +479,9 @@ impl LineRenderer {
         drawing: &Drawing,
         pixel: [f32; 3],
     ) {
-        // Before the view's own bindings are used: growing the table binds every view again.
-        self.update_picks(device, queue, &drawing.objects, &drawing.selection);
+        // Before the view's own bindings are used: growing its table binds it again.
+        let lists = (&drawing.objects, &drawing.selection);
+        self.update_picks(device, queue, drawing.slot, lists);
         let Some(slot) = self.slots.get_mut(drawing.slot) else {
             return;
         };
