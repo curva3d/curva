@@ -6,6 +6,7 @@
 
 mod body_grid;
 pub mod boolean;
+mod box_tree;
 mod check;
 mod convert;
 mod ellipsoid;
@@ -23,7 +24,10 @@ mod mesh_collapse_vertex;
 mod mesh_disjoint;
 mod mesh_edge_runs;
 mod mesh_hole_fill;
+mod mesh_intersect;
+mod mesh_intersect_join;
 mod mesh_offset;
+mod mesh_overlap;
 mod mesh_polyline;
 mod mesh_rebuild;
 mod mesh_split_edge;
@@ -69,6 +73,7 @@ pub use from_body::density_tolerances;
 pub use insert_edge::{InsertAmount, InsertSide};
 pub use mesh::{Attribute, Mesh, MeshError};
 pub use mesh_collapse_edge::CollapseRefusal;
+pub use mesh_intersect::{CoplanarFaces, MeshIntersections, intersect_meshes};
 pub use mesh_offset::OffsetDirection;
 pub use mesh_split_edge::SplitRefusal;
 pub use nurbs::MeshToNurbOptions;

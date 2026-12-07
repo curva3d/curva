@@ -9,6 +9,7 @@ pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
+pub(crate) mod intersect;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
@@ -37,6 +38,7 @@ pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
 pub(crate) use fill_hole::FillMeshHole;
+pub(crate) use intersect::MeshIntersect;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
 pub(crate) use polyline::MeshPolyline;
@@ -77,6 +79,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
+    recipe!("MeshIntersect", [], true, MeshIntersect),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
@@ -123,6 +126,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
+    "MeshIntersect",
     "Check",
     "MeshRepair",
     "FillMeshHoles",
