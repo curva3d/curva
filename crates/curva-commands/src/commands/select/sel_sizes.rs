@@ -7,7 +7,7 @@ use super::support::{adding, clipping_frames, selectable_where};
 use crate::Message;
 use crate::commands::arguments::number;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
-use curva_document::{Document, Object, Shape};
+use curva_document::{Document, Object};
 use curva_kernel::{Curve, Point};
 
 const OMIT_POINTS: &str = "OmitPoints";
@@ -48,9 +48,9 @@ pub struct SelSmall;
 
 /// The lowest and highest corners around an object; a block instance's are its shapes', placed.
 fn bounds(doc: &Document, object: &Object) -> Option<(Point, Point)> {
-    match &object.shape {
-        Shape::Instance(instance) => doc
-            .instance_shapes(instance)
+    match object.shape.as_instance() {
+        Some(instance) => doc
+            .instance_shapes(&instance)
             .iter()
             .filter_map(|(shape, _)| shape.bounds())
             .reduce(|(lo, hi), (a, b)| {
@@ -59,7 +59,7 @@ fn bounds(doc: &Document, object: &Object) -> Option<(Point, Point)> {
                     std::array::from_fn(|k| hi[k].max(b[k])),
                 )
             }),
-        shape => shape.bounds(),
+        None => object.shape.bounds(),
     }
 }
 

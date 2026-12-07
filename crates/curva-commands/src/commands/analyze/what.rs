@@ -50,6 +50,15 @@ fn described(o: &curva_document::Object, doc: &curva_document::Document) -> Stri
                 .map_or("?", |d| d.name.as_str());
             format!("block instance of {name}")
         }
+        Shape::Opo(opo) => format!(
+            "OPO object of type {}{}",
+            opo.opo_type,
+            if opo.host.is_some() {
+                ", in a wall"
+            } else {
+                ""
+            }
+        ),
         Shape::Mesh(mesh) => format!(
             "{}mesh of {} points and {} faces",
             if mesh.is_closed() { "closed " } else { "" },

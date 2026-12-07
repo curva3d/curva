@@ -28,7 +28,7 @@ pub(super) fn sheet_geometry(
         curva_document::blocks::shape_placed(&o.shape, &to_mm).ok_or("scaling failed")?
     };
     let Some(detail) = layout.details.iter().find(|d| d.frame == o.id) else {
-        return geometry_of(&shape, blocks, patterns, styles, state);
+        return geometry_of(&shape, o.space, blocks, patterns, styles, state);
     };
     let Shape::Curve(frame) = &shape else {
         return Err("a detail without its frame".to_owned());
