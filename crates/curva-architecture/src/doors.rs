@@ -5,7 +5,7 @@
 use crate::convert::{self, MM, Report};
 use crate::walls::{Built, WallError, built_in, failed};
 use curva_kernel::{Body, Curve};
-use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Scene};
+use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Profile, Scene};
 use serde_json::Map;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -49,6 +49,16 @@ fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
+    }
+}
+
+/// Every control point of a solid before anything is cut from it: a wall's faces without the
+/// openings, which need not be centred on it.
+fn uncut_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
+    match b {
+        OpoBody::Difference { from, .. } => uncut_points(from, out),
+        OpoBody::Union { of } => of.iter().for_each(|p| uncut_points(p, out)),
+        OpoBody::Extrusion { .. } => body_points(b, out),
     }
 }
 
@@ -132,11 +142,13 @@ pub(crate) fn add(
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
         // The door's own frame: origin at the middle of its opening on the wall's centre line
-        // (the middle of the door's depth), x along the wall, y to the wall's left. Doors that
-        // are the same in their frame share one Curva copy, built once (#989).
+        // (halfway between the wall's faces), x along the wall, y to the wall's left. Not the
+        // middle of the door's own depth: handles and casings stand out unevenly, and a swing
+        // flipped about that would leave the frame off the wall's faces. Doors that are the same
+        // in their frame share one Curva copy, built once (#989).
         let mut world = Vec::new();
-        for part in &object.parts {
-            body_points(&part.body, &mut world);
+        if let Some(wall) = scene.walls.get(p.wall) {
+            uncut_points(&wall.body, &mut world);
         }
         let across = [-p.along[1], p.along[0]];
         let depth = middle(&world, p.centre, across);
@@ -208,7 +220,15 @@ fn door_copy(
         .flat_map(|s| &s.curves)
         .map(|c| c.mapped(&local))
         .collect();
-    let key = serde_json::to_string(&(&parts, &curves)).map_err(failed)?;
+    // Areas in the plan (the open leaf at medium and high detail), drawn by their outlines
+    // until plans hatch them (#987).
+    let areas: Vec<Profile> = object
+        .symbols
+        .iter()
+        .filter_map(|s| s.area.as_ref())
+        .map(|a| area_in_frame(a, &local))
+        .collect();
+    let key = serde_json::to_string(&(&parts, &curves, &areas)).map_err(failed)?;
     let copies = COPIES.get_or_init(Mutex::default);
     if let Some(copy) = copies.lock().map_err(failed)?.get(&key) {
         report.reused += 1;
@@ -220,11 +240,12 @@ fn door_copy(
             solids.push(b);
         }
     }
-    let symbols = curves
+    let mut symbols = curves
         .iter()
         .map(convert::curve)
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
+    symbols.extend(areas.iter().flat_map(convert::hatch_loops));
     let copy = Arc::new(DoorCopy { solids, symbols });
     let mut kept = copies.lock().map_err(failed)?;
     if kept.len() >= MOST_COPIES {
@@ -232,6 +253,23 @@ fn door_copy(
     }
     kept.insert(key, Arc::clone(&copy));
     Ok(copy)
+}
+
+/// A plan area in another frame.
+fn area_in_frame(a: &Profile, point: &impl Fn([f64; 3]) -> [f64; 3]) -> Profile {
+    match a {
+        Profile::Area { outer, holes } => Profile::Area {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+        },
+        Profile::Union { of } => Profile::Union {
+            of: of.iter().map(|p| area_in_frame(p, point)).collect(),
+        },
+        Profile::Difference { from, minus } => Profile::Difference {
+            from: Box::new(area_in_frame(from, point)),
+            minus: minus.iter().map(|p| area_in_frame(p, point)).collect(),
+        },
+    }
 }
 
 /// A solid in another frame: points by `point`, extrusion directions by `vector` (OPO's own
