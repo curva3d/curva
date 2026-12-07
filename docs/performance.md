@@ -890,6 +890,39 @@ In the runs with the same load, the work per frame was 0.3 ms more on this branc
 against 15.0 to 15.1 ms), though it changes nothing done per frame; snapping per frame took 0.37
 to 0.38 ms against 0.36 ms.
 
+### Scorecard against the targets (7 December 2026, display-on-Bevy step 5, #227)
+
+**How the first picture is read** (the orchestrator's reading of spec `display-on-bevy.md` §2,
+7 December 2026): from when the model is ready, which is the target, and always beside it from when
+the window opens, which is what the user waits. The benchmark makes its own model after the window
+opens (`starting_panes`), about 3 s on *Large*, so the two differ by that. The benchmark now prints
+both. **Graphics memory** is read as the scene's own share above an empty window, which takes
+1.05 GB by Windows' counters with nothing in it; both figures are given.
+
+RTX 3060, release build without debug information, main dce6dcd. Other streams were building
+(9 builds running), so times are, if anything, slower than on a quiet machine.
+
+| Scene | Target | Measured | Met |
+|---|---|---|---|
+| *Medium* | No more than 10% slower than before Bevy between frames; faster than Rhino (about 10 ms) | 7.0 ms between frames (4.9 to 5.0 ms quiet, 5 December) | Yes |
+| *Large*, speed | Faster than Rhino (about 167 ms) | 20.9 ms between frames | Yes |
+| *Large*, graphics card | At or below before Bevy | Curva's lines 16.4 ms, as before | Yes |
+| *Large*, **first picture** | Under 5 s | **4.8, 5.0, 5.1 s from the model being ready** (one run 7.2 s); 7.8 to 8.0 s from the window opening (one run 11.0 s) | **On the line** |
+| *Large*, graphics memory | Under 1 GB | 1.11 to 1.17 GB in all, so **0.06 to 0.12 GB** for the scene | Yes |
+| *Meshes*, speed | Under 16 ms per frame | 12.9 ms between frames (99th percentile 18.3 ms) | Yes |
+| *Meshes*, graphics memory | Under 1 GB | 1.36 GB in all, so **0.31 GB** for the scene | Yes |
+| *Medium*, first picture (not a target) | | 3.1 s from the model being ready; 48 s from the window opening, nearly all of it making its 500 solids | |
+
+*Far*, selecting and lines were measured in their own steps (above: "Far from the origin",
+"Selecting under 1 ms", and the pictures compared pixel by pixel in the viewport tests).
+
+**What *Large*'s first picture still waits for**, from the model being ready: working out the
+scene (2.8 s, most of it solids' exact edges for snapping, which copies of one shape could share,
+#963 with the features stream), the parts handed to the graphics card (0.8 s), and drawing the first
+frame (0.7 to 2 s; #1014 makes Bevy's share of it 135 ms from 470 by readying its pipelines while
+Curva opens). With #963 it should be well under 5 s. A stricter clock, from the window opening,
+would make it a target for opening speed, under #476.
+
 ## Ambient occlusion's cost (6 December 2026, display-on-Bevy step 6, #226)
 
 What a style's Ambient occlusion layer costs on the views Bevy draws (#1027): Bevy's

@@ -209,7 +209,7 @@ impl Body {
     }
 
     /// A body the engine has already read from its native text, in place.
-    fn held(engine: EngineBody) -> Self {
+    pub(crate) fn held(engine: EngineBody) -> Self {
         Self {
             shared: std::sync::Arc::new(Shared {
                 engine,

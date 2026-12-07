@@ -10,6 +10,20 @@ use egui_wgpu::wgpu;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
+/// A graphics adapter with no window, for pictures drawn off screen and for the tests: chosen as
+/// wgpu reads the environment (`WGPU_BACKEND`, `WGPU_ADAPTER_NAME`, `WGPU_DX12_COMPILER` and the
+/// rest), else the default one. Windows CI chooses DirectX's newer shader compiler this way: with
+/// the old one, the default, each Bevy test took about 25 s on its software card (#1035).
+pub(crate) fn headless_adapter() -> Result<(wgpu::Instance, wgpu::Adapter), String> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
+        &instance, None,
+    ))
+    .map_err(|error| error.to_string())?;
+    Ok((instance, adapter))
+}
+
 /// What the viewport asks of the graphics card: the baseline limits every supported card has
 /// (spec `display-pipeline.md` §5), plus each optional extra the card offers. Nothing beyond the
 /// baseline is ever required: with `extras` false the extras are left out, as on a card without
@@ -256,8 +270,7 @@ mod tests {
 
     /// The machine's graphics adapter, or `None` on a machine without one.
     fn adapter() -> Option<wgpu::Adapter> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()
+        super::headless_adapter().ok().map(|(_, adapter)| adapter)
     }
 
     #[test]
