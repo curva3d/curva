@@ -217,13 +217,21 @@ impl Curva {
         });
     }
 
-    /// Outlines the detail being worked in, shown at `shown` in the view `area`.
+    /// Draws the frame of the detail being worked in, shown at `shown` in the view `area`, thicker,
+    /// as Rhino 8 does (measured 6 December 2026, #1003). Rhino's frame goes from one pixel to
+    /// two, inward from its edge, in the frame's own colour; here it is two points, in the colour
+    /// the frame has on the paper.
     pub(crate) fn mark_inside(&self, ui: &egui::Ui, area: egui::Rect, shown: egui::Rect) {
+        let ink = self
+            .inside_detail()
+            .and_then(|frame| self.sheets.still.as_ref()?.colour_of(frame))
+            .unwrap_or(PAPER_INK);
+        let [r, g, b] = ink.map(|c| (c * 255.0) as u8);
         ui.painter().with_clip_rect(area).rect_stroke(
             shown,
             0.0,
-            egui::Stroke::new(2.0, theme::ACCENT),
-            egui::StrokeKind::Outside,
+            egui::Stroke::new(2.0, egui::Color32::from_rgb(r, g, b)),
+            egui::StrokeKind::Inside,
         );
     }
 
@@ -448,12 +456,24 @@ impl Curva {
         self.sheets.open.is_some() && pane == PERSPECTIVE
     }
 
-    /// The background a pane is drawn on: paper for a sheet, else the theme's.
+    /// The background a pane is drawn on: paper for a sheet, else its display mode's. A detail
+    /// being worked in takes its display mode's too, with the grid, as Rhino 8 draws an active
+    /// detail as a viewport of the model (measured 6 December 2026, #1003).
     pub(crate) fn pane_background(&self, pane: usize) -> (egui::Color32, egui::Color32) {
-        if self.shows_sheet(pane) || self.inside_detail().is_some() {
+        if self.shows_sheet(pane) {
             (PAPER, PAPER)
         } else {
             crate::styles::style_background(&self.pane_view_style(pane))
+        }
+    }
+
+    /// What objects in the standard colour are drawn in: ink on a sheet's paper; a detail being
+    /// worked in draws the model as its own viewports do, on their background (#1003).
+    pub(crate) fn standard_ink(&self) -> [f32; 3] {
+        if self.in_flat_space() {
+            PAPER_INK
+        } else {
+            theme::current().viewport.ink
         }
     }
 

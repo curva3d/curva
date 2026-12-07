@@ -61,13 +61,14 @@ impl Recipe for Shear {
         if cx.values.len() >= 3 {
             steps.push(StepDef::number("prompt.shear.angle").remembered("Angle", 15.0));
         }
-        // With Copy, Rhino 8 asks for angle after angle, a copy for each, until Enter (measured).
+        // With Copy, Rhino 8 asks for angle after angle, a copy for each, until Enter
+        // (measured); the later prompts say so and show no angle, as Rhino 8's do.
         if cx.toggle(COPY) && cx.values.len() >= 4 {
             for _ in 4..cx.values.len() {
-                steps.push(StepDef::number("prompt.shear.angle"));
+                steps.push(StepDef::number("prompt.shear.next"));
             }
             if cx.values.last() != Some(&Value::Empty) {
-                steps.push(StepDef::number("prompt.shear.angle").optional());
+                steps.push(StepDef::number("prompt.shear.next").optional());
             }
         }
         steps
@@ -107,10 +108,12 @@ impl Recipe for Shear {
             }
         }
         if !angles.is_empty() {
-            made.message = Some(Message::with(
-                "done.shear",
-                vec![(made.replace.len() + made.derived.len()).to_string()],
-            ));
+            let count = made.replace.len() + made.derived.len();
+            made.message = Some(if count == 1 {
+                Message::new("done.shear_one")
+            } else {
+                Message::with("done.shear", vec![count.to_string()])
+            });
         }
         Ok(made)
     }
@@ -168,5 +171,29 @@ mod tests {
         let mut doc = line();
         run(&mut doc, &["shear", "0,0", "10,0", "30"]);
         assert!(near(&ends(&doc), &[[[0.0; 3], [10.0, 10.7735, 0.0]]]));
+    }
+
+    /// As Rhino 8 asks (measured): the first angle shows the one Enter takes, and with Copy the
+    /// later ones say that Enter ends, with no angle (#1024). One object is said in the singular.
+    #[test]
+    fn it_asks_as_rhino_8_does_and_says_one_object_in_the_singular() {
+        let line = || {
+            let mut doc = Document::default();
+            let id = doc.add(Curve::line([0.0; 3], [10.0, 5.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            doc
+        };
+        let processor = run(&mut line(), &["shear", "copy", "0,0", "10,0"]);
+        let first = processor.prompt().unwrap();
+        assert_eq!(first, "Shear angle <15> ( Copy=Yes )");
+        let processor = run(&mut line(), &["shear", "copy", "0,0", "10,0", "30"]);
+        let next = processor.prompt().unwrap();
+        assert_eq!(next, "Shear angle. Press Enter when done ( Copy=Yes )");
+        let processor = run(&mut line(), &["shear", "0,0", "10,0", "30"]);
+        assert!(
+            processor.log().iter().any(|l| l == "Sheared 1 object."),
+            "{:?}",
+            processor.log()
+        );
     }
 }

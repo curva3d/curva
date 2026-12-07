@@ -42,4 +42,10 @@ impl LeftGestures {
         }
         gestures
     }
+
+    /// Forgets the press under way, when its release was taken by a double-click: a box would
+    /// otherwise stretch from it to the pointer until the next press (#1003).
+    pub(crate) fn drop_press(&mut self) {
+        self.pressed_at = None;
+    }
 }
