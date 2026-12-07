@@ -1,0 +1,262 @@
+//! Doors in walls (spec `docs/specs/opo-walls-and-doors.md` §3): each door evaluated against its
+//! wall, its opening cut by OPO, and its solids built once in its own frame and placed, mirrored
+//! for hinge and swing by Curva until OPO does (spec decision 4, opo-format/opo#48).
+
+use crate::convert::{self, MM, Report};
+use crate::walls::{Built, WallError, built_in, failed};
+use curva_kernel::{Body, Curve};
+use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Scene};
+use serde_json::Map;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// The built-in single swing door (see `assets/README.md`).
+const DOOR_OBJECT: &[u8] = include_bytes!("../assets/door-single-swing/object.ifcx");
+
+/// The built-in door type, loaded once.
+fn door_type() -> Result<&'static (Library, Object), WallError> {
+    static DOOR: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
+    DOOR.get_or_init(|| built_in("door-single-swing", DOOR_OBJECT))
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// A door in one of the walls.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DoorPlacement {
+    /// Which wall: the straight pieces of all runs counted in order, from 0.
+    pub wall: usize,
+    /// How far the middle of the door is from the start of its piece, as drawn, in millimetres.
+    pub at: f64,
+    /// Hinges on the other jamb.
+    pub hinge_flipped: bool,
+    /// Opens to the other side of the wall.
+    pub swing_flipped: bool,
+}
+
+/// Every control point of a solid.
+fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
+    match b {
+        OpoBody::Extrusion { outer, holes, .. } => {
+            for l in std::iter::once(outer).chain(holes) {
+                for c in &l.0 {
+                    out.extend(&c.points);
+                }
+            }
+        }
+        OpoBody::Union { of } => of.iter().for_each(|p| body_points(p, out)),
+        OpoBody::Difference { from, minus } => {
+            body_points(from, out);
+            minus.iter().for_each(|p| body_points(p, out));
+        }
+    }
+}
+
+/// Where along `u` the points' middle is, measured from `o`.
+fn middle(points: &[[f64; 3]], o: [f64; 2], u: [f64; 2]) -> f64 {
+    let (lo, hi) = points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            let t = (p[0] - o[0]) * u[0] + (p[1] - o[1]) * u[1];
+            (lo.min(t), hi.max(t))
+        });
+    if lo.is_finite() { (lo + hi) / 2.0 } else { 0.0 }
+}
+
+/// A door evaluated and ready to place: its wall in the scene, where OPO inserts it, and its
+/// middle and direction along the wall (metres).
+pub(crate) struct Placed {
+    /// Its wall in the scene.
+    pub(crate) wall: usize,
+    /// OPO's insertion distance along the wall's path.
+    pub(crate) insertion: f64,
+    centre: [f64; 2],
+    along: [f64; 2],
+}
+
+/// Each piece as doors count them: its wall in the scene and its ends as drawn (metres), or
+/// `None` for a piece too short to be a wall.
+pub(crate) type Counted = Vec<Option<(usize, [f64; 2], [f64; 2])>>;
+
+/// The doors evaluated against their walls, placed so their middle is at `at` along the drawn
+/// line.
+pub(crate) fn evaluate(
+    doors: &[DoorPlacement],
+    counted: &Counted,
+    walls: &[Evaluated<'_>],
+    flip: bool,
+) -> Result<(Vec<Evaluated<'static>>, Vec<Placed>), WallError> {
+    let mut objects = Vec::new();
+    let mut placed = Vec::new();
+    for door in doors {
+        let Some(Some((wall, a, b))) = counted.get(door.wall).copied() else {
+            return Err(WallError(format!(
+                "a door names wall {}, which is not drawn",
+                door.wall
+            )));
+        };
+        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+        let at = door.at / MM;
+        let centre = [a[0] + along[0] * at, a[1] + along[1] * at];
+        let (library, object) = door_type()?;
+        let host = walls[wall].provides().map_err(failed)?;
+        let d = object
+            .evaluate(library, &Map::new(), &Map::new(), Some(&host))
+            .map_err(failed)?;
+        // The door's own middle across its width, from its opening.
+        let mut local = Vec::new();
+        if let Some(void) = d.void().map_err(failed)? {
+            body_points(&void, &mut local);
+        }
+        let mid = middle(&local, [0.0, 0.0], [1.0, 0.0]);
+        let from_start = if flip { length - at } else { at };
+        placed.push(Placed {
+            wall,
+            insertion: from_start - mid,
+            centre,
+            along,
+        });
+        objects.push(d);
+    }
+    Ok((objects, placed))
+}
+
+/// The scene's doors added to `built`, each wall standing at its base height (millimetres).
+pub(crate) fn add(
+    scene: &Scene,
+    placed: &[Placed],
+    doors: &[DoorPlacement],
+    bases: &[f64],
+    built: &mut Built,
+) -> Result<(), WallError> {
+    for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
+        // The door's own frame: origin at the middle of its opening on the wall's centre line
+        // (the middle of the door's depth), x along the wall, y to the wall's left. Doors that
+        // are the same in their frame share one Curva copy, built once (#989).
+        let mut world = Vec::new();
+        for part in &object.parts {
+            body_points(&part.body, &mut world);
+        }
+        let across = [-p.along[1], p.along[0]];
+        let depth = middle(&world, p.centre, across);
+        let origin = [
+            p.centre[0] + across[0] * depth,
+            p.centre[1] + across[1] * depth,
+        ];
+        let copy = door_copy(object, origin, p.along, &mut built.report)?;
+        // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
+        // OPO does (spec decision 4, opo-format/opo#48).
+        let sx = if door.hinge_flipped { -1.0 } else { 1.0 };
+        let sy = if door.swing_flipped { -1.0 } else { 1.0 };
+        let place = [
+            [p.along[0] * sx, p.along[1] * sx, 0.0, 0.0],
+            [across[0] * sy, across[1] * sy, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [origin[0] * MM, origin[1] * MM, bases[p.wall], 1.0],
+        ];
+        for b in &copy.solids {
+            built.doors.push(b.transformed(place).map_err(failed)?);
+        }
+        for c in &copy.symbols {
+            built.symbols.push(c.mapped_affine(place).map_err(failed)?);
+        }
+    }
+    Ok(())
+}
+
+/// A door built once in its own frame, in millimetres.
+struct DoorCopy {
+    solids: Vec<Body>,
+    symbols: Vec<Curve>,
+}
+
+/// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each
+/// door once. Emptied when it grows past this many.
+const MOST_COPIES: usize = 256;
+
+/// The door's Curva copy in its frame at `origin` facing `along` (metres), from the kept ones
+/// when the same door was built before.
+fn door_copy(
+    object: &opo_engine::SceneObject,
+    origin: [f64; 2],
+    along: [f64; 2],
+    report: &mut Report,
+) -> Result<Arc<DoorCopy>, WallError> {
+    static COPIES: OnceLock<Mutex<HashMap<String, Arc<DoorCopy>>>> = OnceLock::new();
+    let across = [-along[1], along[0]];
+    // World to frame, rounded to a micrometre so doors in walls at other angles key the same: OPO
+    // works out wall joins in single precision (spec §6 point 7), a few tenths of a micrometre.
+    // Adding 0 turns -0 into 0, which would otherwise key apart.
+    let round = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+    let turn = move |dx: f64, dy: f64, z: f64| {
+        [
+            round(dx * along[0] + dy * along[1]),
+            round(dx * across[0] + dy * across[1]),
+            round(z),
+        ]
+    };
+    let local = move |q: [f64; 3]| turn(q[0] - origin[0], q[1] - origin[1], q[2]);
+    let parts: Vec<OpoBody> = object
+        .parts
+        .iter()
+        .map(|p| in_frame(&p.body, &local, &|d: [f64; 3]| turn(d[0], d[1], d[2])))
+        .collect();
+    let curves: Vec<_> = object
+        .symbols
+        .iter()
+        .flat_map(|s| &s.curves)
+        .map(|c| c.mapped(&local))
+        .collect();
+    let key = serde_json::to_string(&(&parts, &curves)).map_err(failed)?;
+    let copies = COPIES.get_or_init(Mutex::default);
+    if let Some(copy) = copies.lock().map_err(failed)?.get(&key) {
+        report.reused += 1;
+        return Ok(Arc::clone(copy));
+    }
+    let mut solids = Vec::new();
+    for part in &parts {
+        if let Some(b) = convert::body(part, report).map_err(failed)? {
+            solids.push(b);
+        }
+    }
+    let symbols = curves
+        .iter()
+        .map(convert::curve)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    let copy = Arc::new(DoorCopy { solids, symbols });
+    let mut kept = copies.lock().map_err(failed)?;
+    if kept.len() >= MOST_COPIES {
+        kept.clear();
+    }
+    kept.insert(key, Arc::clone(&copy));
+    Ok(copy)
+}
+
+/// A solid in another frame: points by `point`, extrusion directions by `vector` (OPO's own
+/// `mapped` moves directions as points, which brings back rounding a key must not see).
+fn in_frame(
+    b: &OpoBody,
+    point: &impl Fn([f64; 3]) -> [f64; 3],
+    vector: &impl Fn([f64; 3]) -> [f64; 3],
+) -> OpoBody {
+    match b {
+        OpoBody::Extrusion {
+            outer,
+            holes,
+            direction,
+        } => OpoBody::Extrusion {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+            direction: vector(*direction),
+        },
+        OpoBody::Union { of } => OpoBody::Union {
+            of: of.iter().map(|p| in_frame(p, point, vector)).collect(),
+        },
+        OpoBody::Difference { from, minus } => OpoBody::Difference {
+            from: Box::new(in_frame(from, point, vector)),
+            minus: minus.iter().map(|p| in_frame(p, point, vector)).collect(),
+        },
+    }
+}

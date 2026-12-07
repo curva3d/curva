@@ -10,8 +10,8 @@ use curva_mesh::Mesh;
 
 const BREAK_ANGLE: &str = "BreakAngle";
 
-/// Each picked edge of a mesh, with the mesh it is on and that mesh's id.
-pub(super) fn picked_edges<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, u32, u32)> {
+/// Each part picked on a mesh, with the mesh it is on and that mesh's id, in the order picked.
+pub(super) fn picked_parts<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, MeshPart)> {
     let Some(Value::MeshParts(parts)) = cx.values.first() else {
         return Vec::new();
     };
@@ -19,14 +19,22 @@ pub(super) fn picked_edges<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, u32, 
     parts
         .iter()
         .filter_map(|&(id, part)| {
-            let MeshPart::Edge(a, b) = part else {
-                return None;
-            };
             let object = objects.iter().find(|o| o.id == id)?;
             let Shape::Mesh(mesh) = &object.shape else {
                 return None;
             };
-            Some((id, mesh, a, b))
+            Some((id, mesh, part))
+        })
+        .collect()
+}
+
+/// Each picked edge of a mesh, with the mesh it is on and that mesh's id.
+pub(super) fn picked_edges<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh, u32, u32)> {
+    picked_parts(cx)
+        .into_iter()
+        .filter_map(|(id, mesh, part)| match part {
+            MeshPart::Edge(a, b) => Some((id, mesh, a, b)),
+            _ => None,
         })
         .collect()
 }
