@@ -889,6 +889,21 @@ Four more runs each, with only 3 to 5 compilers running:
 In the runs with the same load, the work per frame was 0.3 ms more on this branch (15.3 to 15.4 ms
 against 15.0 to 15.1 ms), though it changes nothing done per frame; snapping per frame took 0.37
 to 0.38 ms against 0.36 ms.
+### Bevy readied while Curva opens (6 December 2026)
+
+Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts
+Bevy on a thread of its own as the window opens (`pilot/warm.rs`) and draws there two small views,
+flat and in perspective, with a square of each kind of face, twice (the second time with the sky's
+light ready). The first frame takes that Bevy. Bevy's part of the first frame, from
+`CURVA_FRAME_LOG`, release builds:
+
+| Scene | main | this |
+|---|---|---|
+| *Large* | about 470 ms (29 new pipelines) | 133 to 140 ms (none) |
+| *meshes* | 722 ms | 372 ms (none) |
+| *Medium* | 403 ms | 54 ms (none) |
+
+The time to the first picture gains about 0.3 s on *Large*, within the run-to-run noise.
 
 ## Real project files (19 November 2026)
 

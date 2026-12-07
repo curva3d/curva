@@ -1,6 +1,7 @@
 //! `Rotate`, as in Rhino: turns objects about a centre on the plane being drawn on, by an angle
-//! typed or between two reference points. `Copy` turns copies instead. Rhino's `UseLastCenter` is
-//! still to come (`docs/commands/rhino-reference.md`).
+//! typed or between two reference points. `Copy` turns copies instead. Once a rotation has
+//! finished, `UseLastCenter` turns about its centre again; a rotation cancelled leaves it as it
+//! was (measured in Rhino 8).
 
 use crate::Message;
 use crate::commands::Change;
@@ -9,6 +10,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::{Curve, Point, Similarity, cross, dot, flattened, sub, unit};
 
 const COPY: &str = "Copy";
+const USE_LAST_CENTER: &str = "UseLastCenter";
 
 /// The recipe.
 #[derive(Default)]
@@ -41,7 +43,10 @@ fn angle(cx: &Context<'_>) -> Option<f64> {
 
 impl Recipe for Rotate {
     const NAME: &'static str = "rotate";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(COPY, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(COPY, false),
+        OptionDef::last(USE_LAST_CENTER),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![
@@ -50,12 +55,20 @@ impl Recipe for Rotate {
                 .taking_parts(),
         ];
         if !cx.values.is_empty() {
-            steps.push(StepDef::point("prompt.rotate.centre"));
+            steps.push(StepDef::point("prompt.rotate.centre").offering(&[COPY, USE_LAST_CENTER]));
         }
         if let Some(centre) = cx.values.get(1).and_then(Value::point) {
-            steps.push(StepDef::point_or_number("prompt.rotate.angle").from(centre));
+            steps.push(
+                StepDef::point_or_number("prompt.rotate.angle")
+                    .from(centre)
+                    .offering(&[COPY]),
+            );
             if cx.values.get(2).and_then(Value::point).is_some() {
-                steps.push(StepDef::point("prompt.rotate.second").from(centre));
+                steps.push(
+                    StepDef::point("prompt.rotate.second")
+                        .from(centre)
+                        .offering(&[COPY]),
+                );
             }
         }
         steps
@@ -158,5 +171,39 @@ mod tests {
         run(&mut doc, &["rotate", "copy", "0,0", "90"]);
         assert_eq!(doc.state().objects.len(), 2);
         assert!(close(start_of_first(&doc), [1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn use_last_center_turns_about_the_last_rotation_s_centre() {
+        // Measured in Rhino 8: about (5,0,0) by 90, then UseLastCenter by 90 again:
+        // (6,0)-(7,0) goes to (5,1)-(5,2), then to (4,0)-(3,0).
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([6.0, 0.0, 0.0], [7.0, 0.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["rotate"]);
+        assert!(!processor.prompt().unwrap().contains("UseLastCenter"));
+        run(&mut doc, &["rotate", "5,0,0", "90"]);
+        assert!(close(start_of_first(&doc), [5.0, 1.0, 0.0]));
+        let processor = run(&mut doc, &["rotate"]);
+        assert!(processor.prompt().unwrap().contains("UseLastCenter"));
+        let processor = run(&mut doc, &["rotate", "1,1"]);
+        assert!(!processor.prompt().unwrap().contains("UseLastCenter"));
+        run(&mut doc, &["rotate", "uselastcenter", "90"]);
+        assert!(close(start_of_first(&doc), [4.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_rotation_cancelled_leaves_the_last_centre() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate", "5,0,0", "90"]);
+        let mut processor = run(&mut doc, &["rotate", "0,0"]);
+        processor.cancel(&mut doc);
+        let before = start_of_first(&doc);
+        run(&mut doc, &["rotate", "uselastcenter", "180"]);
+        // A half turn about (5,0,0).
+        assert!(close(
+            start_of_first(&doc),
+            [10.0 - before[0], -before[1], 0.0]
+        ));
     }
 }

@@ -19,6 +19,8 @@ pub(super) struct Tables<'a> {
     pub(super) pattern_index: BTreeMap<String, i32>,
     /// Each layer's index in the file's layer table.
     pub(super) layer_index: BTreeMap<u64, usize>,
+    /// Each chosen object's id in the file, which an OPO object names its wall by.
+    pub(super) object_uuids: BTreeMap<u64, Uuid>,
 }
 
 /// The model being written, with what changes as objects go in.
@@ -91,6 +93,7 @@ impl Out {
                 Some(clip) => clipping_plane(o, clip, &self.model.model_views, &t.detail_ids),
                 None => geometry_of(
                     &o.shape,
+                    o.space,
                     &t.block_ids,
                     &t.pattern_index,
                     &t.style_ids,
@@ -153,6 +156,7 @@ impl Out {
                 .user_text
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
+                .chain(opo_text(t, o))
                 .collect(),
             linetype,
             linetype_source,
@@ -194,6 +198,25 @@ impl Out {
         }
         (self.model, self.report)
     }
+}
+
+/// An OPO object's user text: what it is built from, with its wall named by its id in the file
+/// (#988).
+fn opo_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
+    let Shape::Opo(opo) = &o.shape else {
+        return None;
+    };
+    let key = (t.state.blocks.iter())
+        .find(|d| Some(d.id) == opo.built)?
+        .opo
+        .as_deref()?;
+    let wall = (opo.host)
+        .and_then(|host| t.object_uuids.get(&host.wall))
+        .map(Uuid::text);
+    Some((
+        curva_document::opo::FILE_KEY.to_owned(),
+        curva_document::opo::Kept::of(opo, key, wall).to_text(),
+    ))
 }
 
 /// An object's section style as Rhino writes it: a clipping plane's style is its object's own,
