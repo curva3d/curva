@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Done**
+- **Decision 0045: the plan checks pass, so plans and sheets stay on Bevy** (For #235; `docs/decisions/0045-plan-checks-pass-on-bevy.md`). Decision 0029 already put plans, sections and sheets on Bevy and listed four checks as open: dashes, text, a very large sheet and a machine without a graphics card. #235 passed them all, so 0045 closes 0029's open list and changes nothing that is drawn. The owner's answer, relayed by the orchestrator: "Agree with everything".
+
 ## 6 December 2026
 
 **Done**
