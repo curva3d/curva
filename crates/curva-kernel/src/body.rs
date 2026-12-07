@@ -660,6 +660,23 @@ impl Body {
         Ok(closest.point)
     }
 
+    /// The (u, v) of face `face`'s surface nearest `near`, in the face's own parameter box (the
+    /// one an untrimmed face's grid is made in, #733).
+    ///
+    /// # Errors
+    ///
+    /// When the face has no surface the engine can read, or its nearest point does not converge.
+    pub fn face_uv_nearest(&self, face: usize, near: Point) -> Result<[f64; 2], KernelError> {
+        let record = self.record()?;
+        let surface = solidcore_ops::face_surface::FaceSurface::of(&record, face)
+            .map_err(|e| failed("reading a face's surface", e))?;
+        let [[u0, u1], [v0, v1]] = surface.domain();
+        let closest = surface
+            .closest_point(near, [(u0 + u1) / 2.0, (v0 + v1) / 2.0])
+            .map_err(|e| failed("finding the nearest point on a face", e))?;
+        Ok(closest.uv)
+    }
+
     /// The outward normal of face `face` at the point of it nearest `near`.
     pub fn face_normal_near(&self, face: usize, near: Point) -> Result<Point, KernelError> {
         let record = self.record()?;
@@ -992,5 +1009,37 @@ mod tests {
         // A box keeps all twelve edges.
         let block = Body::cuboid([0.0; 3], [1.0, 2.0, 3.0]).unwrap();
         assert_eq!(unmarked(&block), 12);
+    }
+
+    #[test]
+    fn a_point_on_a_capped_cylinders_side_has_the_side_uv_that_evaluates_back_to_it() {
+        // A capped cylinder of radius 5, height 10: face 0 is the side. Its uv, evaluated on the
+        // untrimmed side surface, gives the point back (the parametrisation is not linear in θ).
+        let circle = crate::Curve::circle([0.0; 3], 5.0).unwrap();
+        let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 10.0, true).unwrap();
+        let side = body.untrimmed_face_surface(0).unwrap().unwrap();
+        for (theta, z) in [(0.5_f64, 1.0_f64), (1.5, 7.0), (3.0, 2.5), (5.0, 9.0)] {
+            let p = [5.0 * theta.cos(), 5.0 * theta.sin(), z];
+            let uv = body.face_uv_nearest(0, p).unwrap();
+            let back = side.point(uv[0], uv[1]);
+            assert!(
+                (0..3).all(|k| close(back[k], p[k])),
+                "θ {theta} z {z}: uv {uv:?} gives {back:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_point_off_the_side_is_projected_onto_it() {
+        let circle = crate::Curve::circle([0.0; 3], 5.0).unwrap();
+        let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 10.0, true).unwrap();
+        let side = body.untrimmed_face_surface(0).unwrap().unwrap();
+        // Outside the cylinder, radially: the nearest side point is at the same θ and height.
+        let theta = 1.0_f64;
+        let p = [9.0 * theta.cos(), 9.0 * theta.sin(), 4.0];
+        let uv = body.face_uv_nearest(0, p).unwrap();
+        let back = side.point(uv[0], uv[1]);
+        let want = [5.0 * theta.cos(), 5.0 * theta.sin(), 4.0];
+        assert!((0..3).all(|k| close(back[k], want[k])), "{back:?}");
     }
 }
