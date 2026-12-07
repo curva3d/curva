@@ -42,6 +42,9 @@ pub struct Look {
     pub shadows: bool,
     /// How dark the shadows are, and their colour.
     pub shadow_tone: crate::ShadowTone,
+    /// How far the darkening where surfaces meet reaches, in the model's units; `None` for none
+    /// ([`crate::Style::occlusion`]). Set only where the card can draw it.
+    pub occlusion: Option<f32>,
 }
 
 impl Default for Look {
@@ -51,6 +54,7 @@ impl Default for Look {
             shine: 0.6,
             shadows: false,
             shadow_tone: crate::ShadowTone::default(),
+            occlusion: None,
         }
     }
 }
@@ -383,7 +387,7 @@ impl ViewScene {
             self.mirror_shapes(world, &mut meshes.1, &drawing.shapes);
             self.shapes = Some(Arc::clone(&drawing.shapes));
         }
-        let clips = Clips::of(&drawing.clips);
+        let clips = Clips::of(&drawing.clips, drawing.style.occlusion);
         if self.clips != Some(clips) {
             self.clips = Some(clips);
             let materials = self.materials.values().cloned().collect::<Vec<_>>();

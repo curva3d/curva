@@ -33,6 +33,10 @@ pub struct Style {
     pub shadow_tone: ShadowTone,
     /// What lies over the whole picture: grain, a darkened border, a wash from the top (#226).
     pub finish: FinishLook,
+    /// The darkening where surfaces meet, where the Ambient occlusion layer shows (spec
+    /// `views-and-styles.md` §2.1); `None` where it does not, and for the Vector engine, which has
+    /// none. Drawn on recommended cards only.
+    pub occlusion: Option<Occlusion>,
     /// The faces of NURBS, meshes and SubD objects, each as the style sets them apart.
     pub faces: [KindFaces; 3],
     /// How lines thin and fade with distance (spec §2.2, "by distance"); `None` where they do
@@ -182,6 +186,17 @@ pub struct OutlineLook {
     pub kinds: [f32; 3],
 }
 
+/// A style's Ambient occlusion layer, as drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Occlusion {
+    /// How far it reaches, in millimetres.
+    pub spread: f32,
+    /// How dark it is where surfaces meet closest, 0 to 1.
+    pub strength: f32,
+    /// The colour it darkens towards, red, green and blue from 0 to 1 as stored.
+    pub colour: [f32; 3],
+}
+
 impl Style {
     /// What of `view` the drawing code honours: its NURBS faces and their light, each kind of
     /// line, its outlines and its hidden lines.
@@ -238,6 +253,13 @@ impl Style {
                 vignette: view.finish.vignette.clamp(0.0, 1.0),
                 wash: view.finish.wash.clamp(0.0, 1.0),
             },
+            occlusion: (view.occlusion.shown && view.engine != Engine::Vector).then_some(
+                Occlusion {
+                    spread: view.occlusion.spread,
+                    strength: view.occlusion.strength,
+                    colour: view.occlusion.colour.to_f32(),
+                },
+            ),
             faces: [FacedKind::Nurbs, FacedKind::Mesh, FacedKind::Subd]
                 .map(|kind| KindFaces::of(view, kind)),
             distance: DistanceFade::of(view),
