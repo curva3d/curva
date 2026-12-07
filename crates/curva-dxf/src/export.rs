@@ -557,6 +557,24 @@ pub fn export(
         for (index, layout) in doc.state().layouts.iter().enumerate() {
             writer.layout(index, layout, &mut next_viewport)?;
         }
+        // Every block, placed or not, as Rhino keeps them (#1048); the placed ones are written
+        // already. Built copies of OPO objects are the document's own, not blocks.
+        let every: Vec<u64> = doc
+            .state()
+            .blocks
+            .iter()
+            .filter(|b| b.opo.is_none())
+            .map(|b| b.id)
+            .collect();
+        for id in every {
+            writer.block(id);
+        }
+        // Every layer, with something on it or not, as Rhino writes them (#1052); those in use
+        // are written already.
+        let every: Vec<u64> = doc.state().layers.iter().map(|l| l.id).collect();
+        for id in every {
+            writer.layer(id);
+        }
     }
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),

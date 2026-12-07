@@ -205,6 +205,52 @@ mod tests {
     }
 
     #[test]
+    fn empty_layers_go_out_and_come_back_as_dxf_and_dwg() {
+        // An empty layer, and a parent with nothing of its own over one sublayer with a line and
+        // one with nothing: every layer goes both ways, as Rhino's do (#1052).
+        let mut doc = Document::default();
+        doc.add_layer("Empty".to_owned());
+        let parent = doc.add_layer("RT Geometry".to_owned());
+        let curves = doc.add_sublayer(parent, "Curves".to_owned());
+        doc.add_sublayer(parent, "Surfaces".to_owned());
+        doc.add_shape_on(
+            Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            Some(curves),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            for name in [
+                "Empty",
+                "RT Geometry",
+                "RT Geometry$Curves",
+                "RT Geometry$Surfaces",
+            ] {
+                assert!(cad.layers.get(name).is_some(), "{format:?}: {name} written");
+            }
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let state = back.state();
+            let paths: Vec<String> = state
+                .layers
+                .iter()
+                .map(|l| state.layer_path(l.id))
+                .collect();
+            for want in [
+                "Empty",
+                "RT Geometry",
+                "RT Geometry::Curves",
+                "RT Geometry::Surfaces",
+            ] {
+                assert!(
+                    paths.iter().any(|p| p == want),
+                    "{format:?}: {want} in {paths:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn curves_and_layers_go_out_and_come_back_as_dxf_and_dwg() {
         let doc = model();
         for format in [Format::Dxf, Format::Dwg] {

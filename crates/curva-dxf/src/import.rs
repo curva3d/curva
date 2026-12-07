@@ -567,6 +567,11 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         blocks: BTreeMap::new(),
         unknown_linetypes: BTreeMap::new(),
     };
+    // Every layer in the LAYER table, with something on it or not, in the file's order, as Rhino
+    // reads them (#1052).
+    for layer in cad.layers.iter() {
+        reader.layer(doc, &layer.name);
+    }
     reader.model_space(doc, &mut report);
     // Layouts: each with its paper space's drawing on its sheet, and its viewports as details.
     let open = doc.space();
@@ -574,6 +579,24 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         reader.sheet(doc, &sheet, &mut report);
     }
     doc.set_space(open);
+    // Blocks nothing places, kept as Rhino keeps them (#1048). Not the model's, layouts' and
+    // dimensions' own (named with "*"), references to other files, or empty ones (Rhino writes
+    // an empty "_EmptyDefinition" and, like Rhino, Curva has nothing to keep of it).
+    for record in cad.block_records.iter() {
+        let holds_something = cad
+            .entities_in_block(&record.name)
+            .any(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)));
+        if record.name.starts_with('*')
+            || record.flags.anonymous
+            || record.flags.is_xref
+            || record.flags.is_xref_overlay
+            || record.flags.is_external
+            || !holds_something
+        {
+            continue;
+        }
+        reader.block(doc, &record.name);
+    }
     for (name, uses) in reader.unknown_linetypes {
         report.skipped.push((
             format!("linetype \"{name}\", which Curva does not have (drawn continuous)"),

@@ -179,6 +179,137 @@ fn ordinate_dimensions_rhino_wrote_come_in_measuring_the_same() {
     assert!((got[1].1 - 30.0).abs() < 1e-9);
 }
 
+#[test]
+fn block_definitions_without_instances_come_in_from_dxf_and_dwg() {
+    // Rhino 8's DXF and DWG of "Used Block" placed once and "Unused Block" and "Unused Line
+    // Block" with no instances (#1048). Rhino keeps all three; Purge is what removes the unused
+    // ones. Rhino also writes an empty "_EmptyDefinition", which it does not read back as a
+    // block, and the layouts' and dimensions' own blocks (named with "*"), which are not blocks
+    // in Curva either.
+    for (name, format) in [
+        ("rhino8_unused_blocks.dxf", curva_dxf::Format::Dxf),
+        ("rhino8_unused_blocks.dwg", curva_dxf::Format::Dwg),
+    ] {
+        let path = format!("{}/tests/files/{name}", env!("CARGO_MANIFEST_DIR"));
+        let cad = curva_dxf::read(&std::fs::read(path).unwrap(), format).unwrap();
+        let mut doc = Document::default();
+        curva_dxf::import(&cad, &mut doc);
+        let mut names: Vec<&str> = doc.definitions().iter().map(|b| b.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            ["Unused Block", "Unused Line Block", "Used Block"],
+            "{name}"
+        );
+        assert!(
+            doc.definitions().iter().all(|b| b.objects.len() == 1),
+            "{name}"
+        );
+        // Only the used one is placed in the model.
+        let placed = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.shape.as_instance().is_some())
+            .count();
+        assert_eq!(placed, 1, "{name}");
+        // And Curva writes them all again.
+        let (bytes, _) = curva_dxf::export(&doc, None, format).unwrap();
+        let mut again = Document::default();
+        curva_dxf::import(&curva_dxf::read(&bytes, format).unwrap(), &mut again);
+        assert_eq!(again.definitions().len(), 3, "{name} written by Curva");
+    }
+}
+
+#[test]
+fn rhinos_empty_layers_come_in() {
+    // Rhino 8's DXF of two ordinate dimensions lists "Defpoints", AutoCAD's layer for
+    // dimension points, with nothing on it; every layer in the LAYER table comes in (#1052).
+    let doc = open("rhino8_ordinate.dxf");
+    let state = doc.state();
+    let paths: Vec<String> = state
+        .layers
+        .iter()
+        .map(|l| state.layer_path(l.id))
+        .collect();
+    for want in ["0", "Default", "Defpoints"] {
+        assert!(paths.iter().any(|p| p == want), "{want} in {paths:?}");
+    }
+}
+
+#[test]
+fn a_hatch_keeps_its_pattern_scale_from_rhino_and_back() {
+    // Rhino 8's DXF and DWG, in millimetres: a Hatch1 hatch on (8, -20)–(14, -16) at pattern
+    // scale 2, turned 0.5 rad. Rhino's Hatch1 is lines 0.125 apart at 0°, not Curva's, so the
+    // hatch comes in with Rhino's pattern at scale 2, and goes back the same (#1055).
+    use curva_document::annotation::{Annotation, Hatch};
+    let hatch = |doc: &Document| -> Hatch {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                curva_document::Shape::Annotation(Annotation::Hatch(h)) => Some(h.clone()),
+                _ => None,
+            })
+            .expect("a hatch")
+    };
+    // The drawn lines: their angle in degrees and how far apart they are, in millimetres.
+    let drawn = |doc: &Document| -> (f64, f64) {
+        let h = hatch(doc);
+        let pattern = doc
+            .state()
+            .patterns()
+            .into_iter()
+            .find(|p| p.name == h.pattern)
+            .expect("its pattern");
+        let line = &pattern.lines[0];
+        (
+            line.angle + h.rotation.to_degrees(),
+            line.spacing.abs() * h.scale,
+        )
+    };
+    for (name, format) in [
+        ("rhino8_hatch_scale.dxf", curva_dxf::Format::Dxf),
+        ("rhino8_hatch_scale.dwg", curva_dxf::Format::Dwg),
+    ] {
+        let path = format!("{}/tests/files/{name}", env!("CARGO_MANIFEST_DIR"));
+        let cad = curva_dxf::read(&std::fs::read(path).unwrap(), format).unwrap();
+        let mut doc = Document::default();
+        curva_dxf::import(&cad, &mut doc);
+        let h = hatch(&doc);
+        assert_eq!(h.pattern, "Hatch1", "{name}");
+        assert!((h.scale - 2.0).abs() < 1e-9, "{name}: scale {}", h.scale);
+        assert!(
+            (h.rotation - 0.5).abs() < 1e-9,
+            "{name}: rotation {}",
+            h.rotation
+        );
+        let (angle, apart) = drawn(&doc);
+        assert!(
+            (angle - 28.647_889_756_541_16).abs() < 1e-6,
+            "{name}: {angle}°"
+        );
+        assert!((apart - 0.25).abs() < 1e-6, "{name}: {apart} apart");
+        // Written by Curva and read again: the same scale, turn and lines.
+        let (bytes, _) = curva_dxf::export(&doc, None, format).unwrap();
+        let written = curva_dxf::read(&bytes, format).unwrap();
+        let mut again = Document::default();
+        curva_dxf::import(&written, &mut again);
+        let h = hatch(&again);
+        assert!(
+            (h.scale - 2.0).abs() < 1e-9,
+            "{name} by Curva: scale {}",
+            h.scale
+        );
+        assert!((h.rotation - 0.5).abs() < 1e-9, "{name} by Curva");
+        let (angle, apart) = drawn(&again);
+        assert!(
+            (angle - 28.647_889_756_541_16).abs() < 1e-6 && (apart - 0.25).abs() < 1e-6,
+            "{name} by Curva: {angle}°, {apart} apart"
+        );
+    }
+}
+
 /// The meshes in a model.
 fn meshes(doc: &Document) -> Vec<curva_mesh::Mesh> {
     doc.state()
