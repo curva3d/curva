@@ -9,37 +9,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
-## 7 December 2026
+## 7 December 2026 (#1049)
 
-**MeshSplit, as Rhino 8 measured (#847):** a new command that cuts meshes into pieces where other objects cut them. The
-pieces take the mesh's place on its layer, and the cutters stay. Cutters can be meshes, surfaces, solids and SubDs
-(meshed in memory) and curves, which cut as walls standing on them along the construction plane's Z. Faces are split
-into triangles as Rhino splits them, so a cutter's diagonals cut too. The new points are numbered as Rhino numbered them
-where a flat cutter crossed a flat mesh. A welded mesh's pieces share the points along the cut, while unwelded faces get
-their own. Where a cutter's faces lie on the mesh, it is cut round where they overlap and along the edges both have
-there, so a box standing on a sheet cuts it round its foot. The options are as in Rhino: `Tolerance` (Auto 1e-7,
-Document or Zero), `CoplanarFaces` (Keep and Drop split the same, as in Rhino 8), `CreateNgons` (each part of a cut
-face is one face where it can be), `DiscardUnsplitMeshes` (No gives back a mesh cut only partway too) and
-`PermitSplittingInputsWithEachOther` (the meshes to split can be cutters too, each cut by the others). Its messages are
-Rhino's. Where Curva differs: IP is not offered. The pieces come in the order of their first faces; Rhino's came in no
-order found, and it numbered new points in other orders where boxes were cut. A part of a face with a cut ending inside
-it is left as triangles, where Rhino keeps one n-gon. Pieces after the first keep the mesh's layer but not its name and
-colour. Rhino's walls from curves add points beside Curva's. 24 geometry tests from the measurements, and four command
-tests. `split_mesh`.
-
-**MeshIntersect, as Rhino 8 measured (#847):** a new command that draws polylines where meshes cross, on the current
-layer, keeping the meshes; surfaces, solids and SubDs are meshed first, in memory only, as in Rhino. Each pair of meshes
-is crossed. Quads split along their shorter diagonal, as Rhino splits them, and each point is where an edge of one mesh
-goes through the other, so points in a straight row stay; where a third mesh crosses a polyline, it gets a point there
-too. `Tolerance` is Auto (1e-7: Rhino took sheets 1e-8 apart as lying in one plane, and 1e-6 apart not), Document or
-Zero. `CoplanarFaces=Polylines` outlines where faces of two meshes overlap in one plane, with a point wherever an edge
-crosses the outline; Drop leaves those faces out. It says "A total of N intersections were computed.", as Rhino does.
-Where Curva differs: `CoplanarFaces=Mesh` makes a mesh of the overlap, as Rhino's help says, where Rhino 8 made none.
-Rhino's polylines start and run in no order found; Curva's follow a set one that matches most of what was measured.
-Where three meshes meet, Rhino 8 turns two of its polylines through a point on neither mesh, and where two meshes lie
-exactly in one plane it also gives the edges both have there; Curva does neither. `intersect_meshes`.
+**Meshes in DXF and DWG (#1049).** Curva now writes a mesh as one polyface mesh, as Rhino 8 does, and reads polyface meshes, polygon meshes and runs of 3DFACEs back as meshes, unwelded at 22.5 degrees as Rhino reads them. A mesh too large for one polyface goes out in parts, split where Rhino splits (measured on five test meshes). The points Curva writes are Rhino's, from a new function in `curva-mesh` that the `.3dm` writer and the DXF writer share. Not yet: Rhino reading Curva's own sample files (they are written, not checked in Rhino 8), the AutoCAD MESH entity (not measured), and a mesh inside a block with a 3DFACE run next to it. Where Curva differs: MeshBox numbers its points in another order from Rhino's, and the DXF writer keeps no vertex colours or normals, as Rhino writes none.
 
 ## 6 December 2026
+
+**Weld, as Rhino 8 measured (#847):** a new command that joins a mesh's points at exactly the same place where the faces either side of an edge there turn by no more than the angle (10 at first, remembered), in place, each picked mesh on its own. Faces touching at one point stay apart, and a mesh with nothing to join stays as it was. Joined points average their normals, texture coordinates and colours as Rhino does: edge by edge in Rhino's order, so a point joined round a fan leans to its later faces, except at the last place, where Rhino takes one face's values (it looks like a loop in Rhino that stops one short). Two tilted fans give Rhino's normals to its 4 places, and two triangles Rhino's texture coordinates, colours and numbering. Rhino keeps old points in their old order, and Curva keeps the same copies as Rhino on 22 of 23 measured meshes (parts of a prism and two grids with every face apart): a copy already kept stays kept, and otherwise the face whose edge runs from the higher place to the lower keeps its copies. Difference: on the whole prism's bottom cap Rhino keeps other copies. Its sides decide it, though they join nothing, so the numbering can still differ round closed fans. Not measured: edges with three or more faces.
 
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges

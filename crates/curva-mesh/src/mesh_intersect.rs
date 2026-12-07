@@ -24,7 +24,7 @@ use curva_kernel::{cross, dot, sub};
 
 /// How small a distance, against the largest coordinate, is still only rounding: the least
 /// tolerance used, so that `Tolerance=Zero` still joins points that only rounding sets apart.
-pub(crate) const ROUNDING: f64 = 1e-12;
+const ROUNDING: f64 = 1e-12;
 
 /// What becomes of faces of two meshes that lie in one plane: Rhino's `CoplanarFaces`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,12 +58,12 @@ pub(crate) struct Tri {
     /// How far its plane is from the origin, along the normal.
     offset: f64,
     /// Its box.
-    pub(crate) bounds: Bounds,
+    bounds: Bounds,
 }
 
 impl Tri {
     /// The triangle with these corners, or nothing when it has no area to speak of.
-    pub(crate) fn new(corners: [Point; 3]) -> Option<Self> {
+    fn new(corners: [Point; 3]) -> Option<Self> {
         let [a, b, c] = corners;
         let normal = cross(sub(b, a), sub(c, a));
         let twice_area = dot(normal, normal).sqrt();
@@ -116,7 +116,7 @@ fn bounds_of(points: &[Point]) -> Bounds {
 }
 
 /// A mesh's faces as triangles, split as Curva draws them, without triangles of no area.
-pub(crate) fn triangles_of(mesh: &Mesh) -> Vec<Tri> {
+fn triangles_of(mesh: &Mesh) -> Vec<Tri> {
     let at = |v: u32| mesh.vertices()[v as usize];
     let triangles = mesh.triangles().triangles;
     triangles
@@ -128,11 +128,7 @@ pub(crate) fn triangles_of(mesh: &Mesh) -> Vec<Tri> {
 /// The pairs of boxes, the first from `first` and the second from `second`, that come within
 /// `tolerance` of each other, in order. A tree of the second boxes keeps this quick on meshes of
 /// any size.
-pub(crate) fn near_pairs(
-    first: &[Bounds],
-    second: &[Bounds],
-    tolerance: f64,
-) -> Vec<(usize, usize)> {
+fn near_pairs(first: &[Bounds], second: &[Bounds], tolerance: f64) -> Vec<(usize, usize)> {
     let tree = BoxTree::new(second);
     let mut pairs = Vec::new();
     for (i, b) in first.iter().enumerate() {
@@ -142,7 +138,7 @@ pub(crate) fn near_pairs(
 }
 
 /// How two triangles meet.
-pub(crate) enum Meeting {
+enum Meeting {
     /// Not at all, or at one point only.
     Apart,
     /// Along a piece of line, between these two points.
@@ -153,7 +149,7 @@ pub(crate) enum Meeting {
 
 /// How triangles `a` and `b` meet. The piece they share runs between two of the points where an
 /// edge of one goes through the other's plane, or a corner of one lies in it.
-pub(crate) fn meeting(a: &Tri, b: &Tri, tolerance: f64) -> Meeting {
+fn meeting(a: &Tri, b: &Tri, tolerance: f64) -> Meeting {
     let heights_a = a.corners.map(|p| b.height(p));
     let heights_b = b.corners.map(|p| a.height(p));
     let sides_a = heights_a.map(|h| side(h, tolerance));

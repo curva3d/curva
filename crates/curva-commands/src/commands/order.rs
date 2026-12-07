@@ -280,6 +280,7 @@ pub(super) const ORDER: &[&str] = &[
     "SplitDisjointMesh",
     "RebuildMesh",
     "Unweld",
+    "Weld",
     "MeshPolyline",
     "DupMeshEdge",
     "DupMeshHoleBoundary",
@@ -381,4 +382,7 @@ pub(super) const ORDER: &[&str] = &[
     "SetDisplayMode",
     "Styles",
     "Wall",
+    "WallRectangle",
+    "WallFromCurves",
+    "Door",
 ];
