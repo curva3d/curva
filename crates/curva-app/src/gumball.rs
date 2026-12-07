@@ -54,8 +54,8 @@ pub(crate) struct GumballDrag {
     pub(crate) even: bool,
     /// Whether Ctrl is held: with Shift, the circle scales evenly.
     pub(crate) ctrl: bool,
-    /// Whether the drag makes a copy, the original staying put: Alt tapped during the drag
-    /// switches it, as in Rhino (#486).
+    /// Whether the drag makes a copy, the original staying put: on when Alt is held at the
+    /// press, and switched by each tap of Alt during the drag, as in Rhino (#486, #1004).
     pub(crate) copy: bool,
     /// Whether Alt was down at the last frame, to see it tapped.
     pub(crate) alt_was: bool,
@@ -66,10 +66,29 @@ pub(crate) struct GumballDrag {
     pub(crate) relocate: bool,
 }
 
+impl GumballDrag {
+    /// Takes Alt as it is at this frame. Alt going down switches copying, and the press is the
+    /// first frame, so Alt held before pressing copies, as an architect holds it to drag a copy
+    /// (#1004); a tap during the drag switches it, as in Rhino (#486).
+    pub(crate) fn take_alt(&mut self, alt: bool) {
+        self.copy = copy_after(self.copy, self.alt_was, alt);
+        self.alt_was = alt;
+    }
+}
+
 /// Whether a drag makes a copy after this frame: Alt going down switches it, as in Rhino, where
 /// tapping Alt during a gumball drag toggles copying (#486).
 fn copy_after(copy: bool, alt_was: bool, alt: bool) -> bool {
     if alt && !alt_was { !copy } else { copy }
+}
+
+/// The pointer's tag: what a drag amounts to, after a "+" when it copies, or the "+" alone.
+fn tag_text(amount: Option<String>, copying: bool) -> Option<String> {
+    match (amount, copying) {
+        (Some(amount), true) => Some(format!("+ {amount}")),
+        (amount, false) => amount,
+        (None, true) => Some("+".to_owned()),
+    }
 }
 
 /// What the gumball's extrude circle makes of one object: a curve becomes a surface (a closed
@@ -269,9 +288,7 @@ impl Curva {
                 drag.now = local(now);
                 drag.even = ui.input(|input| input.modifiers.shift);
                 drag.ctrl = ui.input(|input| input.modifiers.command);
-                let alt = ui.input(|input| input.modifiers.alt);
-                drag.copy = copy_after(drag.copy, drag.alt_was, alt);
-                drag.alt_was = alt;
+                drag.take_alt(ui.input(|input| input.modifiers.alt));
                 self.gumball_state.gumball_drag = Some(drag);
             }
             let released = events.iter().any(|event| {
@@ -327,7 +344,7 @@ impl Curva {
             Handle::Move(axis) if ctrl => Handle::Extrude(axis),
             other => other,
         };
-        self.gumball_state.gumball_drag = Some(GumballDrag {
+        let mut drag = GumballDrag {
             pane,
             handle,
             size,
@@ -336,10 +353,12 @@ impl Curva {
             even: false,
             ctrl: false,
             copy: false,
-            alt_was: ui.input(|input| input.modifiers.alt),
+            alt_was: false,
             arrow_extrude,
             relocate: self.gumball_state.relocating,
-        });
+        };
+        drag.take_alt(ui.input(|input| input.modifiers.alt));
+        self.gumball_state.gumball_drag = Some(drag);
     }
 
     /// Applies a finished drag as one undo step.
@@ -578,11 +597,8 @@ impl Curva {
                 let offset = position - rect.min;
                 gumball.handle_at(camera, [f64::from(offset.x), f64::from(offset.y)], size)
             });
-        let dragged = self
-            .gumball_state
-            .gumball_drag
-            .filter(|drag| drag.pane == pane)
-            .map(|d| d.handle);
+        let drag = (self.gumball_state.gumball_drag).filter(|drag| drag.pane == pane);
+        let dragged = drag.map(|d| d.handle);
         let painter = ui.painter_at(rect);
         if hovered.is_some() || dragged.is_some() {
             ui.ctx().set_cursor_icon(if dragged.is_some() {
@@ -616,20 +632,28 @@ impl Curva {
                 .collect();
             paint_handle(&painter, handle, points, colour, lit);
         }
-        // While dragging, what the drag amounts to beside the pointer.
-        if let Some(drag) = self
-            .gumball_state
-            .gumball_drag
-            .filter(|drag| drag.pane == pane)
-            && let Some(change) = self.gumball_change(&drag)
-            && let Some(pointer) = ui.input(|input| input.pointer.latest_pos())
-        {
-            let (value, amount) = change.amount();
-            let text = match amount {
-                curva_viewport::Amount::Distance => self.doc.length_text(value),
-                curva_viewport::Amount::Angle => format!("{value:.2}°"),
-                curva_viewport::Amount::Factor => format!("× {value:.4}"),
-            };
+        self.paint_gumball_tag(ui, drag, hovered.is_some());
+    }
+
+    /// The tag beside the pointer for `drag`, the drag in this pane if any: what it amounts to,
+    /// after a "+" when it copies. Over a handle with Alt held, a "+" alone says a drag would
+    /// copy, as Rhino's pointer shows one (#1004); winit has no copy pointer on Windows.
+    fn paint_gumball_tag(&self, ui: &egui::Ui, drag: Option<GumballDrag>, over_handle: bool) {
+        let Some(pointer) = ui.input(|input| input.pointer.latest_pos()) else {
+            return;
+        };
+        let amount = drag
+            .and_then(|drag| self.gumball_change(&drag))
+            .map(|change| {
+                let (value, amount) = change.amount();
+                match amount {
+                    curva_viewport::Amount::Distance => self.doc.length_text(value),
+                    curva_viewport::Amount::Angle => format!("{value:.2}°"),
+                    curva_viewport::Amount::Factor => format!("× {value:.4}"),
+                }
+            });
+        let copying = drag.map_or(over_handle && self.alt_held, |drag| drag.copy);
+        if let Some(text) = tag_text(amount, copying) {
             paint_cursor_tag(ui, pointer, &text);
         }
     }
@@ -702,6 +726,65 @@ mod tests {
         assert!(copy_after(true, true, true), "held down: still copying");
         assert!(copy_after(true, false, false), "let go: still copying");
         assert!(!copy_after(true, false, true), "tapped again: no copy");
+    }
+
+    /// A drag's copying after Alt as it was at the press and at each frame after.
+    fn copies(at_press: bool, frames: &[bool]) -> bool {
+        let mut drag = GumballDrag {
+            pane: 0,
+            handle: Handle::Move(0),
+            size: [800.0, 600.0],
+            from: [0.0; 2],
+            now: [0.0; 2],
+            even: false,
+            ctrl: false,
+            copy: false,
+            alt_was: false,
+            arrow_extrude: false,
+            relocate: false,
+        };
+        drag.take_alt(at_press);
+        for &alt in frames {
+            drag.take_alt(alt);
+        }
+        drag.copy
+    }
+
+    #[test]
+    fn alt_held_before_the_press_copies_and_a_tap_still_switches_it() {
+        assert!(
+            copies(true, &[true, true]),
+            "Alt held, then pressed and dragged: a copy"
+        );
+        assert!(
+            copies(true, &[true, false, false]),
+            "let go during the drag: still a copy"
+        );
+        assert!(
+            !copies(true, &[false, true]),
+            "tapped again: the original moves"
+        );
+        assert!(
+            !copies(false, &[false, false]),
+            "no Alt: the original moves"
+        );
+        assert!(
+            copies(false, &[true, false]),
+            "tapped during the drag: a copy"
+        );
+    }
+
+    #[test]
+    fn the_pointer_tag_shows_a_plus_before_what_a_copying_drag_amounts_to() {
+        let amount = || Some("1000 mm".to_owned());
+        assert_eq!(tag_text(amount(), true).as_deref(), Some("+ 1000 mm"));
+        assert_eq!(tag_text(amount(), false).as_deref(), Some("1000 mm"));
+        assert_eq!(
+            tag_text(None, true).as_deref(),
+            Some("+"),
+            "Alt over a handle"
+        );
+        assert_eq!(tag_text(None, false), None);
     }
 
     #[test]

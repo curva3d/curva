@@ -43,6 +43,10 @@ it is lifted.*
    bring the branch up to date (`git fetch origin`, `git rebase origin/main`), rerun the tests,
    push, and merge again. The "weakened tests" check is not required by the queue, so its flag
    still means: don't merge until the owner says yes, asked through the orchestrator (direction 1).
+   **With auto-merge on** (`gh pr merge <number> --auto --squash`), GitHub merges without waiting
+   for the "weakened tests" check. So after every push, look at that check on the new head; if it
+   flags, run `gh pr merge <number> --disable-auto` at once and ask the owner through the
+   orchestrator.
 6. **All streams: Curva now lives on the internal drive C:** (since 6 December 2026, the owner's
    decision). Why: `E:` is a USB drive (Samsung T5) that froze every git command twice on
    6 December, for 25 and over 40 minutes, under five streams' builds.
@@ -52,6 +56,13 @@ it is lifted.*
      (set `CARGO_TARGET_DIR`), `-j 2`. No build folder per pull request any more. Budget about
      20 GB each; the orchestrator checks C:'s free space at every check-in and empties build
      folders if it drops below 50 GB.
+   - **After switching worktrees, force a rebuild of Curva's own crates** (found by display,
+     6 December). With a shared build folder, Cargo judges files by timestamp, so a worktree made
+     before your last build elsewhere can look "already built". Cargo then runs the other
+     worktree's test binaries, and new tests "pass" by not existing. Before building in a
+     different worktree than last time:
+     `git ls-files -z '*.rs' '*Cargo.toml' | xargs -0 touch`, and check that the test count or
+     the new test names match your branch. CI always builds fresh and is not affected.
    - Scratch `C:\curva-scratch\<stream>`. `E:\curva-samples` stays on E:, read only (copy a sample
      to your scratch for timing runs). Old `E:\curva-scratch` stays as it is.
    - **Don't build or run git on `E:` again**, except once to push work that exists only there.
@@ -72,8 +83,8 @@ takes the first issue here that nobody has claimed.*
 | features | Merge #725 once #993 merges (direction 3); queue #982–#985 as they pass → #294 (under way) → **#988 (M4: a shape kind for OPO objects and host-following placements; it blocks architecture's step 2)** → **the owner's hand-check findings, 0.1.5:** #1004 (Alt-drag gumball copy, + cursor), #1005 (Tab through overlapping objects), #1003 (layouts and details) → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #476 (.3dm opening speed and accuracy) → the rest of 0.1.5 (#514, #381, #203/#204/#317, #136), then Backlog, starting with #996 (closing with unsaved changes loses the work) and your plan: #874, #849, #842, #846, #851 |
 | display | Queue #1001 and the Bevy warm-up as they pass → **0.1.5:** #1002 (the owner's finding: a pause of about 1 s before the second step's preview in Box and Ellipsoid) → #227 (display-on-Bevy step 5: speed targets and Rhino figures, under way) → #226 (step 6: styles as settings; shadows come from the view's sun in every style, by the approved spec) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then #911 (audit F-01, critical: the sheet on screen and the PDF drawn by separate code; made `agent-ready` by the owner on 6 December), #997 (tab names for screen readers), then #899 |
 | mesh | #961, #962, #964, #969 through the queue (direction 4) → **0.1.5:** #329 (QuadRemesh: the owner chose to record AdaptiveSize and guide curves as known differences, not to patch quadrs further) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847 (CollapseMeshFace as Rhino's help describes, not its invalid mesh, decided from the CollapseMeshEdge precedent), #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
-| architecture | **M4:** spec approved by the owner on 6 December (#975, merged). #995 (#992, `crates/curva-architecture`) → #998 (Wall command with a live preview, in your own files until #988 lands) → the rest of M4 from #987–#991. The 11 OPO points are filed in the OPO repositories (blockers opo-rs#65, opo#48, opo-rs#66). #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner |
-| testing | Confirm against Rhino 8 and close if fixed: #925 (after #928 and #929), #906 (after #907; Flip still to check), #938 (after #961 merges), #688 (after #725 merges) → rerun the Same\* rows in Rhino. The five 0.1.7 hand checks that need a screen (snapping, typing after a viewport click, previews, gumball, orbiting during Box's preview) wait until the owner is back at the machine; panels and the Edit-menu clipboard passed on 6 December |
+| architecture | **M4:** spec approved by the owner on 6 December (#975, merged). #995 and #998 done. Rebase draft #1021 (document builder, Wall, Door) once #1007, #1008 and #1011 merge, then queue it → joining separate wall objects → layer hatches once display reaches #987 → the rest of M4 from #987–#991. The 11 OPO points are filed in the OPO repositories (blockers opo-rs#65, opo#48, opo-rs#66). #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner |
+| testing | Done on 6 December: #906, #925 closed; #938 confirmed (open only for other options); Shear Copy (#1009) matches headless (#1024 filed); #479 can close (#1020 filed). Next: #1007 against VisualARQ → rerun the Same\* rows in Rhino 8 → confirm or close 0.1.5 issues marked fixed. Waiting: #688 (after #725), #962/#969 (mesh), #475 (needs the owner's 483 MB file). Screen checks wait for a live display: #1002 frame log, #1003 points 1/4/5, #1001 shadows, and the five 0.1.7 hand checks |
 
 ## 6 December 2026 — first orchestrator session (about 02:45 UTC)
 
