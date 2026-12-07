@@ -332,12 +332,22 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
         .set_blur(state.adapter.get_info().device_type != eframe::egui_wgpu::wgpu::DeviceType::Cpu);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
-    egui_renderer
-        .callback_resources
-        .insert(curva_viewport::PilotSeed {
-            instance: state.instance.clone(),
-            adapter: state.adapter.clone(),
-        });
+    let seed = curva_viewport::PilotSeed {
+        instance: state.instance.clone(),
+        adapter: state.adapter.clone(),
+    };
+    // Bevy starts now, on a thread of its own, while the window opens and the model is worked
+    // out, rather than in the first frame.
+    let starting = curva_viewport::PilotStarting::start(
+        seed.clone(),
+        state.device.clone(),
+        state.queue.clone(),
+        state.target_format,
+    );
+    egui_renderer.callback_resources.insert(seed);
+    if let Some(starting) = starting {
+        egui_renderer.callback_resources.insert(starting);
+    }
 }
 
 /// The viewports Curva opens with: the standard ones, with `benchmark`'s scene made in `doc` when

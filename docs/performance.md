@@ -884,6 +884,22 @@ frame (0.7 to 2 s; #1014 makes Bevy's share of it 135 ms from 470 by readying it
 Curva opens). With #963 it should be well under 5 s. A stricter clock, from the window opening,
 would make it a target for opening speed, under #476.
 
+### Bevy readied while Curva opens (6 December 2026)
+
+Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts
+Bevy on a thread of its own as the window opens (`pilot/warm.rs`) and draws there two small views,
+flat and in perspective, with a square of each kind of face, twice (the second time with the sky's
+light ready). The first frame takes that Bevy. Bevy's part of the first frame, from
+`CURVA_FRAME_LOG`, release builds:
+
+| Scene | main | this |
+|---|---|---|
+| *Large* | about 470 ms (29 new pipelines) | 133 to 140 ms (none) |
+| *meshes* | 722 ms | 372 ms (none) |
+| *Medium* | 403 ms | 54 ms (none) |
+
+The time to the first picture gains about 0.3 s on *Large*, within the run-to-run noise.
+
 ## Real project files (19 November 2026)
 
 The owner's own project files, kept on the owner's machine and not named here. `curva
