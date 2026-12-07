@@ -210,10 +210,21 @@ orchestrator the same day, each as "not a blocker; Curva works around it".*
 14. **(opo-format/opo#50) A hosted object has no frame of its own.** *Tried:* placing one built door many
     times, and mirroring it for hinge and swing (point 3). *Happened:* the evaluated door says
     nothing about where its middle is across the wall, or which line it turns about when it opens
-    the other way. Curva works it out from the door's control points (the middle of its depth),
-    and moves the copy across for walls not drawn on their centre line. *Suggest:* the evaluated
-    object gives its insertion frame (origin, along, across) and its mirror lines. Point 3's
-    flips would then use the same frame.
+    the other way. Curva now takes the frame from the wall instead: halfway between the wall's two
+    faces, measured on the wall before its openings are cut. The door's casings and handles make its
+    own middle uneven, and a flipped swing left the frame 3 mm off the wall. Curva still moves the
+    copy across for walls not drawn on their centre line. *Suggest:* the evaluated object gives its
+    insertion frame (origin, along, across) and its mirror lines. Point 3's flips would then use the
+    same frame.
+15. **(opo-format/library#126) The door stop reaches 1 mm below the floor.** *Tried:* building
+    `door-single-swing` with its defaults (lining frame, 900 × 2100) in a 230 mm wall at every detail
+    level, and comparing it with VisualARQ 3's Hinged door. *Happened:* the stop (part `stop`, the
+    jambs and head the leaf closes against) runs from z = −1 mm to 2078 mm, so it stands 1 mm below
+    finished floor level, which the type itself names as z = 0. The cause is `rebate_outline` and
+    `clear_outline`: both start at `-mm(1)`, so that their difference leaves no sliver at the
+    bottom, and `stop_profile` keeps the −1 mm. *Suggest:* start `rebate_outline` at 0 and keep
+    only `clear_outline` at `-mm(1)`. The difference then still has no bottom edge, and the stop
+    stops at the floor.
 
 ## 7. How Curva could improve
 
