@@ -55,7 +55,8 @@ pub use subd_parts::{PartShape, subd_parts};
 pub use timer::{OPTIONAL_FEATURES, baseline_limits, device_descriptor};
 pub use turns::PlacedTurn;
 pub use view_style::{
-    FinishLook, KindFaces, Light, MOST_OUTLINE_PIXELS, Occlusion, OutlineLook, ShadowTone, Style, Surfaces,
+    FinishLook, KindFaces, Light, MOST_OUTLINE_PIXELS, Occlusion, OutlineLook, ShadowTone, Style,
+    Surfaces,
 };
 pub use views::StandardView;
 
