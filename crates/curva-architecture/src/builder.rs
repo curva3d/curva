@@ -235,6 +235,7 @@ fn rebuild_group(
             key: format!("wall {id}"),
             shapes: Some(shapes),
             placement: Some(PLACED_AS_IS),
+            opo_type: None,
         });
     }
     for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
@@ -274,6 +275,7 @@ fn door_copy(
         key,
         shapes: Some(shapes),
         placement: None,
+        opo_type: None,
     })
 }
 
