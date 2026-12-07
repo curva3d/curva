@@ -2,13 +2,62 @@
 
 use crate::Message;
 use crate::commands::arguments::*;
+use crate::commands::edit::parts::of_parts;
 use crate::recipe::Context;
 use crate::recipe::Made;
 use crate::recipe::StepDef;
-use curva_document::Shape;
+use curva_document::{Document, Object, Shape};
 use curva_kernel::Point;
 use curva_kernel::dot;
 use curva_kernel::sub;
+
+/// The box around the boxes given, as its lowest and highest corners.
+fn around(boxes: impl Iterator<Item = (Point, Point)>) -> Option<(Point, Point)> {
+    boxes.reduce(|(lo, hi), (a, b)| {
+        (
+            std::array::from_fn(|i| lo[i].min(a[i])),
+            std::array::from_fn(|i| hi[i].max(b[i])),
+        )
+    })
+}
+
+/// An object's extent, a block's from what it draws.
+pub(crate) fn bounds_of(doc: &Document, object: &Object) -> Option<(Point, Point)> {
+    let Some(instance) = object.shape.as_instance() else {
+        return object.shape.bounds();
+    };
+    around(
+        doc.instance_shapes(&instance)
+            .iter()
+            .filter_map(|(shape, _)| shape.bounds()),
+    )
+}
+
+/// The middle of a box.
+pub(crate) fn middle((low, high): (Point, Point)) -> Point {
+    std::array::from_fn(|i| f64::midpoint(low[i], high[i]))
+}
+
+/// The middle of the box around what changes when the objects `ids` do, where Rhino's Move, Copy
+/// and Scale start when Enter is pressed for a point (measured in Rhino 8): around the objects
+/// together, a block by what it draws; or, when they are the objects of parts picked with
+/// Ctrl+Shift or of picked control points, around those points.
+pub(crate) fn box_centre(cx: &Context<'_>, ids: &[u64]) -> Option<Point> {
+    let extent = if of_parts(cx, ids) {
+        let points = cx.doc.picked_part_points().ok()?;
+        around(points.into_iter().map(|p| (p, p)))
+    } else {
+        around(
+            cx.doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| ids.contains(&o.id))
+                .filter_map(|o| bounds_of(cx.doc, o)),
+        )
+    };
+    extent.map(middle)
+}
 
 /// Every chosen object deformed by `map`: surfaces and solids face by face, curves by their
 /// control points.
