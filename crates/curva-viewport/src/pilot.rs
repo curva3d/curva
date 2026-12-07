@@ -9,8 +9,10 @@ use std::sync::Mutex;
 
 mod clip;
 mod scene;
+mod warm;
 pub use scene::{Lighting, Look};
 use scene::{SharedMeshes, ViewScene};
+pub use warm::PilotStarting;
 
 use crate::Drawing;
 use crate::camera::Lens;
@@ -217,15 +219,13 @@ impl Pilot {
                 view.placed = None;
                 view.lit = None;
             }
-            // A style lit by the sun, as Massing is, lights its view by the sun, with shadows (#551).
-            let lit = if drawing.style.light() == Some(crate::Light::Sun) {
-                Look {
-                    lighting: Lighting::Sunlit,
-                    ..self.look
-                }
-            } else {
-                self.look
-            };
+            // A style lit by the sun, as Massing is, lights its view by the sun (#551); one with its
+            // Shadows layer on casts shadows from the view's sun, whatever the lighting.
+            let mut lit = self.look;
+            if drawing.style.light() == Some(crate::Light::Sun) {
+                lit.lighting = Lighting::Sunlit;
+            }
+            lit.shadows |= drawing.style.shadows;
             view.scene.update(world, &mut self.meshes, drawing, lit);
             let lens = drawing.camera.lens();
             if view.placed != Some((lens, size)) {
@@ -449,18 +449,12 @@ impl Pictures {
     }
 
     /// Draws `drawings` one after another in one frame of the window, as egui draws a window's
-    /// views and a sheet's details.
+    /// views and a sheet's details: each is prepared on the frame's one encoder, and the frame
+    /// goes to the graphics card in one submission, so every write the views make lands before
+    /// any of them is drawn (#1003).
     fn draw_frame(&mut self, drawings: &mut [Drawing], size: [u32; 2]) {
-        self.frame += 1;
-        for drawing in drawings {
-            drawing.frame = self.frame;
-            self.prepare(drawing, size);
-        }
-    }
-
-    /// Hands `drawing` to the graphics card as egui does.
-    fn prepare(&mut self, drawing: &Drawing, size: [u32; 2]) {
         use egui_wgpu::CallbackTrait;
+        self.frame += 1;
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: size,
             pixels_per_point: 1.0,
@@ -468,13 +462,17 @@ impl Pictures {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let extra = drawing.prepare(
-            &self.device,
-            &self.queue,
-            &screen,
-            &mut encoder,
-            &mut self.resources,
-        );
+        let mut extra = Vec::new();
+        for drawing in drawings {
+            drawing.frame = self.frame;
+            extra.extend(drawing.prepare(
+                &self.device,
+                &self.queue,
+                &screen,
+                &mut encoder,
+                &mut self.resources,
+            ));
+        }
         self.queue
             .submit(extra.into_iter().chain([encoder.finish()]));
     }
@@ -673,6 +671,39 @@ mod tests {
         let seed = PilotSeed { instance, adapter };
         let pilot = Pilot::new(&seed, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);
         Some((pilot, device, queue))
+    }
+
+    /// Bevy started on a thread of its own while the window opens has made the pipelines a
+    /// shaded view needs, so the first view drawn after makes none: they took about a second of
+    /// the first frame. Without its small first view, it would have made none yet.
+    #[test]
+    fn bevy_started_ahead_has_made_the_first_views_pipelines() {
+        let _turn = one_at_a_time();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
+            return;
+        };
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
+                .expect("device");
+        let seed = PilotSeed { instance, adapter };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let starting = PilotStarting::start(seed, device, queue, format).expect("a thread");
+        let mut pilot = starting.finish().expect("Bevy started");
+        let made = pilot.pipelines();
+        assert!(made > 0, "no pipelines made ahead");
+        let view = drawing(StandardView::Perspective, square([0.0, 0.0, 1.0], [0.5; 3]));
+        // Drawn a few times, as the window does, until every texture its lighting needs is ready.
+        for _ in 0..4 {
+            assert!(pilot.draw(&view, SIZE).is_some());
+        }
+        assert_eq!(
+            pilot.pipelines(),
+            made,
+            "the first view made pipelines of its own"
+        );
     }
 
     /// A square much larger than the view, through the origin, facing along `normal`, as object
@@ -974,6 +1005,7 @@ mod tests {
         };
         pilot.look = Look {
             lighting: Lighting::Sunlit,
+            shadows: true,
             ..Look::default()
         };
         let small = whole_picture(&mut pilot, &device, &queue, &slab_and_box(1.0));
@@ -996,6 +1028,7 @@ mod tests {
         let view = slab_and_box(1.0e6);
         let sunlit = Look {
             lighting: Lighting::Sunlit,
+            shadows: true,
             ..Look::default()
         };
         pilot.look = sunlit;
@@ -1009,6 +1042,45 @@ mod tests {
         let turned = whole_picture(&mut pilot, &device, &queue, &view);
         let apart = differing(&from_the_start, &turned, 6);
         assert!(apart <= 8, "{apart} pixels differ");
+    }
+
+    /// A style's Shadows layer casts shadows from the view's sun whatever the lighting (#226,
+    /// spec `views-and-styles.md` §2.1): in the Studio look, a box standing on a slab casts its
+    /// shadow once the layer is on, and none while it is off, with the faces as bright as before
+    /// (only darker pixels change); in the Sunlit look, the sun casts one only while it is on.
+    #[test]
+    fn the_shadows_layer_casts_shadows_from_the_views_sun() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, queue)) = pilot() else {
+            return;
+        };
+        let plain = slab_and_box(1.0);
+        let mut shadowed = plain.clone();
+        shadowed.style.shadows = true;
+        for lighting in [Lighting::Studio, Lighting::Sunlit] {
+            pilot.look = Look {
+                lighting,
+                ..Look::default()
+            };
+            let without = whole_picture(&mut pilot, &device, &queue, &plain);
+            let with = whole_picture(&mut pilot, &device, &queue, &shadowed);
+            // Only darker: a shadow adds nothing.
+            let darker = with
+                .chunks(4)
+                .zip(without.chunks(4))
+                .filter(|(w, o)| (0..3).all(|c| w[c] <= o[c]) && (0..3).any(|c| w[c] + 12 < o[c]))
+                .count();
+            assert!(darker > 15, "{lighting:?}: {darker} pixels in shadow");
+            assert!(
+                differing(&with, &without, 12) <= darker + 8,
+                "{lighting:?}: only the shadow differs"
+            );
+            assert_eq!(
+                whole_picture(&mut pilot, &device, &queue, &plain),
+                without,
+                "{lighting:?}: turned off again, no shadow"
+            );
+        }
     }
 
     /// A new selection recolours only the objects whose selection changed (step 5), and does so

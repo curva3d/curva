@@ -19,7 +19,7 @@ impl Command for SelBlockInstanceNamed {
                 let definitions: Vec<u64> = doc
                     .definitions()
                     .iter()
-                    .filter(|d| matches(pattern, &d.name))
+                    .filter(|d| d.opo.is_none() && matches(pattern, &d.name))
                     .map(|d| d.id)
                     .collect();
                 if definitions.is_empty() {

@@ -60,6 +60,7 @@ pub fn write_step_file(
             }),
             Shape::Curve(_)
             | Shape::Instance(_)
+            | Shape::Opo(_)
             | Shape::Annotation(_)
             | Shape::Mesh(_)
             | Shape::SubD(_) => other += 1,

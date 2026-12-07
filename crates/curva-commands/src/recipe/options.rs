@@ -50,6 +50,10 @@ pub enum OptionKind {
     /// Does something in the middle of the run, such as CrvSeam's `Flip`: choosing it is an answer
     /// of its own, [`Value::Word`], which the recipe finds among the others in its place.
     Act,
+    /// The point that answered its step when the command last finished, as Rhino's Rotate offers
+    /// `UseLastCenter`: offered only by a step that lists it ([`StepDef::offering`]), once there
+    /// is such a point, and choosing it answers that step with the point.
+    Last,
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
@@ -88,6 +92,16 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Act,
+            per: None,
+        }
+    }
+
+    /// An option giving its step the point that answered it last time ([`OptionKind::Last`]).
+    #[must_use]
+    pub const fn last(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Last,
             per: None,
         }
     }

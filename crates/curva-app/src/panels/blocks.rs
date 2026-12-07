@@ -6,7 +6,7 @@ impl Curva {
     /// The Blocks panel (spec `docs/specs/blocks.md` §3): each definition with its instance
     /// count and, if linked, its file; buttons to insert, select, update, embed and delete.
     pub(crate) fn blocks_panel(&mut self, ui: &mut egui::Ui) {
-        let definitions = self.doc.definitions().to_vec();
+        let definitions: Vec<_> = self.doc.listed_definitions().cloned().collect();
         if definitions.is_empty() {
             ui.label(self.text.render(&Message::new("ui.blocks.none")));
             return;
