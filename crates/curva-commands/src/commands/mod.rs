@@ -539,6 +539,7 @@ mod tests {
         "SplitMeshEdge",
         "RebuildMesh",
         "Unweld",
+        "Weld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
