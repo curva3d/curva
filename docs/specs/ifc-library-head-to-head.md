@@ -1,7 +1,7 @@
 # IFC library head to head (decision 0031)
 
-**Status:** test done 7 December 2026, by the architecture stream. **Needs the owner's decision:**
-which licence to accept, which settles the library (architecture §13, open decision 4).
+**Status:** test done and decided 7 December 2026, by the architecture stream. The owner decided
+(see [The owner's decision](#the-owners-decision)). Tracked in #1064.
 
 Decision 0031 said the IFC library is chosen at the start of M4, after a head-to-head test: read
 the sample files, write a test building, run IDS checks. This is that test, between the two
@@ -48,25 +48,32 @@ and [ifclite-test.rs](ifc-library-head-to-head/ifclite-test.rs).
 - **Exact curved geometry.** Writing an IfcAdvancedBrep from solidcore will be tested once Curva
   exports its own walls.
 
-## Recommendation
+## Recommendation (as written before the owner's decision)
 
-What decision 0031 expected holds up:
+If the owner had accepted the AGPL, OpenBIM.rs would have read and written IFC. The owner did not,
+so the path below is the one taken.
 
-- **If the owner accepts the AGPL** (or buys the commercial licence): **OpenBIM.rs reads and writes**
-  IFC. It is the only one that writes IFC 4.3 from Rust, it checks against the schema while it
-  writes, and it round-trips without loss. **IFClite cross-checks in CI**: it reads every file Curva
-  writes and measures the solids, a second, independent reader. It is used only in tests, never
-  shipped, but it is still MPL-2.0, which needs the owner's approval.
-- **If not:** IFClite reads and checks, and **Curva writes IFC itself**. That means writing the STEP
-  file format, the IFC entities and the schema checks that OpenBIM.rs already has. It is the most
-  work of the three paths.
-
-Curva is GPL-3.0 (decision 0025), and GPLv3 code can be combined with AGPLv3 code. The AGPL adds
-one condition: anyone using a modified Curva over a network must be offered its source. That would
-matter only for an online Curva service. A lawyer should confirm this.
+- **Curva writes its own IFC export**, which is the most work of the three paths: the STEP file
+  format, the IFC entities and the schema checks that OpenBIM.rs already has.
+- **IFClite reads IFC** and checks the files Curva writes, as a test-only cross-check.
 
 ## The owner's decision
 
-1. **OpenBIM.rs under the AGPL** (or commercially), yes or no.
-2. **IFClite (MPL-2.0) in tests**, as the cross-check, yes or no.
-3. **The buildingSMART sample files:** may the stream download them for CI?
+Decided 7 December 2026, relayed by the orchestrator in the owner's words: "Agree with everything."
+
+1. **OpenBIM.rs: no**, neither under the AGPL nor a commercial licence. Curva writes its own IFC
+   export.
+2. **IFClite: yes**, to read IFC, and as a test-only cross-check of the IFC files Curva writes.
+   It is MPL-2.0 and is not shipped.
+3. **buildingSMART samples: yes.** The automated tests use the 5.5 MB Certification-datasets set
+   (CC-BY-4.0) and a few files picked from the community set. The test-data folder carries a
+   notice that credits buildingSMART. The 210 MB community collection is not committed.
+
+Background for the decision: OpenBIM.rs's commercial licence has no published price; it is granted
+only by separate written agreement. Curva is GPL-3.0 (decision 0025), which can be combined with
+AGPL-3.0 code, but the AGPL would add a duty to offer source to people who use a modified Curva
+over a network. A lawyer would need to confirm what that means for Curva's plugin exception and its
+MIT or Apache-2.0 libraries.
+
+Follow-up: #1064 (M4, label architecture), "IFC: own writer, IFClite reader and cross-check,
+buildingSMART samples".
