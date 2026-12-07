@@ -17,6 +17,8 @@ pub enum Shape {
     Mesh(curva_mesh::Mesh),
     /// A SubD: a cage of points smoothed into a surface (spec `mesh-and-subd.md` §2.2).
     SubD(curva_mesh::SubD),
+    /// A wall, a door or another object of the OPO format (`opo`, #988).
+    Opo(crate::opo::OpoObject),
 }
 
 impl Shape {
@@ -29,7 +31,8 @@ impl Shape {
             | Self::Instance(_)
             | Self::Annotation(_)
             | Self::Mesh(_)
-            | Self::SubD(_) => None,
+            | Self::SubD(_)
+            | Self::Opo(_) => None,
         }
     }
 
@@ -42,7 +45,8 @@ impl Shape {
             | Self::Instance(_)
             | Self::Annotation(_)
             | Self::Mesh(_)
-            | Self::SubD(_) => None,
+            | Self::SubD(_)
+            | Self::Opo(_) => None,
         }
     }
 
@@ -51,6 +55,18 @@ impl Shape {
     pub fn mesh(&self) -> Option<&curva_mesh::Mesh> {
         match self {
             Self::Mesh(mesh) => Some(mesh),
+            _ => None,
+        }
+    }
+
+    /// The block instance it draws as: a block instance itself, or an OPO object's built copy,
+    /// placed, once built. What draws, measures, explodes and exports instances takes OPO
+    /// objects through this.
+    #[must_use]
+    pub fn as_instance(&self) -> Option<crate::blocks::Instance> {
+        match self {
+            Self::Instance(instance) => Some(*instance),
+            Self::Opo(opo) => opo.instance(),
             _ => None,
         }
     }
@@ -69,7 +85,7 @@ impl Shape {
     #[must_use]
     pub fn bounds(&self) -> Option<(Point, Point)> {
         match self {
-            Self::Instance(_) => None,
+            Self::Instance(_) | Self::Opo(_) => None,
             Self::Annotation(annotation) => annotation_bounds(annotation),
             Self::Body(body) => body.bounds().ok(),
             Self::Mesh(mesh) => mesh.bounds(),
@@ -100,6 +116,7 @@ impl Shape {
             Self::Annotation(annotation) => Self::Annotation(annotation.translated(by)),
             Self::Mesh(mesh) => Self::Mesh(mesh.translated(by)),
             Self::SubD(subd) => Self::SubD(subd.translated(by)),
+            Self::Opo(opo) => Self::Opo(opo.placed(&crate::blocks::moved_by(by))),
         }
     }
 
@@ -119,6 +136,7 @@ impl Shape {
             Self::Annotation(annotation) => Self::Annotation(annotation.mapped(change)),
             Self::Mesh(mesh) => Self::Mesh(mesh.mapped(change)),
             Self::SubD(subd) => Self::SubD(subd.mapped(change)),
+            Self::Opo(opo) => Self::Opo(opo.placed(&crate::blocks::of_similarity(change))),
         }
     }
 
@@ -128,8 +146,9 @@ impl Shape {
         match self {
             Self::Curve(curve) => vec![curve.clone()],
             Self::Body(body) => body.edge_curves().unwrap_or_default(),
-            // An instance's lines come from its definition, which the document resolves.
-            Self::Instance(_) => Vec::new(),
+            // An instance's lines, and an OPO object's, come from its definition, which the
+            // document resolves.
+            Self::Instance(_) | Self::Opo(_) => Vec::new(),
             Self::Annotation(annotation) => annotation_curves(annotation),
             Self::Mesh(mesh) => mesh_edges(mesh),
             // A SubD's cage, the lines its points are moved by.

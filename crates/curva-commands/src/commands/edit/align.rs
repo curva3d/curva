@@ -7,7 +7,7 @@
 use crate::Message;
 use crate::commands::Change;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_document::{Document, Object, Shape};
+use curva_document::{Document, Object};
 use curva_kernel::{Point, dot};
 
 /// Rhino's ways of aligning, by the names Rhino takes.
@@ -27,10 +27,10 @@ pub struct Align;
 
 /// An object's extent, a block's from what it draws.
 fn bounds_of(doc: &Document, object: &Object) -> Option<(Point, Point)> {
-    let Shape::Instance(instance) = &object.shape else {
+    let Some(instance) = object.shape.as_instance() else {
         return object.shape.bounds();
     };
-    doc.instance_shapes(instance)
+    doc.instance_shapes(&instance)
         .iter()
         .filter_map(|(shape, _)| shape.bounds())
         .reduce(|(lo, hi), (a, b)| {

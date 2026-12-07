@@ -6,3 +6,6 @@
 
 The OPO engine loads objects only from a folder, so the crate writes these to a cache folder
 the first time they are needed.
+- `door-single-swing/object.ifcx`: the OPO library's single swing door, built with `opo build`
+  from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its size layers
+  (`layers/sizes-*.ifcx`) are not built in yet.
