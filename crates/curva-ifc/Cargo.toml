@@ -9,3 +9,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# IFClite (MPL-2.0): the test-only cross-check that reads Curva's files back (owner, 7 December
+# 2026). Not shipped; the exception is in deny.toml.
+ifc-lite-core = "32.0.0"
+ifc-lite-geometry = "32.0.0"
+rustc-hash = "2"
