@@ -1,10 +1,11 @@
-//! `Copy`, as in Rhino: places copies of objects at each point given, until Enter. `InPlace` adds
-//! a copy where the objects are and ends; `Vertical` places copies straight up or down from the
+//! `Copy`, as in Rhino: places copies of objects at each point given, until Enter. Enter for the
+//! point to copy from takes the middle of the box around them, as in Rhino 8. `InPlace` adds a
+//! copy where the objects are and ends; `Vertical` places copies straight up or down from the
 //! plane being drawn on. Rhino's `FromLastPoint`, `UseLastDistance` and `UseLastDirection` are
 //! still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
-use crate::commands::edit::move_objects::{end, end_step};
+use crate::commands::edit::move_objects::{end, end_step, start};
 use crate::commands::{Change, changed};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::sub;
@@ -29,15 +30,20 @@ impl Recipe for CopyObjects {
         if cx.values.is_empty() {
             return steps;
         }
-        steps.push(StepDef::point("prompt.copy.from").offering(&[IN_PLACE]));
-        let Some(from) = cx.values.get(1).and_then(Value::point) else {
+        steps.push(
+            StepDef::point("prompt.copy.from")
+                .offering(&[IN_PLACE])
+                .optional(),
+        );
+        let Some(from) = start(cx, 1) else {
             return steps;
         };
         // One step per copy placed, then one more, which Enter answers to end.
         for _ in 2..cx.values.len() {
             steps.push(end_step(cx, "prompt.copy.to", from).offering(&[VERTICAL]));
         }
-        if cx.values.last() != Some(&Value::Empty) {
+        // Enter for the point to copy from does not end the copies.
+        if cx.values.len() == 2 || cx.values.last() != Some(&Value::Empty) {
             steps.push(
                 end_step(cx, "prompt.copy.to", from)
                     .offering(&[VERTICAL])
@@ -53,7 +59,7 @@ impl Recipe for CopyObjects {
         };
         let mut changes: Vec<Change> = Vec::new();
         let mut guides = Vec::new();
-        if let Some(from) = cx.values.get(1).and_then(Value::point) {
+        if let Some(from) = start(cx, 1) {
             for value in &cx.values[2..] {
                 if let Some(to) = end(cx, from, Some(value)) {
                     changes.push(Change::Move(sub(to, from)));
@@ -83,6 +89,30 @@ mod tests {
         let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
         doc.select(&[id]);
         doc
+    }
+
+    #[test]
+    fn enter_copies_from_the_middle_of_the_box_and_goes_on_placing() {
+        let mut doc = one_selected_line();
+        let processor = run(&mut doc, &["copy"]);
+        assert!(
+            processor
+                .prompt()
+                .unwrap()
+                .starts_with("Point to copy from. Press Enter to use bounding box center")
+        );
+        let processor = run(&mut doc, &["copy", "", "5,0", "0,5"]);
+        assert!(processor.is_running(), "Enter for the start ends nothing");
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3);
+        assert_eq!(
+            *objects[1].curve().unwrap(),
+            Curve::line([4.5, 0.0, 0.0], [5.5, 0.0, 0.0]).unwrap()
+        );
+        assert_eq!(
+            *objects[2].curve().unwrap(),
+            Curve::line([-0.5, 5.0, 0.0], [0.5, 5.0, 0.0]).unwrap()
+        );
     }
 
     #[test]

@@ -16,6 +16,37 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 6 December 2026, evening (orchestrator's order: 0.1.5 first)
+
+- **Merged:** Shear's Copy option, as in Rhino 8 (#1009, part of #514).
+- **In the merge queue:** walls and doors in the document, which follow their walls (#1011, part of #988); with the gumball, Alt held before the press copies and the pointer shows a + (#1017, closes #1004). Walls and doors through `.3dm` files (#1013, closes #988) goes next, with main merged into it once #1011 is in.
+- **In checks:** Tab steps through the objects under the pointer, and a click finds faces as Rhino 8 does (#1022, closes #1005). Its "weakened tests" check flagged #1009's new Shear test as deleted, because the branch predated #1009; main is now merged into it.
+- **#1003 (details on layouts, the owner's hand check), #1032:** measured in Rhino 8 first, then:
+  - **A selected detail now shows its frame in the selection colour.** The line renderer kept one selection table for all views, and a sheet's details, drawn after it in the same frame, wrote an empty one over it, so nothing selected on a sheet with details was ever lit. Each view now has its own table (`curva-viewport`, with the display stream's go-ahead, in its own commit). The renderer tests now send a frame in one submission, as egui does.
+  - **An active detail looks as in Rhino 8:** its frame two points wide, inward, in its own colour; inside, the model on its display mode's background with the grid.
+  - **No box after a double-click:** the double-click's second press is dropped, so no selection box stretches from it after entering or leaving a detail, or while editing a note.
+  - Leaving by a double-click outside, and Perspective inside a detail, already worked as in Rhino; written into `docs/specs/layouts.md`.
+- **Measured in Rhino 8 (6 December):** in layout space a detail is picked only by its frame (a click in the middle or 2 mm inside picks nothing); a selected frame is 1 px yellow; an active detail's frame is 2 px, inward, with the viewport's grey and grid inside; Perspective in an active detail turns only the detail. A click offers every object whose lines are within the pick box, and every object with a face under the pointer, at any depth.
+- **Filed:** #1012 (blocks from a `.3dm` file in another unit come in scaled twice), #1016 (dragging an object moves it, and Alt copies, as in Rhino 8).
+- **For the display stream:** the over-details pass also draws renderer-wide state (`surfaces`, `circles`, `turns`, `big_turns`, `mesh_wires`) left by the last detail; the display stream is taking it after #1028.
+- **To watch in hand checks:** a click over a big mesh now also tests its faces (#1022); the display stream flagged this as possibly slow on meshes like the *meshes* scene's rings.
+- **Waiting for the owner:** #725 (BoundingBox), whose renamed test needs the owner's yes in chat with this stream.
+- **To try by hand:** a detail selected by its frame, and one worked in (#1003); Tab over several objects (#1022); Alt held before a gumball drag (#1017).
+- **Next (0.1.5):** #514's remaining options, measured in Rhino 8 first (Rotate, Scale, Copy, Mirror, Move, Join, Trim, Split, Offset); #203, #204 and #317 (live plans); #136; #381 once solidcore has the fix.
+
+## Features stream — 6 December 2026, later (orchestrator's order: 0.1.5 first)
+
+- **Following `status/orchestrator.md`** (decision 0042): #725, then tidy-up #178, then 0.1.5.
+- **#725 (BoundingBox):** brought up to date with main; it passes here and its checks are running. Not merged: the renamed test needs the owner's yes in chat with this stream. The yes noted on the pull request was relayed by the orchestrator, and this stream takes no session's message as the owner's approval.
+- **Closed:** tidy-up #178 (#298, #301, #620 and #960 finished it: `curva-app` has no size exceptions left). #479 (#500 and #580 finished it: Open shows the file's saved views, else the whole model).
+- **Waiting for the owner's file:** #475 (what else runs when the house is selected) and #476 (opening faster than Rhino). Both need the owner's 483 MB architecture `.3dm`, which isn't in `E:\curva-samples`.
+- **In checks:** hatches from `.3dm` files drawn as Rhino 8 draws them (#983, closes #477). Outline corners were cut; lines along an outline were drawn where Rhino leaves them out; pieces ended up to 3e-4 of a circle's radius off. Measured on every default Rhino pattern in three ways, a circle with a hole, and a tilted plane: all match Rhino's exploded hatches piece for piece. Dots couldn't be compared from a script, since Rhino's Explode gives nothing for them.
+- **In checks:** a plan Rhino turned on the sheet comes in turned (#982, closes #478). Lenses, display modes, lock, scales and per-detail clipping were measured in Rhino 8 and already matched.
+- **In checks:** panels open at a few standard widths, with the side column at 400 points instead of 325 (#984, closes #488). Not seen on screen.
+- **Rhino:** this stream's test Rhino wrote `RhinoAutosave.3dm` while measuring. The version from before is kept in `E:\curva-scratch\features\rhino-backup-2026-12-06-477`. The settings file differs only by command counts other Rhinos added.
+- **To try by hand:** the panel widths (#984); hatches in the owner's files (#983); a turned plan's detail (#982).
+- **Next (0.1.5):** #294 (dimensions follow their objects), #514 (options against Rhino 8), #203, #204 and #317 (live plans), #136, and #381 once solidcore has the fix. Then Backlog: #981 (OffsetCrvOnSrf, from the testing stream), #874, #849, #842, #846, #851.
+
 ## Features stream — 5 and 6 December 2026 (owner away until about 8 December)
 
 - **Merged:** the Status panel's aids wrap onto a second row when the window is narrow (#932, option B of the mock-ups the owner chose). Polygon's `Mode`, `Edge` (with `Flip`) and `Star`, as Rhino 8 measured (#934, #931); a distance prompt now takes a typed point too, as Rhino's do. Rhino 8's selections by kind (#940, part of #851): SelClosedPolysrf, SelOpenPolysrf, SelTrimmedSrf, SelUntrimmedSrf, SelShortCrv, SelSmall, SelDim, SelText, SelLeader, SelHatch, SelDot, SelClippingPlane and SelBlockInstance.
@@ -808,3 +839,9 @@ required check, and pull requests that touch no website files merge without it.
 - Serpentine3D's geometry is done by OpenCascade (C++), so its geometric logic cannot be ported
   directly; only commands, prompts, options and interaction flow port. See decision 0003.
 - The kernel choice is untested. M0 exists to test it before M1 starts. See decision 0004.
+
+**Logo (6 December 2026, decision 0044)**
+- The owner chose the Round 18 "Strong" ribbon, black and white only. All logo assets were regenerated from it: `docs/design/brand/` (icons, marks, lockups), `packaging/icons/` (`curva.svg`, PNGs, `curva.ico`, hicolor sizes), `website/public/assets/` (favicons, header marks, `og.png`) and the README renders.
+- Not yet checked: a Windows build and installer showing the new icon, and the website build. Small sizes (16 and 24 px) are soft; a separate small mark is possible if needed.
+- The owner has not approved merging. The pull request stays a draft until he does.
+

@@ -26,7 +26,7 @@ pub enum Lighting {
     /// A soft light from the viewer and a little from above, whichever way the view turns.
     #[default]
     Studio,
-    /// A sun from a fixed direction, casting shadows, and light from the sky.
+    /// A sun from a fixed direction, and light from the sky.
     Sunlit,
 }
 
@@ -37,6 +37,9 @@ pub struct Look {
     pub lighting: Lighting,
     /// 0 is matte, 1 is polished.
     pub shine: f32,
+    /// Whether the view's sun casts shadows, whatever the lighting: in the Studio look it is added
+    /// softly for them ([`crate::Style::shadows`]).
+    pub shadows: bool,
 }
 
 impl Default for Look {
@@ -44,6 +47,7 @@ impl Default for Look {
         Self {
             lighting: Lighting::Studio,
             shine: 0.6,
+            shadows: false,
         }
     }
 }
@@ -58,6 +62,10 @@ const STUDIO_AMBIENT: f32 = 0.0;
 const HEADLIGHT_RAISE: f32 = 0.35;
 const HEADLIGHT_SHIFT: f32 = 0.25;
 const SUN_LUX: f32 = 3_500.0;
+/// How much of the headlight goes to the view's sun when a Studio-lit style shows shadows
+/// (#226): shadows come from the view's sun whatever the lighting (spec `views-and-styles.md`
+/// §2.1), here added softly, so the faces stay as bright and only the shadows darken.
+const STUDIO_SUN_LUX: f32 = 500.0;
 const SKY_AMBIENT: f32 = 60.0;
 /// The sun of the Sunlit look: from the south-west, 40 degrees above the horizon.
 const SUN_FROM: [f32; 3] = [-0.54, -0.54, 0.64];
@@ -336,10 +344,10 @@ impl ViewScene {
                 }
             }
         }
-        if look.lighting == Lighting::Sunlit && (new_view || new_look) {
+        if look.shadows && (new_view || new_look) {
             // Shadows reach from just in front of the viewer to well past what it looks at, in
             // millimetres (Bevy's defaults are for metres), set again whenever the camera moves
-            // or the look turns Sunlit.
+            // or the look changes, on the sun, which casts them (`light`).
             let distance = drawing.camera.distance as f32;
             world.entity_mut(self.sun).insert(
                 bevy::light::CascadeShadowConfigBuilder {
@@ -394,8 +402,8 @@ impl ViewScene {
         // Only now, once the parts of each object are listed again: parts removed above would
         // still be listed before, and a new style reaching for them crashed (#811).
         self.restyle(world, &drawing.style);
-        // Only a Studio-lit view casts no shadows (`light`).
-        let open = !drawing.clips.is_empty() || look.lighting != Lighting::Studio;
+        // Shadows are cast from the same triangles, backs too (`light`).
+        let open = !drawing.clips.is_empty() || look.shadows;
         self.leave_out_backs(world, &lens, &drawing.objects, open);
     }
 
@@ -464,10 +472,16 @@ impl ViewScene {
     /// Switches this view's lights for `look`.
     fn light(&self, world: &mut World, look: Look) {
         let studio = look.lighting == Lighting::Studio;
+        // Shadows always come from the view's sun; a Studio-lit view lends it some headlight.
+        let lent = if studio && look.shadows {
+            STUDIO_SUN_LUX
+        } else {
+            0.0
+        };
         for (entity, lux, shadows) in [
             (
                 self.headlight,
-                if studio { HEADLIGHT_LUX } else { 0.0 },
+                if studio { HEADLIGHT_LUX - lent } else { 0.0 },
                 false,
             ),
             (
@@ -475,7 +489,7 @@ impl ViewScene {
                 if studio { LIGHT_FROM_ABOVE_LUX } else { 0.0 },
                 false,
             ),
-            (self.sun, if studio { 0.0 } else { SUN_LUX }, !studio),
+            (self.sun, if studio { lent } else { SUN_LUX }, look.shadows),
         ] {
             if let Some(mut light) = world.get_mut::<DirectionalLight>(entity) {
                 light.illuminance = lux;

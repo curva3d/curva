@@ -1,6 +1,7 @@
 //! Rhino 8's `MeshEllipsoid`, `SubDEllipsoid`, `MeshTruncatedCone` and `SubDTruncatedCone` (#847),
 //! on `curva-mesh`'s `ellipsoid.rs` and `truncated_cone.rs`. Prompts, options and defaults as
-//! measured on 3 December 2026.
+//! measured on 3 December 2026; the SubD ones start from the counts a fresh Rhino 8 gave the testing
+//! stream on 5 December (#938).
 
 use super::primitives::*;
 use crate::Message;
@@ -46,8 +47,8 @@ impl<const SUBD: bool> Recipe for Ellipsoided<SUBD> {
         "meshellipsoid"
     };
     const OPTIONS: &'static [OptionDef] = &[
-        faces_for(VERTICAL, SUBD, 10),
-        faces_for(AROUND, SUBD, 10),
+        faces_for(VERTICAL, SUBD, 3),
+        faces_for(AROUND, SUBD, 4),
         OptionDef::name(CAP_STYLE, if SUBD { "Quad" } else { "Tri" }),
     ];
 
@@ -125,13 +126,13 @@ impl<const SUBD: bool> Recipe for TruncatedConed<SUBD> {
         "meshtruncatedcone"
     };
     const OPTIONS: &'static [OptionDef] = if SUBD {
-        // Rhino's SubDTruncatedCone starts with 8 faces up and 3 around.
+        // Rhino's SubDTruncatedCone starts open, with 2 faces up and 4 around (#938).
         const {
             &[
                 OptionDef::toggle(DIAMETER, false),
-                OptionDef::toggle(SOLID, true),
-                faces_for(VERTICAL, true, 8),
-                faces_for(AROUND, true, 3),
+                OptionDef::toggle(SOLID, false),
+                faces_for(VERTICAL, true, 2),
+                faces_for(AROUND, true, 4),
             ]
         }
     } else {
@@ -223,7 +224,8 @@ mod tests {
 
     #[test]
     fn each_default_matches_rhinos_counts() {
-        // Rhino 8 (3 December 2026): points and faces.
+        // Rhino 8 (3 December 2026; the SubD ones in a fresh Rhino 8, 5 December, #938): points
+        // and faces.
         let cases: [(&[&str], _); 4] = [
             (
                 &["meshellipsoid", "0,0,0", "3,0,0", "0,2,0", "0,0,1"],
@@ -232,9 +234,9 @@ mod tests {
             (&["meshtruncatedcone", "0,0,0", "2", "3", "1"], (132, 120)),
             (
                 &["subdellipsoid", "0,0,0", "3,0,0", "0,2,0", "0,0,1"],
-                (92, 90),
+                (10, 8),
             ),
-            (&["subdtruncatedcone", "0,0,0", "2", "3", "1"], (27, 26)),
+            (&["subdtruncatedcone", "0,0,0", "2", "3", "1"], (12, 8)),
         ];
         for (steps, want) in cases {
             let mesh = made(steps);

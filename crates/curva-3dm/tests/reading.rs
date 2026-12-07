@@ -581,6 +581,53 @@ fn rhinos_clipping_plane_comes_in_cutting_its_views() {
 }
 
 #[test]
+fn rhinos_styles_give_their_arrowheads_and_places() {
+    // Rhino 8 shows this file's "Plans" style with solid triangle arrowheads at both ends and on
+    // leaders, lengths to 1 place and angles to 2 (measured in a slot, 7 December 2026).
+    let path = format!(
+        "{}/tests/files/v8_annotation_for_v5.3dm",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let model = curva_3dm::read::read(&std::fs::read(path).unwrap()).unwrap();
+    let plans = model
+        .dim_styles
+        .iter()
+        .find(|s| s.name == "Plans")
+        .expect("the Plans style");
+    assert_eq!(plans.arrows, [curva_3dm::model::SOLID_TRIANGLE; 3]);
+    assert_eq!(plans.length_resolution, 1);
+    assert_eq!(plans.angle_resolution, 2);
+}
+
+#[test]
+fn rhinos_radius_and_diameter_marks_come_in_once() {
+    // Rhino keeps the mark in a radial dimension's text, `R<>` or `Ø<>`, in Rhino 5 files and
+    // Rhino 8 ones; Curva adds the mark to the value, so the text is only the value.
+    for name in ["v5_annotation.3dm", "v8_annotation_for_v5.3dm"] {
+        let (doc, _) = open(name);
+        let mut marks = Vec::new();
+        for o in &doc.state().objects {
+            let Shape::Annotation(a @ curva_document::annotation::Annotation::Radial(r)) = &o.shape
+            else {
+                continue;
+            };
+            assert_eq!(r.text, None, "{name}");
+            let shown = curva_document::shape::annotation_parts(a, doc.state(), None)
+                .unwrap()
+                .text
+                .content;
+            let mark = if r.diameter { "Ø" } else { "R" };
+            assert!(
+                shown.starts_with(mark) && !shown[mark.len()..].starts_with(mark),
+                "{name}: {shown}"
+            );
+            marks.push(mark);
+        }
+        assert_eq!(marks, ["R", "Ø"], "{name}");
+    }
+}
+
+#[test]
 fn rhino_5_annotation_comes_in_as_rhino_reads_it() {
     use curva_document::annotation::{Annotation, DimensionKind, TextAlign};
     // Rhino 8 saved the same notes, dimensions and leader as a Rhino 5 file and a Rhino 8 one.
@@ -790,4 +837,60 @@ fn rhinos_turned_details_show_the_model_where_rhino_does() {
         }
     }
     assert_eq!(layout.details.len(), 2);
+}
+
+#[test]
+fn a_plan_rhino_turned_on_the_sheet_comes_in_turned() {
+    // Rhino 8, 6 December 2026 (#478): a Top detail at 1:50 whose camera was turned 30° about
+    // its line of sight, as a plan is turned to fit the sheet. Rhino gives it this camera; it came
+    // in square. Set on a detail of another Rhino file, as Rhino's own is too big to keep.
+    let path = format!(
+        "{}/tests/turned_details/v8_detail_turned.3dm",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut model = curva_3dm::read::read(&std::fs::read(path).unwrap()).unwrap();
+    let up = [-0.499_999_999_999_999_94, 0.866_025_403_784_438_7, 0.0];
+    let detail = model
+        .objects
+        .iter_mut()
+        .find_map(|o| match &mut o.geometry {
+            curva_3dm::model::Geometry::Detail(d) => Some(d),
+            _ => None,
+        })
+        .unwrap();
+    detail.view.parallel = true;
+    detail.view.direction = [0.0, 0.0, -1.0];
+    detail.view.up = up;
+    detail.view.target = [2000.0, 1500.0, 0.0];
+    detail.view.location = [2000.0, 1500.0, 10_000.0];
+    detail.ratio = 0.02;
+    let (doc, _) = curva_3dm::import::open(&model);
+    let turned = &doc.state().layouts[0].details[0];
+    assert_eq!(turned.projection, "Top");
+    let look = turned.look.expect("turned");
+    assert_eq!(look.direction, [0.0, 0.0, -1.0]);
+    assert!(
+        (0..3).all(|k| (look.up[k] - up[k]).abs() < 1e-12),
+        "{look:?}"
+    );
+    assert_eq!(turned.line_of_sight(), (look.direction, look.up));
+    // Square, it keeps none, as before.
+    detail_square(&model);
+}
+
+/// The same detail square on the sheet comes in with no turn.
+fn detail_square(model: &curva_3dm::model::Model) {
+    let mut model = model.clone();
+    for o in &mut model.objects {
+        if let curva_3dm::model::Geometry::Detail(d) = &mut o.geometry {
+            d.view.up = [0.0, 1.0, 0.0];
+        }
+    }
+    let (doc, _) = curva_3dm::import::open(&model);
+    assert!(
+        doc.state().layouts[0]
+            .details
+            .iter()
+            .all(|d| d.look.is_none() || d.scale.is_none())
+    );
 }

@@ -284,6 +284,7 @@ pub(super) const ORDER: &[&str] = &[
     "SwapMeshEdge",
     "CollapseMeshEdge",
     "SplitMeshEdge",
+    "CollapseMeshVertex",
     "ExtractIsocurve",
     "ShrinkTrimmedSrf",
     "BlendSrf",
@@ -377,4 +378,5 @@ pub(super) const ORDER: &[&str] = &[
     "NamedCPlane",
     "SetDisplayMode",
     "Styles",
+    "Wall",
 ];

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/design/brand/logo-3d/renders/set/white-mark.png">
-    <img src="docs/design/brand/logo-3d/renders/set/black-mark.png" width="120" alt="Curva's logo: one closed curve, a soft tube that reads C from the front and U from above">
+    <img src="docs/design/brand/logo-3d/renders/set/black-mark.png" width="120" alt="Curva's logo: a soft, shaded loop that reads C from the front and U from above">
   </picture>
 </p>
 

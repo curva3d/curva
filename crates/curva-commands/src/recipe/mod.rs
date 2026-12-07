@@ -342,6 +342,19 @@ fn second_key(key: &str) -> String {
     format!("{key}.second")
 }
 
+/// The point remembered under `key`, kept as its three coordinates ([`OptionKind::Last`]).
+fn remembered_point(doc: &Document, key: &str) -> Option<Point> {
+    let [x, y, z] = ["x", "y", "z"].map(|axis| doc.remembered(&format!("{key}.{axis}")));
+    Some([x?, y?, z?])
+}
+
+/// Remembers `point` under `key`, for [`remembered_point`].
+fn remember_point(doc: &mut Document, key: &str, point: Point) {
+    for (axis, value) in ["x", "y", "z"].into_iter().zip(point) {
+        doc.remember(&format!("{key}.{axis}"), value);
+    }
+}
+
 /// A command stated as its options, its steps and what it makes.
 pub trait Recipe: Default + 'static {
     /// Its name, which also keys its remembered options.

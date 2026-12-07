@@ -1,5 +1,6 @@
 //! Drawing a space's objects: an object that has not changed keeps what it drew, the others are
-//! drawn again, curves on all the processor's threads at once.
+//! drawn again, those that need nothing held between objects on all the processor's threads at
+//! once.
 
 use std::sync::Arc;
 
@@ -11,10 +12,13 @@ use super::{MeshCache, Outlines, block_has_fields, has_fields, same_context};
 impl Outlines {
     /// The objects in one space: the model's (`None`) or a layout's sheet (spec `layouts.md`).
     ///
-    /// Curves drawn again are drawn first, on all the processor's threads, as each needs nothing
-    /// but itself (the *Large* scene's 10,000 splines took 7 seconds one after another); then
-    /// every other object in turn, sharing the meshes made so far. What each draws as is added in
-    /// the model's order either way.
+    /// Curves, solids and surfaces, meshes, and instances of blocks holding only those, are
+    /// drawn first, on all the processor's threads, as each needs nothing held between objects
+    /// but the meshes its copies share, made before ([`MeshCache::refresh`]): the *Large*
+    /// scene's 10,000 splines took 7 seconds one after another, its 10,000 solids' exact edges
+    /// 5, and the *meshes* scene's 16 rings 17. Each run of them asks a geometry engine of its
+    /// own, or the solids would wait for the process's one. Then every other object in turn,
+    /// sharing what is held. What each draws as is added in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
         cache.refresh(state);
@@ -61,19 +65,11 @@ impl Outlines {
             })
             .collect();
         let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
-        // Curves drawn again use nothing from the cache, so each thread has an empty one.
-        let curves: Vec<Option<Outlines>> = objects
-            .par_iter()
-            .zip(kept.par_iter())
-            .map_init(MeshCache::default, |unused, (object, (_, part))| {
-                (part.is_none() && matches!(object.shape, Shape::Curve(_)))
-                    .then(|| Self::of_object(state, object, layer_of(object), unused))
-            })
-            .collect();
+        let at_once = drawn_at_once(state, &objects, &kept);
         let mut outlines = Self::default();
-        for ((object, (chain, part)), curve) in objects.into_iter().zip(kept).zip(curves) {
+        for ((object, (chain, part)), drawn) in objects.into_iter().zip(kept).zip(at_once) {
             let part = part
-                .or(curve)
+                .or(drawn)
                 .unwrap_or_else(|| Self::of_object(state, object, layer_of(object), cache));
             outlines.append(&part);
             cache
@@ -87,6 +83,86 @@ impl Outlines {
             });
         }
         outlines
+    }
+}
+
+/// What each of `objects` not `kept` draws as, for those that can be drawn on any thread
+/// ([`on_any_thread`]). The objects go in runs, each on a thread with a cache of its own, which
+/// goes when it is done (a body's mesh is shared with its copies already, so taking it again
+/// costs nothing), and a geometry engine of its own: on the process's one engine the solids'
+/// exact edges wait for one another.
+fn drawn_at_once(
+    state: &State,
+    objects: &[&Arc<Object>],
+    kept: &[(Vec<Layer>, Option<Outlines>)],
+) -> Vec<Option<Outlines>> {
+    let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
+    let runs: Vec<Vec<Option<Outlines>>> = runs_of(objects)
+        .into_par_iter()
+        .map(|run| {
+            curva_kernel::parallel::on_own_engine(|| {
+                let mut own = MeshCache::default();
+                let mut drawn = Vec::with_capacity(run.len());
+                for (object, (_, part)) in objects[run.clone()].iter().zip(&kept[run]) {
+                    drawn.push(
+                        (part.is_none() && on_any_thread(state, &object.shape, 0)).then(|| {
+                            Outlines::of_object(state, object, layer_of(object), &mut own)
+                        }),
+                    );
+                }
+                drawn
+            })
+        })
+        .collect();
+    runs.into_iter().flatten().collect()
+}
+
+/// `objects` split into runs of about the same work, in order: four for each of the processor's
+/// threads, though none of fewer than 64 objects, which would ask for more geometry engines than
+/// the work is worth. A mesh counts as one object for each thousand faces, so the *meshes*
+/// scene's 16 big rings go on threads of their own rather than all in one run.
+fn runs_of(objects: &[&Arc<Object>]) -> Vec<std::ops::Range<usize>> {
+    let work = |object: &Object| match &object.shape {
+        Shape::Mesh(mesh) => 1 + mesh.face_count() / 1000,
+        _ => 1,
+    };
+    let all: usize = objects.iter().map(|o| work(o)).sum();
+    let each = all.div_ceil(4 * rayon::current_num_threads()).max(64);
+    let mut runs = Vec::new();
+    let (mut start, mut so_far) = (0, 0);
+    for (i, object) in objects.iter().enumerate() {
+        so_far += work(object);
+        if so_far >= each {
+            runs.push(start..i + 1);
+            (start, so_far) = (i + 1, 0);
+        }
+    }
+    if start < objects.len() {
+        runs.push(start..objects.len());
+    }
+    runs
+}
+
+/// Whether a shape draws from nothing held between objects, so it can be drawn on any thread: a
+/// curve, a solid or surface (its mesh is shared with its copies), a mesh, or an instance of a
+/// block holding only those, at any depth. Annotation's filled letters are held between
+/// drawings, as is a SubD's live surface (#334): those draw in turn.
+fn on_any_thread(state: &State, shape: &Shape, depth: usize) -> bool {
+    match shape {
+        Shape::Curve(_) | Shape::Body(_) | Shape::Mesh(_) => true,
+        Shape::Instance(_) | Shape::Opo(_) => shape.as_instance().is_none_or(|instance| {
+            depth <= 16
+                && state
+                    .blocks
+                    .iter()
+                    .find(|d| d.id == instance.definition)
+                    .is_some_and(|d| {
+                        d.objects
+                            .iter()
+                            .all(|o| on_any_thread(state, &o.shape, depth + 1))
+                    })
+        }),
+        Shape::Annotation(_) | Shape::SubD(_) => false,
     }
 }
 
@@ -134,5 +210,126 @@ mod tests {
         let drawn = Outlines::of(doc.state());
         assert_eq!(drawn, drawn_in_turn(doc.state()));
         assert!(drawn.objects.len() > 100, "{}", drawn.objects.len());
+    }
+
+    /// Big meshes go in runs of their own, so they are drawn on different threads, while small
+    /// objects share runs; the runs cover every object once, in order.
+    #[test]
+    fn big_meshes_go_in_runs_of_their_own() {
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = curva_document::Document::default();
+        for i in 0..4 {
+            for j in 0..20 {
+                let x = f64::from(i * 20 + j);
+                doc.add(Curve::line([x, 0.0, 0.0], [x, 1.0, 0.0]).unwrap());
+            }
+            let ring = Mesh::mesh_torus(&Frame::world(), 8.0, 2.0, (256, 256));
+            assert!(ring.face_count() >= 64_000, "{}", ring.face_count());
+            doc.add_shape(Shape::Mesh(ring));
+        }
+        let objects: Vec<&Arc<Object>> = doc.state().objects.iter().collect();
+        let runs = runs_of(&objects);
+        let covered: Vec<usize> = runs.iter().flat_map(Clone::clone).collect();
+        assert_eq!(covered, (0..objects.len()).collect::<Vec<_>>());
+        let with_ring = |run: &std::ops::Range<usize>| {
+            objects[run.clone()]
+                .iter()
+                .filter(|o| matches!(o.shape, Shape::Mesh(_)))
+                .count()
+        };
+        assert!(runs.iter().all(|run| with_ring(run) <= 1), "{runs:?}");
+        assert!(runs.iter().any(|run| run.len() > 1), "{runs:?}");
+    }
+
+    /// Meshes drawn all at once, boxes with unwelded edges and curved rings among solids and
+    /// curves, with hidden ones and some on a layer turned off, draw exactly as drawn one after
+    /// another.
+    #[test]
+    fn meshes_drawn_at_once_draw_as_drawn_in_turn() {
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = curva_document::Document::default();
+        let off = doc.add_layer("Off".to_owned());
+        let mut hidden = Vec::new();
+        for i in 0..40 {
+            let x = f64::from(i) * 30.0;
+            let frame = Frame {
+                origin: [x, 0.0, 0.0],
+                ..Frame::world()
+            };
+            let id = match i % 4 {
+                0 => doc.add_shape(Shape::Mesh(Mesh::mesh_box(&frame, [8.0; 3], [3; 3]))),
+                1 => doc.add_shape(Shape::Mesh(Mesh::mesh_torus(&frame, 8.0, 2.0, (8, 16)))),
+                2 => doc.add_body(Body::sphere([x, 0.0, 0.0], 3.0).unwrap()),
+                _ => doc.add(Curve::circle([x, 0.0, 0.0], 2.0).unwrap()),
+            };
+            if i % 7 == 0 {
+                hidden.push(id);
+            }
+            if i % 9 == 1 {
+                doc.move_to_layer(&[id], off);
+            }
+        }
+        doc.hide(&hidden);
+        doc.set_layer_visible(off, false);
+        let state = doc.state();
+        assert!(
+            state
+                .objects
+                .iter()
+                .all(|o| on_any_thread(state, &o.shape, 0))
+        );
+        let drawn = Outlines::of(state);
+        assert_eq!(drawn, drawn_in_turn(state));
+        assert!(drawn.faces.len() > 15, "{}", drawn.faces.len());
+    }
+
+    /// Solids, copies of one solid, and instances of a block of a solid and a line and of a
+    /// block holding that block, drawn all at once, among instances of a block holding a text,
+    /// which draw in turn, and hidden objects, draw exactly as drawn one after another.
+    #[test]
+    fn solids_and_blocks_drawn_at_once_draw_as_drawn_in_turn() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        use curva_document::blocks::moved_by;
+        let mut doc = curva_document::Document::default();
+        let leg = doc.add(Curve::line([0.0; 3], [0.0, 0.0, 1.0]).unwrap());
+        let seat = doc.add_body(Body::cuboid([0.0; 3], [1.0, 1.0, 0.2]).unwrap());
+        let (chair, first) = doc.define_block("Chair".to_owned(), [0.0; 3], &[leg, seat]);
+        let (pair, _) = doc.define_block("Pair".to_owned(), [0.0; 3], &[first]);
+        let label = doc.add_annotation(Annotation::Text(Text {
+            content: "A".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let (sign, _) = doc.define_block("Sign".to_owned(), [0.0; 3], &[label]);
+        let post = Body::cuboid([0.0; 3], [1.0, 1.0, 3.0]).unwrap();
+        let mut hidden = Vec::new();
+        for i in 0..60 {
+            let x = f64::from(i) * 10.0;
+            let id = match i % 5 {
+                0 => doc.add_body(post.translated([x, 0.0, 0.0])),
+                1 => doc.add_body(Body::sphere([x, 0.0, 0.0], 1.5).unwrap()),
+                2 => doc.insert_block(chair, moved_by([x, 0.0, 0.0])),
+                3 => doc.insert_block(pair, moved_by([x, 0.0, 0.0])),
+                _ => doc.insert_block(sign, moved_by([x, 0.0, 0.0])),
+            };
+            if i % 7 == 0 {
+                hidden.push(id);
+            }
+        }
+        doc.hide(&hidden);
+        let state = doc.state();
+        // Every object but the instances holding a text is drawn at once.
+        for object in &state.objects {
+            let holds_text = matches!(&object.shape, Shape::Instance(i) if i.definition == sign);
+            assert_eq!(on_any_thread(state, &object.shape, 0), !holds_text);
+        }
+        let drawn = Outlines::of(state);
+        assert_eq!(drawn, drawn_in_turn(state));
+        assert!(drawn.objects.len() > 50, "{}", drawn.objects.len());
     }
 }

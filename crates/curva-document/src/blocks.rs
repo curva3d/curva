@@ -38,6 +38,10 @@ pub struct BlockDefinition {
     /// The file it is read from, for a linked definition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linked: Option<String>,
+    /// For a built copy of OPO objects (`opo`): the key it is kept under. Such definitions are
+    /// the document's own, left out of the block lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opo: Option<String>,
 }
 
 /// A point placed.
@@ -154,6 +158,7 @@ pub fn shape_placed(shape: &Shape, m: &Placement) -> Option<Shape> {
         Shape::Annotation(annotation) => Shape::Annotation(annotation.placed(m)),
         Shape::Mesh(mesh) => Shape::Mesh(mesh.transformed(*m)),
         Shape::SubD(subd) => Shape::SubD(subd.transformed(*m)),
+        Shape::Opo(opo) => Shape::Opo(opo.placed(m)),
     })
 }
 
@@ -167,13 +172,19 @@ impl Document {
         &self.state.blocks
     }
 
+    /// The blocks to list: every definition but the built copies of OPO objects, which are the
+    /// document's own.
+    pub fn listed_definitions(&self) -> impl Iterator<Item = &BlockDefinition> {
+        self.state.blocks.iter().filter(|d| d.opo.is_none())
+    }
+
     /// The definition with this name, ignoring case.
     #[must_use]
     pub fn definition_named(&self, name: &str) -> Option<&BlockDefinition> {
         self.state
             .blocks
             .iter()
-            .find(|d| d.name.eq_ignore_ascii_case(name))
+            .find(|d| d.opo.is_none() && d.name.eq_ignore_ascii_case(name))
     }
 
     /// The instances of a definition, at the top of the model.
@@ -215,6 +226,7 @@ impl Document {
             name,
             objects,
             linked: None,
+            opo: None,
         });
         let instance = self.add_shape_on(
             Shape::Instance(Instance {
@@ -240,6 +252,7 @@ impl Document {
             name,
             objects,
             linked,
+            opo: None,
         });
         id
     }
@@ -311,6 +324,15 @@ impl crate::State {
                         };
                         open(state, &placed, depth + 1, out);
                     }
+                    Shape::Opo(inner) => {
+                        if let Some(inner) = inner.instance() {
+                            let placed = Instance {
+                                definition: inner.definition,
+                                placement: followed_by(&inner.placement, &instance.placement),
+                            };
+                            open(state, &placed, depth + 1, out);
+                        }
+                    }
                     shape => {
                         if let Some(placed) = shape_placed(shape, &instance.placement) {
                             out.push((placed, object.layer));
@@ -336,6 +358,8 @@ impl Document {
             .filter(|o| ids.contains(&o.id))
             .filter_map(|o| match &o.shape {
                 Shape::Instance(i) => Some((o.id, *i, o.layer)),
+                // An OPO object explodes into its built copy's plain solids and curves.
+                Shape::Opo(opo) => opo.instance().map(|i| (o.id, i, o.layer)),
                 _ => None,
             })
             .collect();

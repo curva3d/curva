@@ -8,6 +8,56 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 6 December 2026 — M4 started: crate and Wall command (#992, #998)
+
+**Done:**
+- **`crates/curva-architecture`** (#995, merged): OPO's exact geometry turned into Curva solids,
+  curves and hatch loops, plus `walls::build_walls` (corners and settings in; joined wall solids
+  and layer hatches out). The library wall template (CC0) is built in. `deny.toml` allows
+  `github.com/opo-format/opo-rs` at a pinned commit.
+- **`Wall` command** (#998): drawn like a polyline, live preview is the real wall, options Height,
+  Alignment, Flip, Close, Undo. Adds plain solids until #988 lands.
+- **#988:** posted on it what walls and doors need from the shape kind (stored type, values,
+  inputs, host; rebuilt cache; dependants marked stale; one undo step; `.3dm` user data).
+- **OPO points** filed in the OPO repositories by the orchestrator for the owner, linked from spec
+  §6 (blockers: opo-format/opo-rs#65, opo-format/opo#48, opo-format/opo-rs#66).
+
+**Next:** the `Door` command (spec §8 step 3), sliding along a wall, with Curva mirroring hinge and
+swing (decision 4) until opo-format/opo#48 is done.
+
+**Handoff notes (moved to drive C:, owner's decision 6 December 2026):**
+- Repository `C:\curva`, worktrees `C:\curva-wt\<name>`, one build folder
+  `C:\curva-target\architecture` (about 20 GB), scratch `C:\curva-scratch\architecture`.
+- Still on E: and read only: `E:\opo-study` (OPO copies and built objects) and `E:\bim-study`
+  (CreaBIM and ConstructCraft, GPL).
+- The engine loads objects only from folders, so `curva-architecture` writes its built-in OPO
+  objects to `%TEMP%\curva-opo-<version>\` on first use.
+
+## 6 December 2026 — first session: OPO wall and door tested (#973)
+
+**Done:**
+- **Studied OPO** (`opo` decisions 0021 to 0029, `creating-walls.md`, the `opo-rs` crates, the
+  library's wall and door). Applications use one crate, `opo-engine`: load, evaluate, `build_scene`
+  (joins, openings), exact geometry only.
+- **Tested wall and door in Curva** with a throwaway program, `experiments/opo-wall-door` (its own
+  workspace, not in Curva's build). It works: the door is placed and cut, corners join, Curva's
+  kernel builds every solid exactly at all three levels, pictures from `curva --picture`. The slow
+  part is Curva's kernel (0.1 to 1 s per wall with a door, 1.8 s for a 9-wall house); OPO itself
+  takes under 10 ms.
+- **Spec for approval:** `docs/specs/opo-walls-and-doors.md`, PR #975, with pictures, eleven "OPO
+  could improve" points and five Curva issues (filed once the spec is approved).
+- **Section 5b:** PR #977 (OPO replaces `.curvaobj`, decision 0043).
+- **While waiting:** the five Curva issues are drafted in `E:\curva-scratch\architecture\`, to file
+  on approval. Spec §8b compares how CreaBIM and ConstructCraft keep wall types and instances
+  (study copies in `E:\bim-study`, GPL, read only). #977 is in the merge queue.
+
+**Owner's answers (via the orchestrator):** spec approved; option A for double-click; Curva mirrors doors; OPO points go to OPO; checklist not found, so the spec guesses it (§10). Curva issues filed: #987 to #991.
+
+**Known problems found:** door hinge and swing flips don't change OPO's geometry; Curva's plan cuts
+the closed door leaf where OPO draws it open; no IFC writer on either side.
+
+**Handoff notes:** see the newer entry above (paths moved to drive C:).
+
 ## 6 December 2026 — stream started (decision 0042)
 
 **Started** by the owner, before the big-scene speed target is met (his choice: the first weeks
