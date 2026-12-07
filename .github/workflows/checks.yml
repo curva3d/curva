@@ -4,9 +4,32 @@ on:
   pull_request:
   # Run again in GitHub's merge queue, on top of everything merged before (AGENTS.md).
   merge_group:
+  # Fill the dependency cache that pull requests and the merge queue restore. GitHub lets those
+  # runs restore only caches saved on main, so main saves one when the dependencies or this file
+  # change, and once a week so it is never evicted.
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/checks.yml
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
+
+env:
+  # Each run builds once from a clean folder, so incremental state is only extra work.
+  CARGO_INCREMENTAL: 0
+  # No debug information in CI builds. Writing it (on Windows, linking the PDB files) was a large
+  # part of the 24-minute Windows test build in run 47650644663. Which tests run, and what they
+  # check, are unchanged.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  # LLVM's linker, shipped with the toolchain, links the large test programs much faster than
+  # Microsoft's link.exe. It applies only to the Windows target.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld.exe
 
 jobs:
   checks:
@@ -22,6 +45,13 @@ jobs:
       # rust-toolchain.toml decides which version gets installed.
       - name: Install the pinned Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
+      # The compiled dependencies (not Curva's own crates, which are always built fresh), keyed
+      # by the system, toolchain and Cargo.lock. Only main saves, so pull requests don't fill
+      # the repository's cache space.
+      - name: Restore the dependency cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cargo-deny
         uses: taiki-e/install-action@v2
         with:
@@ -30,6 +60,10 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+      # Building and running the tests as separate steps changes nothing that runs, but the log
+      # then shows how long each takes.
+      - name: Build the tests
+        run: cargo test --locked --no-run
       - name: Tests
         run: cargo test --locked
       - name: Licences and dependencies

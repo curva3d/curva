@@ -125,7 +125,9 @@ pub(super) fn radial_in(d: &model::RadialDimension) -> curva_document::annotatio
         x: d.plane.x,
         y: d.plane.y,
         style: 0,
-        text: typed(&d.text),
+        // Rhino keeps the mark in the text, `R<>` or `Ø<>`; Curva's `<>` stands for the value
+        // with its mark.
+        text: typed(&d.text.replace(if d.diameter { "Ø<>" } else { "R<>" }, "<>")),
     }
 }
 

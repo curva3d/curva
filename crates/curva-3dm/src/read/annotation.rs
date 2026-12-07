@@ -168,8 +168,8 @@ fn dim_style_fields(r: &mut Reader<'_>) -> Result<DimStyle> {
     let (minor, mut b) = r.anonymous()?;
     let (id, name) = component_attributes(&mut b)?;
     let sizes = b.f64s::<7>()?;
-    // Text alignment (obsolete), angle format, length format, angle resolution.
-    b.skip(4 * 4)?;
+    b.skip(4 * 3)?; // text alignment (obsolete), angle format, length format
+    let angle_resolution = b.i32()?;
     let length_resolution = b.i32()?;
     b.i32()?; // the ignored text style index of Rhino 6 files
     b.f64()?; // length factor
@@ -196,7 +196,8 @@ fn dim_style_fields(r: &mut Reader<'_>) -> Result<DimStyle> {
     b.skip(2 + 4 + 4 + 8)?; // arrows suppressed, text move, arc symbol, stack height
     b.skip(4 + 8 * 3)?; // stack format, roundings
     b.skip(4 * 4 + 1)?; // zero suppression, alternate below
-    b.skip(4 * 3 + 16 * 3)?; // arrow types and blocks
+    let arrows = [b.u32()?, b.u32()?, b.u32()?];
+    b.skip(16 * 3)?; // arrows' blocks
     b.i32()?; // leader content type (obsolete)
     let v_align = b.u32()?;
     b.skip(4 + 4 + 4 + 8 + 1 + 8)?; // leader alignment, angle style, curve, angle, landing
@@ -220,6 +221,8 @@ fn dim_style_fields(r: &mut Reader<'_>) -> Result<DimStyle> {
         arrow_size: sizes[2],
         text_gap: sizes[5],
         length_resolution,
+        angle_resolution,
+        arrows,
         font,
     })
 }
@@ -283,7 +286,7 @@ fn v5_dim_style(r: &mut Reader<'_>) -> Result<(DimStyle, (i32, i32))> {
     ] = r.f64s::<5>()?;
     r.skip(4 * 5)?; // text alignment, arrow type, angle units, length and angle formats
     let length_resolution = r.i32()?;
-    r.i32()?; // angle resolution
+    let angle_resolution = r.i32()?;
     let font = r.i32()?;
     let text_height = if minor >= 1 { r.f64()? } else { 1.0 };
     // Without an id, the style is named by one made from its index, as Rhino gives it a new one.
@@ -317,6 +320,9 @@ fn v5_dim_style(r: &mut Reader<'_>) -> Result<(DimStyle, (i32, i32))> {
             extension_offset,
             text_gap,
             length_resolution,
+            angle_resolution,
+            // Rhino 5's arrow type is not read: solid triangles, as Curva draws.
+            arrows: [SOLID_TRIANGLE; 3],
             font: None,
         },
         (index, font),
@@ -438,6 +444,7 @@ pub(super) fn linear_dimension(r: &mut Reader<'_>) -> Result<LinearDimension> {
         own: core.own,
         rotated: core.kind == 5,
         text,
+        shown: core.rich,
         second,
         line,
     })
@@ -465,6 +472,7 @@ pub(super) fn radial_dimension(r: &mut Reader<'_>) -> Result<RadialDimension> {
         own: core.own,
         diameter: core.kind == 3,
         text,
+        shown: core.rich,
         radius_point,
         text_point,
     })
@@ -484,6 +492,7 @@ pub(super) fn angular_dimension(r: &mut Reader<'_>) -> Result<AngularDimension> 
         style: core.style,
         own: core.own,
         text,
+        shown: core.rich,
         sides,
         offsets,
         arc_point,
@@ -505,6 +514,7 @@ pub(super) fn ordinate_dimension(r: &mut Reader<'_>) -> Result<OrdinateDimension
         style: core.style,
         own: core.own,
         text,
+        shown: core.rich,
         direction,
         point,
         leader,
@@ -566,6 +576,8 @@ fn v5_note(words: String, plane: Plane, height: f64, justification: u32) -> Geom
             extension_offset: 0.5,
             text_gap: 0.25,
             length_resolution: 2,
+            angle_resolution: 2,
+            arrows: [SOLID_TRIANGLE; 3],
             font: None,
         }),
         rotation: 0.0,
@@ -595,6 +607,7 @@ fn v5_linear(kind: u32, points: &[[f64; 2]], plane: Plane, style: Uuid, words: S
         own: None,
         rotated: along_x,
         text: words,
+        shown: String::new(),
         second: less(point(2), first),
         line: less(middle, first),
     })
@@ -648,6 +661,7 @@ pub(super) fn v5_annotation(r: &mut Reader<'_>) -> Result<std::result::Result<Ge
                 own: None,
                 diameter: kind == 4,
                 text: words,
+                shown: String::new(),
                 radius_point: less(point(1), centre),
                 text_point: less(point(2), centre),
             })
@@ -663,6 +677,7 @@ pub(super) fn v5_annotation(r: &mut Reader<'_>) -> Result<std::result::Result<Ge
                 own: None,
                 text: words,
                 sides: [start, end],
+                shown: String::new(),
                 offsets: [length(start), length(end)],
                 arc_point: point(3),
             })
