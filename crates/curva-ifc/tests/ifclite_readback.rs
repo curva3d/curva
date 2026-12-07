@@ -11,6 +11,7 @@ use rustc_hash::FxHashMap;
 fn building() -> Building {
     Building {
         name: "Read-back".into(),
+        storey: "Ground floor".into(),
         walls: vec![Wall {
             name: "Wall".into(),
             start: [0.0, 0.0],
@@ -25,6 +26,7 @@ fn building() -> Building {
                 sill: 0.0,
                 height: 2100.0,
                 door: Some("Door".into()),
+                hinge_left: true,
             }],
         }],
     }

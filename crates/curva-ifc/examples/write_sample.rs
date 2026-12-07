@@ -10,6 +10,7 @@ fn main() {
     };
     let building = Building {
         name: "Test building".into(),
+        storey: "Ground floor".into(),
         walls: vec![Wall {
             name: "Wall".into(),
             start: [0.0, 0.0],
@@ -24,6 +25,7 @@ fn main() {
                 sill: 0.0,
                 height: 2100.0,
                 door: Some("Door".into()),
+                hinge_left: true,
             }],
         }],
     };

@@ -15,8 +15,10 @@ use step::{Arg, Writer};
 /// A building to write: one site, one building, one storey.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Building {
-    /// The project's name, also the storey's.
+    /// The project's name.
     pub name: String,
+    /// The storey's name, such as "Ground floor".
+    pub storey: String,
     /// The walls on the storey.
     pub walls: Vec<Wall>,
 }
@@ -55,6 +57,8 @@ pub struct Opening {
     pub height: f64,
     /// The door in it, by name, when a door fills the opening.
     pub door: Option<String>,
+    /// Whether the door's hinge is on the left (`SINGLE_SWING_LEFT`), else on the right.
+    pub hinge_left: bool,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
@@ -127,7 +131,7 @@ pub fn reference_view(building: &Building) -> String {
         &mut w,
         &mut ids,
         "IFCBUILDINGSTOREY",
-        &building.name,
+        &building.storey,
         storey_placement,
         &[Arg::Real(0.0)],
     );
@@ -485,7 +489,11 @@ fn write_door(
             Arg::Real(opening.height),
             Arg::Real(opening.width),
             Arg::Enum("DOOR"),
-            Arg::Enum("SINGLE_SWING_LEFT"),
+            Arg::Enum(if opening.hinge_left {
+                "SINGLE_SWING_LEFT"
+            } else {
+                "SINGLE_SWING_RIGHT"
+            }),
             Arg::Nil,
         ],
     )
@@ -553,6 +561,7 @@ mod tests {
     fn sample() -> Building {
         Building {
             name: "Test building".into(),
+            storey: "Ground floor".into(),
             walls: vec![Wall {
                 name: "Wall".into(),
                 start: [0.0, 0.0],
@@ -567,6 +576,7 @@ mod tests {
                     sill: 0.0,
                     height: 2100.0,
                     door: Some("Door".into()),
+                    hinge_left: true,
                 }],
             }],
         }
@@ -626,6 +636,27 @@ mod tests {
             .find(|l| l.contains("=IFCDOOR("))
             .unwrap_or_default();
         assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
+    }
+
+    #[test]
+    fn the_hinge_side_sets_the_door_operation_type() {
+        let mut building = sample();
+        building.walls[0].openings[0].hinge_left = false;
+        let text = reference_view(&building);
+        assert!(text.contains(".DOOR.,.SINGLE_SWING_RIGHT.,$"));
+        assert!(!text.contains("SINGLE_SWING_LEFT"));
+    }
+
+    #[test]
+    fn the_storey_takes_its_own_name() {
+        let mut building = sample();
+        building.storey = "Level 1".into();
+        let text = reference_view(&building);
+        let storey = text
+            .lines()
+            .find(|l| l.contains("=IFCBUILDINGSTOREY("))
+            .unwrap_or_default();
+        assert!(storey.contains("'Level 1'"), "{storey}");
     }
 
     #[test]
