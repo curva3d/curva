@@ -128,8 +128,9 @@ fn chosen_label(
         rect.min.x + CONTROL_PAD,
         rect.center().y - galley.size().y / 2.0,
     );
+    let name = galley.text().to_owned();
     ui.painter().galley(corner, galley, colours::text());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, ""));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, &name));
     response
 }
 
@@ -426,5 +427,31 @@ mod tests {
         let off = |fill| egui::Shape::rect_filled(rect, CONTROL_RADIUS, fill);
         assert_eq!(chip_shape(rect, false, false), off(colours::control()));
         assert_eq!(chip_shape(rect, false, true), off(colours::hover()));
+    }
+
+    #[test]
+    fn a_tab_tells_screen_readers_its_name_and_whether_it_is_chosen() {
+        use egui::accesskit::Toggled;
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            chosen_label(ui, true, "General");
+            chosen_label(ui, false, "About");
+        });
+        let update = output.platform_output.accesskit_update.take();
+        output.drop_without_applying_deltas();
+        let update = update.expect("accesskit is on");
+        let tab = |name: &str| {
+            update
+                .nodes
+                .iter()
+                .map(|(_, node)| node)
+                .find(|node| {
+                    node.role() == egui::accesskit::Role::Tab && node.label() == Some(name)
+                })
+                .unwrap_or_else(|| panic!("no tab named {name}"))
+        };
+        assert_eq!(tab("General").toggled(), Some(Toggled::True));
+        assert_eq!(tab("About").toggled(), Some(Toggled::False));
     }
 }
