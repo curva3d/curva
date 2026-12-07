@@ -299,10 +299,12 @@ impl Writer<'_> {
             // Not written to DXF yet (its MESH and POLYFACE entities are for later).
             Shape::Mesh(_) => (Vec::new(), "meshes"),
             Shape::SubD(_) => (Vec::new(), "SubDs"),
-            Shape::Instance(instance) => {
-                let name = self.block(instance.definition);
+            Shape::Instance(_) | Shape::Opo(_) => {
+                let instance = object.shape.as_instance();
+                let name = instance.and_then(|i| self.block(i.definition));
                 (
-                    name.and_then(|name| blocks::insert_out(instance, &name))
+                    (instance.zip(name))
+                        .and_then(|(instance, name)| blocks::insert_out(&instance, &name))
                         .map(EntityType::Insert)
                         .into_iter()
                         .collect(),

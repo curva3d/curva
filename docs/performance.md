@@ -874,6 +874,21 @@ processor's work per frame barely moves (*Large* 15.7 to 16.1 ms off, 16.4 to 16
 time is the graphics card's, in Bevy's passes: its depth and normal prepasses, the occlusion and
 its denoising, and SMAA, all at full size. On a card without the five storage textures the layer
 needs, views draw as without it, at no cost.
+### Bevy readied while Curva opens (6 December 2026)
+
+Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts
+Bevy on a thread of its own as the window opens (`pilot/warm.rs`) and draws there two small views,
+flat and in perspective, with a square of each kind of face, twice (the second time with the sky's
+light ready). The first frame takes that Bevy. Bevy's part of the first frame, from
+`CURVA_FRAME_LOG`, release builds:
+
+| Scene | main | this |
+|---|---|---|
+| *Large* | about 470 ms (29 new pipelines) | 133 to 140 ms (none) |
+| *meshes* | 722 ms | 372 ms (none) |
+| *Medium* | 403 ms | 54 ms (none) |
+
+The time to the first picture gains about 0.3 s on *Large*, within the run-to-run noise.
 
 ## Real project files (19 November 2026)
 

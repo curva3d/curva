@@ -69,6 +69,9 @@ pub struct State {
     /// place; files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linetypes: Vec<LinetypeDefinition>,
+    /// The types of the document's OPO objects (`opo`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opo_types: Vec<crate::opo::OpoType>,
 }
 
 impl State {
@@ -304,6 +307,7 @@ impl State {
             document_text,
             notes,
             linetypes,
+            opo_types,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -331,6 +335,7 @@ impl State {
             && *document_text == other.document_text
             && *notes == other.notes
             && *linetypes == other.linetypes
+            && *opo_types == other.opo_types
     }
 }
 
@@ -411,6 +416,7 @@ impl Default for State {
             document_text: std::collections::BTreeMap::new(),
             notes: String::new(),
             linetypes: Vec::new(),
+            opo_types: Vec::new(),
         }
     }
 }
