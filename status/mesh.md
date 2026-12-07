@@ -15,6 +15,8 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 ## 6 December 2026
 
+**Weld, as Rhino 8 measured (#847):** a new command that joins a mesh's points at exactly the same place where the faces either side of an edge there turn by no more than the angle (10 at first, remembered), in place, each picked mesh on its own. Faces touching at one point stay apart, and a mesh with nothing to join stays as it was. Joined points average their normals, texture coordinates and colours as Rhino does: edge by edge in Rhino's order, so a point joined round a fan leans to its later faces, except at the last place, where Rhino takes one face's values (it looks like a loop in Rhino that stops one short). Two tilted fans give Rhino's normals to its 4 places, and two triangles Rhino's texture coordinates, colours and numbering. Rhino keeps old points in their old order, and Curva keeps the same copies as Rhino on 22 of 23 measured meshes (parts of a prism and two grids with every face apart): a copy already kept stays kept, and otherwise the face whose edge runs from the higher place to the lower keeps its copies. Difference: on the whole prism's bottom cap Rhino keeps other copies. Its sides decide it, though they join nothing, so the numbering can still differ round closed fans. Not measured: edges with three or more faces.
+
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
 go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
