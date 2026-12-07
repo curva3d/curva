@@ -309,3 +309,29 @@ fn a_hatch_keeps_its_pattern_scale_from_rhino_and_back() {
         );
     }
 }
+
+/// The meshes in a model.
+fn meshes(doc: &Document) -> Vec<curva_mesh::Mesh> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            curva_document::Shape::Mesh(m) => Some(m.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_mesh_box_rhino_wrote_comes_in_as_rhino_reads_it() {
+    // Rhino 8's DXF of MeshBox (0, 0, 0) to (2, 2, 2), two faces a side: 54 points in one
+    // polyface. Rhino reads it back unwelded at 22.5 degrees (measured): 54 points renumbered,
+    // the bottom's centre first, the first face (6, 9, 0, 14).
+    let doc = open("rhino8_mesh_box.dxf");
+    let got = meshes(&doc);
+    assert_eq!(got.len(), 1);
+    let mesh = &got[0];
+    assert_eq!((mesh.vertex_count(), mesh.face_count()), (54, 24));
+    assert_eq!(mesh.vertices()[0], [1.0, 1.0, 0.0]);
+    assert_eq!(mesh.face(0), [6, 9, 0, 14]);
+}

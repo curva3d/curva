@@ -296,8 +296,7 @@ impl Writer<'_> {
             }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => (Vec::new(), "surfaces and solids"),
-            // Not written to DXF yet (its MESH and POLYFACE entities are for later).
-            Shape::Mesh(_) => (Vec::new(), "meshes"),
+            Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
             Shape::SubD(_) => (Vec::new(), "SubDs"),
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
@@ -314,6 +313,7 @@ impl Writer<'_> {
         };
         self.name_styles(object, &mut made);
         self.stamp(object, &mut made);
+        meshes::records_like_polyline(&mut made);
         (made, kind)
     }
 
