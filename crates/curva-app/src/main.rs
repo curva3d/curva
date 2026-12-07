@@ -9,7 +9,8 @@
 //! the view and prints how fast it drew and snapped. `--solids 500` adds that many cylinders.
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
 //! `--splines` and `--trees` change its counts of spline curves and tree instances, and
-//! `--wireframe` spins it in Wireframe rather than Shaded.
+//! `--wireframe` spins it in Wireframe rather than Shaded, and `--occlusion` in Shaded with the
+//! Ambient occlusion layer on.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -359,6 +360,16 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
+    // Shaded with the Ambient occlusion layer on, kept in the model as a style of its own.
+    if benchmark.is_some_and(|scene| scene.occlusion) {
+        let mut style = curva_document::style::ViewStyle::shaded();
+        style.name = "Shaded with ambient occlusion".to_owned();
+        style.occlusion.shown = true;
+        let name = style.name.clone();
+        if doc.save_style(style).is_ok() {
+            panes[PERSPECTIVE].set_style(&name);
+        }
+    }
     if let Some(scene) = benchmark
         && let Ok(summary) = benchmark_scene(doc, scene)
     {
@@ -447,8 +458,9 @@ impl Curva {
         self.keys_to_command_line(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
         self.gumball_value_box(ui.ctx());
-        // Before the panels too, so its Tab, Enter and Space are not taken by the command line.
+        // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.
         let (free, reach) = self.panels(ui.ctx(), ui.max_rect());
@@ -628,6 +640,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 meshes: count("--meshes").unwrap_or(scene.meshes),
                 select: arguments.iter().any(|argument| argument == "--select"),
                 wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
+                occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
                 ..scene
             }
         })
