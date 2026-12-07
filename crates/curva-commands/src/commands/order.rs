@@ -378,4 +378,5 @@ pub(super) const ORDER: &[&str] = &[
     "NamedCPlane",
     "SetDisplayMode",
     "Styles",
+    "Wall",
 ];
