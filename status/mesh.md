@@ -9,6 +9,10 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026 (#1049)
+
+**Meshes in DXF and DWG (#1049).** Curva now writes a mesh as one polyface mesh, as Rhino 8 does, and reads polyface meshes, polygon meshes and runs of 3DFACEs back as meshes, unwelded at 22.5 degrees as Rhino reads them. A mesh too large for one polyface goes out in parts, split where Rhino splits (measured on five test meshes). The points Curva writes are Rhino's, from a new function in `curva-mesh` that the `.3dm` writer and the DXF writer share. Not yet: Rhino reading Curva's own sample files (they are written, not checked in Rhino 8), the AutoCAD MESH entity (not measured), and a mesh inside a block with a 3DFACE run next to it. Where Curva differs: MeshBox numbers its points in another order from Rhino's, and the DXF writer keeps no vertex colours or normals, as Rhino writes none.
+
 ## 6 December 2026
 
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
