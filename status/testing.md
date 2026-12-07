@@ -15,9 +15,21 @@ pin Rhino-measured results. Newest first.*
   types the same answers, clicks the same points, picks edges and faces, measures what was made and
   times each step and preview; and in the app itself with computer use (clicks, Ctrl+Shift, the
   gumball, snaps, layouts), side by side with Rhino 8 doing the same by hand.
-- Scenario files, results and the probe live in `E:\curva-scratch\testing\`.
+- Scenario files, results and the probe live in `C:\curva-scratch\testing\` (on E: until 6 December 2026).
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
+
+## Testing stream — 6 December 2026 (evening)
+
+- **Owner's hand checks, 6 December** (empty model): snapping, typing after a viewport click, Box's previews, the gumball move, orbiting during Box's preview, and copy and paste all **passed**. He found #1002, #1003, #1004 and #1005. Each now has a comment from me:
+  - **#1002:** Box's height preview builds in 7 ms, so the 1 s pause is on the app side. Ellipsoid's last step costs 200–300 ms on every move.
+  - **#1003:** working inside a detail came after 0.1.7 (#888, 3 December). On main the active detail has an orange outline and a double-click outside leaves it. Points 1, 4 and 5 still need a screen.
+  - **#1004:** Alt held before the press never copies (copy only switches on Alt going down mid-drag), and there is no copy cursor.
+  - **#1005:** Tab works only inside the menu a click opens. A click inside a face finds nothing, because picks look only at drawn edges.
+- **#938:** SubDEllipsoid now starts at 3 × 4 and SubDTruncatedCone open at 2 × 4, as Rhino 8 does (after #961). The issue stays open for Rhino's other options.
+- **Align: same.** All six options with Enter give Rhino 8's boxes. DimArcLength, ExtrudeFace and Count aren't Rhino 8 commands; their rows say so.
+- **Rhino slots** couldn't start this afternoon: every new Rhino stopped at an "Autosave Recovery" dialog. The orchestrator moved the owner's project autosaves out of Rhino's AutoSave folder. From now on I list that folder before each spawn, and if anything there isn't "Untitled", I don't spawn. I never answer a recovery dialog.
+- **Moved to C:** (the owner's decision, after E: stalled twice): worktrees in `C:\curva-wt\`, builds in `C:\curva-target\testing`, scratch in `C:\curva-scratch\testing\`.
 
 ## Testing stream — 6 December 2026 (morning)
 
@@ -457,7 +469,7 @@ Fixes rechecked against Rhino 8 on `main` at fba9278 (headless processor; Rhino 
 ## Commands
 
 State against Rhino 8: **same** (measured in both), **same\*** (matches the exact result; Rhino run
-pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 17 differs, 2 missing, 270 same, 64 same*.
+pending), **differs** (issue filed), **missing**, or **not yet** (not tested). Counts: 15 differs, 2 missing, 271 same, 65 same*.
 
 ### Curves
 
@@ -573,7 +585,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | MoveFace | same |  | top up 2: 250; Rhino 8 _MoveFace on the top face: 250, box to z=5 (6 Dec) |
 | PushPull | same |  | alias of MoveFace; Rhino 8 _PushPull with the top face preselected, 2: 250, as Curva (6 Dec) |
 | Cap | same |  | 785.398 in both |
-| ExtrudeFace | same* |  | top 2: 250 |
+| ExtrudeFace | same* |  | top 2: 250; no Rhino 8 command of this name (Rhino extrudes a face with ExtrudeSrf or the gumball) |
 | ChamferSrf | same | #732 | chamfer 14.1421, inputs trimmed to 90/90 as Rhino |
 | Pipe | same |  | line, radius 1, capped (volume 31.416); Rhino's end radius step not asked (Rhino-measured in rhino_measured.rs) |
 | FilletEdge | same |  | all 12 box edges r=1: volume 975.587, 26 faces; picking edges in the app works |
@@ -610,7 +622,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Scale2D | same |  |  |
 | ScaleNU | same |  |  |
 | ArrayLinear | same |  | (Rhino-measured in rhino_measured.rs) |
-| Align | same* |  | Rhino's options and steps |
+| Align | same |  | Left, Right, Top, Bottom, HorizCenter, VertCenter with Enter (auto): the same boxes as Rhino 8 (6 Dec, main b2eca07) |
 | Distribute | same |  | middle box to x 5 in both (Rhino: XAxis, Mode=Gap) |
 | Shear | same |  |  |
 | Twist | same |  | 997.15 against 999.997 |
@@ -640,7 +652,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | ShowEdges | same |  | box 12 edges 0 naked; holed plane 5 edges 5 naked, as Rhino |
 | Plan | same* |  | no prompt, as Rhino |
 | Zebra | missing |  | set aside until the display moves to Bevy (Curva's message) |
-| Count | same* |  |  |
+| Count | same* |  | no Rhino 8 command of this name |
 | Audit | same* |  | "No problems found" on a box |
 | DraftAnalysis | missing |  | set aside until the display moves to Bevy (Curva's message) |
 | Section | same |  | 16 in both |
@@ -717,8 +729,8 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | Bevel | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
 | SubDLoft | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md); open cubics (#821): 10 pts, 4 faces, 10 creases, limit (0.078,0.156,0)-(7.922,2.5,10) exactly as real -SubDLoft |
 | MultiPipe | same |  | measured in Rhino 8 by the mesh stream (status/mesh.md) |
-| SubDEllipsoid | differs | #938 | at 3 x 4 the same net and extents as Rhino; starts at 10 x 10 where Rhino starts at 3 x 4 |
-| SubDTruncatedCone | differs | #938 | open at 2 x 4 the same as Rhino; starts solid at 8 x 3 where Rhino starts open at 2 x 4 |
+| SubDEllipsoid | same* | #938 | starts at 3 x 4 as Rhino: same net and extents (6 Dec, after #961); options Corner, Diameter, FromFoci, AroundCurve missing (#938) |
+| SubDTruncatedCone | same* | #938 | starts open at 2 x 4 as Rhino: same net and extents (6 Dec, after #961); options DirectionConstraint, 2Point, 3Point, Tangent, FitPoints missing (#938) |
 
 ### Annotation
 
@@ -735,7 +747,7 @@ pending), **differs** (issue filed), **missing**, or **not yet** (not tested). C
 | DimCurveLength | same |  | 31.42; Rhino 8 _DimCurveLength on a circle r=5: leader 31.42 (6 Dec) |
 | DimArea | same |  | 50 for a 10x5 plane; Rhino 8 DimArea leader 50.00 (test Rhino, 6 Dec) |
 | DimVolume | same |  | 150 for a 10x5x3 box; Rhino 8 DimVolume leader 150.00 (test Rhino, 6 Dec) |
-| DimArcLength | same* |  | 7.854 |
+| DimArcLength | same* |  | 7.854 on a quarter arc of radius 5 (exact); no Rhino 8 command of this name, where DimCurveLength gives the same length |
 | Leader | same |  |  |
 | Dot | same |  |  |
 | Hatch | same |  | area right; default pattern Hatch1 (Rhino's factory default is Solid) |

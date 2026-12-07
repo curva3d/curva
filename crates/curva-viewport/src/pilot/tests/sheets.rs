@@ -33,9 +33,28 @@ fn pixel_with(over: bool, [x, y]: [u32; 2]) -> Option<[u8; 3]> {
     Some([pixels[at], pixels[at + 1], pixels[at + 2]])
 }
 
+/// [`sheet`] with its line numbered as object 7, and 7 selected.
+fn selected_sheet() -> crate::Drawing {
+    let mut view = sheet();
+    view.scene = Arc::new(
+        view.scene
+            .iter()
+            .map(|end| Vertex { object: 0, ..*end })
+            .collect(),
+    );
+    view.objects = Arc::new(vec![7]);
+    view.selection = Arc::new(vec![7]);
+    view
+}
+
 /// The picture once the sheet, a detail in `frame`, and, `over` it if asked, the sheet again, are
 /// drawn in one frame; `None` with no graphics.
 fn pixels_with(over: bool, frame: epaint::Rect) -> Option<Vec<u8>> {
+    pixels_of(sheet, over, frame)
+}
+
+/// [`pixels_with`], the sheet drawn as `sheet` makes it.
+fn pixels_of(sheet: fn() -> crate::Drawing, over: bool, frame: epaint::Rect) -> Option<Vec<u8>> {
     let mut views = vec![sheet()];
     let mut detail = drawing(StandardView::Top, Vec::new());
     detail.slot = 1;
@@ -104,4 +123,29 @@ fn a_sheet_s_objects_show_over_its_details_and_its_paper_does_not() {
         detail[0] < 100,
         "the paper leaves the detail showing: {detail:?}"
     );
+}
+
+/// A sheet's selected objects draw in the selection colour beside its details and over them,
+/// though the details, drawn after the sheet in the same frame, select nothing: each view keeps
+/// its own selection table, where one shared table would hold only the last view's (#1003).
+#[test]
+fn a_sheet_s_selection_shows_beside_and_over_its_details() {
+    let _turn = one_at_a_time();
+    let third = epaint::vec2(SIZE[0] as f32 / 3.0, SIZE[1] as f32 / 3.0);
+    let frame = epaint::Rect::from_min_size(epaint::pos2(third.x, third.y), third);
+    let Some(pixels) = pixels_of(selected_sheet, true, frame) else {
+        return;
+    };
+    let row = SIZE[1] / 2;
+    let selected = crate::SELECTED_COLOUR.map(|c| (c * 255.0).round() as i32);
+    // Left of the detail, over it, and right of it.
+    for x in [4, SIZE[0] / 2, SIZE[0] - 5] {
+        let at = ((row * SIZE[0] + x) * 4) as usize;
+        let pixel = [pixels[at], pixels[at + 1], pixels[at + 2]].map(i32::from);
+        let near = pixel.iter().zip(selected).all(|(p, s)| (p - s).abs() <= 24);
+        assert!(
+            near,
+            "at {x}: {pixel:?}, not the selection colour {selected:?}"
+        );
+    }
 }

@@ -439,13 +439,16 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) {
-        // Double-clicking a note edits it in place.
+        // Double-clicking a note edits it in place; double-clicking a detail works in it, and
+        // beside it leaves it. The double-click's second press is let go here, so it is not left
+        // under way for a selection box to stretch from (#1003).
         if self.text_double_click(pane, response, size) {
             self.active = pane;
+            self.panes[pane].gestures.drop_press();
             return;
         }
-        // Double-clicking a detail works in it, and beside it leaves it.
         if self.sheet_double_click(pane, response, size) {
+            self.panes[pane].gestures.drop_press();
             return;
         }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
@@ -830,6 +833,47 @@ mod tests {
         }
         assert!(!egui_clicked, "this is the behaviour that lost the points");
         assert_eq!(found, [(start, end)], "both ends of the press are kept");
+    }
+
+    #[test]
+    fn a_double_click_taken_for_a_detail_leaves_no_press_for_a_box_to_stretch_from() {
+        // egui says a double-click in the frame its second press is let go, when that press is
+        // already held as one under way. `handle_mouse` hands such a frame to the detail or note
+        // and goes no further, so it must end the press itself (#1003).
+        let context = egui::Context::default();
+        let mut clicks = LeftGestures::default();
+        let at = pos2(100.0, 100.0);
+        let frames = [
+            vec![Event::PointerMoved(at)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+        ];
+        let (mut doubled, mut found) = (0, Vec::new());
+        for (index, events) in frames.into_iter().enumerate() {
+            let input = RawInput {
+                events,
+                time: Some(0.05 * index as f64),
+                ..RawInput::default()
+            };
+            let output = context.run_ui(input, |ui| {
+                let (_, response) =
+                    ui.allocate_exact_size(vec2(400.0, 400.0), Sense::click_and_drag());
+                if response.double_clicked() {
+                    doubled += 1;
+                    assert_eq!(clicks.pressed_at, Some(at), "the second press is under way");
+                    clicks.drop_press();
+                } else {
+                    let events = ui.input(|input| input.events.clone());
+                    found.extend(clicks.take(&events, anywhere));
+                }
+            });
+            output.drop_without_applying_deltas();
+        }
+        assert_eq!(doubled, 1, "egui saw one double-click");
+        assert_eq!(found, [(at, at)], "the first click is a click, as before");
+        assert!(clicks.pressed_at.is_none(), "nothing is left under way");
     }
 
     #[test]
