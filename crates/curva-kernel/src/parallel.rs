@@ -1,13 +1,12 @@
-//! Work on many bodies spread over the processor's cores, each thread's geometry engine calls on
-//! an engine of its own (solidcore-ops' `with_own_kernel`), so they run side by side instead of
-//! one at a time (#317).
+//! Work on many bodies spread over the processor's cores. Each thread's geometry engine calls run
+//! side by side on solidcore's pool of kernels, so they do not wait on one another (#317, #381).
 
 use crate::KernelError;
 
-/// Runs `work` on an engine of this thread's own, so threads doing engine work side by side do
-/// not wait on one another, as healing a file's solids does (#476).
+/// Runs `work`, as healing a file's solids does (#476). Engine calls from threads running side by
+/// side do not wait on one another: solidcore gives each call an idle kernel of its pool (#381).
 pub fn on_own_engine<T>(work: impl FnOnce() -> T) -> T {
-    solidcore_ops::session::with_own_kernel(work)
+    work()
 }
 
 /// `work` for each of `0..count`, on every core, the answers in order. Fewer than two items, or
@@ -35,16 +34,14 @@ pub fn each_in_parallel<T: Send>(
         let running: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(move || {
-                    solidcore_ops::session::with_own_kernel(|| {
-                        let mut mine = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if i >= count {
-                                break mine;
-                            }
-                            mine.push((i, work(i)));
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= count {
+                            break mine;
                         }
-                    })
+                        mine.push((i, work(i)));
+                    }
                 })
             })
             .collect();

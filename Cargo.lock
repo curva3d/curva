@@ -5054,16 +5054,17 @@ dependencies = [
 [[package]]
 name = "solidcore"
 version = "1.0.1"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
  "serde",
+ "spade",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "solidcore-convert"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
  "solidcore",
  "solidcore-record",
@@ -5072,7 +5073,9 @@ dependencies = [
 [[package]]
 name = "solidcore-ops"
 version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
+ "serde",
  "solidcore",
  "solidcore-convert",
  "solidcore-record",
@@ -5081,7 +5084,7 @@ dependencies = [
 [[package]]
 name = "solidcore-record"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
  "serde",
  "serde_json",
@@ -5091,7 +5094,7 @@ dependencies = [
 [[package]]
 name = "solidcore-tess"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
  "rayon",
  "serde",
@@ -5156,7 +5159,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "step-export"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=481fb8d0e5138d2e698171aad1248af578cee965#481fb8d0e5138d2e698171aad1248af578cee965"
 dependencies = [
  "solidcore",
  "solidcore-record",
