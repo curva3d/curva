@@ -38,6 +38,8 @@ pub struct Wall {
     pub thickness: f64,
     /// The openings cut in it.
     pub openings: Vec<Opening>,
+    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same.
+    pub is_external: bool,
 }
 
 /// An opening in a wall, and the door that fills it, if any.
@@ -151,12 +153,14 @@ fn write_walls(
     for wall in &building.walls {
         let (wall_id, wall_placement) = write_wall(w, ids, wall, context, storey_placement);
         contained.push(wall_id);
+        property_set(w, ids, "Pset_WallCommon", wall.is_external, &[wall_id]);
         for opening in &wall.openings {
             let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
             relate_void(w, ids, wall_id, void);
             if let Some(door) = door {
                 relate_fill(w, ids, void, door);
                 contained.push(door);
+                property_set(w, ids, "Pset_DoorCommon", wall.is_external, &[door]);
             }
         }
     }
@@ -298,6 +302,45 @@ fn relate(w: &mut Writer, ids: &mut Ids, entity: &str, whole: u32, parts: &[u32]
             Arg::Nil,
             Arg::Ref(whole),
             Arg::List(parts),
+        ],
+    );
+}
+
+/// A property set with one `IsExternal` flag, given to the objects (`Pset_WallCommon` for a wall,
+/// `Pset_DoorCommon` for a door).
+fn property_set(w: &mut Writer, ids: &mut Ids, name: &str, is_external: bool, objects: &[u32]) {
+    let flag = if is_external { "T" } else { "F" };
+    let value = w.add(
+        "IFCPROPERTYSINGLEVALUE",
+        &[
+            Arg::Text("IsExternal".into()),
+            Arg::Nil,
+            Arg::Typed("IFCBOOLEAN", Box::new(Arg::Enum(flag))),
+            Arg::Nil,
+        ],
+    );
+    let set_id = ids.next();
+    let set = w.add(
+        "IFCPROPERTYSET",
+        &[
+            Arg::Text(set_id),
+            Arg::Nil,
+            Arg::Text(name.to_owned()),
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(value)]),
+        ],
+    );
+    let g = ids.next();
+    let objects: Vec<Arg> = objects.iter().map(|&id| Arg::Ref(id)).collect();
+    w.add(
+        "IFCRELDEFINESBYPROPERTIES",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(objects),
+            Arg::Ref(set),
         ],
     );
 }
@@ -517,6 +560,7 @@ mod tests {
                 base: 0.0,
                 height: 2700.0,
                 thickness: 230.0,
+                is_external: true,
                 openings: vec![Opening {
                     along: 2050.0,
                     width: 900.0,
@@ -626,5 +670,15 @@ mod tests {
             definition(&opening_placement)
                 .contains(&format!("=IFCLOCALPLACEMENT({wall_placement},"))
         );
+    }
+
+    #[test]
+    fn walls_and_doors_carry_is_external() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCPROPERTYSET(").count(), 2);
+        assert!(text.contains("'Pset_WallCommon'"));
+        assert!(text.contains("'Pset_DoorCommon'"));
+        assert!(text.contains("'IsExternal',$,IFCBOOLEAN(.T.),$"));
+        assert_eq!(text.matches("=IFCRELDEFINESBYPROPERTIES(").count(), 2);
     }
 }

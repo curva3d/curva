@@ -22,6 +22,8 @@ pub enum Arg {
     Nil,
     /// A derived attribute, written `*`.
     Derived,
+    /// A typed value, such as `IFCBOOLEAN(.T.)`: the type name and its value.
+    Typed(&'static str, Box<Arg>),
 }
 
 /// Collects entities and numbers them from 1.
@@ -75,6 +77,7 @@ fn arg_text(arg: &Arg) -> String {
         }
         Arg::Nil => "$".to_owned(),
         Arg::Derived => "*".to_owned(),
+        Arg::Typed(ty, value) => format!("{ty}({})", arg_text(value)),
     }
 }
 

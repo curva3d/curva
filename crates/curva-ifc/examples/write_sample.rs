@@ -17,6 +17,7 @@ fn main() {
             base: 0.0,
             height: 2700.0,
             thickness: 230.0,
+            is_external: true,
             openings: vec![Opening {
                 along: 2050.0,
                 width: 900.0,
