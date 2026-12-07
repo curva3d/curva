@@ -157,6 +157,7 @@ fn where_a_back_could_show_it_is_kept_and_the_picture_is_the_same() {
     see_through.style = Style::of(&faint);
     let sunlit = Look {
         lighting: Lighting::Sunlit,
+        shadows: true,
         ..Look::default()
     };
     let cases = [

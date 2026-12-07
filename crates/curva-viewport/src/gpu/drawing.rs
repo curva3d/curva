@@ -232,11 +232,7 @@ impl Drawing {
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Option<BevyPicture> {
         let (low, high) = self.pixel_area(screen.size_in_pixels, screen.pixels_per_point)?;
-        if resources.get::<Pilot>().is_none() {
-            let format = resources.get::<LineRenderer>()?.compositor.format;
-            let seed = resources.get::<PilotSeed>()?.clone();
-            resources.insert(Pilot::new(&seed, device, queue, format));
-        }
+        start_bevy(device, queue, resources)?;
         let size = [(high.x - low.x) as u32, (high.y - low.y) as u32];
         resources.get_mut::<Pilot>()?.picture(self, size)
     }
@@ -264,7 +260,11 @@ impl egui_wgpu::CallbackTrait for Drawing {
         let made = |resources: &egui_wgpu::CallbackResources| {
             resources.get::<Pilot>().map_or(0, Pilot::pipelines)
         };
-        let (before, began) = (made(resources), std::time::Instant::now());
+        // Bevy's time includes any wait for it to start; its count leaves out the pipelines it
+        // made while starting.
+        let began = std::time::Instant::now();
+        start_bevy(device, queue, resources);
+        let before = made(resources);
         let picture = self.bevy_picture(device, queue, screen, resources);
         let bevy = (began.elapsed(), made(resources).saturating_sub(before));
         let began = std::time::Instant::now();
@@ -469,4 +469,28 @@ fn held(colour: epaint::Color32, format: wgpu::TextureFormat) -> [f32; 3] {
             byte(b)
         }
     })
+}
+
+/// Starts Bevy if it is not running yet: takes it from the thread it was started on while the
+/// window opened ([`crate::PilotStarting`]), or starts it here; `None` if it cannot start.
+fn start_bevy(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    resources: &mut egui_wgpu::CallbackResources,
+) -> Option<()> {
+    if resources.get::<Pilot>().is_none() {
+        let started = resources
+            .remove::<crate::PilotStarting>()
+            .and_then(crate::PilotStarting::finish);
+        let pilot = match started {
+            Some(pilot) => pilot,
+            None => {
+                let format = resources.get::<LineRenderer>()?.compositor.format;
+                let seed = resources.get::<PilotSeed>()?.clone();
+                Pilot::new(&seed, device, queue, format)
+            }
+        };
+        resources.insert(pilot);
+    }
+    Some(())
 }
