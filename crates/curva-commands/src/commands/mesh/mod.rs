@@ -7,6 +7,7 @@ pub(crate) mod collapse_edge;
 pub(crate) mod collapse_vertex;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
+pub(crate) mod extract_connected;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
 pub(crate) mod mesh_command;
@@ -32,6 +33,7 @@ pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
+pub(crate) use extract_connected::ExtractConnectedMeshFaces;
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
@@ -70,6 +72,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("TriangulateMesh", [], true, TriangulateMesh),
     recipe!("QuadrangulateMesh", [], true, QuadrangulateMesh),
     recipe!("ExtractMeshFaces", [], true, ExtractMeshFaces),
+    recipe!(
+        "ExtractConnectedMeshFaces",
+        [],
+        true,
+        ExtractConnectedMeshFaces
+    ),
     recipe!("MeshToNURB", [], true, MeshToNurb),
     recipe!("MeshBooleanUnion", [], true, MeshBooleanUnion),
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
@@ -111,6 +119,7 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "ExtractConnectedMeshFaces",
     "SplitDisjointMesh",
     "SwapMeshEdge",
     "CollapseMeshEdge",

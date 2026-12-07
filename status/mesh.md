@@ -11,6 +11,17 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 
 ## 6 December 2026
 
+**ExtractConnectedMeshFaces, as Rhino 8 measured (#847):** a new command that takes the faces joined to a picked face
+out of their mesh. From the picked face it spreads across each edge where the mesh bends less than `AngleBetween` (more,
+with `SelectFacesBy=GreaterThan`); at 0, Rhino's starting angle, it takes every connected face. Faces meet across an edge
+when their points meet, even where the edge is unwelded, but not when they touch at one point only. The faces taken
+become a mesh of their own and the rest stays, both numbered as in Rhino; when the faces reached are the whole mesh,
+nothing happens, as in Rhino. `BorderOnly` copies their border as closed polylines instead, outside first, then the
+holes, each from its point furthest along x, then y. Where Curva differs: Rhino starts from one clicked face and ignores
+faces picked before; Curva starts from every face picked. Rhino 8 ignores `MakeCopy` and takes the faces out anyway;
+Curva copies them and leaves the mesh whole, as Rhino's help says. On meshes numbered backwards Rhino's border runs the
+other way round; Curva's does not. `Mesh::connected_faces`, `Mesh::split_off_connected`, `Mesh::face_set_border`.
+
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
 go in topology order, whatever the pick order. At each end, walks round the point from the edge's two faces decide the
