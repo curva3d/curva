@@ -8,6 +8,16 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026
+
+**Done**
+- **Styles' shadows, finish and crisp edges drawn** (display-on-Bevy step 6, #226; `view_style.rs`, `pilot/scene.rs`, `pilot.rs`, `finish.rs`, `gpu/drawing.rs`, `glass.rs`). Three things the style said but Curva did not draw now are:
+  - **Shadows take the style's strength and colour.** Before, shadows were always full and black. Each shadow now keeps the part of the sun's light its strength leaves, and takes its colour for the rest (`ShadowTone`). The sun is split into two lights from the same direction, one that casts shadows and one that casts none, so lit faces are as bright as before. Built-in Massing now draws at its 35%, so its shadows are lighter than before. Tests: strength 0 casts none, half lies between full and none, a blue shadow keeps blue, lit faces unchanged (`pilot/tests/shadows.rs`).
+  - **The Finish layer lies over each view**: paper grain, a darkened border (vignette) and a soft gradient from the top (wash), each 0 to 1. Applied as the view goes to the screen, over faces, lines and background. With all three at 0 the copy is the plain one, pixel for pixel. Test: a flat grey view through each setting (`finish/tests.rs`).
+  - **A crisp Shadows layer draws sharp shadow edges**; soft keeps Bevy's soft filter. Test: a crisp shadow has fewer part-way pixels along its edge than a soft one; the test fails when crisp is not drawn.
+  - **Ambient colour: stored, no effect yet (orchestrator, 7 Dec).** Whether it should tint the light from all round is a later owner question.
+  - **Not done:** shadow softness in pixels (needs Bevy's `experimental_pbr_pcss`, not turned on); grain on paper backgrounds.
+
 ## 6 December 2026
 
 **Done**
