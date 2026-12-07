@@ -1926,6 +1926,7 @@ dependencies = [
  "acadrust",
  "curva-document",
  "curva-kernel",
+ "curva-mesh",
 ]
 
 [[package]]

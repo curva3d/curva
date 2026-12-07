@@ -9,14 +9,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 7 December 2026 (#1049)
+
+**Meshes in DXF and DWG (#1049).** Curva now writes a mesh as one polyface mesh, as Rhino 8 does, and reads polyface meshes, polygon meshes and runs of 3DFACEs back as meshes, unwelded at 22.5 degrees as Rhino reads them. A mesh too large for one polyface goes out in parts, split where Rhino splits (measured on five test meshes). The points Curva writes are Rhino's, from a new function in `curva-mesh` that the `.3dm` writer and the DXF writer share. Not yet: Rhino reading Curva's own sample files (they are written, not checked in Rhino 8), the AutoCAD MESH entity (not measured), and a mesh inside a block with a 3DFACE run next to it. Where Curva differs: MeshBox numbers its points in another order from Rhino's, and the DXF writer keeps no vertex colours or normals, as Rhino writes none.
+
 ## 6 December 2026
 
-**QuadRemesh's last two Rhino options are known differences (#329, decision 0044):** the owner
-chose to leave Rhino 8's adaptive size (`AdaptiveSize`, `AdaptiveQuadCount`) and guide curves out,
-rather than patch quadrs further. Curva's quads stay about one size, as quadrs 1.0.0 makes them;
-the reference row says so and stays `partly`. Everything else in QuadRemesh is in and measured
-(target count and edge length, hard edges, SubD output, symmetry). #329 closes; going back to the
-released quadrs (#349) waits on its author.
+**Weld, as Rhino 8 measured (#847):** a new command that joins a mesh's points at exactly the same place where the faces either side of an edge there turn by no more than the angle (10 at first, remembered), in place, each picked mesh on its own. Faces touching at one point stay apart, and a mesh with nothing to join stays as it was. Joined points average their normals, texture coordinates and colours as Rhino does: edge by edge in Rhino's order, so a point joined round a fan leans to its later faces, except at the last place, where Rhino takes one face's values (it looks like a loop in Rhino that stops one short). Two tilted fans give Rhino's normals to its 4 places, and two triangles Rhino's texture coordinates, colours and numbering. Rhino keeps old points in their old order, and Curva keeps the same copies as Rhino on 22 of 23 measured meshes (parts of a prism and two grids with every face apart): a copy already kept stays kept, and otherwise the face whose edge runs from the higher place to the lower keeps its copies. Difference: on the whole prism's bottom cap Rhino keeps other copies. Its sides decide it, though they join nothing, so the numbering can still differ round closed fans. Not measured: edges with three or more faces.
 
 **UnweldEdge on meshes numbers, parts and shades as Rhino 8 (#847):** measured again in thirteen cases: fans and half
 fans of tilted faces round a point, a narrow face beside a wide one, and fans with faces already apart. The picked edges
