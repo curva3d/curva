@@ -125,21 +125,7 @@ impl Drawing {
         // drawn on the background alone, so the model still shows.
         let area = [low.x, low.y, high.x - low.x, high.y - low.y];
         if let Some(picture) = &picture {
-            let (x, y) = (low.x as u32, low.y as u32);
-            encoder.copy_texture_to_texture(
-                picture.colour.as_image_copy(),
-                wgpu::TexelCopyTextureInfo {
-                    texture: colour.texture(),
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: picture.colour.width().min(size[0].saturating_sub(x)),
-                    height: picture.colour.height().min(size[1].saturating_sub(y)),
-                    depth_or_array_layers: 1,
-                },
-            );
+            copy_bevy_picture(encoder, picture, &colour, size, low);
         } else if !bevy_failed {
             return Vec::new();
         }
@@ -509,4 +495,29 @@ fn start_bevy(
         resources.insert(pilot);
     }
     Some(())
+}
+
+/// Copies Bevy's picture of a view into its place in the scene texture, clipped to the screen.
+fn copy_bevy_picture(
+    encoder: &mut wgpu::CommandEncoder,
+    picture: &BevyPicture,
+    colour: &wgpu::TextureView,
+    size: [u32; 2],
+    low: epaint::Pos2,
+) {
+    let (x, y) = (low.x as u32, low.y as u32);
+    encoder.copy_texture_to_texture(
+        picture.colour.as_image_copy(),
+        wgpu::TexelCopyTextureInfo {
+            texture: colour.texture(),
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::Extent3d {
+            width: picture.colour.width().min(size[0].saturating_sub(x)),
+            height: picture.colour.height().min(size[1].saturating_sub(y)),
+            depth_or_array_layers: 1,
+        },
+    );
 }
