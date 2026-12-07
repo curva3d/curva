@@ -51,6 +51,8 @@ pub struct Report {
     pub booleans: usize,
     /// Cuts the kernel could not make; the solid is kept uncut there.
     pub failed: Vec<String>,
+    /// Objects taken from copies built before instead of built again.
+    pub reused: usize,
 }
 
 /// An OPO solid as a Curva solid, in millimetres. `None` when nothing is left (a cut removed it
