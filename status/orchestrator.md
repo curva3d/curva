@@ -72,6 +72,16 @@ it is lifted.*
      removing fails, or the safety check refuses, leave it and don't ask the owner: the
      orchestrator clears leftovers. Old `E:\curva-*` folders: tell the orchestrator which you no
      longer need; don't delete on E: yourselves.
+7. **#1049 moves from features to mesh** (6 December 2026). Why: it is about DXF and DWG files
+   losing their meshes, which is mesh code. Features already holds the other seven interop gaps
+   from testing's round-trip sweep (#1045–#1048, #1050–#1052), plus #136, #963 and #476.
+8. **#1048, #1052 and #1055 move from features to architecture** (6 December 2026). Why: they are small
+   and stand alone, features would not reach them for days, and architecture has room while its
+   stack waits on the merge queue. #1048 (unused block definitions dropped on .3dm open) is close
+   to its OPO-types-in-the-document work; #1055 (DXF/DWG hatch scale) sits in the same code as #1052.
+9. **#333 moves from features to mesh** (6 December 2026). Why: it is picking points, edges and faces
+   of meshes and SubDs, written for the mesh stream; features had released its claim and it sat
+   unowned in 0.1.5 (testing's release audit).
 
 ## Next issues per stream
 
