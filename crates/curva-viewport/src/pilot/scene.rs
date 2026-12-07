@@ -40,6 +40,9 @@ pub struct Look {
     /// Whether the view's sun casts shadows, whatever the lighting: in the Studio look it is added
     /// softly for them ([`crate::Style::shadows`]).
     pub shadows: bool,
+    /// How far the darkening where surfaces meet reaches, in the model's units; `None` for none
+    /// ([`crate::Style::occlusion`]). Set only where the card can draw it.
+    pub occlusion: Option<f32>,
 }
 
 impl Default for Look {
@@ -48,6 +51,7 @@ impl Default for Look {
             lighting: Lighting::Studio,
             shine: 0.6,
             shadows: false,
+            occlusion: None,
         }
     }
 }
@@ -376,7 +380,7 @@ impl ViewScene {
             self.mirror_shapes(world, &mut meshes.1, &drawing.shapes);
             self.shapes = Some(Arc::clone(&drawing.shapes));
         }
-        let clips = Clips::of(&drawing.clips);
+        let clips = Clips::of(&drawing.clips, drawing.style.occlusion);
         if self.clips != Some(clips) {
             self.clips = Some(clips);
             let materials = self.materials.values().cloned().collect::<Vec<_>>();

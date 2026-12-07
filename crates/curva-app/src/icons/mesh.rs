@@ -250,7 +250,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
-/// CollapseMeshEdge's or SplitMeshEdge's; returns whether it was.
+/// CollapseMeshEdge's, SplitMeshEdge's or CollapseMeshVertex's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -299,6 +299,13 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             for (x, y) in points {
                 pen.dot(x, y);
             }
+        }
+        "collapsemeshvertex" => {
+            // A mesh's middle point going into a neighbour, the arrow along the edge between them.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
+            pen.line_in((11.0, 11.0), (4.5, 11.0), pen.accent());
+            pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.accent());
+            pen.dot(11.0, 11.0);
         }
         _ => return false,
     }
@@ -551,7 +558,7 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's or Weld's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "unweld" => {
@@ -565,6 +572,17 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((12.0, 10.0), (20.0, 13.0));
             pen.line_in((10.0, 3.0), (10.0, 17.0), pen.accent());
             pen.line_in((12.0, 3.0), (12.0, 17.0), pen.accent());
+        }
+        "weld" => {
+            // The same folded mesh with its fold joined: one row of points down the middle.
+            pen.path(&[(2.0, 6.0), (11.0, 3.0), (11.0, 17.0), (2.0, 20.0)], true);
+            pen.path(
+                &[(11.0, 3.0), (20.0, 6.0), (20.0, 20.0), (11.0, 17.0)],
+                true,
+            );
+            pen.line((2.0, 13.0), (11.0, 10.0));
+            pen.line((11.0, 10.0), (20.0, 13.0));
+            pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
         }
         _ => return false,
     }

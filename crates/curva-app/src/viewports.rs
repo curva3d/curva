@@ -255,11 +255,7 @@ impl Curva {
         if !model_same {
             // Text fields read the file and the time as well as the model.
             self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = if self.sheets.open.is_some() {
-                PAPER_INK
-            } else {
-                theme::current().viewport.ink
-            };
+            let ink = self.standard_ink();
             let seen = self.state_to_draw().into_owned();
             self.outlines = if hidden_only {
                 // A cache of their own, so the model's meshes are still held when the step ends:
@@ -545,6 +541,7 @@ impl Curva {
         let hovered = shown
             .iter()
             .find_map(|(pane, rect, response)| response.hover_pos().map(|at| (*pane, *rect, at)));
+        self.mouse.over = hovered.map(|(pane, ..)| pane);
         let aimed = self.aim_pointer(ui, hovered);
         let cursor = aimed.map(|(at, _)| at);
         self.paint_pointer_tags(ui, hovered, cursor);
