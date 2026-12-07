@@ -472,6 +472,9 @@ pub(crate) struct BenchmarkScene {
     pub(crate) select: bool,
     /// Whether the orbited view draws in Wireframe rather than Shaded (`--wireframe`).
     pub(crate) wireframe: bool,
+    /// Whether the orbited view's Shaded style shows its Ambient occlusion layer
+    /// (`--occlusion`), to measure what the layer costs.
+    pub(crate) occlusion: bool,
     /// A small two-storey building with trees, for pictures of visualisation styles.
     pub(crate) building: bool,
     /// A small house with walls, openings, a table and a stair, for cut drawings.
@@ -491,6 +494,7 @@ impl BenchmarkScene {
             offset: [0.0; 3],
             select: false,
             wireframe: false,
+            occlusion: false,
             building: false,
             house: false,
         };
@@ -700,6 +704,7 @@ mod tests {
             offset,
             select: false,
             wireframe: false,
+            occlusion: false,
             building: false,
             house: false,
         }
