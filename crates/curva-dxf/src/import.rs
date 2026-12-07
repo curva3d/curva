@@ -420,11 +420,14 @@ impl Reader<'_> {
         self.blocks.insert(name.to_owned(), None);
         let cad = self.cad;
         let mut ids = Vec::new();
-        for entity in cad.entities_in_block(name) {
+        for run in meshes::runs(cad.entities_in_block(name)) {
+            let Some(&entity) = run.first() else {
+                continue;
+            };
             if matches!(entity, EntityType::Block(_) | EntityType::BlockEnd(_)) {
                 continue;
             }
-            let (shapes, _) = self.shapes(doc, entity);
+            let (shapes, _) = self.run_shapes(doc, &run);
             let layer = self.layer(doc, &entity.common().layer);
             for shape in shapes {
                 let id = doc.add_shape_on(shape, Some(layer));
@@ -477,6 +480,19 @@ impl Reader<'_> {
         made
     }
 
+    /// What a run of entities (see `meshes::runs`) becomes: a run of 3DFACEs one mesh, any other
+    /// entity what it alone becomes.
+    fn run_shapes(
+        &mut self,
+        doc: &mut Document,
+        run: &[&EntityType],
+    ) -> (Vec<Shape>, &'static str) {
+        match run {
+            [one] => self.shapes(doc, one),
+            faces => meshes::found(meshes::faces_in(faces)),
+        }
+    }
+
     /// What one entity becomes, and the kind it is reported as.
     fn shapes(&mut self, doc: &mut Document, entity: &EntityType) -> (Vec<Shape>, &'static str) {
         match entity {
@@ -524,6 +540,9 @@ impl Reader<'_> {
                 ),
                 _ => (Vec::new(), "block instances"),
             },
+            EntityType::PolyfaceMesh(mesh) => meshes::found(meshes::polyface_in(mesh)),
+            EntityType::PolygonMesh(mesh) => meshes::found(meshes::polygon_mesh_in(mesh)),
+            EntityType::Face3D(_) => meshes::found(meshes::faces_in(&[entity])),
             other => match curve_of(other) {
                 Ok(curves) => (curves.into_iter().map(Shape::Curve).collect(), "curves"),
                 Err(kind) => (Vec::new(), kind),
@@ -584,25 +603,29 @@ impl Reader<'_> {
     fn model_space(&mut self, doc: &mut Document, report: &mut Report) {
         let model = self.cad.block_records.get("*Model_Space").map(|b| b.handle);
         let cad = self.cad;
-        for entity in cad.entities().filter(|e| {
+        let owned = cad.entities().filter(|e| {
             let owner = e.common().owner_handle;
             owner.is_null() || Some(owner) == model
-        }) {
-            self.entity(doc, entity, None, [0.0, 0.0], report);
+        });
+        for run in meshes::runs(owned) {
+            self.entity(doc, &run, None, [0.0, 0.0], report);
         }
     }
 
-    /// One entity's shapes and attribute notes added on `layer` (or its own layer, made only when
-    /// it has shapes), moved by `offset`, and counted.
+    /// A run of entities' shapes (see `run_shapes`) and attribute notes added on `layer` (or the
+    /// first entity's own layer, made only when there are shapes), moved by `offset`, and counted.
     fn entity(
         &mut self,
         doc: &mut Document,
-        entity: &EntityType,
+        run: &[&EntityType],
         layer: Option<u64>,
         offset: [f64; 2],
         report: &mut Report,
     ) {
-        let (shapes, kind) = self.shapes(doc, entity);
+        let Some(&entity) = run.first() else {
+            return;
+        };
+        let (shapes, kind) = self.run_shapes(doc, run);
         if shapes.is_empty() {
             Report::count(&mut report.skipped, kind);
             return;
@@ -632,7 +655,10 @@ impl Reader<'_> {
         doc.set_space(Some(id));
         let mut own_seen = false;
         let cad = self.cad;
-        for entity in cad.entities_in_block(&sheet.block) {
+        for run in meshes::runs(cad.entities_in_block(&sheet.block)) {
+            let Some(&entity) = run.first() else {
+                continue;
+            };
             if matches!(entity, EntityType::Block(_) | EntityType::BlockEnd(_)) {
                 continue;
             }
@@ -661,7 +687,7 @@ impl Reader<'_> {
                 }
                 continue;
             }
-            self.entity(doc, entity, Some(layer), sheet.offset, report);
+            self.entity(doc, &run, Some(layer), sheet.offset, report);
         }
     }
 }
