@@ -301,6 +301,53 @@ fn edge_in(edge: &BoundaryEdge, normal: P, elevation: f64) -> Vec<Curve> {
     }
 }
 
+/// The file's own pattern for a hatch whose pattern the model doesn't hold: as the file draws it,
+/// in millimetres, at a scale of one and unturned, or Curva's built-in of that name when the two
+/// are the same (#1055). Rhino's Hatch1 is not Curva's (as for .3dm, #477).
+fn own_pattern(
+    entity: &CadHatch,
+    state: &State,
+    name: String,
+    scale: f64,
+    rotation: f64,
+) -> (String, Option<Pattern>) {
+    let mm = state.unit.millimetres();
+    let (ts, tc) = rotation.sin_cos();
+    let lines = entity
+        .pattern
+        .lines
+        .iter()
+        .map(|line| {
+            let (s, c) = line.angle.sin_cos();
+            let (x, y) = (line.base_point.x, line.base_point.y);
+            PatternLine {
+                angle: (line.angle - rotation).to_degrees(),
+                origin: [
+                    (x * tc + y * ts) / scale * mm,
+                    (-x * ts + y * tc) / scale * mm,
+                ],
+                shift: (line.offset.x * c + line.offset.y * s) / scale * mm,
+                spacing: (-line.offset.x * s + line.offset.y * c) / scale * mm,
+                dashes: line.dash_lengths.iter().map(|d| d / scale * mm).collect(),
+            }
+        })
+        .collect();
+    let own = Pattern {
+        name: name.clone(),
+        description: entity.pattern.description.clone(),
+        lines,
+    };
+    // Curva's own pattern of that name, as Curva writes it, needs nothing added.
+    let built_in = state
+        .patterns()
+        .into_iter()
+        .find(|p| p.name.eq_ignore_ascii_case(&name));
+    match built_in {
+        Some(p) if same_pattern(&p, &own) => (p.name, None),
+        _ => (name, Some(own)),
+    }
+}
+
 /// A HATCH entity as a hatch, and a pattern to add when the file's is not one Curva has.
 pub(crate) fn hatch_in(entity: &CadHatch, state: &State) -> Option<(Hatch, Option<Pattern>)> {
     let normal = unit(p3(&entity.normal)).unwrap_or([0.0, 0.0, 1.0]);
@@ -321,7 +368,6 @@ pub(crate) fn hatch_in(entity: &CadHatch, state: &State) -> Option<(Hatch, Optio
     if loops.is_empty() {
         return None;
     }
-    let mm = state.unit.millimetres();
     // The hatch's scale (code 41) and turn (code 52); the pattern lines in the file are drawn at
     // both (#1055).
     let scale = if entity.pattern_scale.is_finite() && entity.pattern_scale > 1e-12 {
@@ -351,43 +397,7 @@ pub(crate) fn hatch_in(entity: &CadHatch, state: &State) -> Option<(Hatch, Optio
     } else if let Some(held) = held {
         (held, None)
     } else {
-        // The file's own pattern, as the file draws it, even where Curva has one of the same
-        // name: Rhino's Hatch1 is not Curva's (as for .3dm, #477). Kept in millimetres, at a
-        // scale of one and unturned.
-        let (ts, tc) = rotation.sin_cos();
-        let lines = entity
-            .pattern
-            .lines
-            .iter()
-            .map(|line| {
-                let (s, c) = line.angle.sin_cos();
-                let (x, y) = (line.base_point.x, line.base_point.y);
-                PatternLine {
-                    angle: (line.angle - rotation).to_degrees(),
-                    origin: [
-                        (x * tc + y * ts) / scale * mm,
-                        (-x * ts + y * tc) / scale * mm,
-                    ],
-                    shift: (line.offset.x * c + line.offset.y * s) / scale * mm,
-                    spacing: (-line.offset.x * s + line.offset.y * c) / scale * mm,
-                    dashes: line.dash_lengths.iter().map(|d| d / scale * mm).collect(),
-                }
-            })
-            .collect();
-        let own = Pattern {
-            name: name.clone(),
-            description: entity.pattern.description.clone(),
-            lines,
-        };
-        // Curva's own pattern of that name, as Curva writes it, needs nothing added.
-        let built_in = state
-            .patterns()
-            .into_iter()
-            .find(|p| p.name.eq_ignore_ascii_case(&name));
-        match built_in {
-            Some(p) if same_pattern(&p, &own) => (p.name, None),
-            _ => (name, Some(own)),
-        }
+        own_pattern(entity, state, name, scale, rotation)
     };
     let base = from_object([0.0, 0.0, entity.elevation], normal);
     Some((
