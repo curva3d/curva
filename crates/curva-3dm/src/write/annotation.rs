@@ -125,7 +125,7 @@ fn write_style_sizes(w: &mut Writer, style: &DimStyle, parent: Option<Uuid>) {
     w.i32(0); // text alignment (obsolete)
     w.i32(0); // angle format: decimal degrees
     w.i32(0); // length format: decimal
-    w.i32(0); // angle resolution
+    w.i32(style.angle_resolution);
     w.i32(style.length_resolution);
     w.i32(-2_147_483_647); // ignored text style index
     w.f64(1.0); // length factor
@@ -194,9 +194,10 @@ fn write_style_looks(w: &mut Writer, style: &DimStyle) {
         w.i32(0); // zero suppression
     }
     w.bool(false);
-    w.i32(1); // arrows: solid triangles
-    w.i32(1);
-    w.i32(1);
+    // Arrowheads: the dimension line's ends, then a leader's tip.
+    for arrow in style.arrows {
+        w.u32(arrow);
+    }
     for _ in 0..3 {
         w.uuid(Uuid::NIL);
     }
@@ -319,7 +320,14 @@ pub(super) fn write_text(w: &mut Writer, t: &Text) {
 pub(super) fn write_linear_dimension(w: &mut Writer, d: &LinearDimension) {
     w.begin_anonymous(0);
     w.begin_anonymous(1);
-    write_annotation_core(w, "", 0.0, d.style, &d.plane, if d.rotated { 5 } else { 1 });
+    write_annotation_core(
+        w,
+        &d.shown,
+        0.0,
+        d.style,
+        &d.plane,
+        if d.rotated { 5 } else { 1 },
+    );
     w.wstring(&d.text);
     w.f64(0.0); // obsolete text rotation
     w.bool(true); // text at its usual place
@@ -357,7 +365,7 @@ pub(super) fn write_radial_dimension(w: &mut Writer, d: &RadialDimension) {
     w.begin_anonymous(1);
     write_annotation_core(
         w,
-        "",
+        &d.shown,
         0.0,
         d.style,
         &d.plane,
@@ -374,7 +382,7 @@ pub(super) fn write_radial_dimension(w: &mut Writer, d: &RadialDimension) {
 pub(super) fn write_angular_dimension(w: &mut Writer, d: &AngularDimension) {
     w.begin_anonymous(0);
     w.begin_anonymous(1);
-    write_annotation_core(w, "", 0.0, d.style, &d.plane, 2);
+    write_annotation_core(w, &d.shown, 0.0, d.style, &d.plane, 2);
     write_dimension_core(w, &d.text);
     w.end();
     w.f64s(&d.sides[0]);
@@ -389,7 +397,7 @@ pub(super) fn write_angular_dimension(w: &mut Writer, d: &AngularDimension) {
 pub(super) fn write_ordinate_dimension(w: &mut Writer, d: &OrdinateDimension) {
     w.begin_anonymous(0);
     w.begin_anonymous(1);
-    write_annotation_core(w, "", 0.0, d.style, &d.plane, 6);
+    write_annotation_core(w, &d.shown, 0.0, d.style, &d.plane, 6);
     write_dimension_core(w, &d.text);
     w.end();
     w.u32(d.direction);
