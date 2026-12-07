@@ -851,6 +851,29 @@ another stream built (14 builds or tests running).
 
 *Large* and *Medium* hold no meshes, so their runs are split as before (*Large* 8.1 s, busy).
 
+## Ambient occlusion's cost (6 December 2026, display-on-Bevy step 6, #226)
+
+What a style's Ambient occlusion layer costs on the views Bevy draws (#1027): Bevy's
+`ScreenSpaceAmbientOcclusion` at its default quality, Curva's `occlusion-layer` shading, and SMAA
+in place of four samples per pixel. `--orbit-benchmark --occlusion` draws the perspective view with
+a copy of Shaded with the layer on; the other views stay as they were.
+
+The same machine (NVIDIA GeForce RTX 3060, Vulkan), one release build without debug information,
+each scene run four times, layer off, on, on, off. Other streams were building (3 to 7 builds or
+tests running), so *Medium*'s first picture was slow in every run, on and off alike.
+
+| Scene | Time between frames (median), off | on | First picture, off | on |
+|---|---|---|---|---|
+| *Medium* | 6.4, 6.4 ms | **7.6, 7.4 ms** | 44.4, 45.0 s | 46.2, 47.3 s |
+| *Large* | 20.9, 21.0 ms | **27.6, 27.7 ms** | 7.8, 8.0 s | 7.9, 8.2 s |
+| *meshes* | 11.7, 11.1 ms | **16.2, 16.1 ms** | 16.1, 14.3 s | 15.3, 14.7 s |
+
+The layer adds about 1 ms between frames on *Medium*, 5 ms on *meshes* and 7 ms on *Large*, where
+frames go from about 48 to 36 a second; the first picture does not change beyond the noise. The
+processor's work per frame barely moves (*Large* 15.7 to 16.1 ms off, 16.4 to 16.7 ms on), so the
+time is the graphics card's, in Bevy's passes: its depth and normal prepasses, the occlusion and
+its denoising, and SMAA, all at full size. On a card without the five storage textures the layer
+needs, views draw as without it, at no cost.
 ### Bevy readied while Curva opens (6 December 2026)
 
 Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts
