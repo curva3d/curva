@@ -81,9 +81,15 @@ impl<R: Recipe> RecipeCommand<R> {
         R::OPTIONS
             .iter()
             .filter(|o| {
-                step.options
-                    .as_ref()
-                    .is_none_or(|only| only.contains(&o.name))
+                let listed = step.options.as_ref().map(|only| only.contains(&o.name));
+                match o.kind {
+                    // Only the step it belongs to offers it, and only once there is a point.
+                    OptionKind::Last => {
+                        listed == Some(true)
+                            && remembered_point(doc, &key(R::NAME, o.name)).is_some()
+                    }
+                    _ => listed != Some(false),
+                }
             })
             .map(|o| {
                 let label = match o.kind {
@@ -107,9 +113,11 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Name(_) | OptionKind::Flip(..) => {
                         format!("{}={}", o.name, cx.name(o.name))
                     }
-                    OptionKind::Mode | OptionKind::Finish | OptionKind::Undo | OptionKind::Act => {
-                        o.name.to_owned()
-                    }
+                    OptionKind::Mode
+                    | OptionKind::Finish
+                    | OptionKind::Undo
+                    | OptionKind::Act
+                    | OptionKind::Last => o.name.to_owned(),
                 };
                 (o.name, label)
             })
@@ -367,10 +375,31 @@ impl<R: Recipe> RecipeCommand<R> {
             .edits
             .iter()
             .any(|edit| matches!(edit, Edit::Select(_)));
+        self.remember_points(doc);
         Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
             None => Step::Done(message),
+        }
+    }
+
+    /// Remembers the point answering each step that offers a [`OptionKind::Last`] option, for the
+    /// option to give in a later run. Only a run that finishes does this, so a cancelled one
+    /// leaves the last point as it was, as in Rhino.
+    fn remember_points(&self, doc: &mut Document) {
+        let steps = self.steps(doc);
+        for (step, value) in steps.iter().zip(&self.values) {
+            let Value::Point(point) = value else {
+                continue;
+            };
+            for name in step.options.iter().flatten() {
+                if R::OPTIONS
+                    .iter()
+                    .any(|o| o.name == *name && o.kind == OptionKind::Last)
+                {
+                    remember_point(doc, &key(R::NAME, name), *point);
+                }
+            }
         }
     }
 
@@ -586,6 +615,10 @@ impl<R: Recipe> RecipeCommand<R> {
                 self.values.push(Value::Word(name));
                 self.ask(doc)
             }
+            Some(OptionKind::Last) => match remembered_point(doc, &key(R::NAME, name)) {
+                Some(point) => self.step(doc, Some(Answer::Point(point))),
+                None => self.ask(doc),
+            },
             None => crate::commands::unexpected_step(),
         }
     }

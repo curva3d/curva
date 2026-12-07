@@ -753,6 +753,7 @@ fn radial_and_angle_dimensions_and_leaders_come_back() {
                 assert_eq!(a.diameter, w.diameter);
                 assert!((a.value() - w.value()).abs() < 1e-9);
                 assert!(near(a.on_curve, w.on_curve) && near(a.text_at, w.text_at));
+                assert_eq!(a.text, w.text);
             }
             (Annotation::Angle(a), Annotation::Angle(w)) => {
                 assert!(
@@ -775,6 +776,105 @@ fn radial_and_angle_dimensions_and_leaders_come_back() {
             _ => panic!("came back as another kind"),
         }
     }
+}
+
+#[test]
+fn dimensions_go_out_as_rhino_keeps_them() {
+    use curva_3dm::model::{Geometry, SOLID_TRIANGLE};
+    use curva_document::annotation::{
+        AngleDimension, Annotation, Dimension, DimensionKind, RadialDimension,
+    };
+    // Rhino 8 found no arrowheads on Curva's dimensions (their style named a block of the
+    // user's), angles to no places, and no mark on radii (#1045).
+    let mut state = State::default();
+    let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let radial = |diameter, text: Option<&str>| RadialDimension {
+        diameter,
+        centre: [20.0, 0.0, 0.0],
+        on_curve: [22.0, 0.0, 0.0],
+        text_at: [25.0, 3.0, 0.0],
+        x,
+        y,
+        style: 0,
+        text: text.map(str::to_owned),
+    };
+    let shapes = [
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0, 0.0, 0.0],
+            second: [10.0, 0.0, 0.0],
+            line: [5.0, -3.0, 0.0],
+            x,
+            y,
+            style: 0,
+            text: None,
+        }),
+        Annotation::Radial(radial(false, None)),
+        Annotation::Radial(radial(true, None)),
+        Annotation::Radial(radial(false, Some("Hole <>"))),
+        Annotation::Angle(AngleDimension {
+            apex: [40.0, 0.0, 0.0],
+            first: [50.0, 0.0, 0.0],
+            second: [40.0, 10.0, 0.0],
+            arc_at: [45.0, 5.0, 0.0],
+            x,
+            y,
+            style: 0,
+            text: None,
+        }),
+    ];
+    for (i, a) in shapes.iter().enumerate() {
+        state
+            .objects
+            .push(object(i as u64, Shape::Annotation(a.clone()), 0).into());
+    }
+    state.next_id = shapes.len() as u64;
+    // Rhino's text for each, `<>` standing for the value, and the text as Curva shows it.
+    let wanted = [
+        ("<>", "10.00"),
+        ("R<>", "R2.00"),
+        ("Ø<>", "Ø4.00"),
+        ("Hole R<>", "Hole R2.00"),
+        ("<>", "90.00°"),
+    ];
+    let (model, report) = curva_3dm::export::export(&state, None);
+    assert!(report.skipped.is_empty(), "{}", report.summary());
+    let bytes = curva_3dm::write::write(&model);
+    // For opening in Rhino by hand.
+    if let Ok(path) = std::env::var("CURVA_3DM_SAMPLE") {
+        std::fs::write(path, &bytes).unwrap();
+    }
+    let back = curva_3dm::read::read(&bytes).unwrap();
+    for m in [&model, &back] {
+        assert!(!m.dim_styles.is_empty());
+        for s in &m.dim_styles {
+            assert_eq!(s.arrows, [SOLID_TRIANGLE; 3], "{}", s.name);
+            assert_eq!(s.angle_resolution, s.length_resolution, "{}", s.name);
+        }
+        let texts: Vec<(&str, &str)> = m
+            .objects
+            .iter()
+            .map(|o| match &o.geometry {
+                Geometry::Dimension(d) => (d.text.as_str(), d.shown.as_str()),
+                Geometry::Radial(d) => (d.text.as_str(), d.shown.as_str()),
+                Geometry::Angular(d) => (d.text.as_str(), d.shown.as_str()),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(texts, wanted);
+    }
+    // Back in Curva, a radius's text is its own again.
+    let (doc, _) = curva_3dm::import::open(&back);
+    let typed: Vec<Option<&str>> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Annotation(Annotation::Radial(r)) => Some(r.text.as_deref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(typed, [None, None, Some("Hole <>")]);
 }
 
 #[test]
