@@ -73,9 +73,19 @@ pub struct DimStyle {
     pub text_gap: f64,
     /// Decimal places of lengths.
     pub length_resolution: i32,
+    /// Decimal places of angles.
+    pub angle_resolution: i32,
+    /// Its arrowheads at the dimension line's two ends and at a leader's tip, by openNURBS'
+    /// `ON_Arrowhead::arrow_type` ([`SOLID_TRIANGLE`], or 1 for a block of the user's, drawn as
+    /// nothing when it names none).
+    pub arrows: [u32; 3],
     /// Its font's family name; Rhino's default when `None`.
     pub font: Option<String>,
 }
+
+/// openNURBS' `ON_Arrowhead::arrow_type::SolidTriangle`, the arrowhead Rhino's own styles and
+/// Curva draw.
+pub const SOLID_TRIANGLE: u32 = 2;
 
 /// A note (`ON_Text`).
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +116,9 @@ pub struct LinearDimension {
     pub rotated: bool,
     /// Its text, `<>` standing for the measured value.
     pub text: String,
+    /// Its text as shown, the value worked out (`ON_TextContent`'s text); empty when the file
+    /// leaves Rhino to work it out, as Rhino's own files often do.
+    pub shown: String,
     /// The second point measured, in the plane.
     pub second: [f64; 2],
     /// A point its dimension line passes through, in the plane.
@@ -125,6 +138,9 @@ pub struct RadialDimension {
     pub diameter: bool,
     /// Its text, `<>` standing for the measured value.
     pub text: String,
+    /// Its text as shown, the value worked out (`ON_TextContent`'s text); empty when the file
+    /// leaves Rhino to work it out, as Rhino's own files often do.
+    pub shown: String,
     /// The point on the circle its arrow touches, in the plane.
     pub radius_point: [f64; 2],
     /// Where its leader ends and its text sits, in the plane.
@@ -142,6 +158,9 @@ pub struct AngularDimension {
     pub own: Option<DimStyle>,
     /// Its text, `<>` standing for the measured value.
     pub text: String,
+    /// Its text as shown, the value worked out (`ON_TextContent`'s text); empty when the file
+    /// leaves Rhino to work it out, as Rhino's own files often do.
+    pub shown: String,
     /// The directions of its two sides, in the plane.
     pub sides: [[f64; 2]; 2],
     /// How far along each side its extension lines start.
@@ -164,6 +183,9 @@ pub struct OrdinateDimension {
     pub own: Option<DimStyle>,
     /// Its text, `<>` standing for the measured value.
     pub text: String,
+    /// Its text as shown, the value worked out (`ON_TextContent`'s text); empty when the file
+    /// leaves Rhino to work it out, as Rhino's own files often do.
+    pub shown: String,
     /// Which coordinate it gives: 0 implied by its leader, 1 X, 2 Y.
     pub direction: u32,
     /// The point measured, in the plane.

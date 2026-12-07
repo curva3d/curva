@@ -80,6 +80,7 @@ pub(super) fn bring_in(
     clipping_planes_in(model, state, &look, &came);
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
+    opo_in(model, state, report, look.scale, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
@@ -489,7 +490,14 @@ fn shape_in(
         state,
         look.file_mm,
     )?;
-    let mut shape = scaled(shape, scale)?;
+    // An instance on a layout is still scaled as a whole, as before #1012: how Rhino draws a
+    // block there, from a file whose model unit is not Curva's, is not measured yet.
+    let mut shape = match shape {
+        Shape::Instance(instance) if space.is_none() => {
+            Shape::Instance(instance_scaled(instance, scale))
+        }
+        shape => scaled(shape, scale)?,
+    };
     // Rhino 5's leaders (all a Rhino 5 file has) end at their words, with no landing.
     if model.version < 60
         && let Shape::Annotation(curva_document::annotation::Annotation::Leader(l)) = &mut shape
@@ -640,6 +648,65 @@ fn detail_layers_in(model: &Model, state: &mut State, look: &Lookups, came: &Arr
             }
         }
     }
+}
+
+/// OPO objects Curva wrote (`curva_document::opo::Kept`): each instance with one in its user text
+/// is the OPO object again, and its definition its built copy. The types they use come in from
+/// the document user text, unless the model has a type of the same key (#988).
+fn opo_in(
+    model: &Model,
+    state: &mut State,
+    report: &mut Report,
+    scale: f64,
+    numbers: &BTreeMap<Uuid, u64>,
+) {
+    use curva_document::opo::{FILE_KEY, FILE_TYPE_KEY, Kept, OpoType};
+    for (key, text) in &model.document_text {
+        if let Some(type_key) = key.strip_prefix(FILE_TYPE_KEY)
+            && !state.opo_types.iter().any(|t| t.key == type_key)
+            && let Some(opo_type) = OpoType::from_bytes_text(type_key, text)
+        {
+            state.opo_types.push(opo_type);
+        }
+    }
+    state
+        .document_text
+        .retain(|key, _| !key.starts_with(FILE_TYPE_KEY));
+    for object in &model.objects {
+        let a = &object.attributes;
+        let Some(kept) = (a.user_text.iter())
+            .find(|(key, _)| key == FILE_KEY)
+            .and_then(|(_, text)| Kept::from_text(text))
+        else {
+            continue;
+        };
+        let wall = (kept.wall.as_deref())
+            .and_then(|wall| numbers.get(&Uuid::parse(wall)))
+            .copied();
+        let Some(slot) =
+            (numbers.get(&a.id)).and_then(|id| state.objects.iter_mut().find(|o| o.id == *id))
+        else {
+            continue;
+        };
+        let Shape::Instance(instance) = slot.shape else {
+            continue;
+        };
+        let made = std::sync::Arc::make_mut(slot);
+        made.shape =
+            Shape::Opo(kept.object_in(instance.definition, &instance.placement, wall, scale));
+        made.user_text.remove(FILE_KEY);
+        if let Some(definition) = (state.blocks.iter_mut()).find(|d| d.id == instance.definition) {
+            definition.opo = Some(kept.key);
+        }
+        // Counted as what it is, not as the block instance it came as.
+        if let Some((_, n)) =
+            (report.brought.iter_mut()).find(|(kind, _)| kind == "block instances")
+        {
+            *n -= 1;
+        }
+        Report::count(&mut report.brought, "walls, doors and other OPO objects");
+    }
+    report.brought.retain(|(_, n)| *n > 0);
 }
 
 /// The block definitions with their objects, renamed where the model has one of that name; a
