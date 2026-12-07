@@ -99,6 +99,9 @@ struct Shared {
     /// The volume and the area of the faces as made, when first needed.
     volume: std::sync::OnceLock<f64>,
     area: std::sync::OnceLock<f64>,
+    /// The exact edges of the faces as made, one for each of the display mesh's edges and in its
+    /// order, worked out when first needed and placed for each copy (#963).
+    edges: std::sync::OnceLock<Vec<Result<crate::Curve, KernelError>>>,
 }
 
 impl std::fmt::Debug for Body {
@@ -216,6 +219,7 @@ impl Body {
                 bounds: std::sync::OnceLock::new(),
                 volume: std::sync::OnceLock::new(),
                 area: std::sync::OnceLock::new(),
+                edges: std::sync::OnceLock::new(),
             }),
             placement: IN_PLACE,
             placed: PlacedRecord::default(),
@@ -273,7 +277,7 @@ impl Body {
 
     /// The faces as made, without the placement, as the engine's portable record; read the
     /// first time it is asked for, then kept.
-    fn unplaced_record(&self) -> Result<&Record, KernelError> {
+    pub(crate) fn unplaced_record(&self) -> Result<&Record, KernelError> {
         if self.shared.record.get().is_none() {
             let (record, _) = self
                 .shared
@@ -286,6 +290,37 @@ impl Body {
             .record
             .get()
             .ok_or_else(|| KernelError("describing a body failed".to_owned()))
+    }
+
+    /// The exact edges of the faces as made, one for each of the display mesh's edges as made
+    /// and in its order: worked out by `make` the first time any copy asks, then kept for them
+    /// all, so copies of one shape cost what the shape does (#963).
+    pub(crate) fn edges_as_made(
+        &self,
+        make: impl FnOnce(&Record, &BodyMesh) -> Vec<Result<crate::Curve, KernelError>>,
+    ) -> Result<&[Result<crate::Curve, KernelError>], KernelError> {
+        if let Some(edges) = self.shared.edges.get() {
+            return Ok(edges);
+        }
+        let mesh = self.shared_mesh()?;
+        let record = self.unplaced_record()?;
+        Ok(self.shared.edges.get_or_init(|| make(record, &mesh)))
+    }
+
+    /// Whether the exact edges as made have been worked out, by this copy or another.
+    #[cfg(test)]
+    pub(crate) fn edges_are_made(&self) -> bool {
+        self.shared.edges.get().is_some()
+    }
+
+    /// `curve`, given where the faces were made, where this copy sits: moved, turned, mirrored
+    /// or scaled evenly as the placement is, so circles stay circles.
+    pub(crate) fn placed_curve(&self, curve: &crate::Curve) -> crate::Curve {
+        if is_in_place(&self.placement) {
+            return curve.clone();
+        }
+        let (change, by) = Similarity::of_placement(&self.placement);
+        curve.mapped(&change).translated(by)
     }
 
     /// The faces as made, without the placement.
