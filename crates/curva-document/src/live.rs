@@ -44,6 +44,7 @@ fn print_of(shapes: &[&Shape]) -> u64 {
             Shape::Annotation(a) => serde_json::to_string(a),
             Shape::Mesh(m) => serde_json::to_string(m),
             Shape::SubD(s) => serde_json::to_string(s),
+            Shape::Opo(o) => serde_json::to_string(o),
         };
         text.unwrap_or_default().hash(&mut hasher);
     }

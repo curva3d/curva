@@ -10,9 +10,9 @@ pub(super) fn shown_shapes(made: &Made, doc: &Document) -> Vec<Shape> {
     let mut shown = Vec::new();
     for shape in made.shapes() {
         match shape {
-            Shape::Instance(instance) => shown.extend(
-                doc.instance_shapes(instance)
-                    .into_iter()
+            Shape::Instance(_) | Shape::Opo(_) => shown.extend(
+                (shape.as_instance().iter())
+                    .flat_map(|instance| doc.instance_shapes(instance))
                     .map(|(shape, _)| shape),
             ),
             shape => shown.push(shape.clone()),

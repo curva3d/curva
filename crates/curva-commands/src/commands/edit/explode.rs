@@ -27,7 +27,8 @@ impl Recipe for Explode {
                 continue;
             }
             // An instance opens into its definition's objects, placed (one level), as in Rhino.
-            if let Shape::Instance(instance) = &object.shape {
+            // An OPO object opens into its built copy's plain solids and curves.
+            if let Some(instance) = object.shape.as_instance() {
                 let Some(definition) = cx
                     .doc
                     .definitions()

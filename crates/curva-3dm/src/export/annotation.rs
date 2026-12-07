@@ -112,6 +112,9 @@ pub(super) fn rhino_style(state: &State, style: u64, height: f64, align: u32) ->
         extension_offset: style.extension_offset() * scale,
         text_gap: style.text_gap() * scale,
         length_resolution: i32::try_from(style.linear_resolution()).unwrap_or(2),
+        // Curva shows angles to as many places as lengths.
+        angle_resolution: i32::try_from(style.linear_resolution()).unwrap_or(2),
+        arrows: [model::SOLID_TRIANGLE; 3],
         font: style.font.clone(),
     }
 }
@@ -128,6 +131,7 @@ pub(super) fn linear_dimension(
     d: &curva_document::annotation::Dimension,
     styles: &StyleIds,
     state: &State,
+    shown: String,
 ) -> Result<model::LinearDimension, String> {
     use curva_document::annotation::DimensionKind;
     let normal = cross(d.x, d.y);
@@ -171,6 +175,7 @@ pub(super) fn linear_dimension(
         own: None,
         rotated,
         text: d.text.clone().unwrap_or_else(|| "<>".to_owned()),
+        shown,
         second: local(d.second),
         line: local(d.line),
     })
@@ -195,14 +200,23 @@ pub(super) fn local(plane: &Plane, p: P3) -> [f64; 2] {
     ]
 }
 
-/// Annotation as Rhino's: dots, hatches, notes, dimensions and leaders.
+/// Annotation as Rhino's: dots, hatches, notes, dimensions and leaders. `space` is the layout
+/// it is drawn on, if any.
 pub(super) fn annotation_geometry(
     annotation: &curva_document::annotation::Annotation,
+    space: Option<u64>,
     patterns: &BTreeMap<String, i32>,
     styles: &StyleIds,
     state: &State,
 ) -> Result<Geometry, String> {
     use curva_document::annotation::Annotation;
+    // A dimension's text as Curva shows it. Rhino keeps it with the dimension, as it does for
+    // its own; readers that do not work the value out show it.
+    let shown = || {
+        curva_document::shape::annotation_parts(annotation, state, space)
+            .map(|parts| parts.text.content)
+            .unwrap_or_default()
+    };
     Ok(match annotation {
         Annotation::Dot(dot) => Geometry::Dot {
             at: dot.at,
@@ -214,10 +228,12 @@ pub(super) fn annotation_geometry(
         },
         Annotation::Hatch(h) => Geometry::Hatch(hatch(h, patterns)?),
         Annotation::Text(t) => text_out(t, styles, state)?,
-        Annotation::Dimension(d) => Geometry::Dimension(linear_dimension(d, styles, state)?),
-        Annotation::Radial(d) => radial_out(d, styles, state)?,
-        Annotation::Ordinate(d) => ordinate_out(d, styles, state)?,
-        Annotation::Angle(d) => angle_out(d, styles, state)?,
+        Annotation::Dimension(d) => {
+            Geometry::Dimension(linear_dimension(d, styles, state, shown())?)
+        }
+        Annotation::Radial(d) => radial_out(d, styles, state, shown())?,
+        Annotation::Ordinate(d) => ordinate_out(d, styles, state, shown())?,
+        Annotation::Angle(d) => angle_out(d, styles, state, shown())?,
         Annotation::Leader(l) => leader_out(l, styles, state)?,
         // Annotation goes into .3dm files with the round trip at the end of Milestone 3.
         _ => return Err("annotation is not written to .3dm files yet".to_owned()),
@@ -253,11 +269,19 @@ pub(super) fn text_out(
     }))
 }
 
+/// A radius or diameter dimension's text as Rhino keeps it: the mark before the value in it,
+/// `R<>` or `Ø<>`, where Curva's `<>` stands for the value with its mark.
+pub(super) fn radial_text(text: Option<&str>, diameter: bool) -> String {
+    let marked = if diameter { "Ø<>" } else { "R<>" };
+    text.map_or_else(|| marked.to_owned(), |t| t.replace("<>", marked))
+}
+
 /// A radius or diameter dimension as Rhino's.
 pub(super) fn radial_out(
     d: &curva_document::annotation::RadialDimension,
     styles: &StyleIds,
     state: &State,
+    shown: String,
 ) -> Result<Geometry, String> {
     let style = *styles
         .get(&dimension_key(state, d.style))
@@ -270,7 +294,8 @@ pub(super) fn radial_out(
         style,
         own: None,
         diameter: d.diameter,
-        text: d.text.clone().unwrap_or_else(|| "<>".to_owned()),
+        text: radial_text(d.text.as_deref(), d.diameter),
+        shown,
     }))
 }
 
@@ -279,6 +304,7 @@ pub(super) fn ordinate_out(
     d: &curva_document::annotation::OrdinateDimension,
     styles: &StyleIds,
     state: &State,
+    shown: String,
 ) -> Result<Geometry, String> {
     let style = *styles
         .get(&dimension_key(state, d.style))
@@ -291,6 +317,7 @@ pub(super) fn ordinate_out(
         style,
         own: None,
         text: d.text.clone().unwrap_or_else(|| "<>".to_owned()),
+        shown,
         direction: match d.axis {
             curva_document::annotation::OrdinateAxis::X => 1,
             curva_document::annotation::OrdinateAxis::Y => 2,
@@ -304,6 +331,7 @@ pub(super) fn angle_out(
     d: &curva_document::annotation::AngleDimension,
     styles: &StyleIds,
     state: &State,
+    shown: String,
 ) -> Result<Geometry, String> {
     let style = *styles
         .get(&dimension_key(state, d.style))
@@ -322,6 +350,7 @@ pub(super) fn angle_out(
         style,
         own: None,
         text: d.text.clone().unwrap_or_else(|| "<>".to_owned()),
+        shown,
         sides: [first, second],
         offsets: [near, far],
     }))

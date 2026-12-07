@@ -105,6 +105,7 @@ impl State {
                 .every_object()
                 .filter_map(|o| match &o.shape {
                     Shape::Instance(i) => Some(i.definition),
+                    Shape::Opo(o) => o.built,
                     _ => None,
                 })
                 .collect();

@@ -150,7 +150,7 @@ fn runs_of(objects: &[&Arc<Object>]) -> Vec<std::ops::Range<usize>> {
 fn on_any_thread(state: &State, shape: &Shape, depth: usize) -> bool {
     match shape {
         Shape::Curve(_) | Shape::Body(_) | Shape::Mesh(_) => true,
-        Shape::Instance(instance) => {
+        Shape::Instance(_) | Shape::Opo(_) => shape.as_instance().is_none_or(|instance| {
             depth <= 16
                 && state
                     .blocks
@@ -161,7 +161,7 @@ fn on_any_thread(state: &State, shape: &Shape, depth: usize) -> bool {
                             .iter()
                             .all(|o| on_any_thread(state, &o.shape, depth + 1))
                     })
-        }
+        }),
         Shape::Annotation(_) | Shape::SubD(_) => false,
     }
 }
