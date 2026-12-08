@@ -347,7 +347,10 @@ impl MeshCache {
         // process's one shared engine the bodies wait for one another, so the pass ran serially.
         let made: Vec<_> = curva_kernel::parallel::each_in_parallel(wanted.len(), |i| {
             let (id, body) = wanted[i];
-            Ok(body.shared_mesh().ok().map(|mesh| (id, body.clone(), mesh, body.is_solid())))
+            Ok(body
+                .shared_mesh()
+                .ok()
+                .map(|mesh| (id, body.clone(), mesh, body.is_solid())))
         })
         .unwrap_or_default()
         .into_iter()
