@@ -128,7 +128,11 @@ pub(crate) fn triangles_of(mesh: &Mesh) -> Vec<Tri> {
 /// The pairs of boxes, the first from `first` and the second from `second`, that come within
 /// `tolerance` of each other, in order. A tree of the second boxes keeps this quick on meshes of
 /// any size.
-pub(crate) fn near_pairs(first: &[Bounds], second: &[Bounds], tolerance: f64) -> Vec<(usize, usize)> {
+pub(crate) fn near_pairs(
+    first: &[Bounds],
+    second: &[Bounds],
+    tolerance: f64,
+) -> Vec<(usize, usize)> {
     let tree = BoxTree::new(second);
     let mut pairs = Vec::new();
     for (i, b) in first.iter().enumerate() {
