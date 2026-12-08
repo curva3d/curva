@@ -100,6 +100,25 @@ it is lifted.*
 12. **Streams run on a smaller model from 7 December** (the owner's change). The orchestrator now
     sends numbered steps with exact numbers and stop-and-report points. If a step is unclear, ask
     the orchestrator rather than guessing.
+13. **0.1.8 ships Tuesday 8 December at 18:00 Singapore = 10:00 UTC** (the owner's words:
+    "Singapore 6pm"). In UTC: last pull requests queued by 02:00; **main frozen at 04:00**, with
+    nothing merging until the tag; testing re-runs the parity tests on frozen main from 04:15 to
+    07:00; notes to the owner at 07:30; tag at 08:30 on his yes. Until the orchestrator lifts the
+    hold after the release, work on later issues stays on local branches: no pushes, no new
+    pull requests.
+14. **What is in and out of 0.1.8** (8 December). In: BoundingBox (#725), if the owner confirms in
+    the features chat that its test `it_reports_the_size_and_changes_nothing` may be rewritten
+    (his words to the orchestrator: "Ok to modify the test so it makes more sense"). Out until
+    after the release: #1073 (solidcore 481fb8d; re-measure and run the cone test first) and
+    #1025 (door width and height; to be redone on top of #1021's door code, not merged).
+    Unfinished 0.1.8 issues move to milestone 0.1.9 after the release (the owner agreed to the
+    orchestrator's recommendation).
+15. **Feature pull requests never edit `status/*.md`** (since 7 December). Why: those files, and
+    shared lists such as `order.rs`, `en.txt` and `docs/commands/rhino-reference.md`, made queued
+    pull requests clash with each other. Each stream opens at most one status-only pull request a
+    day; pull requests that touch the shared lists merge one at a time.
+16. **The orchestrator runs the release hand checks** in the app before tagging (the owner agreed
+    to its recommendation on 8 December). The owner may also try walls and doors.
 
 ## Next issues per stream
 
