@@ -273,6 +273,7 @@ pub(super) const ORDER: &[&str] = &[
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
     "MeshIntersect",
+    "MeshSplit",
     "QuadRemesh",
     "ApplyMesh",
     "OffsetMesh",

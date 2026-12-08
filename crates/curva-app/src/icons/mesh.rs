@@ -187,7 +187,12 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key) || edge_tools(pen, key) || weld_tools(pen, key),
+        _ => {
+            return offset_or_apply(pen, key)
+                || edge_tools(pen, key)
+                || weld_tools(pen, key)
+                || cut_tools(pen, key);
+        }
     }
     true
 }
@@ -595,6 +600,27 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 13.0), (11.0, 10.0));
             pen.line((11.0, 10.0), (20.0, 13.0));
             pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is MeshSplit's; returns whether it was.
+fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "meshsplit" => {
+            // A flat mesh seen from above, cut in two and its halves drawn apart, the cut edges
+            // marked.
+            pen.path(&[(5.0, 9.0), (17.0, 9.0), (21.0, 3.0), (9.0, 3.0)], true);
+            pen.line((11.0, 9.0), (15.0, 3.0));
+            pen.path(
+                &[(1.0, 19.0), (13.0, 19.0), (17.0, 13.0), (5.0, 13.0)],
+                true,
+            );
+            pen.line((7.0, 19.0), (11.0, 13.0));
+            pen.line_in((5.0, 9.0), (17.0, 9.0), pen.accent());
+            pen.line_in((5.0, 13.0), (17.0, 13.0), pen.accent());
         }
         _ => return false,
     }
