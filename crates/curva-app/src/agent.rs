@@ -306,6 +306,7 @@ pub(crate) fn look_pictures(out: &std::path::Path) -> Result<(), String> {
                 shadows: false,
                 occlusion: None,
                 shine: 0.6,
+                ..Look::default()
             },
         ),
         (
@@ -315,6 +316,7 @@ pub(crate) fn look_pictures(out: &std::path::Path) -> Result<(), String> {
                 shadows: true,
                 occlusion: None,
                 shine: 0.6,
+                ..Look::default()
             },
         ),
     ];

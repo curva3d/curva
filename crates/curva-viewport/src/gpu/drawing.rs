@@ -114,26 +114,18 @@ impl Drawing {
         let Some((low, high)) = self.pixel_area(size, screen.pixels_per_point) else {
             return Vec::new();
         };
+        renderer.compositor.set_finish(
+            queue,
+            self.slot,
+            [low.x, low.y, high.x, high.y],
+            self.style.finish,
+        );
         // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
         // it, hidden by Bevy's depth. After Bevy failed (`pilot/failure.rs`), the lines are
         // drawn on the background alone, so the model still shows.
         let area = [low.x, low.y, high.x - low.x, high.y - low.y];
         if let Some(picture) = &picture {
-            let (x, y) = (low.x as u32, low.y as u32);
-            encoder.copy_texture_to_texture(
-                picture.colour.as_image_copy(),
-                wgpu::TexelCopyTextureInfo {
-                    texture: colour.texture(),
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: picture.colour.width().min(size[0].saturating_sub(x)),
-                    height: picture.colour.height().min(size[1].saturating_sub(y)),
-                    depth_or_array_layers: 1,
-                },
-            );
+            copy_bevy_picture(encoder, picture, &colour, size, low);
         } else if !bevy_failed {
             return Vec::new();
         }
@@ -287,7 +279,7 @@ impl egui_wgpu::CallbackTrait for Drawing {
         resources: &egui_wgpu::CallbackResources,
     ) {
         if let Some(renderer) = resources.get::<LineRenderer>() {
-            renderer.compositor.copy_to_screen(pass);
+            renderer.compositor.copy_to_screen(pass, self.slot);
         }
     }
 }
@@ -503,4 +495,29 @@ fn start_bevy(
         resources.insert(pilot);
     }
     Some(())
+}
+
+/// Copies Bevy's picture of a view into its place in the scene texture, clipped to the screen.
+fn copy_bevy_picture(
+    encoder: &mut wgpu::CommandEncoder,
+    picture: &BevyPicture,
+    colour: &wgpu::TextureView,
+    size: [u32; 2],
+    low: epaint::Pos2,
+) {
+    let (x, y) = (low.x as u32, low.y as u32);
+    encoder.copy_texture_to_texture(
+        picture.colour.as_image_copy(),
+        wgpu::TexelCopyTextureInfo {
+            texture: colour.texture(),
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::Extent3d {
+            width: picture.colour.width().min(size[0].saturating_sub(x)),
+            height: picture.colour.height().min(size[1].saturating_sub(y)),
+            depth_or_array_layers: 1,
+        },
+    );
 }

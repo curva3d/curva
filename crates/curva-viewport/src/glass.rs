@@ -11,20 +11,6 @@
 
 use egui_wgpu::wgpu;
 
-/// Copies the scene texture to the screen, pixel for pixel.
-const COPY_SHADER: &str = "
-@group(0) @binding(0) var scene: texture_2d<f32>;
-@group(0) @binding(1) var filtered: sampler;
-@vertex fn vertex_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-    let corner = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-    return vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
-}
-// Opaque: the alpha of a view Bevy drew holds the kind of object each pixel shows, for the
-// outlines (#828).
-@fragment fn fragment_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureLoad(scene, vec2<i32>(at.xy), 0).rgb, 1.0);
-}";
-
 /// One step of the dual Kawase blur. `down` halves the picture, averaging a centre and four
 /// diagonal taps; up doubles it, from eight taps around. `region` is the part of the source
 /// read, in its texture coordinates; `texel` half a source pixel.
@@ -255,7 +241,8 @@ pub(crate) struct Compositor {
     sampler: wgpu::Sampler,
     copy_layout: wgpu::BindGroupLayout,
     step_layout: wgpu::BindGroupLayout,
-    copy: wgpu::RenderPipeline,
+    /// The copy to the screen, with each view's finish (`crate::finish`).
+    finished: crate::finish::FinishedCopy,
     down: wgpu::RenderPipeline,
     up: wgpu::RenderPipeline,
     glass: wgpu::RenderPipeline,
@@ -282,7 +269,6 @@ impl Compositor {
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             })
         };
-        let copy_shader = module("curva scene copy", COPY_SHADER);
         let blur_shader = module("curva blur", BLUR_SHADER);
         let glass_shader = module("curva glass", GLASS_SHADER);
         let make = |label, shader, fragment, layout, blend, on_screen| {
@@ -307,14 +293,7 @@ impl Compositor {
                 min_filter: wgpu::FilterMode::Linear,
                 ..wgpu::SamplerDescriptor::default()
             }),
-            copy: make(
-                "curva scene copy",
-                &copy_shader,
-                "fragment_main",
-                &copy_layout,
-                None,
-                true,
-            ),
+            finished: crate::finish::FinishedCopy::new(device, format, &copy_layout),
             down: make(
                 "curva blur down",
                 &blur_shader,
@@ -401,13 +380,23 @@ impl Compositor {
         self.target.as_mut().expect("made just above")
     }
 
-    /// Copies a viewport from the scene texture to the screen, inside egui's pass.
-    pub(crate) fn copy_to_screen(&self, pass: &mut wgpu::RenderPass<'_>) {
+    /// Copies view slot `slot` from the scene texture to the screen with its finish, inside
+    /// egui's pass.
+    pub(crate) fn copy_to_screen(&self, pass: &mut wgpu::RenderPass<'_>, slot: usize) {
         if let Some(target) = &self.target {
-            pass.set_pipeline(&self.copy);
-            pass.set_bind_group(0, &target.copy_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.finished.draw(pass, &target.copy_group, slot);
         }
+    }
+
+    /// Sets view slot `slot`'s finish, its corners `area` in the window's pixels.
+    pub(crate) fn set_finish(
+        &self,
+        queue: &wgpu::Queue,
+        slot: usize,
+        area: [f32; 4],
+        finish: crate::FinishLook,
+    ) {
+        self.finished.set(queue, slot, area, finish);
     }
 
     fn step_group(
