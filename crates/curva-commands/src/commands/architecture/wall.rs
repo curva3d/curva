@@ -3,19 +3,21 @@
 //! `Alignment` (which line of the build-up follows the clicks), `Flip` (which side the build-up
 //! lies), `Close` and `Undo`.
 //!
-//! Until walls are objects of their own (#988) it adds plain solids; the layer hatches wait for
-//! plans that show them (#987). Walls stand upright on the height of the first point.
+//! It adds one wall object for the run (#988), which the document builds with
+//! `curva_architecture::builder`; the layer hatches wait for plans that show them (#987). Walls
+//! stand upright on the height of the first point.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::walls::{Alignment, Detail, WallSettings, build_walls};
+use curva_architecture::walls::{Alignment, Detail, WALL_TYPE, WallSettings, build_walls};
 use curva_document::Shape;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 const CLOSE: &str = "Close";
-const HEIGHT: &str = "Height";
-const ALIGNMENT: &str = "Alignment";
-const FLIP: &str = "Flip";
+pub(super) const HEIGHT: &str = "Height";
+pub(super) const ALIGNMENT: &str = "Alignment";
+pub(super) const FLIP: &str = "Flip";
 
 /// The recipe.
 #[derive(Default)]
@@ -65,43 +67,76 @@ impl Recipe for Wall {
         if points.len() < 2 {
             return Ok(Made::default());
         }
-        // OPO and the building model work in millimetres; the model may not.
-        let unit = cx.doc.state().unit.millimetres();
-        let corners: Vec<Point> = points
-            .iter()
-            .map(|p| [p[0] * unit, p[1] * unit, p[2] * unit])
-            .collect();
-        let settings = WallSettings {
-            height: cx.number(HEIGHT) * unit,
-            alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
-            flip: cx.toggle(FLIP),
-        };
-        let built = build_walls(&[corners], &settings, Detail::Medium)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-        let back = 1.0 / unit;
-        let scale = [
-            [back, 0.0, 0.0, 0.0],
-            [0.0, back, 0.0, 0.0],
-            [0.0, 0.0, back, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        let mut add = Vec::new();
-        for body in built.solids {
-            let body = if (unit - 1.0).abs() < f64::EPSILON {
-                body
-            } else {
-                body.transformed(scale)
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
-            };
-            add.push(Shape::Body(body));
-        }
-        let count = add.len();
-        Ok(Made {
-            add,
-            message: Some(Message::with("done.wall", vec![count.to_string()])),
-            ..Made::default()
-        })
+        walls_made(cx, vec![points])
     }
+}
+
+/// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment` and `Flip`:
+/// one wall object for each run, or for the preview the same walls built here as plain solids,
+/// before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
+pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<Made, Message> {
+    // OPO and the building model work in millimetres; the model may not.
+    let unit = cx.doc.state().unit.millimetres();
+    let flip = cx.toggle(FLIP);
+    let settings = WallSettings {
+        height: cx.number(HEIGHT) * unit,
+        alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
+        flip,
+    };
+    let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
+    let key = if pieces == 1 {
+        "done.wall.one"
+    } else {
+        "done.wall"
+    };
+    let message = Some(Message::with(key, vec![pieces.to_string()]));
+    let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
+    if !cx.previewing {
+        // Built by the document from each path and the values. A path runs the way the
+        // build-up lies, so flipping is drawing the other way.
+        let add = runs
+            .into_iter()
+            .map(|mut run| {
+                if flip {
+                    run.reverse();
+                }
+                let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, run);
+                wall.values = settings.values();
+                Shape::Opo(wall)
+            })
+            .collect();
+        return Ok(Made {
+            add,
+            message,
+            ..Made::default()
+        });
+    }
+    for run in &mut runs {
+        for p in run.iter_mut() {
+            *p = p.map(|c| c * unit);
+        }
+    }
+    let built = build_walls(&runs, &settings, Detail::Medium).map_err(|e| failed(&e))?;
+    let back = 1.0 / unit;
+    let scale = [
+        [back, 0.0, 0.0, 0.0],
+        [0.0, back, 0.0, 0.0],
+        [0.0, 0.0, back, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let mut add = Vec::new();
+    for body in built.solids {
+        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
+            body
+        } else {
+            body.transformed(scale).map_err(|e| failed(&e))?
+        }));
+    }
+    Ok(Made {
+        add,
+        message,
+        ..Made::default()
+    })
 }
 
 #[cfg(test)]
@@ -109,12 +144,14 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
 
+    /// The volumes of the solids the wall objects are built of.
     fn volumes(doc: &Document) -> Vec<f64> {
         doc.state()
             .objects
             .iter()
-            .filter_map(|o| o.shape.body())
-            .map(|b| b.volume().unwrap())
+            .filter_map(|o| o.shape.as_instance())
+            .flat_map(|i| doc.instance_shapes(&i))
+            .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
     }
 
@@ -123,6 +160,15 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         assert!(!processor.is_running());
+        assert!(
+            processor.log().iter().any(|l| l.contains("Made 1 wall.")),
+            "{:?}",
+            processor.log()
+        );
+        // One wall object, kept with its path and values.
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 1);
+        assert!(doc.opo_object(objects[0].id).is_some());
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
         // The library wall is 230 mm thick; 2.7 m high by default.

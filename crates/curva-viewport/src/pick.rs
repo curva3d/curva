@@ -279,8 +279,12 @@ impl Outlines {
     }
 
     /// Every object a click at `screen` could pick, nearest first: those whose lines come within
-    /// `reach`, then the surface or solid whose face is under the pointer if none does. Where
-    /// several are there, the interface asks which one, as Rhino's selection menu does (#530).
+    /// `reach`, then every surface, solid, mesh or SubD with a face under the pointer, front first,
+    /// however far behind. Rhino 8 offers them all, alike in Wireframe, Shaded, Ghosted and
+    /// Technical (measured by the features stream with boxes, flat surfaces and lines, 6 December
+    /// 2026): a surface lying on a box's face comes with the box, a box behind another with it,
+    /// and a curve on or above a surface with the surface. Where several are there, the interface
+    /// asks which one, as Rhino's selection menu does (#530), or Tab steps through them (#1005).
     #[must_use]
     pub fn pick_all(
         &self,
@@ -316,11 +320,12 @@ impl Outlines {
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut ids: Vec<u64> = found.into_iter().map(|(_, id)| id).collect();
-        if ids.is_empty()
-            && let Some((id, _)) = self.pick_face(camera, screen, size)
-            && self.can_pick(id)
-        {
-            ids.push(id);
+        let mut faces = self.faces_hit(camera, screen, size);
+        faces.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, (id, _)) in faces {
+            if !ids.contains(&id) && self.can_pick(id) {
+                ids.push(id);
+            }
         }
         ids
     }
@@ -488,9 +493,22 @@ impl Outlines {
         screen: [f64; 2],
         size: [f64; 2],
     ) -> Option<(u64, usize)> {
+        (self.faces_hit(camera, screen, size).into_iter())
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, pick)| pick)
+    }
+
+    /// Every face under a screen position, as the object and the face's number, each with how far
+    /// along the view the middle of its triangle there is.
+    fn faces_hit(
+        &self,
+        camera: &Camera,
+        screen: [f64; 2],
+        size: [f64; 2],
+    ) -> Vec<(f64, (u64, usize))> {
         let forward = camera.forward();
         let view = camera.projector(size);
-        let mut best: Option<(f64, (u64, usize))> = None;
+        let mut hits = Vec::new();
         // Only meshes whose boxes reach the cursor on screen (#130).
         let near = self.faces.iter().filter(|faces| {
             self.lock_passes(faces.locked)
@@ -512,18 +530,15 @@ impl Outlines {
                 if !inside_triangle(screen, a, b, c) {
                     continue;
                 }
-                // How far along the view the triangle's middle is, to keep the nearest.
                 let depth = corners
                     .iter()
                     .map(|p| p[0] * forward[0] + p[1] * forward[1] + p[2] * forward[2])
                     .sum::<f64>()
                     / 3.0;
-                if best.is_none_or(|(d, _)| depth < d) {
-                    best = Some((depth, (faces.id, *face)));
-                }
+                hits.push((depth, (faces.id, *face)));
             }
         }
-        best.map(|(_, pick)| pick)
+        hits
     }
 
     /// The faces of surfaces and solids a box takes: wholly inside for a window dragged
