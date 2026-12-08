@@ -324,7 +324,6 @@ impl MeshCache {
     /// Forgets bodies that are gone, and meshes new or changed ones all at once, on every
     /// core, so that opening a model of many solids does not mesh them one by one.
     pub(crate) fn refresh(&mut self, state: &State) {
-        use rayon::prelude::*;
         // Keys at or above INSTANCE_KEYS are the parts of instances, keyed by their object.
         let present: std::collections::HashSet<u64> =
             state.objects.iter().map(|object| object.id).collect();
@@ -344,17 +343,16 @@ impl MeshCache {
             .filter_map(|object| Some((object.id, object.shape.body()?)))
             .filter(|(id, body)| self.held.get(id).is_none_or(|(held, ..)| held != *body))
             .collect();
-        let made: Vec<_> = wanted
-            .par_iter()
-            .filter_map(|(id, body)| {
-                Some((
-                    *id,
-                    (*body).clone(),
-                    body.shared_mesh().ok()?,
-                    body.is_solid(),
-                ))
-            })
-            .collect();
+        // Each thread meshes on a geometry engine of its own, as `drawn_at_once` does: on the
+        // process's one shared engine the bodies wait for one another, so the pass ran serially.
+        let made: Vec<_> = curva_kernel::parallel::each_in_parallel(wanted.len(), |i| {
+            let (id, body) = wanted[i];
+            Ok(body.shared_mesh().ok().map(|mesh| (id, body.clone(), mesh, body.is_solid())))
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .collect();
         for (id, body, mesh, solid) in made {
             self.held.insert(id, (body, mesh, solid));
         }
