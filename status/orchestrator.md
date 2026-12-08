@@ -103,9 +103,10 @@ it is lifted.*
 13. **0.1.8 ships Tuesday 8 December at 18:00 Singapore = 10:00 UTC** (the owner's words:
     "Singapore 6pm"). In UTC: last pull requests queued by 02:00; **main frozen at 04:00**, with
     nothing merging until the tag; testing re-runs the parity tests on frozen main from 04:15 to
-    07:00; notes to the owner at 07:30; tag at 08:30 on his yes. Until the orchestrator lifts the
-    hold after the release, work on later issues stays on local branches: no pushes, no new
-    pull requests.
+    07:00; notes to the owner at 07:30; tag at 08:30 on his yes. Keep working all the time (the
+    owner's words: "keep the other streams working"). Work on later issues may be pushed and
+    opened as **draft** pull requests, but never queued and never set to auto-merge until the
+    orchestrator lifts the hold after the release.
 14. **What is in and out of 0.1.8** (8 December). In: BoundingBox (#725), if the owner confirms in
     the features chat that its test `it_reports_the_size_and_changes_nothing` may be rewritten
     (his words to the orchestrator: "Ok to modify the test so it makes more sense"). Out until
