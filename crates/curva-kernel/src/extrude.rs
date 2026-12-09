@@ -192,6 +192,21 @@ impl Body {
         } else {
             (direction, distance)
         };
+        // A single closed curve: the engine's own capped extrusion takes about 90 ms a circle;
+        // extruded open (under a millisecond) and capped by its planar lids, about 16 ms. Holes
+        // stay with the engine, as a lid would fill them.
+        if cap && curves.len() == 1 && curves[0].is_closed().unwrap_or(false) {
+            let open = extrude(
+                &pieces_of(curves)?,
+                direction,
+                distance,
+                0.0,
+                DraftCorner::default(),
+                false,
+            )
+            .map_err(|e| failed("extruding", e))?;
+            return Self::made(&open)?.capped();
+        }
         let made = extrude(
             &pieces_of(curves)?,
             direction,
