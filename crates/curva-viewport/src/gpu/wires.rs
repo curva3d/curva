@@ -64,6 +64,12 @@ impl WireLines {
         }
     }
 
+    /// Whether the meshes' wires held are those of `wanted`, a view's: a sheet drawn again over its
+    /// details finds its details' held (#1030).
+    pub(crate) fn holds(&self, wanted: &Arc<Vec<PlacedWires>>) -> bool {
+        Arc::ptr_eq(&self.source, wanted)
+    }
+
     /// Sends the meshes' wires that are not on the card yet, and lets go of those not `wanted`. A
     /// mesh recoloured, renumbered or moved from the scene's origin keeps its points and wires.
     pub(crate) fn update(

@@ -33,6 +33,7 @@ macro_rules! recipe {
 
 mod analyze;
 mod annotate;
+mod architecture;
 mod arguments;
 mod edit;
 mod files;
@@ -134,6 +135,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     layouts::COMMANDS,
     analyze::COMMANDS,
     select::COMMANDS,
+    architecture::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
 ];
@@ -346,6 +348,8 @@ mod tests {
         ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
+        ("Wall", &["0,0", "3000,0"]),
+        ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
         ("Dim", &["0,0", "10,0"]),
@@ -383,12 +387,14 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        "WallFromCurves",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
         "SwapMeshEdge",
         "CollapseMeshEdge",
         "CollapseMeshVertex",
+        "CollapseMeshFace",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -406,6 +412,8 @@ mod tests {
         "MeshBooleanDifference",
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
+        "MeshIntersect",
+        "MeshSplit",
         "TriangulateMesh",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
@@ -530,12 +538,15 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Needs a wall to place the door in.
+        "Door",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
         "SplitMeshEdge",
         "RebuildMesh",
         "Unweld",
+        "Weld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
@@ -1200,6 +1211,7 @@ mod tests {
                 "CullDegenerateMeshFaces",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1219,6 +1231,7 @@ mod tests {
                 "Contour",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CopyLayout"
             ]
         );
@@ -1284,7 +1297,6 @@ pub(crate) fn changed(
     copy: bool,
     history: impl Fn(u64, &Change) -> Option<curva_document::Recipe>,
 ) -> crate::recipe::Made {
-    let mut made = crate::recipe::Made::default();
     let objects: Vec<&curva_document::Object> = cx
         .doc
         .state()
@@ -1293,39 +1305,77 @@ pub(crate) fn changed(
         .filter(|object| ids.contains(&object.id))
         .map(|o| &**o)
         .collect();
-    let bodies = objects.iter().filter(|o| o.shape.body().is_some()).count() * changes.len();
-    let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
-    for change in changes {
-        for object in objects.iter().take(if cx.previewing {
+    let shown = if cx.previewing {
+        MOST_PREVIEW_OBJECTS
+    } else {
+        usize::MAX
+    };
+    let each: Vec<(&curva_document::Object, Change)> = changes
+        .iter()
+        .flat_map(|change| objects.iter().take(shown).map(|o| (*o, *change)))
+        .collect();
+    changed_one_by_one(cx, &each, copy, history)
+}
+
+/// Each object changed by its own change, where [`changed`] changes them all alike: Scale's
+/// `Rigid` moves each object by its own amount.
+pub(crate) fn changed_each(
+    cx: &crate::recipe::Context<'_>,
+    each: &[(u64, Change)],
+    copy: bool,
+    history: impl Fn(u64, &Change) -> Option<curva_document::Recipe>,
+) -> crate::recipe::Made {
+    let objects = &cx.doc.state().objects;
+    let each: Vec<(&curva_document::Object, Change)> = each
+        .iter()
+        .take(if cx.previewing {
             MOST_PREVIEW_OBJECTS
         } else {
             usize::MAX
-        }) {
-            if light && object.shape.body().is_some() {
-                made.guides
-                    .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
-                continue;
-            }
-            let shape = change.shape(&object.shape);
-            if copy {
-                made.derived.push(crate::recipe::Derived {
-                    shape,
-                    from: object.id,
-                    history: history(object.id, change),
-                });
-            } else {
-                made.replace.push((object.id, shape));
-                // A live boolean's inputs move with it, so it stays live.
-                if object.live.is_some() && !cx.previewing {
-                    for input in cx
-                        .doc
-                        .state()
-                        .objects
-                        .iter()
-                        .filter(|o| o.input_of == Some(object.id))
-                    {
-                        made.replace.push((input.id, change.shape(&input.shape)));
-                    }
+        })
+        .filter_map(|(id, change)| Some((&**objects.iter().find(|o| o.id == *id)?, *change)))
+        .collect();
+    changed_one_by_one(cx, &each, copy, history)
+}
+
+/// Each object given changed by the change beside it, for [`changed`] and [`changed_each`].
+fn changed_one_by_one(
+    cx: &crate::recipe::Context<'_>,
+    each: &[(&curva_document::Object, Change)],
+    copy: bool,
+    history: impl Fn(u64, &Change) -> Option<curva_document::Recipe>,
+) -> crate::recipe::Made {
+    let mut made = crate::recipe::Made::default();
+    let bodies = each
+        .iter()
+        .filter(|(o, _)| o.shape.body().is_some())
+        .count();
+    let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
+    for (object, change) in each {
+        if light && object.shape.body().is_some() {
+            made.guides
+                .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
+            continue;
+        }
+        let shape = change.shape(&object.shape);
+        if copy {
+            made.derived.push(crate::recipe::Derived {
+                shape,
+                from: object.id,
+                history: history(object.id, change),
+            });
+        } else {
+            made.replace.push((object.id, shape));
+            // A live boolean's inputs move with it, so it stays live.
+            if object.live.is_some() && !cx.previewing {
+                for input in cx
+                    .doc
+                    .state()
+                    .objects
+                    .iter()
+                    .filter(|o| o.input_of == Some(object.id))
+                {
+                    made.replace.push((input.id, change.shape(&input.shape)));
                 }
             }
         }

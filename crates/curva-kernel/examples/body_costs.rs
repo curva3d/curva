@@ -45,6 +45,13 @@ fn main() {
     timed("edge_curves", 20, || {
         body.edge_curves().expect("edges");
     });
+    // Copies of one shape, as a model's blocks and arrays hold them (#963).
+    timed("edge_curves of 100 new copies", 5, || {
+        for i in 0..100 {
+            let copy = rounded.translated([f64::from(i) * 50.0, 0.0, 0.0]);
+            copy.edge_curves().expect("edges");
+        }
+    });
     timed("clone (as each undo step does)", 1000, || {
         std::hint::black_box(body.clone());
     });
