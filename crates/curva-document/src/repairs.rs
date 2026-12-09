@@ -41,9 +41,30 @@ impl Document {
         self.repairs.waiting().extend(repairs);
     }
 
-    /// The repairs waiting, taken to be run; each gives the faces it heals.
+    /// The repairs waiting, taken to be run from the end, as the runners take them; each gives
+    /// the faces it heals. The solids with the most faces come last, to be healed first: healing
+    /// takes longer the more faces a solid has (40 s for 2 400 faces, a fraction of a second for
+    /// a box), and one taken late runs on alone after the rest are done (#476).
     pub fn take_repairs(&mut self) -> Vec<(usize, Repair)> {
-        std::mem::take(self.repairs.waiting())
+        let mut repairs = std::mem::take(self.repairs.waiting());
+        let waiting: std::collections::HashSet<usize> =
+            repairs.iter().map(|(key, _)| *key).collect();
+        // Each solid's faces, counted once for all the copies sharing them.
+        let mut faces = std::collections::HashMap::new();
+        let in_blocks = self.state.blocks.iter().flat_map(|b| &b.objects);
+        let shapes =
+            (self.state.objects.iter().map(|o| &o.shape)).chain(in_blocks.map(|o| &o.shape));
+        for shape in shapes {
+            if let Shape::Body(body) = shape
+                && waiting.contains(&body.faces_key())
+            {
+                faces
+                    .entry(body.faces_key())
+                    .or_insert_with(|| body.counts().map_or(0, |[faces, _, _]| faces));
+            }
+        }
+        repairs.sort_by_key(|(key, _)| faces.get(key).copied().unwrap_or(0));
+        repairs
     }
 
     /// Whether repairs are waiting.
@@ -163,5 +184,37 @@ mod tests {
         doc.add_body(Body::cuboid([0.0; 3], [3.0, 1.0, 1.0]).unwrap());
         let healed = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
         assert_eq!(doc.apply_repair(key, &healed), 0);
+    }
+
+    #[test]
+    fn the_solids_with_the_most_faces_are_healed_first() {
+        // A prism on a polygon of n sides: n faces around and its two ends.
+        let prism = |sides: u32| {
+            let corners = (0..sides)
+                .map(|i| {
+                    let a = std::f64::consts::TAU * f64::from(i) / f64::from(sides);
+                    [a.cos(), a.sin(), 0.0]
+                })
+                .collect();
+            let base = curva_kernel::Curve::polyline(corners, true).unwrap();
+            Body::extruded(&[base], [0.0, 0.0, 1.0], 1.0, true).unwrap()
+        };
+        let mut doc = Document::default();
+        let mut keys = Vec::new();
+        for (sides, faces) in [(3, 5), (8, 10), (5, 7)] {
+            let quick = prism(sides);
+            assert_eq!(quick.counts().unwrap()[0], faces);
+            keys.push(quick.faces_key());
+            doc.add_body(quick.translated([0.0, 0.0, 5.0]));
+            doc.add_body(quick.clone());
+            doc.queue_repair(&quick, Box::new(|| None));
+        }
+        // Taken from the end, as the runners take them.
+        let mut queue = doc.take_repairs();
+        let mut taken = Vec::new();
+        while let Some((key, _)) = queue.pop() {
+            taken.push(key);
+        }
+        assert_eq!(taken, [keys[1], keys[2], keys[0]]);
     }
 }
