@@ -372,28 +372,16 @@ impl Curva {
         let state = self.doc.state();
         let scene = self.sheets.model.by_hidden.entry(key.clone()).or_default();
         if !scene.made {
-            // The same model with those layers switched off; objects are shared, not copied.
-            let mut seen = state.clone();
-            for layer in &mut seen.layers {
-                if key.contains(&layer.id) {
-                    layer.visible = false;
-                }
-            }
+            // The model with those layers switched off, made by the viewport (#911).
             scene.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let outlines = Outlines::of_space(&seen, None, &mut scene.meshes).inked(PAPER_INK);
-            let origin = outlines.drawing_origin();
-            scene.scene = Arc::new(curva_viewport::object_lines_from(&outlines, &[], origin));
-            scene.shaded_scene = Arc::new(curva_viewport::shaded_object_lines_from(
-                &outlines,
-                &[],
-                origin,
-            ));
-            scene.faces = Arc::new(curva_viewport::face_vertices_from(&outlines, &[], origin));
-            let parts = curva_viewport::SceneParts::shared(&outlines);
+            let parts = curva_viewport::detail_model(state, &key, PAPER_INK, &mut scene.meshes);
+            scene.scene = Arc::new(parts.lines);
+            scene.shaded_scene = Arc::new(parts.shaded_lines);
+            scene.faces = Arc::new(parts.faces);
             scene.turns = Arc::new(parts.turns);
             scene.big_turns = Arc::new(parts.big_turns);
             scene.mesh_wires = Arc::new(parts.mesh_wires);
-            scene.origin = origin;
+            scene.origin = parts.origin;
             scene.made = true;
         }
         scene
