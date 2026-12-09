@@ -9,6 +9,7 @@ pub mod model;
 pub mod notes;
 pub mod read;
 pub mod sections;
+mod styles;
 pub mod write;
 
 pub use archive::{Error, Result};
