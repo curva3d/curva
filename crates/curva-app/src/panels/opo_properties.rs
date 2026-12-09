@@ -7,6 +7,10 @@ use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_document::opo::OpoObject;
 use serde_json::Value;
+use std::ops::RangeInclusive;
+
+/// The thickness limits OPO's wall type gives a layer, in metres.
+const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
 
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
 /// values that differ from its type (spec §9, decision 3).
@@ -16,6 +20,27 @@ fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, 
     } else {
         values.insert(name.to_owned(), value);
     }
+}
+
+/// A number edited in place: while it is dragged or typed in, its value waits in egui's memory;
+/// it is returned once, when the drag is let go or the typing ends, and only if it changed.
+fn committed_number(
+    ui: &mut egui::Ui,
+    key: egui::Id,
+    shown: f64,
+    range: RangeInclusive<f64>,
+    speed: f64,
+) -> Option<f64> {
+    let mut number = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(shown);
+    let response = ui.add(egui::DragValue::new(&mut number).range(range).speed(speed));
+    if response.dragged() || response.has_focus() {
+        ui.data_mut(|d| d.insert_temp(key, number));
+    } else {
+        ui.data_mut(|d| d.remove::<f64>(key));
+    }
+    let done = response.drag_stopped() || response.lost_focus();
+    let commit = done || (response.changed() && !response.dragged());
+    (commit && number != shown).then_some(number)
 }
 
 impl Curva {
@@ -37,7 +62,7 @@ impl Curva {
     }
 
     /// One setting: its label and the widget for its kind. Kinds the panel cannot edit yet
-    /// (layers, property sets, materials, colours, components) show as a dash.
+    /// (property sets, materials, colours, components) show as a dash.
     fn opo_setting(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject, parameter: &Parameter) {
         let current = opo
             .values
@@ -51,15 +76,7 @@ impl Curva {
                 "length" | "number" | "angle" | "integer" => {
                     let key = ui.make_persistent_id(("opo-number", id, &parameter.name));
                     let shown = current.as_f64().unwrap_or(0.0);
-                    let mut number = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(shown);
-                    let response = ui.add(egui::DragValue::new(&mut number).speed(0.01));
-                    if response.dragged() || response.has_focus() {
-                        ui.data_mut(|d| d.insert_temp(key, number));
-                    } else {
-                        ui.data_mut(|d| d.remove::<f64>(key));
-                    }
-                    let done = response.drag_stopped() || response.lost_focus();
-                    if (response.changed() && !response.dragged()) || done {
+                    if let Some(number) = committed_number(ui, key, shown, -1e9..=1e9, 0.01) {
                         value = serde_json::json!(number);
                     }
                 }
@@ -89,6 +106,12 @@ impl Curva {
                         value = Value::String(text);
                     }
                 }
+                "layers" => {
+                    if let Some(layers) = self.layer_thicknesses(ui, id, &parameter.name, &current)
+                    {
+                        value = layers;
+                    }
+                }
                 _ => {
                     ui.label("—");
                 }
@@ -100,6 +123,43 @@ impl Curva {
                 store(&mut object.values, &name, value, &default);
             });
         }
+    }
+
+    /// A wall's layers, each with its thickness in metres. Returns the whole list when one of
+    /// the thicknesses is committed; the layers themselves are not added or removed here.
+    fn layer_thicknesses(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        name: &str,
+        current: &Value,
+    ) -> Option<Value> {
+        let mut layers = current.as_array().cloned().unwrap_or_default();
+        let mut changed = false;
+        ui.vertical(|ui| {
+            for (index, layer) in layers.iter_mut().enumerate() {
+                let material = layer
+                    .get("material")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let shown = layer
+                    .get("thickness")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let key = ui.make_persistent_id(("opo-layer", id, name, index));
+                ui.horizontal(|ui| {
+                    ui.label(&material);
+                    if let Some(thickness) =
+                        committed_number(ui, key, shown, LAYER_THICKNESS, 0.001)
+                    {
+                        layer["thickness"] = serde_json::json!(thickness);
+                        changed = true;
+                    }
+                });
+            }
+        });
+        changed.then_some(Value::Array(layers))
     }
 
     /// A door's hinge side and swing side, as Curva keeps them until OPO does (spec decision 4).

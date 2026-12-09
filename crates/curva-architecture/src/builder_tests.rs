@@ -376,3 +376,118 @@ fn an_edit_that_changes_nothing_is_no_undo_step() {
     doc.edit_opo(wall, |_| {});
     assert!(!doc.undo(), "nothing to undo");
 }
+
+/// A wall's default value for one OPO parameter.
+fn wall_default(name: &str) -> serde_json::Value {
+    crate::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .expect("a wall parameter")
+        .default
+}
+
+/// The lowest and highest point of a wall's solids, in the document's unit (millimetres here).
+fn wall_extent(doc: &Document, wall: u64) -> (Point, Point) {
+    bounds(&solids(doc, wall))
+}
+
+#[test]
+fn a_layers_thickness_changes_the_wall_in_3d() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    let mut layers = wall_default("layers");
+    let thicknesses = |layers: &serde_json::Value| -> Vec<f64> {
+        layers
+            .as_array()
+            .expect("layers")
+            .iter()
+            .map(|l| l["thickness"].as_f64().expect("a thickness"))
+            .collect()
+    };
+    let default_total: f64 = thicknesses(&layers).iter().sum();
+    let first = thicknesses(&layers)[0];
+    layers.as_array_mut().expect("layers")[0]["thickness"] = serde_json::json!(first * 2.0);
+    doc.edit_opo(wall, |object| {
+        object.values.insert("layers".into(), layers.clone());
+    });
+    let after = volume(&shapes(&doc, wall));
+    // The wall is as thick as its layers now: the first one doubled, so the thickness grows by it.
+    let want = before * (default_total + first) / default_total;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+}
+
+#[test]
+fn the_alignment_moves_the_wall_across_the_drawn_line() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (centre_lo, centre_hi) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    let (lo, hi) = wall_extent(&doc, wall);
+    // Same thickness, but it no longer straddles the line.
+    assert!(((hi[1] - lo[1]) - (centre_hi[1] - centre_lo[1])).abs() < 1e-6);
+    assert!(
+        (lo[1] - centre_lo[1]).abs() > 1.0,
+        "{lo:?} vs {centre_lo:?}"
+    );
+}
+
+#[test]
+fn a_base_offset_lifts_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (base, _) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("base_offset".into(), serde_json::json!(0.5));
+    });
+    let (lifted, _) = wall_extent(&doc, wall);
+    assert!(
+        (lifted[2] - base[2] - 500.0).abs() < 1e-6,
+        "{lifted:?} vs {base:?}"
+    );
+}
+
+#[test]
+fn a_top_offset_raises_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    // A top offset is for a wall topped by its storey, not by its own height.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_mode".into(), serde_json::json!("storey"));
+    });
+    let (_, top) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_offset".into(), serde_json::json!(0.5));
+    });
+    let (_, raised) = wall_extent(&doc, wall);
+    assert!(
+        (raised[2] - top[2] - 500.0).abs() < 1e-6,
+        "{raised:?} vs {top:?}"
+    );
+}
