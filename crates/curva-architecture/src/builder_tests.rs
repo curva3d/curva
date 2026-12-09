@@ -310,3 +310,69 @@ fn a_door_of_its_own_size_cuts_its_own_opening() {
         "{standard_width} {wide_width}"
     );
 }
+
+#[test]
+fn an_edit_of_a_walls_height_rebuilds_it_and_one_undo_puts_it_back() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    // 3.0 m, from the 2.7 m the wall had: the values hold metres, as OPO's do.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("unconnected_height".into(), serde_json::json!(3.0));
+    });
+    let after = volume(&shapes(&doc, wall));
+    let want = before * 3000.0 / 2700.0;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+    assert!(doc.undo(), "the edit is an undo step");
+    let restored = volume(&shapes(&doc, wall));
+    assert!((restored - before).abs() < 1e-6 * before, "{restored}");
+    // The wall keeps the 2.7 m it had: the edit is what the undo takes back.
+    let height = doc
+        .opo_object(wall)
+        .and_then(|o| o.values.get("unconnected_height"))
+        .and_then(serde_json::Value::as_f64);
+    assert_eq!(height, Some(2.7));
+}
+
+#[test]
+fn flipping_a_door_is_one_undo_step() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    let flipped = |doc: &Document| {
+        doc.opo_object(door)
+            .and_then(|o| o.host)
+            .is_some_and(|h| h.swing_flipped)
+    };
+    assert!(!flipped(&doc));
+    doc.edit_opo(door, |object| {
+        if let Some(host) = object.host.as_mut() {
+            host.swing_flipped = true;
+        }
+    });
+    assert!(flipped(&doc), "the door swings the other way");
+    assert!(doc.undo());
+    assert!(!flipped(&doc), "one undo puts the swing back");
+}
+
+#[test]
+fn an_edit_that_changes_nothing_is_no_undo_step() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    doc.edit_opo(wall, |_| {});
+    assert!(!doc.undo(), "nothing to undo");
+}

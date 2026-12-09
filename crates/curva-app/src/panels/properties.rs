@@ -406,11 +406,13 @@ impl Curva {
                 );
             }
             Shape::Opo(opo) => {
+                let (id, opo) = (object.id, opo.clone());
                 let kind = opo.opo_type.clone();
                 ui.label(
                     self.text
                         .render(&Message::with("ui.properties.opo", vec![kind])),
                 );
+                self.opo_properties(ui, id, &opo);
             }
             Shape::Instance(instance) => {
                 let name = self

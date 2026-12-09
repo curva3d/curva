@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+curva-architecture = { path = "../curva-architecture" }
 curva-commands = { path = "../curva-commands" }
 curva-document = { path = "../curva-document" }
 curva-formats = { path = "../curva-formats" }
