@@ -104,3 +104,38 @@ fn ifclite_measures_the_wall_with_its_opening_and_the_door() {
     assert!((wall_volume - 2.6703).abs() < 1e-4, "wall {wall_volume} m3");
     assert!((door_volume - 0.0756).abs() < 1e-4, "door {door_volume} m3");
 }
+
+#[test]
+fn ifclite_reads_the_storey_name_and_the_door_swing_as_written() {
+    // IfcBuildingStorey: Name is attribute 2. IfcDoor: OperationType is attribute 11.
+    for hinge_left in [true, false] {
+        let mut building = building();
+        building.storey = "Level 1".into();
+        building.walls[0].openings[0].hinge_left = hinge_left;
+        let text = reference_view(&building);
+        let index = build_entity_index(&text);
+        let mut decoder = EntityDecoder::with_index(&text, index);
+        let (mut storey, mut swing) = (None, None);
+        let mut scanner = EntityScanner::new(&text);
+        while let Some((id, kind, start, end)) = scanner.next_entity() {
+            match kind {
+                "IFCBUILDINGSTOREY" => {
+                    let entity = decoder.decode_at_with_id(id, start, end).expect("a storey");
+                    storey = entity.get_string(2).map(str::to_owned);
+                }
+                "IFCDOOR" => {
+                    let entity = decoder.decode_at_with_id(id, start, end).expect("a door");
+                    swing = entity.get_enum(11).map(str::to_owned);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(storey.as_deref(), Some("Level 1"));
+        let want = if hinge_left {
+            "SINGLE_SWING_LEFT"
+        } else {
+            "SINGLE_SWING_RIGHT"
+        };
+        assert_eq!(swing.as_deref(), Some(want), "hinge_left {hinge_left}");
+    }
+}
