@@ -180,6 +180,9 @@ pub struct Document {
     /// How many of the oldest undo steps were dropped to keep within `undo_limits`, so that
     /// marks from [`Self::undo_mark`] stay valid.
     undo_dropped: usize,
+    /// The undo mark when the model was last saved or opened, so [`Self::unsaved_changes`] can
+    /// tell whether anything has changed since (#996). Not saved in the file.
+    saved_mark: usize,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
@@ -445,6 +448,13 @@ impl Document {
         self.undo_dropped + self.undo.len()
     }
 
+    /// Whether the model has changed since it was last saved or opened (#996). An undo back to
+    /// the saved state is clean again, as the model is the same as the saved one.
+    #[must_use]
+    pub fn unsaved_changes(&self) -> bool {
+        self.undo_mark() != self.saved_mark
+    }
+
     /// How much undo may keep.
     #[must_use]
     pub fn undo_limits(&self) -> UndoLimits {
@@ -708,6 +718,7 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
+        self.saved_mark = self.undo_mark();
         Ok(())
     }
 
@@ -958,6 +969,42 @@ mod tests {
         )
         .unwrap();
         assert_eq!(layer.print_width, None);
+    }
+
+    #[test]
+    fn changes_count_as_unsaved_until_the_model_is_saved_or_opened() {
+        let folder = std::env::temp_dir().join(format!("curva-unsaved-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("model.curva");
+        let mut doc = Document::default();
+        assert!(!doc.unsaved_changes(), "a new model has nothing to save");
+        // A command's change: the model before it is recorded for undo.
+        let mut change = |doc: &mut Document, curve: Curve| {
+            let before = doc.state().clone();
+            doc.add(curve);
+            doc.record_change(before);
+        };
+        change(&mut doc, line(1.0));
+        assert!(doc.unsaved_changes());
+        doc.save(&path).unwrap();
+        assert!(!doc.unsaved_changes(), "saving makes it clean");
+        change(&mut doc, line(2.0));
+        assert!(doc.unsaved_changes(), "a change after saving is unsaved");
+        assert!(doc.undo());
+        assert!(
+            !doc.unsaved_changes(),
+            "undo back to the saved state is clean again"
+        );
+        let opened = Document::open(&path).unwrap();
+        assert!(!opened.unsaved_changes(), "an opened file is clean");
+        let mut replaced = Document::default();
+        replaced.add(line(3.0));
+        replaced.replace_with(opened);
+        assert!(
+            !replaced.unsaved_changes(),
+            "replacing with an opened file is clean"
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
