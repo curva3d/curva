@@ -189,4 +189,50 @@ mod tests {
         };
         assert!(insert_out(&instance, "B").is_none());
     }
+
+    #[test]
+    fn a_mesh_in_a_block_goes_out_and_comes_back_in_it() {
+        use crate::{Format, export, import, read};
+        use curva_document::{Document, Shape};
+        use curva_mesh::Mesh;
+        let mut doc = Document::default();
+        let quad = Mesh::new(
+            vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            &[vec![0, 1, 2, 3]],
+        )
+        .unwrap();
+        let id = doc.add_shape(Shape::Mesh(quad));
+        let (definition, _) = doc.define_block("Tile".to_owned(), [0.0; 3], &[id]);
+        let identity = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        doc.insert_block(definition, identity);
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, report) = export(&doc, None, format).unwrap();
+            assert!(report.skipped.is_empty(), "{format:?}: {report:?}");
+            let mut back = Document::default();
+            import(&read(&bytes, format).unwrap(), &mut back);
+            let definitions = back.definitions();
+            assert_eq!(definitions.len(), 1, "{format:?}: one definition");
+            let meshes: Vec<_> = definitions[0]
+                .objects
+                .iter()
+                .filter_map(|o| match &o.shape {
+                    Shape::Mesh(m) => Some(m),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(meshes.len(), 1, "{format:?}: the block's mesh comes back");
+            assert_eq!(meshes[0].face_count(), 1, "{format:?}");
+            assert_eq!(meshes[0].vertices().len(), 4, "{format:?}");
+        }
+    }
 }
