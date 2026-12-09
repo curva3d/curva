@@ -1,9 +1,13 @@
 //! A body's edges as exact curves: one edge (`Body::edge_curve`), all of them in the mesh's
 //! order for snapping, ties and printing (`Body::edge_curves`, #792), and with the faces that
 //! meet at each, for drawings (`Body::exact_edges`).
+//!
+//! The first two are worked out once for the faces as made and kept for every copy of them,
+//! each copy only placing them (#963): a model of many copies of a few shapes pays for the
+//! shapes, not the copies.
 
 use crate::body::Body;
-use crate::{Curve, KernelError, Point};
+use crate::{BodyMesh, Curve, KernelError, Point};
 use solidcore_record::brep::Brep as Record;
 
 impl Body {
@@ -11,16 +15,17 @@ impl Body {
     /// arc, an ellipse's part or the NURBS it lies on, trimmed to the edge. Edges the engine
     /// holds only as a traced intersection come back as the polyline through their mesh points.
     pub fn edge_curve(&self, index: usize) -> Result<Curve, KernelError> {
-        let record = self.record()?;
-        let mesh = self.mesh()?;
-        let traced = mesh
-            .edge_ids
-            .iter()
-            .position(|id| *id == index)
-            .and_then(|at| mesh.edges.get(at))
-            .cloned()
-            .unwrap_or_default();
-        exact_edge(&record, index, traced)
+        let mesh = self.shared_mesh()?;
+        let made = match mesh.edge_ids.iter().position(|id| *id == index) {
+            Some(at) => self
+                .edges_as_made(exact_edges_of)?
+                .get(at)
+                .cloned()
+                .ok_or_else(|| KernelError(format!("the body has no edge {index}")))??,
+            // An edge the drawing leaves out, such as a seam, has no mesh points: made alone.
+            None => exact_edge(self.unplaced_record()?, index, Vec::new())?,
+        };
+        Ok(self.placed_curve(&made))
     }
 
     /// The edges as their exact curves, one for each of the mesh's edges and in its order (curve
@@ -28,17 +33,27 @@ impl Body {
     /// circular edge is a circle, whose ends, middle and centre snap as Rhino's do (#792). An
     /// edge that can't be made exact is its meshed run of points. Drawing keeps the meshed runs.
     pub fn edge_curves(&self) -> Result<Vec<Curve>, KernelError> {
-        let record = self.record()?;
-        let mesh = self.mesh()?;
-        Ok(mesh
-            .edge_ids
+        let mesh = self.shared_mesh()?;
+        let made = self.edges_as_made(exact_edges_of)?;
+        Ok(made
             .iter()
-            .zip(mesh.edges)
-            .map(|(&index, run)| {
-                exact_edge(&record, index, run.clone()).unwrap_or_else(|_| meshed_run(run))
+            .zip(&mesh.edges)
+            .map(|(exact, run)| match exact {
+                Ok(curve) => self.placed_curve(curve),
+                Err(_) => self.placed_curve(&meshed_run(run.clone())),
             })
             .collect())
     }
+}
+
+/// Each of the mesh's edges as an exact curve, where it can be made one: the faces' edges as
+/// made, which [`Body::edges_as_made`] keeps for every copy.
+fn exact_edges_of(record: &Record, mesh: &BodyMesh) -> Vec<Result<Curve, KernelError>> {
+    mesh.edge_ids
+        .iter()
+        .zip(&mesh.edges)
+        .map(|(&index, run)| exact_edge(record, index, run.clone()))
+        .collect()
 }
 
 /// An edge's meshed run of points as a curve: a line for two, a polyline for more, a point for
@@ -179,5 +194,93 @@ impl Body {
             out.push((curve, faces));
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exact_edge, meshed_run};
+    use crate::{Body, Curve, Similarity, gap};
+
+    /// The edges worked out from the copy's own placed record and mesh, as before #963.
+    fn afresh(body: &Body) -> Vec<Curve> {
+        let record = body.record().unwrap();
+        let mesh = body.mesh().unwrap();
+        mesh.edge_ids
+            .iter()
+            .zip(mesh.edges)
+            .map(|(&index, run)| {
+                exact_edge(&record, index, run.clone()).unwrap_or_else(|_| meshed_run(run))
+            })
+            .collect()
+    }
+
+    /// How far `a`'s sampled points lie from `b`.
+    fn strays(a: &Curve, b: &Curve) -> f64 {
+        a.sample()
+            .unwrap()
+            .iter()
+            .map(|p| gap(b.closest_point(*p).unwrap(), *p))
+            .fold(0.0, f64::max)
+    }
+
+    /// #963: a copy's exact edges are its shape's, placed: each runs along the edge drawn for
+    /// it, and moved, turned or scaled they are the curves the copy worked out alone. Asked of
+    /// one copy, they are there for every copy of the shape.
+    #[test]
+    fn copies_place_their_shape_s_exact_edges_made_once_for_them_all() {
+        // A box with rounded edges: lines, arcs and the rounds' splines.
+        let edges: Vec<usize> = (0..12).collect();
+        let shape = Body::cuboid([0.0; 3], [4.0, 3.0, 2.0])
+            .unwrap()
+            .blended(&edges, 0.5, false)
+            .unwrap();
+        let alike = Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap();
+        let copies = [
+            shape.translated([10.0, -5.0, 2.0]),
+            shape.mapped(&Similarity::rotation([1.0, 2.0, 0.0], [0.6, 0.0, 0.8], 0.9)),
+            shape.mapped(&Similarity::scaling([3.0, 0.0, 1.0], 2.5)),
+            shape
+                .mapped(&Similarity::mirror([0.0, 1.0, 0.0], [0.0, 1.0, 0.0]))
+                .translated([0.0, 0.0, 7.0]),
+        ];
+        assert!(!shape.edges_are_made());
+        copies[0].edge_curves().unwrap();
+        assert!(shape.edges_are_made() && copies.iter().all(Body::edges_are_made));
+        assert!(!alike.edges_are_made());
+        for copy in &copies {
+            let placed = copy.edge_curves().unwrap();
+            let mesh = copy.mesh().unwrap();
+            assert_eq!(placed.len(), mesh.edges.len());
+            assert!(placed.iter().any(|c| matches!(c, Curve::Arc { .. })));
+            assert!(placed.iter().any(|c| matches!(c, Curve::Nurbs { .. })));
+            // Each curve runs along the edge drawn for it.
+            for (curve, run) in placed.iter().zip(&mesh.edges) {
+                for p in run {
+                    let off = gap(curve.closest_point(*p).unwrap(), *p);
+                    assert!(off < 1e-6, "{p:?} is {off} off {curve:?}");
+                }
+            }
+            // One edge asked for alone is the same curve.
+            for (at, id) in mesh.edge_ids.iter().enumerate() {
+                assert_eq!(copy.edge_curve(*id).unwrap(), placed[at]);
+            }
+        }
+        // Moved, turned or scaled, they are the curves each copy worked out alone. Mirrored,
+        // the engine numbers the copy's edges anew, so the copy's own record gave other edges
+        // than the drawn ones; placed from the shape, they are the drawn ones, as above.
+        for copy in &copies[..3] {
+            let placed = copy.edge_curves().unwrap();
+            let alone = afresh(copy);
+            assert_eq!(placed.len(), alone.len());
+            for (a, b) in placed.iter().zip(&alone) {
+                assert_eq!(
+                    std::mem::discriminant(a),
+                    std::mem::discriminant(b),
+                    "{a:?} {b:?}"
+                );
+                assert!(strays(a, b) < 1e-6 && strays(b, a) < 1e-6, "{a:?}\n{b:?}");
+            }
+        }
     }
 }

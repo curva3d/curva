@@ -427,10 +427,7 @@ fn draw_object_numbers(
 
 /// A device of its own for the hidden picture, asked for as the window asks for its device.
 fn numbers_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-            .map_err(|error| error.to_string())?;
+    let (_instance, adapter) = crate::timer::headless_adapter()?;
     pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, false)))
         .map_err(|error| error.to_string())
 }

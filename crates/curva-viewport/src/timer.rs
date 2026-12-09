@@ -10,6 +10,20 @@ use egui_wgpu::wgpu;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
+/// A graphics adapter with no window, for pictures drawn off screen and for the tests: chosen as
+/// wgpu reads the environment (`WGPU_BACKEND`, `WGPU_ADAPTER_NAME`, `WGPU_DX12_COMPILER` and the
+/// rest), else the default one. Windows CI chooses DirectX's newer shader compiler this way: with
+/// the old one, the default, each Bevy test took about 25 s on its software card (#1035).
+pub(crate) fn headless_adapter() -> Result<(wgpu::Instance, wgpu::Adapter), String> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
+        &instance, None,
+    ))
+    .map_err(|error| error.to_string())?;
+    Ok((instance, adapter))
+}
+
 /// What the viewport asks of the graphics card: the baseline limits every supported card has
 /// (spec `display-pipeline.md` §5), plus each optional extra the card offers. Nothing beyond the
 /// baseline is ever required: with `extras` false the extras are left out, as on a card without
@@ -30,6 +44,20 @@ pub fn device_descriptor(adapter: &wgpu::Adapter, extras: bool) -> wgpu::DeviceD
                 max_texture_dimension_2d: 8192,
                 ..wgpu::Limits::downlevel_webgl2_defaults()
             }
+        } else if extras {
+            wgpu::Limits {
+                // Bevy's ambient occlusion writes five pictures at once and is left out on a card
+                // with fewer (`Pilot::can_occlude`): a recommended card has them (spec
+                // `display-on-bevy.md`, effects on recommended cards).
+                max_storage_textures_per_shader_stage: adapter
+                    .limits()
+                    .max_storage_textures_per_shader_stage
+                    .clamp(
+                        baseline_limits().max_storage_textures_per_shader_stage,
+                        OCCLUSION_STORAGE,
+                    ),
+                ..baseline_limits()
+            }
         } else {
             baseline_limits()
         },
@@ -47,8 +75,16 @@ pub fn baseline_limits() -> wgpu::Limits {
     }
 }
 
-/// The optional extras the viewport uses when a card has them.
-pub const OPTIONAL_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY;
+/// The pictures one shader stage writes at once that Bevy's ambient occlusion needs.
+pub(crate) const OCCLUSION_STORAGE: u32 = 5;
+
+/// The optional extras the viewport uses when a card has them: the card's timer, and the texture
+/// formats the card itself allows beyond the baseline's. Bevy asks the card which formats it
+/// allows (its ambient occlusion writes half-size floats where the card allows it), so the device
+/// must allow them too: without them the first such picture is refused, and Bevy, after any
+/// refusal, stops drawing every view, without a word where its log is not built in.
+pub const OPTIONAL_FEATURES: wgpu::Features =
+    wgpu::Features::TIMESTAMP_QUERY.union(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
 
 /// Most viewport passes timed in one frame: the four viewports and the detail views of a sheet.
 const MOST_PASSES: u32 = (crate::VIEW_SLOTS + crate::DETAIL_SLOTS) as u32;
@@ -234,8 +270,7 @@ mod tests {
 
     /// The machine's graphics adapter, or `None` on a machine without one.
     fn adapter() -> Option<wgpu::Adapter> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()
+        super::headless_adapter().ok().map(|(_, adapter)| adapter)
     }
 
     #[test]

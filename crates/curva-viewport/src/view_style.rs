@@ -4,7 +4,8 @@
 
 use crate::{EDGE_ON_FACES_COLOUR, FaceKind, LineTable};
 use curva_document::style::{
-    ColourFrom, Engine, FacedKind, OcclusionLight, OutlineChoice, VectorFaces, ViewStyle,
+    ColourFrom, Engine, FacedKind, OcclusionLight, OutlineChoice, ShadowEdge, VectorFaces,
+    ViewStyle,
 };
 
 /// Rows of the face table ([`Style::face_rows`]): two for each [`FaceKind`].
@@ -28,6 +29,14 @@ pub struct Style {
     /// spec `views-and-styles.md` §2.1). Unlike Rhino 8's Shaded mode, whose default light from
     /// the viewer casts them, by the spec.
     pub shadows: bool,
+    /// How dark those shadows are and the colour they darken towards (#226).
+    pub shadow_tone: ShadowTone,
+    /// What lies over the whole picture: grain, a darkened border, a wash from the top (#226).
+    pub finish: FinishLook,
+    /// The darkening where surfaces meet, where the Ambient occlusion layer shows (spec
+    /// `views-and-styles.md` §2.1); `None` where it does not, and for the Vector engine, which has
+    /// none. Drawn on recommended cards only.
+    pub occlusion: Option<Occlusion>,
     /// The faces of NURBS, meshes and SubD objects, each as the style sets them apart.
     pub faces: [KindFaces; 3],
     /// How lines thin and fade with distance (spec §2.2, "by distance"); `None` where they do
@@ -36,6 +45,44 @@ pub struct Style {
     /// How many of the model's units make a metre, for `distance`: 1000 for a model in
     /// millimetres, as new models are ([`Style::in_units`]).
     pub units_per_metre: f32,
+}
+
+/// How a style's shadows look (the Shadows layer's strength and colour, spec
+/// `views-and-styles.md` §2.1): in shadow, a face keeps the part of the sun's light that
+/// `strength` leaves, and the rest turns to `colour`'s, so black at full strength takes all the
+/// sun's light away and white none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShadowTone {
+    /// How dark, 0 (no shadow) to 1.
+    pub strength: f32,
+    /// The colour shadows darken towards, red, green and blue from 0 to 1 as stored.
+    pub colour: [f32; 3],
+    /// Sharp edges, as the Crisp edge and the Vector engine have; soft ones otherwise. Drawn
+    /// as Bevy's own shadows either way, not yet as exact shapes (`live-plans.md` §11).
+    pub crisp: bool,
+}
+
+impl Default for ShadowTone {
+    /// Full shadows: none of the sun's light where it is blocked.
+    fn default() -> Self {
+        Self {
+            strength: 1.0,
+            colour: [0.0; 3],
+            crisp: false,
+        }
+    }
+}
+
+/// A style's Finish layer (spec `views-and-styles.md` §2.1), each 0 (none) to 1, drawn over the
+/// view's whole picture as it goes to the screen (`finish.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FinishLook {
+    /// Paper grain: lighter and darker specks.
+    pub grain: f32,
+    /// A darkened border.
+    pub vignette: f32,
+    /// A soft gradient towards white from the top.
+    pub wash: f32,
 }
 
 /// Lines thinning and fading toward the background with distance: as drawn from `near` to
@@ -139,6 +186,17 @@ pub struct OutlineLook {
     pub kinds: [f32; 3],
 }
 
+/// A style's Ambient occlusion layer, as drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Occlusion {
+    /// How far it reaches, in millimetres.
+    pub spread: f32,
+    /// How dark it is where surfaces meet closest, 0 to 1.
+    pub strength: f32,
+    /// The colour it darkens towards, red, green and blue from 0 to 1 as stored.
+    pub colour: [f32; 3],
+}
+
 impl Style {
     /// What of `view` the drawing code honours: its NURBS faces and their light, each kind of
     /// line, its outlines and its hidden lines.
@@ -185,6 +243,23 @@ impl Style {
             },
             hidden_lines: view.hidden_lines.shown,
             shadows: view.shadows.shown,
+            shadow_tone: ShadowTone {
+                strength: view.shadows.strength.clamp(0.0, 1.0),
+                colour: view.shadows.colour.to_f32(),
+                crisp: view.shadows.edge == ShadowEdge::Crisp || view.engine == Engine::Vector,
+            },
+            finish: FinishLook {
+                grain: view.finish.grain.clamp(0.0, 1.0),
+                vignette: view.finish.vignette.clamp(0.0, 1.0),
+                wash: view.finish.wash.clamp(0.0, 1.0),
+            },
+            occlusion: (view.occlusion.shown && view.engine != Engine::Vector).then_some(
+                Occlusion {
+                    spread: view.occlusion.spread,
+                    strength: view.occlusion.strength,
+                    colour: view.occlusion.colour.to_f32(),
+                },
+            ),
             faces: [FacedKind::Nurbs, FacedKind::Mesh, FacedKind::Subd]
                 .map(|kind| KindFaces::of(view, kind)),
             distance: DistanceFade::of(view),

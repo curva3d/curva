@@ -36,6 +36,8 @@ pub enum CollapseRefusal {
     LastFace,
     /// Curva's own: a face would come back to a point it already has.
     Pinched,
+    /// No such face (CollapseMeshFace).
+    NotAFace,
 }
 
 /// Each copy of the point that goes in a face along the edge, with the point it goes into and
@@ -72,6 +74,23 @@ impl Mesh {
             _ => (pa.min(pb), pa.max(pb)),
         };
         self.collapsed_into(&topology, stays, goes)
+    }
+
+    /// The edge between points `stays` and `goes` collapsed with `stays` the point that stays, as
+    /// [`Mesh::with_edge_collapsed`] collapses it when it picks either.
+    ///
+    /// # Errors
+    /// When the points are not an edge.
+    pub(crate) fn with_edge_collapsed_onto(
+        &self,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let topology = Topology::of(self);
+        let place = &topology.place;
+        let ends = place.get(stays as usize).zip(place.get(goes as usize));
+        let (&ps, &pg) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
+        self.collapsed_into(&topology, ps, pg)
     }
 
     /// The edge between places `stays` and `goes` collapsed, the point at `goes` going into the one
@@ -198,6 +217,15 @@ impl Mesh {
     }
 }
 
+/// Whether a place is fixed: several points stand there, or an edge there ends on the border.
+pub(crate) fn fixed(topology: &Topology, p: u32) -> bool {
+    topology.place.iter().filter(|&&q| q == p).count() > 1
+        || topology
+            .edges
+            .iter()
+            .any(|(&(x, y), u)| (x == p || y == p) && u.len() == 1)
+}
+
 /// A face with one corner joined to the next: the second dropped, and the face starting after the
 /// joined corner so that it comes last, as Rhino lays a quad that lost a corner.
 fn joined(mut face: Vec<NewCorner>) -> Vec<NewCorner> {
@@ -233,7 +261,7 @@ pub(crate) mod tests {
 
     /// The 3 × 3 grid measured in Rhino 8, its points nudged off a square grid.
     #[allow(clippy::approx_constant)] // 3.14 is a measured point, not π
-    const GRID: [Point; 16] = [
+    pub(crate) const GRID: [Point; 16] = [
         [0.0, 0.0, 0.0],
         [1.21, 0.05, 0.0],
         [2.14, 0.1, 0.0],
@@ -258,7 +286,7 @@ pub(crate) mod tests {
 
     /// An `n` × `n` grid on the first rows and columns of [`GRID`], of quads or of triangles split
     /// from each quad's first corner, as measured.
-    fn grid(n: u32, triangles: bool) -> Mesh {
+    pub(crate) fn grid(n: u32, triangles: bool) -> Mesh {
         let points = (0..=n)
             .flat_map(|j| (0..=n).map(move |i| GRID[(4 * j + i) as usize]))
             .collect();
@@ -309,7 +337,7 @@ pub(crate) mod tests {
         mesh(points, &faces)
     }
 
-    fn faces(m: &Mesh) -> Vec<Vec<u32>> {
+    pub(crate) fn faces(m: &Mesh) -> Vec<Vec<u32>> {
         m.faces().map(<[u32]>::to_vec).collect()
     }
 

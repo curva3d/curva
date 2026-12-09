@@ -5,7 +5,6 @@ fn crates/curva-document/src/annotation/arc_length.rs parts 88
 fn crates/curva-document/src/annotation/linear.rs parts 82
 fn crates/curva-document/src/sheet.rs scale_bar_parts 102
 fn crates/curva-document/src/sheet.rs table_parts 115
-fn crates/curva-dxf/src/annotation.rs hatch_in 85
 fn crates/curva-dxf/src/dims.rs dimension_in 111
 fn crates/curva-kernel/src/assemble.rs merged 81
 fn crates/curva-kernel/src/conic.rs conic_parts 95
