@@ -104,7 +104,9 @@ fn millimetres_per(unit: u32) -> Option<f64> {
 fn unit_name(unit: u32) -> &'static str {
     match unit {
         1 => "microns",
+        2 => "millimetres",
         3 => "centimetres",
+        4 => "metres",
         5 => "kilometres",
         6 => "microinches",
         7 => "mils",
@@ -141,6 +143,10 @@ pub fn open(model: &Model) -> (Document, Report) {
     state.current_layer = state.layers[0].id;
     let mut doc = Document::default();
     doc.restore(state);
+    // Doors back on their walls, and OPO objects rebuilt where a builder is set (#988).
+    if (doc.state().objects.iter()).any(|o| matches!(o.shape, Shape::Opo(_))) {
+        doc.refresh_history();
+    }
     for (quick, repair) in repairs {
         doc.queue_repair(&quick, repair);
     }
@@ -192,6 +198,16 @@ fn colour_of(c: [u8; 3]) -> [f32; 3] {
     } else {
         c.map(|v| f32::from(v) / 255.0)
     }
+}
+
+/// An instance in the model from a file in a unit `scale` times the model's. Its definition's
+/// parts come in scaled already, so only where it sits is scaled; scaling it as a whole would
+/// scale its parts twice (#1012).
+fn instance_scaled(mut instance: Instance, scale: f64) -> Instance {
+    for v in &mut instance.placement[3][..3] {
+        *v *= scale;
+    }
+    instance
 }
 
 fn scaled(shape: Shape, scale: f64) -> Result<Shape, String> {

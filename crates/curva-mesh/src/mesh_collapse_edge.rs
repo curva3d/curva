@@ -36,6 +36,8 @@ pub enum CollapseRefusal {
     LastFace,
     /// Curva's own: a face would come back to a point it already has.
     Pinched,
+    /// No such face (CollapseMeshFace).
+    NotAFace,
 }
 
 /// Each copy of the point that goes in a face along the edge, with the point it goes into and
@@ -59,10 +61,6 @@ impl Mesh {
         let place = &topology.place;
         let ends = place.get(a as usize).zip(place.get(b as usize));
         let (&pa, &pb) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
-        let uses = topology
-            .edges
-            .get(&(pa.min(pb), pa.max(pb)))
-            .ok_or(CollapseRefusal::NotAnEdge)?;
         let fixed = |p: u32| {
             place.iter().filter(|&&q| q == p).count() > 1
                 || topology
@@ -75,6 +73,39 @@ impl Mesh {
             (false, true) => (pb, pa),
             _ => (pa.min(pb), pa.max(pb)),
         };
+        self.collapsed_into(&topology, stays, goes)
+    }
+
+    /// The edge between points `stays` and `goes` collapsed with `stays` the point that stays, as
+    /// [`Mesh::with_edge_collapsed`] collapses it when it picks either.
+    ///
+    /// # Errors
+    /// When the points are not an edge.
+    pub(crate) fn with_edge_collapsed_onto(
+        &self,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let topology = Topology::of(self);
+        let place = &topology.place;
+        let ends = place.get(stays as usize).zip(place.get(goes as usize));
+        let (&ps, &pg) = ends.ok_or(CollapseRefusal::NotAnEdge)?;
+        self.collapsed_into(&topology, ps, pg)
+    }
+
+    /// The edge between places `stays` and `goes` collapsed, the point at `goes` going into the one
+    /// at `stays` (see the module notes), with each old point's new number.
+    pub(crate) fn collapsed_into(
+        &self,
+        topology: &Topology,
+        stays: u32,
+        goes: u32,
+    ) -> Result<(Self, Vec<Option<u32>>), CollapseRefusal> {
+        let place = &topology.place;
+        let uses = topology
+            .edges
+            .get(&(stays.min(goes), stays.max(goes)))
+            .ok_or(CollapseRefusal::NotAnEdge)?;
         let into = self.copies_into(uses, place, goes);
         let mut went: HashMap<u32, u32> = into.iter().map(|(&g, &(s, _))| (g, s)).collect();
         let faces = self.collapsed_faces(uses, place, &into, &mut went)?;
@@ -186,6 +217,15 @@ impl Mesh {
     }
 }
 
+/// Whether a place is fixed: several points stand there, or an edge there ends on the border.
+pub(crate) fn fixed(topology: &Topology, p: u32) -> bool {
+    topology.place.iter().filter(|&&q| q == p).count() > 1
+        || topology
+            .edges
+            .iter()
+            .any(|(&(x, y), u)| (x == p || y == p) && u.len() == 1)
+}
+
 /// A face with one corner joined to the next: the second dropped, and the face starting after the
 /// joined corner so that it comes last, as Rhino lays a quad that lost a corner.
 fn joined(mut face: Vec<NewCorner>) -> Vec<NewCorner> {
@@ -215,13 +255,13 @@ fn repaired(face: &mut Vec<NewCorner>, place: &[u32]) -> Option<(u32, u32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::CollapseRefusal;
     use crate::{Attribute, Mesh, Point};
 
     /// The 3 × 3 grid measured in Rhino 8, its points nudged off a square grid.
     #[allow(clippy::approx_constant)] // 3.14 is a measured point, not π
-    const GRID: [Point; 16] = [
+    pub(crate) const GRID: [Point; 16] = [
         [0.0, 0.0, 0.0],
         [1.21, 0.05, 0.0],
         [2.14, 0.1, 0.0],
@@ -246,7 +286,7 @@ mod tests {
 
     /// An `n` × `n` grid on the first rows and columns of [`GRID`], of quads or of triangles split
     /// from each quad's first corner, as measured.
-    fn grid(n: u32, triangles: bool) -> Mesh {
+    pub(crate) fn grid(n: u32, triangles: bool) -> Mesh {
         let points = (0..=n)
             .flat_map(|j| (0..=n).map(move |i| GRID[(4 * j + i) as usize]))
             .collect();
@@ -267,7 +307,7 @@ mod tests {
 
     /// Rhino 8's `Mesh.CreateFromBox` of a 2 × 2 × 2 box, `n` faces along each side: six sides,
     /// every one with points of its own.
-    fn rhino_box(n: u32) -> Mesh {
+    pub(crate) fn rhino_box(n: u32) -> Mesh {
         let sides: [(Point, Point, Point); 6] = [
             ([0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]),
             ([0.0, 0.0, 2.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
@@ -297,7 +337,7 @@ mod tests {
         mesh(points, &faces)
     }
 
-    fn faces(m: &Mesh) -> Vec<Vec<u32>> {
+    pub(crate) fn faces(m: &Mesh) -> Vec<Vec<u32>> {
         m.faces().map(<[u32]>::to_vec).collect()
     }
 
@@ -514,6 +554,28 @@ mod tests {
         for (n, r) in after.iter().zip(rhino) {
             assert!((0..3).all(|i| (n[i] - r[i]).abs() < 1e-4), "{n:?}");
         }
+    }
+
+    #[test]
+    fn texture_coordinates_stay_with_their_points_as_in_rhino() {
+        // Measured in Rhino 8 on the 3 × 3 grid with a texture coordinate for each point: edge
+        // 5-6 collapsed into 5, and every other point kept its own.
+        let m = grid(3, false);
+        let texture: Vec<[f64; 2]> = m
+            .vertices()
+            .iter()
+            .map(|p| [p[0] / 4.0, p[1] / 4.0])
+            .collect();
+        let m = m
+            .with_texture(Attribute::PerVertex(texture.clone()))
+            .unwrap();
+        let out = collapsed(&m, (5, 6), &[(6, 5)], &[]);
+        let Attribute::PerVertex(after) = out.texture() else {
+            panic!("texture coordinates for each point")
+        };
+        let mut kept = texture;
+        kept.remove(6);
+        assert_eq!(after, &kept);
     }
 
     #[test]

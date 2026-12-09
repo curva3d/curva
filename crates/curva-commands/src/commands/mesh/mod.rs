@@ -4,10 +4,13 @@ pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
 pub(crate) mod collapse_edge;
+pub(crate) mod collapse_face;
+pub(crate) mod collapse_vertex;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
+pub(crate) mod intersect;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
@@ -15,10 +18,12 @@ pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
+pub(crate) mod split;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
 pub(crate) mod unweld;
+pub(crate) mod weld;
 
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
@@ -28,22 +33,27 @@ pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
 pub(crate) use collapse_edge::CollapseMeshEdge;
+pub(crate) use collapse_face::CollapseMeshFace;
+pub(crate) use collapse_vertex::CollapseMeshVertex;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
 pub(crate) use fill_hole::FillMeshHole;
+pub(crate) use intersect::MeshIntersect;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
 pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
+pub(crate) use split::MeshSplit;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
 pub(crate) use unweld::Unweld;
+pub(crate) use weld::Weld;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -73,10 +83,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
+    recipe!("MeshIntersect", [], true, MeshIntersect),
+    recipe!("MeshSplit", [], true, MeshSplit),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
     recipe!("Unweld", [], true, Unweld),
+    recipe!("Weld", [], true, Weld),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
     recipe!("MeshPolyline", [], true, MeshPolyline),
@@ -85,6 +98,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
     recipe!("CollapseMeshEdge", [], true, CollapseMeshEdge),
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
+    recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
+    recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -112,16 +127,21 @@ pub(crate) const TAB: &[&str] = &[
     "SwapMeshEdge",
     "CollapseMeshEdge",
     "SplitMeshEdge",
+    "CollapseMeshVertex",
+    "CollapseMeshFace",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
+    "MeshIntersect",
+    "MeshSplit",
     "Check",
     "MeshRepair",
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
     "Unweld",
+    "Weld",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",

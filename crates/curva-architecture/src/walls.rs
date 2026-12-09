@@ -6,8 +6,10 @@
 //! object shows.
 
 use crate::convert::{self, MM, Report};
+pub use crate::doors::DoorPlacement;
+use crate::doors::{self, Counted, PlacedDoor};
 use curva_kernel::{Body, Curve, Point};
-use opo_engine::{Library, Object, build_scene};
+use opo_engine::{Library, Object, Placement, Scene, build_scene};
 use opo_model::Lod;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -15,6 +17,15 @@ use std::sync::OnceLock;
 
 /// The library wall (class template `IfcWall`), built in (see `assets/README.md`).
 const WALL_TEMPLATE: &[u8] = include_bytes!("../assets/IfcWall/object.ifcx");
+
+/// The key the built-in wall type goes by in a document.
+pub const WALL_TYPE: &str = "IfcWall";
+
+/// The built-in wall type's file, as a document keeps it.
+#[must_use]
+pub fn wall_type_file() -> &'static [u8] {
+    WALL_TEMPLATE
+}
 
 /// Which line of the wall's build-up sits on the drawn line (OPO's `location_line`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,7 +77,15 @@ impl Alignment {
             .find(|a| a.name().eq_ignore_ascii_case(name))
     }
 
-    const fn opo(self) -> &'static str {
+    /// The alignment OPO's `location_line` names.
+    #[must_use]
+    pub fn from_opo(name: &str) -> Option<Alignment> {
+        Self::ALL.into_iter().find(|a| a.opo() == name)
+    }
+
+    /// Its name as OPO's `location_line`.
+    #[must_use]
+    pub const fn opo(self) -> &'static str {
         match self {
             Alignment::Centre => "wall_centre",
             Alignment::CoreCentre => "core_centre",
@@ -121,6 +140,36 @@ impl Default for WallSettings {
     }
 }
 
+impl WallSettings {
+    /// The wall type's values for these settings, in OPO's units (metres), as a wall object keeps
+    /// them. `flip` is not among them: an object keeps its path the way the build-up lies.
+    #[must_use]
+    pub fn values(&self) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("top_mode".into(), json!("unconnected"));
+        values.insert("unconnected_height".into(), json!(self.height / MM));
+        values.insert("location_line".into(), json!(self.alignment.opo()));
+        values
+    }
+
+    /// The settings a wall object's values give, the defaults for any it lacks.
+    #[must_use]
+    pub fn from_values(values: &Map<String, Value>) -> Self {
+        let mut settings = Self::default();
+        if let Some(h) = values.get("unconnected_height").and_then(Value::as_f64) {
+            settings.height = h * MM;
+        }
+        if let Some(a) = values
+            .get("location_line")
+            .and_then(Value::as_str)
+            .and_then(Alignment::from_opo)
+        {
+            settings.alignment = a;
+        }
+        settings
+    }
+}
+
 /// One wall layer where the plan cuts it, for hatching.
 #[derive(Clone, Debug)]
 pub struct LayerHatch {
@@ -139,8 +188,18 @@ pub struct Built {
     pub solids: Vec<Body>,
     /// Each wall's layers in plan.
     pub hatches: Vec<LayerHatch>,
+    /// The doors' solids (frame, leaf, handles…).
+    pub doors: Vec<Body>,
+    /// The doors' plan symbols (swing, open leaf), lying at each wall's base height.
+    pub symbols: Vec<Curve>,
     /// What the kernel did, and any cut it could not make.
     pub report: Report,
+    /// Each door built in its own frame, in the order given, for objects that place their own
+    /// copies.
+    pub(crate) placed: Vec<PlacedDoor>,
+    /// For each of `solids`, which wall it is: the pieces of all runs counted in order, those
+    /// under a millimetre left out.
+    pub(crate) solid_walls: Vec<usize>,
 }
 
 /// Why walls could not be built.
@@ -155,34 +214,37 @@ impl std::fmt::Display for WallError {
 
 impl std::error::Error for WallError {}
 
-fn failed(e: impl std::fmt::Display) -> WallError {
+pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
     WallError(e.to_string())
 }
 
-/// The built-in wall type, loaded once. The OPO engine reads objects only from a folder (OPO
-/// point: load from bytes), so it is written to a cache folder first.
+/// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
+/// folder (OPO point: load from bytes), so it is written to a cache folder first.
+pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), WallError> {
+    let root: PathBuf = std::env::temp_dir()
+        .join(format!("curva-opo-{}", env!("CARGO_PKG_VERSION")))
+        .join(format!("{:016x}", fingerprint(bytes)));
+    let folder = root.join(name);
+    let file = folder.join("object.ifcx");
+    if std::fs::read(&file).ok().as_deref() != Some(bytes) {
+        std::fs::create_dir_all(&folder).map_err(failed)?;
+        std::fs::write(&file, bytes).map_err(failed)?;
+    }
+    let library = Library::new(&root);
+    let object = library.load(&folder).map_err(failed)?;
+    Ok((library, object))
+}
+
+/// The built-in wall type, loaded once.
 fn wall_type() -> Result<&'static (Library, Object), WallError> {
     static WALL: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
-    WALL.get_or_init(|| {
-        let root: PathBuf = std::env::temp_dir()
-            .join(format!("curva-opo-{}", env!("CARGO_PKG_VERSION")))
-            .join(format!("{:016x}", fingerprint(WALL_TEMPLATE)));
-        let folder = root.join("IfcWall");
-        let file = folder.join("object.ifcx");
-        if std::fs::read(&file).ok().as_deref() != Some(WALL_TEMPLATE) {
-            std::fs::create_dir_all(&folder).map_err(failed)?;
-            std::fs::write(&file, WALL_TEMPLATE).map_err(failed)?;
-        }
-        let library = Library::new(&root);
-        let wall = library.load(&folder).map_err(failed)?;
-        Ok((library, wall))
-    })
-    .as_ref()
-    .map_err(Clone::clone)
+    WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 /// A short fingerprint of the built-in file, so a changed file goes to a fresh folder.
-fn fingerprint(bytes: &[u8]) -> u64 {
+pub(crate) fn fingerprint(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -196,48 +258,107 @@ pub fn build_walls(
     settings: &WallSettings,
     detail: Detail,
 ) -> Result<Built, WallError> {
+    build(runs, &[], settings, detail)
+}
+
+/// Walls as [`build_walls`] makes them, with doors in them: each door's opening is cut from its
+/// wall by OPO, and its solids and plan symbols are placed. Curva mirrors a door for its hinge and
+/// swing sides until OPO does (spec decision 4, opo-format/opo#48).
+pub fn build(
+    runs: &[Vec<Point>],
+    doors: &[DoorPlacement],
+    settings: &WallSettings,
+    detail: Detail,
+) -> Result<Built, WallError> {
     if !(settings.height > 0.0 && settings.height.is_finite()) {
         return Err(WallError(format!("height {} mm", settings.height)));
     }
-    let (library, wall) = wall_type()?;
-    let mut values = Map::new();
-    values.insert("top_mode".into(), json!("unconnected"));
-    values.insert("unconnected_height".into(), json!(settings.height / MM));
-    values.insert("location_line".into(), json!(settings.alignment.opo()));
+    let runs: Vec<(Vec<Point>, WallSettings)> =
+        runs.iter().map(|run| (run.clone(), *settings)).collect();
+    build_runs(&runs, doors, detail)
+}
 
-    let mut pieces = Vec::new();
-    let mut bases = Vec::new();
-    for run in runs {
-        let Some(first) = run.first() else { continue };
-        for pair in run.windows(2) {
-            let (mut a, mut b) = (pair[0], pair[1]);
-            if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
-                continue;
-            }
-            if settings.flip {
-                std::mem::swap(&mut a, &mut b);
-            }
-            pieces.push(json!([[a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]]));
-            bases.push(first[2]);
-        }
-    }
-    let evaluated = pieces
+/// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
+/// or alignments, joined where they meet.
+///
+/// # Errors
+///
+/// When a height is not a positive number, or OPO cannot evaluate or join the walls.
+pub fn build_runs(
+    runs: &[(Vec<Point>, WallSettings)],
+    doors: &[DoorPlacement],
+    detail: Detail,
+) -> Result<Built, WallError> {
+    if let Some((_, s)) = runs
         .iter()
-        .map(|path| {
+        .find(|(_, s)| !(s.height > 0.0 && s.height.is_finite()))
+    {
+        return Err(WallError(format!("height {} mm", s.height)));
+    }
+    let (library, wall) = wall_type()?;
+    let (paths, bases, counted) = pieces(runs);
+    let walls = paths
+        .iter()
+        .map(|(path, values)| {
             let mut inputs = Map::new();
             inputs.insert("path".into(), Value::clone(path));
-            wall.evaluate(library, &values, &inputs, None)
+            wall.evaluate(library, values, &inputs, None)
                 .map_err(failed)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let refs: Vec<_> = evaluated.iter().collect();
-    let scene = build_scene(&refs, &[], detail.lod()).map_err(failed)?;
-
+    let (door_objects, placed) = doors::evaluate(doors, &counted, &walls)?;
+    let placements: Vec<Placement<'_, '_>> = placed
+        .iter()
+        .zip(&door_objects)
+        .map(|(p, object)| Placement {
+            object,
+            wall: p.wall,
+            at: p.insertion,
+        })
+        .collect();
+    let refs: Vec<_> = walls.iter().collect();
+    let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
     let mut built = Built::default();
-    for (w, base) in scene.walls.iter().zip(&bases) {
+    add_walls(&scene, &bases, &mut built)?;
+    doors::add(&scene, &placed, doors, &bases, &mut built)?;
+    Ok(built)
+}
+
+/// One wall for OPO: its path (metres) and values.
+type Piece = (Value, Map<String, Value>);
+
+/// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
+/// and values, its base height (millimetres), and the pieces as doors count them.
+fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
+    let mut paths = Vec::new();
+    let mut bases = Vec::new();
+    let mut counted = Counted::new();
+    for (run, settings) in runs {
+        let Some(first) = run.first() else { continue };
+        let values = settings.values();
+        for pair in run.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
+                counted.push(None);
+                continue;
+            }
+            let (a, b) = ([a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]);
+            counted.push(Some((paths.len(), a, b, settings.flip)));
+            let (s, e) = if settings.flip { (b, a) } else { (a, b) };
+            paths.push((json!([s, e]), values.clone()));
+            bases.push(first[2]);
+        }
+    }
+    (paths, bases, counted)
+}
+
+/// The scene's walls and their layer hatches added to `built`.
+fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
+    for (index, (w, base)) in scene.walls.iter().zip(bases).enumerate() {
         let lift = [0.0, 0.0, *base];
         if let Some(body) = convert::body(&w.body, &mut built.report).map_err(failed)? {
             built.solids.push(body.translated(lift));
+            built.solid_walls.push(index);
         }
         for (layer, (area, material)) in w.layers.iter().enumerate() {
             let loops: Vec<Curve> = convert::hatch_loops(area)
@@ -253,7 +374,7 @@ pub fn build_walls(
             }
         }
     }
-    Ok(built)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -389,6 +510,201 @@ mod tests {
         };
         let (a, b) = (first_layer_y(false), first_layer_y(true));
         assert!(a * b < 0.0, "{a} {b}");
+    }
+
+    fn one_wall_with(door: DoorPlacement) -> Built {
+        build(
+            &[vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]],
+            &[door],
+            &WallSettings::default(),
+            Detail::Medium,
+        )
+        .expect("builds")
+    }
+
+    fn symbol_points(built: &Built) -> Vec<Point> {
+        built
+            .symbols
+            .iter()
+            .flat_map(|c| c.sample().expect("points"))
+            .collect()
+    }
+
+    fn mean(points: &[Point], i: usize) -> f64 {
+        points.iter().map(|p| p[i]).sum::<f64>() / points.len() as f64
+    }
+
+    #[test]
+    fn a_door_cuts_its_wall_and_sits_where_asked() {
+        let plain = build_walls(
+            &[vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]],
+            &WallSettings::default(),
+            Detail::Medium,
+        )
+        .expect("builds");
+        let built = one_wall_with(DoorPlacement {
+            at: 2000.0,
+            ..DoorPlacement::default()
+        });
+        assert!(built.report.failed.is_empty(), "{:?}", built.report.failed);
+        assert!(!built.doors.is_empty());
+        assert!(!built.symbols.is_empty());
+        // The opening takes wall away.
+        assert!(wall_volume(&built) < wall_volume(&plain) - 1e8);
+        // The door's middle is at 2 m along the wall: its solids' points centre there.
+        let mut xs = Vec::new();
+        for b in &built.doors {
+            let (lo, hi) = b.bounds().expect("box");
+            xs.push(lo[0]);
+            xs.push(hi[0]);
+        }
+        let lo = xs.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(((lo + hi) / 2.0 - 2000.0).abs() < 1.0, "{lo} {hi}");
+    }
+
+    #[test]
+    fn hinge_and_swing_mirror_the_door() {
+        let base = symbol_points(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            ..DoorPlacement::default()
+        }));
+        let hinge = symbol_points(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            hinge_flipped: true,
+            ..DoorPlacement::default()
+        }));
+        let swing = symbol_points(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            swing_flipped: true,
+            ..DoorPlacement::default()
+        }));
+        // The swing lies to one side of the door's middle and one side of the wall; flipping the
+        // hinge moves it along the wall, flipping the swing moves it across.
+        let (bx, by) = (mean(&base, 0) - 2500.0, mean(&base, 1));
+        let (hx, hy) = (mean(&hinge, 0) - 2500.0, mean(&hinge, 1));
+        let (sx, sy) = (mean(&swing, 0) - 2500.0, mean(&swing, 1));
+        assert!(bx.abs() > 50.0 && (bx + hx).abs() < 1.0, "{bx} {hx}");
+        assert!((by - hy).abs() < 1.0, "{by} {hy}");
+        assert!((bx - sx).abs() < 1.0, "{bx} {sx}");
+        assert!((by - sy).abs() > 100.0, "{by} {sy}");
+        // Mirrored solids are still whole solids.
+        let flipped = one_wall_with(DoorPlacement {
+            at: 2500.0,
+            swing_flipped: true,
+            ..DoorPlacement::default()
+        });
+        for b in &flipped.doors {
+            assert!(b.volume().expect("volume") > 0.0);
+        }
+    }
+
+    #[test]
+    fn the_plan_shows_the_leaf_at_every_detail() {
+        // The swing arc and the leaf: a line at low detail, the open leaf's outline above it.
+        for detail in [Detail::Low, Detail::Medium, Detail::High] {
+            let built = build(
+                &[vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]],
+                &[DoorPlacement {
+                    at: 2500.0,
+                    ..DoorPlacement::default()
+                }],
+                &WallSettings::default(),
+                detail,
+            )
+            .expect("builds");
+            assert!(
+                built.symbols.len() >= 2,
+                "{detail:?}: {}",
+                built.symbols.len()
+            );
+            if detail != Detail::Low {
+                assert!(
+                    built.symbols.iter().any(|c| c.is_closed().unwrap_or(false)),
+                    "{detail:?}: no leaf outline"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_flipped_swing_mirrors_the_door_about_the_wall_centre() {
+        // Across the wall (y), each door solid flipped is the same solid mirrored about the
+        // wall's centre line, y = 0, not about the middle of the door's own uneven depth.
+        let across = |built: &Built| -> Vec<(f64, f64)> {
+            built
+                .doors
+                .iter()
+                .map(|b| {
+                    let (lo, hi) = b.bounds().expect("box");
+                    (lo[1], hi[1])
+                })
+                .collect()
+        };
+        let base = across(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            ..DoorPlacement::default()
+        }));
+        let swing = across(&one_wall_with(DoorPlacement {
+            at: 2500.0,
+            swing_flipped: true,
+            ..DoorPlacement::default()
+        }));
+        assert_eq!(base.len(), swing.len());
+        for ((lo, hi), (flo, fhi)) in base.iter().zip(&swing) {
+            assert!(
+                (lo + fhi).abs() < 0.01 && (hi + flo).abs() < 0.01,
+                "{lo}…{hi} flipped to {flo}…{fhi}"
+            );
+        }
+    }
+
+    #[test]
+    fn doors_alike_are_built_once_in_walls_at_any_angle() {
+        // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
+        let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+        let runs = [
+            vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+            vec![[0.0, 3000.0, 0.0], [6000.0 * c, 3000.0 + 6000.0 * s, 0.0]],
+        ];
+        let doors: Vec<DoorPlacement> = [(0, false), (0, true), (1, false), (1, true)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (wall, flipped))| DoorPlacement {
+                wall,
+                at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
+                hinge_flipped: flipped,
+                swing_flipped: flipped,
+            })
+            .collect();
+        let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
+        assert!(built.report.reused >= 3, "{:?}", built.report);
+        assert!(built.report.failed.is_empty());
+        // Every door is placed: the same number of solids each, all whole.
+        assert_eq!(built.doors.len() % 4, 0);
+        for b in &built.doors {
+            assert!(b.volume().expect("volume") > 0.0);
+        }
+        // The doors in the turned wall lie along it.
+        let one = built.doors.len() / 4;
+        let (lo, hi) = built.doors[2 * one].bounds().expect("box");
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let off_line = (mid[1] - 3000.0) * c - mid[0] * s;
+        assert!(off_line.abs() < 300.0, "{mid:?}");
+    }
+
+    #[test]
+    fn a_door_in_a_missing_wall_is_refused() {
+        let r = build(
+            &[vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]],
+            &[DoorPlacement {
+                wall: 3,
+                ..DoorPlacement::default()
+            }],
+            &WallSettings::default(),
+            Detail::Low,
+        );
+        assert!(r.is_err());
     }
 
     #[test]

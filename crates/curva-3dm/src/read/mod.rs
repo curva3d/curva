@@ -5,8 +5,8 @@ use crate::model::{
     AngularDimension, Attributes, Block, Brep, BrepEdge, BrepFace, BrepLoop, BrepTrim, BrepVertex,
     ClippingPlane, Curve, Detail, DimStyle, Extrusion, Geometry, Group, Hatch, HatchLine,
     HatchPattern, Layer, Leader, LinearDimension, Linetype, Model, NamedCPlane, NurbsCurve,
-    NurbsSurface, Object, OrdinateDimension, P3, Page, Plane, RadialDimension, Source, Surface,
-    Text, View,
+    NurbsSurface, Object, OrdinateDimension, P3, Page, Plane, RadialDimension, SOLID_TRIANGLE,
+    Source, Surface, Text, View,
 };
 
 mod annotation;

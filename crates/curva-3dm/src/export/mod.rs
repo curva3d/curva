@@ -56,7 +56,14 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
     let page_ids: BTreeMap<u64, Uuid> = state.layouts.iter().map(|l| (l.id, ids.next())).collect();
     let (expanded, object_ids) = chosen_objects(state, only, &mut ids, &page_ids);
     let chosen: Vec<&Object> = expanded.iter().collect();
-    let block_ids = blocks_needed(state, &chosen, &mut ids);
+    // The OPO types the objects use, in the document user text (#988).
+    for opo_type in opo_types_used(state, &chosen) {
+        model.document_text.push((
+            format!("{}{}", curva_document::opo::FILE_TYPE_KEY, opo_type.key),
+            opo_type.bytes_text(),
+        ));
+    }
+    let block_ids = blocks_needed(state, &chosen, only.is_none(), &mut ids);
     let style_ids = styles_out(&mut model, &mut ids, state, &chosen);
     let pattern_index = patterns_out(&mut model, &mut ids, state, &chosen);
     // Section styles on layers, now that the patterns they name have their places.
@@ -68,6 +75,7 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
     pages_out(&mut model, state, &page_ids);
     let tables = objects::Tables {
         state,
+        object_uuids: object_ids.clone(),
         detail_ids,
         page_ids,
         block_ids,
@@ -103,6 +111,18 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
         out.add(&tables, o, false);
     }
     out.finish(state)
+}
+
+/// The OPO types the chosen objects use, each once.
+fn opo_types_used<'a>(
+    state: &'a State,
+    chosen: &[&Object],
+) -> Vec<&'a curva_document::opo::OpoType> {
+    (state.opo_types.iter())
+        .filter(|t| {
+            (chosen.iter()).any(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == t.key))
+        })
+        .collect()
 }
 
 /// An empty file's model with the document's unit, tolerances, text and notes.
@@ -231,9 +251,26 @@ fn chosen_objects(
     (expanded, object_ids)
 }
 
-/// The block definitions the chosen objects use, nested ones included, each with its id.
-fn blocks_needed(state: &State, chosen: &[&Object], ids: &mut Ids) -> BTreeMap<u64, Uuid> {
-    let mut needed: Vec<u64> = Vec::new();
+/// The block definitions to write, each with its id: for the whole model every block, placed or
+/// not, as Rhino keeps them (#1048; Purge is what removes unused ones); for chosen objects the
+/// blocks they use, nested ones included. Built copies of OPO objects are the document's own and
+/// are not blocks.
+fn blocks_needed(
+    state: &State,
+    chosen: &[&Object],
+    whole: bool,
+    ids: &mut Ids,
+) -> BTreeMap<u64, Uuid> {
+    let mut needed: Vec<u64> = if whole {
+        state
+            .blocks
+            .iter()
+            .filter(|b| b.opo.is_none())
+            .map(|b| b.id)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut queue: Vec<&Object> = chosen.to_vec();
     while let Some(o) = queue.pop() {
         if let Some(i) = o.shape.as_instance()
@@ -446,6 +483,7 @@ fn colour_of(c: [f32; 3]) -> [u8; 3] {
 
 fn geometry_of(
     shape: &Shape,
+    space: Option<u64>,
     blocks: &BTreeMap<u64, Uuid>,
     patterns: &BTreeMap<String, i32>,
     styles: &StyleIds,
@@ -464,7 +502,7 @@ fn geometry_of(
             let xform = std::array::from_fn(|i2| std::array::from_fn(|j| i.placement[j][i2]));
             Geometry::Instance { block, xform }
         }
-        Shape::Annotation(a) => return annotation_geometry(a, patterns, styles, state),
+        Shape::Annotation(a) => return annotation_geometry(a, space, patterns, styles, state),
         Shape::Mesh(m) => Geometry::Mesh(m.clone()),
         Shape::SubD(s) => Geometry::SubD(s.clone()),
     })

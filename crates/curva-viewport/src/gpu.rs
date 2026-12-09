@@ -12,6 +12,7 @@ mod frame_log;
 mod over;
 mod picture;
 mod shaders;
+mod shared;
 mod turns;
 mod upload;
 mod wires;
@@ -45,7 +46,12 @@ impl Ink {
 /// What each view keeps for itself on the graphics card.
 struct ViewSlot {
     uniforms: wgpu::Buffer,
+    /// Its camera and its selection table, bound together.
     bind_group: wgpu::BindGroup,
+    /// Its own selection table: views of one frame can number different objects, as a sheet and
+    /// its details do, and the frame's writes all land before it is drawn, so a table shared by
+    /// every view would hold only the last view's (#1003).
+    picks: Picks,
     grid: Option<Uploaded<Vertex>>,
     /// Shared between views drawing the same lines: shaded and wireframe views draw edges in
     /// different colours, so there are at most two different ones.
@@ -56,6 +62,8 @@ struct ViewSlot {
     section_lines: Option<Uploaded<Vertex>>,
     /// The turns of each big mesh that may be on its silhouette in this view (#824).
     big_runs: Vec<Vec<std::ops::Range<u32>>>,
+    /// Its faces, circles and turns, and which meshes' wires and big turns it wants (#1030).
+    data: shared::ViewData,
     /// How this view draws the model.
     style: crate::Style,
 }
@@ -79,11 +87,6 @@ pub struct LineRenderer {
     /// A command's preview, ghosted in every display mode.
     ghost_faces: wgpu::RenderPipeline,
     slots: Vec<ViewSlot>,
-    surfaces: Option<Uploaded<MeshVertex>>,
-    /// The whole circles, shared by every view drawing the model's lines.
-    circles: Option<Uploaded<crate::PlacedCircle>>,
-    /// The turns of curved faces, shared the same way.
-    turns: Option<Uploaded<crate::PlacedTurn>>,
     /// Big meshes' turns, shared the same way, and what draws them (#824).
     big_turns: big_turns::BigTurnLines,
     /// Meshes' wires drawn from each mesh's points (`mesh_wires.rs`).
@@ -97,10 +100,8 @@ pub struct LineRenderer {
     timer: Option<crate::timer::GpuTimer>,
     /// Draws outlines of curved shapes from the depth picture (#182).
     outliner: crate::outline::Outliner,
-    /// The bindings every view uses, kept to bind again when the selection table grows.
+    /// The bindings every view uses, kept to bind a view again when its selection table grows.
     layout: wgpu::BindGroupLayout,
-    /// The selection table.
-    picks: Picks,
     /// The largest block one upload is split into ([`CHUNK_BYTES`]; smaller in tests).
     chunk_bytes: u64,
 }
@@ -205,7 +206,6 @@ impl LineRenderer {
     #[must_use]
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let layout = Self::camera_layout(device);
-        let picks = Picks::new(device, 1);
         let slots = (0..VIEW_SLOTS + DETAIL_SLOTS)
             .map(|_| {
                 let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
@@ -214,15 +214,18 @@ impl LineRenderer {
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
+                let picks = Picks::new(device, 1);
                 let bind_group = bind_view(device, &layout, &uniforms, &picks);
                 ViewSlot {
                     uniforms,
                     bind_group,
+                    picks,
                     grid: None,
                     scene: None,
                     wires: None,
                     section_lines: None,
                     big_runs: Vec::new(),
+                    data: shared::ViewData::default(),
                     style: crate::Style::wireframe(),
                 }
             })
@@ -257,11 +260,7 @@ impl LineRenderer {
             outliner: crate::outline::Outliner::new(device, format),
             handover: None,
             layout,
-            picks,
             slots,
-            surfaces: None,
-            circles: None,
-            turns: None,
             big_turns,
             mesh_wires,
             overlay: None,
@@ -435,33 +434,37 @@ impl LineRenderer {
         self.timer.as_ref()?.per_frame_ms()
     }
 
-    /// Writes the selection table again when the numbered objects or the selection changed: one
-    /// byte per object, so even a large scene's table is a small, quick copy. The views of a
-    /// frame share the lists, so only the first of them writes.
+    /// Writes view `slot`'s selection table again when its numbered objects or its selection
+    /// changed: one byte per object, so even a large scene's table is a small, quick copy. Each
+    /// view writes its own, as a sheet's details number other objects than the sheet (#1003).
     fn update_picks(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        objects: &Arc<Vec<u64>>,
-        selection: &Arc<Vec<u64>>,
+        slot: usize,
+        (objects, selection): (&Arc<Vec<u64>>, &Arc<Vec<u64>>),
     ) {
-        if Arc::ptr_eq(&self.picks.objects, objects)
-            && Arc::ptr_eq(&self.picks.selection, selection)
-        {
+        let Some(view) = self.slots.get_mut(slot) else {
+            return;
+        };
+        let held = &view.picks;
+        let same = Arc::ptr_eq(&held.objects, objects) && Arc::ptr_eq(&held.selection, selection);
+        // With nothing selected, before or now, the table is all zeros either way, as a detail's
+        // always is.
+        if same || (selection.is_empty() && held.selection.is_empty()) {
             return;
         }
         let rows = (objects.len() as u32).div_ceil(PICK_ROW).max(1);
-        if rows > self.picks.rows {
-            // Grown with room to spare, so a model growing object by object rarely binds again.
-            self.picks = Picks::new(device, rows.next_power_of_two());
-            for slot in &mut self.slots {
-                slot.bind_group = bind_view(device, &self.layout, &slot.uniforms, &self.picks);
-            }
+        if rows > view.picks.rows {
+            // Grown with room to spare, so a model growing object by object rarely binds again;
+            // only this view is bound again.
+            view.picks = Picks::new(device, rows.next_power_of_two());
+            view.bind_group = bind_view(device, &self.layout, &view.uniforms, &view.picks);
         }
-        let bytes = table_bytes(self.picks.rows, objects, selection);
-        self.picks.write(queue, &bytes);
-        self.picks.objects = Arc::clone(objects);
-        self.picks.selection = Arc::clone(selection);
+        let bytes = table_bytes(view.picks.rows, objects, selection);
+        view.picks.write(queue, &bytes);
+        view.picks.objects = Arc::clone(objects);
+        view.picks.selection = Arc::clone(selection);
     }
 
     /// Sends one view's camera and grid, and anything that changed, to the graphics card.
@@ -472,8 +475,9 @@ impl LineRenderer {
         drawing: &Drawing,
         pixel: [f32; 3],
     ) {
-        // Before the view's own bindings are used: growing the table binds every view again.
-        self.update_picks(device, queue, &drawing.objects, &drawing.selection);
+        // Before the view's own bindings are used: growing its table binds it again.
+        let lists = (&drawing.objects, &drawing.selection);
+        self.update_picks(device, queue, drawing.slot, lists);
         let Some(slot) = self.slots.get_mut(drawing.slot) else {
             return;
         };
@@ -542,70 +546,6 @@ impl LineRenderer {
         }
     }
 
-    /// Sends the faces, overlay and preview faces, if they changed. The views of one frame share
-    /// these, so only the first of them uploads.
-    fn update_shared(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, drawing: &Drawing) {
-        let chunk = self.chunk_bytes;
-        if stale(self.surfaces.as_ref(), &drawing.faces) {
-            self.surfaces = Some(upload(
-                device,
-                queue,
-                &drawing.faces,
-                face_bytes,
-                FACE_VERTEX_SIZE,
-                3,
-                chunk,
-            ));
-        }
-        if stale(self.circles.as_ref(), &drawing.circles) {
-            self.circles = Some(upload(
-                device,
-                queue,
-                &drawing.circles,
-                circles::circle_bytes,
-                circles::CIRCLE_SIZE,
-                1,
-                chunk,
-            ));
-        }
-        // Only views whose faces hide nothing draw turns, so others never hand them over: a
-        // scene of big meshes holds hundreds of megabytes of them.
-        if !drawing.style.solid() && stale(self.turns.as_ref(), &drawing.turns) {
-            let bytes = turns::turn_bytes;
-            let size = turns::TURN_SIZE;
-            self.turns = Some(upload(device, queue, &drawing.turns, bytes, size, 1, chunk));
-        }
-        self.mesh_wires.update(device, queue, &drawing.mesh_wires);
-        if !drawing.style.solid() {
-            self.big_turns.update(device, queue, &drawing.big_turns);
-            if let Some(slot) = self.slots.get_mut(drawing.slot) {
-                slot.big_runs = self.big_turns.runs(&drawing.matrix);
-            }
-        }
-        if stale(self.overlay.as_ref(), &drawing.overlay) {
-            self.overlay = Some(upload(
-                device,
-                queue,
-                &drawing.overlay,
-                line_bytes,
-                LINE_VERTEX_SIZE,
-                2,
-                chunk,
-            ));
-        }
-        if stale(self.preview_faces.as_ref(), &drawing.preview_faces) {
-            self.preview_faces = Some(upload(
-                device,
-                queue,
-                &drawing.preview_faces,
-                face_bytes,
-                FACE_VERTEX_SIZE,
-                3,
-                chunk,
-            ));
-        }
-    }
-
     /// Whether this view's depth picture holds surfaces to find outlines in (#182): shaded, not
     /// ghosted (ghosted faces write no depth), with faces to show: Curva's own, or with `shapes`,
     /// shapes Bevy draws (#828: a model of solids alone drew no outlines on Bevy's views).
@@ -613,7 +553,12 @@ impl LineRenderer {
         self.slots.get(slot).is_some_and(|slot| {
             slot.style.solid()
                 && slot.style.outlines.shown
-                && (shapes || self.surfaces.as_ref().is_some_and(|faces| faces.count > 0))
+                && (shapes
+                    || slot
+                        .data
+                        .faces
+                        .as_ref()
+                        .is_some_and(|faces| faces.count > 0))
         })
     }
 
@@ -637,7 +582,7 @@ impl LineRenderer {
             return;
         };
         pass.set_bind_group(0, &slot.bind_group, &[]);
-        let faces = self.surfaces.as_ref().filter(|faces| faces.count > 0);
+        let faces = slot.data.faces.as_deref().filter(|faces| faces.count > 0);
         // The grid goes first, writing no depth, so whatever lies on it or near it draws over
         // it, as in Rhino; drawn after faces, it showed through faces lying exactly on it.
         Self::grid_lines(pass, &self.grid, slot);
@@ -698,7 +643,7 @@ impl LineRenderer {
             return;
         };
         pass.set_bind_group(0, &slot.bind_group, &[]);
-        let faces = self.surfaces.as_ref().filter(|faces| faces.count > 0);
+        let faces = slot.data.faces.as_deref().filter(|faces| faces.count > 0);
         // The model's lines take each kind's look from the view's style, and a style with hidden
         // lines draws them dotted where faces hide them; previews and markers (the overlay) are
         // drawn as given.
@@ -713,8 +658,10 @@ impl LineRenderer {
             if let Some(wires) = slot.wires.as_deref() {
                 Self::draw_thin(pass, &self.thin_lines[ink as usize], wires);
             }
-            self.mesh_wires.draw(pass, ink);
-            if let Some(circles) = self.circles.as_ref() {
+            if self.mesh_wires.holds(&slot.data.mesh_wires) {
+                self.mesh_wires.draw(pass, ink);
+            }
+            if let Some(circles) = slot.data.circles.as_deref() {
                 circles::draw_circles(pass, &self.circle_lines[ink as usize], circles);
             }
         }
@@ -723,10 +670,12 @@ impl LineRenderer {
         }
         // Where faces hide nothing, curved ones show their silhouettes as lines, as in Rhino.
         if !slot.style.solid() {
-            if let Some(turns) = self.turns.as_ref() {
+            if let Some(turns) = slot.data.turns.as_deref() {
                 turns::draw_turns(pass, &self.turn_lines, turns);
             }
-            self.big_turns.draw(pass, &slot.big_runs);
+            if self.big_turns.holds(&slot.data.big_turns) {
+                self.big_turns.draw(pass, &slot.big_runs);
+            }
         }
         // Ghosted faces go over the lines, so lines behind a face show through it, dimmed,
         // while lines on its near side stay in front.

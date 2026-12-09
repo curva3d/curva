@@ -81,6 +81,10 @@ impl Drawing {
         encoder: &mut wgpu::CommandEncoder,
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
+        let bevy_failed = picture.is_none()
+            && resources
+                .get::<Pilot>()
+                .is_some_and(|pilot| pilot.failure().is_some());
         let Some(renderer) = resources.get_mut::<LineRenderer>() else {
             return Vec::new();
         };
@@ -110,35 +114,30 @@ impl Drawing {
         let Some((low, high)) = self.pixel_area(size, screen.pixels_per_point) else {
             return Vec::new();
         };
+        renderer.compositor.set_finish(
+            queue,
+            self.slot,
+            [low.x, low.y, high.x, high.y],
+            self.style.finish,
+        );
         // Bevy's picture goes to the view's place, then Curva's outlines and lines are drawn on
-        // it, hidden by Bevy's depth.
-        if let Some(picture) = picture {
-            let (x, y) = (low.x as u32, low.y as u32);
-            encoder.copy_texture_to_texture(
-                picture.colour.as_image_copy(),
-                wgpu::TexelCopyTextureInfo {
-                    texture: colour.texture(),
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: picture.colour.width().min(size[0].saturating_sub(x)),
-                    height: picture.colour.height().min(size[1].saturating_sub(y)),
-                    depth_or_array_layers: 1,
-                },
-            );
-            let area = [low.x, low.y, high.x - low.x, high.y - low.y];
-            lines_on_bevy(
-                renderer,
-                (device, queue),
-                encoder,
-                self,
-                &picture,
-                [&colour, &depth],
-                (area, pixel),
-            );
+        // it, hidden by Bevy's depth. After Bevy failed (`pilot/failure.rs`), the lines are
+        // drawn on the background alone, so the model still shows.
+        let area = [low.x, low.y, high.x - low.x, high.y - low.y];
+        if let Some(picture) = &picture {
+            copy_bevy_picture(encoder, picture, &colour, size, low);
+        } else if !bevy_failed {
+            return Vec::new();
         }
+        lines_on_bevy(
+            renderer,
+            (device, queue),
+            encoder,
+            self,
+            picture.as_ref(),
+            [&colour, &depth],
+            (area, pixel),
+        );
         Vec::new()
     }
 
@@ -232,11 +231,7 @@ impl Drawing {
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Option<BevyPicture> {
         let (low, high) = self.pixel_area(screen.size_in_pixels, screen.pixels_per_point)?;
-        if resources.get::<Pilot>().is_none() {
-            let format = resources.get::<LineRenderer>()?.compositor.format;
-            let seed = resources.get::<PilotSeed>()?.clone();
-            resources.insert(Pilot::new(&seed, device, queue, format));
-        }
+        start_bevy(device, queue, resources)?;
         let size = [(high.x - low.x) as u32, (high.y - low.y) as u32];
         resources.get_mut::<Pilot>()?.picture(self, size)
     }
@@ -264,7 +259,11 @@ impl egui_wgpu::CallbackTrait for Drawing {
         let made = |resources: &egui_wgpu::CallbackResources| {
             resources.get::<Pilot>().map_or(0, Pilot::pipelines)
         };
-        let (before, began) = (made(resources), std::time::Instant::now());
+        // Bevy's time includes any wait for it to start; its count leaves out the pipelines it
+        // made while starting.
+        let began = std::time::Instant::now();
+        start_bevy(device, queue, resources);
+        let before = made(resources);
         let picture = self.bevy_picture(device, queue, screen, resources);
         let bevy = (began.elapsed(), made(resources).saturating_sub(before));
         let began = std::time::Instant::now();
@@ -280,7 +279,7 @@ impl egui_wgpu::CallbackTrait for Drawing {
         resources: &egui_wgpu::CallbackResources,
     ) {
         if let Some(renderer) = resources.get::<LineRenderer>() {
-            renderer.compositor.copy_to_screen(pass);
+            renderer.compositor.copy_to_screen(pass, self.slot);
         }
     }
 }
@@ -386,18 +385,19 @@ fn fit(pass: &mut wgpu::RenderPass<'_>, area: [f32; 4]) {
 /// (`targets`: its colour and depth), over `area` (left, top, width, height in pixels) with
 /// `pixel` sizes as [`LineRenderer::update`] takes them: the depth of Bevy's `picture` is handed
 /// over first, so they are hidden behind Bevy's surfaces as behind Curva's own, and the outlines
-/// read each pixel's kind of object from its alpha.
+/// read each pixel's kind of object from its alpha. Without a picture (Bevy failed), the grid and
+/// lines are drawn alone: there are no surfaces to hide them or to outline.
 fn lines_on_bevy(
     renderer: &mut LineRenderer,
     (device, queue): (&wgpu::Device, &wgpu::Queue),
     encoder: &mut wgpu::CommandEncoder,
     drawing: &Drawing,
-    picture: &BevyPicture,
+    picture: Option<&BevyPicture>,
     [colour, depth]: [&wgpu::TextureView; 2],
     (area, pixel): ([f32; 4], [f32; 3]),
 ) {
     renderer.update(device, queue, drawing, pixel);
-    if let Some(bevy_depth) = picture.depth.as_ref() {
+    if let Some(bevy_depth) = picture.and_then(|picture| picture.depth.as_ref()) {
         let handover = renderer
             .handover
             .get_or_insert_with(|| super::depth::Handover::new(device));
@@ -416,7 +416,9 @@ fn lines_on_bevy(
         fit(&mut pass, area);
         renderer.draw_grid(&mut pass, drawing.slot);
     }
-    if renderer.outlines_wanted(drawing.slot, !drawing.shapes.is_empty()) {
+    if let Some(picture) = picture
+        && renderer.outlines_wanted(drawing.slot, !drawing.shapes.is_empty())
+    {
         let kinds = picture
             .colour
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -469,4 +471,53 @@ fn held(colour: epaint::Color32, format: wgpu::TextureFormat) -> [f32; 3] {
             byte(b)
         }
     })
+}
+
+/// Starts Bevy if it is not running yet: takes it from the thread it was started on while the
+/// window opened ([`crate::PilotStarting`]), or starts it here; `None` if it cannot start.
+fn start_bevy(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    resources: &mut egui_wgpu::CallbackResources,
+) -> Option<()> {
+    if resources.get::<Pilot>().is_none() {
+        let started = resources
+            .remove::<crate::PilotStarting>()
+            .and_then(crate::PilotStarting::finish);
+        let pilot = match started {
+            Some(pilot) => pilot,
+            None => {
+                let format = resources.get::<LineRenderer>()?.compositor.format;
+                let seed = resources.get::<PilotSeed>()?.clone();
+                Pilot::new(&seed, device, queue, format)
+            }
+        };
+        resources.insert(pilot);
+    }
+    Some(())
+}
+
+/// Copies Bevy's picture of a view into its place in the scene texture, clipped to the screen.
+fn copy_bevy_picture(
+    encoder: &mut wgpu::CommandEncoder,
+    picture: &BevyPicture,
+    colour: &wgpu::TextureView,
+    size: [u32; 2],
+    low: epaint::Pos2,
+) {
+    let (x, y) = (low.x as u32, low.y as u32);
+    encoder.copy_texture_to_texture(
+        picture.colour.as_image_copy(),
+        wgpu::TexelCopyTextureInfo {
+            texture: colour.texture(),
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::Extent3d {
+            width: picture.colour.width().min(size[0].saturating_sub(x)),
+            height: picture.colour.height().min(size[1].saturating_sub(y)),
+            depth_or_array_layers: 1,
+        },
+    );
 }

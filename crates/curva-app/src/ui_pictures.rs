@@ -10,7 +10,7 @@ const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
 /// Frames to let a state settle (panels slide, the scene draws) before its picture.
 const SETTLE: u32 = 40;
 
-/// The states pictured, in order, each with its file name.
+/// The states pictured, in the order taken, each with its file name.
 const STATES: &[&str] = &[
     "1-main-dark",
     "2-main-light",
@@ -29,6 +29,8 @@ const STATES: &[&str] = &[
     "15-layout-open",
     "16-inside-detail",
     "17-layouts-list",
+    // Before 18, which puts a ball and a block in place of the building the details show.
+    "19-detail-selected",
     "18-mesh-preview",
 ];
 
@@ -76,6 +78,7 @@ impl Curva {
                 building: true,
                 house: false,
                 meshes: 0,
+                occlusion: false,
             };
             let _ = benchmark_scene(&mut self.doc, scene);
             self.processor.submit(&mut self.doc, "ZoomExtents");
@@ -157,6 +160,7 @@ impl Curva {
             "16-inside-detail" => self.picture_inside_detail(),
             "17-layouts-list" => self.picture_layouts_list(),
             "18-mesh-preview" => self.picture_mesh_preview(),
+            "19-detail-selected" => self.picture_detail_selected(),
             "13-styles" | "14-style-objects" => {
                 self.doc.select(&[]);
                 self.open_piece(layout::Piece::Styles);
@@ -260,6 +264,18 @@ impl Curva {
         }
         if let Some(id) = self.doc.state().objects.last().map(|o| o.id) {
             self.doc.select(&[id]);
+        }
+    }
+
+    /// A detail selected by its frame on a layout just made (#1003): the frame in the selection's
+    /// colour with the gumball on it, as Rhino 8 shows a selected detail.
+    fn picture_detail_selected(&mut self) {
+        self.picture_layout();
+        let Some(sheet) = self.doc.space() else {
+            return;
+        };
+        if let Some(frame) = self.doc.details_on(sheet).first().map(|(d, _)| d.frame) {
+            self.doc.select(&[frame]);
         }
     }
 

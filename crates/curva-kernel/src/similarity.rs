@@ -88,6 +88,20 @@ impl Similarity {
         }
     }
 
+    /// A body's placement (`Body::placement`: points as rows, `p' = p·A + t`) whose `A` only
+    /// turns, mirrors or scales evenly, as that change about the origin and the move `t`.
+    pub(crate) fn of_placement(placement: &[[f64; 4]; 4]) -> (Self, Point) {
+        let m = placement;
+        let scale = (m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2]).sqrt();
+        let rows = std::array::from_fn(|i| std::array::from_fn(|j| m[j][i] / scale));
+        let change = Self {
+            origin: [0.0; 3],
+            rows,
+            scale,
+        };
+        (change, [m[3][0], m[3][1], m[3][2]])
+    }
+
     /// Where a direction goes. Its length does not change.
     pub(crate) fn direction(&self, v: Point) -> Point {
         self.rows.map(|row| dot(row, v))

@@ -194,6 +194,38 @@ point says what was tried and what happened.*
     validator) and the triangle mesher, and the crates are only on GitHub. *Suggest:* publish them
     on crates.io with versions, so Curva can pin a version instead of a commit.
 
+*Found while building walls and doors into Curva (M4, #1006, #1021), 6 December 2026; filed by the
+orchestrator the same day, each as "not a blocker; Curva works around it".*
+
+12. **(opo-format/opo-rs#72) Objects load only from a folder.** *Tried:* loading the wall and door types a `.3dm`
+    file carries (#1013 keeps each type's bytes in the document). *Happened:* `Library::load` reads
+    a folder, so Curva writes each type to a temporary folder first (`walls::built_in`). *Suggest:*
+    `Library::load_bytes(name, bytes)`, so an application can evaluate a type it holds in memory.
+13. **(opo-format/opo-rs#73) Moving a solid moves its directions as points.** *Tried:* putting door solids into
+    the door's own frame with `Body::mapped`, so doors alike in walls at any angle key the same.
+    *Happened:* `mapped` maps an extrusion direction as `f(d) − f(0)`. That is right, but it brings
+    rounding back, and the keys then differed by a few 1e-16 between angles. Curva maps directions
+    itself (`doors::in_frame`). *Suggest:* `mapped` takes a point map and a vector map, or the
+    engine offers `transformed(matrix)` for affine maps.
+14. **(opo-format/opo#50) A hosted object has no frame of its own.** *Tried:* placing one built door many
+    times, and mirroring it for hinge and swing (point 3). *Happened:* the evaluated door says
+    nothing about where its middle is across the wall, or which line it turns about when it opens
+    the other way. Curva now takes the frame from the wall instead: halfway between the wall's two
+    faces, measured on the wall before its openings are cut. The door's casings and handles make its
+    own middle uneven, and a flipped swing left the frame 3 mm off the wall. Curva still moves the
+    copy across for walls not drawn on their centre line. *Suggest:* the evaluated object gives its
+    insertion frame (origin, along, across) and its mirror lines. Point 3's flips would then use the
+    same frame.
+15. **(opo-format/library#126) The door stop reaches 1 mm below the floor.** *Tried:* building
+    `door-single-swing` with its defaults (lining frame, 900 × 2100) in a 230 mm wall at every detail
+    level, and comparing it with VisualARQ 3's Hinged door. *Happened:* the stop (part `stop`, the
+    jambs and head the leaf closes against) runs from z = −1 mm to 2078 mm, so it stands 1 mm below
+    finished floor level, which the type itself names as z = 0. The cause is `rebate_outline` and
+    `clear_outline`: both start at `-mm(1)`, so that their difference leaves no sliver at the
+    bottom, and `stop_profile` keeps the −1 mm. *Suggest:* start `rebate_outline` at 0 and keep
+    only `clear_outline` at `-mm(1)`. The difference then still has no bottom edge, and the stop
+    stops at the floor.
+
 ## 7. How Curva could improve
 
 *Filed as issues for the owning streams: #987, #988, #989, #990, #991 (each describes a need, not

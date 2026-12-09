@@ -4,5 +4,8 @@
 //!
 //! Spec: `docs/specs/opo-walls-and-doors.md`.
 
+pub mod builder;
 pub mod convert;
+pub mod doors;
+mod joins;
 pub mod walls;
