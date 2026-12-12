@@ -434,6 +434,31 @@ Plans: the test house in 89 ms instead of 184 ms, *Large* in 21 s instead of 30 
 838 MB files still spend most of their time on a few very large single solids, which one core
 builds alone.
 
+## The plan build again, on current main (12 December 2026, #203 and #317)
+
+Main is b78799d (origin/main, checked 12 December), so these runs are also #317's measurement on current main. The crossing change (#203, branch `203-plan-speed`) is built on b78799d. The runs are release builds of the benchmark `plan_build_of_the_test_house`, base and new alternating, two each. The machine was busy throughout: 87% CPU on average, with 14 other compiler and busy processes on average (21 at most). Times move a lot between runs: the test house from 128 to 235 ms, *Large* from 23 to 29 s.
+
+| Scene | Base, two runs | With the crossing change, two runs | Output |
+|---|---|---|---|
+| Test house (82 objects) | 235 ms, 131 ms | 129 ms, 128 ms | the same, byte for byte, both runs |
+| *Large* (75,000 objects) | 24.6 s, 23.8 s | 28.6 s, 23.3 s | the same, byte for byte, both runs |
+
+The crossing change works out where lines cross on every core and applies the results in the same order, so the output stays the same. Its speed effect is not separated from the load, and no gain shows above the spread, so it is not claimed as one. A new test checks it against the one-line-at-a-time loop on a grid of circles and squares; all 327 kernel tests pass.
+
+Where *Large*'s time goes: one run with stage timers, added for that run only, under heavier load (41 s in all, against 23–29 s above), so read the sizes rather than the sums.
+
+| Stage | Time | How it runs |
+|---|---|---|
+| Edges and silhouettes | 2.7 s | mostly on every core |
+| Projecting the lines | 3.0 s | one at a time |
+| Where lines cross | 4.0 s | on every core |
+| Which pieces are hidden | 11.3 s | on every core |
+| Leaving out lines drawn twice | 11.8 s | one at a time, in order |
+
+These add up to 32.8 s. Cutting, clipping and putting the lines into the model take the rest of the run.
+
+**Against §6 (open a plan never opened before):** the test house, 0.13 s against under 1 s, meets its target. *Large*, 23–29 s against under 5 s, is about five times over. The target stays as written in §6; today's 23–29 s stands until a redesign is scheduled. Its two largest stages are each over 10 s. Leaving out lines drawn twice depends on the order of the lines, so it cannot simply be split across cores. Projecting the lines looks independent for each line, so it could run on every core with the same result; not tried yet.
+
 ## Snapping searches only what could win (17 November 2026, #130)
 
 Snapping offers the nearest snap within reach of the cursor. A meeting point lies on both its
