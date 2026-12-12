@@ -114,6 +114,10 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         sel_kinds::SelObjectsWithHistory
     ),
+    recipe!("SelMesh", [], false, sel_kinds::SelMesh),
+    recipe!("SelOpenMesh", [], false, sel_kinds::SelOpenMesh),
+    recipe!("SelClosedMesh", [], false, sel_kinds::SelClosedMesh),
+    recipe!("SelSubD", [], false, sel_kinds::SelSubD),
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
     recipe!("SelChain", [], false, sel_chain::SelChain),

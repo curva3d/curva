@@ -42,10 +42,14 @@ enum Kind {
     PlanarSrf,
     SelfIntersectingCrv,
     WithHistory,
+    Mesh,
+    OpenMesh,
+    ClosedMesh,
+    SubD,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 15] = [
+const KINDS: [(&str, Kind); 19] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -61,6 +65,10 @@ const KINDS: [(&str, Kind); 15] = [
     ("SelPlanarSrf", Kind::PlanarSrf),
     ("SelSelfIntersectingCrv", Kind::SelfIntersectingCrv),
     ("SelObjectsWithHistory", Kind::WithHistory),
+    ("SelMesh", Kind::Mesh),
+    ("SelOpenMesh", Kind::OpenMesh),
+    ("SelClosedMesh", Kind::ClosedMesh),
+    ("SelSubD", Kind::SubD),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -123,6 +131,10 @@ impl Kind {
             Self::SelfIntersectingCrv => drawn_curve(object, frames)
                 .is_some_and(|curve| curve.crosses_itself(tolerance).unwrap_or(false)),
             Self::WithHistory => object.recipe.is_some() || object.live.is_some(),
+            Self::Mesh => matches!(object.shape, Shape::Mesh(_)),
+            Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
+            Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
+            Self::SubD => matches!(object.shape, Shape::SubD(_)),
         }
     }
 }
@@ -177,6 +189,14 @@ pub type SelPlanarSrf = SelKindOf<12>;
 pub type SelSelfIntersectingCrv = SelKindOf<13>;
 /// `SelObjectsWithHistory`.
 pub type SelObjectsWithHistory = SelKindOf<14>;
+/// `SelMesh`.
+pub type SelMesh = SelKindOf<15>;
+/// `SelOpenMesh`.
+pub type SelOpenMesh = SelKindOf<16>;
+/// `SelClosedMesh`.
+pub type SelClosedMesh = SelKindOf<17>;
+/// `SelSubD`.
+pub type SelSubD = SelKindOf<18>;
 
 #[cfg(test)]
 mod tests {
@@ -269,6 +289,62 @@ mod tests {
             .filter(|(_, id)| chosen.contains(id))
             .map(|(name, _)| *name)
             .collect()
+    }
+
+    /// Meshes and SubDs by Curva's own `Mesh::is_closed`: a welded box and an unwelded
+    /// box both count as closed here, a single triangle as open, and a SubD box is only
+    /// a SubD. Rhino's closedness of the unwelded box is not measured (noted in the PR).
+    #[test]
+    fn mesh_and_subd_kinds_split_by_closedness() {
+        use curva_document::Shape;
+        use curva_mesh::{Frame, Mesh, SubD};
+        let mut doc = Document::default();
+        let welded = doc.add_shape(Shape::Mesh(
+            Mesh::mesh_box(&Frame::world(), [1.0; 3], [1, 1, 1])
+                .welded(0.0)
+                .0,
+        ));
+        let unwelded = doc.add_shape(Shape::Mesh(Mesh::mesh_box(
+            &Frame::world(),
+            [1.0; 3],
+            [1, 1, 1],
+        )));
+        let triangle = doc.add_shape(Shape::Mesh(
+            Mesh::new(
+                vec![[3.0, 0.0, 0.0], [4.0, 0.0, 0.0], [3.0, 1.0, 0.0]],
+                &[[0u32, 1, 2]],
+            )
+            .unwrap(),
+        ));
+        let subd = doc.add_shape(Shape::SubD(SubD::subd_box(
+            &Frame::world(),
+            [1.0; 3],
+            [1, 1, 1],
+        )));
+        let named = [
+            ("welded", welded),
+            ("unwelded", unwelded),
+            ("triangle", triangle),
+            ("subd", subd),
+        ];
+        let pick = |doc: &mut Document, command: &str| -> Vec<&'static str> {
+            doc.select(&[]);
+            run(doc, &[command]);
+            let chosen = doc.selection();
+            named
+                .iter()
+                .filter(|(_, id)| chosen.contains(id))
+                .map(|(name, _)| *name)
+                .collect()
+        };
+        assert_eq!(
+            pick(&mut doc, "SelMesh"),
+            ["welded", "unwelded", "triangle"]
+        );
+        assert_eq!(pick(&mut doc, "SelClosedMesh"), ["welded", "unwelded"]);
+        assert_eq!(pick(&mut doc, "SelOpenMesh"), ["triangle"]);
+        assert_eq!(pick(&mut doc, "SelSubD"), ["subd"]);
+        doc.select(&[]);
     }
 
     /// Rhino 8's picks on the same scene, 5 December 2026 (#851).
