@@ -55,7 +55,7 @@ Curva's objects come from OPO. The writer reads the built objects, not the proje
 | OPO object (after build) | IFC class written | Notes |
 |---|---|---|
 | Storey (one per document level) | IFCBUILDINGSTOREY | As `curva-ifc` writes it today |
-| Wall object | IFCWALL (IFCWALLSTANDARDCASE where the wall is straight) | Layers → IFCMATERIALLAYERSET; the wall type → IFCWALLTYPE (not yet written) |
+| Wall object | IFCWALL (straight walls too: the IFC4 buildingSMART samples use IFCWALL and never IFCWALLSTANDARDCASE, checked 12 Dec) | Layers → IFCMATERIALLAYERSET; the wall type → IFCWALLTYPE (not yet written) |
 | Wall join | none | Joins are already trimmed into the wall's solid (OPO 0026). Nothing extra is written |
 | Door object | IFCDOOR, with IFCOPENINGELEMENT in the wall | IFCRELVOIDSELEMENT and IFCRELFILLSELEMENT tie them |
 | Door type | IFCDOORTYPE | Through IFCRELDEFINESBYTYPE |
