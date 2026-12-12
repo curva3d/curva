@@ -85,7 +85,12 @@ mod tests {
         let mut doc = Document::default();
         let a = doc.add(Curve::line([1.0, 2.0, 0.0], [4.0, 2.0, 0.0]).unwrap());
         let b = doc.add(Curve::line([1.0, 2.0, 0.0], [1.0, 7.0, 2.0]).unwrap());
-        let before: Vec<_> = doc.state().objects.iter().map(|o| o.shape.clone()).collect();
+        let before: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
         doc.select(&[a, b]);
         let processor = run(&mut doc, &["boundingbox"]);
         assert!(processor.log()[0].contains("3.000 x 5.000 x 2.000"));
