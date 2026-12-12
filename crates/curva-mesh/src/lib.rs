@@ -22,6 +22,7 @@ mod mesh_bevel;
 mod mesh_collapse_edge;
 mod mesh_collapse_face;
 mod mesh_collapse_vertex;
+mod mesh_delete_ngons;
 mod mesh_disjoint;
 mod mesh_edge_runs;
 mod mesh_hole_fill;

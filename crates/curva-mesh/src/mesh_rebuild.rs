@@ -25,7 +25,7 @@ impl Mesh {
     }
 
     /// The mesh with each face of more than four corners split into triangles.
-    fn without_large_faces(&self) -> Self {
+    pub(crate) fn without_large_faces(&self) -> Self {
         if self.faces().all(|f| f.len() <= 4) {
             return self.clone();
         }
