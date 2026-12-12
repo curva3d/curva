@@ -98,6 +98,8 @@ pub(crate) fn draw_picture_in_chunks(
     scene: &Scene,
 ) -> Result<Vec<u8>, String> {
     let _turn = crate::device_turn::take();
+    #[cfg(test)]
+    crate::census::note("device");
     let [width, height] = size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let (_instance, adapter) = crate::timer::headless_adapter()?;

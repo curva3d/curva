@@ -15,6 +15,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 /// rest), else the default one. Windows CI chooses DirectX's newer shader compiler this way: with
 /// the old one, the default, each Bevy test took about 25 s on its software card (#1035).
 pub(crate) fn headless_adapter() -> Result<(wgpu::Instance, wgpu::Adapter), String> {
+    #[cfg(test)]
+    crate::census::note("instance");
+    #[cfg(test)]
+    crate::census::note("adapter");
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(

@@ -11,6 +11,9 @@ const GREY: u8 = 128;
 /// alpha for each pixel; `None` on a machine without graphics.
 fn copied(finish: FinishLook) -> Option<Vec<u8>> {
     let _turn = crate::device_turn::take();
+    crate::census::note("instance");
+    crate::census::note("adapter");
+    crate::census::note("device");
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))

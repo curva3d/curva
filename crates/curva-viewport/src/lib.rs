@@ -2,6 +2,8 @@
 
 mod big_turns;
 mod camera;
+#[cfg(test)]
+mod census;
 mod circles;
 mod detail_view;
 mod device_turn;
