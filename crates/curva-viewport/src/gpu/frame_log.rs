@@ -129,6 +129,25 @@ pub(crate) fn note(frame: u64, slot: usize, (bevy, pipelines): (Duration, usize)
     );
 }
 
+/// The line the frame log gets when Bevy stops drawing, with why (#1028), so a run's log shows
+/// where its views stopped as well as `curva.log`.
+pub(crate) fn failure_line(reason: &str) -> String {
+    format!("Bevy stopped drawing: {reason}")
+}
+
+/// Notes in the frame log that Bevy stopped drawing, for `reason`, if the log is on.
+pub(crate) fn failed(reason: &str) {
+    if !on() {
+        return;
+    }
+    let Ok(mut guard) = LOG.lock() else {
+        return;
+    };
+    if let Some(log) = guard.as_mut() {
+        let _ = writeln!(log.file, "{}", failure_line(reason));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{path_for, utc};
@@ -153,5 +172,16 @@ mod tests {
             Some(std::env::temp_dir().join("curva-frame-log.txt"))
         );
         assert_eq!(path_for(" E:/log.txt "), Some("E:/log.txt".into()));
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    #[test]
+    fn a_failure_is_written_with_its_reason() {
+        assert_eq!(
+            super::failure_line("Validation: refused"),
+            "Bevy stopped drawing: Validation: refused"
+        );
     }
 }
