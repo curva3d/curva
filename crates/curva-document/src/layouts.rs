@@ -582,6 +582,161 @@ mod tests {
         assert_eq!(doc.layouts().len(), 1);
         assert_eq!(count(&doc, sheet), 0);
     }
+
+    #[test]
+    fn a_layout_is_renamed_resized_and_moved_and_other_ids_change_nothing() {
+        let mut doc = Document::default();
+        let a = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        let b = doc.add_layout("B".to_owned(), paper_size("A4").unwrap(), false);
+        let c = doc.add_layout("C".to_owned(), paper_size("ANSI B").unwrap(), false);
+        doc.rename_layout(b, "Second".to_owned());
+        doc.resize_layout(b, [297.0, 210.0], PaperUnit::Millimetres);
+        assert_eq!(doc.layout(b).unwrap().name, "Second");
+        assert_eq!(doc.layout(b).unwrap().size, [297.0, 210.0]);
+        assert_eq!(doc.layout(b).unwrap().unit, PaperUnit::Millimetres);
+        doc.move_layout(c, 0);
+        // A place past the end of the order is the end of it.
+        doc.move_layout(a, 99);
+        let order: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
+        assert_eq!(order, vec![c, b, a]);
+        // An id that is no layout changes nothing.
+        doc.rename_layout(999, "Other".to_owned());
+        doc.resize_layout(999, [1.0, 1.0], PaperUnit::Inches);
+        doc.move_layout(999, 0);
+        let names: Vec<&str> = doc.layouts().iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, vec!["C", "Second", "A"]);
+        assert_eq!(doc.layout(c).unwrap().size, [11.0, 17.0]);
+    }
+
+    #[test]
+    fn deleting_the_sheet_being_worked_on_returns_to_the_model() {
+        let mut doc = Document::default();
+        let model = doc.add(line());
+        let first = doc.add_layout("First".to_owned(), paper_size("A4").unwrap(), true);
+        let second = doc.add_layout("Second".to_owned(), paper_size("A4").unwrap(), true);
+        doc.set_space(Some(second));
+        doc.add(line());
+        // Deleting another sheet leaves the one being worked on.
+        doc.delete_layout(first);
+        assert_eq!(doc.space(), Some(second));
+        doc.delete_layout(second);
+        assert_eq!(doc.space(), None);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        assert_eq!(ids, vec![model]);
+    }
+
+    #[test]
+    fn a_detail_is_found_by_its_frame_and_changed_in_place() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = doc.add(line());
+        let other = doc.add(line());
+        let detail = |frame: u64| Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 100.0,
+            scale: Some(0.02),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        };
+        doc.add_detail(sheet, detail(frame));
+        doc.add_detail(sheet, detail(other));
+        let (on, found) = doc.detail_of(frame).unwrap();
+        assert_eq!((on, found.frame), (sheet, frame));
+        assert!(doc.detail_of(999).is_none());
+        doc.change_detail(frame, |d| {
+            d.scale = Some(0.05);
+            d.locked = true;
+        });
+        let changed = doc.detail_of(frame).unwrap().1;
+        assert_eq!((changed.scale, changed.locked), (Some(0.05), true));
+        let untouched = doc.detail_of(other).unwrap().1;
+        assert_eq!((untouched.scale, untouched.locked), (Some(0.02), false));
+    }
+
+    #[test]
+    fn a_way_of_looking_is_a_unit_direction_with_its_up_square_to_it() {
+        assert!(DetailLook::new([0.0; 3], [0.0, 0.0, 1.0], None).is_none());
+        assert!(DetailLook::new([0.0, 2.0, 0.0], [0.0, 2.0, 0.0], None).is_none());
+        assert!(DetailLook::new([f64::NAN, 0.0, 0.0], [0.0, 0.0, 1.0], None).is_none());
+        let look = DetailLook::new([0.0, 5.0, 0.0], [1.0, 1.0, 0.0], Some(35.0)).unwrap();
+        assert_eq!(look.direction, [0.0, 1.0, 0.0]);
+        assert_eq!(look.up, [1.0, 0.0, 0.0]);
+        assert_eq!(look.lens, Some(35.0));
+    }
+
+    #[test]
+    fn a_detail_looks_as_its_flat_view_or_its_own_way() {
+        let detail = |projection: &str, look: Option<DetailLook>| Detail {
+            frame: 0,
+            projection: projection.to_owned(),
+            target: [0.0; 3],
+            distance: 1.0,
+            scale: None,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look,
+        };
+        assert_eq!(
+            detail("Top", None).line_of_sight(),
+            ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0])
+        );
+        let look = DetailLook::new([0.0, 5.0, 0.0], [1.0, 1.0, 0.0], None).unwrap();
+        assert_eq!(
+            detail("Perspective", Some(look)).line_of_sight(),
+            (look.direction, look.up)
+        );
+    }
+
+    #[test]
+    fn a_new_perspective_looks_down_with_its_up_square_to_it() {
+        let detail = Detail {
+            frame: 0,
+            projection: "Perspective".to_owned(),
+            target: [0.0; 3],
+            distance: 1.0,
+            scale: None,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        };
+        let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let (direction, up) = detail.line_of_sight();
+        assert!((dot(direction, direction) - 1.0).abs() < 1e-12);
+        assert!((dot(up, up) - 1.0).abs() < 1e-12);
+        assert!(dot(direction, up).abs() < 1e-12);
+        assert!(direction[2] < 0.0);
+    }
+
+    #[test]
+    fn a_paper_unit_has_a_symbol_and_a_size_in_millimetres() {
+        assert_eq!(PaperUnit::Millimetres.symbol(), "mm");
+        assert_eq!(PaperUnit::Inches.symbol(), "in");
+        assert_eq!(PaperUnit::Millimetres.millimetres(), 1.0);
+        assert_eq!(PaperUnit::Inches.millimetres(), 25.4);
+    }
+
+    #[test]
+    fn a_copied_sheet_has_no_number_until_it_is_given_one() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A4").unwrap(), true);
+        assert!(doc.set_layout_text(sheet, crate::layout_folders::NUMBER, "A-101"));
+        let copy = doc.copy_layout(sheet, "Copy".to_owned()).unwrap();
+        let number = |id: u64| {
+            doc.layout(id)
+                .unwrap()
+                .user_text
+                .get(crate::layout_folders::NUMBER)
+                .cloned()
+        };
+        assert_eq!(number(sheet), Some("A-101".to_owned()));
+        assert_eq!(number(copy), None);
+    }
 }
 
 #[cfg(test)]

@@ -693,4 +693,65 @@ mod tests {
         assert!((top(&one) - (20.0 + 10.0)).abs() < 1e-6, "two rows of 5 mm");
         assert!(top(&empty) < top(&one));
     }
+
+    #[test]
+    fn table_rows_are_a_sheets_revisions_or_one_row_per_sheet_in_the_index() {
+        let mut doc = Document::default();
+        let cover = doc.add_layout("Cover".to_owned(), paper_size("A3").unwrap(), true);
+        let plan = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        let unnamed = doc.add_layout("Temp".to_owned(), paper_size("A3").unwrap(), true);
+        doc.rename_layout(unnamed, String::new());
+        doc.set_layout_text(plan, crate::layout_folders::NUMBER, "A-101");
+        doc.set_layout_text(plan, "Title", "Ground floor");
+        let index = Table {
+            at: place(2.5),
+            kind: TableKind::SheetIndex,
+            headings: vec!["Number".into(), "Name".into(), "Title".into()],
+            title: None,
+            width: None,
+            unnamed: Some("Sheet {0}".into()),
+        };
+        assert_eq!(
+            table_rows(&index, doc.state()),
+            [
+                vec!["1", "Cover", ""],
+                vec!["A-101", "Plan", "Ground floor"],
+                vec!["3", "Sheet 3", ""],
+            ]
+        );
+        doc.add_revision(
+            plan,
+            Revision {
+                mark: "A".into(),
+                date: "2026-11-15".into(),
+                description: "Issued for planning".into(),
+                by: "LV".into(),
+            },
+        );
+        doc.add_revision(
+            plan,
+            Revision {
+                mark: "B".into(),
+                date: "2026-12-01".into(),
+                description: "Walls moved".into(),
+                by: "LP".into(),
+            },
+        );
+        let revisions = Table {
+            kind: TableKind::Revisions(plan),
+            ..index.clone()
+        };
+        assert_eq!(
+            table_rows(&revisions, doc.state()),
+            [
+                vec!["A", "2026-11-15", "Issued for planning", "LV"],
+                vec!["B", "2026-12-01", "Walls moved", "LP"],
+            ]
+        );
+        let none = Table {
+            kind: TableKind::Revisions(cover),
+            ..index
+        };
+        assert!(table_rows(&none, doc.state()).is_empty());
+    }
 }

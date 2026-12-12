@@ -1051,6 +1051,7 @@ prompt.object_colour.value = Colour as red, green, blue (255,0,0), #rrggbb or By
 done.object_colour = Set the colour of {0} objects.
 error.object_colour = {0} is not a colour: type 255,0,0, #ff0000 or ByLayer.
 error.print_width = {0} is not a print width: give millimetres, ByLayer or Default.
+error.print_width_mm = {0} is not a print width: give a finite number of millimetres, 0 or more.
 prompt.setusertext.objects = Select objects, then press Enter
 prompt.setusertext.key = Key
 prompt.setusertext.value = Text (Enter alone removes the key)

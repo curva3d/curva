@@ -344,4 +344,98 @@ mod tests {
         assert_eq!(doc.ungroup(&[a]), 1);
         assert_eq!(doc.with_groups(&[b]), vec![b]);
     }
+
+    #[test]
+    fn unlock_takes_only_the_locked_objects_named_and_lock_swap_flips_the_rest() {
+        let (mut doc, [a, b, c]) = three();
+        assert_eq!(doc.lock(&[a, b]), 2);
+        assert_eq!(doc.unlock(&[a, c]), 1);
+        assert_eq!(doc.selectable(), vec![a, c]);
+        assert_eq!(doc.lock_swap(), 3);
+        assert_eq!(doc.selectable(), vec![b]);
+        assert_eq!(doc.lock_swap(), 3);
+        assert_eq!(doc.selectable(), vec![a, c]);
+    }
+
+    #[test]
+    fn match_properties_copies_the_colour_linetype_and_print_width_to_the_others() {
+        let (mut doc, [a, b, c]) = three();
+        let dash = doc.add_linetype("Test dash", &[4.0, 2.0]);
+        doc.set_colour(&[a], Some([1.0, 0.0, 0.0]));
+        doc.set_linetype(&[a], dash);
+        doc.set_print_width(&[a], crate::PrintWidth::Millimetres(0.5));
+        assert_eq!(doc.match_properties(a, &[b, a]), 1);
+        let copy = doc.state().objects.iter().find(|o| o.id == b).unwrap();
+        assert_eq!(copy.colour, Some([1.0, 0.0, 0.0]));
+        assert_eq!(copy.linetype, dash);
+        assert_eq!(doc.print_width_of(b), Some(0.5));
+        assert_eq!(doc.print_width_of(c), None);
+        assert_eq!(doc.match_properties(999, &[c]), 0);
+    }
+
+    #[test]
+    fn reorder_moves_objects_to_the_front_or_back_all_the_way_or_one_step() {
+        let (mut doc, [a, b, c]) = three();
+        let order = |doc: &Document| {
+            doc.state()
+                .objects
+                .iter()
+                .map(|o| o.id)
+                .collect::<Vec<u64>>()
+        };
+        doc.reorder(&[a], true, true);
+        assert_eq!(order(&doc), [b, c, a]);
+        doc.reorder(&[c], false, true);
+        assert_eq!(order(&doc), [c, b, a]);
+        doc.reorder(&[b], true, false);
+        assert_eq!(order(&doc), [c, a, b]);
+        doc.reorder(&[c], false, false);
+        assert_eq!(order(&doc), [c, a, b]);
+        doc.reorder(&[c], true, false);
+        assert_eq!(order(&doc), [a, c, b]);
+    }
+
+    #[test]
+    fn a_hatch_pattern_replaces_the_document_pattern_of_the_same_name_in_any_case() {
+        let mut doc = Document::default();
+        let pattern = |name: &str, description: &str| crate::hatch::Pattern {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            lines: Vec::new(),
+        };
+        doc.add_hatch_pattern(pattern("Brick", "Old"));
+        doc.add_hatch_pattern(pattern("BRICK", "New"));
+        let bricks: Vec<&crate::hatch::Pattern> = doc
+            .state()
+            .hatch_patterns
+            .iter()
+            .filter(|p| p.name.eq_ignore_ascii_case("brick"))
+            .collect();
+        assert_eq!(bricks.len(), 1);
+        assert_eq!(bricks[0].description, "New");
+    }
+
+    #[test]
+    fn a_revision_is_added_to_a_sheet_and_its_mark_becomes_the_sheet_text() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout_sized(
+            "Plan".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let revision = crate::sheet::Revision {
+            mark: "B".to_owned(),
+            date: "2026-12-01".to_owned(),
+            description: "Walls moved".to_owned(),
+            by: "LP".to_owned(),
+        };
+        assert!(doc.add_revision(sheet, revision.clone()));
+        let layout = doc.layout(sheet).unwrap();
+        assert_eq!(
+            layout.user_text.get("Revision").map(String::as_str),
+            Some("B")
+        );
+        assert_eq!(layout.revisions, vec![revision.clone()]);
+        assert!(!doc.add_revision(999, revision));
+    }
 }
