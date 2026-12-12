@@ -31,6 +31,7 @@ mod mesh_offset;
 mod mesh_overlap;
 mod mesh_polyline;
 mod mesh_rebuild;
+mod mesh_self_intersect;
 mod mesh_split;
 mod mesh_split_cuts;
 mod mesh_split_divide;
