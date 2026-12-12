@@ -29,6 +29,7 @@ mod mesh_intersect;
 mod mesh_intersect_join;
 mod mesh_offset;
 mod mesh_overlap;
+mod mesh_patch;
 mod mesh_polyline;
 mod mesh_rebuild;
 mod mesh_split;
