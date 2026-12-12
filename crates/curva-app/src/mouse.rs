@@ -555,67 +555,6 @@ impl Curva {
         }
     }
 
-    /// Moves the view by the drag rules in Settings. Curva's own rules, by default: Ctrl +
-    /// right-drag zooms about where the drag began (dragging up comes closer), a middle drag or
-    /// Shift + right-drag pans (a right drag too in a parallel view), and a right drag orbits. The
-    /// wheel zooms towards the mouse.
-    pub(crate) fn navigate(
-        &mut self,
-        ui: &egui::Ui,
-        pane: usize,
-        response: &egui::Response,
-        size: [f64; 2],
-    ) {
-        // Not `drag_delta`: egui holds that back for the first 6 points to tell a click from a
-        // drag, and only the left button clicks here. The view must move from the first pixel.
-        let (delta, shift, ctrl, pressed, press) = ui.input(|input| {
-            (
-                input.pointer.delta(),
-                input.modifiers.shift,
-                input.modifiers.command,
-                crate::navigation::Pressed {
-                    primary: input.pointer.primary_down(),
-                    secondary: input.pointer.secondary_down(),
-                    middle: input.pointer.middle_down(),
-                },
-                input.pointer.press_origin(),
-            )
-        });
-        let (dx, dy) = (f64::from(delta.x), f64::from(delta.y));
-        if response.is_pointer_button_down_on() {
-            self.active = pane;
-            let plane = self.panes[pane].plane;
-            let origin = response.rect.min;
-            let about = press.and_then(|at| {
-                let offset = at - origin;
-                let screen = [f64::from(offset.x), f64::from(offset.y)];
-                self.panes[pane].camera.plane_point(screen, size, &plane)
-            });
-            let parallel = self.panes[pane].camera.is_parallel();
-            let movement = crate::navigation::move_for(
-                &self.settings.navigation,
-                pressed,
-                shift,
-                ctrl,
-                parallel,
-            );
-            let camera = &mut self.panes[pane].camera;
-            match movement {
-                Some(crate::navigation::Move::Zoom) => {
-                    if let Some(about) = about {
-                        camera.zoom_about((dy * ZOOM_DRAG_SPEED).exp(), about);
-                    } else {
-                        camera.zoom((dy * ZOOM_DRAG_SPEED).exp());
-                    }
-                }
-                Some(crate::navigation::Move::Pan) => camera.pan(dx, dy, size[1]),
-                Some(crate::navigation::Move::Orbit) => camera.orbit(dx, dy),
-                None => {}
-            }
-        }
-        self.scroll_navigate(ui, pane, response, size);
-    }
-
     /// A command is asking for faces, so a click or a box from `from` to `to` picks faces, not
     /// objects.
     fn pick_faces(&mut self, p: &Picking, from: egui::Pos2, to: egui::Pos2) {
