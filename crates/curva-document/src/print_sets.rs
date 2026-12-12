@@ -49,10 +49,10 @@ pub struct PrintSet {
     pub options: PrintOptions,
 }
 
-/// The file name for one layout, or for a whole print with no number and an empty name: the
-/// pattern's `[Proj]`, `[number]` and `[name]` filled in once each (a value is not read for tokens
-/// again), characters a file name cannot have turned into `_`, and the `_` that a missing token
-/// leaves taken out. Nothing left gives `print`.
+/// The file name for one layout, or for a whole print with no number and an empty name: each
+/// `[Proj]`, `[number]` and `[name]` in the pattern is filled in (a filled-in value is not searched
+/// for tokens again), characters a file name cannot have turned into `_`, runs of `_` cut to one
+/// (so a missing number leaves no double `_`), and the ends trimmed. Nothing left gives `print`.
 #[must_use]
 pub fn file_name(pattern: &str, project: &str, number: Option<&str>, name: &str) -> String {
     let tokens = [
