@@ -1,0 +1,276 @@
+use super::*;
+use crate::walls::Alignment;
+use curva_document::Unit;
+use curva_document::opo::{Host, OpoObject};
+
+/// A document that builds with this builder, with walls along `paths` (millimetres unless the
+/// model's unit says) set as `settings`, and doors in the first wall at these distances.
+fn house(
+    unit: Unit,
+    settings: WallSettings,
+    path: Vec<Point>,
+    doors: &[Host],
+) -> (Document, u64, Vec<u64>) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+    wall.values = settings.values();
+    let wall = doc.add_opo(wall);
+    let doors = doors
+        .iter()
+        .map(|h| doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host { wall, ..*h })))
+        .collect();
+    doc.refresh_history();
+    (doc, wall, doors)
+}
+
+fn shapes(doc: &Document, id: u64) -> Vec<Shape> {
+    let instance = doc
+        .opo_object(id)
+        .expect("object")
+        .instance()
+        .expect("built");
+    doc.instance_shapes(&instance)
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect()
+}
+
+fn solids(doc: &Document, id: u64) -> Vec<Shape> {
+    shapes(doc, id)
+        .into_iter()
+        .filter(|s| s.body().is_some())
+        .collect()
+}
+
+fn volume(shapes: &[Shape]) -> f64 {
+    shapes
+        .iter()
+        .filter_map(Shape::body)
+        .map(|b| b.volume().expect("volume"))
+        .sum()
+}
+
+fn bounds(shapes: &[Shape]) -> (Point, Point) {
+    shapes
+        .iter()
+        .filter_map(Shape::bounds)
+        .reduce(|(lo, hi), (a, b)| {
+            (
+                std::array::from_fn(|k| lo[k].min(a[k])),
+                std::array::from_fn(|k| hi[k].max(b[k])),
+            )
+        })
+        .expect("bounds")
+}
+
+const ALONG_X: [Point; 2] = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+
+#[test]
+fn a_wall_object_is_built_with_the_opening_of_its_door() {
+    let (doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    // The library wall: 230 mm thick, 2700 high, less a door opening right through it.
+    let full = 5000.0 * 230.0 * 2700.0;
+    let v = volume(&shapes(&doc, wall));
+    let opening = 900.0 * 2100.0 * 230.0;
+    assert!((full - v - opening).abs() < 0.05 * opening, "{v} of {full}");
+    // The door stands in its opening, its middle where asked, through the wall (its frame and
+    // handles stand a little proud of the faces).
+    let (lo, hi) = bounds(&solids(&doc, doors[0]));
+    assert!(
+        ((lo[0] + hi[0]) / 2.0 - 2500.0).abs() < 1.0,
+        "{lo:?} {hi:?}"
+    );
+    assert!(lo[1] < -114.0 && lo[1] > -200.0, "{lo:?} {hi:?}");
+    assert!(hi[1] > 114.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
+    assert!(lo[2] > -2.0 && hi[2] < 2700.0, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn doors_alike_share_one_built_copy() {
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 1200.0), Host::new(0, 3800.0)],
+    );
+    let built: Vec<_> = doors
+        .iter()
+        .map(|d| doc.opo_object(*d).unwrap().built.unwrap())
+        .collect();
+    assert_eq!(built[0], built[1]);
+    let (a, b) = (
+        bounds(&shapes(&doc, doors[0])),
+        bounds(&shapes(&doc, doors[1])),
+    );
+    assert!((b.0[0] - a.0[0] - 2600.0).abs() < 1e-6, "{a:?} {b:?}");
+}
+
+#[test]
+fn a_door_opening_the_other_way_stays_in_a_wall_drawn_on_its_face() {
+    // Drawn on its left face, the wall lies to the right of the path: y from -230 to 0.
+    let settings = WallSettings {
+        alignment: Alignment::LeftFace,
+        ..WallSettings::default()
+    };
+    let (doc, wall, doors) = house(
+        Unit::Millimetres,
+        settings,
+        ALONG_X.to_vec(),
+        &[
+            Host::new(0, 1500.0),
+            Host {
+                swing_flipped: true,
+                ..Host::new(0, 3500.0)
+            },
+        ],
+    );
+    let (wlo, whi) = bounds(&shapes(&doc, wall));
+    assert!(
+        (wlo[1] + 230.0).abs() < 1.0 && whi[1].abs() < 1.0,
+        "{wlo:?} {whi:?}"
+    );
+    // Both doors sit as they do in a wall drawn on its centre line, moved across with the wall
+    // by 115: the one opening the other way too, though the document mirrors it about the drawn
+    // line (it turns about the middle of its own depth).
+    let (centred, _, centred_doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[
+            Host::new(0, 1500.0),
+            Host {
+                swing_flipped: true,
+                ..Host::new(0, 3500.0)
+            },
+        ],
+    );
+    for (door, centred_door) in doors.iter().zip(&centred_doors) {
+        let (lo, hi) = bounds(&solids(&doc, *door));
+        let (clo, chi) = bounds(&solids(&centred, *centred_door));
+        for (a, b) in [(lo, clo), (hi, chi)] {
+            let moved = [b[0], b[1] - 115.0, b[2]];
+            assert!(curva_kernel::gap(a, moved) < 1e-6, "{a:?} {moved:?}");
+        }
+    }
+    // And the two open to opposite sides.
+    let (lo, _) = bounds(&solids(&centred, centred_doors[0]));
+    let (flo, _) = bounds(&solids(&centred, centred_doors[1]));
+    assert!((lo[1] - flo[1]).abs() > 1.0, "{lo:?} {flo:?}");
+}
+
+#[test]
+fn a_model_in_metres_gets_walls_in_metres() {
+    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    let (doc, wall, doors) = house(
+        Unit::Metres,
+        WallSettings::default(),
+        path,
+        &[Host::new(0, 2.5)],
+    );
+    let (lo, hi) = bounds(&shapes(&doc, wall));
+    assert!(
+        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 2.7).abs() < 1e-6,
+        "{lo:?} {hi:?}"
+    );
+    let (lo, hi) = bounds(&shapes(&doc, doors[0]));
+    assert!(((lo[0] + hi[0]) / 2.0 - 2.5).abs() < 1e-3, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn a_distance_falls_on_its_piece() {
+    let path = [
+        [0.0; 3],
+        [3000.0, 0.0, 0.0],
+        [3000.0, 0.5, 0.0],
+        [3000.0, 4000.0, 0.0],
+    ];
+    assert_eq!(piece_at(&path, 1000.0), Some((0, 1000.0)));
+    assert_eq!(piece_at(&path, 4000.0), Some((2, 1000.0)));
+    assert_eq!(piece_at(&path, 99_000.0), Some((2, 3999.5)));
+}
+
+#[test]
+fn a_wall_is_picked_near_its_path_on_either_side() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let pick = wall_near(&doc, [1200.0, 300.0, 0.0], 500.0).expect("near");
+    assert_eq!((pick.wall, pick.distance, pick.left), (wall, 1200.0, true));
+    let pick = wall_near(&doc, [6000.0, -100.0, 0.0], 1500.0).expect("past the end");
+    assert_eq!((pick.distance, pick.left), (5000.0, false));
+    assert_eq!(wall_near(&doc, [1200.0, 900.0, 0.0], 500.0), None);
+}
+
+#[test]
+fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let swing = |swing_flipped: bool| {
+        let shapes = door_preview(
+            &doc,
+            wall,
+            Host {
+                swing_flipped,
+                ..Host::new(wall, 2000.0)
+            },
+        )
+        .expect("preview");
+        // The wall, cut, and the door's solids in it, its middle where asked.
+        let walls: Vec<Shape> = shapes
+            .iter()
+            .filter(|s| s.body().is_some_and(|b| b.volume().unwrap() > 1e9))
+            .cloned()
+            .collect();
+        assert_eq!(walls.len(), 1);
+        let curves: Vec<Shape> = shapes.into_iter().filter(|s| s.curve().is_some()).collect();
+        bounds(&curves)
+    };
+    let (lo, hi) = swing(false);
+    assert!(
+        ((lo[0] + hi[0]) / 2.0 - 2000.0).abs() < 200.0,
+        "{lo:?} {hi:?}"
+    );
+    // Its swing reaches out the width of the door to one side only.
+    assert!(hi[1] > 700.0 && lo[1] > -200.0, "{lo:?} {hi:?}");
+    let (lo, hi) = swing(true);
+    assert!(lo[1] < -700.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away() {
+    let (mut doc, first, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let mut second =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    // Mitred: the first wall reaches the outer corner, half a thickness past the drawn line.
+    let (_, hi) = bounds(&shapes(&doc, first));
+    assert!((hi[0] - 5115.0).abs() < 1.0, "{hi:?}");
+    let (lo, _) = bounds(&shapes(&doc, second));
+    assert!((lo[1] + 115.0).abs() < 1.0, "{lo:?}");
+    // Moved away, the first wall ends square at its drawn end again.
+    doc.translate(&[second], [9000.0, 9000.0, 0.0]);
+    doc.refresh_history();
+    let (_, hi) = bounds(&shapes(&doc, first));
+    assert!((hi[0] - 5000.0).abs() < 1.0, "{hi:?}");
+}

@@ -349,6 +349,7 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
         ("Dim", &["0,0", "10,0"]),
@@ -386,12 +387,14 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        "WallFromCurves",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
         "SwapMeshEdge",
         "CollapseMeshEdge",
         "CollapseMeshVertex",
+        "CollapseMeshFace",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -409,6 +412,8 @@ mod tests {
         "MeshBooleanDifference",
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
+        "MeshIntersect",
+        "MeshSplit",
         "TriangulateMesh",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
@@ -533,12 +538,15 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Needs a wall to place the door in.
+        "Door",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
         "SplitMeshEdge",
         "RebuildMesh",
         "Unweld",
+        "Weld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
@@ -1203,6 +1211,7 @@ mod tests {
                 "CullDegenerateMeshFaces",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1222,6 +1231,7 @@ mod tests {
                 "Contour",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CopyLayout"
             ]
         );
