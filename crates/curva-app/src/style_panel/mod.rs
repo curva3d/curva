@@ -115,6 +115,8 @@ enum StyleAction {
     Delete,
     DeleteMine,
     SaveMine,
+    /// Replace the model's style of this name with its My styles copy (spec §2.4).
+    UpdateFromMine,
     Import,
     Export,
     Undo,
@@ -127,6 +129,14 @@ fn swatch(style: &ViewStyle) -> ([u8; 3], [u8; 3]) {
         [top.r(), top.g(), top.b()],
         [bottom.r(), bottom.g(), bottom.b()],
     )
+}
+
+/// The My styles copy of a model style, when the two share a name but differ (spec
+/// `views-and-styles.md` §2.4). The model's copy is the one drawn either way.
+fn mine_that_differs<'a>(style: &ViewStyle, mine: &'a [LibraryStyle]) -> Option<&'a LibraryStyle> {
+    mine.iter()
+        .find(|kept| same_name(&kept.style.name, &style.name))
+        .filter(|kept| kept.style.to_text() != style.to_text())
 }
 
 /// Whether two style names are the same: names ignore case and spaces around them.
@@ -187,6 +197,9 @@ impl Curva {
             if ui_kit::swatch_item(ui, chosen, swatch(style), style.name.clone()).clicked() {
                 action = Some(StyleAction::Use(style.name.clone()));
             }
+            if self.differs_from_mine(style) {
+                ui.label(ui_kit::caption(self.style_say("ui.style.differs")));
+            }
         }
         ui_kit::section(ui, self.style_say("ui.style.mine"));
         let mine = self
@@ -217,6 +230,10 @@ impl Curva {
         let built_in = built_in_name(&current).is_some();
         let in_model = self.doc.model_style(&current).is_some();
         let in_mine = self.mine_named(&current).is_some();
+        let differs = self
+            .doc
+            .model_style(&current)
+            .is_some_and(|style| self.differs_from_mine(style));
         let say = |key| self.style_say(key);
         let mut action = None;
         let mut button = |ui: &mut egui::Ui, enabled: bool, key, chosen: StyleAction| {
@@ -239,6 +256,12 @@ impl Curva {
         ui_kit::chip_row(ui, |ui| {
             button(ui, !built_in, "ui.style.save_mine", StyleAction::SaveMine);
             button(ui, in_mine, "ui.style.delete_mine", StyleAction::DeleteMine);
+            button(
+                ui,
+                differs,
+                "ui.style.update_from_mine",
+                StyleAction::UpdateFromMine,
+            );
             button(ui, true, "ui.style.import", StyleAction::Import);
             button(ui, true, "ui.style.export", StyleAction::Export);
         });
@@ -430,6 +453,7 @@ impl Curva {
             }
             StyleAction::DeleteMine => self.settings_ui.styles.deleting = Some(current.name),
             StyleAction::SaveMine => self.save_mine(&current),
+            StyleAction::UpdateFromMine => self.update_from_mine(&current.name),
             StyleAction::Import => self.open_style_file(FileJob::Import),
             StyleAction::Export => self.open_style_file(FileJob::Export(Box::new(current))),
             StyleAction::Undo => self.undo_styles(),
@@ -462,6 +486,31 @@ impl Curva {
                 self.settings_ui.styles.notice = Some(error.to_string());
             }
         }
+    }
+
+    /// Whether the model's style differs from the My styles copy of the same name.
+    fn differs_from_mine(&self, style: &ViewStyle) -> bool {
+        let mine = self
+            .settings_ui
+            .styles
+            .library
+            .as_deref()
+            .unwrap_or_default();
+        mine_that_differs(style, mine).is_some()
+    }
+
+    /// Replaces the model's style called `name` with its My styles copy.
+    fn update_from_mine(&mut self, name: &str) {
+        let Some(kept) = self.mine_named(name).map(|kept| kept.style.clone()) else {
+            return;
+        };
+        self.settings_ui.styles.notice = Some(match self.doc.save_style(kept) {
+            Ok(()) => self.text.render(&Message::with(
+                "ui.style.updated_from_mine",
+                vec![name.to_owned()],
+            )),
+            Err(error) => error.to_string(),
+        });
     }
 
     /// Puts `style` in My styles.
@@ -635,6 +684,26 @@ mod tests {
         let taken = ["Shaded copy", "shaded copy 2"];
         let is_taken = |name: &str| taken.iter().any(|t| same_name(t, name));
         assert_eq!(free_name("Shaded copy", is_taken), "Shaded copy 3");
+    }
+
+    #[test]
+    fn a_model_style_differs_from_its_my_styles_copy_only_when_the_settings_differ() {
+        let mut model = ViewStyle::shaded();
+        model.name = "Quiet".to_owned();
+        let kept = |style: ViewStyle| LibraryStyle {
+            style,
+            problems: Vec::new(),
+            path: PathBuf::from("Quiet.curvastyle"),
+        };
+        let same = [kept(model.clone())];
+        assert!(mine_that_differs(&model, &same).is_none());
+        let mut changed = model.clone();
+        changed.engine = curva_document::style::Engine::Vector;
+        let changed_mine = [kept(changed)];
+        assert!(mine_that_differs(&model, &changed_mine).is_some());
+        let mut other_name = model.clone();
+        other_name.name = "Loud".to_owned();
+        assert!(mine_that_differs(&other_name, &changed_mine).is_none());
     }
 
     #[test]
