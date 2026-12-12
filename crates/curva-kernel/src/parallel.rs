@@ -1,13 +1,14 @@
-//! Work on many bodies spread over the processor's cores, each thread's geometry engine calls on
-//! an engine of its own (solidcore-ops' `with_own_kernel`), so they run side by side instead of
-//! one at a time (#317).
+//! Work on many bodies spread over the processor's cores. solidcore-ops gives calls made at the
+//! same time on several threads a kernel each from its pool, so they run side by side instead of
+//! one at a time (#317). Curva's patched copy (`with_own_kernel`) was removed when solidcore
+//! `57878b9` shipped the same behaviour.
 
 use crate::KernelError;
 
-/// Runs `work` on an engine of this thread's own, so threads doing engine work side by side do
-/// not wait on one another, as healing a file's solids does (#476).
+/// Runs `work`. Threads doing engine work side by side do not wait on one another, as healing a
+/// file's solids does (#476): solidcore-ops gives each its own kernel.
 pub fn on_own_engine<T>(work: impl FnOnce() -> T) -> T {
-    solidcore_ops::session::with_own_kernel(work)
+    work()
 }
 
 /// `work` for each of `0..count`, on every core, the answers in order. Fewer than two items, or
@@ -35,16 +36,14 @@ pub fn each_in_parallel<T: Send>(
         let running: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(move || {
-                    solidcore_ops::session::with_own_kernel(|| {
-                        let mut mine = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if i >= count {
-                                break mine;
-                            }
-                            mine.push((i, work(i)));
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= count {
+                            break mine;
                         }
-                    })
+                        mine.push((i, work(i)));
+                    }
                 })
             })
             .collect();
@@ -89,5 +88,35 @@ mod tests {
             }
         });
         assert_eq!(failing.unwrap_err().0, "item 3");
+    }
+
+    /// Items run side by side, not one at a time (#317): each waits until every other item has
+    /// started, which happens only when they all run at once. On one core there is nothing to run
+    /// side by side, so the test returns.
+    #[test]
+    fn items_run_side_by_side_not_one_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        if cores < 2 {
+            return;
+        }
+        let started = AtomicUsize::new(0);
+        let all_started = each_in_parallel(cores, |_| {
+            started.fetch_add(1, Ordering::SeqCst);
+            let give_up = Instant::now() + Duration::from_secs(30);
+            while started.load(Ordering::SeqCst) < cores {
+                if Instant::now() > give_up {
+                    return Ok(false);
+                }
+                std::thread::yield_now();
+            }
+            Ok(true)
+        })
+        .unwrap();
+        assert!(
+            all_started.iter().all(|&seen| seen),
+            "items did not run side by side: {all_started:?}"
+        );
     }
 }
