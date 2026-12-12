@@ -19,10 +19,10 @@
 //!   Rhino collapsed both 0.5 faces and left four faces (areas 1.0, 1.5, 2.0, 2.0). With CollapseMeshFace
 //!   the first 0.5 face's collapse leaves three faces, so the band stops after one collapse. Flagged for
 //!   the owner; no test pins this case.
-//! - **Every face qualifying:** when the faces share no points (the lone triangles in the tests), Rhino
-//!   collapses all of them, leaves an empty mesh and prints "Output mesh is invalid.". Curva returns no
-//!   mesh (`None`). A connected mesh keeps its last face, since CollapseMeshFace refuses it (as Rhino
-//!   does on the six-triangle strip in the edge-length command's notes).
+//! - **Every face qualifying:** when the faces share no points, Rhino collapses all of them, leaves an
+//!   empty mesh and prints "Output mesh is invalid.". Curva returns no mesh (`None`). A connected mesh
+//!   keeps its last face, as CollapseMeshFace does. Rhino's result for that case is not measured for
+//!   this command: on the edge-length strip Rhino keeps one face, on the aspect-ratio strip it empties.
 
 use crate::mesh::NewCorner;
 use crate::triangulate::newell_normal;
@@ -45,8 +45,8 @@ fn shares_no_points(mesh: &Mesh) -> bool {
 
 impl Mesh {
     /// The mesh with each face whose area is above `greater_than` and at most `less_than` collapsed,
-    /// tried from the first face, and the number collapsed. `None` when no mesh is left, because
-    /// every face qualified. See the module notes.
+    /// tried from the first face, and the number collapsed. `None` when no mesh is left: every face
+    /// qualified and no two faces share a point. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-area
     pub fn with_faces_collapsed_by_area(
