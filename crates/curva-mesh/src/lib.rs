@@ -24,6 +24,7 @@ mod mesh_collapse_face;
 mod mesh_collapse_vertex;
 mod mesh_disjoint;
 mod mesh_edge_runs;
+mod mesh_extract_edges;
 mod mesh_hole_fill;
 mod mesh_intersect;
 mod mesh_intersect_join;
