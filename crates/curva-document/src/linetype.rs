@@ -44,6 +44,13 @@ impl PrintWidth {
     pub fn clamped(mm: f64) -> f64 {
         (mm.clamp(0.0, Self::MOST) * 100.0).round() / 100.0
     }
+
+    /// Whether a width of `mm` millimetres can be set: a finite number, 0 or more. Any other
+    /// width is refused, and what was set stays.
+    #[must_use]
+    pub fn is_settable(mm: f64) -> bool {
+        mm.is_finite() && mm >= 0.0
+    }
 }
 
 /// How a line is drawn, as Rhino's linetypes.
@@ -234,5 +241,16 @@ mod tests {
         assert_eq!(PrintWidth::clamped(7.0), 5.0);
         assert_eq!(PrintWidth::clamped(0.126), 0.13);
         assert_eq!(PrintWidth::clamped(0.35), 0.35);
+    }
+
+    #[test]
+    fn only_a_finite_width_of_zero_or_more_can_be_set() {
+        assert!(PrintWidth::is_settable(0.0));
+        assert!(PrintWidth::is_settable(0.35));
+        assert!(PrintWidth::is_settable(1000.0));
+        assert!(!PrintWidth::is_settable(-0.01));
+        assert!(!PrintWidth::is_settable(f64::NAN));
+        assert!(!PrintWidth::is_settable(f64::INFINITY));
+        assert!(!PrintWidth::is_settable(f64::NEG_INFINITY));
     }
 }

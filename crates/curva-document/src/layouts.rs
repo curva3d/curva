@@ -712,6 +712,31 @@ mod tests {
         assert!(dot(direction, up).abs() < 1e-12);
         assert!(direction[2] < 0.0);
     }
+
+    #[test]
+    fn a_paper_unit_has_a_symbol_and_a_size_in_millimetres() {
+        assert_eq!(PaperUnit::Millimetres.symbol(), "mm");
+        assert_eq!(PaperUnit::Inches.symbol(), "in");
+        assert_eq!(PaperUnit::Millimetres.millimetres(), 1.0);
+        assert_eq!(PaperUnit::Inches.millimetres(), 25.4);
+    }
+
+    #[test]
+    fn a_copied_sheet_has_no_number_until_it_is_given_one() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A4").unwrap(), true);
+        assert!(doc.set_layout_text(sheet, crate::layout_folders::NUMBER, "A-101"));
+        let copy = doc.copy_layout(sheet, "Copy".to_owned()).unwrap();
+        let number = |id: u64| {
+            doc.layout(id)
+                .unwrap()
+                .user_text
+                .get(crate::layout_folders::NUMBER)
+                .cloned()
+        };
+        assert_eq!(number(sheet), Some("A-101".to_owned()));
+        assert_eq!(number(copy), None);
+    }
 }
 
 #[cfg(test)]
