@@ -3,6 +3,9 @@ name: 899 wgpu flags experiment
 # A one-off experiment for #899 (not run on pull requests or main): the viewport lib tests on
 # Windows five times with wgpu's validation and debug flags off, and five times with them on.
 on:
+  # Pushes to this branch only: a workflow_dispatch needs the file on the default branch.
+  push:
+    branches: [899-wgpu-flags]
   workflow_dispatch:
 
 permissions:
