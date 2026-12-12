@@ -215,7 +215,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Angle | Start of first line; end of first line; start of second line; end of second line | `TwoObjects` | none | partly |
 | EvaluatePt | Point to evaluate | none | none | done |
 | Radius | Select a circle, arc or curve | none | none | partly |
-| What | Select objects | none | none | done |
+| What | Select objects; one block per object: name, layer, kind, sizes, edge tally for bodies, degree and control points for NURBS (#842). The text window Rhino opens is to confirm on screen | none | none | partly |
 | SelLine | none | none | none | partly |
 | SelPolyline | none | none | none | partly |
 | SelCircle | Not a Rhino 8 command: Rhino 8 answers "Unknown command" (checked in Rhino 8 on 5 December 2026). Curva's adds its circles to the selection, as Rhino's selections add | none | none | partly |
