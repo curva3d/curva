@@ -1,5 +1,5 @@
 //! The keys Curva takes before the command line can see them: undo and redo, stepping through
-//! a viewport's views, the File tab's keys and the clipboard's. Which key does what comes from the
+//! a viewport's views, the File tab's keys, the clipboard's and the interface size's. Which key does what comes from the
 //! active profile (`keymap.rs`).
 
 use crate::keymap::{self, Action};
@@ -86,25 +86,26 @@ impl Curva {
     }
 
     /// Ctrl+Plus and Ctrl+Minus make the interface larger or smaller a step at a time, and Ctrl+0
-    /// puts it back to 100%, as in a browser; Settings shows the size chosen.
+    /// puts it back to 100%, as in a browser; Settings shows the size chosen. The keys come from
+    /// the active profile.
     fn interface_size_keys(&mut self, ctx: &egui::Context) {
-        use egui::{Key, KeyboardShortcut, Modifiers};
-        let size = &mut self.settings.interface_size;
-        let before = *size;
+        let keys = &self.settings.keys;
+        let larger = keymap::shortcuts_for(keys, Action::InterfaceLarger);
+        let smaller = keymap::shortcuts_for(keys, Action::InterfaceSmaller);
+        let reset = keymap::shortcuts_for(keys, Action::InterfaceReset);
+        let before = self.settings.interface_size;
+        let mut size = before;
         ctx.input_mut(|input| {
-            if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Plus))
-                || input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Equals))
-            {
-                *size = (*size + 25).min(crate::settings::LARGEST_SIZE);
-            } else if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus))
-            {
-                *size = size.saturating_sub(25).max(crate::settings::SMALLEST_SIZE);
-            } else if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0))
-            {
-                *size = 100;
+            if keymap::consume(input, &larger) {
+                size = (size + 25).min(crate::settings::LARGEST_SIZE);
+            } else if keymap::consume(input, &smaller) {
+                size = size.saturating_sub(25).max(crate::settings::SMALLEST_SIZE);
+            } else if keymap::consume(input, &reset) {
+                size = 100;
             }
         });
-        if *size != before {
+        if size != before {
+            self.settings.interface_size = size;
             self.save_settings();
         }
     }

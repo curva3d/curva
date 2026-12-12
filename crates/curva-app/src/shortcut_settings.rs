@@ -130,6 +130,7 @@ impl Curva {
                 }
             });
         }
+        ui.label(ui_kit::quiet(say("ui.shortcuts.fixed")));
         if change.is_some() {
             self.settings_ui.capturing = change;
         }
@@ -325,6 +326,12 @@ fn action_key(action: Action) -> &'static str {
         Action::Cut => "ui.shortcuts.action.cut",
         Action::Paste => "ui.shortcuts.action.paste",
         Action::SelectAll => "ui.shortcuts.action.select_all",
+        Action::PointsOn => "ui.shortcuts.action.points_on",
+        Action::PointsOff => "ui.shortcuts.action.points_off",
+        Action::Delete => "ui.shortcuts.action.delete",
+        Action::InterfaceLarger => "ui.shortcuts.action.interface_larger",
+        Action::InterfaceSmaller => "ui.shortcuts.action.interface_smaller",
+        Action::InterfaceReset => "ui.shortcuts.action.interface_reset",
     }
 }
 
