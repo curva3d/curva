@@ -101,6 +101,11 @@ mod tests {
             parallel: true,
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         });
         doc
     }
