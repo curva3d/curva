@@ -16,6 +16,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 12 December 2026 (orchestrator's order: the failing drafts, then #489 step 2)
+
+- **Failing drafts fixed; CI was rerunning when this was written:** #1087 (main merged in: its weakened-tests flags were tests missing from a branch six commits behind main), #1097 (an unneeded `mut` in a curva-document test), #1102 (`SelMesh` had no icon; a rustfmt-only follow-up commit), #1120 (an unused import in the intersect tests).
+- **#1073 closed** with a link to #1129: its solidcore pin move and deletion of the patched `solidcore-ops` copy are in #1129. #1129 does not carry #1073's `ATTRIBUTION.md` note about that copy, which has to go with the deletion.
+- **#489 step 2, part 1 (draft):** the drags that move a view are rules read from `navigation` in `settings.json`. Curva's own rules make the same moves as before, and a settings file without the key keeps them. Keys, selection and the Settings page come later.
+- **Handoff:** `move_for` in `crates/curva-app/src/navigation.rs` decides each drag; `navigate()` in `mouse.rs` only applies the result.
+
 ## Features stream — 6 December 2026, evening (orchestrator's order: 0.1.5 first)
 
 - **Merged:** Shear's Copy option, as in Rhino 8 (#1009, part of #514).
