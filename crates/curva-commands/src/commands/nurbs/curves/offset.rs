@@ -3,8 +3,9 @@
 //! `BothSides` makes one on each side, and `Cap` closes the two copies of an open curve into one, with
 //! flat or round ends. Each copy follows its curve when that changes (`History`); a capped one does
 //! not. `Corner` fills the outside corners sharp, round, smooth or chamfered, as Rhino does (#849);
-//! joined curves are offset part by part. Rhino's `Loose`, `Trim`, `Tolerance`, `InCPlane` and `OutputLayer` are still to
-//! come (`docs/commands/rhino-reference.md`).
+//! joined curves are offset part by part. `OutputLayer` puts the copies on the current layer, or, by
+//! default and as before, on their input's layer (#514). Rhino's `Loose`, `Trim`, `Tolerance` and
+//! `InCPlane` are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
@@ -21,6 +22,9 @@ const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
 /// Rhino's ways of closing the two copies of an open curve.
 const CAPS: [&str; 3] = ["None", "Flat", "Round"];
+const OUTPUT_LAYER: &str = "OutputLayer";
+/// Rhino's layers for the copies: the current one, or their input's (Curva's default, as before).
+const OUTPUT_LAYERS: [&str; 2] = ["Current", "Input"];
 
 /// The recipe.
 #[derive(Default)]
@@ -34,12 +38,14 @@ impl Recipe for Offset {
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
+        OptionDef::name(OUTPUT_LAYER, "Input"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             CAP => Some(CAPS.map(str::to_owned).to_vec()),
             CORNER => Some(CORNERS.map(str::to_owned).to_vec()),
+            OUTPUT_LAYER => Some(OUTPUT_LAYERS.map(str::to_owned).to_vec()),
             _ => None,
         }
     }
@@ -116,8 +122,12 @@ impl Recipe for Offset {
             }
         }
         let count = derived.len();
+        // `OutputLayer` Current: the copies go on the current layer; Input keeps each input's.
+        let output_layer =
+            (cx.name(OUTPUT_LAYER).as_str() == "Current").then(|| cx.doc.current_layer());
         Ok(Made {
             derived,
+            output_layer,
             message: Some(Message::with("done.offset", vec![count.to_string()])),
             ..Made::default()
         })
@@ -374,5 +384,35 @@ mod tests {
         processor.submit(&mut doc, "0");
         assert!(!processor.is_running());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// `OutputLayer` (#514): Current puts the copy on the current layer; the default Input keeps
+    /// it on the input's layer, and the input stays where it was.
+    #[test]
+    fn output_layer_chooses_the_copys_layer() {
+        for (choice, on_current) in [("current", true), ("input", false)] {
+            let mut doc = Document::default();
+            let walls = doc.layer_at_path("Walls");
+            let notes = doc.layer_at_path("Notes");
+            let id = doc.add_shape_on(
+                curva_document::Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+                Some(walls),
+            );
+            doc.set_current_layer(notes);
+            doc.select(&[id]);
+            let mut processor = Processor::default();
+            processor.submit(&mut doc, "offset");
+            processor.submit(&mut doc, "outputlayer");
+            processor.submit(&mut doc, choice);
+            processor.click(&mut doc, [5.0, 1.0, 0.0]);
+            let copy = doc.state().objects[1].id;
+            let want = if on_current { notes } else { walls };
+            assert_eq!(doc.layer_of(copy), Some(want), "{choice}");
+            assert_eq!(
+                doc.layer_of(id),
+                Some(walls),
+                "{choice}: the input stays put"
+            );
+        }
     }
 }
