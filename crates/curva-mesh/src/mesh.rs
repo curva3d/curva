@@ -407,7 +407,8 @@ impl Mesh {
         self.face_count() > 0 && self.edge_uses().values().all(|&n| n >= 2)
     }
 
-    /// The same mesh with every face turned to face the other way.
+    /// The same mesh with every face turned to face the other way. Its n-gon groups keep their faces,
+    /// with their loops reversed.
     #[must_use]
     pub fn flipped(&self) -> Self {
         let mut order = Vec::with_capacity(self.corners.len());
@@ -425,7 +426,7 @@ impl Mesh {
             normals,
             texture: self.texture.corners_reordered(&order),
             colours: self.colours.corners_reordered(&order),
-            ngons: Vec::new(),
+            ngons: self.ngons.iter().map(NgonGroup::flipped).collect(),
         }
     }
 

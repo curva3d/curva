@@ -6,8 +6,9 @@
 //! first and then the holes. The holes are the rest of the boundary, so they come back from the
 //! triangles when a file is read.
 //!
-//! Any change to the faces drops the groups, since they name faces by number. Changes to the
-//! points, normals, texture coordinates and colours keep them.
+//! Any change to the faces drops the groups, since they name faces by number; a flip keeps the
+//! numbers, so it keeps the groups with their loops reversed. Changes to the points, normals,
+//! texture coordinates and colours keep them.
 
 use crate::{Mesh, MeshError};
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,18 @@ impl NgonGroup {
     #[must_use]
     pub fn loops(&self) -> &[Vec<u32>] {
         &self.loops
+    }
+
+    /// The group after a flip: the same faces, each loop reversed, since a flip reverses every
+    /// triangle and so every boundary runs the other way.
+    #[must_use]
+    pub(crate) fn flipped(&self) -> Self {
+        let loops: Vec<Vec<u32>> = self
+            .loops
+            .iter()
+            .map(|lp| lp.iter().rev().copied().collect())
+            .collect();
+        Self::new(self.faces.clone(), loops)
     }
 }
 
@@ -260,6 +273,17 @@ mod tests {
             grouped.clone().with_normals(normals).unwrap().ngon_groups(),
             &[ring_group()][..]
         );
-        assert!(grouped.flipped().ngon_groups().is_empty());
+    }
+
+    #[test]
+    fn a_flip_keeps_the_groups_with_their_loops_reversed() {
+        let flipped = ring()
+            .with_ngon_groups(vec![ring_group()])
+            .unwrap()
+            .flipped();
+        let reversed = NgonGroup::new((0..8).collect(), vec![vec![0, 3, 2, 1], vec![4, 5, 6, 7]]);
+        assert_eq!(flipped.ngon_groups(), &[reversed.clone()][..]);
+        // The reversed loops are the boundary of the flipped triangles, so the mesh still checks.
+        assert!(flipped.with_ngon_groups(vec![reversed]).is_ok());
     }
 }
