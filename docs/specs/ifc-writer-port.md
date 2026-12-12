@@ -117,3 +117,14 @@ marked points.
 1. Option A or B for the IFC code (§1). Blocking. Recommended: A.
 2. Whether windows, materials and slabs (steps 6 and 7) are wanted now, or only walls, openings and doors.
 3. Whether IFC import is wanted at all, and when (§6).
+
+### Step 6 result (12 Dec 2026): class gaps for sample 1
+
+Sample 1 (`wall-with-opening-and-window.ifc`) uses the wall, opening, door and storey classes the writer emits. Not emitted by the writer:
+
+- Window: IFCWINDOW, IFCWINDOWTYPE (expected gap; windows are step 7, owner's decision).
+- Materials: IFCMATERIAL, IFCMATERIALLAYER, IFCMATERIALLAYERSET(USAGE), IFCMATERIALCONSTITUENT(SET), IFCRELASSOCIATESMATERIAL (expected gap; step 7).
+- Project records: IFCOWNERHISTORY, IFCPERSON(ANDORGANIZATION), IFCORGANIZATION, IFCAPPLICATION, IFCPOSTALADDRESS, IFCPROJECTLIBRARY, IFCRELDECLARES. Not in the step list; a reader-side check would not need them, so they are left for the owner to rule on.
+- Quantities and unit conversions beyond IFCSIUNIT: IFCQUANTITY*, IFCELEMENTQUANTITY, IFCCONVERSIONBASEDUNIT, IFCMEASUREWITHUNIT.
+
+**Sample-count test (reader step):** a test that runs each buildingSMART sample through the reader-to-writer path and compares entity counts per type is part of the reader step, not the writer steps. It needs a sample-to-model reader that does not exist yet. The reader step owns it, with attribution in the test file (CC-BY-4.0, see `tests/data/buildingsmart/NOTICE.md`).
