@@ -42,6 +42,7 @@ mod mesh_faces_by_aspect_ratio;
 mod mesh_faces_by_draft_angle;
 mod mesh_faces_by_edge_length;
 mod mesh_from_lines;
+mod mesh_extrude;
 mod mesh_hole_fill;
 mod mesh_intersect;
 mod mesh_intersect_join;
