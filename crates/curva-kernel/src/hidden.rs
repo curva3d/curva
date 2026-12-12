@@ -421,7 +421,9 @@ fn projected(models: Vec<ModelLine>, view: &View, scale: &Scale) -> Vec<Source> 
         .collect()
 }
 
-/// Where each projected line crosses the others, as points on it.
+/// Where each projected line crosses the others, as points on it. Each line's crossings are
+/// worked out on every core (#203), then added in the order one line at a time adds them, so the
+/// result is the same.
 fn crossing_points(sources: &[Source], flat: f64) -> Result<Vec<Vec<Point>>, KernelError> {
     let boxes: Vec<([f64; 2], [f64; 2])> = sources.iter().map(|s| bounds2(&s.flat)).collect();
     let overlap = |i: usize, j: usize| {
@@ -432,8 +434,8 @@ fn crossing_points(sources: &[Source], flat: f64) -> Result<Vec<Vec<Point>>, Ker
     let paths: Vec<std::sync::OnceLock<Vec<Point>>> =
         sources.iter().map(|_| std::sync::OnceLock::new()).collect();
     let paths = Paths { sources, paths };
-    let mut cuts: Vec<Vec<Point>> = vec![Vec::new(); sources.len()];
-    for i in 0..sources.len() {
+    let per_line = crate::parallel::each_in_parallel(sources.len(), |i| {
+        let mut here = Vec::new();
         // Only lines sharing a cell can overlap; taken in order, as if every line were tried.
         for j in grid.near(i) {
             if i == j || !overlap(i, j) {
@@ -442,7 +444,11 @@ fn crossing_points(sources: &[Source], flat: f64) -> Result<Vec<Vec<Point>>, Ker
             match (ends(&sources[i].flat), ends(&sources[j].flat)) {
                 (Some(a), Some(b)) => {
                     if let Some(p) = line_crossing(a, b) {
-                        cuts[i].push(p);
+                        here.push(Crossing {
+                            on: i,
+                            also: None,
+                            at: p,
+                        });
                     }
                 }
                 _ => {
@@ -450,15 +456,35 @@ fn crossing_points(sources: &[Source], flat: f64) -> Result<Vec<Vec<Point>>, Ker
                     // cylinder's top and bottom circles seen from above (#317).
                     if j > i && !same_path(&paths, i, j, flat) {
                         for p in crate::crossings(&sources[i].flat, &sources[j].flat)? {
-                            cuts[i].push(p);
-                            cuts[j].push(p);
+                            here.push(Crossing {
+                                on: i,
+                                also: Some(j),
+                                at: p,
+                            });
                         }
                     }
                 }
             }
         }
+        Ok(here)
+    })?;
+    let mut cuts: Vec<Vec<Point>> = vec![Vec::new(); sources.len()];
+    for crossings in per_line {
+        for crossing in crossings {
+            cuts[crossing.on].push(crossing.at);
+            if let Some(j) = crossing.also {
+                cuts[j].push(crossing.at);
+            }
+        }
     }
     Ok(cuts)
+}
+
+/// A crossing found on line `on`, which is also on line `also` when that is set.
+struct Crossing {
+    on: usize,
+    also: Option<usize>,
+    at: Point,
 }
 
 /// The projected lines' sample points, each worked out when first needed.
@@ -686,6 +712,83 @@ mod tests {
 
     fn count(lines: &[DrawnLine], visible: bool) -> usize {
         lines.iter().filter(|l| l.visible == visible).count()
+    }
+
+    /// The crossings one line at a time finds: the loop before it was worked out on every core.
+    fn crossing_points_one_by_one(
+        sources: &[Source],
+        flat: f64,
+    ) -> Result<Vec<Vec<Point>>, KernelError> {
+        let boxes: Vec<([f64; 2], [f64; 2])> = sources.iter().map(|s| bounds2(&s.flat)).collect();
+        let overlap = |i: usize, j: usize| {
+            let (a, b) = (boxes[i], boxes[j]);
+            (0..2).all(|k| a.0[k] <= b.1[k] + flat && b.0[k] <= a.1[k] + flat)
+        };
+        let grid = Grid::of(&boxes, flat);
+        let paths: Vec<std::sync::OnceLock<Vec<Point>>> =
+            sources.iter().map(|_| std::sync::OnceLock::new()).collect();
+        let paths = Paths { sources, paths };
+        let mut cuts: Vec<Vec<Point>> = vec![Vec::new(); sources.len()];
+        for i in 0..sources.len() {
+            for j in grid.near(i) {
+                if i == j || !overlap(i, j) {
+                    continue;
+                }
+                match (ends(&sources[i].flat), ends(&sources[j].flat)) {
+                    (Some(a), Some(b)) => {
+                        if let Some(p) = line_crossing(a, b) {
+                            cuts[i].push(p);
+                        }
+                    }
+                    _ => {
+                        if j > i && !same_path(&paths, i, j, flat) {
+                            for p in crate::crossings(&sources[i].flat, &sources[j].flat)? {
+                                cuts[i].push(p);
+                                cuts[j].push(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(cuts)
+    }
+
+    #[test]
+    fn crossings_worked_out_on_every_core_are_those_one_line_at_a_time_finds() {
+        // Circles and squares crossing one another, in a grid (#203).
+        let mut curves: Vec<Curve> = Vec::new();
+        for i in 0..4 {
+            for j in 0..3 {
+                let (x, y) = (f64::from(i) * 4.0, f64::from(j) * 3.0);
+                curves.push(Curve::circle([x, y, 0.0], 5.0).unwrap());
+                let corners = vec![
+                    [x - 3.0, y - 3.0, 0.0],
+                    [x + 3.0, y - 3.0, 0.0],
+                    [x + 3.0, y + 3.0, 0.0],
+                    [x - 3.0, y + 3.0, 0.0],
+                ];
+                curves.push(Curve::polyline(corners, true).unwrap());
+            }
+        }
+        let view = top();
+        let scale = scene_scale(&[], &curves, &view).unwrap().unwrap();
+        let mut models: Vec<ModelLine> = Vec::new();
+        for (index, curve) in curves.iter().enumerate() {
+            for piece in pieces_of(curve) {
+                models.push((piece, LineKind::Curve, index, Vec::new()));
+            }
+        }
+        let sources = projected(models, &view, &scale);
+        let cuts = crossing_points(&sources, scale.flat).unwrap();
+        assert_eq!(
+            cuts,
+            crossing_points_one_by_one(&sources, scale.flat).unwrap()
+        );
+        assert!(
+            cuts.iter().any(|c| c.len() > 2),
+            "the lines cross one another"
+        );
     }
 
     #[test]
