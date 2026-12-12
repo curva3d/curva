@@ -165,3 +165,34 @@ fn faces_of_many_corners_go_out_as_n_gons_and_come_back_whole() {
 fn an_empty_mesh_goes_out_and_back() {
     assert_eq!(round_trip(&[Mesh::default()]), vec![Mesh::default()]);
 }
+
+#[test]
+fn a_ring_goes_out_as_an_n_gon_of_its_triangles_and_comes_back_a_ring() {
+    // A square ring of side 30 with a hole of side 10, in eight triangles, grouped as one n-gon.
+    let points: Vec<Point> = vec![
+        [0.0, 0.0, 0.0],
+        [30.0, 0.0, 0.0],
+        [30.0, 30.0, 0.0],
+        [0.0, 30.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [20.0, 10.0, 0.0],
+        [20.0, 20.0, 0.0],
+        [10.0, 20.0, 0.0],
+    ];
+    let mut faces: Vec<Vec<u32>> = Vec::new();
+    for i in 0..4_u32 {
+        let j = (i + 1) % 4;
+        faces.push(vec![i, j, 4 + j]);
+        faces.push(vec![i, 4 + j, 4 + i]);
+    }
+    let ring = Mesh::new(points, &faces[..]).unwrap().with_ngons(0.001);
+    assert_eq!(ring.ngon_groups().len(), 1);
+    let back = &round_trip(std::slice::from_ref(&ring))[0];
+    // The triangles, the group, and its outer loop and hole all come back as they went out.
+    assert_eq!(back, &ring);
+    assert_eq!(back.face_count(), 8);
+    assert_eq!(
+        back.ngon_groups()[0].loops(),
+        &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]
+    );
+}

@@ -15,14 +15,16 @@
 //! - a ring of eight coplanar triangles round a hole: "8 faces were merged into 1 n-gons", with an
 //!   n-gon whose boundary is the outer 4 corners only.
 //!
-//! Curva keeps a face of any number of corners, so a group becomes one polygon face: its boundary
-//! loop, in the triangles' direction. A face cannot have a hole, so a ring group stays as triangles;
-//! Rhino makes its n-gon over the whole square. That difference is for the owner to decide.
+//! Curva keeps a face of any number of corners, so a group with one boundary loop becomes one
+//! polygon face: that loop, in the triangles' direction. A ring cannot be one face (a face has no
+//! hole), so it stays as its triangles, grouped with its outer and inner loops (see
+//! [`Mesh::ngon_groups`]). Rhino draws the n-gon over the whole square, its outer loop only; Curva
+//! keeps the hole, because the triangles are the surface.
 //!
 //! The command's prompt is not wired; its wording is **to confirm on screen**.
 
 use crate::mesh::NewCorner;
-use crate::{Mesh, Point};
+use crate::{Mesh, NgonGroup, Point};
 use std::collections::{HashMap, HashSet};
 
 fn minus(a: Point, b: Point) -> Point {
@@ -44,7 +46,8 @@ fn dot(a: Point, b: Point) -> f64 {
 impl Mesh {
     /// The mesh with each group of connected triangles whose corners all lie within `tolerance` of
     /// the plane of the group's seed triangle made into one polygon face, its boundary loop. A
-    /// group whose boundary is not one loop (a ring) stays as triangles. See the module notes.
+    /// group whose boundary is more than one loop (a ring) stays as its triangles, grouped with its
+    /// loops (see [`Mesh::ngon_groups`]). See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-add-ngons
     pub fn with_ngons(&self, tolerance: f64) -> Self {
@@ -61,6 +64,7 @@ impl Mesh {
         let mut claimed = vec![false; n];
         let mut absorbed = vec![false; n];
         let mut polygon_at: HashMap<usize, Vec<NewCorner>> = HashMap::new();
+        let mut rings: Vec<Vec<usize>> = Vec::new();
         for (seed, seed_unit) in unit.iter().enumerate() {
             let Some(normal) = *seed_unit else { continue };
             if claimed[seed] {
@@ -98,19 +102,41 @@ impl Mesh {
             for &f in &group {
                 claimed[f] = true;
             }
-            if let Some(corners) = self.boundary_loop(&group) {
-                for &f in &group {
-                    absorbed[f] = true;
+            match self.boundary_loop(&group) {
+                Some(corners) => {
+                    for &f in &group {
+                        absorbed[f] = true;
+                    }
+                    let first = group.iter().copied().min().unwrap_or(seed);
+                    polygon_at.insert(first, corners);
                 }
-                let first = group.iter().copied().min().unwrap_or(seed);
-                polygon_at.insert(first, corners);
+                None if self
+                    .triangle_boundary(&group)
+                    .is_some_and(|loops| loops.len() > 1) =>
+                {
+                    rings.push(group);
+                }
+                None => {}
             }
         }
-        let mut faces: Vec<Vec<NewCorner>> = Vec::with_capacity(n);
+        self.made_from(&absorbed, polygon_at, rings)
+    }
+
+    /// The mesh made from the faces `with_ngons` keeps: each polygon of `polygon_at`, and each face
+    /// not `absorbed`, with each of `rings` made into an n-gon group.
+    fn made_from(
+        &self,
+        absorbed: &[bool],
+        mut polygon_at: HashMap<usize, Vec<NewCorner>>,
+        rings: Vec<Vec<usize>>,
+    ) -> Self {
+        let mut faces: Vec<Vec<NewCorner>> = Vec::with_capacity(absorbed.len());
+        let mut made_at = vec![usize::MAX; absorbed.len()];
         for (f, &is_absorbed) in absorbed.iter().enumerate() {
             if let Some(corners) = polygon_at.remove(&f) {
                 faces.push(corners);
             } else if !is_absorbed {
+                made_at[f] = faces.len();
                 faces.push(
                     self.face_range(f)
                         .map(|c| NewCorner {
@@ -122,7 +148,12 @@ impl Mesh {
                 );
             }
         }
-        self.rebuilt(&self.all_vertices(), &faces)
+        let made = self.rebuilt(&self.all_vertices(), &faces);
+        let groups: Vec<NgonGroup> = rings
+            .into_iter()
+            .filter_map(|ring| ring_group(&made, ring.iter().map(|&f| made_at[f]).collect()))
+            .collect();
+        made.with_ngon_groups_unchecked(groups)
     }
 
     /// The unit normal of a triangle, or `None` when it is not a triangle or has no area.
@@ -182,6 +213,35 @@ impl Mesh {
         }
         (v == start && loop_corners.len() == boundary.len()).then_some(loop_corners)
     }
+}
+
+/// The triangles `faces` of `mesh` as an n-gon group, its outer loop (the one of largest area)
+/// first. `None` unless they bound more than one loop, or a face is out of range.
+fn ring_group(mesh: &Mesh, faces: Vec<usize>) -> Option<NgonGroup> {
+    if faces.iter().any(|&f| f >= mesh.face_count()) {
+        return None;
+    }
+    let mut loops = mesh.triangle_boundary(&faces)?;
+    if loops.len() < 2 {
+        return None;
+    }
+    let area = |lp: &[u32]| loop_area(mesh.vertices(), lp);
+    let outer = (0..loops.len()).max_by(|&a, &b| area(&loops[a]).total_cmp(&area(&loops[b])))?;
+    loops.swap(0, outer);
+    Some(NgonGroup::new(faces, loops))
+}
+
+/// Twice the area of a loop of points, as the length of Newell's vector (enough to compare loops).
+fn loop_area(points: &[Point], lp: &[u32]) -> f64 {
+    let mut sum = [0.0_f64; 3];
+    for (k, &a) in lp.iter().enumerate() {
+        let p = points[a as usize];
+        let q = points[lp[(k + 1) % lp.len()] as usize];
+        sum[0] += p[1] * q[2] - p[2] * q[1];
+        sum[1] += p[2] * q[0] - p[0] * q[2];
+        sum[2] += p[0] * q[1] - p[1] * q[0];
+    }
+    dot(sum, sum).sqrt()
 }
 
 #[cfg(test)]
@@ -314,9 +374,9 @@ mod tests {
     }
 
     #[test]
-    fn a_ring_round_a_hole_stays_as_triangles() {
-        // Rhino 8 makes one n-gon over the outer 4 corners. A Curva face cannot have a hole, so the
-        // eight triangles stay: a difference, for the owner to decide.
+    fn a_ring_round_a_hole_stays_as_triangles_grouped_with_its_loops() {
+        // Rhino 8 makes one n-gon over the outer 4 corners. A face cannot have a hole, so the eight
+        // triangles stay, and the group keeps the outer loop and the hole's loop.
         let outer = [
             [0.0, 0.0, 0.0],
             [30.0, 0.0, 0.0],
@@ -336,7 +396,21 @@ mod tests {
             faces.push(vec![i, j, 4 + j]);
             faces.push(vec![i, 4 + j, 4 + i]);
         }
-        let ring = Mesh::new(points, &faces[..]).unwrap();
-        assert_eq!(ring.with_ngons(TOLERANCE).face_count(), 8);
+        let ring = Mesh::new(points, &faces[..]).unwrap().with_ngons(TOLERANCE);
+        assert_eq!(ring.face_count(), 8);
+        let groups = ring.ngon_groups();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].faces(), &(0..8).collect::<Vec<usize>>()[..]);
+        assert_eq!(groups[0].loops(), &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]);
+    }
+
+    #[test]
+    fn a_joined_pair_has_no_group() {
+        assert!(
+            pair(10.0, 0.0)
+                .with_ngons(TOLERANCE)
+                .ngon_groups()
+                .is_empty()
+        );
     }
 }
