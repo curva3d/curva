@@ -439,6 +439,13 @@ impl Curva {
         }
     }
 
+    /// The dialogs that open over the window, in the order they are shown.
+    fn dialogs(&mut self, ui: &mut egui::Ui) {
+        self.approval_window(ui);
+        self.recovery_window(ui);
+        self.close_prompt(ui);
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.take_ui_pictures(ui.ctx());
         self.apply_theme(ui.ctx());
@@ -468,9 +475,7 @@ impl Curva {
         let (free, reach) = self.panels(ui.ctx(), ui.max_rect());
         self.keep_agent_link(ui.ctx());
         self.serve_agents();
-        self.approval_window(ui);
-        self.recovery_window(ui);
-        self.close_prompt(ui);
+        self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
         self.unit_question(ui.ctx());
