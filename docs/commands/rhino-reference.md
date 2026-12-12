@@ -121,6 +121,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelOpenPolysrf | none: adds the open polysurfaces (#851) | none | none | done |
 | SelClosedSrf | none | none | none | partly |
 | SelOpenSrf | none | none | none | partly |
+| SelMesh | none: adds every mesh, open or closed (measured in Rhino 8 headless, 13 December 2026) | none | none | partly |
+| SelClosedMesh | none: adds the meshes with no open edge (measured in Rhino 8 headless, 13 December 2026) | none | none | partly |
+| SelOpenMesh | none: adds the meshes with an open edge (measured in Rhino 8 headless, 13 December 2026) | none | none | partly |
 | SelTrimmedSrf | none: adds the single surfaces that are trimmed (#851) | none | none | done |
 | SelUntrimmedSrf | none: adds the single surfaces that are not, a sphere included (#851) | none | none | done |
 | SelPlanarSrf | none: adds the single surfaces that are exactly flat (openNURBS's zero tolerance, whatever the model's), trimmed or not; polysurfaces are left out, flat ones too (#851) | none | none | done |

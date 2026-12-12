@@ -23,6 +23,7 @@ pub(crate) mod sel_last;
 pub(crate) mod sel_layer;
 pub(crate) mod sel_line;
 pub(crate) mod sel_linetype;
+pub(crate) mod sel_mesh;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
@@ -55,6 +56,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("SelClosedSrf", [], false, false, sel_body::SelClosedSrf),
     listed!("SelOpenSrf", [], false, false, sel_body::SelOpenSrf),
+    listed!("SelMesh", [], false, false, sel_mesh::SelMesh),
+    listed!("SelClosedMesh", [], false, false, sel_mesh::SelClosedMesh),
+    listed!("SelOpenMesh", [], false, false, sel_mesh::SelOpenMesh),
     listed!("SelPt", [], false, false, sel_pt::SelPt),
     listed!("SelName", [], false, false, sel_name::SelName),
     listed!("SelLayer", [], false, false, sel_layer::SelLayer),
