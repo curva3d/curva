@@ -296,8 +296,7 @@ impl Writer<'_> {
             }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => (Vec::new(), "surfaces and solids"),
-            // Not written to DXF yet (its MESH and POLYFACE entities are for later).
-            Shape::Mesh(_) => (Vec::new(), "meshes"),
+            Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
             Shape::SubD(_) => (Vec::new(), "SubDs"),
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
@@ -314,6 +313,7 @@ impl Writer<'_> {
         };
         self.name_styles(object, &mut made);
         self.stamp(object, &mut made);
+        meshes::records_like_polyline(&mut made);
         (made, kind)
     }
 
@@ -556,6 +556,24 @@ pub fn export(
         let mut next_viewport: i16 = 2;
         for (index, layout) in doc.state().layouts.iter().enumerate() {
             writer.layout(index, layout, &mut next_viewport)?;
+        }
+        // Every block, placed or not, as Rhino keeps them (#1048); the placed ones are written
+        // already. Built copies of OPO objects are the document's own, not blocks.
+        let every: Vec<u64> = doc
+            .state()
+            .blocks
+            .iter()
+            .filter(|b| b.opo.is_none())
+            .map(|b| b.id)
+            .collect();
+        for id in every {
+            writer.block(id);
+        }
+        // Every layer, with something on it or not, as Rhino writes them (#1052); those in use
+        // are written already.
+        let every: Vec<u64> = doc.state().layers.iter().map(|l| l.id).collect();
+        for id in every {
+            writer.layer(id);
         }
     }
     let bytes = match format {

@@ -202,7 +202,9 @@ impl Body {
             .map_err(|e| KernelError(format!("a B-rep Curva cannot read: {e}")))?;
         let (body, _) = EngineBody::from_record(&squared_planes(&canonical.brep), true)
             .map_err(|e| failed("reading a B-rep", e))?;
-        Self::made(&body)
+        // Held as it is: its native text is written only if something asks for it, and the
+        // read-back `made` does would give the same faces again.
+        Ok(Self::held(body))
     }
 
     /// The body as the engine's portable record, for writing it in another format.
