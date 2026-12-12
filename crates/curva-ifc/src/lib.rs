@@ -411,7 +411,43 @@ fn write_wall(
             Arg::Enum("STANDARD"),
         ],
     );
+    let wall_type = type_object(w, ids, "IFCWALLTYPE", &wall.name, &[Arg::Enum("STANDARD")]);
+    relate_by_type(w, ids, &[id], wall_type);
     (id, placement)
+}
+
+/// A type object the occurrences of one kind refer to: a wall type, a door type. Its attributes
+/// after the name are `extra` (for a door type, its operation and the rest).
+fn type_object(w: &mut Writer, ids: &mut Ids, entity: &str, name: &str, extra: &[Arg]) -> u32 {
+    let mut args = vec![
+        Arg::Text(ids.next()),
+        Arg::Nil,
+        Arg::Text(name.to_owned()),
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+    ];
+    args.extend(extra.iter().cloned());
+    w.add(entity, &args)
+}
+
+/// Relates occurrences to their type (IFCRELDEFINESBYTYPE).
+fn relate_by_type(w: &mut Writer, ids: &mut Ids, objects: &[u32], typ: u32) {
+    let g = ids.next();
+    w.add(
+        "IFCRELDEFINESBYTYPE",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(objects.iter().map(|&o| Arg::Ref(o)).collect()),
+            Arg::Ref(typ),
+        ],
+    );
 }
 
 /// An opening's void and, when a door fills it, the door. Returns (void, door).
@@ -472,7 +508,12 @@ fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    w.add(
+    let operation = if opening.hinge_left {
+        "SINGLE_SWING_LEFT"
+    } else {
+        "SINGLE_SWING_RIGHT"
+    };
+    let door = w.add(
         "IFCDOOR",
         &[
             Arg::Text(g),
@@ -486,14 +527,25 @@ fn write_door(
             Arg::Real(opening.height),
             Arg::Real(opening.width),
             Arg::Enum("DOOR"),
-            Arg::Enum(if opening.hinge_left {
-                "SINGLE_SWING_LEFT"
-            } else {
-                "SINGLE_SWING_RIGHT"
-            }),
+            Arg::Enum(operation),
             Arg::Nil,
         ],
-    )
+    );
+    // One door type per door, named after it: the same operation and no shared type yet.
+    let door_type = type_object(
+        w,
+        ids,
+        "IFCDOORTYPE",
+        name,
+        &[
+            Arg::Enum("DOOR"),
+            Arg::Enum(operation),
+            Arg::Nil,
+            Arg::Nil,
+        ],
+    );
+    relate_by_type(w, ids, &[door], door_type);
+    door
 }
 
 /// A box in the local frame: a rectangle centred at `centre` in plan, extruded `height` up.
@@ -618,6 +670,22 @@ mod tests {
         }
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT("));
+    }
+
+    #[test]
+    fn every_wall_and_door_has_its_type_and_a_relation_to_it() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1);
+        assert_eq!(text.matches("=IFCDOORTYPE(").count(), 1);
+        // One relation for the wall, one for the door.
+        assert_eq!(text.matches("=IFCRELDEFINESBYTYPE(").count(), 2);
+        assert!(text.contains(",$,$,$,(#"), "a relation lists its objects");
+        // The door type carries the door's operation.
+        let door_type = text
+            .lines()
+            .find(|l| l.contains("=IFCDOORTYPE("))
+            .expect("a door type");
+        assert!(door_type.contains(".SINGLE_SWING_LEFT."), "{door_type}");
     }
 
     #[test]
