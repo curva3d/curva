@@ -1,6 +1,6 @@
 # Plan: reorganising the print panel
 
-**Status:** Draft for the owner's discussion · 21 November 2026 (features stream, #491).
+**Status:** Approved by the owner on 26 November 2026, as recommended (his answers are in the decisions section). Drafted 21 November 2026 (features stream, #491).
 **Covers:** the owner's note of 21 November 2026: "print ui panel is not good, let's research how
 Archicad and Vectorworks and Rhino do it and suggest how to organise the print ui panel".
 **Builds on:** `drawing-output.md` §1 (approved: Rhino 8's Print dialog as a panel).

@@ -1,6 +1,6 @@
-# Spec draft: shortcut and mouse profiles
+# Spec: shortcut and mouse profiles
 
-**Status:** Draft for the owner's discussion · 21 November 2026 (features stream, #489).
+**Status:** Approved by the owner on 26 November 2026, as recommended (his answers are in the decisions section). Drafted 21 November 2026 (features stream, #489).
 **Covers:** the owner's request of 21 November 2026: a Settings page for shortcut profiles, with
 templates following Rhino, SketchUp, Archicad, Revit, Vectorworks, AutoCAD, Blender, Fusion 360 and
 SolidWorks (the owner's list of 26 November 2026),
