@@ -1,17 +1,32 @@
 //! `Copy`, as in Rhino: places copies of objects at each point given, until Enter. Enter for the
 //! point to copy from takes the middle of the box around them, as in Rhino 8. `InPlace` adds a
 //! copy where the objects are and ends; `Vertical` places copies straight up or down from the
-//! plane being drawn on. Rhino's `FromLastPoint`, `UseLastDistance` and `UseLastDirection` are
-//! still to come (`docs/commands/rhino-reference.md`).
+//! plane being drawn on. `FromLastPoint` takes the point the last copy went to as the base; the
+//! other two keep the last copy's distance or direction from the base, as Rhino 8's help says
+//! (#849). Their prompts are to confirm on screen.
 
 use crate::Message;
 use crate::commands::edit::move_objects::{end, end_step, start};
 use crate::commands::{Change, changed};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_kernel::sub;
+use curva_kernel::{Point, sub};
 
 const VERTICAL: &str = "Vertical";
 const IN_PLACE: &str = "InPlace";
+const FROM_LAST_POINT: &str = "FromLastPoint";
+const USE_LAST_DISTANCE: &str = "UseLastDistance";
+const USE_LAST_DIRECTION: &str = "UseLastDirection";
+
+/// The length of a vector.
+fn length(v: Point) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+
+/// `v` scaled to length `len`, or `None` when `v` has no direction.
+fn along(v: Point, len: f64) -> Option<Point> {
+    let n = length(v);
+    (n > 1e-12).then(|| v.map(|c| c / n * len))
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -23,6 +38,9 @@ impl Recipe for CopyObjects {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(VERTICAL, false),
         OptionDef::finish(IN_PLACE),
+        OptionDef::toggle(FROM_LAST_POINT, false),
+        OptionDef::toggle(USE_LAST_DISTANCE, false),
+        OptionDef::toggle(USE_LAST_DIRECTION, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -39,14 +57,20 @@ impl Recipe for CopyObjects {
             return steps;
         };
         // One step per copy placed, then one more, which Enter answers to end.
+        let to_options = [
+            VERTICAL,
+            FROM_LAST_POINT,
+            USE_LAST_DISTANCE,
+            USE_LAST_DIRECTION,
+        ];
         for _ in 2..cx.values.len() {
-            steps.push(end_step(cx, "prompt.copy.to", from).offering(&[VERTICAL]));
+            steps.push(end_step(cx, "prompt.copy.to", from).offering(&to_options));
         }
         // Enter for the point to copy from does not end the copies.
         if cx.values.len() == 2 || cx.values.last() != Some(&Value::Empty) {
             steps.push(
                 end_step(cx, "prompt.copy.to", from)
-                    .offering(&[VERTICAL])
+                    .offering(&to_options)
                     .optional(),
             );
         }
@@ -60,11 +84,46 @@ impl Recipe for CopyObjects {
         let mut changes: Vec<Change> = Vec::new();
         let mut guides = Vec::new();
         if let Some(from) = start(cx, 1) {
+            // The last copy's target and the vector it moved by.
+            let mut last: Option<(Point, Point)> = None;
             for value in &cx.values[2..] {
-                if let Some(to) = end(cx, from, Some(value)) {
-                    changes.push(Change::Move(sub(to, from)));
-                    guides.extend(curva_kernel::Curve::line(from, to).ok());
-                }
+                let Some(aimed) = end(cx, from, Some(value)) else {
+                    continue;
+                };
+                let origin = match last {
+                    Some((to, _)) if cx.toggle(FROM_LAST_POINT) => to,
+                    _ => from,
+                };
+                // Without a last copy, or with neither option on, the copy goes where it was aimed.
+                let to = match last {
+                    Some((_, vector))
+                        if cx.toggle(USE_LAST_DISTANCE) || cx.toggle(USE_LAST_DIRECTION) =>
+                    {
+                        let aimed_vector = sub(aimed, origin);
+                        let direction = if cx.toggle(USE_LAST_DIRECTION) {
+                            vector
+                        } else {
+                            aimed_vector
+                        };
+                        let distance = if cx.toggle(USE_LAST_DISTANCE) {
+                            length(vector)
+                        } else {
+                            length(aimed_vector)
+                        };
+                        along(direction, distance).map_or(aimed, |offset| {
+                            [
+                                origin[0] + offset[0],
+                                origin[1] + offset[1],
+                                origin[2] + offset[2],
+                            ]
+                        })
+                    }
+                    _ => aimed,
+                };
+                let vector = sub(to, origin);
+                changes.push(Change::Move(vector));
+                guides.extend(curva_kernel::Curve::line(origin, to).ok());
+                last = Some((to, vector));
             }
         }
         if cx.mode == Some(IN_PLACE) {
@@ -175,5 +234,53 @@ mod tests {
         let objects = &doc.state().objects;
         assert_eq!(objects.len(), 2);
         assert_eq!(objects[0].shape, objects[1].shape);
+    }
+
+    /// Rhino 8's help: FromLastPoint Yes uses the point the last object was copied to as the base.
+    #[test]
+    fn from_last_point_uses_the_last_copy_as_the_base() {
+        let mut doc = one_selected_line();
+        run(
+            &mut doc,
+            &["copy", "0,0", "5,0", "fromlastpoint", "0,5", ""],
+        );
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3);
+        assert_eq!(
+            *objects[2].curve().unwrap(),
+            Curve::line([-5.0, 5.0, 0.0], [-4.0, 5.0, 0.0]).unwrap()
+        );
+    }
+
+    /// Rhino 8's help: UseLastDistance Yes places the next copy at the last copy's distance.
+    #[test]
+    fn use_last_distance_keeps_the_last_distance_from_the_base() {
+        let mut doc = one_selected_line();
+        run(
+            &mut doc,
+            &["copy", "0,0", "5,0", "uselastdistance", "0,3", ""],
+        );
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3);
+        assert_eq!(
+            *objects[2].curve().unwrap(),
+            Curve::line([0.0, 5.0, 0.0], [1.0, 5.0, 0.0]).unwrap()
+        );
+    }
+
+    /// Rhino 8's help: UseLastDirection Yes places the next copy at the last copy's angle.
+    #[test]
+    fn use_last_direction_keeps_the_last_angle_from_the_base() {
+        let mut doc = one_selected_line();
+        run(
+            &mut doc,
+            &["copy", "0,0", "5,0", "uselastdirection", "0,3", ""],
+        );
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3);
+        assert_eq!(
+            *objects[2].curve().unwrap(),
+            Curve::line([3.0, 0.0, 0.0], [4.0, 0.0, 0.0]).unwrap()
+        );
     }
 }
