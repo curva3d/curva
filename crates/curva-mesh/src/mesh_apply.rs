@@ -150,4 +150,29 @@ mod tests {
         // Vertex 0 has two texture coordinates; vertex 2 one, used twice.
         assert_eq!(applied.vertex_count(), 5);
     }
+
+    #[test]
+    fn a_plane_wraps_onto_a_trimmed_face_by_the_surface_under_its_trim() {
+        // A disc of radius 5 is trimmed; ApplyMesh uses the plane under the circle, over its whole
+        // domain, so the texture corner (1, 1) lands on that domain's last corner.
+        let circle = curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap();
+        let disc = Body::planar(&[circle]).unwrap();
+        assert!(disc.face_is_trimmed(0).unwrap());
+        let whole = disc.face_surface_whole(0).unwrap().unwrap();
+        let applied = plane().applied_to(&whole).unwrap().unwrap();
+        let [[_, u1], [_, v1]] = whole.domain();
+        let Attribute::PerVertex(texture) = applied.texture() else {
+            panic!("the applied mesh keeps its texture coordinates");
+        };
+        let last = texture
+            .iter()
+            .position(|t| *t == [1.0, 1.0])
+            .expect("a corner at (1, 1)");
+        let corner = applied.vertices()[last];
+        let want = whole.point(u1, v1);
+        assert!(
+            (0..3).all(|k| (corner[k] - want[k]).abs() < 1e-9),
+            "{corner:?} vs {want:?}"
+        );
+    }
 }

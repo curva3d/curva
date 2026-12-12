@@ -39,8 +39,9 @@ impl Recipe for ApplyMesh {
         let Some((_, body)) = bodies_of(cx.doc, objects(cx, 1)).into_iter().next() else {
             return Err(Message::new("error.applymesh_surface"));
         };
-        let surface = match body.untrimmed_face_surfaces() {
-            Ok(faces) if faces.len() == 1 => faces.into_iter().next().flatten(),
+        // One face, trimmed or not: Rhino wraps the mesh onto the surface under the trim.
+        let surface = match body.face_surfaces() {
+            Ok(faces) if faces.len() == 1 => body.face_surface_whole(0).ok().flatten(),
             _ => None,
         }
         .ok_or_else(|| Message::new("error.applymesh_surface"))?;
