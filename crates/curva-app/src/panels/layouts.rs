@@ -456,3 +456,30 @@ fn paper_choices(ui: &mut egui::Ui, layout: &Layout) -> Option<Asked> {
     }
     asked
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::layouts::paper_size;
+
+    #[test]
+    fn a_standard_sheet_is_named_whichever_way_it_lies() {
+        let mut doc = Document::default();
+        let paper = paper_size("A3").unwrap();
+        let portrait = doc.add_layout("Plans".to_owned(), paper, false);
+        let landscape = doc.add_layout("Sections".to_owned(), paper, true);
+        assert_eq!(paper_words(doc.layout(portrait).unwrap()), "A3");
+        assert_eq!(paper_words(doc.layout(landscape).unwrap()), "A3");
+    }
+
+    #[test]
+    fn another_sheet_is_its_size_in_its_unit() {
+        let mut doc = Document::default();
+        let metric =
+            doc.add_layout_sized("Detail".to_owned(), [301.0, 199.0], PaperUnit::Millimetres);
+        let imperial = doc.add_layout_sized("Card".to_owned(), [8.0, 5.0], PaperUnit::Inches);
+        assert_eq!(paper_words(doc.layout(metric).unwrap()), "301 × 199 mm");
+        assert_eq!(paper_words(doc.layout(imperial).unwrap()), "8 × 5 in");
+    }
+}
