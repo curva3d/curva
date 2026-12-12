@@ -8,6 +8,12 @@ stream reads this page first, every session, and follows the directions below. N
 *Each direction says which stream, what, why and since when. The orchestrator removes it here when
 it is lifted.*
 
+0. **Issues moved between streams on 12 December 2026.** Display takes #491 (print panel plan),
+   then #490 (layouts and views panel plan), and #1149 (DXF/DWG lose object names), moved from
+   features. Features keeps #1147 and #1148, the other DXF/DWG round-trip losses, after its
+   shortcut profile drafts (#489). Why: display has no unclaimed display item left, and features
+   holds #489 plus the round-trip bugs from testing's audit. Interop issues carry "Interop:" at
+   the start of the title (no label).
 1. **All streams: the owner talks only to the orchestrator; never wait on him** (since 6 December
    2026, the owner's words). Why: streams were found idle, waiting for answers he had already
    given or for checks to finish. When you need a decision, send it to the orchestrator session
