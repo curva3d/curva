@@ -20,12 +20,12 @@ fn key(p: Point) -> [u64; 3] {
 }
 
 impl Mesh {
-    /// The mesh of the closed loops of three or four lines among `segments`, one face per loop,
-    /// or `None` when no loop qualifies (Rhino's "Lines did not form any polygon."). A point is
+    /// The mesh of the closed loops of three or four lines among `segments`, one face per loop.
+    /// `Ok(None)` when no loop qualifies (Rhino's "Lines did not form any polygon."). A point is
     /// shared by lines at the same place; a loop's points must each be joined to exactly two lines.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-from-lines
-    pub fn from_line_loops(segments: &[(Point, Point)]) -> Option<Result<Mesh, MeshError>> {
+    pub fn from_line_loops(segments: &[(Point, Point)]) -> Result<Option<Mesh>, MeshError> {
         let mut ids: HashMap<[u64; 3], u32> = HashMap::new();
         let mut points: Vec<Point> = Vec::new();
         let mut id_of = |p: Point, points: &mut Vec<Point>| -> u32 {
@@ -86,7 +86,7 @@ impl Mesh {
             }
         }
         if faces.is_empty() {
-            return None;
+            return Ok(None);
         }
         // Keep only the points the faces use, renumbered in the order they first appear.
         let mut remap: HashMap<u32, u32> = HashMap::new();
@@ -104,7 +104,7 @@ impl Mesh {
                 .collect();
             out_faces.push(corners);
         }
-        Some(Mesh::new(out_points, &out_faces[..]))
+        Mesh::new(out_points, &out_faces[..]).map(Some)
     }
 }
 
@@ -159,7 +159,11 @@ mod tests {
                 [10.0 * a.cos(), 10.0 * a.sin(), 0.0]
             })
             .collect();
-        assert!(Mesh::from_line_loops(&loop_segments(&pentagon)).is_none());
+        assert!(
+            Mesh::from_line_loops(&loop_segments(&pentagon))
+                .unwrap()
+                .is_none()
+        );
         let square = [
             [0.0, 0.0, 0.0],
             [10.0, 0.0, 0.0],
@@ -167,6 +171,6 @@ mod tests {
             [0.0, 10.0, 0.0],
         ];
         let open = &loop_segments(&square)[..3];
-        assert!(Mesh::from_line_loops(open).is_none());
+        assert!(Mesh::from_line_loops(open).unwrap().is_none());
     }
 }
