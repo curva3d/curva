@@ -16,6 +16,9 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         parallel: true,
         lens: None,
         style: style.map(str::to_owned),
+        hidden_layers: None,
+        sun: None,
+        locked: false,
     }
 }
 
@@ -64,4 +67,56 @@ fn a_style_named_as_a_built_in_one_is_not_brought_in_over_the_built_in() {
     let back = through_a_file(&doc);
     assert!(back.model_style("Quiet").is_some());
     assert!(back.style_named("Shaded").is_some());
+}
+
+#[test]
+fn a_views_own_layers_sun_and_lock_come_back_from_a_3dm_file() {
+    let mut doc = Document::default();
+    let walls = doc.add_layer("Walls".to_owned());
+    let _trees = doc.add_layer("Trees".to_owned());
+    let mut plan = saved_view("Submission", None);
+    plan.hidden_layers = Some(vec![walls]);
+    plan.sun = Some([135.0, 30.0]);
+    plan.locked = true;
+    doc.save_view(plan);
+    doc.save_view(saved_view("Client", None));
+
+    let back = through_a_file(&doc);
+
+    let submission = back.saved_view("Submission").unwrap();
+    let hidden = submission
+        .hidden_layers
+        .as_ref()
+        .expect("the view kept its layers");
+    let hidden_names: Vec<&str> = hidden
+        .iter()
+        .filter_map(|id| back.state().layers.iter().find(|l| l.id == *id))
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(hidden_names, ["Walls"]);
+    assert_eq!(hidden.len(), 1);
+    assert_eq!(submission.sun, Some([135.0, 30.0]));
+    assert!(submission.locked);
+    let client = back.saved_view("Client").unwrap();
+    assert_eq!(client.hidden_layers, None);
+    assert_eq!(client.sun, None);
+    assert!(!client.locked);
+}
+
+#[test]
+fn a_model_file_keeps_each_views_layers_sun_and_lock() {
+    let folder = std::env::temp_dir().join("curva-view-items-test");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("views.curva");
+    let mut doc = Document::default();
+    let walls = doc.add_layer("Walls".to_owned());
+    let mut view = saved_view("Submission", Some("Quiet"));
+    view.hidden_layers = Some(vec![walls]);
+    view.sun = Some([200.0, 45.0]);
+    view.locked = true;
+    doc.save_view(view.clone());
+    doc.save(&path).unwrap();
+    let opened = Document::open(&path).unwrap();
+    let _ = std::fs::remove_dir_all(&folder);
+    assert_eq!(opened.saved_view("Submission"), Some(&view));
 }

@@ -33,6 +33,18 @@ pub struct SavedView {
     /// before styles were kept do.
     #[serde(default)]
     pub style: Option<String>,
+    /// The layers this view hides, by layer id, so a view keeps its own layer state (spec
+    /// `views-and-styles.md` §1.4). `None` for a view saved before views kept layers: it shows
+    /// the modelling layers, as before.
+    #[serde(default)]
+    pub hidden_layers: Option<Vec<u64>>,
+    /// The view's sun, as compass degrees clockwise from north and height in degrees (spec
+    /// §1.5); `None` takes the sun of its style.
+    #[serde(default)]
+    pub sun: Option<[f64; 2]>,
+    /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
+    #[serde(default)]
+    pub locked: bool,
 }
 
 impl Document {
@@ -187,6 +199,9 @@ mod tests {
             parallel: false,
             lens: None,
             style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
         }
     }
 
@@ -291,6 +306,9 @@ mod opened_tests {
             parallel: kind != "Perspective",
             lens: None,
             style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
         }
     }
 

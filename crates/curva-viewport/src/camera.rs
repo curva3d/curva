@@ -476,6 +476,9 @@ impl Camera {
             parallel: self.parallel,
             lens: Some(self.lens_length),
             style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
         }
     }
 
