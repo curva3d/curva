@@ -451,6 +451,11 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Double-clicking a wall or door selects it, so its settings show in Properties.
+        if self.opo_double_click(pane, response, size) {
+            self.panes[pane].gestures.drop_press();
+            return;
+        }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
         if response.secondary_clicked() {
             self.enter_requested = true;
