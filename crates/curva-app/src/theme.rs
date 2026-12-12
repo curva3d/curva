@@ -181,6 +181,9 @@ pub struct Settings {
     pub reduce_motion: bool,
     /// Two fingers on a trackpad orbit and pan the views instead of zooming (#876).
     pub trackpad: bool,
+    /// What each drag does to a view, tried in order and the first that fits wins: Curva's own
+    /// profile is the drags it made before profiles (#489).
+    pub navigation: Vec<crate::navigation::Rule>,
 }
 
 impl Default for Settings {
@@ -201,6 +204,7 @@ impl Default for Settings {
             increased_contrast: false,
             reduce_motion: false,
             trackpad: false,
+            navigation: crate::navigation::curva_rules(),
         }
     }
 }
