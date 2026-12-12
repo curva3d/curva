@@ -36,11 +36,11 @@ impl Mesh {
         // point numbers: a welded edge. Unwelded edges split into two keys, one user each.
         let mut next: Vec<Vec<usize>> = vec![Vec::new(); faces.len()];
         for who in users.values() {
-            if let [f, g] = who[..] {
-                if f != g {
-                    next[f].push(g);
-                    next[g].push(f);
-                }
+            if let [f, g] = who[..]
+                && f != g
+            {
+                next[f].push(g);
+                next[g].push(f);
             }
         }
         let mut seen = vec![false; faces.len()];
