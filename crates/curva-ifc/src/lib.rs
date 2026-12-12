@@ -1,0 +1,715 @@
+//! IFC 4.3 files written by Curva (decision 0031), in the Reference View: a building's storey with
+//! its walls, the openings cut in them, and the doors that fill the openings. Curva writes the file
+//! itself; IFClite reads it back as a cross-check (test-only, never shipped).
+//!
+//! Lengths are in millimetres, as the file's units say. Angles are not used: a wall is a straight
+//! line in plan, from `start` to `end`, standing on `base` and rising `height`.
+//!
+//! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
+//! and wall types. Those are the later steps of #1064.
+
+mod step;
+
+use step::{Arg, Writer};
+
+/// A building to write: one site, one building, one storey.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Building {
+    /// The project's name.
+    pub name: String,
+    /// The storey's name, such as "Ground floor".
+    pub storey: String,
+    /// The walls on the storey.
+    pub walls: Vec<Wall>,
+}
+
+/// A straight wall, drawn as a line in plan and extruded up.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wall {
+    /// The wall's name.
+    pub name: String,
+    /// Its start, in plan (x, y), in millimetres.
+    pub start: [f64; 2],
+    /// Its end, in plan (x, y), in millimetres.
+    pub end: [f64; 2],
+    /// The height of its underside above the storey.
+    pub base: f64,
+    /// Its height from the base.
+    pub height: f64,
+    /// Its thickness, centred on the line from start to end.
+    pub thickness: f64,
+    /// The openings cut in it.
+    pub openings: Vec<Opening>,
+    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same.
+    pub is_external: bool,
+}
+
+/// An opening in a wall, and the door that fills it, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opening {
+    /// Distance from the wall's start to the opening's near side, along the wall.
+    pub along: f64,
+    /// Its width along the wall.
+    pub width: f64,
+    /// Its sill: height of its underside above the wall's base.
+    pub sill: f64,
+    /// Its height from the sill.
+    pub height: f64,
+    /// The door in it, by name, when a door fills the opening.
+    pub door: Option<String>,
+    /// Whether the door's hinge is on the left (`SINGLE_SWING_LEFT`), else on the right.
+    pub hinge_left: bool,
+}
+
+/// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
+/// clean.
+const VOID_OVERHANG: f64 = 10.0;
+
+/// The thickness of a door leaf, in millimetres.
+const DOOR_LEAF: f64 = 40.0;
+
+/// The Reference View's header: the view definition and the schema.
+const HEADER: &str = "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\n\
+FILE_NAME('curva.ifc','',(''),(''),'Curva','Curva','');\n\
+FILE_SCHEMA(('IFC4X3_ADD2'));\n";
+
+/// The building as an IFC 4.3 Reference View file, as text.
+#[must_use]
+pub fn reference_view(building: &Building) -> String {
+    let mut w = Writer::default();
+    let mut ids = Ids::default();
+    let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
+    let context = w.add(
+        "IFCGEOMETRICREPRESENTATIONCONTEXT",
+        &[
+            Arg::Nil,
+            Arg::Text("Model".into()),
+            Arg::Int(3),
+            Arg::Real(1e-5),
+            Arg::Ref(world),
+            Arg::Nil,
+        ],
+    );
+    let metre = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("LENGTHUNIT"),
+            Arg::Enum("MILLI"),
+            Arg::Enum("METRE"),
+        ],
+    );
+    let units = w.add("IFCUNITASSIGNMENT", &[Arg::List(vec![Arg::Ref(metre)])]);
+    let project_id = ids.next();
+    let project = w.add(
+        "IFCPROJECT",
+        &[
+            Arg::Text(project_id),
+            Arg::Nil,
+            Arg::Text(building.name.clone()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(context)]),
+            Arg::Ref(units),
+        ],
+    );
+    let site_placement = local_placement(&mut w, None, world);
+    let site = spatial(&mut w, &mut ids, "IFCSITE", "Site", site_placement, &[]);
+    let building_placement = local_placement(&mut w, Some(site_placement), world);
+    let building_id = spatial(
+        &mut w,
+        &mut ids,
+        "IFCBUILDING",
+        &building.name,
+        building_placement,
+        &[],
+    );
+    let storey_placement = local_placement(&mut w, Some(building_placement), world);
+    let storey = spatial(
+        &mut w,
+        &mut ids,
+        "IFCBUILDINGSTOREY",
+        &building.storey,
+        storey_placement,
+        &[Arg::Real(0.0)],
+    );
+    relate(&mut w, &mut ids, "IFCRELAGGREGATES", project, &[site]);
+    relate(&mut w, &mut ids, "IFCRELAGGREGATES", site, &[building_id]);
+    relate(&mut w, &mut ids, "IFCRELAGGREGATES", building_id, &[storey]);
+
+    let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
+    relate_contained(&mut w, &mut ids, storey, &contained);
+    w.file(HEADER)
+}
+
+/// Writes each wall with its openings and doors. Returns the elements the storey contains: the
+/// walls and the doors.
+fn write_walls(
+    w: &mut Writer,
+    ids: &mut Ids,
+    building: &Building,
+    context: u32,
+    storey_placement: u32,
+) -> Vec<u32> {
+    let mut contained = Vec::new();
+    for wall in &building.walls {
+        let (wall_id, wall_placement) = write_wall(w, ids, wall, context, storey_placement);
+        contained.push(wall_id);
+        property_set(w, ids, "Pset_WallCommon", wall.is_external, &[wall_id]);
+        for opening in &wall.openings {
+            let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
+            relate_void(w, ids, wall_id, void);
+            if let Some(door) = door {
+                relate_fill(w, ids, void, door);
+                contained.push(door);
+                property_set(w, ids, "Pset_DoorCommon", wall.is_external, &[door]);
+            }
+        }
+    }
+    contained
+}
+
+/// The storey contains these elements.
+fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]) {
+    if elements.is_empty() {
+        return;
+    }
+    let g = ids.next();
+    let elements: Vec<Arg> = elements.iter().map(|&id| Arg::Ref(id)).collect();
+    w.add(
+        "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(elements),
+            Arg::Ref(storey),
+        ],
+    );
+}
+
+/// Numbers for the 22-character GlobalIds, one per rooted entity.
+#[derive(Default)]
+struct Ids {
+    next: u64,
+}
+
+impl Ids {
+    fn next(&mut self) -> String {
+        self.next += 1;
+        guid(self.next)
+    }
+}
+
+/// An IFC GlobalId from a number: 22 characters of IFC's base-64 alphabet, the first at most 3.
+fn guid(n: u64) -> String {
+    const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+    let key = u128::from(n) + 1;
+    let mut value = (key << 96) ^ key.wrapping_mul(0x9E37_79B9_7F4A_7C15_u128);
+    let mut digits = [b'0'; 22];
+    for digit in digits.iter_mut().rev() {
+        *digit = ALPHABET[usize::try_from(value % 64).unwrap_or(0)];
+        value /= 64;
+    }
+    digits.iter().map(|&b| char::from(b)).collect()
+}
+
+fn point(w: &mut Writer, at: &[f64]) -> u32 {
+    w.add(
+        "IFCCARTESIANPOINT",
+        &[Arg::List(at.iter().map(|&v| Arg::Real(v)).collect())],
+    )
+}
+
+fn direction(w: &mut Writer, ratios: &[f64]) -> u32 {
+    w.add(
+        "IFCDIRECTION",
+        &[Arg::List(ratios.iter().map(|&v| Arg::Real(v)).collect())],
+    )
+}
+
+/// A 3D placement at `origin`, with the z axis up and `ref_dir` as the x axis.
+fn axis3(w: &mut Writer, origin: [f64; 3], ref_dir: [f64; 3]) -> u32 {
+    let at = point(w, &origin);
+    let up = direction(w, &[0.0, 0.0, 1.0]);
+    let along = direction(w, &ref_dir);
+    w.add(
+        "IFCAXIS2PLACEMENT3D",
+        &[Arg::Ref(at), Arg::Ref(up), Arg::Ref(along)],
+    )
+}
+
+/// A 2D placement at `origin`, with `ref_dir` as the x axis.
+fn axis2(w: &mut Writer, origin: [f64; 2], ref_dir: [f64; 2]) -> u32 {
+    let at = point(w, &origin);
+    let along = direction(w, &ref_dir);
+    w.add("IFCAXIS2PLACEMENT2D", &[Arg::Ref(at), Arg::Ref(along)])
+}
+
+fn local_placement(w: &mut Writer, relative_to: Option<u32>, relative: u32) -> u32 {
+    w.add(
+        "IFCLOCALPLACEMENT",
+        &[relative_to.map_or(Arg::Nil, Arg::Ref), Arg::Ref(relative)],
+    )
+}
+
+/// A spatial element (site, building or storey), with its own GlobalId; `extra` holds the
+/// attributes after its composition type.
+fn spatial(
+    w: &mut Writer,
+    ids: &mut Ids,
+    entity: &str,
+    name: &str,
+    placement: u32,
+    extra: &[Arg],
+) -> u32 {
+    let mut args = vec![
+        Arg::Text(ids.next()),
+        Arg::Nil,
+        Arg::Text(name.to_owned()),
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Ref(placement),
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Enum("ELEMENT"),
+    ];
+    args.extend_from_slice(extra);
+    while args.len() < spatial_len(entity) {
+        args.push(Arg::Nil);
+    }
+    w.add(entity, &args)
+}
+
+/// The number of attributes each spatial entity has in IFC 4.3.
+fn spatial_len(entity: &str) -> usize {
+    match entity {
+        "IFCSITE" => 14,
+        "IFCBUILDING" => 12,
+        _ => 10,
+    }
+}
+
+/// An aggregation or containment-free decomposition: `whole` holds `parts`.
+fn relate(w: &mut Writer, ids: &mut Ids, entity: &str, whole: u32, parts: &[u32]) {
+    let g = ids.next();
+    let parts: Vec<Arg> = parts.iter().map(|&id| Arg::Ref(id)).collect();
+    w.add(
+        entity,
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(whole),
+            Arg::List(parts),
+        ],
+    );
+}
+
+/// A property set with one `IsExternal` flag, given to the objects (`Pset_WallCommon` for a wall,
+/// `Pset_DoorCommon` for a door).
+fn property_set(w: &mut Writer, ids: &mut Ids, name: &str, is_external: bool, objects: &[u32]) {
+    let flag = if is_external { "T" } else { "F" };
+    let value = w.add(
+        "IFCPROPERTYSINGLEVALUE",
+        &[
+            Arg::Text("IsExternal".into()),
+            Arg::Nil,
+            Arg::Typed("IFCBOOLEAN", Box::new(Arg::Enum(flag))),
+            Arg::Nil,
+        ],
+    );
+    let set_id = ids.next();
+    let set = w.add(
+        "IFCPROPERTYSET",
+        &[
+            Arg::Text(set_id),
+            Arg::Nil,
+            Arg::Text(name.to_owned()),
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(value)]),
+        ],
+    );
+    let g = ids.next();
+    let objects: Vec<Arg> = objects.iter().map(|&id| Arg::Ref(id)).collect();
+    w.add(
+        "IFCRELDEFINESBYPROPERTIES",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(objects),
+            Arg::Ref(set),
+        ],
+    );
+}
+
+/// A wall's void: the opening cut from the wall (one opening, not a list).
+fn relate_void(w: &mut Writer, ids: &mut Ids, wall: u32, opening: u32) {
+    let g = ids.next();
+    w.add(
+        "IFCRELVOIDSELEMENT",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(wall),
+            Arg::Ref(opening),
+        ],
+    );
+}
+
+fn relate_fill(w: &mut Writer, ids: &mut Ids, opening: u32, door: u32) {
+    let g = ids.next();
+    w.add(
+        "IFCRELFILLSELEMENT",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(opening),
+            Arg::Ref(door),
+        ],
+    );
+}
+
+/// The wall as a box: its plan line, thickness and height. Returns the wall's number and its
+/// placement, which its openings are placed in.
+fn write_wall(
+    w: &mut Writer,
+    ids: &mut Ids,
+    wall: &Wall,
+    context: u32,
+    storey_placement: u32,
+) -> (u32, u32) {
+    let (dx, dy, length) = wall_line(wall);
+    let frame = axis3(w, [wall.start[0], wall.start[1], wall.base], [dx, dy, 0.0]);
+    let placement = local_placement(w, Some(storey_placement), frame);
+    let body = extruded_box(
+        w,
+        [length / 2.0, 0.0],
+        [length, wall.thickness],
+        wall.height,
+    );
+    let shape = product_shape(w, context, body);
+    let g = ids.next();
+    let id = w.add(
+        "IFCWALL",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Text(wall.name.clone()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(placement),
+            Arg::Ref(shape),
+            Arg::Nil,
+            Arg::Enum("STANDARD"),
+        ],
+    );
+    (id, placement)
+}
+
+/// An opening's void and, when a door fills it, the door. Returns (void, door).
+fn write_opening(
+    w: &mut Writer,
+    ids: &mut Ids,
+    wall: &Wall,
+    opening: &Opening,
+    context: u32,
+    wall_placement: u32,
+) -> (u32, Option<u32>) {
+    let frame = axis3(w, [opening.along, 0.0, opening.sill], [1.0, 0.0, 0.0]);
+    let placement = local_placement(w, Some(wall_placement), frame);
+    let thickness = wall.thickness + 2.0 * VOID_OVERHANG;
+    let body = extruded_box(
+        w,
+        [opening.width / 2.0, 0.0],
+        [opening.width, thickness],
+        opening.height,
+    );
+    let shape = product_shape(w, context, body);
+    let g = ids.next();
+    let void = w.add(
+        "IFCOPENINGELEMENT",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Text("Opening".into()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(placement),
+            Arg::Ref(shape),
+            Arg::Nil,
+            Arg::Enum("OPENING"),
+        ],
+    );
+    let door = opening
+        .door
+        .as_ref()
+        .map(|name| write_door(w, ids, name, opening, context, placement));
+    (void, door)
+}
+
+/// A door filling an opening: a leaf as wide and high as the opening, centred on the wall's line.
+fn write_door(
+    w: &mut Writer,
+    ids: &mut Ids,
+    name: &str,
+    opening: &Opening,
+    context: u32,
+    placement: u32,
+) -> u32 {
+    let body = extruded_box(
+        w,
+        [opening.width / 2.0, 0.0],
+        [opening.width, DOOR_LEAF],
+        opening.height,
+    );
+    let shape = product_shape(w, context, body);
+    let g = ids.next();
+    w.add(
+        "IFCDOOR",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Text(name.to_owned()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Ref(placement),
+            Arg::Ref(shape),
+            Arg::Nil,
+            Arg::Real(opening.height),
+            Arg::Real(opening.width),
+            Arg::Enum("DOOR"),
+            Arg::Enum(if opening.hinge_left {
+                "SINGLE_SWING_LEFT"
+            } else {
+                "SINGLE_SWING_RIGHT"
+            }),
+            Arg::Nil,
+        ],
+    )
+}
+
+/// A box in the local frame: a rectangle centred at `centre` in plan, extruded `height` up.
+fn extruded_box(w: &mut Writer, centre: [f64; 2], size: [f64; 2], height: f64) -> u32 {
+    let at = axis2(w, centre, [1.0, 0.0]);
+    let profile = w.add(
+        "IFCRECTANGLEPROFILEDEF",
+        &[
+            Arg::Enum("AREA"),
+            Arg::Nil,
+            Arg::Ref(at),
+            Arg::Real(size[0]),
+            Arg::Real(size[1]),
+        ],
+    );
+    let origin = axis3(w, [0.0; 3], [1.0, 0.0, 0.0]);
+    let up = direction(w, &[0.0, 0.0, 1.0]);
+    w.add(
+        "IFCEXTRUDEDAREASOLID",
+        &[
+            Arg::Ref(profile),
+            Arg::Ref(origin),
+            Arg::Ref(up),
+            Arg::Real(height),
+        ],
+    )
+}
+
+/// The product's shape: one body item in the model's context.
+fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
+    let rep = w.add(
+        "IFCSHAPEREPRESENTATION",
+        &[
+            Arg::Ref(context),
+            Arg::Text("Body".into()),
+            Arg::Text("SweptSolid".into()),
+            Arg::List(vec![Arg::Ref(item)]),
+        ],
+    );
+    w.add(
+        "IFCPRODUCTDEFINITIONSHAPE",
+        &[Arg::Nil, Arg::Nil, Arg::List(vec![Arg::Ref(rep)])],
+    )
+}
+
+/// The wall's direction in plan and its length.
+fn wall_line(wall: &Wall) -> (f64, f64, f64) {
+    let (dx, dy) = (wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+    let length = dx.hypot(dy);
+    if length <= f64::EPSILON {
+        (1.0, 0.0, 0.0)
+    } else {
+        (dx / length, dy / length, length)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 5 m wall with a 900 by 2100 door in it, as in the head-to-head test (decision 0031).
+    fn sample() -> Building {
+        Building {
+            name: "Test building".into(),
+            storey: "Ground floor".into(),
+            walls: vec![Wall {
+                name: "Wall".into(),
+                start: [0.0, 0.0],
+                end: [5000.0, 0.0],
+                base: 0.0,
+                height: 2700.0,
+                thickness: 230.0,
+                is_external: true,
+                openings: vec![Opening {
+                    along: 2050.0,
+                    width: 900.0,
+                    sill: 0.0,
+                    height: 2100.0,
+                    door: Some("Door".into()),
+                    hinge_left: true,
+                }],
+            }],
+        }
+    }
+
+    /// Every `#n` that appears in an entity's arguments is the number of an entity in the file.
+    fn references_resolve(text: &str) -> bool {
+        let numbers = |s: &str| -> Vec<String> {
+            s.split('#')
+                .skip(1)
+                .map(|rest| rest.chars().take_while(char::is_ascii_digit).collect())
+                .collect()
+        };
+        let lines: Vec<&str> = text.lines().filter(|l| l.starts_with('#')).collect();
+        let defined: Vec<String> = lines
+            .iter()
+            .map(|l| l[1..l.find('=').unwrap_or(1)].to_owned())
+            .collect();
+        lines.iter().all(|l| {
+            let body = &l[l.find('=').unwrap_or(0)..];
+            numbers(body).iter().all(|n| defined.contains(n))
+        })
+    }
+
+    #[test]
+    fn a_wall_with_a_door_writes_every_entity_it_needs() {
+        let text = reference_view(&sample());
+        for entity in [
+            "IFCPROJECT",
+            "IFCSITE",
+            "IFCBUILDING(",
+            "IFCBUILDINGSTOREY",
+            "IFCWALL(",
+            "IFCOPENINGELEMENT",
+            "IFCDOOR",
+            "IFCRELVOIDSELEMENT",
+            "IFCRELFILLSELEMENT",
+            "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+            "IFCEXTRUDEDAREASOLID",
+        ] {
+            assert!(text.contains(entity), "missing {entity}");
+        }
+        assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
+        assert!(text.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT("));
+    }
+
+    #[test]
+    fn every_reference_points_at_an_entity_in_the_file() {
+        assert!(references_resolve(&reference_view(&sample())));
+    }
+
+    #[test]
+    fn the_door_is_as_wide_and_high_as_its_opening() {
+        let text = reference_view(&sample());
+        let door = text
+            .lines()
+            .find(|l| l.contains("=IFCDOOR("))
+            .unwrap_or_default();
+        assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
+    }
+
+    #[test]
+    fn the_hinge_side_sets_the_door_operation_type() {
+        let mut building = sample();
+        building.walls[0].openings[0].hinge_left = false;
+        let text = reference_view(&building);
+        assert!(text.contains(".DOOR.,.SINGLE_SWING_RIGHT.,$"));
+        assert!(!text.contains("SINGLE_SWING_LEFT"));
+    }
+
+    #[test]
+    fn the_storey_takes_its_own_name() {
+        let mut building = sample();
+        building.storey = "Level 1".into();
+        let text = reference_view(&building);
+        let storey = text
+            .lines()
+            .find(|l| l.contains("=IFCBUILDINGSTOREY("))
+            .unwrap_or_default();
+        assert!(storey.contains("'Level 1'"), "{storey}");
+    }
+
+    #[test]
+    fn global_ids_are_22_characters_and_start_low() {
+        for n in 0..500 {
+            let id = guid(n);
+            assert_eq!(id.len(), 22);
+            assert!(id.chars().next().is_some_and(|c| c <= '3'));
+        }
+        assert_ne!(guid(1), guid(2));
+    }
+
+    #[test]
+    fn a_zero_length_wall_still_writes() {
+        let mut building = sample();
+        building.walls[0].end = building.walls[0].start;
+        let text = reference_view(&building);
+        assert!(text.contains("=IFCWALL("));
+    }
+
+    /// The placement argument (the sixth) of the entity on the first line that starts with `kind`.
+    fn placement_of(text: &str, kind: &str) -> String {
+        let line = text.lines().find(|l| l.contains(kind)).unwrap_or_default();
+        line.split(',').nth(5).unwrap_or_default().to_owned()
+    }
+
+    #[test]
+    fn an_opening_is_placed_in_its_wall() {
+        let text = reference_view(&sample());
+        let wall_placement = placement_of(&text, "=IFCWALL(");
+        let opening_placement = placement_of(&text, "=IFCOPENINGELEMENT(");
+        let definition = |id: &str| {
+            text.lines()
+                .find(|l| l.starts_with(&format!("{id}=")))
+                .unwrap_or_default()
+        };
+        assert!(
+            definition(&wall_placement).contains("=IFCLOCALPLACEMENT($,")
+                || definition(&wall_placement).contains("=IFCLOCALPLACEMENT(#")
+        );
+        assert!(
+            definition(&opening_placement)
+                .contains(&format!("=IFCLOCALPLACEMENT({wall_placement},"))
+        );
+    }
+
+    #[test]
+    fn walls_and_doors_carry_is_external() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCPROPERTYSET(").count(), 2);
+        assert!(text.contains("'Pset_WallCommon'"));
+        assert!(text.contains("'Pset_DoorCommon'"));
+        assert!(text.contains("'IsExternal',$,IFCBOOLEAN(.T.),$"));
+        assert_eq!(text.matches("=IFCRELDEFINESBYPROPERTIES(").count(), 2);
+    }
+}

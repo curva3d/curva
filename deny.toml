@@ -54,6 +54,17 @@ allow = ["GPL-3.0-or-later"]
 crate = "curva-mcp"
 allow = ["GPL-3.0-or-later"]
 
+# Owner approved 7 December 2026 ("Agree with everything"): MPL-2.0 for IFClite alone, a test-only
+# cross-check that reads the IFC files Curva writes (#1064, curva-ifc's dev-dependencies). Not
+# shipped in Curva; only these two crates, and it stays out of the list above.
+[[licenses.exceptions]]
+crate = "ifc-lite-core"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "ifc-lite-geometry"
+allow = ["MPL-2.0"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
