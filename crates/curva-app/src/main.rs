@@ -68,6 +68,8 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod shortcut_profile;
+mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod status_bar;
