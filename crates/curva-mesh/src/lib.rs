@@ -27,6 +27,7 @@ mod mesh_edge_runs;
 mod mesh_hole_fill;
 mod mesh_intersect;
 mod mesh_intersect_join;
+mod mesh_match_edges;
 mod mesh_offset;
 mod mesh_overlap;
 mod mesh_polyline;
