@@ -24,6 +24,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | explode-mesh | `curva-mesh/src/join.rs` (`Mesh::pieces`) | Explode (for meshes) | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | apply-mesh | `curva-mesh/src/mesh_apply.rs` (`Mesh::applied_to`) | ApplyMesh | none: no library wraps a mesh onto a surface by its texture coordinates | manifold-rust 0.19.2 |
 | mesh-edge-runs | `curva-mesh/src/mesh_edge_runs.rs` (`Mesh::hole_boundary`, `Mesh::edge_run`) | DupMeshHoleBoundary, DupMeshEdge | none: no library follows a mesh's open or unwelded edges into polylines | none |
+| mesh-extract-duplicate-faces | `curva-mesh/src/mesh_duplicate_faces.rs` (`Mesh::duplicate_faces`) | none yet (ExtractDuplicateMeshFaces' command is not wired) | none: grouping faces by their corner places is a few lines | none |
 | offset-mesh | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset`) | OffsetMesh | none: no library offsets a polygon mesh along its vertex normals | manifold-rust 0.19.2 |
 | offset-mesh-solid | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset_solid`) | OffsetMesh (`Solid`) | none: manifold-rust has no offset or shell for meshes | manifold-rust 0.19.2 |
 | unweld-by-angle | `curva-mesh/src/mesh_unweld_angle.rs` (`Mesh::unwelded_by_angle`) | Unweld | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
