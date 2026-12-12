@@ -1,5 +1,6 @@
 //! The command line: typing, completions, the log above it and the drawing aids bar.
 
+use crate::keymap::{self, Action};
 use crate::*;
 
 /// The keys the command line keeps for itself while it has the keyboard (#487): the arrows choose
@@ -379,9 +380,13 @@ impl Curva {
         }
     }
 
-    /// Escape cancels the running command; F10, F11 and Delete run their commands when nothing
-    /// is running and nothing is typed ([`key_command`]).
+    /// Escape cancels the running command; the Points on, Points off and Delete keys run their
+    /// commands when nothing is running and nothing is typed ([`key_command`]). Their keys come
+    /// from the active profile, and none runs while the Settings tab waits for a key to set.
     fn command_keys(&mut self, ui: &egui::Ui) {
+        if self.settings_ui.capturing.is_some() {
+            return;
+        }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             // With nothing running and nothing typed, Escape clears the selection.
             if !self.processor.is_running() && self.typed.is_empty() {
@@ -391,36 +396,39 @@ impl Curva {
             self.highlight = 0;
             self.processor.cancel(&mut self.doc);
         }
-        let delete = !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Delete));
+        let keys = &self.settings.keys;
+        let delete = !self.naming_layer
+            && ui.input(|input| {
+                keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
+            });
         if !self.typed.is_empty() || self.processor.is_running() {
             return;
         }
-        // F10 before F11, should both be pressed at once.
-        let points = [egui::Key::F10, egui::Key::F11]
+        // Points on before points off, should both be pressed at once.
+        let points = [Action::PointsOn, Action::PointsOff]
             .into_iter()
-            .find(|key| ui.input(|input| input.key_pressed(*key)));
-        for key in points
-            .into_iter()
-            .chain(delete.then_some(egui::Key::Delete))
-        {
+            .find(|&action| {
+                ui.input(|input| keymap::pressed(input, &keymap::shortcuts_for(keys, action)))
+            });
+        for action in points.into_iter().chain(delete.then_some(Action::Delete)) {
             // Read in turn, as hiding the control points lets go of those picked.
             let points_picked = !self.doc.grip_selection().is_empty();
-            if let Some(name) = key_command(key, points_picked) {
+            if let Some(name) = key_command(action, points_picked) {
                 self.processor.submit(&mut self.doc, name);
             }
         }
     }
 }
 
-/// What a key runs when no command is running and nothing is typed: F10 and F11 show and hide
-/// control points, as in Rhino, and Delete takes away the control points picked, or else the
-/// objects selected.
-fn key_command(key: egui::Key, points_picked: bool) -> Option<&'static str> {
-    match key {
-        egui::Key::F10 => Some("pointson"),
-        egui::Key::F11 => Some("pointsoff"),
-        egui::Key::Delete if points_picked => Some("removecontrolpoint"),
-        egui::Key::Delete => Some("delete"),
+/// What an action runs when no command is running and nothing is typed: Points on and Points off
+/// show and hide control points, as in Rhino, and Delete takes away the control points picked, or
+/// else the objects selected.
+fn key_command(action: Action, points_picked: bool) -> Option<&'static str> {
+    match action {
+        Action::PointsOn => Some("pointson"),
+        Action::PointsOff => Some("pointsoff"),
+        Action::Delete if points_picked => Some("removecontrolpoint"),
+        Action::Delete => Some("delete"),
         _ => None,
     }
 }
@@ -431,15 +439,15 @@ mod tests {
 
     #[test]
     fn keys_run_their_commands_as_in_rhino() {
-        assert_eq!(key_command(egui::Key::F10, false), Some("pointson"));
-        assert_eq!(key_command(egui::Key::F11, true), Some("pointsoff"));
+        assert_eq!(key_command(Action::PointsOn, false), Some("pointson"));
+        assert_eq!(key_command(Action::PointsOff, true), Some("pointsoff"));
         // Delete takes away the control points picked, or else the objects selected.
         assert_eq!(
-            key_command(egui::Key::Delete, true),
+            key_command(Action::Delete, true),
             Some("removecontrolpoint")
         );
-        assert_eq!(key_command(egui::Key::Delete, false), Some("delete"));
-        assert_eq!(key_command(egui::Key::A, false), None);
+        assert_eq!(key_command(Action::Delete, false), Some("delete"));
+        assert_eq!(key_command(Action::Undo, false), None);
     }
 
     #[test]
