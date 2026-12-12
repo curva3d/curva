@@ -433,6 +433,30 @@ mod tests {
     }
 
     #[test]
+    fn an_objects_width_follows_its_own_setting_or_its_layer_within_the_range() {
+        let mut doc = Document::default();
+        let layer = doc.current_layer();
+        let object = doc.add(line());
+        doc.set_layer_print_width(layer, Some(9.0));
+        assert_eq!(doc.layers()[0].print_width, Some(5.0));
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::Millimetres(0.7));
+        assert_eq!(doc.print_width_of(object), Some(0.7));
+        doc.set_print_width(&[object], crate::PrintWidth::Millimetres(12.0));
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::ByLayer);
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::Default);
+        assert_eq!(doc.print_width_of(object), None);
+        doc.set_layer_print_width(layer, None);
+        doc.set_print_width(&[object], crate::PrintWidth::ByLayer);
+        assert_eq!(doc.print_width_of(object), None);
+        // A layer that is not there changes nothing.
+        doc.set_layer_print_width(999, Some(1.0));
+        assert_eq!(doc.layers()[0].print_width, None);
+    }
+
+    #[test]
     fn the_selections_layers_are_those_its_objects_are_on() {
         let mut doc = Document::default();
         let first = doc.current_layer();

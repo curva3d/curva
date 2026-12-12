@@ -191,3 +191,48 @@ pub fn alternating(segments: &[(f64, bool)]) -> Vec<f64> {
 pub(crate) fn continuous() -> Linetype {
     Linetype::Continuous
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Document, Layer};
+
+    fn layer_with(print_width: Option<f64>) -> Layer {
+        let mut layer = Document::default().layers()[0].clone();
+        layer.print_width = print_width;
+        layer
+    }
+
+    #[test]
+    fn a_width_by_layer_is_the_layers_width_or_none() {
+        assert!(PrintWidth::default().is_by_layer());
+        assert!(!PrintWidth::Default.is_by_layer());
+        assert!(!PrintWidth::Millimetres(0.7).is_by_layer());
+        assert_eq!(PrintWidth::ByLayer.resolved(None), None);
+        assert_eq!(PrintWidth::ByLayer.resolved(Some(&layer_with(None))), None);
+        assert_eq!(
+            PrintWidth::ByLayer.resolved(Some(&layer_with(Some(0.35)))),
+            Some(0.35)
+        );
+    }
+
+    #[test]
+    fn a_default_or_set_width_ignores_the_layer() {
+        let layer = layer_with(Some(0.5));
+        assert_eq!(PrintWidth::Default.resolved(Some(&layer)), None);
+        assert_eq!(
+            PrintWidth::Millimetres(0.7).resolved(Some(&layer)),
+            Some(0.7)
+        );
+        assert_eq!(PrintWidth::Millimetres(0.7).resolved(None), Some(0.7));
+    }
+
+    #[test]
+    fn a_width_is_kept_to_zero_to_five_millimetres_in_two_decimals() {
+        assert_eq!(PrintWidth::MOST, 5.0);
+        assert_eq!(PrintWidth::clamped(-1.0), 0.0);
+        assert_eq!(PrintWidth::clamped(7.0), 5.0);
+        assert_eq!(PrintWidth::clamped(0.126), 0.13);
+        assert_eq!(PrintWidth::clamped(0.35), 0.35);
+    }
+}
