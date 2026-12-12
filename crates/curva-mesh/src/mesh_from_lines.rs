@@ -23,7 +23,6 @@ impl Mesh {
     /// The mesh of the closed loops of three or four lines among `segments`, one face per loop.
     /// `Ok(None)` when no loop qualifies (Rhino's "Lines did not form any polygon."). A point is
     /// shared by lines at the same place; a loop's points must each be joined to exactly two lines.
-    #[must_use]
     // CUSTOM MESH OPERATION: mesh-from-lines
     pub fn from_line_loops(segments: &[(Point, Point)]) -> Result<Option<Mesh>, MeshError> {
         let mut ids: HashMap<[u64; 3], u32> = HashMap::new();
