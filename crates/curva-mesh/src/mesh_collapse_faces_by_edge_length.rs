@@ -1,5 +1,5 @@
 //! CollapseMeshFacesByEdgeLength: each face with a short enough edge, or a long enough one, is
-//! collapsed, one after another, as CollapseMeshFacesByArea collapses faces by area (see
+//! collapsed, visiting the faces from the last to the first, as CollapseMeshFacesByArea does (see
 //! mesh_collapse_faces_by_area.rs in the same stream).
 //!
 //! Measured in Rhino 8 on 12 December 2026, headless, through the RhinoCommon method
@@ -15,16 +15,18 @@
 //!   CollapseMeshFacesByArea: a 1-1-1.5 triangle at 1.2 beside a 3-4-5 triangle leaves the 3-4-5 with 3
 //!   points.
 //! - **Every face qualifying:** when the faces share no points (lone triangles), Rhino leaves an empty
-//!   mesh and prints "Output mesh is invalid.". Curva returns no mesh (`None`). A connected mesh keeps its
-//!   last face: on a strip of six triangles at less 1.2, where every face qualifies, Rhino leaves one face
-//!   and 3 points, as Curva does.
-//! - **The count:** Rhino's returned number is not the number of faces removed, and what it counts is not
-//!   measured: it was 2 for one lone 1-1-1.5 triangle at less 1.2, 1 for one lone 3-4-5 triangle at
-//!   greater 5.0, and 4 for two 1-1-1.5 triangles at less 1.2. Curva returns the faces collapsed.
-//! - **Connected faces (not Rhino's result yet):** on a strip of six triangles, `greater than` 2.5 collapses
-//!   the two 4.12-long faces. Rhino leaves 3 faces and 5 points; Curva leaves 4 faces and 6 points. The
-//!   connected path is CollapseMeshFace, as in the area command; the cause of the difference is not traced.
-//!   `less than` 1.2 on the same strip matches Rhino (1 face, 3 points).
+//!   mesh and returns -2 with "Output mesh is invalid." (measured on one and on two 1-1-1.5 triangles at
+//!   1.2). Curva returns no mesh (`None`). A connected mesh keeps a face: on the strip at less 1.2, where
+//!   every face qualifies, Rhino returned 4 and left one face and 3 points, as Curva does. The remaining
+//!   triangle differs: Rhino leaves (0,0), (3,0), (1,1); Curva leaves (0,0), (1,1), (0,1).
+//! - **The count:** Rhino's return is not the number of faces removed, and the two do not always agree.
+//!   Strip at greater 2.5: Rhino 3, Curva 3. Strip at less 1.2: Rhino 4, Curva 5. For an emptied mesh
+//!   Rhino returns -2, which is not a count. Curva returns the faces that went.
+//! - **Connected faces:** a face is merged into its last corner, from the last face to the first, as in
+//!   the area command. On the strip at greater 2.5 this matches Rhino: the two 4.12-long faces go, and
+//!   the face that then repeats a point goes too, leaving 3 faces and 5 points on the same points as
+//!   Rhino. The merge rule is not Rhino's in general: the area module records a four-triangle fan that
+//!   it does not match.
 //! - **Not measured:** quads (Rhino's edge test on them is unknown here).
 
 use crate::mesh::NewCorner;
@@ -32,9 +34,9 @@ use crate::{Mesh, Point};
 
 impl Mesh {
     /// The mesh with each face collapsed whose shortest edge is at most `edge_length` (or, when
-    /// `greater_than`, whose longest edge is at least it), tried from the first face, and the number of
-    /// faces collapsed directly. `None` when no mesh is left: every face qualified and no two faces
-    /// share a point. See the module notes.
+    /// `greater_than`, whose longest edge is at least it), visiting the faces from the last to the first,
+    /// and the number of faces that went. `None` when no mesh is left: every face qualified and no two
+    /// faces share a point. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-edge-length
     pub fn with_faces_collapsed_by_edge_length(
@@ -43,41 +45,38 @@ impl Mesh {
         edge_length: f64,
     ) -> (Option<Self>, usize) {
         // Rhino empties a mesh whose faces share no points when they all qualify. A connected mesh
-        // keeps its last face, as CollapseMeshFace refuses to collapse it.
+        // keeps a face, as Rhino leaves one on the strip.
         let lone_only = shares_no_points(self);
         let mut mesh = self.clone();
         let mut collapsed = 0;
-        let mut face = 0;
-        while face < mesh.face_count() {
-            let next = if !qualifies(&mesh, face, greater_than, edge_length) {
-                None
-            } else if mesh.face_count() == 1 {
+        for face in (0..self.face_count()).rev() {
+            // Faces that went with an earlier merge leave their places empty: a place past the last face
+            // has nothing to visit.
+            if face >= mesh.face_count() || !qualifies(&mesh, face, greater_than, edge_length) {
+                continue;
+            }
+            if mesh.face_count() == 1 {
                 if lone_only {
                     // The last face goes with the others, and no mesh is left.
                     return (None, collapsed + 1);
                 }
-                None
-            } else if is_lone(&mesh, face) {
-                Some(without_face_and_points(&mesh, face))
-            } else {
-                mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
-            };
-            match next {
-                // The face that moved into this place is tried next.
-                Some(next) => {
-                    mesh = next;
-                    collapsed += 1;
-                }
-                None => face += 1,
+                continue;
             }
+            let (next, gone) = merged_into_last_corner(&mesh, face);
+            // A merge that would take every face is not made: the connected mesh keeps one.
+            if next.face_count() == 0 {
+                continue;
+            }
+            mesh = next;
+            collapsed += gone;
         }
         (Some(mesh), collapsed)
     }
 }
 
 // The helpers below are free functions, not methods, so this module's names cannot clash with the
-// methods of other collapse modules on `Mesh`. `is_lone`, `without_face_and_points` and `shares_no_points`
-// repeat those in mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
+// methods of other collapse modules on `Mesh`. `shares_no_points` and `merged_into_last_corner` repeat
+// those in mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
 
 /// Whether no vertex is used by more than one face, so every face is lone.
 fn shares_no_points(mesh: &Mesh) -> bool {
@@ -114,38 +113,50 @@ fn edge_lengths(mesh: &Mesh, face: usize) -> (f64, f64) {
         .fold((f64::INFINITY, 0.0), |(lo, hi), d| (lo.min(d), hi.max(d)))
 }
 
-/// Whether no other face uses a point of face `face`.
-fn is_lone(mesh: &Mesh, face: usize) -> bool {
+/// The mesh with face `face` merged into its last corner: each other corner joins that point, and every
+/// face that then repeats a point goes too. Returns the mesh and the number of faces that went, the
+/// merged face among them. Points that no face uses any more go with them.
+fn merged_into_last_corner(mesh: &Mesh, face: usize) -> (Mesh, usize) {
     let corners = mesh.face(face);
-    mesh.faces()
-        .enumerate()
-        .all(|(g, other)| g == face || other.iter().all(|v| !corners.contains(v)))
-}
-
-/// The mesh without face `face`, and without the points only it used.
-fn without_face_and_points(mesh: &Mesh, face: usize) -> Mesh {
-    let gone = mesh.face(face).to_vec();
+    let target = corners[corners.len() - 1];
+    let place: Vec<u32> = (0..mesh.vertex_count() as u32)
+        .map(|v| if corners.contains(&v) { target } else { v })
+        .collect();
+    let mut gone = 0;
+    let mut kept_faces: Vec<usize> = Vec::new();
+    let mut used = vec![false; mesh.vertex_count()];
+    for g in 0..mesh.face_count() {
+        let mapped: Vec<u32> = mesh.face(g).iter().map(|&v| place[v as usize]).collect();
+        if (1..mapped.len()).any(|i| mapped[..i].contains(&mapped[i])) {
+            gone += 1;
+        } else {
+            for &v in &mapped {
+                used[v as usize] = true;
+            }
+            kept_faces.push(g);
+        }
+    }
     let kept: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .filter(|v| !gone.contains(v))
+        .filter(|&v| used[v as usize])
         .collect();
     // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
     let mut new_of = vec![0u32; mesh.vertex_count()];
     for (new, &old) in kept.iter().enumerate() {
         new_of[old as usize] = new as u32;
     }
-    let faces: Vec<Vec<NewCorner>> = (0..mesh.face_count())
-        .filter(|&g| g != face)
-        .map(|g| {
+    let faces: Vec<Vec<NewCorner>> = kept_faces
+        .iter()
+        .map(|&g| {
             mesh.face_range(g)
                 .map(|c| NewCorner {
-                    vertex: new_of[mesh.corners()[c] as usize],
+                    vertex: new_of[place[mesh.corners()[c] as usize] as usize],
                     from: c,
                     flip: false,
                 })
                 .collect()
         })
         .collect();
-    mesh.rebuilt(&kept, &faces)
+    (mesh.rebuilt(&kept, &faces), gone)
 }
 
 /// The distance between two points.
@@ -238,10 +249,28 @@ mod tests {
 
     #[test]
     fn connected_faces_on_the_strip_at_the_less_than_length() {
-        // Rhino 8, less 1.2 on the strip: 1 face and 3 points left. (Greater 2.5 is not matched: Rhino
-        // leaves 3 faces and 5 points, Curva 4 and 6; see the module notes.)
+        // Rhino 8, less 1.2 on the strip: 1 face and 3 points left. Rhino's triangle is (0,0), (3,0),
+        // (1,1); Curva's is (0,0), (1,1), (0,1), with the same count of faces and points.
         let (mesh, _) = left(strip().with_faces_collapsed_by_edge_length(false, 1.2));
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (1, 3));
+        let corners: Vec<Point> = mesh
+            .face(0)
+            .iter()
+            .map(|&v| mesh.vertices()[v as usize])
+            .collect();
+        assert_eq!(
+            corners,
+            vec![[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn connected_faces_on_the_strip_at_the_greater_than_length() {
+        // Rhino 8, greater 2.5 on the strip: returned 3, with 3 faces and 5 points left, on the same
+        // points as Rhino's. The two 4.12-long faces went, and the face that then repeated a point too.
+        let (mesh, n) = left(strip().with_faces_collapsed_by_edge_length(true, 2.5));
+        assert_eq!(n, 3);
+        assert_eq!((mesh.face_count(), mesh.vertex_count()), (3, 5));
     }
 
     #[test]
