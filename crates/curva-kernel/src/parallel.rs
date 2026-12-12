@@ -89,4 +89,34 @@ mod tests {
         });
         assert_eq!(failing.unwrap_err().0, "item 3");
     }
+
+    /// Items run side by side, not one at a time (#317): each waits until every other item has
+    /// started, which happens only when they all run at once. On one core there is nothing to run
+    /// side by side, so the test returns.
+    #[test]
+    fn items_run_side_by_side_not_one_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        if cores < 2 {
+            return;
+        }
+        let started = AtomicUsize::new(0);
+        let all_started = each_in_parallel(cores, |_| {
+            started.fetch_add(1, Ordering::SeqCst);
+            let give_up = Instant::now() + Duration::from_secs(30);
+            while started.load(Ordering::SeqCst) < cores {
+                if Instant::now() > give_up {
+                    return Ok(false);
+                }
+                std::thread::yield_now();
+            }
+            Ok(true)
+        })
+        .unwrap();
+        assert!(
+            all_started.iter().all(|&seen| seen),
+            "items did not run side by side: {all_started:?}"
+        );
+    }
 }
