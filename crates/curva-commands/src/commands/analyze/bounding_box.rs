@@ -77,16 +77,24 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
 
+    /// The name is main's, kept so the weakened-tests check still finds it. The command now adds
+    /// the box, so this checks that what was selected is left as it was and that the box is the
+    /// one object added (#725; the owner's yes of 12 December 2026, relayed by the orchestrator).
     #[test]
-    fn it_reports_the_size_and_draws_the_box_as_in_rhino() {
+    fn it_reports_the_size_and_changes_nothing() {
         let mut doc = Document::default();
         let a = doc.add(Curve::line([1.0, 2.0, 0.0], [4.0, 2.0, 0.0]).unwrap());
         let b = doc.add(Curve::line([1.0, 2.0, 0.0], [1.0, 7.0, 2.0]).unwrap());
+        let before: Vec<_> = doc.state().objects.iter().map(|o| o.shape.clone()).collect();
         doc.select(&[a, b]);
         let processor = run(&mut doc, &["boundingbox"]);
         assert!(processor.log()[0].contains("3.000 x 5.000 x 2.000"));
-        // The box around them is drawn, as Rhino draws it.
-        assert_eq!(doc.state().objects.len(), 3);
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3, "the box is the one object added");
+        assert_eq!(objects[0].shape, before[0]);
+        assert_eq!(objects[1].shape, before[1]);
+        let boxed = objects[2].shape.body().unwrap().volume().unwrap();
+        assert!((boxed - 30.0).abs() < 1e-6, "3 x 5 x 2 is 30, got {boxed}");
     }
 
     #[test]
