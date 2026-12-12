@@ -19,13 +19,29 @@
 //!   Rhino collapsed both 0.5 faces and left four faces (areas 1.0, 1.5, 2.0, 2.0). With CollapseMeshFace
 //!   the first 0.5 face's collapse leaves three faces, so the band stops after one collapse. Flagged for
 //!   the owner; no test pins this case.
-//! - **Every face qualifying:** Rhino collapses all of them, leaves an empty mesh and prints "Output mesh
-//!   is invalid.". Curva returns no mesh (`None`), so the object is deleted, as for the aspect ratio
-//!   command. CollapseMeshFace refuses the last face; this command does not.
+//! - **Every face qualifying:** when the faces share no points (the lone triangles in the tests), Rhino
+//!   collapses all of them, leaves an empty mesh and prints "Output mesh is invalid.". Curva returns no
+//!   mesh (`None`). A connected mesh keeps its last face, since CollapseMeshFace refuses it (as Rhino
+//!   does on the six-triangle strip in the edge-length command's notes).
 
 use crate::mesh::NewCorner;
 use crate::triangulate::newell_normal;
 use crate::{Mesh, Point};
+
+/// Whether no vertex is used by more than one face, so every face is lone.
+fn shares_no_points(mesh: &Mesh) -> bool {
+    let mut owner = vec![usize::MAX; mesh.vertex_count()];
+    for (face, corners) in mesh.faces().enumerate() {
+        for &v in corners {
+            let seen = &mut owner[v as usize];
+            if *seen != usize::MAX && *seen != face {
+                return false;
+            }
+            *seen = face;
+        }
+    }
+    true
+}
 
 impl Mesh {
     /// The mesh with each face whose area is above `greater_than` and at most `less_than` collapsed,
@@ -38,6 +54,9 @@ impl Mesh {
         less_than: f64,
         greater_than: f64,
     ) -> (Option<Self>, usize) {
+        // Rhino empties a mesh whose faces share no points when they all qualify. A connected mesh
+        // keeps its last face, as CollapseMeshFace refuses to collapse it.
+        let lone_only = shares_no_points(self);
         let mut mesh = self.clone();
         let mut collapsed = 0;
         let mut face = 0;
@@ -47,8 +66,11 @@ impl Mesh {
             let next = if !in_band {
                 None
             } else if mesh.face_count() == 1 {
-                // The last face goes with the others, and no mesh is left.
-                return (None, collapsed + 1);
+                if lone_only {
+                    // The last face goes with the others, and no mesh is left.
+                    return (None, collapsed + 1);
+                }
+                None
             } else if mesh.is_lone(face) {
                 Some(mesh.without_face_and_points(face))
             } else {
