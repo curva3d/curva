@@ -751,12 +751,12 @@ mod tests {
 
     /// Bevy on a device made as Curva makes its own; `None` on a machine with no graphics.
     fn pilot() -> Option<(Pilot, wgpu::Device, wgpu::Queue)> {
-        crate::census::note("device");
-        let (instance, adapter) = crate::timer::headless_adapter().ok()?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
-                .ok()?;
-        let seed = PilotSeed { instance, adapter };
+        let shared = crate::shared_device::get(crate::shared_device::Kind::Extras).ok()?;
+        let seed = PilotSeed {
+            instance: shared.instance,
+            adapter: shared.adapter,
+        };
+        let (device, queue) = (shared.device, shared.queue);
         let pilot = Pilot::new(&seed, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);
         Some((pilot, device, queue))
     }
@@ -767,18 +767,14 @@ mod tests {
     #[test]
     fn bevy_started_ahead_has_made_the_first_views_pipelines() {
         let _turn = one_at_a_time();
-        crate::census::note("instance");
-        crate::census::note("device");
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let Ok(adapter) =
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-        else {
+        let Ok(shared) = crate::shared_device::get(crate::shared_device::Kind::Extras) else {
             return;
         };
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
-                .expect("device");
-        let seed = PilotSeed { instance, adapter };
+        let seed = PilotSeed {
+            instance: shared.instance,
+            adapter: shared.adapter,
+        };
+        let (device, queue) = (shared.device, shared.queue);
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let starting = PilotStarting::start(seed, device, queue, format).expect("a thread");
         let mut pilot = starting.finish().expect("Bevy started");
@@ -1379,17 +1375,17 @@ mod tests {
     fn lines_hide_behind_bevy_surfaces(occlusion: Option<f32>) {
         use egui_wgpu::CallbackTrait;
         let _turn = one_at_a_time();
-        crate::census::note("device");
-        let Ok((instance, adapter)) = crate::timer::headless_adapter() else {
+        let Ok(shared) = crate::shared_device::get(crate::shared_device::Kind::Extras) else {
             return;
         };
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, true)))
-                .expect("device");
+        let (device, queue) = (shared.device, shared.queue);
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let mut resources = egui_wgpu::CallbackResources::default();
         resources.insert(crate::LineRenderer::new(&device, format));
-        resources.insert(PilotSeed { instance, adapter });
+        resources.insert(PilotSeed {
+            instance: shared.instance,
+            adapter: shared.adapter,
+        });
         let mut lines = Vec::new();
         let (red, blue) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         crate::lines::segment_with(&mut lines, [-1.0e5, 0.0, 10.0], [0.0, 0.0, 10.0], red, 4.0);

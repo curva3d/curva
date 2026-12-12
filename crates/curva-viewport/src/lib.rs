@@ -24,6 +24,8 @@ mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
+#[cfg(test)]
+mod shared_device;
 mod simplify;
 mod snap;
 mod styles;
