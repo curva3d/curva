@@ -120,3 +120,23 @@ fn a_model_file_keeps_each_views_layers_sun_and_lock() {
     let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(opened.saved_view("Submission"), Some(&view));
 }
+
+#[test]
+fn a_style_remembers_what_it_was_copied_from_through_a_3dm_file() {
+    let mut doc = Document::default();
+    let mut copy = ViewStyle::shaded();
+    copy.name = "Quiet".to_owned();
+    copy.copied_from = Some("Shaded".to_owned());
+    doc.save_style(copy).unwrap();
+
+    let mut back = through_a_file(&doc);
+
+    assert_eq!(
+        back.model_style("Quiet").unwrap().copied_from.as_deref(),
+        Some("Shaded")
+    );
+    assert_eq!(
+        back.reset_style_part("Quiet", curva_document::style::Part::Finish),
+        Ok(())
+    );
+}

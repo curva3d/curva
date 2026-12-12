@@ -9,6 +9,7 @@ mod file;
 pub(crate) mod kept;
 mod library;
 mod objects;
+mod reset;
 mod value;
 
 pub use builtin::BUILT_IN;
@@ -16,6 +17,7 @@ pub use file::{Problem, ReadStyle};
 pub use kept::{StyleError, built_in_name};
 pub use library::{EXTENSION, Library, LibraryError, LibraryStyle};
 pub use objects::*;
+pub use reset::Part;
 
 /// A colour, red, green and blue from 0 to 255; written `#rrggbb` in style files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -404,6 +406,10 @@ pub struct Behaviour {
 pub struct ViewStyle {
     /// Its name, unique in the model and in the library.
     pub name: String,
+    /// The built-in or model style this one was copied from: Reset returns a part of it to that
+    /// style's settings (spec `views-and-styles.md` §3). `None` for a style made from scratch, or
+    /// saved before this was kept.
+    pub copied_from: Option<String>,
     /// How surfaces are shaded.
     pub engine: Engine,
     /// What it is used for.
