@@ -13,6 +13,15 @@ pub(crate) struct SettingsUi {
     pub(crate) applied_light: Option<(bool, bool)>,
     /// The Style panel.
     pub(crate) styles: crate::style_panel::StylePanel,
+    /// The Shortcuts tab: the command whose next key press is being taken, if any.
+    pub(crate) capturing: Option<crate::keymap::Action>,
+    /// Whether the Shortcuts tab was drawn in the last frame. A key press is taken for it only then,
+    /// so a closed tab never keeps the shortcuts from working.
+    pub(crate) shortcut_drawn: bool,
+    /// The file dialog the Shortcuts tab opened, and where its answer comes back.
+    pub(crate) shortcut_file: Option<crate::shortcut_settings::ShortcutFile>,
+    /// What the Shortcuts tab last said about a file it read or wrote.
+    pub(crate) shortcut_notice: Option<String>,
 }
 
 /// The Settings panel's tabs.
@@ -21,6 +30,7 @@ pub(crate) enum SettingsTab {
     #[default]
     General,
     Interface,
+    Shortcuts,
     Assistant,
     About,
 }
@@ -220,12 +230,13 @@ impl Curva {
         self.save_layout();
     }
 
-    /// The Settings panel, in tabs: General, Interface, AI Assistant and About.
+    /// The Settings panel, in tabs: General, Interface, Shortcuts, AI Assistant and About.
     pub(crate) fn settings_piece(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             for (tab, key) in [
                 (SettingsTab::General, "ui.settings.general"),
                 (SettingsTab::Interface, "ui.settings.interface"),
+                (SettingsTab::Shortcuts, "ui.settings.shortcuts"),
                 (SettingsTab::Assistant, "ui.piece.assistant"),
                 (SettingsTab::About, "ui.file.about"),
             ] {
@@ -240,6 +251,7 @@ impl Curva {
             match self.settings_ui.settings_tab {
                 SettingsTab::General => self.general_settings(ui),
                 SettingsTab::Interface => self.interface_settings(ui),
+                SettingsTab::Shortcuts => self.shortcuts_settings(ui),
                 SettingsTab::Assistant => self.assistant_settings(ui),
                 SettingsTab::About => self.about_settings(ui),
             }

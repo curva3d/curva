@@ -66,7 +66,7 @@ pub struct KeyRule {
 
 impl Shortcut {
     /// The shortcut as egui takes it, or `None` when egui does not know the key's name.
-    fn to_egui(&self) -> Option<egui::KeyboardShortcut> {
+    pub(crate) fn to_egui(&self) -> Option<egui::KeyboardShortcut> {
         let modifiers = egui::Modifiers {
             alt: self.alt,
             shift: self.shift,
@@ -120,20 +120,52 @@ fn curva_shortcuts(action: Action) -> Vec<Shortcut> {
         .collect()
 }
 
-/// The egui shortcuts `action` takes under `rules`: the profile's, or Curva's when the profile does
-/// not list the action. A key name egui does not know is left out.
-pub fn shortcuts_for(rules: &[KeyRule], action: Action) -> Vec<egui::KeyboardShortcut> {
+/// The shortcuts `action` takes under `rules`: the profile's, or Curva's when the profile does not
+/// list the action.
+pub(crate) fn shortcuts_of(rules: &[KeyRule], action: Action) -> Vec<Shortcut> {
     match rules.iter().find(|rule| rule.action == action) {
-        Some(rule) => rule
-            .shortcuts
-            .iter()
-            .filter_map(Shortcut::to_egui)
-            .collect(),
-        None => curva_shortcuts(action)
-            .iter()
-            .filter_map(Shortcut::to_egui)
-            .collect(),
+        Some(rule) => rule.shortcuts.clone(),
+        None => curva_shortcuts(action),
     }
+}
+
+/// The egui shortcuts `action` takes under `rules`. A key name egui does not know is left out.
+pub fn shortcuts_for(rules: &[KeyRule], action: Action) -> Vec<egui::KeyboardShortcut> {
+    shortcuts_of(rules, action)
+        .iter()
+        .filter_map(Shortcut::to_egui)
+        .collect()
+}
+
+/// The shortcut a key press makes, with the modifiers it was pressed with.
+pub(crate) fn from_press(key: egui::Key, modifiers: egui::Modifiers) -> Shortcut {
+    Shortcut {
+        command: modifiers.command,
+        shift: modifiers.shift,
+        alt: modifiers.alt,
+        key: key.name().to_owned(),
+    }
+}
+
+/// Makes `shortcut` the only key `action` takes, as the Keys list does when a key is pressed for it.
+pub(crate) fn set_only(keys: &mut Vec<KeyRule>, action: Action, shortcut: Shortcut) {
+    let shortcuts = vec![shortcut];
+    match keys.iter_mut().find(|rule| rule.action == action) {
+        Some(rule) => rule.shortcuts = shortcuts,
+        None => keys.push(KeyRule { action, shortcuts }),
+    }
+}
+
+/// Whether another command takes one of the keys `action` takes, so the key would be ambiguous.
+pub(crate) fn is_shared(keys: &[KeyRule], action: Action) -> bool {
+    let mine = shortcuts_of(keys, action);
+    keys.iter()
+        .filter(|rule| rule.action != action)
+        .any(|rule| {
+            rule.shortcuts
+                .iter()
+                .any(|shortcut| mine.contains(shortcut))
+        })
 }
 
 /// Takes the first of `shortcuts` that was pressed this frame, and says whether one was. The rest
@@ -259,5 +291,47 @@ mod tests {
     fn settings_written_before_keys_keep_curvas_keys() {
         let settings: crate::theme::Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings.keys, curva_keys());
+    }
+
+    #[test]
+    fn a_pressed_key_becomes_the_only_key_its_command_takes() {
+        let mut keys = curva_keys();
+        set_only(
+            &mut keys,
+            Action::Undo,
+            from_press(Key::U, Modifiers::COMMAND | Modifiers::SHIFT),
+        );
+        assert_eq!(
+            shortcuts_for(&keys, Action::Undo),
+            vec![KeyboardShortcut::new(
+                Modifiers::COMMAND | Modifiers::SHIFT,
+                Key::U
+            )]
+        );
+        assert_eq!(shortcuts_for(&keys, Action::Redo), before(Action::Redo));
+    }
+
+    #[test]
+    fn a_pressed_key_keeps_the_name_the_settings_file_reads_back() {
+        let shortcut = from_press(Key::Comma, Modifiers::COMMAND);
+        assert_eq!(shortcut.key, "Comma");
+        assert_eq!(
+            shortcut.to_egui(),
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma))
+        );
+    }
+
+    #[test]
+    fn a_key_two_commands_take_is_shared_by_both() {
+        let mut keys = curva_keys();
+        assert!(!is_shared(&keys, Action::Undo));
+        // Ctrl+Y is Redo's; Undo taking it too makes both ambiguous.
+        set_only(
+            &mut keys,
+            Action::Undo,
+            from_press(Key::Y, Modifiers::COMMAND),
+        );
+        assert!(is_shared(&keys, Action::Undo));
+        assert!(is_shared(&keys, Action::Redo));
     }
 }
