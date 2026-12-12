@@ -87,24 +87,29 @@ impl Mesh {
         if faces.is_empty() {
             return Ok(None);
         }
-        // Keep only the points the faces use, renumbered in the order they first appear.
-        let mut remap: HashMap<u32, u32> = HashMap::new();
-        let mut out_points: Vec<Point> = Vec::new();
-        let mut out_faces: Vec<Vec<u32>> = Vec::new();
-        for face in &faces {
-            let corners: Vec<u32> = face
-                .iter()
-                .map(|&v| {
-                    *remap.entry(v).or_insert_with(|| {
-                        out_points.push(points[v as usize]);
-                        (out_points.len() - 1) as u32
-                    })
-                })
-                .collect();
-            out_faces.push(corners);
-        }
-        Mesh::new(out_points, &out_faces[..]).map(Some)
+        keep_used_points(&points, &faces).map(Some)
     }
+}
+
+/// The mesh of `faces` over `points`, keeping only the points the faces use, renumbered in the order
+/// they first appear.
+fn keep_used_points(points: &[Point], faces: &[Vec<u32>]) -> Result<Mesh, MeshError> {
+    let mut remap: HashMap<u32, u32> = HashMap::new();
+    let mut out_points: Vec<Point> = Vec::new();
+    let mut out_faces: Vec<Vec<u32>> = Vec::new();
+    for face in faces {
+        let corners: Vec<u32> = face
+            .iter()
+            .map(|&v| {
+                *remap.entry(v).or_insert_with(|| {
+                    out_points.push(points[v as usize]);
+                    (out_points.len() - 1) as u32
+                })
+            })
+            .collect();
+        out_faces.push(corners);
+    }
+    Mesh::new(out_points, &out_faces[..])
 }
 
 #[cfg(test)]
