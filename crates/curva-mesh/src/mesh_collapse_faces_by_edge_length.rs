@@ -14,8 +14,10 @@
 //! - **Lone faces:** a face that shares no point with another is removed with its points, as in
 //!   CollapseMeshFacesByArea: a 1-1-1.5 triangle at 1.2 beside a 3-4-5 triangle leaves the 3-4-5 with 3
 //!   points.
-//! - **Every face qualifying:** Rhino leaves an empty mesh, prints "Output mesh is invalid." and returns
-//!   -2. Curva keeps the last face, as CollapseMeshFace does.
+//! - **Every face qualifying:** when the faces share no points (two lone triangles at less 1.2), Rhino
+//!   leaves an empty mesh, prints "Output mesh is invalid." and returns -2. Curva returns no mesh (`None`).
+//!   A connected mesh keeps its last face: on the strip below, every face qualifies at less 1.2 and Rhino
+//!   leaves one, since CollapseMeshFace refuses the last face.
 //! - **The count:** Rhino's returned number is not the number of faces removed, and what it counts is not
 //!   measured: it was 2 for one lone 1-1-1.5 triangle at less 1.2, 1 for one lone 3-4-5 triangle at
 //!   greater 5.0, and 4 for two 1-1-1.5 triangles at less 1.2. Curva returns the faces collapsed.
@@ -31,22 +33,32 @@ use crate::{Mesh, Point};
 impl Mesh {
     /// The mesh with each face collapsed whose shortest edge is at most `edge_length` (or, when
     /// `greater_than`, whose longest edge is at least it), tried from the first face, and the number of
-    /// faces collapsed directly. See the module notes.
+    /// faces collapsed directly. `None` when no mesh is left, because every face qualified. See the
+    /// module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-edge-length
     pub fn with_faces_collapsed_by_edge_length(
         &self,
         greater_than: bool,
         edge_length: f64,
-    ) -> (Self, usize) {
+    ) -> (Option<Self>, usize) {
+        // Rhino empties a mesh whose faces share no points when they all qualify. A connected mesh
+        // keeps its last face, as CollapseMeshFace refuses to collapse it.
+        let lone_only = shares_no_points(self);
         let mut mesh = self.clone();
         let mut collapsed = 0;
         let mut face = 0;
         while face < mesh.face_count() {
             let next = if !qualifies(&mesh, face, greater_than, edge_length) {
                 None
+            } else if mesh.face_count() == 1 {
+                if lone_only {
+                    // The last face goes with the others, and no mesh is left.
+                    return (None, collapsed + 1);
+                }
+                None
             } else if is_lone(&mesh, face) {
-                (mesh.face_count() > 1).then(|| without_face_and_points(&mesh, face))
+                Some(without_face_and_points(&mesh, face))
             } else {
                 mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
             };
@@ -59,13 +71,28 @@ impl Mesh {
                 None => face += 1,
             }
         }
-        (mesh, collapsed)
+        (Some(mesh), collapsed)
     }
 }
 
 // The helpers below are free functions, not methods, so this module's names cannot clash with the
 // methods of other collapse modules on `Mesh`. `is_lone` and `without_face_and_points` repeat those in
 // mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
+
+/// Whether no vertex is used by more than one face, so every face is lone.
+fn shares_no_points(mesh: &Mesh) -> bool {
+    let mut owner = vec![usize::MAX; mesh.vertex_count()];
+    for (face, corners) in mesh.faces().enumerate() {
+        for &v in corners {
+            let seen = &mut owner[v as usize];
+            if *seen != usize::MAX && *seen != face {
+                return false;
+            }
+            *seen = face;
+        }
+    }
+    true
+}
 
 /// Whether face `face` passes the edge test: its shortest edge is at most `edge_length`, or, when
 /// `greater_than`, its longest edge is at least it.
@@ -131,6 +158,11 @@ fn distance(a: Point, b: Point) -> f64 {
 mod tests {
     use crate::{Mesh, Point};
 
+    /// The mesh left, which these tests expect to be there.
+    fn left((mesh, n): (Option<Mesh>, usize)) -> (Mesh, usize) {
+        (mesh.expect("a mesh is left"), n)
+    }
+
     /// A triangle with sides `a` (point 0 to 1), `b` (point 0 to 2) and `c` (point 1 to 2), placed
     /// `off` along x.
     fn sides_points(a: f64, b: f64, c: f64, off: f64) -> [Point; 3] {
@@ -159,7 +191,7 @@ mod tests {
     #[test]
     fn a_lone_face_with_a_short_enough_edge_goes_with_its_points() {
         // Rhino 8, less 1.2 on [A, C]: A collapsed; 1 face and 3 points left.
-        let (mesh, n) = triangles(&[A, C]).with_faces_collapsed_by_edge_length(false, 1.2);
+        let (mesh, n) = left(triangles(&[A, C]).with_faces_collapsed_by_edge_length(false, 1.2));
         assert_eq!(n, 1);
         assert_eq!(mesh.face_count(), 1);
         assert_eq!(mesh.vertex_count(), 3);
@@ -168,7 +200,7 @@ mod tests {
     #[test]
     fn the_less_than_bound_includes_equal_lengths() {
         // Rhino 8, less 1.0 on [A, A, C]: both A (shortest edge exactly 1.0) went; C stayed; 3 points left.
-        let (mesh, _) = triangles(&[A, A, C]).with_faces_collapsed_by_edge_length(false, 1.0);
+        let (mesh, _) = left(triangles(&[A, A, C]).with_faces_collapsed_by_edge_length(false, 1.0));
         assert_eq!(mesh.face_count(), 1);
         assert_eq!(mesh.vertex_count(), 3);
     }
@@ -176,7 +208,7 @@ mod tests {
     #[test]
     fn the_greater_than_bound_includes_equal_lengths() {
         // Rhino 8, greater 5.0 on [C, A]: C (longest edge exactly 5.0) went; A stayed; 3 points left.
-        let (mesh, _) = triangles(&[C, A]).with_faces_collapsed_by_edge_length(true, 5.0);
+        let (mesh, _) = left(triangles(&[C, A]).with_faces_collapsed_by_edge_length(true, 5.0));
         assert_eq!(mesh.face_count(), 1);
         assert_eq!(mesh.vertex_count(), 3);
     }
@@ -208,24 +240,24 @@ mod tests {
     fn connected_faces_on_the_strip_at_the_less_than_length() {
         // Rhino 8, less 1.2 on the strip: 1 face and 3 points left. (Greater 2.5 is not matched: Rhino
         // leaves 3 faces and 5 points, Curva 4 and 6; see the module notes.)
-        let (mesh, _) = strip().with_faces_collapsed_by_edge_length(false, 1.2);
+        let (mesh, _) = left(strip().with_faces_collapsed_by_edge_length(false, 1.2));
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (1, 3));
     }
 
     #[test]
-    fn a_mesh_that_would_be_empty_keeps_its_last_face() {
+    fn a_mesh_that_would_be_empty_is_no_mesh() {
         // Rhino 8, less 1.2 on [A, A]: both went, leaving an empty mesh ("Output mesh is invalid.",
-        // returned -2). Curva keeps the last face, as CollapseMeshFace does.
+        // returned -2). Curva returns no mesh; both faces are counted.
         let (mesh, n) = triangles(&[A, A]).with_faces_collapsed_by_edge_length(false, 1.2);
-        assert_eq!(n, 1);
-        assert_eq!(mesh.face_count(), 1);
+        assert_eq!((mesh, n), (None, 2));
     }
 
     #[test]
     fn zero_or_negative_less_than_collapses_nothing() {
         // Rhino 8, on two 3-4-5 triangles: less 0 and less -1 collapsed nothing.
         for less in [0.0, -1.0] {
-            let (mesh, n) = triangles(&[C, C]).with_faces_collapsed_by_edge_length(false, less);
+            let (mesh, n) =
+                left(triangles(&[C, C]).with_faces_collapsed_by_edge_length(false, less));
             assert_eq!(n, 0);
             assert_eq!(mesh.face_count(), 2);
         }
