@@ -753,7 +753,7 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
                 }
             }
         }
-        "intersect" => {
+        "intersect" | "intersecttwosets" => {
             pen.ellipse((2.0, 5.0, 12.0, 12.0));
             pen.ellipse((8.0, 5.0, 12.0, 12.0));
             pen.line_in((11.0, 6.0), (11.0, 16.0), pen.accent());
