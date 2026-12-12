@@ -643,31 +643,6 @@ impl Curva {
         self.doc.select_mesh_parts(&[]);
     }
 
-    /// Notes which body each picked edge and face belongs to (see [`MouseState::parts_on`]).
-    pub(crate) fn remember_parts_picked(&mut self) {
-        let ids: Vec<u64> = self
-            .doc
-            .edge_selection()
-            .iter()
-            .chain(self.doc.face_selection().iter())
-            .map(|(id, _)| *id)
-            .collect();
-        self.mouse.parts_on = self
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id))
-            .filter_map(|o| o.shape.body().map(|b| (o.id, b.clone())))
-            .collect();
-    }
-
-    /// Whether an object whose edges or faces are picked has changed since (or is gone), so the
-    /// numbers picked may now name other edges and faces.
-    pub(crate) fn picked_parts_stale(&self) -> bool {
-        crate::part_picking::changed_since(&self.mouse.parts_on, &self.doc.state().objects)
-    }
-
     /// A command is asking for edges, so a click or a box from `from` to `to` picks edges, not
     /// objects.
     fn pick_edges(&mut self, p: &Picking, from: egui::Pos2, to: egui::Pos2) {

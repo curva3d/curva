@@ -425,6 +425,32 @@ impl crate::Curva {
         }
         picked
     }
+
+    /// Notes which body each picked edge and face belongs to (see
+    /// [`crate::mouse::MouseState::parts_on`]).
+    pub(crate) fn remember_parts_picked(&mut self) {
+        let ids: Vec<u64> = self
+            .doc
+            .edge_selection()
+            .iter()
+            .chain(self.doc.face_selection().iter())
+            .map(|(id, _)| *id)
+            .collect();
+        self.mouse.parts_on = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| ids.contains(&o.id))
+            .filter_map(|o| o.shape.body().map(|b| (o.id, b.clone())))
+            .collect();
+    }
+
+    /// Whether an object whose edges or faces are picked has changed since (or is gone), so the
+    /// numbers picked may now name other edges and faces.
+    pub(crate) fn picked_parts_stale(&self) -> bool {
+        changed_since(&self.mouse.parts_on, &self.doc.state().objects)
+    }
 }
 
 /// Whether any object in `picked_on` (its id and the body its parts were picked on) is gone
