@@ -2,8 +2,9 @@
 //! collapsed, one after another, as CollapseMeshFacesByArea collapses faces by area (see
 //! mesh_collapse_faces_by_area.rs in the same stream).
 //!
-//! Measured in Rhino 8 on 12 December 2026, headless, through `Mesh.CollapseFacesByEdgeLength(bGreaterThan,
-//! edgeLength)`, which the command's values feed. The prompt wording is **to confirm on screen**.
+//! Measured in Rhino 8 on 12 December 2026, headless, through the RhinoCommon method
+//! `Mesh.CollapseFacesByEdgeLength(bGreaterThan, edgeLength)`. The command's own prompt and defaults are
+//! **to confirm on screen**.
 //!
 //! - **Less than:** a face collapses when its shortest edge is at most `edgeLength`. A triangle with
 //!   sides 1, 1 and 1.5 collapsed at 1.0 and at 1.2; one with sides 3, 4 and 5 collapsed at 3.0.
@@ -15,12 +16,13 @@
 //!   points.
 //! - **Every face qualifying:** Rhino leaves an empty mesh, prints "Output mesh is invalid." and returns
 //!   -2. Curva keeps the last face, as CollapseMeshFace does.
-//! - **The count:** Rhino's returned number counts edge joins (2 for some lone triangles, 1 for others,
-//!   at the same length), not faces. Curva returns the faces collapsed directly.
+//! - **The count:** Rhino's returned number is not the number of faces removed, and what it counts is not
+//!   measured: it was 2 for one lone 1-1-1.5 triangle at less 1.2, 1 for one lone 3-4-5 triangle at
+//!   greater 5.0, and 4 for two 1-1-1.5 triangles at less 1.2. Curva returns the faces collapsed.
 //! - **Connected faces (not Rhino's result yet):** on a strip of six triangles, `greater than` 2.5 collapses
-//!   the two 4.12-long faces. Rhino leaves 3 faces and 5 points; with CollapseMeshFace on the connected pair
-//!   Curva leaves 4 faces and 6 points. `less than` 1.2 on the same strip matches Rhino (1 face, 3 points).
-//!   Flagged for the owner: it is CollapseMeshFace's connected behaviour, the same path as the area command.
+//!   the two 4.12-long faces. Rhino leaves 3 faces and 5 points; Curva leaves 4 faces and 6 points. The
+//!   connected path is CollapseMeshFace, as in the area command; the cause of the difference is not traced.
+//!   `less than` 1.2 on the same strip matches Rhino (1 face, 3 points).
 //! - **Not measured:** quads (Rhino's edge test on them is unknown here).
 
 use crate::mesh::NewCorner;
@@ -41,10 +43,10 @@ impl Mesh {
         let mut collapsed = 0;
         let mut face = 0;
         while face < mesh.face_count() {
-            let next = if !mesh.qualifies(face, greater_than, edge_length) {
+            let next = if !qualifies(&mesh, face, greater_than, edge_length) {
                 None
-            } else if mesh.is_lone(face) {
-                (mesh.face_count() > 1).then(|| mesh.without_face_and_points(face))
+            } else if is_lone(&mesh, face) {
+                (mesh.face_count() > 1).then(|| without_face_and_points(&mesh, face))
             } else {
                 mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
             };
@@ -59,59 +61,64 @@ impl Mesh {
         }
         (mesh, collapsed)
     }
+}
 
-    /// The shortest and longest edge of face `face`.
-    fn face_edge_lengths(&self, face: usize) -> (f64, f64) {
-        let corners = self.face(face);
-        let at = |k: usize| self.vertices()[corners[k % corners.len()] as usize];
-        (0..corners.len())
-            .map(|k| distance(at(k), at(k + 1)))
-            .fold((f64::INFINITY, 0.0), |(lo, hi), d| (lo.min(d), hi.max(d)))
-    }
+// The helpers below are free functions, not methods, so this module's names cannot clash with the
+// methods of other collapse modules on `Mesh`. `is_lone` and `without_face_and_points` repeat those in
+// mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
 
-    /// Whether face `face` passes the edge test.
-    fn qualifies(&self, face: usize, greater_than: bool, edge_length: f64) -> bool {
-        let (shortest, longest) = self.face_edge_lengths(face);
-        if greater_than {
-            longest >= edge_length
-        } else {
-            shortest <= edge_length
-        }
+/// Whether face `face` passes the edge test: its shortest edge is at most `edge_length`, or, when
+/// `greater_than`, its longest edge is at least it.
+fn qualifies(mesh: &Mesh, face: usize, greater_than: bool, edge_length: f64) -> bool {
+    let (shortest, longest) = edge_lengths(mesh, face);
+    if greater_than {
+        longest >= edge_length
+    } else {
+        shortest <= edge_length
     }
+}
 
-    /// Whether no other face uses a point of face `face`.
-    fn is_lone(&self, face: usize) -> bool {
-        let corners = self.face(face);
-        self.faces()
-            .enumerate()
-            .all(|(g, other)| g == face || other.iter().all(|v| !corners.contains(v)))
-    }
+/// The shortest and longest edge of face `face`.
+fn edge_lengths(mesh: &Mesh, face: usize) -> (f64, f64) {
+    let corners = mesh.face(face);
+    let at = |k: usize| mesh.vertices()[corners[k % corners.len()] as usize];
+    (0..corners.len())
+        .map(|k| distance(at(k), at(k + 1)))
+        .fold((f64::INFINITY, 0.0), |(lo, hi), d| (lo.min(d), hi.max(d)))
+}
 
-    /// The mesh without face `face`, and without the points only it used.
-    fn without_face_and_points(&self, face: usize) -> Self {
-        let gone = self.face(face).to_vec();
-        let kept: Vec<u32> = (0..self.vertex_count() as u32)
-            .filter(|v| !gone.contains(v))
-            .collect();
-        // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
-        let mut new_of = vec![0u32; self.vertex_count()];
-        for (new, &old) in kept.iter().enumerate() {
-            new_of[old as usize] = new as u32;
-        }
-        let faces: Vec<Vec<NewCorner>> = (0..self.face_count())
-            .filter(|&g| g != face)
-            .map(|g| {
-                self.face_range(g)
-                    .map(|c| NewCorner {
-                        vertex: new_of[self.corners()[c] as usize],
-                        from: c,
-                        flip: false,
-                    })
-                    .collect()
-            })
-            .collect();
-        self.rebuilt(&kept, &faces)
+/// Whether no other face uses a point of face `face`.
+fn is_lone(mesh: &Mesh, face: usize) -> bool {
+    let corners = mesh.face(face);
+    mesh.faces()
+        .enumerate()
+        .all(|(g, other)| g == face || other.iter().all(|v| !corners.contains(v)))
+}
+
+/// The mesh without face `face`, and without the points only it used.
+fn without_face_and_points(mesh: &Mesh, face: usize) -> Mesh {
+    let gone = mesh.face(face).to_vec();
+    let kept: Vec<u32> = (0..mesh.vertex_count() as u32)
+        .filter(|v| !gone.contains(v))
+        .collect();
+    // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
+    let mut new_of = vec![0u32; mesh.vertex_count()];
+    for (new, &old) in kept.iter().enumerate() {
+        new_of[old as usize] = new as u32;
     }
+    let faces: Vec<Vec<NewCorner>> = (0..mesh.face_count())
+        .filter(|&g| g != face)
+        .map(|g| {
+            mesh.face_range(g)
+                .map(|c| NewCorner {
+                    vertex: new_of[mesh.corners()[c] as usize],
+                    from: c,
+                    flip: false,
+                })
+                .collect()
+        })
+        .collect();
+    mesh.rebuilt(&kept, &faces)
 }
 
 /// The distance between two points.
