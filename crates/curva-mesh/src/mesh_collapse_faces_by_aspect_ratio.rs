@@ -16,7 +16,8 @@
 //! - **Zero or negative:** every triangle collapses, and the mesh comes out empty ("Output mesh is invalid.").
 //! - **Lone faces:** a face that shares no point with another is removed with its points, as in
 //!   CollapseMeshFacesByArea.
-//! - **Every face qualifying:** Rhino empties the mesh; Curva keeps the last face, as CollapseMeshFace does.
+//! - **Every face qualifying:** Rhino empties the mesh, so Curva returns no mesh (`None`) and the object is
+//!   deleted. The last face goes with the others: CollapseMeshFace refuses it, this command does not.
 //! - **The count:** not the face count, and not matched: 2 for two lone faces, 0 when a zero-area face went,
 //!   3 for six strip faces. Curva returns the faces collapsed.
 //! - **Connected:** on a strip of six triangles, a value of 4.0 leaves 4 faces and 6 points in Rhino; at 2.0
@@ -28,18 +29,22 @@ use crate::{Mesh, Point};
 
 impl Mesh {
     /// The mesh with each triangle collapsed whose aspect ratio is at least `aspect_ratio`, tried from the
-    /// first face, and the number of faces collapsed directly. See the module notes.
+    /// first face, and the number of faces collapsed directly. `None` when no faces are left, so the object
+    /// is deleted, as Rhino does with an empty mesh. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-aspect-ratio
-    pub fn with_faces_collapsed_by_aspect_ratio(&self, aspect_ratio: f64) -> (Self, usize) {
+    pub fn with_faces_collapsed_by_aspect_ratio(&self, aspect_ratio: f64) -> (Option<Self>, usize) {
         let mut mesh = self.clone();
         let mut collapsed = 0;
         let mut face = 0;
         while face < mesh.face_count() {
             let next = if !qualifies(&mesh, face, aspect_ratio) {
                 None
+            } else if mesh.face_count() == 1 {
+                // The last face goes with the others, and no mesh is left.
+                return (None, collapsed + 1);
             } else if is_lone(&mesh, face) {
-                (mesh.face_count() > 1).then(|| without_face_and_points(&mesh, face))
+                Some(without_face_and_points(&mesh, face))
             } else {
                 mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
             };
@@ -52,7 +57,7 @@ impl Mesh {
                 None => face += 1,
             }
         }
-        (mesh, collapsed)
+        (Some(mesh), collapsed)
     }
 }
 
@@ -181,10 +186,15 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
+    /// The mesh left, and the count, for a case where a mesh must be left.
+    fn left((mesh, n): (Option<Mesh>, usize)) -> (Mesh, usize) {
+        (mesh.expect("a mesh is left"), n)
+    }
+
     #[test]
     fn a_triangle_at_or_above_the_value_collapses_with_its_points() {
         // Rhino 8, at 2.5 on [D, E]: D (ratio 2.75) went; E stayed; 1 face and 3 points left.
-        let (mesh, n) = triangles(&[D, E]).with_faces_collapsed_by_aspect_ratio(2.5);
+        let (mesh, n) = left(triangles(&[D, E]).with_faces_collapsed_by_aspect_ratio(2.5));
         assert_eq!(n, 1);
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (1, 3));
         assert!((longest_edge(&mesh, 0) - 1.0).abs() < 1e-9);
@@ -194,7 +204,7 @@ mod tests {
     fn a_triangle_below_the_value_stays() {
         // Rhino 8, at 2.9 and 3.0 on [D, E]: D (ratio 2.75) stayed.
         for value in [2.9, 3.0] {
-            let (mesh, n) = triangles(&[D, E]).with_faces_collapsed_by_aspect_ratio(value);
+            let (mesh, n) = left(triangles(&[D, E]).with_faces_collapsed_by_aspect_ratio(value));
             assert_eq!(n, 0);
             assert_eq!(mesh.face_count(), 2);
         }
@@ -209,9 +219,9 @@ mod tests {
         points.extend(sides_points(1.0, 1.0, 1.0, 100.0));
         let faces: Vec<Vec<u32>> = vec![vec![0, 1, 2], vec![3, 4, 5]];
         let mesh = || Mesh::new(points.clone(), &faces[..]).unwrap();
-        let (at_two, n) = mesh().with_faces_collapsed_by_aspect_ratio(2.0);
+        let (at_two, n) = left(mesh().with_faces_collapsed_by_aspect_ratio(2.0));
         assert_eq!((n, at_two.face_count()), (1, 1));
-        let (at_two_point_one, n) = mesh().with_faces_collapsed_by_aspect_ratio(2.1);
+        let (at_two_point_one, n) = left(mesh().with_faces_collapsed_by_aspect_ratio(2.1));
         assert_eq!((n, at_two_point_one.face_count()), (0, 2));
     }
 
@@ -223,20 +233,39 @@ mod tests {
         points.extend(sides_points(1.0, 1.0, 1.0, 100.0));
         let faces: Vec<Vec<u32>> = vec![vec![0, 1, 2], vec![3, 4, 5]];
         let mesh = Mesh::new(points, &faces[..]).unwrap();
-        let (mesh, n) = mesh.with_faces_collapsed_by_aspect_ratio(1.0e6);
+        let (mesh, n) = left(mesh.with_faces_collapsed_by_aspect_ratio(1.0e6));
         assert_eq!(n, 1);
         assert_eq!(mesh.face_count(), 1);
         assert!((longest_edge(&mesh, 0) - 1.0).abs() < 1e-9);
     }
 
     #[test]
-    fn zero_or_negative_collapses_every_triangle_but_keeps_the_last() {
+    fn zero_or_negative_collapses_every_triangle_and_leaves_no_mesh() {
         // Rhino 8, at 0 and -1 on [E, C]: both went and the mesh came out empty (returned 2 each).
-        // Curva keeps the last face, as CollapseMeshFace does.
         for value in [0.0, -1.0] {
             let (mesh, n) = triangles(&[E, C]).with_faces_collapsed_by_aspect_ratio(value);
-            assert_eq!(n, 1);
-            assert_eq!(mesh.face_count(), 1);
+            assert_eq!(n, 2);
+            assert!(
+                mesh.is_none(),
+                "an empty result is no mesh, so the object is deleted"
+            );
+        }
+    }
+
+    #[test]
+    fn two_lone_faces_that_both_qualify_leave_no_mesh() {
+        // Rhino 8: a value every face passes empties the mesh, and two lone faces gave a count of 2.
+        let (mesh, n) = triangles(&[E, E]).with_faces_collapsed_by_aspect_ratio(1.0);
+        assert_eq!(n, 2);
+        assert!(mesh.is_none());
+    }
+
+    #[test]
+    fn a_strip_where_every_face_qualifies_leaves_no_mesh() {
+        // Rhino 8: at 2.0 and 1.5 Rhino empties the six-triangle strip.
+        for value in [2.0, 1.5] {
+            let (mesh, _) = strip().with_faces_collapsed_by_aspect_ratio(value);
+            assert!(mesh.is_none(), "at {value}");
         }
     }
 
@@ -266,7 +295,7 @@ mod tests {
     #[test]
     fn connected_faces_on_the_strip_at_four() {
         // Rhino 8, at 4.0 on the strip: the two 4.25 faces went; 4 faces and 6 points left.
-        let (mesh, _) = strip().with_faces_collapsed_by_aspect_ratio(4.0);
+        let (mesh, _) = left(strip().with_faces_collapsed_by_aspect_ratio(4.0));
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (4, 6));
     }
 }
