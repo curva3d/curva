@@ -172,8 +172,9 @@ mod tests {
     }
 
     #[test]
-    fn a_kite_takes_the_short_diagonal() {
-        // Rhino 8: triangles (0, 1, 2) and (0, 2, 3) of the corners in input order.
+    fn a_kite_takes_its_delaunay_diagonal() {
+        // Rhino 8: triangles (0, 1, 2) and (0, 2, 3) of the corners in input order. This is the Delaunay
+        // diagonal, and here also the shorter one.
         let pts = outline(&[(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (0.0, 10.0)]);
         let mesh = Mesh::patch_planar_boundary(&pts).unwrap();
         assert_eq!(triangles_of(&mesh), vec![[0, 1, 2], [0, 2, 3]]);
