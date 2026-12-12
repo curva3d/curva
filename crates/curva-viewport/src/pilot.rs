@@ -210,6 +210,9 @@ impl Pilot {
             lit.lighting = Lighting::Sunlit;
         }
         lit.shadows |= drawing.style.shadows;
+        if drawing.style.shadows {
+            lit.shadow_tone = drawing.style.shadow_tone;
+        }
         if can_occlude && lit.occlusion.is_none() {
             lit.occlusion = drawing
                 .style
@@ -295,6 +298,9 @@ impl Pilot {
     }
 }
 
+/// The look a view drawn in `style` gets from Curva's `look`: a style lit by the sun, as Massing
+/// is, lights its view by the sun (#551); one with its Shadows layer on casts shadows from the
+/// view's sun, whatever the lighting, as dark and coloured as the layer says (#226).
 /// Has `camera` draw this frame, on `background`.
 fn show_on(world: &mut World, camera: Entity, background: epaint::Color32) {
     let colour = Color::srgb_u8(background.r(), background.g(), background.b());
@@ -597,6 +603,12 @@ fn light_view(
             ..default()
         },
         sky,
+        // Sharp shadow edges for a crisp Shadows layer, Bevy's soft ones otherwise (#226).
+        if look.shadow_tone.crisp {
+            bevy::light::ShadowFilteringMethod::Hardware2x2
+        } else {
+            bevy::light::ShadowFilteringMethod::Gaussian
+        },
     ));
     occlude(&mut world.entity_mut(view.camera), look.occlusion);
 }
@@ -717,6 +729,7 @@ mod tests {
     mod faces;
     mod grid;
     mod outlines;
+    mod shadows;
     mod sheets;
     mod wires;
 
@@ -1126,6 +1139,8 @@ mod tests {
         let plain = slab_and_box(1.0);
         let mut shadowed = plain.clone();
         shadowed.style.shadows = true;
+        // Full shadows, plain to see: how dark they are is `tests/shadows.rs`'s.
+        shadowed.style.shadow_tone = crate::ShadowTone::default();
         for lighting in [Lighting::Studio, Lighting::Sunlit] {
             pilot.look = Look {
                 lighting,

@@ -34,6 +34,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | collapse-mesh-edge | `curva-mesh/src/mesh_collapse_edge.rs` (`Mesh::with_edge_collapsed`) | CollapseMeshEdge | none for Curva's meshes (polygons, data per corner): manifold-rust collapses edges only inside its own simplify, on closed triangle meshes | manifold-rust 0.19.2 |
 | split-mesh-edge | `curva-mesh/src/mesh_split_edge.rs` (`Mesh::with_edge_split`) | SplitMeshEdge | none for Curva's meshes (polygons, data per corner): no library splits a mesh edge at given points | manifold-rust 0.19.2 |
 | collapse-mesh-vertex | `curva-mesh/src/mesh_collapse_vertex.rs` (`Mesh::with_vertex_collapsed`) | CollapseMeshVertex | none for Curva's meshes (polygons, data per corner): manifold-rust collapses edges only inside its own simplify, on closed triangle meshes, and does not choose Rhino's neighbour | manifold-rust 0.19.2 |
+| collapse-mesh-face | `curva-mesh/src/mesh_collapse_face.rs` (`Mesh::with_face_collapsed`) | CollapseMeshFace | none for Curva's meshes (polygons, data per corner): manifold-rust collapses edges only inside its own simplify, on closed triangle meshes | manifold-rust 0.19.2 |
 | triangles-to-quads | `curva-mesh/src/convert.rs` (`Mesh::quadrangulated`) | QuadrangulateMesh | none | manifold-rust 0.19.2 |
 | reduce-mesh | `curva-mesh/src/reduce.rs` (`Mesh::reduced`) | ReduceMesh | manifold-rust's `simplify` merges edges within a distance, on closed triangle meshes only, and takes no face count | manifold-rust 0.19.2 |
 | subd-limit-fit | `curva-mesh/src/smooth.rs` (`SubD::fitted`) | SubDSphere, SubDTorus | subdiv-kernels' `InverseStencilMap` says which outputs a cage point moves, not where to put cage points so their limit points land on given places | subdiv-kernels 0.1.0 |
@@ -42,6 +43,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | quad-remesh-count | `curva-mesh/src/quad_remesh.rs` (`Mesh::quad_remeshed`) | QuadRemesh | quadrs' face count is rough (a fifth over is common, against the spec's 10%), so Curva runs it again with the request scaled, up to three tries | quadrs 1.0.0 |
 | quad-remesh-hard-edges | `curva-mesh/src/quad_remesh.rs` (`onto_hard_edges`) | QuadRemesh (`DetectHardEdges`) | quadrs, with the `crease_angle` option Curva added to its copy, brings points within about a fifth of a quad of each hard edge; Rhino puts them exactly on, corners included | quadrs 1.0.0 |
 | mesh-intersect | `curva-mesh/src/mesh_intersect.rs` (`intersect_meshes`), with `mesh_intersect_join.rs` and `mesh_overlap.rs` | MeshIntersect | none: manifold-rust joins and cuts closed solids, and gives no curves where meshes cross | manifold-rust 0.19.2 |
+| mesh-split | `curva-mesh/src/mesh_split.rs` (`split_mesh`), with `mesh_split_cuts.rs`, `mesh_split_divide.rs` and `mesh_split_pieces.rs` | MeshSplit | spade divides each cut triangle along its cuts; finding the cuts, sharing points between faces and gathering the pieces are Curva's. manifold-rust cuts only closed solids by closed solids, into closed triangle meshes | spade 2.15.1, manifold-rust 0.19.2 |
 
 ## Patched copies of libraries
 

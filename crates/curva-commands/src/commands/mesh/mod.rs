@@ -4,6 +4,7 @@ pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
 pub(crate) mod collapse_edge;
+pub(crate) mod collapse_face;
 pub(crate) mod collapse_vertex;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
@@ -17,6 +18,7 @@ pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
+pub(crate) mod split;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
@@ -31,6 +33,7 @@ pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
 pub(crate) use collapse_edge::CollapseMeshEdge;
+pub(crate) use collapse_face::CollapseMeshFace;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
@@ -45,6 +48,7 @@ pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
+pub(crate) use split::MeshSplit;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
@@ -80,6 +84,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
+    recipe!("MeshSplit", [], true, MeshSplit),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
@@ -94,6 +99,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("CollapseMeshEdge", [], true, CollapseMeshEdge),
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
+    recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -122,11 +128,13 @@ pub(crate) const TAB: &[&str] = &[
     "CollapseMeshEdge",
     "SplitMeshEdge",
     "CollapseMeshVertex",
+    "CollapseMeshFace",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
     "MeshIntersect",
+    "MeshSplit",
     "Check",
     "MeshRepair",
     "FillMeshHoles",

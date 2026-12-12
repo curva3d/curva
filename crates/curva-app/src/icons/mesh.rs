@@ -187,7 +187,12 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        _ => return offset_or_apply(pen, key) || edge_tools(pen, key) || weld_tools(pen, key),
+        _ => {
+            return offset_or_apply(pen, key)
+                || edge_tools(pen, key)
+                || weld_tools(pen, key)
+                || cut_tools(pen, key);
+        }
     }
     true
 }
@@ -318,6 +323,26 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((11.0, 11.0), (4.5, 11.0), pen.accent());
             pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.accent());
             pen.dot(11.0, 11.0);
+        }
+        "collapsemeshface" => {
+            // A mesh's faces meeting at the point a face shrank to: the face dashed, the arrow
+            // from its far corner to that point.
+            let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+            pen.path(&corners, true);
+            for corner in corners {
+                pen.line((8.0, 14.0), corner);
+            }
+            let face = [
+                (8.0, 14.0),
+                (8.0, 7.0),
+                (15.0, 7.0),
+                (15.0, 14.0),
+                (8.0, 14.0),
+            ];
+            pen.dashed(&face, 1.0);
+            pen.line_in((15.0, 7.0), (10.0, 12.0), pen.accent());
+            pen.arrow_head((10.0, 12.0), (15.0, 7.0), pen.accent());
+            pen.dot(8.0, 14.0);
         }
         _ => return false,
     }
@@ -595,6 +620,27 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 13.0), (11.0, 10.0));
             pen.line((11.0, 10.0), (20.0, 13.0));
             pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is MeshSplit's; returns whether it was.
+fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "meshsplit" => {
+            // A flat mesh seen from above, cut in two and its halves drawn apart, the cut edges
+            // marked.
+            pen.path(&[(5.0, 9.0), (17.0, 9.0), (21.0, 3.0), (9.0, 3.0)], true);
+            pen.line((11.0, 9.0), (15.0, 3.0));
+            pen.path(
+                &[(1.0, 19.0), (13.0, 19.0), (17.0, 13.0), (5.0, 13.0)],
+                true,
+            );
+            pen.line((7.0, 19.0), (11.0, 13.0));
+            pen.line_in((5.0, 9.0), (17.0, 9.0), pen.accent());
+            pen.line_in((5.0, 13.0), (17.0, 13.0), pen.accent());
         }
         _ => return false,
     }
