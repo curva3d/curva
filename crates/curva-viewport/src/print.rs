@@ -1,7 +1,7 @@
 //! Layouts made into pages to print or export (spec `drawing-output.md` §2): the sheet's own
-//! objects, and each detail's model drawn through its camera, clipped to its frame, all as
-//! vectors in paper millimetres. Shaded details print as their lines for now; raster details and
-//! exact hidden lines (`make2d.md`) come later.
+//! objects, and each detail's model drawn through its camera, cut by its clipping planes and
+//! clipped to its frame, all as vectors in paper millimetres. A shaded detail prints its exact
+//! visible lines (`make2d.md`) and section fills; raster details come later.
 
 use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
@@ -9,6 +9,8 @@ use curva_kernel::{Curve, Point};
 
 use crate::Camera;
 use curva_document::fields::FieldContext;
+
+mod detail;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +71,32 @@ impl Placing<'_> {
     }
 }
 
+/// How an object's lines and fills print: its colour, its width (zero for a hairline) and dashes.
+struct Style {
+    colour: Colour,
+    width: f64,
+    dashes: Vec<f64>,
+}
+
+/// The style an object prints in: its own colour, or its layer's, or else the default curve
+/// colour; its width; and its linetype, the document's own included (#170).
+fn style_of(
+    state: &State,
+    object: &Object,
+    layer: Option<&Layer>,
+    colour_mode: PrintColour,
+) -> Style {
+    Style {
+        colour: colour_mode.ink(if object.colour.is_some() || layer.is_some() {
+            state.object_colour(object)
+        } else {
+            crate::CURVE_COLOUR
+        }),
+        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        dashes: state.object_pattern(object).to_vec(),
+    }
+}
+
 /// What one object prints as, through `placing`.
 fn marks_of(
     state: &State,
@@ -79,14 +107,11 @@ fn marks_of(
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
 ) {
-    // Its own colour or its layer's, and its linetype, the document's own included (#170).
-    let colour = colour_mode.ink(if object.colour.is_some() || layer.is_some() {
-        state.object_colour(object)
-    } else {
-        crate::CURVE_COLOUR
-    });
-    let width = object.print_width.resolved(layer).unwrap_or(0.0);
-    let dashes = state.object_pattern(object).to_vec();
+    let Style {
+        colour,
+        width,
+        dashes,
+    } = style_of(state, object, layer, colour_mode);
     let shapes: Vec<Shape> = match object.shape.as_instance() {
         Some(instance) => state
             .instance_shapes(&instance)
@@ -221,19 +246,15 @@ pub fn layout_page(
                 [high[0] * to_mm, high[1] * to_mm],
             ]),
         };
-        for object in state.objects.iter().filter(|o| o.space.is_none()) {
-            if let Some(layer) = prints(state, object, &detail.hidden_layers) {
-                marks_of(
-                    state,
-                    object,
-                    layer,
-                    &placing,
-                    fields,
-                    colour_mode,
-                    &mut marks,
-                );
-            }
-        }
+        detail::detail_marks(
+            doc,
+            &detail,
+            &camera,
+            &placing,
+            fields,
+            colour_mode,
+            &mut marks,
+        );
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
