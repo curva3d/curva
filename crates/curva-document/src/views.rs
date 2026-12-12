@@ -33,6 +33,32 @@ pub struct SavedView {
     /// before styles were kept do.
     #[serde(default)]
     pub style: Option<String>,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a layout detail's scale is (1:50 is
+    /// 0.02); `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// Whether it cannot be orbited, panned or zoomed by accident.
+    #[serde(default)]
+    pub locked: bool,
+    /// Layers hidden in this view only, by id, as a detail keeps them; files leave out none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_layers: Vec<u64>,
+    /// The view's own sun, if it has one; `None` keeps the model's sun. Files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun: Option<ViewSun>,
+}
+
+/// A view's own sun: where it shines from and how high, as the style's sun is (spec §2.1).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewSun {
+    /// Where it shines from, in degrees clockwise from north.
+    pub compass: f32,
+    /// Its height above the horizon, in degrees.
+    pub height: f32,
 }
 
 impl Document {
@@ -68,6 +94,21 @@ impl Document {
         self.views
             .retain(|view| !view.name.eq_ignore_ascii_case(name));
         self.views.len() != before
+    }
+
+    /// Copies a saved view under a name of its own: `Name 2`, or the first of `Name 3`, `Name 4`...
+    /// that no view has. The copy keeps the camera or cut, style, layers, sun, lock, scale and
+    /// folder, and is independent of the view it came from. Returns the copy's name, or `None` if
+    /// there is no view called `name`.
+    pub fn duplicate_view(&mut self, name: &str) -> Option<String> {
+        let source = self.saved_view(name)?.clone();
+        let copy_name = (2..)
+            .map(|n| format!("{} {n}", source.name))
+            .find(|candidate| self.saved_view(candidate).is_none())?;
+        let mut copy = source;
+        copy.name.clone_from(&copy_name);
+        self.views.push(copy);
+        Some(copy_name)
     }
 }
 
@@ -187,6 +228,11 @@ mod tests {
             parallel: false,
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         }
     }
 
@@ -242,6 +288,65 @@ mod tests {
         assert!(!doc.delete_cplane("roof"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
+
+    #[test]
+    fn a_view_saved_before_the_panel_fields_opens_with_them_empty() {
+        let old = r#"{"name":"A","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}"#;
+        let view: SavedView = serde_json::from_str(old).unwrap();
+        assert_eq!(view.folder, None);
+        assert_eq!(view.scale, None);
+        assert!(!view.locked);
+        assert!(view.hidden_layers.is_empty());
+        assert_eq!(view.sun, None);
+    }
+
+    #[test]
+    fn a_view_keeps_its_folder_scale_lock_layers_and_sun_in_the_file() {
+        let folder = std::env::temp_dir().join(format!("curva-view-fields-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("fields.curva");
+        let mut plan = view("Ground plan", 30.0);
+        plan.folder = Some("Submission".to_owned());
+        plan.scale = Some(0.02);
+        plan.locked = true;
+        plan.hidden_layers = vec![3, 7];
+        plan.sun = Some(ViewSun {
+            compass: 135.0,
+            height: 40.0,
+        });
+        let mut doc = Document::default();
+        doc.save_view(plan.clone());
+        doc.save(&path).unwrap();
+        assert_eq!(
+            Document::open(&path).unwrap().saved_view("GROUND PLAN"),
+            Some(&plan)
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_copy_of_a_view_takes_the_next_free_number_and_keeps_its_settings() {
+        let mut doc = Document::default();
+        let mut top = view("Top", 30.0);
+        top.folder = Some("Plans".to_owned());
+        top.scale = Some(0.02);
+        top.locked = true;
+        top.hidden_layers = vec![4];
+        top.sun = Some(ViewSun {
+            compass: 90.0,
+            height: 20.0,
+        });
+        doc.save_view(top.clone());
+        assert_eq!(doc.duplicate_view("TOP").as_deref(), Some("Top 2"));
+        assert_eq!(doc.duplicate_view("Top").as_deref(), Some("Top 3"));
+        assert_eq!(doc.duplicate_view("top 2").as_deref(), Some("Top 2 2"));
+        assert_eq!(doc.views().len(), 4);
+        let mut expected = top.clone();
+        expected.name = "Top 2".to_owned();
+        assert_eq!(doc.saved_view("Top 2"), Some(&expected));
+        assert_eq!(doc.duplicate_view("Missing"), None);
+        assert_eq!(doc.views().len(), 4);
+    }
 }
 
 /// For each viewport, by its standard view's key (`Top`, `Perspective`...), the view a file was
@@ -291,6 +396,11 @@ mod opened_tests {
             parallel: kind != "Perspective",
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         }
     }
 
