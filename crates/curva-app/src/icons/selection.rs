@@ -329,7 +329,10 @@ pub(super) fn selection_6(pen: &Pen<'_>, key: &str) -> bool {
 /// Surfaces by their faces: two faces joined, a closed one, an open one (#679); a mesh by its
 /// triangles (#851).
 pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
-    if !matches!(key, "selpolysrf" | "selclosedsrf" | "selopensrf" | "selmesh") {
+    if !matches!(
+        key,
+        "selpolysrf" | "selclosedsrf" | "selopensrf" | "selmesh"
+    ) {
         return false;
     }
     pen.pointer();
