@@ -1,8 +1,10 @@
 # Spec: an IFC writer for Curva's OPO walls, openings and doors (draft)
 
-**Status:** Draft, not approved. Architecture stream · 12 December 2026.
-**Covers:** the IFC plan the orchestrator asked for. It does not start any work. Nothing here
-changes `curva-ifc` until the owner chooses an option in §1.
+**Status:** Approved by the owner, 12 December 2026, option A in §1. His words: "Let's build our
+own but let's use the others as reference, so we avoid creating something that already exists."
+Step 1 (§5) has started as draft PRs. No GPL code is copied.
+**Covers:** the IFC plan. Curva's own MIT OR Apache-2.0 IFC writer and reader, with ConstructCraft,
+CreaBIM and BIMCraft (both the Rust and the JavaScript `getcadcraft/bimcraft`) used as references.
 **Builds on:** `docs/design/ifc-writer-comparison.md` (PR #1118), `C:\curva-scratch\architecture\reuse-study.md`,
 the buildingSMART samples in #1114, and the existing `curva-ifc` crate (decision 0031, #1064).
 **Rules:** no architecture objects until the owner answers. Pure Rust. Draft PRs only.
@@ -83,9 +85,9 @@ curved surfaces are written as their true form, not as approximations, where the
 Each step ends with `cargo test -p curva-ifc -j 2 -- --test-threads=2`. Stop and report at the
 marked points.
 
-1. **Option (stop):** the owner chooses option A or B in §1. Option B is not planned here. Under
-   option A no code is copied from ConstructCraft or CreaBIM; their designs and tests are read
-   and re-written.
+1. **Option (done, 12 Dec 2026):** the owner chose option A. No code is copied from ConstructCraft
+   or CreaBIM; their designs and tests are read and re-written. Step 2 below is the first build
+   step.
 2. Write the STEP core (writer, entity ids, parameter lists) and its unit tests. No Curva objects yet.
 3. Add GUID creation and check it against the samples' GUIDs format.
 4. Map storey, wall, opening, door (§3) for OPO walls and doors only. Test each with the read-back.
