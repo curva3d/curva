@@ -1,7 +1,7 @@
 //! The keys for Curva's commands, which the active profile sets (#489, step 2). Curva's own
 //! profile has the keys the code took before profiles existed, so nothing changes until a profile
-//! says otherwise. The keys that are not commands (the command line's, the gumball's, the
-//! selection menu's and the interface size's) are still in code.
+//! says otherwise. The typing keys of the command line, the gumball and the selection menu are not
+//! commands, so they are still in code.
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -25,10 +25,22 @@ pub enum Action {
     Cut,
     Paste,
     SelectAll,
+    /// Shows the control points of the selected objects, as F10 does in Rhino.
+    PointsOn,
+    /// Hides them, as F11 does.
+    PointsOff,
+    /// Takes away the control points picked, or else the objects selected.
+    Delete,
+    /// The interface one step larger, as Ctrl+Plus.
+    InterfaceLarger,
+    /// The interface one step smaller, as Ctrl+Minus.
+    InterfaceSmaller,
+    /// The interface back to 100%, as Ctrl+0.
+    InterfaceReset,
 }
 
 /// Every action, in the order the settings file lists them.
-pub const ACTIONS: [Action; 13] = [
+pub const ACTIONS: [Action; 19] = [
     Action::Undo,
     Action::Redo,
     Action::ViewBack,
@@ -42,6 +54,12 @@ pub const ACTIONS: [Action; 13] = [
     Action::Cut,
     Action::Paste,
     Action::SelectAll,
+    Action::PointsOn,
+    Action::PointsOff,
+    Action::Delete,
+    Action::InterfaceLarger,
+    Action::InterfaceSmaller,
+    Action::InterfaceReset,
 ];
 
 /// One key with its modifiers, named as egui names it: `"Z"`, `"Comma"`, `"Home"`.
@@ -109,6 +127,12 @@ fn curva_shortcuts(action: Action) -> Vec<Shortcut> {
         Action::Cut => &[("X", true, false, false)],
         Action::Paste => &[("V", true, false, false)],
         Action::SelectAll => &[("A", true, false, false)],
+        Action::PointsOn => &[("F10", false, false, false)],
+        Action::PointsOff => &[("F11", false, false, false)],
+        Action::Delete => &[("Delete", false, false, false)],
+        Action::InterfaceLarger => &[("Plus", true, false, false), ("Equals", true, false, false)],
+        Action::InterfaceSmaller => &[("Minus", true, false, false)],
+        Action::InterfaceReset => &[("0", true, false, false)],
     };
     list.iter()
         .map(|&(key, command, shift, alt)| Shortcut {
@@ -176,6 +200,25 @@ pub fn consume(input: &mut egui::InputState, shortcuts: &[egui::KeyboardShortcut
         .any(|shortcut| input.consume_shortcut(shortcut))
 }
 
+/// Whether one of `shortcuts` was pressed this frame. Unlike [`consume`], the press is left for
+/// the other handlers: a text field still gets the Delete it is sent.
+pub fn pressed(input: &egui::InputState, shortcuts: &[egui::KeyboardShortcut]) -> bool {
+    pressed_in(&input.events, shortcuts)
+}
+
+/// [`pressed`] over one frame's events. Repeats count, as `key_pressed` counts them.
+fn pressed_in(events: &[egui::Event], shortcuts: &[egui::KeyboardShortcut]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Key { key, pressed: true, modifiers, .. }
+                if shortcuts.iter().any(|shortcut| {
+                    shortcut.logical_key == *key && modifiers.matches_logically(shortcut.modifiers)
+                })
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +250,15 @@ mod tests {
             Action::Cut => vec![KeyboardShortcut::new(command, Key::X)],
             Action::Paste => vec![KeyboardShortcut::new(command, Key::V)],
             Action::SelectAll => vec![KeyboardShortcut::new(command, Key::A)],
+            Action::PointsOn => vec![KeyboardShortcut::new(Modifiers::NONE, Key::F10)],
+            Action::PointsOff => vec![KeyboardShortcut::new(Modifiers::NONE, Key::F11)],
+            Action::Delete => vec![KeyboardShortcut::new(Modifiers::NONE, Key::Delete)],
+            Action::InterfaceLarger => vec![
+                KeyboardShortcut::new(command, Key::Plus),
+                KeyboardShortcut::new(command, Key::Equals),
+            ],
+            Action::InterfaceSmaller => vec![KeyboardShortcut::new(command, Key::Minus)],
+            Action::InterfaceReset => vec![KeyboardShortcut::new(command, Key::Num0)],
         }
     }
 
@@ -333,5 +385,30 @@ mod tests {
         );
         assert!(is_shared(&keys, Action::Undo));
         assert!(is_shared(&keys, Action::Redo));
+    }
+
+    #[test]
+    fn only_a_press_of_the_shortcut_counts() {
+        let delete = [KeyboardShortcut::new(Modifiers::NONE, Key::Delete)];
+        let event = |key, pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(pressed_in(&[event(Key::Delete, true)], &delete));
+        assert!(!pressed_in(&[event(Key::Delete, false)], &delete));
+        assert!(!pressed_in(&[event(Key::Backspace, true)], &delete));
+        // As egui's shortcuts: an extra Shift still matches, a Ctrl the shortcut lacks does not.
+        let held = |modifiers| egui::Event::Key {
+            key: Key::Delete,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        assert!(pressed_in(&[held(Modifiers::SHIFT)], &delete));
+        assert!(!pressed_in(&[held(Modifiers::COMMAND)], &delete));
     }
 }
