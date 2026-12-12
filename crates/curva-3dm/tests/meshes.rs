@@ -196,3 +196,37 @@ fn a_ring_goes_out_as_an_n_gon_of_its_triangles_and_comes_back_a_ring() {
         &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]
     );
 }
+
+#[test]
+fn a_ring_saved_by_rhino_comes_in_as_one_n_gon_and_goes_out_as_one() {
+    // `v8_ring_ngon.3dm` was saved by Rhino 8 (`File3dm.Write`, 12 December 2026): the ring above,
+    // its outline as Rhino's n-gon. The hole comes back from the triangles.
+    let ring = &meshes(&read("v8_ring_ngon.3dm"))[0];
+    assert_eq!((ring.vertex_count(), ring.face_count()), (8, 8));
+    assert_eq!(ring.ngon_groups().len(), 1);
+    assert_eq!(
+        ring.ngon_groups()[0].faces(),
+        &(0..8).collect::<Vec<usize>>()[..]
+    );
+    assert_eq!(
+        ring.ngon_groups()[0].loops(),
+        &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]
+    );
+    // Curva writes the ring with the same n-gon, and reads its own file back the same.
+    let model = Model {
+        objects: vec![Object {
+            geometry: Geometry::Mesh(ring.clone()),
+            attributes: Attributes::default(),
+        }],
+        ..Model::default()
+    };
+    let bytes = curva_3dm::write::write(&model);
+    // Written to the test's own folder, so Rhino can read it back and check the n-gon there.
+    let written = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ring_ngon_curva.3dm");
+    std::fs::write(&written, &bytes).unwrap();
+    let back = curva_3dm::read::read(&bytes).unwrap();
+    assert!(back.skipped.is_empty(), "{:?}", back.skipped);
+    let back = &meshes(&back)[0];
+    assert_eq!(back, ring);
+    assert_eq!(back.ngon_groups(), ring.ngon_groups());
+}
