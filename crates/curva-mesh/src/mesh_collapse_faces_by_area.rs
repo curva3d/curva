@@ -20,8 +20,8 @@
 //!   the first 0.5 face's collapse leaves three faces, so the band stops after one collapse. Flagged for
 //!   the owner; no test pins this case.
 //! - **Every face qualifying:** Rhino collapses all of them, leaves an empty mesh and prints "Output mesh
-//!   is invalid.". Curva keeps the last face, as CollapseMeshFace does. The owner decides whether an
-//!   empty mesh is wanted.
+//!   is invalid.". Curva returns no mesh (`None`), so the object is deleted, as for the aspect ratio
+//!   command. CollapseMeshFace refuses the last face; this command does not.
 
 use crate::mesh::NewCorner;
 use crate::triangulate::newell_normal;
@@ -29,10 +29,15 @@ use crate::{Mesh, Point};
 
 impl Mesh {
     /// The mesh with each face whose area is above `greater_than` and at most `less_than` collapsed,
-    /// tried from the first face, and the number collapsed. See the module notes.
+    /// tried from the first face, and the number collapsed. `None` when no mesh is left, because
+    /// every face qualified. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-area
-    pub fn with_faces_collapsed_by_area(&self, less_than: f64, greater_than: f64) -> (Self, usize) {
+    pub fn with_faces_collapsed_by_area(
+        &self,
+        less_than: f64,
+        greater_than: f64,
+    ) -> (Option<Self>, usize) {
         let mut mesh = self.clone();
         let mut collapsed = 0;
         let mut face = 0;
@@ -41,8 +46,11 @@ impl Mesh {
             let in_band = area > greater_than && area <= less_than;
             let next = if !in_band {
                 None
+            } else if mesh.face_count() == 1 {
+                // The last face goes with the others, and no mesh is left.
+                return (None, collapsed + 1);
             } else if mesh.is_lone(face) {
-                (mesh.face_count() > 1).then(|| mesh.without_face_and_points(face))
+                Some(mesh.without_face_and_points(face))
             } else {
                 mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
             };
@@ -55,7 +63,7 @@ impl Mesh {
                 None => face += 1,
             }
         }
-        (mesh, collapsed)
+        (Some(mesh), collapsed)
     }
 
     /// The area of face `face`, measured as [`Mesh::area`] measures each face.
@@ -108,6 +116,11 @@ impl Mesh {
 mod tests {
     use crate::{Mesh, Point};
 
+    /// The mesh left, which these tests expect to be there.
+    fn left((mesh, n): (Option<Mesh>, usize)) -> (Mesh, usize) {
+        (mesh.expect("a mesh is left"), n)
+    }
+
     /// Right triangles with the given legs, each 50 apart along x, so no two share a point.
     fn triangles(legs: &[(f64, f64)]) -> Mesh {
         let mut points: Vec<Point> = Vec::new();
@@ -146,7 +159,7 @@ mod tests {
     #[test]
     fn faces_at_most_the_less_than_area_collapse_and_larger_ones_stay() {
         // Rhino 8, less 0.125 and greater 0: the faces of 0.0625 and 0.125 collapsed; 2 returned.
-        let (mesh, n) = triangles(&SIX).with_faces_collapsed_by_area(0.125, 0.0);
+        let (mesh, n) = left(triangles(&SIX).with_faces_collapsed_by_area(0.125, 0.0));
         assert_eq!(n, 2);
         assert_eq!(areas(&mesh), vec![0.5, 1.0, 10.0, 100.0]);
     }
@@ -154,7 +167,7 @@ mod tests {
     #[test]
     fn lone_faces_go_with_their_points() {
         // Rhino 8, less 0.5 and greater 0 on the five triangles: 2 returned, 3 faces and 9 points left.
-        let (mesh, n) = triangles(&FIVE).with_faces_collapsed_by_area(0.5, 0.0);
+        let (mesh, n) = left(triangles(&FIVE).with_faces_collapsed_by_area(0.5, 0.0));
         assert_eq!(n, 2);
         assert_eq!(mesh.face_count(), 3);
         assert_eq!(mesh.vertex_count(), 9);
@@ -164,7 +177,7 @@ mod tests {
     #[test]
     fn a_face_exactly_at_the_less_than_value_collapses() {
         // Rhino 8, less 1.0 and greater 0 on the five triangles: 3 returned, 2 faces and 6 points left.
-        let (mesh, n) = triangles(&FIVE).with_faces_collapsed_by_area(1.0, 0.0);
+        let (mesh, n) = left(triangles(&FIVE).with_faces_collapsed_by_area(1.0, 0.0));
         assert_eq!(n, 3);
         assert_eq!(mesh.face_count(), 2);
         assert_eq!(mesh.vertex_count(), 6);
@@ -175,7 +188,7 @@ mod tests {
     fn the_greater_than_value_is_a_strict_floor() {
         // Rhino 8, less 1.0 and greater 0.125: the faces of 0.5 and 1.0 collapsed; 2 returned. The
         // face of exactly 0.125 stayed.
-        let (mesh, n) = triangles(&SIX).with_faces_collapsed_by_area(1.0, 0.125);
+        let (mesh, n) = left(triangles(&SIX).with_faces_collapsed_by_area(1.0, 0.125));
         assert_eq!(n, 2);
         assert_eq!(areas(&mesh), vec![0.0625, 0.125, 10.0, 100.0]);
     }
@@ -183,7 +196,7 @@ mod tests {
     #[test]
     fn an_empty_band_collapses_nothing() {
         // Rhino 8, less 0.125 and greater 0.125: nothing collapsed.
-        let (mesh, n) = triangles(&SIX).with_faces_collapsed_by_area(0.125, 0.125);
+        let (mesh, n) = left(triangles(&SIX).with_faces_collapsed_by_area(0.125, 0.125));
         assert_eq!(n, 0);
         assert_eq!(mesh.face_count(), 6);
     }
@@ -193,18 +206,17 @@ mod tests {
         // Rhino 8, on the five triangles: less 0 with greater 0, and less -1 with greater 0, both
         // collapsed nothing.
         for less in [0.0, -1.0] {
-            let (mesh, n) = triangles(&FIVE).with_faces_collapsed_by_area(less, 0.0);
+            let (mesh, n) = left(triangles(&FIVE).with_faces_collapsed_by_area(less, 0.0));
             assert_eq!(n, 0);
             assert_eq!(mesh.face_count(), 5);
         }
     }
 
     #[test]
-    fn when_every_face_qualifies_the_last_one_stays() {
-        // Rhino 8 collapsed all five triangles (less 1e9) and left an empty mesh, printing "Output mesh
-        // is invalid."; Curva keeps the last face, as CollapseMeshFace does.
+    fn when_every_face_qualifies_no_mesh_is_left() {
+        // Rhino 8 collapsed all five triangles (less 1e9) and left an empty mesh, printing "Output
+        // mesh is invalid.": Curva returns no mesh, and all five are counted.
         let (mesh, n) = triangles(&FIVE).with_faces_collapsed_by_area(1e9, 0.0);
-        assert_eq!(n, 4);
-        assert_eq!(mesh.face_count(), 1);
+        assert_eq!((mesh, n), (None, 5));
     }
 }
