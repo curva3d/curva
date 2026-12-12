@@ -3,6 +3,7 @@
 //! `curva --look-pictures <folder>` saves pictures of Bevy's looks beside Curva's own Shaded.
 //! `curva --picture out.png --run "line;0,0;50,20"` runs commands without a window and saves a
 //! picture of the viewport, which is how automatic runs check the drawing.
+//! `curva --picture out.png --frame tight` fills the picture with the model, to a small margin.
 //! `curva --mcp` runs as an MCP server for AI agents, on standard input and output, on a model of
 //! its own. `curva --mcp --connect` connects an agent to the window that is open instead.
 //! `curva --orbit-benchmark --curves 5000` opens the window on a scene of that many circles, spins
@@ -591,7 +592,7 @@ fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a String> {
 }
 
 /// `--picture <path>`: runs `--run`'s command lines and saves a picture to `path`, in `--style`
-/// if given, of `--scene` if given, from `--view` if given.
+/// if given, of `--scene` if given, from `--view` if given, framed by `--frame tight` if given.
 fn picture_from_arguments(arguments: &[String], path: &str) -> Result<(), String> {
     let value = |flag: &str| flag_value(arguments, flag);
     let script = value("--run").map_or("", String::as_str);
@@ -614,7 +615,13 @@ fn picture_from_arguments(arguments: &[String], path: &str) -> Result<(), String
         .into_iter()
         .find(|view| view.key().eq_ignore_ascii_case(name))
     });
-    picture(path, script, style, scene, view)
+    // `--frame tight` fills the picture with the model, to a small margin; no other frame exists.
+    let tight = match value("--frame") {
+        None => false,
+        Some(name) if name == "tight" => true,
+        Some(name) => return Err(format!("unknown frame: {name} (the only frame is tight)")),
+    };
+    picture(path, script, style, scene, view, tight)
 }
 
 /// `--orbit-benchmark`: the scene to orbit, if asked for.
