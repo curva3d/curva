@@ -21,6 +21,9 @@ pub(crate) struct MouseState {
     /// The objects whose edges or faces are picked, each with the copy of it they were picked
     /// on: when one changes, its numbered edges and faces may no longer be the same ones.
     pub(crate) parts_on: Vec<(u64, curva_kernel::Body)>,
+    /// The mesh or SubD part the last click on parts took: a double-click takes an edge's loop
+    /// only when both its clicks took the same edge (#333).
+    pub(crate) last_part_click: Option<curva_document::MeshPick>,
 }
 
 pub(crate) use crate::gestures::LeftGestures;
@@ -495,7 +498,11 @@ impl Curva {
         if self.takes_position() {
             self.answer_positions(ui, pane, &picking, gestures, size);
         } else {
-            self.route_picks(&picking, gestures);
+            let double = ui.input(|i| {
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+            });
+            self.route_picks(&picking, gestures, double);
         }
     }
 
@@ -531,8 +538,14 @@ impl Curva {
     }
 
     /// Each click or box to what the moment asks for: parts of objects (Ctrl+Shift, or a command
-    /// asking for mesh parts), faces or edges a command asks for, or else objects.
-    fn route_picks(&mut self, picking: &Picking, gestures: Vec<(egui::Pos2, egui::Pos2)>) {
+    /// asking for mesh parts), faces or edges a command asks for, or else objects. When the
+    /// frame's last click ends a `double` click, the parts picking is told of it (#333).
+    fn route_picks(
+        &mut self,
+        picking: &Picking,
+        gestures: Vec<(egui::Pos2, egui::Pos2)>,
+        double: bool,
+    ) {
         let wants = |kind: Kind| {
             self.processor
                 .current_request()
@@ -540,9 +553,10 @@ impl Curva {
         };
         let (wants_edges, wants_faces) = (wants(Kind::Edges), wants(Kind::Faces));
         let wants_parts = wants(Kind::MeshParts) || picking.parts;
-        for (from, to) in gestures {
+        let last = gestures.len().saturating_sub(1);
+        for (k, (from, to)) in gestures.into_iter().enumerate() {
             if wants_parts {
-                self.pick_parts(picking, from, to);
+                self.pick_parts(picking, from, to, double && k == last);
             } else if !is_box_drag(from, to) && self.pick_cage_point(picking, from) {
                 // A point of a SubD cage on show, taken with a plain click.
             } else if wants_faces {
@@ -627,31 +641,6 @@ impl Curva {
         self.doc.select_edges(&[]);
         self.doc.select_faces(&[]);
         self.doc.select_mesh_parts(&[]);
-    }
-
-    /// Notes which body each picked edge and face belongs to (see [`MouseState::parts_on`]).
-    pub(crate) fn remember_parts_picked(&mut self) {
-        let ids: Vec<u64> = self
-            .doc
-            .edge_selection()
-            .iter()
-            .chain(self.doc.face_selection().iter())
-            .map(|(id, _)| *id)
-            .collect();
-        self.mouse.parts_on = self
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id))
-            .filter_map(|o| o.shape.body().map(|b| (o.id, b.clone())))
-            .collect();
-    }
-
-    /// Whether an object whose edges or faces are picked has changed since (or is gone), so the
-    /// numbers picked may now name other edges and faces.
-    pub(crate) fn picked_parts_stale(&self) -> bool {
-        crate::part_picking::changed_since(&self.mouse.parts_on, &self.doc.state().objects)
     }
 
     /// A command is asking for edges, so a click or a box from `from` to `to` picks edges, not
@@ -833,6 +822,40 @@ mod tests {
         }
         assert!(!egui_clicked, "this is the behaviour that lost the points");
         assert_eq!(found, [(start, end)], "both ends of the press are kept");
+    }
+
+    #[test]
+    fn a_double_click_is_told_in_the_frame_its_second_click_ends() {
+        // A Ctrl+Shift double-click on an edge picks its loop (#333): egui's flag must come in the
+        // frame that hands over the second click, and not with the first.
+        let context = egui::Context::default();
+        let mut clicks = LeftGestures::default();
+        let at = pos2(100.0, 100.0);
+        let frames = [
+            vec![Event::PointerMoved(at)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+        ];
+        let mut seen = Vec::new();
+        for events in frames {
+            let input = RawInput {
+                events,
+                ..RawInput::default()
+            };
+            let output = context.run_ui(input, |ui| {
+                let events = ui.input(|input| input.events.clone());
+                let found = clicks.take(&events, anywhere).len();
+                let double = ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary));
+                seen.push((found, double));
+            });
+            output.drop_without_applying_deltas();
+        }
+        assert_eq!(
+            seen,
+            [(0, false), (0, false), (1, false), (0, false), (1, true)]
+        );
     }
 
     #[test]

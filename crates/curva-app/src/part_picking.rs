@@ -181,6 +181,41 @@ fn toggled<T: PartialEq + Clone>(mut list: Vec<T>, items: Vec<T>, click: bool) -
     list
 }
 
+/// The parts picked once a Ctrl+Shift double-click on the edge `clicked` of object `id` has
+/// found the loop `found` through it, as Rhino 8 does (#333, measured 7 December 2026). When the
+/// double-click's first click took the edge in, each way of the loop is added up to the first
+/// edge already picked, which stays, so a loop runs between two picked edges; when that click
+/// took the edge out, the whole loop goes. Where a mesh is unwelded, both edges lying at a step
+/// count.
+fn with_loop(
+    mut parts: Vec<MeshPick>,
+    id: u64,
+    found: &curva_mesh::EdgeLoop,
+    clicked: [u32; 2],
+) -> Vec<MeshPick> {
+    let pick = |e: &[u32; 2]| (id, MeshPart::edge(e[0], e[1]));
+    if !parts.contains(&pick(&clicked)) {
+        let all: Vec<MeshPick> = found.edges().iter().map(pick).collect();
+        parts.retain(|held| !all.contains(held));
+        return parts;
+    }
+    let mut taken: Vec<MeshPick> = found.start.iter().map(pick).collect();
+    for way in &found.ways {
+        for step in way {
+            taken.extend(step.iter().map(pick));
+            if step.iter().any(|e| parts.contains(&pick(e))) {
+                break;
+            }
+        }
+    }
+    for item in taken {
+        if !parts.contains(&item) {
+            parts.push(item);
+        }
+    }
+    parts
+}
+
 /// What a pick takes: parts of meshes and SubDs, edges of bodies, faces of bodies.
 #[derive(Default)]
 struct Picked {
@@ -194,15 +229,22 @@ impl crate::Curva {
     /// Ctrl+Shift with a click or a window, or any pick while a command asks for parts of
     /// meshes: parts of objects, as Rhino picks sub-objects (#485, #333). A click takes the
     /// nearest point or edge, else the face under the pointer; a window from left to right takes
-    /// the parts inside it, from right to left those it touches.
+    /// the parts inside it, from right to left those it touches. The second click of a `double`
+    /// click on the same edge of a mesh or SubD, with Ctrl+Shift, takes its loop instead.
     pub(crate) fn pick_parts(
         &mut self,
         p: &crate::mouse::Picking,
         from: egui::Pos2,
         to: egui::Pos2,
+        double: bool,
     ) {
         let click = !crate::mouse::is_box_drag(from, to);
         let picked = self.parts_under(p, from, to, click);
+        let hit = picked.parts.first().copied().filter(|_| click);
+        let before = std::mem::replace(&mut self.mouse.last_part_click, hit);
+        if double && p.parts && hit == before && hit.is_some_and(|hit| self.pick_loop(hit)) {
+            return;
+        }
         let parts = toggled(self.doc.mesh_part_selection(), picked.parts, click);
         let edges = toggled(self.doc.edge_selection(), picked.edges, click);
         let faces = toggled(self.doc.face_selection(), picked.faces, click);
@@ -212,6 +254,27 @@ impl crate::Curva {
         self.doc.select_faces(&faces);
         self.doc.select_corners(&corners);
         self.remember_parts_picked();
+    }
+
+    /// Picks the loop through `hit` (see [`with_loop`]) when it is an edge of a mesh or a SubD,
+    /// returning whether it was.
+    fn pick_loop(&mut self, (id, part): MeshPick) -> bool {
+        let MeshPart::Edge(a, b) = part else {
+            return false;
+        };
+        let object = self.doc.state().objects.iter().find(|o| o.id == id);
+        let found = object.and_then(|o| match &o.shape {
+            curva_document::Shape::Mesh(mesh) => mesh.edge_loop(a, b),
+            curva_document::Shape::SubD(subd) => subd.edge_loop(a, b),
+            _ => None,
+        });
+        let Some(found) = found else {
+            return false;
+        };
+        let parts = with_loop(self.doc.mesh_part_selection(), id, &found, [a, b]);
+        self.doc.select_mesh_parts(&parts);
+        self.remember_parts_picked();
+        true
     }
 
     /// A plain click at `at` near a point of a SubD whose cage is on show because parts of it
@@ -362,6 +425,32 @@ impl crate::Curva {
         }
         picked
     }
+
+    /// Notes which body each picked edge and face belongs to (see
+    /// [`crate::mouse::MouseState::parts_on`]).
+    pub(crate) fn remember_parts_picked(&mut self) {
+        let ids: Vec<u64> = self
+            .doc
+            .edge_selection()
+            .iter()
+            .chain(self.doc.face_selection().iter())
+            .map(|(id, _)| *id)
+            .collect();
+        self.mouse.parts_on = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| ids.contains(&o.id))
+            .filter_map(|o| o.shape.body().map(|b| (o.id, b.clone())))
+            .collect();
+    }
+
+    /// Whether an object whose edges or faces are picked has changed since (or is gone), so the
+    /// numbers picked may now name other edges and faces.
+    pub(crate) fn picked_parts_stale(&self) -> bool {
+        changed_since(&self.mouse.parts_on, &self.doc.state().objects)
+    }
 }
 
 /// Whether any object in `picked_on` (its id and the body its parts were picked on) is gone
@@ -408,6 +497,69 @@ mod tests {
         assert_eq!(toggled(vec![1, 2], vec![2], true), vec![1]);
         assert_eq!(toggled(vec![1], vec![2], true), vec![1, 2]);
         assert_eq!(toggled(vec![1], vec![1, 3], false), vec![1, 3]);
+    }
+
+    /// The loop along the row of points 0 to 6, as found from its edge `at`–`at + 1`.
+    fn row(at: u32) -> curva_mesh::EdgeLoop {
+        curva_mesh::EdgeLoop {
+            start: vec![[at, at + 1]],
+            ways: [
+                (at + 1..6).map(|k| vec![[k, k + 1]]).collect(),
+                (0..at).rev().map(|k| vec![[k, k + 1]]).collect(),
+            ],
+            closed: false,
+        }
+    }
+
+    fn edge(a: u32, b: u32) -> MeshPick {
+        (7, MeshPart::edge(a, b))
+    }
+
+    #[test]
+    fn a_double_click_takes_the_loop_up_to_the_edges_already_picked() {
+        // Rhino 8 (#333, measured): with 1-2 and 4-5 picked, a double-click on 2-3 takes the row
+        // from 1-2 to 4-5 and no further.
+        let got = with_loop(vec![edge(1, 2), edge(4, 5), edge(2, 3)], 7, &row(2), [2, 3]);
+        assert_eq!(got.len(), 4, "{got:?}");
+        for held in [edge(1, 2), edge(2, 3), edge(3, 4), edge(4, 5)] {
+            assert!(got.contains(&held), "{held:?}");
+        }
+        // With nothing else picked, the whole row; other picks stay.
+        let others = vec![(8, MeshPart::edge(0, 1)), (7, MeshPart::Face(0))];
+        let mut picked = others.clone();
+        picked.push(edge(2, 3));
+        let got = with_loop(picked, 7, &row(2), [2, 3]);
+        assert_eq!(got.len(), 8, "{got:?}");
+        assert!(others.iter().all(|held| got.contains(held)));
+        assert!((0..6).all(|k| got.contains(&edge(k, k + 1))));
+    }
+
+    #[test]
+    fn a_double_click_whose_first_click_let_the_edge_go_lets_the_loop_go() {
+        // Rhino 8 (#333, measured): with the row picked, a double-click on one of its edges, whose
+        // first click lets that edge go, lets the whole row go; other picks stay, even of edges
+        // with the same numbers on another object.
+        let mut picked: Vec<MeshPick> =
+            (0..6).filter(|&k| k != 4).map(|k| edge(k, k + 1)).collect();
+        picked.push((7, MeshPart::Face(0)));
+        picked.push((8, MeshPart::edge(0, 1)));
+        let got = with_loop(picked, 7, &row(4), [4, 5]);
+        assert_eq!(got, [(7, MeshPart::Face(0)), (8, MeshPart::edge(0, 1))]);
+    }
+
+    #[test]
+    fn a_loop_across_an_unwelded_edge_takes_the_edges_on_both_sides() {
+        // At an unwelded edge a step of the loop is two edges, one of each face; both are taken,
+        // and a way stops at a step one of whose edges is already picked.
+        let found = curva_mesh::EdgeLoop {
+            start: vec![[0, 1]],
+            ways: [vec![vec![[1, 2], [5, 6]], vec![[6, 7]]], Vec::new()],
+            closed: false,
+        };
+        let got = with_loop(vec![edge(0, 1)], 7, &found, [0, 1]);
+        assert_eq!(got, [edge(0, 1), edge(1, 2), edge(5, 6), edge(6, 7)]);
+        let got = with_loop(vec![edge(5, 6), edge(0, 1)], 7, &found, [0, 1]);
+        assert_eq!(got, [edge(5, 6), edge(0, 1), edge(1, 2)]);
     }
 
     #[test]
