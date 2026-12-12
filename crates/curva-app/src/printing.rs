@@ -92,3 +92,34 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
     };
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_written_file_reports_the_format_message() {
+        let done = curva_document::formats::Done {
+            key: "done.print_pdf",
+            args: vec!["3".to_owned()],
+        };
+        let report = written(Ok(done), |error| {
+            Message::with("error.print_failed", vec![error])
+        });
+        assert_eq!(
+            report,
+            Message::with("done.print_pdf", vec!["3".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_failed_write_reports_its_error() {
+        let report = written(Err("disk full".to_owned()), |error| {
+            Message::with("error.print_failed", vec![error])
+        });
+        assert_eq!(
+            report,
+            Message::with("error.print_failed", vec!["disk full".to_owned()])
+        );
+    }
+}
