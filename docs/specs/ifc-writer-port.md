@@ -1,42 +1,48 @@
-# Spec: porting an IFC writer for Curva's OPO walls, openings and doors (draft)
+# Spec: an IFC writer for Curva's OPO walls, openings and doors (draft)
 
 **Status:** Draft, not approved. Architecture stream · 12 December 2026.
-**Covers:** the IFC port plan the orchestrator asked for. It does not start any work. Nothing here
-changes `curva-ifc` until the owner says yes and the licence question in §1 is answered.
+**Covers:** the IFC plan the orchestrator asked for. It does not start any work. Nothing here
+changes `curva-ifc` until the owner chooses an option in §1.
 **Builds on:** `docs/design/ifc-writer-comparison.md` (PR #1118), `C:\curva-scratch\architecture\reuse-study.md`,
 the buildingSMART samples in #1114, and the existing `curva-ifc` crate (decision 0031, #1064).
 **Rules:** no architecture objects until the owner answers. Pure Rust. Draft PRs only.
 
-## 1. Blocking decision: licence
+## 1. Blocking decision: how to get the IFC code
 
-Curva's crates are declared `MIT OR Apache-2.0` (workspace `Cargo.toml`). The repository root also
-holds a `LICENSE` file with the GPL-3.0 text, next to `LICENSE-MIT` and `LICENSE-APACHE`. The two
-conflict, and the owner has to say which one applies.
+Decision 0025 makes file-format crates `MIT OR Apache-2.0`, and `curva-ifc` is one. A permissive
+crate must never depend on GPL code. Curva's plugin exception (GPLv3 section 7) cannot be extended
+to ConstructCraft's or CreaBIM's GPL code without their authors' permission. So copying their code
+would either break decision 0025 or weaken the plugin exception. (The repository root also holds a
+GPL-3.0 `LICENSE` file, next to `LICENSE-MIT` and `LICENSE-APACHE`; the owner should confirm which
+licence the crates carry.)
 
-ConstructCraft's `cc_ifc` and CreaBIM's `creabim-ifc` are both GPL-3.0. The comparison notes
-(#1118) said the licence "allows" a port because Curva is GPL-3.0 too. That was based on the
-root `LICENSE` file alone and is not safe to rely on.
+The two options:
 
-- If Curva stays MIT OR Apache-2.0: **no code is copied** from either project. The port is written
-  from the IFC standard and the samples, with the source read only as a reference, and the design
-  notes say so.
-- If the owner chooses GPL-3.0 for the IFC code: the copied modules keep their notices and the
-  crate's licence is stated in the spec before any copy.
+- **Option A (recommended): borrow designs and test cases, not code.** Grow Curva's own
+  `MIT OR Apache-2.0` writer. Read ConstructCraft's and CreaBIM's writers for what they write and
+  how they structure it, and write our own code from the IFC standard and the buildingSMART
+  samples. Their tests are re-written as our tests, from the same samples. No line of their code
+  enters Curva.
+- **Option B: port their GPL code.** Blocked by decision 0025 and the plugin exception, unless the
+  owner changes the licence of the crate or the authors give permission. Not recommended.
 
-Nothing below is started until this is answered.
+Only option A is planned in §5. Nothing is started until the owner chooses.
 
-## 2. What would be ported, and from where
+## 2. What is read from where, and what gets written
 
-| Part | Source | Lines (source) | Use |
+Under option A, nothing is copied. These sources are read as references for design and test
+cases, and our code is written fresh:
+
+| Part | Source | Lines (source) | Use under option A |
 |---|---|---|---|
-| STEP core: writer, entity ids, parameter lists | ConstructCraft `step.rs` | 329 | Port or rewrite, per §1 |
-| Schema of the classes written | ConstructCraft `schema.rs` | 413 | Reference |
-| GUIDs | ConstructCraft `guid.rs` | 85 | Port or rewrite, per §1 |
-| Alternative for the STEP core | CreaBIM `step.rs`, `params.rs` | 399 + 730 | Reference only |
-| Windows, materials, slabs (sample classes) | ConstructCraft `export.rs` | 4,477 | Reference, rewritten for OPO |
+| STEP core: writer, entity ids, parameter lists | ConstructCraft `step.rs` (and CreaBIM `step.rs`, `params.rs`) | 329 (399 + 730) | Read for structure; write our own |
+| Schema of the classes written | ConstructCraft `schema.rs` | 413 | Read for the class list; write our own |
+| GUIDs | ConstructCraft `guid.rs` | 85 | Read for the format; write our own |
+| Windows, materials, slabs (sample classes) | ConstructCraft `export.rs` | 4,477 | Read for what is written; write our own |
+| Test cases | the samples in #1114, plus the projects' tests | — | Re-written as our tests |
 | Reading back | ConstructCraft `import.rs`, `parse.rs` | 5,444 + 571 | **Not in this plan** (see §6) |
 
-Not ported in any case: the project models (`cc_core`, `creabim-core`), the joins
+Not used in any case: the project models (`cc_core`, `creabim-core`), the joins
 (`joins.rs`, `roof_join.rs`), and the families and openings of the other projects. OPO already
 gives Curva its walls, joins and door type (OPO 0026).
 
@@ -77,7 +83,9 @@ curved surfaces are written as their true form, not as approximations, where the
 Each step ends with `cargo test -p curva-ifc -j 2 -- --test-threads=2`. Stop and report at the
 marked points.
 
-1. **Licence (stop):** the owner answers §1. If the answer is unclear, stop; do not copy code.
+1. **Option (stop):** the owner chooses option A or B in §1. Option B is not planned here. Under
+   option A no code is copied from ConstructCraft or CreaBIM; their designs and tests are read
+   and re-written.
 2. Write the STEP core (writer, entity ids, parameter lists) and its unit tests. No Curva objects yet.
 3. Add GUID creation and check it against the samples' GUIDs format.
 4. Map storey, wall, opening, door (§3) for OPO walls and doors only. Test each with the read-back.
@@ -99,10 +107,11 @@ marked points.
 
 - Steps 1 to 6: a few weeks, with the STEP core the cheapest part and the object mapping the largest.
 - Risk: medium. The samples and IFClite check the file, but not how a BIM tool will read it.
-- Main risk: the licence. If it blocks copying, the port is a rewrite and takes longer.
+- Main risk: effort. Under option A the writer is written from the standard, so the STEP core and
+  the schema take longer than a copy would; the estimate above assumes this.
 
 ## 8. Decisions needed from the owner
 
-1. Licence for the IFC code (§1). Blocking.
+1. Option A or B for the IFC code (§1). Blocking. Recommended: A.
 2. Whether windows, materials and slabs (steps 6 and 7) are wanted now, or only walls, openings and doors.
 3. Whether IFC import is wanted at all, and when (§6).
