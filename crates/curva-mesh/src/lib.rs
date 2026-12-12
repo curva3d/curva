@@ -23,6 +23,7 @@ mod mesh_collapse_edge;
 mod mesh_collapse_face;
 mod mesh_collapse_vertex;
 mod mesh_disjoint;
+mod mesh_duplicate_faces;
 mod mesh_edge_runs;
 mod mesh_hole_fill;
 mod mesh_intersect;
