@@ -21,7 +21,9 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 - **Failing drafts fixed; CI was rerunning when this was written:** #1087 (main merged in: its weakened-tests flags were tests missing from a branch six commits behind main), #1097 (an unneeded `mut` in a curva-document test), #1102 (`SelMesh` had no icon; a rustfmt-only follow-up commit), #1120 (an unused import in the intersect tests).
 - **#1073 closed** with a link to #1129: its solidcore pin move and deletion of the patched `solidcore-ops` copy are in #1129. #1129 does not carry #1073's `ATTRIBUTION.md` note about that copy, which has to go with the deletion.
 - **#489 step 2, part 1 (draft):** the drags that move a view are rules read from `navigation` in `settings.json`. Curva's own rules make the same moves as before, and a settings file without the key keeps them. Keys, selection and the Settings page come later.
-- **Handoff:** `move_for` in `crates/curva-app/src/navigation.rs` decides each drag; `navigate()` in `mouse.rs` only applies the result.
+- **#489 step 2, part 2 (draft, stacked on #1139):** the command keys are read from `keys` in `settings.json`: undo, redo, view history, Save, Save As, Open, New, Settings, Copy, Cut, Paste and Select All. Curva's own keys are the keys the code had before, and a settings file without the key keeps them. Not in this part: the command line's, gumball's and selection menu's keys, the interface size keys (Ctrl+Plus, Minus and 0), typed command names, and menu labels. The Settings page and the profile picker are step 3.
+- **#1139 failed its checks:** `mouse.rs` had 801 lines of code, one over the 800 limit. `navigate()` moved to `navigation.rs`, which applies the drag rules; the fix is its own commit on #1139.
+- **Handoff:** `move_for` and `navigate()` in `crates/curva-app/src/navigation.rs` decide and apply each drag. The command keys are `keymap.rs`; `shortcuts.rs` takes them in the order the code always did.
 
 ## Features stream — 6 December 2026, evening (orchestrator's order: 0.1.5 first)
 
