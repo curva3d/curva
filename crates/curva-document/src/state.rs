@@ -45,6 +45,9 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The print sets saved in the model ([`crate::print_sets`]); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub print_sets: Vec<crate::print_sets::PrintSet>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -300,6 +303,7 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            print_sets,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -328,6 +332,7 @@ impl State {
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *print_sets == other.print_sets
             && *clipping_planes == other.clipping_planes
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
@@ -409,6 +414,7 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            print_sets: Vec::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
