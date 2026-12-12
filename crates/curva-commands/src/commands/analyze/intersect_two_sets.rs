@@ -65,7 +65,6 @@ impl Recipe for IntersectTwoSets {
 
 #[cfg(test)]
 mod tests {
-    use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
 
