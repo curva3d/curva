@@ -14,10 +14,10 @@
 //! - **Lone faces:** a face that shares no point with another is removed with its points, as in
 //!   CollapseMeshFacesByArea: a 1-1-1.5 triangle at 1.2 beside a 3-4-5 triangle leaves the 3-4-5 with 3
 //!   points.
-//! - **Every face qualifying:** when the faces share no points (two lone triangles at less 1.2), Rhino
-//!   leaves an empty mesh, prints "Output mesh is invalid." and returns -2. Curva returns no mesh (`None`).
-//!   A connected mesh keeps its last face: on the strip below, every face qualifies at less 1.2 and Rhino
-//!   leaves one, since CollapseMeshFace refuses the last face.
+//! - **Every face qualifying:** when the faces share no points (lone triangles), Rhino leaves an empty
+//!   mesh and prints "Output mesh is invalid.". Curva returns no mesh (`None`). A connected mesh keeps its
+//!   last face: on a strip of six triangles at less 1.2, where every face qualifies, Rhino leaves one face
+//!   and 3 points, as Curva does.
 //! - **The count:** Rhino's returned number is not the number of faces removed, and what it counts is not
 //!   measured: it was 2 for one lone 1-1-1.5 triangle at less 1.2, 1 for one lone 3-4-5 triangle at
 //!   greater 5.0, and 4 for two 1-1-1.5 triangles at less 1.2. Curva returns the faces collapsed.
@@ -33,8 +33,8 @@ use crate::{Mesh, Point};
 impl Mesh {
     /// The mesh with each face collapsed whose shortest edge is at most `edge_length` (or, when
     /// `greater_than`, whose longest edge is at least it), tried from the first face, and the number of
-    /// faces collapsed directly. `None` when no mesh is left, because every face qualified. See the
-    /// module notes.
+    /// faces collapsed directly. `None` when no mesh is left: every face qualified and no two faces
+    /// share a point. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-edge-length
     pub fn with_faces_collapsed_by_edge_length(
@@ -76,8 +76,8 @@ impl Mesh {
 }
 
 // The helpers below are free functions, not methods, so this module's names cannot clash with the
-// methods of other collapse modules on `Mesh`. `is_lone` and `without_face_and_points` repeat those in
-// mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
+// methods of other collapse modules on `Mesh`. `is_lone`, `without_face_and_points` and `shares_no_points`
+// repeat those in mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
 
 /// Whether no vertex is used by more than one face, so every face is lone.
 fn shares_no_points(mesh: &Mesh) -> bool {
@@ -246,8 +246,8 @@ mod tests {
 
     #[test]
     fn a_mesh_that_would_be_empty_is_no_mesh() {
-        // Rhino 8, less 1.2 on [A, A]: both went, leaving an empty mesh ("Output mesh is invalid.",
-        // returned -2). Curva returns no mesh; both faces are counted.
+        // Rhino 8, less 1.2 on [A, A]: both went, leaving an empty mesh ("Output mesh is invalid.").
+        // Curva returns no mesh; both faces are counted.
         let (mesh, n) = triangles(&[A, A]).with_faces_collapsed_by_edge_length(false, 1.2);
         assert_eq!((mesh, n), (None, 2));
     }
