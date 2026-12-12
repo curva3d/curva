@@ -300,6 +300,22 @@ impl Document {
         self.add_shape(Shape::Opo(object))
     }
 
+    /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
+    /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
+    /// id that is no OPO object does nothing.
+    pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        let Some(mut object) = self.opo_object(id).cloned() else {
+            return;
+        };
+        let before = self.state.clone();
+        edit(&mut object);
+        self.replace_shape(id, Shape::Opo(object));
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.
     pub fn set_opo_builder(&mut self, builder: Option<Builder>) {

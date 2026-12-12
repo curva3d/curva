@@ -55,6 +55,7 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod notices;
+mod opo_select;
 mod pan;
 mod pane_drawing;
 mod panels;

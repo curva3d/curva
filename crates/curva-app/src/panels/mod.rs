@@ -10,6 +10,7 @@ pub(crate) mod layouts;
 pub(crate) mod measure;
 pub(crate) mod mesh;
 pub(crate) mod notes;
+pub(crate) mod opo_properties;
 pub(crate) mod print;
 pub(crate) mod print_preview;
 pub(crate) mod properties;

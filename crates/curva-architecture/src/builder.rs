@@ -226,7 +226,11 @@ fn rebuild_group(
         starts.push((id, first_solid..first_solid + solids));
         first_piece += path.len() - 1;
         first_solid += solids;
-        runs.push((path, WallSettings::from_values(&wall.values)));
+        runs.push((
+            path,
+            WallSettings::from_values(&wall.values),
+            wall.values.clone(),
+        ));
     }
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);

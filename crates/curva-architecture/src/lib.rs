@@ -8,4 +8,5 @@ pub mod builder;
 pub mod convert;
 pub mod doors;
 mod joins;
+pub mod settings;
 pub mod walls;
