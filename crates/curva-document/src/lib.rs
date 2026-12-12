@@ -979,7 +979,7 @@ mod tests {
         let mut doc = Document::default();
         assert!(!doc.unsaved_changes(), "a new model has nothing to save");
         // A command's change: the model before it is recorded for undo.
-        let mut change = |doc: &mut Document, curve: Curve| {
+        let change = |doc: &mut Document, curve: Curve| {
             let before = doc.state().clone();
             doc.add(curve);
             doc.record_change(before);
