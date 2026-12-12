@@ -288,6 +288,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Section | Objects; section line | none | none | done |
 | Contour | Objects; base point; direction; distance | `GroupOutput` `JoinCurves` | none | partly |
 | Intersect | Objects | none | none | done |
+| IntersectTwoSets | Select objects for the first set, then the second; intersections among each set's own objects are left out (#846). Prompt wording to confirm on screen | `OutputLayer` (Current, FirstSet, SecondSet) `IP` `SubCrv` | none | partly |
 | Project | Curves; surfaces | `Loose` `DeleteInput` | none | partly |
 | MoveFace | Faces; move | `BothSides` | none | partly |
 | PushPull | Faces; distance | none | none | done |

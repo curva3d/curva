@@ -13,6 +13,7 @@ pub(crate) mod distance;
 pub(crate) mod draft_analysis;
 pub(crate) mod evaluate_pt;
 pub(crate) mod intersect;
+pub(crate) mod intersect_two_sets;
 pub(crate) mod length;
 mod mesh_centre;
 pub(crate) mod plan;
@@ -60,6 +61,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Section", [], true, section::Section),
     recipe!("Contour", [], true, contour::Contour),
     recipe!("Intersect", [], true, intersect::Intersect),
+    recipe!(
+        "IntersectTwoSets",
+        [],
+        true,
+        intersect_two_sets::IntersectTwoSets
+    ),
     recipe!("CurvatureGraph", [], true, curvature_graph::CurvatureGraph),
     recipe!("Silhouette", [], true, silhouette::Silhouette),
 ];
@@ -82,6 +89,7 @@ pub(crate) const TAB: &[&str] = &[
     "Section",
     "Contour",
     "Intersect",
+    "IntersectTwoSets",
     "Silhouette",
     "Count",
     "Audit",
