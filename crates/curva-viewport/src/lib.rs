@@ -3,6 +3,7 @@
 mod big_turns;
 mod camera;
 mod circles;
+mod detail_model;
 mod detail_view;
 mod device_turn;
 mod fills;
@@ -41,6 +42,7 @@ use curva_kernel::{Curve, Point};
 pub use big_turns::PlacedBigTurns;
 pub use camera::{CPlane, Camera};
 pub use circles::{CIRCLE_SEGMENTS, PlacedCircle};
+pub use detail_model::{DetailModel, detail_model};
 pub use glass::Glass;
 pub use gpu::{
     DEPTH_BITS, DETAIL_SLOTS, Drawing, LineRenderer, MOST_CLIPS, Picture, VIEW_SLOTS, save_picture,
