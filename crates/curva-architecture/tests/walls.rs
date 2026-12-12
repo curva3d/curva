@@ -136,3 +136,96 @@ fn every_wall_is_a_closed_solid() {
     assert_eq!(built.solids.len(), 4);
     assert!(built.solids.iter().all(curva_kernel::Body::is_solid));
 }
+
+/// The plan area of every hatch loop, in square millimetres: all layers together, so the wall's
+/// footprint as the plan draws it.
+fn plan_area(built: &Built) -> f64 {
+    built
+        .hatches
+        .iter()
+        .flat_map(|h| h.loops.iter())
+        .map(|c| area(&c.sample().expect("points")))
+        .sum()
+}
+
+/// The plus shape of two walls of 6000 mm crossing at the middle: their union in plan.
+const PLUS_AREA: f64 = 6000.0 * THICK * 2.0 - THICK * THICK;
+
+#[test]
+fn an_l_joint_is_the_same_in_3d_and_in_plan() {
+    let runs = vec![
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+    ];
+    let built = build(&runs, WallSettings::default(), Detail::Medium);
+    let want = 9000.0 * THICK;
+    let plan = plan_area(&built);
+    assert!((plan - want).abs() < 1e-4 * want, "plan {plan} vs {want}");
+    let v = volume(&built);
+    assert!(
+        (v - plan * 2700.0).abs() < 1e-4 * v,
+        "3D {v} vs plan {plan} x 2700"
+    );
+}
+
+#[test]
+fn a_t_joint_is_the_same_in_3d_and_in_plan() {
+    let runs = vec![
+        vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+        vec![[3000.0, 0.0, 0.0], [3000.0, 4000.0, 0.0]],
+    ];
+    let built = build(&runs, WallSettings::default(), Detail::Medium);
+    let want = (6000.0 + 4000.0 - THICK / 2.0) * THICK;
+    let plan = plan_area(&built);
+    assert!((plan - want).abs() < 1e-4 * want, "plan {plan} vs {want}");
+    let v = volume(&built);
+    assert!(
+        (v - plan * 2700.0).abs() < 1e-4 * v,
+        "3D {v} vs plan {plan} x 2700"
+    );
+}
+
+#[test]
+fn four_walls_ending_at_one_point_make_an_x_and_fill_it_once() {
+    // Four walls, each 3000 mm long from the centre, ending there: the plus shape.
+    let runs = vec![
+        vec![[-3000.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]],
+        vec![[0.0, -3000.0, 0.0], [0.0, 0.0, 0.0]],
+        vec![[0.0, 0.0, 0.0], [0.0, 3000.0, 0.0]],
+    ];
+    let built = build(&runs, WallSettings::default(), Detail::Medium);
+    let plan = plan_area(&built);
+    assert!(
+        (plan - PLUS_AREA).abs() < 1e-4 * PLUS_AREA,
+        "plan {plan} vs {PLUS_AREA}"
+    );
+    let v = volume(&built);
+    assert!(
+        (v - PLUS_AREA * 2700.0).abs() < 1e-4 * v,
+        "3D {v} vs {}",
+        PLUS_AREA * 2700.0
+    );
+}
+
+#[test]
+fn two_walls_crossing_mid_span_fill_the_plus_once_in_3d_and_in_plan() {
+    // A wall passing straight through another: nothing ends on it, so neither is joined, but
+    // the plus is still the footprint and must not be filled twice.
+    let runs = vec![
+        vec![[-3000.0, 0.0, 0.0], [3000.0, 0.0, 0.0]],
+        vec![[0.0, -3000.0, 0.0], [0.0, 3000.0, 0.0]],
+    ];
+    let built = build(&runs, WallSettings::default(), Detail::Medium);
+    let plan = plan_area(&built);
+    assert!(
+        (plan - PLUS_AREA).abs() < 1e-4 * PLUS_AREA,
+        "plan {plan} vs {PLUS_AREA}"
+    );
+    let v = volume(&built);
+    assert!(
+        (v - PLUS_AREA * 2700.0).abs() < 1e-4 * v,
+        "3D {v} vs {}",
+        PLUS_AREA * 2700.0
+    );
+}
