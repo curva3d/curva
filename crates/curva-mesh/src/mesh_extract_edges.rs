@@ -76,6 +76,27 @@ mod tests {
     }
 
     #[test]
+    fn an_unwelded_strip_gives_its_boundary_and_the_naked_fold() {
+        // Measured in Rhino 8: 7 lines of 10.0 at 30°. The fold is unwelded (each face has its
+        // own copy of its two points), so it is naked on both faces and comes out once.
+        let t = 30f64.to_radians();
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [10.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [10.0, 10.0 + 10.0 * t.cos(), 10.0 * t.sin()],
+            [0.0, 10.0 + 10.0 * t.cos(), 10.0 * t.sin()],
+        ];
+        let strip = Mesh::new(points, &[vec![0, 1, 2, 3], vec![4, 6, 7, 5]]).unwrap();
+        let edges = strip.extract_edges_unwelded();
+        assert_eq!(edges.len(), 7);
+        assert!(edges.iter().all(|e| (length(e) - 10.0).abs() < 1e-9));
+    }
+
+    #[test]
     fn a_box_with_unwelded_sides_gives_twenty_four_lines_of_five() {
         // Measured in Rhino 8: a closed box gives 24 lines of 5.0. Each side of this box has its
         // own 2 × 2 points, so every edge is unwelded and split in two.
