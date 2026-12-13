@@ -456,6 +456,10 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
+        if self.wall_edit_gesture(ui, pane, response, size) {
+            return;
+        }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
         if response.secondary_clicked() {
             self.enter_requested = true;

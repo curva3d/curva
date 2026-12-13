@@ -79,6 +79,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
@@ -184,6 +185,8 @@ struct Curva {
     /// Whether the selection filter row shows in the status bar.
     filter_row: bool,
     outlines: Outlines,
+    /// A wall corner being dragged, until it is committed or cancelled (spec §4).
+    corner_drag: Option<wall_edit::CornerDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -276,6 +279,7 @@ impl Curva {
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
+            corner_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
