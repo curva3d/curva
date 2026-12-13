@@ -548,6 +548,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "SplitMeshWithCurve", // Needs a mesh and a curve through it; no preview test yet.
         "MultiPipe",
         "Bevel",
         "OffsetSubD",

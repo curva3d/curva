@@ -282,6 +282,7 @@ pub(super) const ORDER: &[&str] = &[
     "Unweld",
     "Weld",
     "MeshPolyline",
+    "SplitMeshWithCurve",
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "SwapMeshEdge",

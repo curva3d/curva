@@ -19,6 +19,7 @@ pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
 pub(crate) mod split;
+pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
@@ -49,6 +50,7 @@ pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphe
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split::MeshSplit;
+pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
@@ -93,6 +95,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
     recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
@@ -114,6 +117,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshTorus",
     "MeshPlane",
     "MeshPolyline",
+    "SplitMeshWithCurve",
     "ReduceMesh",
     "TriangulateMesh",
     "QuadrangulateMesh",
