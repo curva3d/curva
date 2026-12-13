@@ -23,6 +23,7 @@ fn building() -> Building {
             thickness: 230.0,
             is_external: Some(true),
             footprint: None,
+            layers: Vec::new(),
             openings: vec![Opening {
                 along: 2050.0,
                 width: 900.0,

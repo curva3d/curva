@@ -10,7 +10,7 @@ use crate::doors::{self, DOOR_TYPE};
 use crate::walls::{self, Detail, DoorPlacement, WALL_TYPE, WallError, WallSettings, failed};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
+use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall, WallLayer};
 use curva_kernel::Point;
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
@@ -65,6 +65,7 @@ pub fn building(
             .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
             * MM;
         let openings = openings_of(k, doors, &door_objects)?;
+        let layers = layers_of(&evaluated[i])?;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
             type_name: walls::WALL_TYPE_NAME.into(),
@@ -77,6 +78,7 @@ pub fn building(
             // Curva does not record whether a wall is external yet, so no property set is written.
             is_external: None,
             footprint: Some(footprint),
+            layers,
         });
     }
     Ok(Building {
@@ -282,6 +284,31 @@ fn footprint_of(
         curves: outer.0.iter().map(|c| in_wall(c, a, u)).collect(),
     };
     Ok((footprint, *direction))
+}
+
+/// A wall's layers from its wall type's `layers` value, in the order it lists them (the front, on
+/// the left of the drawn line, first). Thicknesses are in millimetres.
+fn layers_of(evaluated: &opo_engine::Evaluated<'_>) -> Result<Vec<WallLayer>, WallError> {
+    let value = evaluated.value("layers").map_err(failed)?;
+    let Some(list) = value.as_array() else {
+        return Ok(Vec::new());
+    };
+    list.iter()
+        .map(|layer| {
+            let material = layer
+                .get("material")
+                .and_then(Value::as_str)
+                .ok_or_else(|| WallError("a wall layer has no material".into()))?;
+            let thickness = layer
+                .get("thickness")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| WallError("a wall layer has no thickness".into()))?;
+            Ok(WallLayer {
+                material: material.to_owned(),
+                thickness: thickness * MM,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
