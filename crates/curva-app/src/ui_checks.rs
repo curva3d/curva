@@ -469,36 +469,8 @@ impl Curva {
     fn run_step(&mut self, ui: &egui::Ui, run: &mut UiChecks, step: Step) -> bool {
         let ctx = ui.ctx().clone();
         match step {
-            Step::Start => {
-                // Maximised, so every check sees the same window: a requested size is not honoured on
-                // this desktop (1280 x 800).
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                if !run.options.saved_layout {
-                    self.layout = layout::Layout::default();
-                }
-                run.record(&format!(
-                    "INFO start: check {}, saved layout {}, pixels_per_point {}",
-                    run.name,
-                    run.options.saved_layout,
-                    ctx.pixels_per_point()
-                ));
-                run.wait = 2;
-                false
-            }
-            Step::Settle => {
-                if run.spent < LOAD_FRAMES || self.processor.is_running() {
-                    run.next -= 1;
-                    run.wait = 1;
-                    return false;
-                }
-                let measured = format!(
-                    "{} objects, {} sheets",
-                    self.doc.state().objects.len(),
-                    self.doc.layouts().len()
-                );
-                run.report(false, "settled", Ok(measured));
-                true
-            }
+            Step::Start => self.start_step(&ctx, run),
+            Step::Settle => self.settle_step(run),
             Step::Do(name, act) => {
                 let result = act(self, ui, run);
                 run.report(false, name, result);
@@ -529,52 +501,9 @@ impl Curva {
                 run.wait = 3;
                 false
             }
-            Step::Click(spot, same_frame) => match self.resolve(&ctx, spot) {
-                Some(at) => {
-                    let release = run.click_at(at - egui::vec2(RUN_UP, 0.0), at, same_frame);
-                    let timing = if same_frame {
-                        "released in the press frame"
-                    } else {
-                        "released one frame later"
-                    };
-                    run.record(&format!("INFO click {spot:?} at {at:?}, {timing}"));
-                    run.wait = release + AFTER;
-                    false
-                }
-                None => {
-                    run.report(true, "click", Err(format!("{spot:?} is not on screen")));
-                    true
-                }
-            },
-            Step::Drag(from, to, button) => {
-                match (self.resolve(&ctx, from), self.resolve(&ctx, to)) {
-                    (Some(a), Some(b)) => {
-                        let release = run.drag_at(a, b, button);
-                        run.record(&format!("INFO drag {from:?} to {to:?} with {button:?}"));
-                        run.wait = release + AFTER;
-                        false
-                    }
-                    _ => {
-                        run.report(
-                            true,
-                            "drag",
-                            Err(format!("{from:?} or {to:?} is not on screen")),
-                        );
-                        true
-                    }
-                }
-            }
-            Step::Hover(spot) => match self.resolve(&ctx, spot) {
-                Some(at) => {
-                    run.timed.push((0, egui::Event::PointerMoved(at)));
-                    run.wait = HOVER + 4;
-                    false
-                }
-                None => {
-                    run.report(true, "hover", Err(format!("{spot:?} is not on screen")));
-                    true
-                }
-            },
+            Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
+            Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
+            Step::Hover(spot) => self.hover_step(&ctx, run, spot),
             Step::Wait(frames) => {
                 run.wait = frames;
                 false
@@ -585,6 +514,116 @@ impl Curva {
                 false
             }
         }
+    }
+
+    /// The first step of a check. The window is maximised so that every check sees the same one, and
+    /// the standard arrangement is set unless the check keeps the saved layout.
+    fn start_step(&mut self, ctx: &egui::Context, run: &mut UiChecks) -> bool {
+        // Maximised, so every check sees the same window: a requested size is not honoured on
+        // this desktop (1280 x 800).
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        if !run.options.saved_layout {
+            self.layout = layout::Layout::default();
+        }
+        run.record(&format!(
+            "INFO start: check {}, saved layout {}, pixels_per_point {}",
+            run.name,
+            run.options.saved_layout,
+            ctx.pixels_per_point()
+        ));
+        run.wait = 2;
+        false
+    }
+
+    /// Waits until the model has loaded and no command is running, then reports what is there.
+    fn settle_step(&mut self, run: &mut UiChecks) -> bool {
+        if run.spent < LOAD_FRAMES || self.processor.is_running() {
+            run.next -= 1;
+            run.wait = 1;
+            return false;
+        }
+        let measured = format!(
+            "{} objects, {} sheets",
+            self.doc.state().objects.len(),
+            self.doc.layouts().len()
+        );
+        run.report(false, "settled", Ok(measured));
+        true
+    }
+
+    /// A click at a spot: the press and the release are placed as the step asks.
+    fn click_step(
+        &mut self,
+        ctx: &egui::Context,
+        run: &mut UiChecks,
+        spot: Spot,
+        same_frame: bool,
+    ) -> bool {
+        match self.resolve(ctx, spot) {
+            Some(at) => {
+                let release = run.click_at(at - egui::vec2(RUN_UP, 0.0), at, same_frame);
+                let timing = if same_frame {
+                    "released in the press frame"
+                } else {
+                    "released one frame later"
+                };
+                run.record(&format!("INFO click {spot:?} at {at:?}, {timing}"));
+                run.wait = release + AFTER;
+                false
+            }
+            None => {
+                run.report(true, "click", Err(format!("{spot:?} is not on screen")));
+                true
+            }
+        }
+    }
+
+    /// A drag from one spot to another, with the button held.
+    fn drag_step(
+        &mut self,
+        ctx: &egui::Context,
+        run: &mut UiChecks,
+        from: Spot,
+        to: Spot,
+        button: egui::PointerButton,
+    ) -> bool {
+        match (self.resolve(ctx, from), self.resolve(ctx, to)) {
+            (Some(a), Some(b)) => {
+                let release = run.drag_at(a, b, button);
+                run.record(&format!("INFO drag {from:?} to {to:?} with {button:?}"));
+                run.wait = release + AFTER;
+                false
+            }
+            _ => {
+                run.report(
+                    true,
+                    "drag",
+                    Err(format!("{from:?} or {to:?} is not on screen")),
+                );
+                true
+            }
+        }
+    }
+
+    /// The pointer moved onto a spot and resting there, so that the spot is aimed and drawn.
+    fn hover_step(&mut self, ctx: &egui::Context, run: &mut UiChecks, spot: Spot) -> bool {
+        match self.resolve(ctx, spot) {
+            Some(at) => {
+                run.timed.push((0, egui::Event::PointerMoved(at)));
+                run.wait = HOVER + 4;
+                false
+            }
+            None => {
+                run.report(true, "hover", Err(format!("{spot:?} is not on screen")));
+                true
+            }
+        }
+    }
+
+    /// The harnesses' per-frame hooks: the pictures first, then the checks. `frame_ui` calls both here.
+    pub(crate) fn take_ui_harnesses(&mut self, ui: &egui::Ui) {
+        self.take_ui_pictures(ui.ctx());
+        self.take_ui_checks(ui);
     }
 
     /// Runs the check's steps as far as they go this frame.
