@@ -7,7 +7,7 @@
 
 use crate::convert::MM;
 use crate::doors;
-use crate::walls::{self, DoorPlacement, Detail, WallError, WallSettings, failed};
+use crate::walls::{self, Detail, DoorPlacement, WallError, WallSettings, failed};
 use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
 use curva_kernel::Point;
 use opo_engine::{Body as OpoBody, NurbsCurve, Placement, build_scene};
@@ -154,7 +154,10 @@ fn hinge_left(hinge_flipped: bool) -> bool {
 /// The lowest and highest value of one coordinate of a set of points (zero, zero when empty).
 fn bounds(points: &[[f64; 3]], axis: usize) -> (f64, f64) {
     let lo = points.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
-    let hi = points.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, f64::max);
+    let hi = points
+        .iter()
+        .map(|p| p[axis])
+        .fold(f64::NEG_INFINITY, f64::max);
     if lo.is_finite() { (lo, hi) } else { (0.0, 0.0) }
 }
 
@@ -252,10 +255,7 @@ mod tests {
 
     #[test]
     fn a_flipped_hinge_is_written_as_a_right_hand_swing() {
-        let runs = vec![(
-            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
-            settings(),
-        )];
+        let runs = vec![(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], settings())];
         let doors = [DoorPlacement {
             wall: 0,
             at: 2500.0,

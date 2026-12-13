@@ -571,12 +571,7 @@ fn write_door(
         ids,
         "IFCDOORTYPE",
         name,
-        &[
-            Arg::Enum("DOOR"),
-            Arg::Enum(operation),
-            Arg::Nil,
-            Arg::Nil,
-        ],
+        &[Arg::Enum("DOOR"), Arg::Enum(operation), Arg::Nil, Arg::Nil],
     );
     relate_by_type(w, ids, &[door], door_type);
     door
@@ -623,10 +618,7 @@ fn extruded_outline(w: &mut Writer, footprint: &Footprint, height: f64) -> u32 {
             Arg::Ref(segment)
         })
         .collect();
-    let boundary = w.add(
-        "IFCCOMPOSITECURVE",
-        &[Arg::List(segments), Arg::Enum("F")],
-    );
+    let boundary = w.add("IFCCOMPOSITECURVE", &[Arg::List(segments), Arg::Enum("F")]);
     let profile = w.add(
         "IFCARBITRARYCLOSEDPROFILEDEF",
         &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(boundary)],
@@ -671,7 +663,9 @@ fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
         Arg::Enum("UNSPECIFIED"),
     ];
     if rational {
-        args.push(Arg::List(curve.weights.iter().map(|&wt| Arg::Real(wt)).collect()));
+        args.push(Arg::List(
+            curve.weights.iter().map(|&wt| Arg::Real(wt)).collect(),
+        ));
         w.add("IFCRATIONALBSPLINECURVEWITHKNOTS", &args)
     } else {
         w.add("IFCBSPLINECURVEWITHKNOTS", &args)
@@ -896,7 +890,10 @@ mod tests {
         let text = reference_view(&building);
         assert!(text.contains("=IFCCOMPOSITECURVE("), "{text}");
         assert!(text.contains("=IFCBSPLINECURVEWITHKNOTS("), "{text}");
-        assert!(text.contains("=IFCRATIONALBSPLINECURVEWITHKNOTS("), "{text}");
+        assert!(
+            text.contains("=IFCRATIONALBSPLINECURVEWITHKNOTS("),
+            "{text}"
+        );
         assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
         assert!(references_resolve(&text), "a reference points nowhere");
     }
