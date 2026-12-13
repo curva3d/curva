@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod collapse_edge;
 pub(crate) mod collapse_face;
 pub(crate) mod collapse_vertex;
+pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod faces;
@@ -14,15 +15,18 @@ pub(crate) mod intersect;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
+pub(crate) mod planar;
 pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
 pub(crate) mod split;
+pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
 pub(crate) mod unweld;
+pub(crate) mod unweld_vertex;
 pub(crate) mod weld;
 
 pub(crate) use apply::ApplyMesh;
@@ -35,6 +39,7 @@ pub(crate) use check::{
 pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_face::CollapseMeshFace;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
+pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use faces::{
@@ -44,15 +49,18 @@ pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use intersect::MeshIntersect;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
+pub(crate) use planar::PlanarMesh;
 pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split::MeshSplit;
+pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
 pub(crate) use unweld::Unweld;
+pub(crate) use unweld_vertex::UnweldVertex;
 pub(crate) use weld::Weld;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -85,6 +93,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
     recipe!("MeshSplit", [], true, MeshSplit),
+    recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
@@ -92,7 +101,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Weld", [], true, Weld),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
+    recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("PlanarMesh", [], true, PlanarMesh),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
@@ -100,6 +111,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
+    recipe!("UnweldVertex", [], true, UnweldVertex),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -114,6 +126,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshTorus",
     "MeshPlane",
     "MeshPolyline",
+    "PlanarMesh",
     "ReduceMesh",
     "TriangulateMesh",
     "QuadrangulateMesh",
@@ -129,17 +142,20 @@ pub(crate) const TAB: &[&str] = &[
     "SplitMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
+    "UnweldVertex",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
     "MeshIntersect",
     "MeshSplit",
+    "SplitMeshWithCurve",
     "Check",
     "MeshRepair",
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
+    "DeleteMeshNgons",
     "Unweld",
     "Weld",
     "UnifyMeshNormals",

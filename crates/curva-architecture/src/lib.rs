@@ -9,3 +9,6 @@ pub mod convert;
 pub mod doors;
 mod joins;
 pub mod walls;
+
+#[cfg(test)]
+mod conformance;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::doors::DoorSize;
 use crate::walls::Alignment;
 use curva_document::Unit;
 use curva_document::opo::{Host, OpoObject};
@@ -227,6 +228,7 @@ fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
                 swing_flipped,
                 ..Host::new(wall, 2000.0)
             },
+            DoorSize::default(),
         )
         .expect("preview");
         // The wall, cut, and the door's solids in it, its middle where asked.
@@ -273,4 +275,38 @@ fn walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away() {
     doc.refresh_history();
     let (_, hi) = bounds(&shapes(&doc, first));
     assert!((hi[0] - 5000.0).abs() < 1.0, "{hi:?}");
+}
+
+#[test]
+fn a_door_of_its_own_size_cuts_its_own_opening() {
+    let full = 5000.0 * 230.0 * 2700.0;
+    let opening = |size: DoorSize| {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
+        door.values = size.values();
+        let door = doc.add_opo(door);
+        doc.refresh_history();
+        let (lo, hi) = bounds(&solids(&doc, door));
+        (full - volume(&shapes(&doc, wall)), hi[0] - lo[0])
+    };
+    let (standard, standard_width) = opening(DoorSize::default());
+    let (wide, wide_width) = opening(DoorSize {
+        width: Some(1200.0),
+        height: Some(2400.0),
+    });
+    // 300 wider and 300 higher, right through the 230 wall.
+    let more = (1200.0 * 2400.0 - 900.0 * 2100.0) * 230.0;
+    assert!(
+        (wide - standard - more).abs() < 0.05 * more,
+        "{standard} {wide}"
+    );
+    assert!(
+        (wide_width - standard_width - 300.0).abs() < 1.0,
+        "{standard_width} {wide_width}"
+    );
 }
