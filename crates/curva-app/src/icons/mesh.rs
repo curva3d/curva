@@ -198,7 +198,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, MeshFromLines' or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -224,6 +224,12 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 true,
                 pen.accent(),
             );
+        }
+        "meshfromlines" => {
+            // Lines closing a loop, and the face they make.
+            let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
+            pen.path_in(&corners, true, pen.accent());
+            pen.line((2.0, 4.0), (18.0, 18.0));
         }
         "meshpolyline" => {
             // A closed polyline and the triangles that fill it.

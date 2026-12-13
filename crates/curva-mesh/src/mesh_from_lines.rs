@@ -8,8 +8,9 @@
 //! So a loop makes a face when every point on it is joined to exactly two lines and it closes after
 //! three or four of them; anything else is left out. Points are joined by where they are.
 //!
-//! Option names and the prompt are not measured headlessly (**to confirm on screen**). The command
-//! is not wired.
+//! The command is MeshFromLines (`commands/mesh/from_lines.rs` in `curva-commands`). Its prompt and
+//! options are measured, and so are MaxSidesPerFace=3 (the triangle makes a face, a square makes none)
+//! and DeleteInput=Yes (every chosen line goes once a face is made, and none goes when nothing is made).
 
 use crate::{Mesh, MeshError, Point};
 use std::collections::HashMap;
@@ -20,11 +21,15 @@ fn key(p: Point) -> [u64; 3] {
 }
 
 impl Mesh {
-    /// The mesh of the closed loops of three or four lines among `segments`, one face per loop.
-    /// `Ok(None)` when no loop qualifies (Rhino's "Lines did not form any polygon."). A point is
-    /// shared by lines at the same place; a loop's points must each be joined to exactly two lines.
+    /// The mesh of the closed loops of at most `max_sides` (3 or 4) lines among `segments`, one face
+    /// per loop. `Ok(None)` when no loop qualifies (Rhino's "Lines did not form any polygon."). A
+    /// point is shared by lines at the same place; a loop's points must each be joined to exactly two
+    /// lines.
     // CUSTOM MESH OPERATION: mesh-from-lines
-    pub fn from_line_loops(segments: &[(Point, Point)]) -> Result<Option<Mesh>, MeshError> {
+    pub fn from_line_loops(
+        segments: &[(Point, Point)],
+        max_sides: usize,
+    ) -> Result<Option<Mesh>, MeshError> {
         let mut ids: HashMap<[u64; 3], u32> = HashMap::new();
         let mut points: Vec<Point> = Vec::new();
         let mut id_of = |p: Point, points: &mut Vec<Point>| -> u32 {
@@ -59,7 +64,7 @@ impl Mesh {
             let mut prev = start;
             let mut cur = next[&start][0];
             let mut closed = false;
-            while walk.len() <= 4 {
+            while walk.len() <= max_sides {
                 if !joined_twice(cur) {
                     break;
                 }
@@ -73,7 +78,7 @@ impl Mesh {
                 prev = cur;
                 cur = to;
             }
-            if closed && (walk.len() == 3 || walk.len() == 4) {
+            if closed && (3..=max_sides).contains(&walk.len()) {
                 let edge_key = |a: u32, b: u32| (a.min(b), a.max(b));
                 let k = walk.len();
                 if (0..k).all(|i| !used.contains(&edge_key(walk[i], walk[(i + 1) % k]))) {
@@ -133,7 +138,7 @@ mod tests {
         let mut segments = loop_segments(&triangle);
         segments.extend(loop_segments(&square));
         // Measured in Rhino 8: one mesh, two faces, seven vertices.
-        let mesh = Mesh::from_line_loops(&segments).unwrap().unwrap();
+        let mesh = Mesh::from_line_loops(&segments, 4).unwrap().unwrap();
         assert_eq!(mesh.face_count(), 2);
         assert_eq!(mesh.vertices().len(), 7);
     }
@@ -146,7 +151,7 @@ mod tests {
             [10.0, 10.0, 5.0],
             [0.0, 10.0, 0.0],
         ];
-        let mesh = Mesh::from_line_loops(&loop_segments(&skew))
+        let mesh = Mesh::from_line_loops(&loop_segments(&skew), 4)
             .unwrap()
             .unwrap();
         assert_eq!(mesh.face_count(), 1);
@@ -164,7 +169,7 @@ mod tests {
             })
             .collect();
         assert!(
-            Mesh::from_line_loops(&loop_segments(&pentagon))
+            Mesh::from_line_loops(&loop_segments(&pentagon), 4)
                 .unwrap()
                 .is_none()
         );
@@ -175,6 +180,28 @@ mod tests {
             [0.0, 10.0, 0.0],
         ];
         let open = &loop_segments(&square)[..3];
-        assert!(Mesh::from_line_loops(open).unwrap().is_none());
+        assert!(Mesh::from_line_loops(open, 4).unwrap().is_none());
+    }
+
+    #[test]
+    fn with_three_sides_at_most_a_triangle_makes_a_face_and_a_square_none() {
+        // MaxSidesPerFace=3 is not measured in Rhino 8; this is the reading of the option's name.
+        let triangle = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]];
+        let square = [
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+        ];
+        assert!(
+            Mesh::from_line_loops(&loop_segments(&triangle), 3)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            Mesh::from_line_loops(&loop_segments(&square), 3)
+                .unwrap()
+                .is_none()
+        );
     }
 }
