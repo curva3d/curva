@@ -189,6 +189,8 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || patch_tools(pen, key)
+                || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
                 || cut_tools(pen, key);
@@ -198,7 +200,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -230,6 +232,15 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
             pen.line(corners[0], corners[2]);
             pen.path_in(&corners, true, pen.accent());
+        }
+        "planarmesh" => {
+            // A flat outline with a grid of quads filling it, the outline marked.
+            grid(pen, (3.0, 4.0), (19.0, 18.0), 3);
+            pen.path_in(
+                &[(3.0, 4.0), (19.0, 4.0), (19.0, 18.0), (3.0, 18.0)],
+                true,
+                pen.accent(),
+            );
         }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
@@ -266,8 +277,59 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
+/// Draws the icon `key` if it is MeshPatch's; returns whether it was.
+fn patch_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "meshpatch" {
+        return false;
+    }
+    // A closed outline with its triangles drawn as a fan from one corner.
+    let corners = [
+        (3.0, 8.0),
+        (10.0, 2.0),
+        (18.0, 6.0),
+        (18.0, 16.0),
+        (8.0, 19.0),
+    ];
+    pen.line(corners[0], corners[2]);
+    pen.line(corners[0], corners[3]);
+    pen.path_in(&corners, true, pen.accent());
+    true
+}
+
+/// Draws the icon `key` if it is AddNgonsToMesh's or DeleteMeshNgons's; returns whether it was.
+fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key == "addngonstomesh" {
+        // Two triangles of a quad, their shared edge dashed: the outline is one n-gon.
+        let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+        pen.path_in(&corners, true, pen.accent());
+        pen.dashed(&[(2.0, 3.0), (20.0, 19.0)], 1.0);
+        return true;
+    }
+    if key != "deletemeshngons" {
+        return false;
+    }
+    // A pentagon n-gon with its fan of triangles inside, its outline dashed: the outline goes.
+    let corners = [
+        (11.0, 3.0),
+        (18.6, 8.5),
+        (15.7, 17.5),
+        (6.3, 17.5),
+        (3.4, 8.5),
+    ];
+    for corner in corners {
+        pen.line((11.0, 11.0), corner);
+    }
+    pen.dashed(
+        &[
+            corners[0], corners[1], corners[2], corners[3], corners[4], corners[0],
+        ],
+        1.0,
+    );
+    true
+}
+
 /// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
-/// CollapseMeshEdge's, SplitMeshEdge's or CollapseMeshVertex's; returns whether it was.
+/// CollapseMeshEdge's, SplitMeshEdge's, MatchMeshEdge's or CollapseMeshVertex's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -595,9 +657,52 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's or Weld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's, WeldVertices' or
+/// MatchMeshEdge's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "matchmeshedge" => {
+            // Two quads with a gap between them: the gap is bridged, its two edges joined.
+            let left = [(2.0, 3.0), (10.0, 3.0), (10.0, 19.0), (2.0, 19.0)];
+            let right = [(14.0, 3.0), (22.0, 3.0), (22.0, 19.0), (14.0, 19.0)];
+            pen.path(&left, true);
+            pen.path(&right, true);
+            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.accent());
+            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.accent());
+        }
+        "unweldvertex" => {
+            // Four faces round a point come apart there: each corner at the middle a point of
+            // its own.
+            for (x, y) in [(2.0, 2.0), (12.0, 2.0), (2.0, 12.0), (12.0, 12.0)] {
+                pen.path(
+                    &[(x, y), (x + 8.0, y), (x + 8.0, y + 8.0), (x, y + 8.0)],
+                    true,
+                );
+            }
+            pen.path_in(
+                &[(10.0, 5.0), (10.0, 10.0), (5.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 5.0), (12.0, 10.0), (17.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(10.0, 17.0), (10.0, 12.0), (5.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 17.0), (12.0, 12.0), (17.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            for (x, y) in [(10.0, 10.0), (12.0, 10.0), (10.0, 12.0), (12.0, 12.0)] {
+                pen.dot(x, y);
+            }
+        }
         "unweld" => {
             // A mesh folded along its middle, the fold come apart: each side on its own points.
             pen.path(&[(2.0, 6.0), (10.0, 3.0), (10.0, 17.0), (2.0, 20.0)], true);
@@ -621,12 +726,19 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((11.0, 10.0), (20.0, 13.0));
             pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
         }
+        "weldvertices" => {
+            // Four faces joined at their middle point, and along the edges leaving it.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
+            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
+            pen.path_in(&[(2.0, 11.0), (20.0, 11.0)], false, pen.accent());
+            pen.dot(11.0, 11.0);
+        }
         _ => return false,
     }
     true
 }
 
-/// Draws the icon `key` if it is MeshSplit's; returns whether it was.
+/// Draws the icon `key` if it is MeshSplit's or SplitMeshWithCurve's; returns whether it was.
 fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "meshsplit" => {
@@ -641,6 +753,15 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((7.0, 19.0), (11.0, 13.0));
             pen.line_in((5.0, 9.0), (17.0, 9.0), pen.accent());
             pen.line_in((5.0, 13.0), (17.0, 13.0), pen.accent());
+        }
+        "splitmeshwithcurve" => {
+            // A flat grid of quads with a curve drawn across it, the curve marked.
+            grid(pen, (2.0, 4.0), (20.0, 18.0), 2);
+            pen.path_in(
+                &[(0.0, 13.0), (7.0, 9.0), (14.0, 15.0), (22.0, 10.0)],
+                false,
+                pen.accent(),
+            );
         }
         _ => return false,
     }

@@ -655,6 +655,7 @@ impl Outlines {
         // Fields are worked out for showing; the object keeps them as typed.
         let annotation = &shown_annotation(annotation, state, object.space, &cache.fields);
         let drawing = curva_document::shape::annotation_drawing(annotation, state, object.space);
+        let drawing = crate::page_hatch::with_dots(annotation, state, object.space, drawing);
         if let Some(mesh) = cache.annotation_mesh(key, &drawing.fills) {
             self.push_faces(object.id, look, mesh, None, PickKind::Curve);
         }
