@@ -21,6 +21,7 @@ pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
 pub(crate) mod split;
+pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
@@ -54,6 +55,7 @@ pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphe
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split::MeshSplit;
+pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
@@ -91,6 +93,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
     recipe!("MeshSplit", [], true, MeshSplit),
+    recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
@@ -146,6 +149,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshBooleanSplit",
     "MeshIntersect",
     "MeshSplit",
+    "SplitMeshWithCurve",
     "Check",
     "MeshRepair",
     "FillMeshHoles",
