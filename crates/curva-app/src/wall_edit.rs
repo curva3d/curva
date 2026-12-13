@@ -4,8 +4,9 @@
 //! during a drag leaves the model as it was.
 
 use crate::*;
+use curva_architecture::builder;
 use curva_architecture::doors::DOOR_TYPE;
-use curva_architecture::walls::{Detail, Run, WALL_TYPE, WallSettings, build_runs, move_corner};
+use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
@@ -121,12 +122,13 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     let mut lines = Vec::new();
-    let mut runs: Vec<Run> = Vec::new();
-    for wall in joined_walls(doc, drag.from) {
-        let Some(object) = doc.opo_object(wall) else {
-            continue;
-        };
-        let Some(path) = object.inputs.get(PATH).cloned() else {
+    let group = joined_walls(doc, drag.from);
+    let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
+    for &wall in &group {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|object| object.inputs.get(PATH).cloned())
+        else {
             continue;
         };
         let mut moved = vec![path];
@@ -135,11 +137,10 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         if let Ok(line) = Curve::polyline(path.clone(), false) {
             lines.push(line);
         }
-        runs.push((path, WallSettings::default(), object.values.clone()));
+        moved_paths.push((wall, path));
     }
-    let bodies = build_runs(&runs, &[], Detail::Medium)
-        .map(|built| built.solids)
-        .unwrap_or_default();
+    // The walls and their doors, built as the release will build them.
+    let bodies = builder::preview_moved(doc, &group, &moved_paths);
     (lines, bodies)
 }
 
