@@ -63,7 +63,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let all = joins::walls(doc);
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
+        .filter_map(|group| rebuild_group(doc, &group, unit, None, &[]).ok())
         .flatten()
         .collect();
     // A door's copy is made once: later doors of the same key, and doors whose copy the
@@ -149,7 +149,7 @@ pub fn door_preview(
     .next()
     .unwrap_or_else(|| vec![wall]);
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some((door, size)))? {
+    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[])? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -184,6 +184,7 @@ fn rebuild_group(
     walls: &[u64],
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
+    moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
@@ -195,7 +196,7 @@ fn rebuild_group(
         let wall = doc
             .opo_object(id)
             .ok_or_else(|| WallError(format!("{id} is no wall")))?;
-        let path: Vec<Point> = wall_path(doc, id)?
+        let path: Vec<Point> = moved_or_stored(doc, id, moved)?
             .iter()
             .map(|p| p.map(|c| c * unit))
             .collect();
@@ -331,3 +332,41 @@ fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
 #[cfg(test)]
 #[path = "builder_tests.rs"]
 mod tests;
+
+/// A wall's path as it is to be built: its moved path when one is given, else as the document
+/// keeps it.
+fn moved_or_stored(
+    doc: &Document,
+    id: u64,
+    moved: &[(u64, Vec<Point>)],
+) -> Result<Vec<Point>, WallError> {
+    match moved.iter().find(|(wall, _)| *wall == id) {
+        Some((_, path)) => Ok(path.clone()),
+        None => wall_path(doc, id),
+    }
+}
+
+/// The solids the walls in `walls` and their doors would be built as, with the walls' paths moved
+/// to `moved` (each by its id, in the model's unit): what a drag shows, the same as the release
+/// builds. Each door is its own solid here; the release keeps one copy of doors built alike.
+#[must_use]
+pub fn preview_moved(
+    doc: &Document,
+    walls: &[u64],
+    moved: &[(u64, Vec<Point>)],
+) -> Vec<curva_kernel::Body> {
+    let unit = doc.state().unit.millimetres();
+    rebuild_group(doc, walls, unit, None, moved)
+        .map(|rebuilt| {
+            rebuilt
+                .into_iter()
+                .filter_map(|r| r.shapes)
+                .flatten()
+                .filter_map(|shape| match shape {
+                    Shape::Body(body) => Some(body),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
