@@ -53,26 +53,43 @@ pub fn dwg() -> Listed {
 /// A `.dxf` or `.dwg` file as a new model, unsaved, named after the file, as `.3dm` files open.
 fn open(path: &Path, shown: &str, format: Format) -> Result<(Document, Done), String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
-    let cad = crate::read(&data, format)?;
+    let drawing = read_file(&data, format, shown)?;
     let mut doc = Document::default();
-    let report = crate::import(&cad, &mut doc);
+    let report = crate::import(&drawing.cad, &mut doc);
     let beside = path.with_extension("curva");
     doc.set_path((!beside.exists()).then_some(beside));
-    let done = Done {
-        key: "done.open_3dm",
-        args: vec![shown.to_owned(), report.summary()],
-    };
+    let done = finished(true, shown, report.summary(), drawing.lost.as_ref());
     Ok((doc, done))
 }
 
 fn import(doc: &mut Document, path: &Path, shown: &str, format: Format) -> Result<Done, String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
-    let cad = crate::read(&data, format)?;
-    let report = crate::import(&cad, doc);
-    Ok(Done {
-        key: "done.import",
-        args: vec![shown.to_owned(), report.summary()],
-    })
+    let drawing = read_file(&data, format, shown)?;
+    let report = crate::import(&drawing.cad, doc);
+    Ok(finished(
+        false,
+        shown,
+        report.summary(),
+        drawing.lost.as_ref(),
+    ))
+}
+
+/// Reads a DXF or DWG for `open` or `import`. Records a failsafe read left out go to the log with
+/// their type codes; a drawing with nothing drawable in it is refused with the key of its message.
+fn read_file(data: &[u8], format: Format, shown: &str) -> Result<crate::Drawing, String> {
+    match crate::read_drawing(data, format) {
+        Ok(drawing) => {
+            if let Some(lost) = &drawing.lost {
+                curva_document::log_file::log_line(&lost_line(shown, lost, true));
+            }
+            Ok(drawing)
+        }
+        Err(crate::ReadFailure::NothingRead(lost)) => {
+            curva_document::log_file::log_line(&lost_line(shown, &lost, false));
+            Err(crate::NOTHING_READ.to_owned())
+        }
+        Err(crate::ReadFailure::Other(error)) => Err(error),
+    }
 }
 
 /// The model, or the objects in `only`, written to a `.dxf` or `.dwg` file, through a partial
@@ -92,4 +109,113 @@ fn export(
         key: "done.export_cad",
         args: vec![shown.to_owned(), report.summary()],
     })
+}
+
+/// What `open` or `import` reports: the summary, and when records were left out, a sentence
+/// saying so, with the count. Nothing is left out, the plain message is kept.
+fn finished(opened: bool, shown: &str, summary: String, lost: Option<&crate::LostRecords>) -> Done {
+    match lost {
+        None => Done {
+            key: if opened {
+                "done.open_3dm"
+            } else {
+                "done.import"
+            },
+            args: vec![shown.to_owned(), summary],
+        },
+        Some(lost) => Done {
+            key: lost_key(opened, lost),
+            args: vec![shown.to_owned(), summary, lost.count.to_string()],
+        },
+    }
+}
+
+/// The key of the sentence for records a read left out: which command, whether they are objects
+/// (every one a drawn object) or items, and whether there is one or more than one.
+fn lost_key(opened: bool, lost: &crate::LostRecords) -> &'static str {
+    match (opened, lost.all_objects, lost.count == 1) {
+        (true, true, true) => "done.open_dwg_lost_object_one",
+        (true, true, false) => "done.open_dwg_lost_object_many",
+        (true, false, true) => "done.open_dwg_lost_item_one",
+        (true, false, false) => "done.open_dwg_lost_item_many",
+        (false, true, true) => "done.import_dwg_lost_object_one",
+        (false, true, false) => "done.import_dwg_lost_object_many",
+        (false, false, true) => "done.import_dwg_lost_item_one",
+        (false, false, false) => "done.import_dwg_lost_item_many",
+    }
+}
+
+/// The log line for records a read left out: the file, how many, their type codes, and whether
+/// the rest was read or nothing was. The command bar shows none of this.
+fn lost_line(shown: &str, lost: &crate::LostRecords, rest_read: bool) -> String {
+    let codes = if lost.codes.is_empty() {
+        "none given".to_owned()
+    } else {
+        lost.codes.join(", ")
+    };
+    let outcome = if rest_read {
+        "the rest read"
+    } else {
+        "nothing read"
+    };
+    format!(
+        "DWG {shown}: {} record(s) left out, type code(s) {codes}; {outcome}",
+        lost.count
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lost(count: usize, codes: &[&str], all_objects: bool) -> crate::LostRecords {
+        crate::LostRecords {
+            count,
+            codes: codes.iter().map(|code| (*code).to_owned()).collect(),
+            all_objects,
+        }
+    }
+
+    #[test]
+    fn a_read_that_leaves_records_out_names_objects_or_items_and_the_count() {
+        assert_eq!(
+            lost_key(true, &lost(1, &["-5"], true)),
+            "done.open_dwg_lost_object_one"
+        );
+        assert_eq!(
+            lost_key(true, &lost(3, &["-5", "12"], true)),
+            "done.open_dwg_lost_object_many"
+        );
+        assert_eq!(
+            lost_key(false, &lost(1, &[], true)),
+            "done.import_dwg_lost_object_one"
+        );
+        assert_eq!(
+            lost_key(true, &lost(1, &[], false)),
+            "done.open_dwg_lost_item_one"
+        );
+        assert_eq!(
+            lost_key(false, &lost(2, &[], false)),
+            "done.import_dwg_lost_item_many"
+        );
+    }
+
+    #[test]
+    fn a_read_with_nothing_left_out_keeps_its_plain_message() {
+        let done = finished(true, "a.dwg", "1 line".to_owned(), None);
+        assert_eq!(done.key, "done.open_3dm");
+        assert_eq!(done.args, ["a.dwg", "1 line"]);
+    }
+
+    #[test]
+    fn the_log_gets_the_type_codes_the_command_bar_leaves_out() {
+        assert_eq!(
+            lost_line("a.dwg", &lost(3, &["-5", "12"], false), true),
+            "DWG a.dwg: 3 record(s) left out, type code(s) -5, 12; the rest read"
+        );
+        assert_eq!(
+            lost_line("b.dwg", &lost(1, &[], false), false),
+            "DWG b.dwg: 1 record(s) left out, type code(s) none given; nothing read"
+        );
+    }
 }
