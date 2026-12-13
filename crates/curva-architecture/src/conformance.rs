@@ -128,9 +128,11 @@ fn the_default_wall_matches_the_conformance_volume() {
             volume += body.volume().expect("a volume") / 1e9;
         }
     }
-    // The suite lists three layer solids, from its frozen prototype. OPO decision 0028 (accepted
-    // 26 Nov 2026) makes a wall one closed solid at every 3D level, layers only drawn in cuts, and
-    // the wall asset follows it. So the count is one; the volume is the suite's.
+    // DEPARTS FROM THE SUITE ON PURPOSE. The suite lists three layer solids (`layer_solids`, "Layer"
+    // parts). OPO decision 0028, "Decision" section (accepted 26 Nov 2026), says: "A wall is one
+    // closed solid in 3D at every level of detail." (opo-rs at 8de6420,
+    // opo-spec/decisions/0028-a-wall-is-one-solid-layers-are-drawn.md). The wall asset follows it.
+    // So this test asserts one solid. Put the suite's count back when the suite is updated.
     assert_eq!(
         count, 1,
         "one solid, as decision 0028 says (the suite lists {want_solids})"
@@ -138,5 +140,109 @@ fn the_default_wall_matches_the_conformance_volume() {
     assert!(
         (volume - want_volume).abs() <= tolerance * want_volume.max(1.0),
         "{volume} m3, the suite says {want_volume} m3"
+    );
+    // The bounding box, which the suite's volume does not pin: 5 m long, 230 mm thick, 3 m high,
+    // centred on the path (Curva's solid is in millimetres).
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for part in &parts {
+        if let Some(body) = convert::body(&part.body, &mut report).expect("it converts") {
+            let (a, b) = body.bounds().expect("bounds");
+            for k in 0..3 {
+                lo[k] = lo[k].min(a[k]);
+                hi[k] = hi[k].max(b[k]);
+            }
+        }
+    }
+    // Millimetres to metres: x along the path 0..5, y across -0.115..0.115, z up 0..3.
+    let want_lo = [0.0, -0.115, 0.0];
+    let want_hi = [5.0, 0.115, 3.0];
+    for k in 0..3 {
+        assert!(
+            (lo[k] / 1000.0 - want_lo[k]).abs() < 1e-6
+                && (hi[k] / 1000.0 - want_hi[k]).abs() < 1e-6,
+            "axis {k}: {}..{} m, expected {}..{} m",
+            lo[k] / 1000.0,
+            hi[k] / 1000.0,
+            want_lo[k],
+            want_hi[k]
+        );
+    }
+}
+
+#[test]
+fn the_default_wall_derived_values_match_the_suite() {
+    // The suite's derived values (total thickness, faces, heights, path length, layer starts) are
+    // the wall asset's own formulas; every one the suite gives must come out the same.
+    let suite: Value = serde_json::from_str(WALL_SUITE).expect("the suite is JSON");
+    let derived = suite["cases"][0]["expected"]["derived"]
+        .as_object()
+        .expect("derived values");
+    let (library, object) = walls::wall_type().expect("the wall type loads");
+    let mut inputs = Map::new();
+    inputs.insert("path".into(), serde_json::json!([[0.0, 0.0], [5.0, 0.0]]));
+    let evaluated = object
+        .evaluate(library, &Map::new(), &inputs, None)
+        .expect("the wall evaluates");
+    for (name, want) in derived {
+        let got = evaluated
+            .value(name)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        match want {
+            Value::Array(items) => {
+                let got = got
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{name} is not a list"));
+                assert_eq!(got.len(), items.len(), "{name}: length");
+                for (g, w) in got.iter().zip(items) {
+                    assert_close(name, g, w);
+                }
+            }
+            _ => assert_close(name, &got, want),
+        }
+    }
+}
+
+#[test]
+fn the_default_wall_layers_are_the_suite_thicknesses_in_plan() {
+    // The plan hatches, one per layer, from the drawn line: each layer's band spans its thickness
+    // across the wall. The suite's layers are 15, 200 and 15 mm (plaster, block, plaster).
+    let run = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+    let built = walls::build_walls(
+        &[run],
+        &walls::WallSettings::default(),
+        walls::Detail::Medium,
+    )
+    .expect("the wall builds");
+    let mut found = Vec::new();
+    for hatch in &built.hatches {
+        let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+        for curve in &hatch.loops {
+            for p in curve.divided(64).expect("the outline divides") {
+                lo = lo.min(p[1]);
+                hi = hi.max(p[1]);
+            }
+        }
+        found.push((hatch.layer, (hi - lo) / 1000.0));
+    }
+    found.sort_by_key(|(layer, _)| *layer);
+    let want = [(0usize, 0.015), (1, 0.2), (2, 0.015)];
+    assert_eq!(found.len(), want.len(), "layers in plan: {found:?}");
+    for ((layer, got), (want_layer, want_t)) in found.iter().zip(want) {
+        assert_eq!(*layer, want_layer);
+        assert!(
+            (got - want_t).abs() < 1e-6,
+            "layer {layer}: {got} m, the suite says {want_t} m"
+        );
+    }
+}
+
+fn assert_close(name: &str, got: &Value, want: &Value) {
+    let (g, w) = (
+        got.as_f64().expect("a number"),
+        want.as_f64().expect("a number"),
+    );
+    assert!(
+        (g - w).abs() <= 1e-9 * w.abs().max(1.0),
+        "{name}: {g}, the suite says {w}"
     );
 }
