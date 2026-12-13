@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 13 December 2026
+
+**Done**
+- **A tab pulled out of a panel settles clear of the place it came from** (curva3d/curva#1164; `curva-app/src/panels/frames.rs`). When a tab was pulled out, its panel's old place was dropped from the obstacles the tab settles around, so the tab could land on top of the place it came from. A tab pulled out now keeps that place as an obstacle; a whole panel dragged is still left out of its own. New tests: `a_tab_pulled_out_settles_clear_of_the_place_it_came_from`, `a_panel_dragged_whole_is_left_out_of_its_own_obstacles`.
+
 ## 7 December 2026
 
 **Done**
