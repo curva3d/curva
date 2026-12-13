@@ -125,8 +125,16 @@ fn as_circle(s: &Spline) -> Option<Curve> {
     })
 }
 
-/// A NURBS curve as a clamped spline, keeping its parameter.
+/// A NURBS curve as a clamped spline, keeping its parameter; refused when a damaged file gave it
+/// knots that are not numbers or go back, or control points that are not numbers, which would
+/// otherwise send clamping and evaluation round without end.
 fn spline_of(n: &model::NurbsCurve) -> Result<Spline, KernelError> {
+    if n.knots.iter().any(|k| !k.is_finite())
+        || n.knots.windows(2).any(|pair| pair[0] > pair[1])
+        || n.points.iter().flatten().any(|v| !v.is_finite())
+    {
+        return Err(KernelError("a damaged NURBS curve".to_owned()));
+    }
     let mut knots = Vec::with_capacity(n.knots.len() + 2);
     knots.push(*n.knots.first().unwrap_or(&0.0));
     knots.extend_from_slice(&n.knots);
@@ -236,4 +244,49 @@ fn cut(s: Spline, a: f64, b: f64) -> Spline {
         s = left;
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_nurbs_curve_is_refused_not_followed_round() {
+        // A rational circle as Rhino writes it, one knot made NaN as a damaged file left it: it
+        // sent clamping round without end, and the stack overflowed.
+        let w = std::f64::consts::FRAC_1_SQRT_2;
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let mut knots = vec![0.0, 0.0];
+        for k in 1..=4 {
+            knots.extend([f64::from(k) * quarter; 2]);
+        }
+        let points = vec![
+            [10.0, 0.0, 0.0, 1.0],
+            [10.0 * w, 10.0 * w, 0.0, w],
+            [0.0, 10.0, 0.0, 1.0],
+            [-10.0 * w, 10.0 * w, 0.0, w],
+            [-10.0, 0.0, 0.0, 1.0],
+            [-10.0 * w, -10.0 * w, 0.0, w],
+            [0.0, -10.0, 0.0, 1.0],
+            [10.0 * w, -10.0 * w, 0.0, w],
+            [10.0, 0.0, 0.0, 1.0],
+        ];
+        let whole = model::NurbsCurve {
+            dimension: 3,
+            order: 3,
+            knots,
+            points,
+            rational: true,
+        };
+        assert!(curve(&model::Curve::Nurbs(whole.clone())).is_ok());
+        let mut damaged = whole.clone();
+        damaged.knots[8] = f64::NAN;
+        assert!(curve(&model::Curve::Nurbs(damaged)).is_err());
+        let mut backwards = whole.clone();
+        backwards.knots[3] = 100.0;
+        assert!(curve(&model::Curve::Nurbs(backwards)).is_err());
+        let mut point = whole;
+        point.points[2][1] = f64::INFINITY;
+        assert!(curve(&model::Curve::Nurbs(point)).is_err());
+    }
 }

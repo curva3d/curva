@@ -8,6 +8,16 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 7 December 2026: IFC library decided (decision 0031, #1064)
+
+**Done:**
+- The head-to-head decision 0031 set for the start of M4 is done. Results, pictures and both test programs are in `docs/specs/ifc-library-head-to-head.md`.
+- **Owner's decision (relayed by the orchestrator, "Agree with everything"):** no OpenBIM.rs, neither AGPL nor commercial. Curva writes its own IFC export. IFClite reads IFC and cross-checks Curva's files in tests only. buildingSMART samples are used in automated tests (the 5.5 MB Certification-datasets set, CC-BY-4.0); the 210 MB community set is not committed.
+- **Pushed as PRs with auto-merge:** `interop-round-trips` (#1048, #1052, #1055 and the damaged-curve crash fix) and `ifc-head-to-head` (the write-up and the decision).
+- **Held for the next queue move:** `door-swing-centre` (door frame centred on the wall's uncut faces, the leaf in plan, spec §6 point 15 for opo-format/library#126).
+
+**Next:** IFC work under #1064, then M4 from #998 onward.
+
 ## 6 December 2026 — M4 started: crate and Wall command (#992, #998)
 
 **Done:**
