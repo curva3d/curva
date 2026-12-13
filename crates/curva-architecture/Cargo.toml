@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 curva-kernel = { path = "../curva-kernel" }
+# The document whose OPO objects this crate builds (its builder, #988).
+curva-document = { path = "../curva-document" }
 # The OPO engine (decision 0043, spec docs/specs/opo-walls-and-doors.md). MIT or Apache-2.0. Only
 # on GitHub so far, so pinned to a commit; move to a crates.io version once OPO publishes one.
 opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420ce101787758f6c9753d94548cc229f371" }

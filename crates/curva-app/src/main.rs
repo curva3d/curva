@@ -9,7 +9,8 @@
 //! the view and prints how fast it drew and snapped. `--solids 500` adds that many cylinders.
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
 //! `--splines` and `--trees` change its counts of spline curves and tree instances, and
-//! `--wireframe` spins it in Wireframe rather than Shaded.
+//! `--wireframe` spins it in Wireframe rather than Shaded, and `--occlusion` in Shaded with the
+//! Ambient occlusion layer on.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -53,6 +54,7 @@ mod menus;
 mod mesh_preview;
 mod mouse;
 mod named_views;
+mod navigation;
 mod notices;
 mod pan;
 mod pane_drawing;
@@ -73,6 +75,7 @@ mod styles;
 mod text_edit;
 mod theme;
 mod top_bar;
+mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
@@ -277,10 +280,8 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
-            benchmark: benchmark.map(|scene| Benchmark {
-                select: scene.select,
-                ..Benchmark::default()
-            }),
+            // Made after `starting_panes` has made the model.
+            benchmark: benchmark.map(Benchmark::of),
             autosave,
             settings: theme::file()
                 .filter(|_| benchmark.is_none())
@@ -359,6 +360,16 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
+    // Shaded with the Ambient occlusion layer on, kept in the model as a style of its own.
+    if benchmark.is_some_and(|scene| scene.occlusion) {
+        let mut style = curva_document::style::ViewStyle::shaded();
+        style.name = "Shaded with ambient occlusion".to_owned();
+        style.occlusion.shown = true;
+        let name = style.name.clone();
+        if doc.save_style(style).is_ok() {
+            panes[PERSPECTIVE].set_style(&name);
+        }
+    }
     if let Some(scene) = benchmark
         && let Ok(summary) = benchmark_scene(doc, scene)
     {
@@ -408,6 +419,13 @@ impl eframe::App for Curva {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
     }
+
+    /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(checks) = self.startup.ui_checks.as_mut() {
+            raw_input.events.extend(checks.due_events());
+        }
+    }
 }
 
 impl Curva {
@@ -427,7 +445,7 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_pictures(ui.ctx());
+        self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
         self.follow_space();
@@ -447,8 +465,9 @@ impl Curva {
         self.keys_to_command_line(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
         self.gumball_value_box(ui.ctx());
-        // Before the panels too, so its Tab, Enter and Space are not taken by the command line.
+        // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.
         let (free, reach) = self.panels(ui.ctx(), ui.max_rect());
@@ -553,16 +572,34 @@ fn run() -> Result<(), String> {
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
         .map(|folder| ui_pictures::UiPictures::new(std::path::Path::new(folder)));
+    // `--ui-checks <folder>`: Curva's checks, fed to itself. Everything it keeps per user goes to
+    // `<folder>\app-data`, so the owner's files are neither read nor written.
+    let options = ui_checks::Options {
+        saved_layout: arguments
+            .iter()
+            .any(|argument| argument == "--saved-layout"),
+        first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
+        check: value("--check")
+            .map_or("layouts", String::as_str)
+            .to_owned(),
+    };
+    let checks = value("--ui-checks").map(|folder| {
+        recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));
+        ui_checks::UiChecks::new(std::path::Path::new(folder), options)
+    });
+    let checking = checks.is_some();
+    // With the checks, `--open <file>` loads the model too (`.3dm`, `.dwg`, `.dxf` or `.curva`).
     let model = value("--open")
-        .filter(|_| benchmark.is_some())
+        .filter(|_| benchmark.is_some() || checking)
         .map(std::path::PathBuf::from);
     eframe::run_native(
         "Curva",
         native_options(),
         Box::new(move |context| {
             let mut app = Curva::new(context, benchmark).opened(&context.egui_ctx, file.as_deref());
-            app.startup.pictures_run = pictures.is_some();
+            app.startup.pictures_run = pictures.is_some() || checking;
             app.startup.ui_pictures = pictures;
+            app.startup.ui_checks = checks;
             if let Some(path) = model.as_deref() {
                 app.open_for_benchmark(path);
             }
@@ -628,6 +665,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 meshes: count("--meshes").unwrap_or(scene.meshes),
                 select: arguments.iter().any(|argument| argument == "--select"),
                 wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
+                occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
                 ..scene
             }
         })

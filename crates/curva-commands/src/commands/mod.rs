@@ -349,6 +349,7 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
         ("Dim", &["0,0", "10,0"]),
@@ -386,12 +387,15 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        "WallFromCurves",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
         "SwapMeshEdge",
         "CollapseMeshEdge",
         "CollapseMeshVertex",
+        "CollapseMeshFace",
+        "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -399,6 +403,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -409,7 +414,13 @@ mod tests {
         "MeshBooleanDifference",
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
+        "MeshIntersect",
+        "MeshSplit",
+        // The cut is made once the curves are chosen with Enter, so there is no step at which a
+        // preview could show.
+        "SplitMeshWithCurve",
         "TriangulateMesh",
+        "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
         "MeshToNURB",
@@ -496,6 +507,10 @@ mod tests {
         "SelDupAll",
         "SelLinetype",
         "SelObjectsWithHistory",
+        "SelMesh",
+        "SelOpenMesh",
+        "SelClosedMesh",
+        "SelSubD",
         "SelID",
         "SelGroup",
         "Plan",
@@ -527,18 +542,24 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
+        // PlanarMesh commits the moment its outlines are chosen, so there is no step at which a
+        // preview could show. PlanarSrf is listed for the same reason.
+        "PlanarMesh",
         "Loft",
         "BooleanUnion",
     ];
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Needs a wall to place the door in.
+        "Door",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
         "SplitMeshEdge",
         "RebuildMesh",
         "Unweld",
+        "Weld",
         "MeshPolyline",
         "MultiPipe",
         "Bevel",
@@ -578,6 +599,7 @@ mod tests {
         "Section",
         "Contour",
         "Intersect",
+        "IntersectTwoSets",
         "Project",
         "MoveFace",
         "PushPull",
@@ -1178,7 +1200,14 @@ mod tests {
     fn completion_finds_aliases_and_puts_an_exact_match_first() {
         assert_eq!(
             completions("pl"),
-            ["Polyline", "Plane", "Plan", "PlanarSrf", "Print"]
+            [
+                "Polyline",
+                "Plane",
+                "Plan",
+                "PlanarMesh",
+                "PlanarSrf",
+                "Print"
+            ]
         );
         assert_eq!(
             completions("c"),
@@ -1203,6 +1232,7 @@ mod tests {
                 "CullDegenerateMeshFaces",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1222,6 +1252,7 @@ mod tests {
                 "Contour",
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
+                "CollapseMeshFace",
                 "CopyLayout"
             ]
         );

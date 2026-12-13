@@ -147,7 +147,7 @@ impl OpoObject {
 }
 
 /// What a builder made of one object.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rebuilt {
     /// The object, by id.
     pub object: u64,
@@ -160,10 +160,16 @@ pub struct Rebuilt {
     /// Where the copy goes, when the builder says: `PLACED_AS_IS` for a wall built where it
     /// stands. `None` keeps the object's placement, as for a door, which its wall places.
     pub placement: Option<Placement>,
+    /// The object's type, when the builder brings it: a type the document does not hold yet, such
+    /// as a built-in one a command drew with, or one an older file left out, is kept in it, so
+    /// saved files carry it. A type the document already holds stays as it is. `None` brings
+    /// nothing.
+    pub opo_type: Option<OpoType>,
 }
 
 /// Builds OPO objects: given the document and the objects whose built copies are out of date,
-/// what they, and any others they change (walls joined to them), now look like.
+/// what they, and any others they change (walls joined to them), now look like. The
+/// document's unit, which paths and placements are in, is `doc.state().unit`.
 pub type Builder = fn(&Document, &[u64]) -> Vec<Rebuilt>;
 
 static BUILDER: OnceLock<Builder> = OnceLock::new();
@@ -431,9 +437,15 @@ impl Document {
     }
 
     /// Puts what a builder made into the document: each object's built copy kept under its key
-    /// and shared by the objects of that key, and copies no object uses any more dropped.
+    /// and shared by the objects of that key, and copies no object uses any more dropped. A type
+    /// it brings is kept when the document holds none of its key ([`Rebuilt::opo_type`]).
     pub fn keep_rebuilt(&mut self, rebuilt: Vec<Rebuilt>) {
         for made in rebuilt {
+            if let Some(opo_type) = made.opo_type
+                && self.opo_type(&opo_type.key).is_none()
+            {
+                self.add_opo_type(opo_type);
+            }
             let Some(index) = self
                 .state
                 .objects

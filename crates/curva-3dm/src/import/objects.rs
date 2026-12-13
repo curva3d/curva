@@ -247,7 +247,9 @@ fn settings_in(model: &Model, state: &mut State, report: &mut Report) -> (f64, f
     // Document user text joins the model's (the file's value where both have a key); its notes
     // fill notes the model has not got.
     for (key, value) in &model.document_text {
-        state.document_text.insert(key.clone(), value.clone());
+        if !crate::styles::is_style_key(key) {
+            state.document_text.insert(key.clone(), value.clone());
+        }
     }
     if state.notes.is_empty() {
         state.notes.clone_from(&model.notes);
