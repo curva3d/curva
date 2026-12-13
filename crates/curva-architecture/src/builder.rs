@@ -10,12 +10,14 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
+use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build_runs};
+use crate::walls::{Built, Detail, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
@@ -69,12 +71,16 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
+    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
     let mut given = HashSet::new();
     for made in &mut out {
-        if made.placement.is_none()
-            && (!given.insert(made.key.clone()) || doc.built_copy(&made.key).is_some())
-        {
+        let kept_with_plan = doc
+            .definitions()
+            .iter()
+            .any(|d| d.opo.as_deref() == Some(made.key.as_str()) && d.plan.is_some());
+        if made.placement.is_none() && (!given.insert(made.key.clone()) || kept_with_plan) {
             made.shapes = None;
+            made.plan = None;
         }
     }
     out
@@ -239,12 +245,19 @@ fn rebuild_group(
                 shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
             }
         }
+        // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines, in
+        // the model's frame, with the material's definition.
+        let hatches = wall_hatches(&built, &range, to_model)?;
         out.push(Rebuilt {
             object: id,
             key: format!("wall {id}"),
             shapes: Some(shapes),
             placement: Some(PLACED_AS_IS),
             opo_type: None,
+            plan: Some(PlanData {
+                hatches,
+                ..PlanData::default()
+            }),
         });
     }
     for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
@@ -279,13 +292,72 @@ fn door_copy(
     for curve in &placed.copy.symbols {
         shapes.push(Shape::Curve(curve.mapped_affine(m).map_err(fail)?));
     }
+    let copy_plan = &placed.copy.plan;
+    // The plan's areas are the open leaf at medium detail (the jambs are cut parts, not areas);
+    // OPO does not give an area its own material key, so it takes the leaf's.
+    let leaf = hatch_def(copy_plan.leaf_material.as_deref());
+    let mut hatches = Vec::new();
+    for loops in &copy_plan.areas {
+        hatches.push(PlanHatch {
+            loops: mapped(loops, m)?,
+            layer: 0,
+            level: Level::Medium,
+            hatch: leaf.clone(),
+        });
+    }
+    let mut curves = Vec::new();
+    for (curve, role) in &copy_plan.curves {
+        curves.push(PlanCurve {
+            curve: curve.mapped_affine(m).map_err(fail)?,
+            role: *role,
+            category: "symbol".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        });
+    }
+    let parts = copy_plan
+        .parts
+        .iter()
+        .map(|(name, category, shape)| PlanPart {
+            name: name.clone(),
+            category: category.clone(),
+            level: Level::Medium,
+            shape: *shape,
+        })
+        .collect();
     Ok(Rebuilt {
         object: door,
         key,
         shapes: Some(shapes),
         placement: None,
         opo_type: None,
+        plan: Some(PlanData {
+            hatches,
+            curves,
+            parts,
+        }),
     })
+}
+
+/// A material's hatch definition: its key, and what its cut hatch draws when the built-in files
+/// define it (#987). A key with no definition has no spec.
+fn hatch_def(material: Option<&str>) -> HatchDef {
+    let key = material.unwrap_or_default();
+    hatch_defs::materials()
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| HatchDef {
+            material: key.to_owned(),
+            spec: None,
+        })
+}
+
+/// The curves mapped by an affine matrix, as an error when one cannot be.
+fn mapped(curves: &[Curve], m: [[f64; 4]; 4]) -> Result<Vec<Curve>, WallError> {
+    curves
+        .iter()
+        .map(|c| c.mapped_affine(m).map_err(fail))
+        .collect()
 }
 
 /// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
@@ -328,3 +400,25 @@ fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
 #[cfg(test)]
 #[path = "builder_tests.rs"]
 mod tests;
+
+/// A wall's plan at medium detail: its layers' hatches in the model's frame, each with its
+/// material's definition (#987).
+fn wall_hatches(
+    built: &Built,
+    range: &std::ops::Range<usize>,
+    to_model: [[f64; 4]; 4],
+) -> Result<Vec<PlanHatch>, WallError> {
+    built
+        .hatches
+        .iter()
+        .filter(|h| range.contains(&h.wall))
+        .map(|hatch| {
+            Ok(PlanHatch {
+                loops: mapped(&hatch.loops, to_model)?,
+                layer: u32::try_from(hatch.layer).unwrap_or(u32::MAX),
+                level: Level::Medium,
+                hatch: hatch_def(hatch.material.as_deref()),
+            })
+        })
+        .collect()
+}
