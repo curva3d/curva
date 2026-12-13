@@ -27,10 +27,51 @@ const TOUCHING: f64 = 1.0;
 /// in the catalogue of `curva-commands`).
 pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
 
+thread_local! {
+    /// The objects of the groups that failed in the last rebuild. Kept per thread: the app
+    /// rebuilds on its interface thread, for the one document open there. A second document
+    /// rebuilt on the same thread would share this list, so its ids could quieten or say a
+    /// failure of the first; the app has one document open at a time.
+    static FAILING: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Tells the user about the groups that failed in this rebuild, and keeps their objects for the
+/// next one. A failure is said, and its reason logged, when a group has an object that was not
+/// failing before; a drag repeating the same failure says nothing. Objects that are fixed or gone
+/// drop out of the list.
+fn report(failed: &[(Vec<u64>, String)]) {
+    let now: Vec<u64> = failed.iter().flat_map(|(ids, _)| ids.iter().copied()).collect();
+    let before = FAILING.with(|failing| std::mem::replace(&mut *failing.borrow_mut(), now));
+    if let Some(log) = new_failures_log(&before, failed) {
+        curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);
+    }
+}
+
+/// The log line for the groups of `failed` that have an object not in `before`, or none when every
+/// such group was failing already.
+fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<String> {
+    let lines: Vec<String> = failed
+        .iter()
+        .filter(|(ids, _)| ids.iter().any(|id| !before.contains(id)))
+        .map(|(ids, reason)| format!("objects {ids:?}: {reason}"))
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "A wall or door could not be rebuilt and keeps its old copy; {}",
+            lines.join("; ")
+        )
+    })
+}
+
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        return Vec::new();
+    }
     let mut walls = BTreeSet::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
@@ -67,29 +108,20 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
-    let mut failures: Vec<String> = Vec::new();
+    let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        // A group that cannot be built keeps its old copies, and the user is told so once.
+        // A group that cannot be built keeps its old copies; the user is told, once.
         .filter_map(|group| match rebuild_group(doc, &group, unit, None) {
             Ok(made) => Some(made),
             Err(error) => {
-                failures.push(error.to_string());
+                failed.push((group, error.to_string()));
                 None
             }
         })
         .flatten()
         .collect();
-    if failures.is_empty() {
-        curva_document::log_file::settle(NOT_REBUILT);
-    } else {
-        // The reasons go to the log; the command bar says it in plain words.
-        let log = format!(
-            "A wall or door could not be rebuilt and keeps its old copy: {}",
-            failures.join("; ")
-        );
-        curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);
-    }
+    report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
     // A copy kept without its plan data (from before #987) is made again, not taken as it is.

@@ -18,35 +18,17 @@ pub fn log_line(line: &str) {
 }
 
 thread_local! {
-    /// Notices for the command bar, as a catalogue key and its values, waiting to be taken.
+    /// Notices for the command bar, as a catalogue key and its values, waiting to be taken. Per
+    /// thread: the document is rebuilt on the app's interface thread, which takes them.
     static SAID: std::cell::RefCell<Vec<(&'static str, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// The keys said and not yet settled: a key is said once until [`settle`] clears it.
-    static ACTIVE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Says a thing to the user: `key` and `values` go to the command bar, where the app renders them
-/// from its text catalogue, and `log` goes to `curva.log`. It is said once while it lasts: a later
-/// call with the same key does nothing until [`settle`] clears it. The state is per thread, and
-/// the document is rebuilt on the app's interface thread.
+/// Says a thing to the user: `key` and `values` are queued for the command bar, where the app
+/// renders them from its text catalogue, and `log` goes to `curva.log`. Whether to say it at all
+/// is the caller's decision.
 pub fn say(key: &'static str, values: Vec<String>, log: &str) {
-    let first = ACTIVE.with(|active| {
-        let mut active = active.borrow_mut();
-        if active.iter().any(|k| k == key) {
-            false
-        } else {
-            active.push(key.to_string());
-            true
-        }
-    });
-    if first {
-        log_line(log);
-        SAID.with(|said| said.borrow_mut().push((key, values)));
-    }
-}
-
-/// Ends the saying of `key`, so that a later [`say`] of it shows again.
-pub fn settle(key: &str) {
-    ACTIVE.with(|active| active.borrow_mut().retain(|k| k != key));
+    log_line(log);
+    SAID.with(|said| said.borrow_mut().push((key, values)));
 }
 
 /// The notices [`say`] queued since the last call, oldest first.
@@ -59,13 +41,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_said_key_is_queued_once_until_it_is_settled() {
+    fn a_said_key_is_queued_and_taken_once() {
         say("test.key", vec!["1".into()], "first");
-        say("test.key", vec!["2".into()], "again");
         assert_eq!(take_said(), vec![("test.key", vec!["1".to_string()])]);
-        settle("test.key");
-        say("test.key", vec!["3".into()], "later");
-        assert_eq!(take_said(), vec![("test.key", vec!["3".to_string()])]);
-        settle("test.key");
+        assert!(take_said().is_empty());
     }
 }
