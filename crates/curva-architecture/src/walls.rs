@@ -675,6 +675,7 @@ mod tests {
                 at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
                 hinge_flipped: flipped,
                 swing_flipped: flipped,
+                ..DoorPlacement::default()
             })
             .collect();
         let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
