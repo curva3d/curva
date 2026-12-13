@@ -33,6 +33,7 @@ pub mod layouts;
 pub mod meshing;
 pub mod opo;
 mod organise;
+pub mod print_sets;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
