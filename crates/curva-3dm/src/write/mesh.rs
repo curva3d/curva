@@ -4,6 +4,7 @@
 //! coordinates and colours once per point, so a point whose corners carry different values (a
 //! hard edge, a texture seam) is written once for each, as Rhino keeps them. Faces of more than
 //! four corners are written as Rhino's n-gons: their triangles, and the outline that groups them.
+//! A ring (see [`Mesh::ngon_groups`]) is written the same way, with its outer loop as the outline.
 //! Points are written at double precision as well as Rhino's single, so nothing is rounded.
 
 use crate::archive::{Uuid, Writer};
@@ -135,17 +136,20 @@ fn number_points(flat: &mut Flat, mesh: &Mesh, kinds: &[Written]) -> Vec<u32> {
 }
 
 /// The faces as four point numbers each, `at` giving a corner's; faces of more than four corners
-/// as their triangles and an n-gon.
+/// as their triangles and an n-gon, and each group of triangles (see [`Mesh::ngon_groups`]) as an
+/// n-gon too.
 fn flat_faces(flat: &mut Flat, mesh: &Mesh, at: impl Fn(usize) -> u32) {
     let triangles = mesh.triangles();
     let mut first_triangle = vec![usize::MAX; mesh.face_count()];
     for (t, &f) in triangles.faces.iter().enumerate().rev() {
         first_triangle[f as usize] = t;
     }
+    let mut quad_of = vec![0u32; mesh.face_count()];
     for (f, &first) in first_triangle.iter().enumerate() {
         let range = mesh.face_range(f);
         match range.len() {
             3 => {
+                quad_of[f] = u32::try_from(flat.quads.len()).unwrap_or(u32::MAX);
                 let [a, b, c] = [range.start, range.start + 1, range.start + 2].map(&at);
                 flat.quads.push([a, b, c, c]);
             }
@@ -165,6 +169,38 @@ fn flat_faces(flat: &mut Flat, mesh: &Mesh, at: impl Fn(usize) -> u32) {
                 flat.ngons.push((outline, faces));
             }
         }
+    }
+    flat_ngon_groups(flat, mesh, &at, &quad_of);
+}
+
+/// Each group of triangles as an n-gon: its outer loop's points as the outline, and its triangles
+/// as quads. The holes are not written, since Rhino's n-gon has one outline: they are the rest of
+/// the triangles' boundary, and come back from the triangles.
+fn flat_ngon_groups(flat: &mut Flat, mesh: &Mesh, at: &impl Fn(usize) -> u32, quad_of: &[u32]) {
+    for group in mesh.ngon_groups() {
+        // The corner that starts each edge of the group's triangles, by the edge's two vertices.
+        let mut corner_of: HashMap<(u32, u32), usize> = HashMap::new();
+        for &f in group.faces() {
+            let start = mesh.face_range(f).start;
+            let vs = mesh.face(f);
+            for k in 0..vs.len() {
+                corner_of.insert((vs[k], vs[(k + 1) % vs.len()]), start + k);
+            }
+        }
+        let Some(outer) = group.loops().first() else {
+            continue;
+        };
+        let outline: Option<Vec<u32>> = (0..outer.len())
+            .map(|k| {
+                let edge = (outer[k], outer[(k + 1) % outer.len()]);
+                corner_of.get(&edge).map(|&c| at(c))
+            })
+            .collect();
+        let Some(outline) = outline else {
+            continue;
+        };
+        let faces: Vec<u32> = group.faces().iter().map(|&f| quad_of[f]).collect();
+        flat.ngons.push((outline, faces));
     }
 }
 
