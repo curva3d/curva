@@ -75,7 +75,8 @@ fn import(doc: &mut Document, path: &Path, shown: &str, format: Format) -> Resul
 }
 
 /// Reads a DXF or DWG for `open` or `import`. Records a failsafe read left out go to the log with
-/// their type codes; a drawing with nothing drawable in it is refused with the key of its message.
+/// their type codes. A DWG the reader refuses is given the key of its plain message, and the
+/// reader's own words go to the log.
 fn read_file(data: &[u8], format: Format, shown: &str) -> Result<crate::Drawing, String> {
     match crate::read_drawing(data, format) {
         Ok(drawing) => {
@@ -87,6 +88,11 @@ fn read_file(data: &[u8], format: Format, shown: &str) -> Result<crate::Drawing,
         Err(crate::ReadFailure::NothingRead(lost)) => {
             curva_document::log_file::log_line(&lost_line(shown, &lost, false));
             Err(crate::NOTHING_READ.to_owned())
+        }
+        Err(crate::ReadFailure::Refused { key, reader }) => {
+            let line = format!("DWG {shown}: the reader refused it: {reader}");
+            curva_document::log_file::log_line(&line);
+            Err(key.to_owned())
         }
         Err(crate::ReadFailure::Other(error)) => Err(error),
     }

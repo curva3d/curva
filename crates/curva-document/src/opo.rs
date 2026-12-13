@@ -456,9 +456,8 @@ impl Document {
                 })
                 .map(|o| o.id)
                 .collect();
-        if stale.is_empty() {
-            return;
-        }
+        // The builder is called even with nothing stale, so that it can forget the failures of
+        // objects that are gone or fixed; with nothing stale it does no other work.
         let rebuilt = builder(self, &stale);
         self.keep_rebuilt(rebuilt);
     }
