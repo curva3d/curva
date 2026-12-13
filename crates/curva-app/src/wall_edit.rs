@@ -5,10 +5,11 @@
 
 use crate::*;
 use curva_architecture::doors::DOOR_TYPE;
-use curva_architecture::walls::{WALL_TYPE, move_corner};
+use curva_architecture::walls::{Detail, Run, WALL_TYPE, WallSettings, build_runs, move_corner};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
+use curva_kernel::{Body, Curve};
 
 /// Which side of a door an arrow flips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +89,58 @@ pub(crate) fn flip_door(doc: &mut Document, door: u64, side: DoorSide) -> bool {
         }
     });
     true
+}
+
+/// The walls joined to the walls at this corner, directly or through other walls: the cluster a
+/// drag of the corner moves. Each is listed once, in id order.
+fn joined_walls(doc: &Document, corner: Point) -> Vec<u64> {
+    let mut cluster: Vec<u64> = walls(doc)
+        .into_iter()
+        .filter(|&wall| corners(doc, wall).contains(&corner))
+        .collect();
+    loop {
+        let ends: Vec<Point> = cluster.iter().flat_map(|&w| corners(doc, w)).collect();
+        let more: Vec<u64> = walls(doc)
+            .into_iter()
+            .filter(|w| !cluster.contains(w) && corners(doc, *w).iter().any(|p| ends.contains(p)))
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        cluster.extend(more);
+    }
+    cluster.sort_unstable();
+    cluster
+}
+
+/// What a drag shows while it lasts: the walls the corner moves, as they would be once moved, as
+/// lines and as solids. The solids are built without their doors, so the preview stays quick; the
+/// openings come back on release. Empty when no drag is under way, so nothing is left behind.
+pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Curve>, Vec<Body>) {
+    let Some(drag) = drag else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut lines = Vec::new();
+    let mut runs: Vec<Run> = Vec::new();
+    for wall in joined_walls(doc, drag.from) {
+        let Some(object) = doc.opo_object(wall) else {
+            continue;
+        };
+        let Some(path) = object.inputs.get(PATH).cloned() else {
+            continue;
+        };
+        let mut moved = vec![path];
+        move_corner(&mut moved, drag.from, drag.to);
+        let path = moved.remove(0);
+        if let Ok(line) = Curve::polyline(path.clone(), false) {
+            lines.push(line);
+        }
+        runs.push((path, WallSettings::default(), object.values.clone()));
+    }
+    let bodies = build_runs(&runs, &[], Detail::Medium)
+        .map(|built| built.solids)
+        .unwrap_or_default();
+    (lines, bodies)
 }
 
 /// A corner being dragged. The model is changed only when the drag is committed, so Esc (cancel)
@@ -326,6 +379,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn during_a_drag_the_preview_holds_the_moved_walls_and_the_model_is_unchanged() {
+        let (doc, _, _) = two_walls();
+        let before = doc.state().clone();
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        let (curves, bodies) = drag_preview(&doc, Some(&drag));
+        assert!(!curves.is_empty(), "the walls' lines are previewed");
+        assert!(!bodies.is_empty(), "and their solids, ghosted");
+        assert!(
+            curves.iter().any(|c| c
+                .control_points()
+                .unwrap_or_default()
+                .contains(&[5500.0, 0.0, 0.0])),
+            "the moved corner is in the preview"
+        );
+        assert!(
+            *doc.state() == before,
+            "the model is untouched while dragging"
+        );
+    }
+
+    #[test]
+    fn after_release_or_esc_no_preview_is_left_behind() {
+        let (mut doc, _, _) = two_walls();
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        assert!(!drag_preview(&doc, Some(&drag)).0.is_empty());
+        drag.commit(&mut doc);
+        let (curves, bodies) = drag_preview(&doc, None);
+        assert!(
+            curves.is_empty() && bodies.is_empty(),
+            "after release: no preview"
+        );
+
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        drag.cancel();
+        let (curves, bodies) = drag_preview(&doc, None);
+        assert!(
+            curves.is_empty() && bodies.is_empty(),
+            "after Esc: no preview"
+        );
+    }
     #[test]
     fn esc_during_a_corner_drag_leaves_the_model_unchanged() {
         let (doc, _, _) = two_walls();
