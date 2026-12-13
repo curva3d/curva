@@ -82,20 +82,23 @@ impl Curva {
                 }
                 "boolean" => {
                     let mut on = current.as_bool().unwrap_or(false);
-                    if ui.checkbox(&mut on, "").changed() {
+                    if ui_kit::toggle(ui, &mut on, "").changed() {
                         value = Value::Bool(on);
                     }
                 }
                 "choice" => {
                     let mut chosen = current.as_str().unwrap_or_default().to_owned();
                     let before = chosen.clone();
-                    egui::ComboBox::from_id_salt(("opo-choice", id, &parameter.name))
-                        .selected_text(chosen.clone())
-                        .show_ui(ui, |ui| {
+                    ui_kit::dropdown(
+                        ui,
+                        ("opo-choice", id, &parameter.name),
+                        chosen.clone(),
+                        |ui| {
                             for option in &parameter.options {
-                                ui.selectable_value(&mut chosen, option.clone(), option);
+                                ui_kit::pick(ui, &mut chosen, option.clone(), option);
                             }
-                        });
+                        },
+                    );
                     if chosen != before {
                         value = Value::String(chosen);
                     }
@@ -170,8 +173,8 @@ impl Curva {
         let hinge_right = self.text.render(&Message::new("ui.opo.hinge_right"));
         let swing = self.text.render(&Message::new("ui.opo.swing_flipped"));
         let (mut hinge, mut flipped) = (host.hinge_flipped, host.swing_flipped);
-        let hinge_changed = ui.checkbox(&mut hinge, hinge_right).changed();
-        let swing_changed = ui.checkbox(&mut flipped, swing).changed();
+        let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
+        let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
         if hinge_changed || swing_changed {
             self.doc.edit_opo(id, |object| {
                 if let Some(host) = object.host.as_mut() {
