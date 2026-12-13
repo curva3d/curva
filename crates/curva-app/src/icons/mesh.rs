@@ -232,15 +232,6 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.line(corners[0], corners[2]);
             pen.path_in(&corners, true, pen.accent());
         }
-        "meshoutline" => {
-            // A mesh with its outline drawn round it in the accent colour.
-            grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
-            pen.path_in(
-                &[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)],
-                true,
-                pen.accent(),
-            );
-        }
         "planarmesh" => {
             // A flat outline with a grid of quads filling it, the outline marked.
             grid(pen, (3.0, 4.0), (19.0, 18.0), 3);

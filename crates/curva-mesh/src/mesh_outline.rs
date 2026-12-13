@@ -10,8 +10,8 @@
 //!
 //! Edges and corners join by where their points are, not by their numbers: a box's sides each
 //! have their own points (as Rhino makes them), so the loop closes through the shared corners.
-//! Perspective views are not handled here: the parallel outline along the view's direction is what
-//! comes back, and the command says so, because Rhino's perspective outline is not matched.
+//! The direction is passed in, and the parallel outline along it comes back. Rhino's perspective
+//! outline is not matched: this does not try to match it.
 
 use crate::{Mesh, Point};
 use std::collections::{HashMap, HashSet};
