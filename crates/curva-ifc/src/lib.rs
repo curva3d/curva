@@ -537,12 +537,7 @@ fn write_door(
         ids,
         "IFCDOORTYPE",
         name,
-        &[
-            Arg::Enum("DOOR"),
-            Arg::Enum(operation),
-            Arg::Nil,
-            Arg::Nil,
-        ],
+        &[Arg::Enum("DOOR"), Arg::Enum(operation), Arg::Nil, Arg::Nil],
     );
     relate_by_type(w, ids, &[door], door_type);
     door
