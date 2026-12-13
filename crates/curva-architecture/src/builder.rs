@@ -40,7 +40,10 @@ thread_local! {
 /// failing before; a drag repeating the same failure says nothing. Objects that are fixed or gone
 /// drop out of the list.
 fn report(failed: &[(Vec<u64>, String)]) {
-    let now: Vec<u64> = failed.iter().flat_map(|(ids, _)| ids.iter().copied()).collect();
+    let now: Vec<u64> = failed
+        .iter()
+        .flat_map(|(ids, _)| ids.iter().copied())
+        .collect();
     let before = FAILING.with(|failing| std::mem::replace(&mut *failing.borrow_mut(), now));
     if let Some(log) = new_failures_log(&before, failed) {
         curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);

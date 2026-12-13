@@ -854,7 +854,10 @@ fn a_wall_that_cannot_be_rebuilt_is_said_once_until_it_builds_again() {
     for _ in 0..5 {
         doc.refresh_history();
     }
-    assert!(said().is_empty(), "later refreshes of the same failure say nothing");
+    assert!(
+        said().is_empty(),
+        "later refreshes of the same failure say nothing"
+    );
 
     doc.edit_opo(wall, |o| o.values = WallSettings::default().values());
     doc.refresh_history();
@@ -906,13 +909,20 @@ fn a_failure_is_said_again_after_the_failing_wall_is_deleted() {
     assert_eq!(log_file::take_said(), once, "the failure is said");
     doc.remove(&[wall]);
     doc.refresh_history();
-    assert!(log_file::take_said().is_empty(), "deleting the wall says nothing");
+    assert!(
+        log_file::take_said().is_empty(),
+        "deleting the wall says nothing"
+    );
     let mut next = OpoObject::new(WALL_TYPE)
         .with_input(PATH, vec![[0.0, 10000.0, 0.0], [5000.0, 10000.0, 0.0]]);
     next.values = broken.values();
     doc.add_opo(next);
     doc.refresh_history();
-    assert_eq!(log_file::take_said(), once, "a new failure is said after the deletion");
+    assert_eq!(
+        log_file::take_said(),
+        once,
+        "a new failure is said after the deletion"
+    );
 }
 
 /// The log names the groups that are new; a group already failing is not logged again.
@@ -925,6 +935,9 @@ fn only_a_new_failing_group_is_logged() {
         (vec![9], "height -1 mm".to_string()),
     ];
     let line = new_failures_log(&[7], &both).expect("9 is new");
-    assert!(line.contains("[9]") && line.contains("height -1 mm"), "{line}");
+    assert!(
+        line.contains("[9]") && line.contains("height -1 mm"),
+        "{line}"
+    );
     assert!(!line.contains("height 0 mm"), "{line}");
 }
