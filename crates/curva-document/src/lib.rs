@@ -24,6 +24,7 @@ mod migrate;
 pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod clipping;
+pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
