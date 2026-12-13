@@ -331,6 +331,12 @@ pub fn build(
 /// settings the user has changed, layers and offsets among them).
 pub type Run = (Vec<Point>, WallSettings, Map<String, Value>);
 
+/// A wall as the builder and the IFC export take it: its path, the settings its values make, and
+/// the values themselves, which win over the settings where they have them.
+pub(crate) fn run_of(path: Vec<Point>, values: &Map<String, Value>) -> Run {
+    (path, WallSettings::from_values(values), values.clone())
+}
+
 /// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
 /// or alignments, joined where they meet. A run's stored values go over its settings' own, so
 /// every setting OPO's wall type defines reaches the wall.

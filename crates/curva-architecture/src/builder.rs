@@ -12,7 +12,7 @@
 use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, WallSettings, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
@@ -493,11 +493,7 @@ fn group_inputs(
         starts.push((id, first_solid..first_solid + solids));
         first_piece += path.len() - 1;
         first_solid += solids;
-        runs.push((
-            path,
-            WallSettings::from_values(&wall.values),
-            wall.values.clone(),
-        ));
+        runs.push(crate::walls::run_of(path, &wall.values));
     }
     Ok((runs, doors, hosted, starts))
 }

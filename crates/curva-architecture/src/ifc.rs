@@ -7,11 +7,10 @@
 
 use crate::convert::MM;
 use crate::doors::{self, DOOR_TYPE, DoorSize};
-use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, WallSettings, failed};
+use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
-use curva_kernel::Point;
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -26,15 +25,11 @@ pub fn building(
     name: &str,
     storey: &str,
     time_stamp: &str,
-    runs: &[(Vec<Point>, WallSettings)],
+    runs: &[Run],
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Building, WallError> {
-    let stored: Vec<Run> = runs
-        .iter()
-        .map(|(path, settings)| (path.clone(), *settings, Map::new()))
-        .collect();
-    let (paths, bases, counted) = walls::pieces(&stored);
+    let (paths, bases, counted) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
     let evaluated = paths
         .iter()
@@ -146,9 +141,10 @@ pub struct Export {
 ///
 /// # Errors
 /// As [`building`] for the walls and doors.
-pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
+/// The walls and doors the export writes, as [`building`] takes them, and what is left out.
+fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
     let mut left_out = Vec::new();
-    let mut runs: Vec<(Vec<Point>, WallSettings)> = Vec::new();
+    let mut runs: Vec<Run> = Vec::new();
     let mut wall_ids = Vec::new();
     for object in &doc.state().objects {
         let id = object.id;
@@ -156,7 +152,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
             Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
                 Some(path) if path.len() >= 2 => {
                     wall_ids.push(id);
-                    runs.push((path.clone(), WallSettings::from_values(&o.values)));
+                    runs.push(walls::run_of(path.clone(), &o.values));
                 }
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
@@ -213,6 +209,15 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
             size: DoorSize::from_values(&o.values),
         });
     }
+    (runs, doors, left_out)
+}
+
+/// The IFC file of the document, as the export writes it.
+///
+/// # Errors
+/// As [`building`] for the walls and doors.
+pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
+    let (runs, doors, left_out) = exported(doc);
     let built = building(
         "Curva model",
         "Ground floor",
@@ -292,6 +297,7 @@ fn footprint_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::walls::WallSettings;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
 
     fn settings() -> WallSettings {
@@ -302,14 +308,56 @@ mod tests {
     }
 
     /// The house: an L corner, a wall meeting the first at a T, and one door in the first wall, at
+    /// A wall whose own stored layers are thicker than its settings give is written as the
+    /// builder builds it on screen: the layers win, as in the builder.
+    #[test]
+    fn a_wall_with_its_own_layers_is_exported_as_it_is_built() {
+        let mut values = Map::new();
+        values.insert(
+            "layers".into(),
+            serde_json::json!([
+                {"material": "concrete_block", "thickness": 0.3, "function": "structure", "core": true}
+            ]),
+        );
+        let run = walls::run_of(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], &values);
+        let runs = std::slice::from_ref(&run);
+        let on_screen = walls::build_runs(runs, &[], Detail::default()).expect("built");
+        let (lo, hi) = on_screen.solids[0].bounds().expect("bounds");
+        let exported = building(
+            "Curva model",
+            "Ground floor",
+            "t",
+            runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("building");
+        let wall = &exported.walls[0];
+        assert!(
+            (wall.thickness - (hi[1] - lo[1])).abs() < 1e-6,
+            "exported {} mm, on screen {} mm",
+            wall.thickness,
+            hi[1] - lo[1]
+        );
+        assert!(
+            ((hi[0] - lo[0]) - (wall.end[0] - wall.start[0]).abs()).abs() < 1.0,
+            "exported length differs from the wall on screen"
+        );
+    }
+
     /// 1 m from its start.
     fn house() -> Building {
         let runs = vec![
             (
                 vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
                 settings(),
+                Map::new(),
             ),
-            (vec![[2500.0, 0.0, 0.0], [2500.0, 3000.0, 0.0]], settings()),
+            (
+                vec![[2500.0, 0.0, 0.0], [2500.0, 3000.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
         ];
         let doors = [DoorPlacement {
             wall: 0,
@@ -438,7 +486,11 @@ mod tests {
 
     #[test]
     fn a_flipped_hinge_is_written_as_a_right_hand_swing() {
-        let runs = vec![(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], settings())];
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            Map::new(),
+        )];
         let doors = [DoorPlacement {
             wall: 0,
             at: 2500.0,
