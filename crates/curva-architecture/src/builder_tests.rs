@@ -397,3 +397,38 @@ fn an_older_file_gets_its_plan_data_on_open_with_no_undo_step() {
         "no undo step is recorded for the rebuild"
     );
 }
+
+/// A file saved by 0.1.8 (its wall, nothing else), as a fixture.
+const SAVED_BY_0_1_8: &[u8] = include_bytes!("../tests/fixtures/wall-0.1.8.curva");
+
+#[test]
+fn a_file_saved_by_0_1_8_gets_its_wall_plan_on_open_and_is_left_unchanged() {
+    curva_document::opo::set_builder(rebuild);
+    // Open a copy, so the fixture in the repository stays as it is.
+    let path = std::env::temp_dir().join("curva-plan-data-0.1.8.curva");
+    std::fs::write(&path, SAVED_BY_0_1_8).expect("writes the copy");
+    let before = std::fs::read(&path).expect("reads");
+    let opened = Document::open(&path).expect("0.1.8 files open");
+    let wall = opened
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(o.shape, Shape::Opo(_)))
+        .expect("the wall")
+        .id;
+    assert_eq!(
+        plan_of(&opened, wall).hatches.len(),
+        3,
+        "the wall gets its plan on open"
+    );
+    assert_eq!(
+        opened.undo_mark(),
+        0,
+        "no undo step is recorded for the rebuild"
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("reads"),
+        before,
+        "the file is not written"
+    );
+}
