@@ -106,4 +106,50 @@ mod tests {
             other => panic!("expected a point, got {other:?}"),
         }
     }
+
+    /// Two lines from different sets that do not touch make nothing, as Rhino 8 finds no crossing.
+    #[test]
+    fn sets_that_do_not_touch_make_nothing() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]).unwrap());
+        let c = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        let mut processor = crate::Processor::default();
+        doc.select(&[a]);
+        processor.submit(&mut doc, "intersecttwosets");
+        doc.select(&[c]);
+        processor.submit(&mut doc, "");
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "nothing new between sets that do not touch"
+        );
+    }
+
+    /// The point goes on the current layer, as Rhino 8 puts it on Default, not on the sets' layers.
+    #[test]
+    fn the_point_goes_on_the_current_layer_not_on_the_sets_layers() {
+        let mut doc = Document::default();
+        let first = doc.add_layer("First set".to_owned());
+        let second = doc.add_layer("Second set".to_owned());
+        let a = doc.add_on(
+            Curve::line([0.0, 0.0, 0.0], [4.0, 4.0, 0.0]).unwrap(),
+            Some(first),
+        );
+        let c = doc.add_on(
+            Curve::line([0.0, 4.0, 0.0], [4.0, 0.0, 0.0]).unwrap(),
+            Some(second),
+        );
+        let current = doc.current_layer();
+        let mut processor = crate::Processor::default();
+        doc.select(&[a]);
+        processor.submit(&mut doc, "intersecttwosets");
+        doc.select(&[c]);
+        processor.submit(&mut doc, "");
+        let objects = &doc.state().objects;
+        assert_eq!(objects.len(), 3, "one point added");
+        assert_eq!(
+            objects[2].layer, current,
+            "the point goes on the current layer"
+        );
+    }
 }
