@@ -1,10 +1,10 @@
-//! How long a rebuild takes, for the live-plans target: under 50 ms for one edited wall (spec
-//! `docs/specs/opo-walls-and-doors.md` §7 issue 3, §8 step 6). Two timings: one wall on its own
-//! with its two doors (the target), and a whole house (four walls, eight doors), for comparison.
+//! How long a rebuild takes, for the live-plans target: under 50 ms for one edited wall with its
+//! two doors (spec `docs/specs/opo-walls-and-doors.md` §7 issue 3, §8 step 6). Prints that
+//! timing, a whole house (four walls, eight doors) and one wall without its doors, each the
+//! median of seven rebuilds.
 //!
-//! Runs with the other tests; it prints the timings and asserts nothing. For release timings run
-//! `cargo test --release -p curva-architecture --test speed -- --nocapture`.
-
+//! Timings are only meaningful in release, with no other build running:
+//! `cargo run --release -p curva-architecture --example rebuild_timing`
 use curva_architecture::doors::{DoorPlacement, DoorSize};
 use curva_architecture::walls::{Detail, Run, WallSettings, build_runs};
 use curva_kernel::Point;
@@ -68,8 +68,7 @@ fn median_rebuild_with(count: usize, with_doors: bool) -> Duration {
     times[times.len() / 2]
 }
 
-#[test]
-fn a_rebuild_of_one_edited_wall_and_of_a_house() {
+fn main() {
     let one_wall = median_rebuild(1);
     let house = median_rebuild(4);
     let bare = median_rebuild_with(1, false);

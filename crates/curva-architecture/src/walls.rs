@@ -296,6 +296,17 @@ pub fn build_runs(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Built, WallError> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    build_runs_on(runs, doors, detail, threads)
+}
+
+/// As [`build_runs`], with the walls built on `threads` threads; the result does not depend on it.
+pub(crate) fn build_runs_on(
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    threads: usize,
+) -> Result<Built, WallError> {
     if let Some((_, s, _)) = runs
         .iter()
         .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
@@ -326,7 +337,7 @@ pub fn build_runs(
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
     let mut built = Built::default();
-    add_walls(&scene, &bases, &mut built)?;
+    add_walls(&scene, &bases, &mut built, threads)?;
     doors::add(&scene, &placed, doors, &bases, &mut built)?;
     Ok(built)
 }
@@ -371,8 +382,12 @@ struct WallOut {
 /// The scene's walls and their layer hatches added to `built`. Walls are independent, so each
 /// chunk of them is built on its own thread, one per core; the results are added in the walls'
 /// order, so the output is the same as building them one by one.
-fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+fn add_walls(
+    scene: &Scene,
+    bases: &[f64],
+    built: &mut Built,
+    threads: usize,
+) -> Result<(), WallError> {
     let chunk = scene.walls.len().div_ceil(threads).max(1);
     let outs: Vec<Result<WallOut, WallError>> = std::thread::scope(|s| {
         let handles: Vec<_> = scene
