@@ -464,6 +464,62 @@ mod tests {
     }
 
     #[test]
+    fn exact_circles_and_arcs_inside_a_block_go_out_as_circles_and_arcs() {
+        // A block holds its objects moved to its base, as NURBS curves; an exact circle or arc in
+        // one goes out as a CIRCLE or an ARC in both files, as one outside a block does (#1184).
+        let mut doc = Document::default();
+        let ring = doc.add(Curve::circle([0.0; 3], 3.0).unwrap());
+        let quarter = doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [2.0, 0.0, 0.0],
+                [0.0, 2.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        doc.define_block("Ring".to_owned(), [0.0; 3], &[ring, quarter]);
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut kinds: Vec<&str> = cad
+                .entities_in_block("Ring")
+                .filter_map(|e| match e {
+                    EntityType::Circle(_) => Some("circle"),
+                    EntityType::Arc(_) => Some("arc"),
+                    EntityType::Ellipse(_) => Some("ellipse"),
+                    EntityType::Spline(_) => Some("spline"),
+                    _ => None,
+                })
+                .collect();
+            kinds.sort_unstable();
+            assert_eq!(kinds, ["arc", "circle"], "{format:?}");
+            let radius = cad
+                .entities_in_block("Ring")
+                .find_map(|e| match e {
+                    EntityType::Circle(c) => Some(c.radius),
+                    _ => None,
+                })
+                .expect("the circle");
+            assert!((radius - 3.0).abs() < 1e-9, "{format:?}: {radius}");
+            let arc = cad
+                .entities_in_block("Ring")
+                .find_map(|e| match e {
+                    EntityType::Arc(a) => Some(a),
+                    _ => None,
+                })
+                .expect("the arc");
+            assert!((arc.radius - 2.0).abs() < 1e-9, "{format:?}");
+            let turn = (arc.end_angle - arc.start_angle).rem_euclid(std::f64::consts::TAU);
+            assert!(
+                (turn - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+                "{format:?}: a quarter"
+            );
+        }
+    }
+
+    #[test]
     fn block_contents_keep_their_layer_as_dxf_and_dwg() {
         // Objects inside a block keep their layer, Default, in both files. Layer 0 inside a block
         // means the layer the block is placed on, so a 0 here changes colour and visibility (#1184).
