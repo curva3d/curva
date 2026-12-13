@@ -837,3 +837,31 @@ fn one_core_and_all_cores_build_the_same_house() {
     );
     assert_eq!(bounds(&before), bounds(&after), "bounds after reopening");
 }
+
+/// A wall that cannot be rebuilt (height 0) is said once, however many refreshes follow while it
+/// stays so, as a drag's frames do; a rebuild that builds again ends it, and a new failure is said.
+#[test]
+fn a_wall_that_cannot_be_rebuilt_is_said_once_until_it_builds_again() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let (mut doc, wall, _) = house(Unit::Millimetres, broken, ALONG_X.to_vec(), &[]);
+    let said = || log_file::take_said();
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(said(), once, "the first failure is said");
+    for _ in 0..5 {
+        doc.refresh_history();
+    }
+    assert!(said().is_empty(), "later refreshes of the same failure say nothing");
+
+    doc.edit_opo(wall, |o| o.values = WallSettings::default().values());
+    doc.refresh_history();
+    assert!(said().is_empty(), "a wall that builds says nothing");
+
+    doc.edit_opo(wall, |o| o.values = broken.values());
+    doc.refresh_history();
+    assert_eq!(said(), once, "a new failure, after it built, is said again");
+    log_file::settle(NOT_REBUILT);
+}

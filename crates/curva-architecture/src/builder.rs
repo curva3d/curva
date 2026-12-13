@@ -23,6 +23,10 @@ use std::collections::{BTreeSet, HashSet};
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
 const TOUCHING: f64 = 1.0;
 
+/// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
+/// in the catalogue of `curva-commands`).
+pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
+
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
@@ -63,20 +67,29 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
+    let mut failures: Vec<String> = Vec::new();
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        // A group that cannot be built keeps its old copies, and the user is told why.
+        // A group that cannot be built keeps its old copies, and the user is told so once.
         .filter_map(|group| match rebuild_group(doc, &group, unit, None) {
             Ok(made) => Some(made),
             Err(error) => {
-                curva_document::log_file::say(&format!(
-                    "A wall or door could not be built and keeps its old copy: {error}"
-                ));
+                failures.push(error.to_string());
                 None
             }
         })
         .flatten()
         .collect();
+    if failures.is_empty() {
+        curva_document::log_file::settle(NOT_REBUILT);
+    } else {
+        // The reasons go to the log; the command bar says it in plain words.
+        let log = format!(
+            "A wall or door could not be rebuilt and keeps its old copy: {}",
+            failures.join("; ")
+        );
+        curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);
+    }
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
     // A copy kept without its plan data (from before #987) is made again, not taken as it is.

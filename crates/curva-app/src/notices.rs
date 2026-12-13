@@ -194,10 +194,11 @@ impl Curva {
 
     /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
     /// views' surfaces, if it has (#1028).
-    /// Shows the lines the document said (`log_file::say`), such as a wall that could not be
-    /// built, in the command bar. They are already in `curva.log`.
+    /// Shows the notices the document said (`log_file::say`), such as a wall that could not be
+    /// rebuilt, in the command bar, worded from the text catalogue. Their details are in the log.
     fn show_document_notes(&mut self) {
-        for line in curva_document::log_file::take_said() {
+        for (key, values) in curva_document::log_file::take_said() {
+            let line = self.text.render(&Message::with(key, values));
             self.notices.push(Notice::new(line, NoticeAction::None));
         }
     }

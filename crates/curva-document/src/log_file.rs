@@ -17,23 +17,41 @@ pub fn log_line(line: &str) {
     }
 }
 
-/// Lines said to the user, waiting for the app to show them in the command bar.
-static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    /// Notices for the command bar, as a catalogue key and its values, waiting to be taken.
+    static SAID: std::cell::RefCell<Vec<(&'static str, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The keys said and not yet settled: a key is said once until [`settle`] clears it.
+    static ACTIVE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
-/// Writes a line to the log file and queues it for the command bar, for a thing the user should
-/// see, such as a group of walls that could not be built.
-pub fn say(line: &str) {
-    log_line(line);
-    if let Ok(mut queue) = SAID.lock() {
-        queue.push(line.to_string());
+/// Says a thing to the user: `key` and `values` go to the command bar, where the app renders them
+/// from its text catalogue, and `log` goes to `curva.log`. It is said once while it lasts: a later
+/// call with the same key does nothing until [`settle`] clears it. The state is per thread, and
+/// the document is rebuilt on the app's interface thread.
+pub fn say(key: &'static str, values: Vec<String>, log: &str) {
+    let first = ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        if active.iter().any(|k| k == key) {
+            false
+        } else {
+            active.push(key.to_string());
+            true
+        }
+    });
+    if first {
+        log_line(log);
+        SAID.with(|said| said.borrow_mut().push((key, values)));
     }
 }
 
-/// The lines [`say`] queued since the last call, oldest first.
-pub fn take_said() -> Vec<String> {
-    SAID.lock()
-        .map(|mut queue| std::mem::take(&mut *queue))
-        .unwrap_or_default()
+/// Ends the saying of `key`, so that a later [`say`] of it shows again.
+pub fn settle(key: &str) {
+    ACTIVE.with(|active| active.borrow_mut().retain(|k| k != key));
+}
+
+/// The notices [`say`] queued since the last call, oldest first.
+pub fn take_said() -> Vec<(&'static str, Vec<String>)> {
+    SAID.with(|said| std::mem::take(&mut *said.borrow_mut()))
 }
 
 #[cfg(test)]
@@ -41,9 +59,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_said_line_is_queued_once_and_taken_once() {
-        say("a wall could not be built");
-        assert_eq!(take_said(), vec!["a wall could not be built".to_string()]);
-        assert!(take_said().is_empty());
+    fn a_said_key_is_queued_once_until_it_is_settled() {
+        say("test.key", vec!["1".into()], "first");
+        say("test.key", vec!["2".into()], "again");
+        assert_eq!(take_said(), vec![("test.key", vec!["1".to_string()])]);
+        settle("test.key");
+        say("test.key", vec!["3".into()], "later");
+        assert_eq!(take_said(), vec![("test.key", vec!["3".to_string()])]);
+        settle("test.key");
     }
 }
