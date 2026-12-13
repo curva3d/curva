@@ -136,11 +136,19 @@ pub fn reference_view(building: &Building) -> String {
             Arg::Nil,
         ],
     );
+    let contexts = wall_parts::sub_contexts(&mut w, context);
     let units = units(&mut w);
     let (storey_placement, storey) =
         spatial_tree(&mut w, &mut ids, building, context, world, units);
 
-    let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
+    let contained = write_walls(
+        &mut w,
+        &mut ids,
+        building,
+        context,
+        &contexts,
+        storey_placement,
+    );
     relate_contained(&mut w, &mut ids, storey, &contained);
     w.file(&header(&building.time_stamp))
 }
@@ -152,12 +160,15 @@ fn write_walls(
     ids: &mut Ids,
     building: &Building,
     context: u32,
+    contexts: &wall_parts::Contexts,
     storey_placement: u32,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
     // One IFCWALLTYPE per wall type name, shared by every wall of that type.
     let mut types: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    let mut materials = wall_parts::Materials::default();
     for wall in &building.walls {
+        let is_new_type = !types.contains_key(wall.type_name.as_str());
         let wall_type = *types.entry(wall.type_name.as_str()).or_insert_with(|| {
             type_object(
                 w,
@@ -167,8 +178,19 @@ fn write_walls(
                 &[Arg::Enum("STANDARD")],
             )
         });
+        let usage = if wall.layers.is_empty() {
+            None
+        } else {
+            Some(materials.set_and_usage(w, &wall.layers))
+        };
+        if let (true, Some((set, _))) = (is_new_type, usage) {
+            wall_parts::relate_material(w, ids, &[wall_type], set);
+        }
         let (wall_id, wall_placement) =
-            write_wall(w, ids, wall, wall_type, context, storey_placement);
+            write_wall(w, ids, wall, wall_type, contexts, storey_placement);
+        if let Some((_, usage)) = usage {
+            wall_parts::relate_material(w, ids, &[wall_id], usage);
+        }
         contained.push(wall_id);
         if let Some(external) = wall.is_external {
             property_set(w, ids, "Pset_WallCommon", external, &[wall_id]);
@@ -400,7 +422,7 @@ fn write_wall(
     ids: &mut Ids,
     wall: &Wall,
     wall_type: u32,
-    context: u32,
+    contexts: &wall_parts::Contexts,
     storey_placement: u32,
 ) -> (u32, u32) {
     let (dx, dy, length) = wall_line(wall);
@@ -415,7 +437,7 @@ fn write_wall(
             wall.height,
         ),
     };
-    let shape = wall_parts::wall_shape(w, context, body, length);
+    let shape = wall_parts::wall_shape(w, contexts, body, length);
     let g = ids.next();
     let id = w.add(
         "IFCWALL",
@@ -432,9 +454,6 @@ fn write_wall(
         ],
     );
     relate_by_type(w, ids, &[id], wall_type);
-    if !wall.layers.is_empty() {
-        wall_parts::material_layers(w, ids, wall, id);
-    }
     (id, placement)
 }
 
