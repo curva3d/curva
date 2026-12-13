@@ -8,6 +8,7 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+mod guid;
 mod step;
 
 use step::{Arg, Writer};
@@ -204,17 +205,13 @@ impl Ids {
     }
 }
 
-/// An IFC GlobalId from a number: 22 characters of IFC's base-64 alphabet, the first at most 3.
+/// An IFC GlobalId from a number: the 22-character form of a 128-bit value (see `guid.rs`). The
+/// value is spread from `n` so that neighbouring numbers give unlike ids; the same `n` always
+/// gives the same id, so a file written twice is the same file.
 fn guid(n: u64) -> String {
-    const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
     let key = u128::from(n) + 1;
-    let mut value = (key << 96) ^ key.wrapping_mul(0x9E37_79B9_7F4A_7C15_u128);
-    let mut digits = [b'0'; 22];
-    for digit in digits.iter_mut().rev() {
-        *digit = ALPHABET[usize::try_from(value % 64).unwrap_or(0)];
-        value /= 64;
-    }
-    digits.iter().map(|&b| char::from(b)).collect()
+    let value = (key << 96) ^ key.wrapping_mul(0x9E37_79B9_7F4A_7C15_u128);
+    guid::encode(value)
 }
 
 fn point(w: &mut Writer, at: &[f64]) -> u32 {
