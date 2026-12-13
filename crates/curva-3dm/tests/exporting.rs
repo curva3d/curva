@@ -251,6 +251,58 @@ fn a_curva_model_comes_back_the_same() {
 }
 
 #[test]
+fn circles_and_arcs_on_an_inch_sheet_are_scaled_to_millimetres_and_stay_exact() {
+    use curva_document::layouts::{Layout, PaperUnit};
+    let mut state = State::default();
+    // A circle of radius half an inch and a quarter arc of radius one inch.
+    let circle = Curve::circle([1.0, 1.0, 0.0], 0.5).unwrap();
+    let arc = Curve::arc(
+        [3.0, 1.0, 0.0],
+        [4.0, 1.0, 0.0],
+        [3.0, 2.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+    )
+    .unwrap();
+    for (id, curve) in [(0, circle), (1, arc)] {
+        let mut o = object(id, Shape::Curve(curve), 0);
+        o.space = Some(0);
+        state.objects.push(o.into());
+    }
+    state.layouts = vec![Layout {
+        id: 0,
+        name: "Notes".to_owned(),
+        size: [17.0, 11.0],
+        unit: PaperUnit::Inches,
+        details: Vec::new(),
+        user_text: Default::default(),
+        revisions: Vec::new(),
+    }];
+    state.next_layout = 1;
+    state.next_id = 2;
+    let back = round_trip(&state);
+    let on_sheet: Vec<&Curve> = back
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(0))
+        .filter_map(|o| o.curve())
+        .collect();
+    assert_eq!(on_sheet.len(), 2);
+    // Neither comes back as a NURBS curve, and both are in millimetres.
+    assert!(on_sheet.iter().all(|c| !matches!(c, Curve::Nurbs { .. })));
+    let mut lengths: Vec<f64> = on_sheet.iter().map(|c| c.length().unwrap()).collect();
+    lengths.sort_by(f64::total_cmp);
+    let mut expected = [
+        std::f64::consts::FRAC_PI_2 * 25.4,
+        std::f64::consts::TAU * 12.7,
+    ];
+    expected.sort_by(f64::total_cmp);
+    for (got, want) in lengths.iter().zip(expected) {
+        assert!((got - want).abs() < 1e-6, "{got} is not {want}");
+    }
+}
+
+#[test]
 fn exporting_the_selection_takes_only_it_and_its_blocks() {
     let state = sample();
     let last = state.objects.last().unwrap().id;

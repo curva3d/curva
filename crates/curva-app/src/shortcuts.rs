@@ -20,7 +20,12 @@ impl Curva {
         }
         // What the Edit menu asked for, done by the same code as its keys.
         let wanted = self.bar.wanted_edit.take();
-        if !self.typed.is_empty() || self.naming_layer {
+        // The Shortcuts tab takes the next key press for a command, so no shortcut may take it
+        // first. The tab takes one only while it was drawn in the last frame.
+        if !std::mem::take(&mut self.settings_ui.shortcut_drawn) {
+            self.settings_ui.capturing = None;
+        }
+        if !self.typed.is_empty() || self.naming_layer || self.settings_ui.capturing.is_some() {
             return;
         }
         let keys = &self.settings.keys;

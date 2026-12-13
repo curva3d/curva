@@ -339,6 +339,17 @@ pub fn build_runs(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Built, WallError> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    build_runs_on(runs, doors, detail, threads)
+}
+
+/// As [`build_runs`], with the walls built on `threads` threads; the result does not depend on it.
+pub(crate) fn build_runs_on(
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    threads: usize,
+) -> Result<Built, WallError> {
     if let Some((_, s, _)) = runs
         .iter()
         .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
@@ -369,9 +380,27 @@ pub fn build_runs(
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
     let mut built = Built::default();
-    add_walls(&scene, &bases, &mut built)?;
+    add_walls(&scene, &bases, &mut built, threads)?;
     doors::add(&scene, &placed, doors, &bases, &mut built)?;
     Ok(built)
+}
+
+/// Moves the corner `from` to `to`: every run that starts or ends there takes `to` in its place,
+/// so the walls joined at that corner follow it when they are rebuilt. Returns how many run ends
+/// moved. Points are compared exactly, as the walls' paths hold them.
+pub fn move_corner(runs: &mut [Vec<Point>], from: Point, to: Point) -> usize {
+    let mut moved = 0;
+    for run in runs.iter_mut().filter(|run| run.len() >= 2) {
+        if let Some(first) = run.first_mut().filter(|p| **p == from) {
+            *first = to;
+            moved += 1;
+        }
+        if let Some(last) = run.last_mut().filter(|p| **p == from) {
+            *last = to;
+            moved += 1;
+        }
+    }
+    moved
 }
 
 /// One wall for OPO: its path (metres) and values.
@@ -404,28 +433,90 @@ fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
     (paths, bases, counted)
 }
 
-/// The scene's walls and their layer hatches added to `built`.
-fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
-    for (index, (w, base)) in scene.walls.iter().zip(bases).enumerate() {
-        let lift = [0.0, 0.0, *base];
-        if let Some(body) = convert::body(&w.body, &mut built.report).map_err(failed)? {
-            built.solids.push(body.translated(lift));
+/// One wall's solid, its layer hatches and what building them did.
+struct WallOut {
+    body: Option<Body>,
+    hatches: Vec<LayerHatch>,
+    report: Report,
+}
+
+/// The scene's walls and their layer hatches added to `built`. Walls are independent, so each
+/// chunk of them is built on its own thread, one per core; the results are added in the walls'
+/// order, so the output is the same as building them one by one.
+fn add_walls(
+    scene: &Scene,
+    bases: &[f64],
+    built: &mut Built,
+    threads: usize,
+) -> Result<(), WallError> {
+    let chunk = scene.walls.len().div_ceil(threads).max(1);
+    let outs: Vec<Result<WallOut, WallError>> = std::thread::scope(|s| {
+        let handles: Vec<_> = scene
+            .walls
+            .chunks(chunk)
+            .zip(bases.chunks(chunk))
+            .map(|(walls, bases)| {
+                s.spawn(move || {
+                    // Each thread on an engine of its own: on the shared one the walls wait on
+                    // one another (solidcore's process kernel lock).
+                    curva_kernel::parallel::on_own_engine(|| {
+                        walls
+                            .iter()
+                            .zip(bases)
+                            .map(|(w, base)| {
+                                let lift = [0.0, 0.0, *base];
+                                let mut report = Report::default();
+                                let body = convert::body(&w.body, &mut report)
+                                    .map_err(failed)?
+                                    .map(|body| body.translated(lift));
+                                let mut hatches = Vec::new();
+                                for (layer, (area, material)) in w.layers.iter().enumerate() {
+                                    let loops: Vec<Curve> = convert::hatch_loops(area)
+                                        .into_iter()
+                                        .map(|c| c.translated(lift))
+                                        .collect();
+                                    if !loops.is_empty() {
+                                        hatches.push(LayerHatch {
+                                            loops,
+                                            layer,
+                                            material: material.clone(),
+                                            // The piece's index: set in order below, where it is known.
+                                            wall: 0,
+                                        });
+                                    }
+                                }
+                                Ok(WallOut {
+                                    body,
+                                    hatches,
+                                    report,
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a wall thread finished"))
+            .collect()
+    });
+    for (index, out) in outs.into_iter().enumerate() {
+        let out = out?;
+        if let Some(body) = out.body {
+            built.solids.push(body);
             built.solid_walls.push(index);
         }
-        for (layer, (area, material)) in w.layers.iter().enumerate() {
-            let loops: Vec<Curve> = convert::hatch_loops(area)
+        built.hatches.extend(
+            out.hatches
                 .into_iter()
-                .map(|c| c.translated(lift))
-                .collect();
-            if !loops.is_empty() {
-                built.hatches.push(LayerHatch {
-                    loops,
-                    layer,
-                    material: material.clone(),
-                    wall: index,
-                });
-            }
-        }
+                .map(|h| LayerHatch { wall: index, ..h }),
+        );
+        let r = out.report;
+        built.report.extrusions += r.extrusions;
+        built.report.booleans += r.booleans;
+        built.report.failed.extend(r.failed);
+        built.report.reused += r.reused;
     }
     Ok(())
 }
