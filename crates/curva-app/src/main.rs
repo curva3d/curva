@@ -579,7 +579,9 @@ fn run() -> Result<(), String> {
             .iter()
             .any(|argument| argument == "--saved-layout"),
         first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
-        check: value("--check").map_or("layouts", String::as_str).to_owned(),
+        check: value("--check")
+            .map_or("layouts", String::as_str)
+            .to_owned(),
     };
     let checks = value("--ui-checks").map(|folder| {
         recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));

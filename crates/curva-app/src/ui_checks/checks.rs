@@ -704,7 +704,10 @@ fn check_box_snaps_shaded(
         }
     }
     if !snapped.is_empty() {
-        wrong.push(format!("hidden corner(s) snapped as ends: {}", snapped.join(", ")));
+        wrong.push(format!(
+            "hidden corner(s) snapped as ends: {}",
+            snapped.join(", ")
+        ));
     }
     let entries: Vec<String> = hidden
         .iter()
@@ -739,7 +742,10 @@ fn ray_meets_box_first(eye: Point, corner: Point, low: Point, high: Point) -> Op
             }
             continue;
         }
-        let (a, b) = ((low[axis] - eye[axis]) / step, (high[axis] - eye[axis]) / step);
+        let (a, b) = (
+            (low[axis] - eye[axis]) / step,
+            (high[axis] - eye[axis]) / step,
+        );
         enter = enter.max(a.min(b));
         leave = leave.min(a.max(b));
         if enter > leave {
@@ -748,7 +754,6 @@ fn ray_meets_box_first(eye: Point, corner: Point, low: Point, high: Point) -> Op
     }
     Some(enter)
 }
-
 
 /// Aims at each target in the view, as the pointer over it would, and checks the snap it gives.
 fn check_targets(
