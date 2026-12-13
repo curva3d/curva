@@ -316,6 +316,40 @@ fn outline_points(l: &Loop) -> Option<Vec<[f64; 3]>> {
 /// their openings cut out, each end edge, the top, the bottom with the door gaps, and the reveals
 /// and sills of the openings. `None` for anything else, which the booleans cut.
 fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
+    let (pts, zb, height) = straight_outline(from)?;
+    let (i, j) = long_sides(&pts)?;
+    let m = pts.len();
+    // The wall's frame: `u` along the long sides, `n` across them.
+    let u_dir = unit(sub(pts[(i + 1) % m], pts[i]));
+    let frame = Frame {
+        o: pts[0],
+        zb,
+        height,
+        u_dir,
+        n_dir: [-u_dir[1], u_dir[0], 0.0],
+    };
+    let (na, nb) = (frame.n_of(pts[i]), frame.n_of(pts[j]));
+    if (frame.n_of(pts[(i + 1) % m]) - na).abs() > SAME
+        || (frame.n_of(pts[(j + 1) % m]) - nb).abs() > SAME
+        || (na - nb).abs() <= SAME
+    {
+        return None;
+    }
+    let side_a = ordered(frame.u_of(pts[i]), frame.u_of(pts[(i + 1) % m]));
+    let side_b = ordered(frame.u_of(pts[j]), frame.u_of(pts[(j + 1) % m]));
+    let (n_lo, n_hi) = ordered(na, nb);
+    let openings = openings(minus, &frame, (n_lo, n_hi), (side_a, side_b))?;
+    let mut faces = long_side_faces(&frame, [(na, side_a), (nb, side_b)], &openings)?;
+    faces.extend(end_faces(&frame, &pts, (i, j))?);
+    faces.extend(floor_and_top(&frame, &pts, (n_lo, n_hi), &openings)?);
+    faces.extend(reveal_faces(&frame, (n_lo, n_hi), &openings)?);
+    let solid = Body::assembled(&faces).ok()?;
+    solid.is_solid().then_some(solid)
+}
+
+/// A plain straight wall's outline: its points, the height of its base, and its height. Anything
+/// else (a slope, a hole, a tilted cut) is not one.
+fn straight_outline(from: &OpoBody) -> Option<(Vec<[f64; 3]>, f64, f64)> {
     let OpoBody::Extrusion {
         outer,
         holes,
@@ -332,14 +366,17 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
         return None;
     }
     let pts = outline_points(outer)?;
-    let m = pts.len();
     let zb = pts[0][2];
     if pts.iter().any(|c| (c[2] - zb).abs() > SAME) {
         return None;
     }
-    let height = direction[2];
+    Some((pts, zb, direction[2]))
+}
+
+/// The pair of parallel edges, not neighbours, with the greater total length: the long sides.
+fn long_sides(pts: &[[f64; 3]]) -> Option<(usize, usize)> {
+    let m = pts.len();
     let edge = |k: usize| sub(pts[(k + 1) % m], pts[k]);
-    // The long sides: the pair of parallel edges, not neighbours, with the greater total length.
     let mut sides: Option<(usize, usize)> = None;
     let mut best = -1.0;
     for i in 0..m {
@@ -356,43 +393,55 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
             }
         }
     }
-    let (i, j) = sides?;
-    // The wall's frame: `u` along the long sides, `n` across them.
-    let u_dir = unit(edge(i));
-    let n_dir = [-u_dir[1], u_dir[0], 0.0];
-    let o = pts[0];
-    let u_of = |q: [f64; 3]| dot(sub(q, o), u_dir);
-    let n_of = |q: [f64; 3]| dot(sub(q, o), n_dir);
-    let (na, nb) = (n_of(pts[i]), n_of(pts[j]));
-    if (n_of(pts[(i + 1) % m]) - na).abs() > SAME
-        || (n_of(pts[(j + 1) % m]) - nb).abs() > SAME
-        || (na - nb).abs() <= SAME
-    {
-        return None;
-    }
-    let side_a = ordered(u_of(pts[i]), u_of(pts[(i + 1) % m]));
-    let side_b = ordered(u_of(pts[j]), u_of(pts[(j + 1) % m]));
-    let (n_lo, n_hi) = ordered(na, nb);
-    let at = |u: f64, n: f64, z: f64| {
-        [
-            o[0] + u * u_dir[0] + n * n_dir[0],
-            o[1] + u * u_dir[1] + n * n_dir[1],
-            zb + z,
-        ]
-    };
-    // The end chains, each from one long side's end to the other's: their edges are the ends.
-    let chain = |from: usize, to: usize| {
-        let mut v = vec![from];
-        let mut k = from;
-        while k != to {
-            k = (k + 1) % m;
-            v.push(k);
-        }
-        v
-    };
-    let ends: Vec<Vec<usize>> = vec![chain((i + 1) % m, j), chain((j + 1) % m, i)];
+    sides
+}
 
-    let mut openings: Vec<Opening> = Vec::new();
+/// A straight wall's frame: from `o` at its base, `u` along its long sides and `n` across them.
+struct Frame {
+    o: [f64; 3],
+    zb: f64,
+    height: f64,
+    u_dir: [f64; 3],
+    n_dir: [f64; 3],
+}
+
+impl Frame {
+    fn u_of(&self, q: [f64; 3]) -> f64 {
+        dot(sub(q, self.o), self.u_dir)
+    }
+
+    fn n_of(&self, q: [f64; 3]) -> f64 {
+        dot(sub(q, self.o), self.n_dir)
+    }
+
+    /// The point at `u` and `n` across, `z` above the base.
+    fn at(&self, u: f64, n: f64, z: f64) -> [f64; 3] {
+        [
+            self.o[0] + u * self.u_dir[0] + n * self.n_dir[0],
+            self.o[1] + u * self.u_dir[1] + n * self.n_dir[1],
+            self.zb + z,
+        ]
+    }
+}
+
+/// The least and the greatest of some values.
+fn span(values: &[f64]) -> (f64, f64) {
+    values
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(*x), hi.max(*x))
+        })
+}
+
+/// The openings the cutters make in a straight wall: each a rectangle across the wall, inside
+/// both long sides.
+fn openings(
+    minus: &[OpoBody],
+    f: &Frame,
+    (n_lo, n_hi): (f64, f64),
+    (side_a, side_b): ((f64, f64), (f64, f64)),
+) -> Option<Vec<Opening>> {
+    let mut out = Vec::new();
     for part in minus {
         let OpoBody::Extrusion {
             outer,
@@ -407,26 +456,20 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
         }
         let q = quad_corners(outer)?;
         // The cutter runs across the wall, and covers the thickness.
-        if dot(*direction, n_dir).abs() < len(*direction) * (1.0 - 1e-9) {
+        if dot(*direction, f.n_dir).abs() < len(*direction) * (1.0 - 1e-9) {
             return None;
         }
-        let ns: Vec<f64> = q.iter().map(|c| n_of(*c)).collect();
+        let ns: Vec<f64> = q.iter().map(|c| f.n_of(*c)).collect();
         if ns.iter().any(|v| (v - ns[0]).abs() > SAME) {
             return None;
         }
-        let (lo, hi) = ordered(ns[0], ns[0] + dot(*direction, n_dir));
+        let (lo, hi) = ordered(ns[0], ns[0] + dot(*direction, f.n_dir));
         if lo > n_lo + SAME || hi < n_hi - SAME {
             return None;
         }
-        let us: Vec<f64> = q.iter().map(|c| u_of(*c)).collect();
-        let zs: Vec<f64> = q.iter().map(|c| c[2] - zb).collect();
-        let fold = |v: &[f64]| {
-            v.iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-                    (lo.min(*x), hi.max(*x))
-                })
-        };
-        let ((u0, u1), (z0, z1)) = (fold(&us), fold(&zs));
+        let us: Vec<f64> = q.iter().map(|c| f.u_of(*c)).collect();
+        let zs: Vec<f64> = q.iter().map(|c| c[2] - f.zb).collect();
+        let ((u0, u1), (z0, z1)) = (span(&us), span(&zs));
         // A rectangle: each of its four corners is at one of the four combinations.
         let rectangle = [(u0, z0), (u1, z0), (u1, z1), (u0, z1)]
             .iter()
@@ -439,42 +482,74 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
             || u0 < side_a.0.max(side_b.0) - SAME
             || u1 > side_a.1.min(side_b.1) + SAME
             || z0 < -SAME
-            || z1 > height - SAME
+            || z1 > f.height - SAME
             || z1 - z0 <= SAME
         {
             return None;
         }
-        openings.push(Opening { u0, u1, z0, z1 });
+        out.push(Opening { u0, u1, z0, z1 });
     }
+    Some(out)
+}
 
-    let mut faces: Vec<Body> = Vec::new();
-    // The long sides, each with its openings cut out.
-    for (n, (lo, hi)) in [(na, side_a), (nb, side_b)] {
-        let mut region = MultiPolygon(vec![rect(lo, hi, 0.0, height)]);
-        for opening in &openings {
+/// The two long sides, each with its openings cut out.
+fn long_side_faces(
+    f: &Frame,
+    sides: [(f64, (f64, f64)); 2],
+    openings: &[Opening],
+) -> Option<Vec<Body>> {
+    let mut faces = Vec::new();
+    for (n, (lo, hi)) in sides {
+        let mut region = MultiPolygon(vec![rect(lo, hi, 0.0, f.height)]);
+        for opening in openings {
             let cut = rect(opening.u0, opening.u1, opening.z0, opening.z1);
             region = region.difference(&MultiPolygon(vec![cut]));
         }
         if region.0.len() != 1 {
             return None;
         }
-        faces.push(plane_face(&region.0[0], &|u, z| at(u, n, z))?);
+        faces.push(plane_face(&region.0[0], &|u, z| f.at(u, n, z))?);
     }
-    // The ends: each edge of the end chains is a vertical face.
-    for chain in &ends {
+    Some(faces)
+}
+
+/// The ends: each edge of the two end chains (from one long side's end to the other's) is a
+/// vertical face.
+fn end_faces(f: &Frame, pts: &[[f64; 3]], (i, j): (usize, usize)) -> Option<Vec<Body>> {
+    let m = pts.len();
+    let chain = |from: usize, to: usize| {
+        let mut v = vec![from];
+        let mut k = from;
+        while k != to {
+            k = (k + 1) % m;
+            v.push(k);
+        }
+        v
+    };
+    let mut faces = Vec::new();
+    for chain in [chain((i + 1) % m, j), chain((j + 1) % m, i)] {
         for w in chain.windows(2) {
             let (a, b) = (pts[w[0]], pts[w[1]]);
-            let (ua, na_, ub, nb_) = (u_of(a), n_of(a), u_of(b), n_of(b));
+            let (ua, na, ub, nb) = (f.u_of(a), f.n_of(a), f.u_of(b), f.n_of(b));
             faces.push(quad_face([
-                at(ua, na_, 0.0),
-                at(ua, na_, height),
-                at(ub, nb_, height),
-                at(ub, nb_, 0.0),
+                f.at(ua, na, 0.0),
+                f.at(ua, na, f.height),
+                f.at(ub, nb, f.height),
+                f.at(ub, nb, 0.0),
             ])?);
         }
     }
-    // The bottom, with the door gaps, and the top: the whole outline in plan.
-    let mut ring: Vec<(f64, f64)> = pts.iter().map(|p| (u_of(*p), n_of(*p))).collect();
+    Some(faces)
+}
+
+/// The bottom, with the door gaps, and the top: the whole outline in plan.
+fn floor_and_top(
+    f: &Frame,
+    pts: &[[f64; 3]],
+    (n_lo, n_hi): (f64, f64),
+    openings: &[Opening],
+) -> Option<Vec<Body>> {
+    let mut ring: Vec<(f64, f64)> = pts.iter().map(|p| (f.u_of(*p), f.n_of(*p))).collect();
     ring.push(ring[0]);
     let outline = Polygon::new(LineString::from(ring), vec![]);
     let mut floor = MultiPolygon(vec![outline.clone()]);
@@ -483,25 +558,30 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
         floor = floor.difference(&MultiPolygon(vec![gap]));
     }
     // A door gap splits the floor into pieces: one face each.
+    let mut faces = Vec::new();
     for piece in &floor.0 {
-        faces.push(plane_face(piece, &|u, n| at(u, n, 0.0))?);
+        faces.push(plane_face(piece, &|u, n| f.at(u, n, 0.0))?);
     }
-    faces.push(plane_face(&outline, &|u, n| at(u, n, height))?);
-    // The reveals on each side of an opening, its head, and its sill when it does not reach the
-    // ground.
-    for opening in &openings {
+    faces.push(plane_face(&outline, &|u, n| f.at(u, n, f.height))?);
+    Some(faces)
+}
+
+/// The reveals on each side of an opening, its head, and its sill when it does not reach the
+/// ground.
+fn reveal_faces(f: &Frame, (n_lo, n_hi): (f64, f64), openings: &[Opening]) -> Option<Vec<Body>> {
+    let mut faces = Vec::new();
+    for opening in openings {
         for u in [opening.u0, opening.u1] {
             let reveal = rect(n_lo, n_hi, opening.z0, opening.z1);
-            faces.push(plane_face(&reveal, &|n, z| at(u, n, z))?);
+            faces.push(plane_face(&reveal, &|n, z| f.at(u, n, z))?);
         }
         let across = rect(opening.u0, opening.u1, n_lo, n_hi);
-        faces.push(plane_face(&across, &|u, n| at(u, n, opening.z1))?);
+        faces.push(plane_face(&across, &|u, n| f.at(u, n, opening.z1))?);
         if opening.z0 > SAME {
-            faces.push(plane_face(&across, &|u, n| at(u, n, opening.z0))?);
+            faces.push(plane_face(&across, &|u, n| f.at(u, n, opening.z0))?);
         }
     }
-    let solid = Body::assembled(&faces).ok()?;
-    solid.is_solid().then_some(solid)
+    Some(faces)
 }
 
 #[cfg(test)]
