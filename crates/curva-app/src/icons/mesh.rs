@@ -189,6 +189,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || patch_tools(pen, key)
                 || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
@@ -199,7 +200,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's, PlanarMesh's, MeshPatch's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -241,19 +242,6 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        "meshpatch" => {
-            // A closed outline with its triangles drawn as a fan from one corner.
-            let corners = [
-                (3.0, 8.0),
-                (10.0, 2.0),
-                (18.0, 6.0),
-                (18.0, 16.0),
-                (8.0, 19.0),
-            ];
-            pen.line(corners[0], corners[2]);
-            pen.line(corners[0], corners[3]);
-            pen.path_in(&corners, true, pen.accent());
-        }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
             grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
@@ -286,6 +274,25 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => return false,
     }
+    true
+}
+
+/// Draws the icon `key` if it is MeshPatch's; returns whether it was.
+fn patch_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "meshpatch" {
+        return false;
+    }
+    // A closed outline with its triangles drawn as a fan from one corner.
+    let corners = [
+        (3.0, 8.0),
+        (10.0, 2.0),
+        (18.0, 6.0),
+        (18.0, 16.0),
+        (8.0, 19.0),
+    ];
+    pen.line(corners[0], corners[2]);
+    pen.line(corners[0], corners[3]);
+    pen.path_in(&corners, true, pen.accent());
     true
 }
 
