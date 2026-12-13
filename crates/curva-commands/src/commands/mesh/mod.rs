@@ -25,6 +25,7 @@ pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
 pub(crate) mod unweld;
+pub(crate) mod unweld_vertex;
 pub(crate) mod weld;
 
 pub(crate) use apply::ApplyMesh;
@@ -57,6 +58,7 @@ pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
 pub(crate) use unweld::Unweld;
+pub(crate) use unweld_vertex::UnweldVertex;
 pub(crate) use weld::Weld;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -106,6 +108,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
+    recipe!("UnweldVertex", [], true, UnweldVertex),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -136,6 +139,7 @@ pub(crate) const TAB: &[&str] = &[
     "SplitMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
+    "UnweldVertex",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
     "MeshBooleanIntersection",
