@@ -734,3 +734,106 @@ fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
         "the swing grew {swing_grow}"
     );
 }
+
+#[test]
+fn one_core_and_all_cores_build_the_same_house() {
+    // Two walls and two doors, built on one thread and on two. The walls are
+    // independent, so the solids, their order, their volumes and their hatches must match.
+    let corners: [curva_kernel::Point; 4] = [
+        [0.0, 0.0, 0.0],
+        [8000.0, 0.0, 0.0],
+        [8000.0, 6000.0, 0.0],
+        [0.0, 6000.0, 0.0],
+    ];
+    let runs: Vec<crate::walls::Run> = (0..2)
+        .map(|i| {
+            (
+                vec![corners[i], corners[(i + 1) % 4]],
+                crate::walls::WallSettings::default(),
+                serde_json::Map::new(),
+            )
+        })
+        .collect();
+    let door = |wall, at| crate::doors::DoorPlacement {
+        wall,
+        at,
+        hinge_flipped: false,
+        swing_flipped: false,
+        size: DoorSize::default(),
+    };
+    let doors = [door(0, 1500.0), door(1, 3000.0)];
+    let one = crate::walls::build_runs_on(&runs, &doors, crate::walls::Detail::Medium, 1)
+        .expect("builds on one core");
+    let all = crate::walls::build_runs_on(&runs, &doors, crate::walls::Detail::Medium, 2)
+        .expect("builds on four cores");
+    assert_eq!(one.solids.len(), 2, "one solid per wall");
+    assert_eq!(one.solids.len(), all.solids.len(), "solids");
+    assert_eq!(one.doors.len(), all.doors.len(), "door bodies");
+    assert_eq!(one.symbols.len(), all.symbols.len(), "plan symbols");
+    // The report counts work, and identical pieces are reused within one thread's chunk, so its
+    // extrusion and reuse counts depend on the thread count. What was built must not: no cut
+    // failed on either, and the booleans are the same.
+    assert_eq!(one.report.failed, all.report.failed, "cuts that failed");
+    assert!(
+        one.report.failed.is_empty(),
+        "no cut failed: {:?}",
+        one.report.failed
+    );
+    assert_eq!(one.report.booleans, all.report.booleans, "booleans");
+    for (a, b) in one
+        .solids
+        .iter()
+        .zip(&all.solids)
+        .chain(one.doors.iter().zip(&all.doors))
+    {
+        let (va, vb) = (a.volume().expect("a volume"), b.volume().expect("a volume"));
+        assert!(
+            (va - vb).abs() <= 1e-9 * va.abs().max(1.0),
+            "volume {va} and {vb}"
+        );
+        assert_eq!(
+            a.bounds().expect("bounds"),
+            b.bounds().expect("bounds"),
+            "bounds"
+        );
+    }
+    assert_eq!(one.hatches.len(), all.hatches.len(), "hatches");
+    for (a, b) in one.hatches.iter().zip(&all.hatches) {
+        assert_eq!(
+            (a.layer, &a.material, a.loops.len()),
+            (b.layer, &b.material, b.loops.len())
+        );
+    }
+    // Solids built on the walls' threads, each on an engine of its own, work on this thread
+    // afterwards: a boolean with a door's solid, and meshing.
+    let cut = all.solids[0]
+        .combined(&all.doors[0], curva_kernel::Combine::Difference)
+        .expect("a boolean on a solid built on another thread");
+    assert!(cut.is_some(), "the wall with its door cut away");
+    let mesh = all.solids[1]
+        .mesh()
+        .expect("meshes a solid built on another thread");
+    assert!(!mesh.triangles.is_empty(), "the mesh has triangles");
+    // A document whose walls and doors were built on the threads saves and reopens with the same
+    // solids: the same volume and bounds for its wall, as a user sees them.
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let before = shapes(&doc, wall);
+    let folder = std::env::temp_dir().join(format!("curva-threads-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("house.curva");
+    doc.save(&path).expect("saves");
+    let reopened = Document::open(&path).expect("reopens");
+    let after = shapes(&reopened, wall);
+    std::fs::remove_dir_all(&folder).expect("removes the folder");
+    let (va, vb) = (volume(&before), volume(&after));
+    assert!(
+        (va - vb).abs() <= 1e-9 * va.abs().max(1.0),
+        "volume {va} and {vb}"
+    );
+    assert_eq!(bounds(&before), bounds(&after), "bounds after reopening");
+}

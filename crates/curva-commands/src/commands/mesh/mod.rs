@@ -13,9 +13,11 @@ pub(crate) mod ellipsoid;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
 pub(crate) mod intersect;
+pub(crate) mod match_mesh_edge;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
+pub(crate) mod patch;
 pub(crate) mod planar;
 pub(crate) mod polyline;
 pub(crate) mod primitives;
@@ -50,8 +52,10 @@ pub(crate) use faces::{
 };
 pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use intersect::MeshIntersect;
+pub(crate) use match_mesh_edge::MatchMeshEdge;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
+pub(crate) use patch::MeshPatch;
 pub(crate) use planar::PlanarMesh;
 pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
@@ -110,11 +114,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
     recipe!("PlanarMesh", [], true, PlanarMesh),
+    recipe!("MeshPatch", [], true, MeshPatch),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
     recipe!("CollapseMeshEdge", [], true, CollapseMeshEdge),
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
+    recipe!("MatchMeshEdge", [], true, MatchMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
     recipe!("UnweldVertex", [], true, UnweldVertex),
@@ -133,6 +139,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshPlane",
     "MeshPolyline",
     "PlanarMesh",
+    "MeshPatch",
     "ReduceMesh",
     "TriangulateMesh",
     "QuadrangulateMesh",
@@ -146,6 +153,7 @@ pub(crate) const TAB: &[&str] = &[
     "SwapMeshEdge",
     "CollapseMeshEdge",
     "SplitMeshEdge",
+    "MatchMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
     "UnweldVertex",

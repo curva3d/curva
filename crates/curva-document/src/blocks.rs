@@ -149,11 +149,12 @@ pub fn inverse(m: &Placement) -> Option<Placement> {
     ])
 }
 
-/// A shape placed by an affine placement.
+/// A shape placed by an affine placement. A curve keeps its kind where Rhino keeps it (see
+/// `Curve::mapped_affine_keeping_kind`).
 #[must_use]
 pub fn shape_placed(shape: &Shape, m: &Placement) -> Option<Shape> {
     Some(match shape {
-        Shape::Curve(c) => Shape::Curve(c.mapped_affine(*m).ok()?),
+        Shape::Curve(c) => Shape::Curve(c.mapped_affine_keeping_kind(*m).ok()?),
         Shape::Body(b) => Shape::Body(b.transformed(*m).ok()?),
         Shape::Instance(i) => Shape::Instance(Instance {
             definition: i.definition,
@@ -527,7 +528,7 @@ pub struct BlockEdit {
 
 #[cfg(test)]
 mod tests {
-    use super::{PLACED_AS_IS, moved_by};
+    use super::{PLACED_AS_IS, Placement, moved_by};
     use crate::{Document, Shape};
     use curva_kernel::{Body, Curve};
 
@@ -594,6 +595,156 @@ mod tests {
             panic!()
         };
         assert_eq!(doc.instance_shapes(i).len(), 1);
+    }
+
+    /// The kind of a shape, by name.
+    fn kind(shape: &Shape) -> &'static str {
+        match shape {
+            Shape::Curve(Curve::Line { .. }) => "line",
+            Shape::Curve(Curve::Polyline { .. }) => "polyline",
+            Shape::Curve(Curve::Arc { .. }) => "arc",
+            Shape::Curve(Curve::Circle { .. }) => "circle",
+            Shape::Curve(Curve::Compound { .. }) => "joined",
+            Shape::Curve(Curve::Nurbs { .. }) => "nurbs",
+            _ => "other",
+        }
+    }
+
+    fn shape_of(doc: &Document, id: u64) -> &Shape {
+        &doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+    }
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        a.iter()
+            .zip(b)
+            .all(|(x, y)| (x - y).abs() <= 1e-9 * y.abs().max(1.0))
+    }
+
+    /// A line, an open polyline, a quarter arc, a circle and a joined line and arc, placed far
+    /// from the origin.
+    fn five_kinds() -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([100.0, 100.0, 0.0], [102.0, 100.0, 0.0]).unwrap());
+        let poly = doc.add(
+            Curve::polyline(
+                vec![
+                    [100.0, 100.0, 0.0],
+                    [103.0, 100.0, 0.0],
+                    [103.0, 104.0, 0.0],
+                ],
+                false,
+            )
+            .unwrap(),
+        );
+        let arc = doc.add(
+            Curve::arc(
+                [100.0, 102.0, 0.0],
+                [102.0, 102.0, 0.0],
+                [100.0, 104.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        let circle = doc.add(Curve::circle([110.0, 100.0, 0.0], 3.0).unwrap());
+        let joined = doc.add(
+            Curve::compound(vec![
+                Curve::line([120.0, 100.0, 0.0], [122.0, 100.0, 0.0]).unwrap(),
+                Curve::arc(
+                    [122.0, 102.0, 0.0],
+                    [122.0, 100.0, 0.0],
+                    [124.0, 102.0, 0.0],
+                    [0.0, -1.0, 0.0],
+                    [1.0, 0.0, 0.0],
+                )
+                .unwrap(),
+            ])
+            .unwrap(),
+        );
+        (doc, vec![line, poly, arc, circle, joined])
+    }
+
+    /// A quarter turn, a uniform scale by 2 and a move far from the origin: a similarity.
+    const TURNED: Placement = [
+        [0.0, 2.0, 0.0, 0.0],
+        [-2.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 2.0, 0.0],
+        [500.0, -300.0, 0.0, 1.0],
+    ];
+
+    /// A mirror across the XZ plane and a move.
+    const MIRRORED: Placement = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [10.0, 20.0, 0.0, 1.0],
+    ];
+
+    #[test]
+    fn a_block_keeps_the_kinds_of_its_curves_when_placed_and_exploded() {
+        let (mut doc, ids) = five_kinds();
+        let (definition, _) = doc.define_block("Five".to_owned(), [100.0, 100.0, 0.0], &ids);
+        for placement in [TURNED, MIRRORED] {
+            let instance = doc.insert_block(definition, placement);
+            let Shape::Instance(i) = shape_of(&doc, instance) else {
+                panic!("not an instance")
+            };
+            let mut names: Vec<&str> = doc
+                .instance_shapes(i)
+                .iter()
+                .map(|(s, _)| kind(s))
+                .collect();
+            names.sort_unstable();
+            assert_eq!(names, ["arc", "circle", "joined", "line", "polyline"]);
+        }
+        let turned = doc.instances_of(definition)[1];
+        let parts = doc.explode_instances(&[turned]);
+        let mut names: Vec<&str> = parts.iter().map(|id| kind(shape_of(&doc, *id))).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["arc", "circle", "joined", "line", "polyline"]);
+        let line = parts
+            .iter()
+            .map(|id| shape_of(&doc, *id))
+            .find(|s| kind(s) == "line")
+            .unwrap();
+        let Shape::Curve(Curve::Line { start, end }) = line else {
+            panic!("not a line")
+        };
+        assert!(close(*start, [500.0, -300.0, 0.0]));
+        assert!(close(*end, [500.0, -296.0, 0.0]));
+        let circle = parts
+            .iter()
+            .map(|id| shape_of(&doc, *id))
+            .find(|s| kind(s) == "circle")
+            .unwrap();
+        let Shape::Curve(Curve::Circle { centre, radius, .. }) = circle else {
+            panic!("not a circle")
+        };
+        assert!(close(*centre, [500.0, -280.0, 0.0]));
+        assert!((radius - 6.0).abs() <= 1e-9 * 6.0);
+    }
+
+    #[test]
+    fn a_block_edit_keeps_the_kinds_of_its_curves() {
+        let (mut doc, ids) = five_kinds();
+        let (definition, _) = doc.define_block("Five".to_owned(), [100.0, 100.0, 0.0], &ids);
+        let turned = doc.insert_block(definition, TURNED);
+        assert_eq!(doc.start_block_edit(turned).unwrap().len(), 5);
+        assert!(doc.finish_block_edit().is_some());
+        let mut names: Vec<&str> = doc
+            .definition_named("Five")
+            .unwrap()
+            .objects
+            .iter()
+            .map(|o| kind(&o.shape))
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["arc", "circle", "joined", "line", "polyline"]);
     }
 
     #[test]

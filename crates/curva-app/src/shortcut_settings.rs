@@ -1,0 +1,356 @@
+//! Settings → Shortcuts: the keys each command takes, and the mouse drags that move a view (#489,
+//! step 3). Reset puts back Curva's own; Export and Import write and read the profile as a file.
+//! Named profiles, the picker, Duplicate and Rename come later.
+
+use crate::keymap::{self, ACTIONS, Action, Shortcut};
+use crate::navigation::{Button, Move, Rule, Views};
+use crate::shortcut_profile::{self, Profile};
+use crate::*;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
+
+/// What the Shortcuts tab does with a file while the system's dialog is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShortcutJob {
+    Export,
+    Import,
+}
+
+/// A file dialog the Shortcuts tab opened, and where its answer comes back.
+pub(crate) type ShortcutFile = (ShortcutJob, Receiver<Option<PathBuf>>);
+
+/// The file name an export offers.
+const FILE_NAME: &str = "curva-shortcuts.json";
+
+/// The buttons on the tab's header row.
+#[derive(Clone, Copy)]
+enum Header {
+    Reset,
+    Export,
+    Import,
+}
+
+impl Curva {
+    /// Settings → Shortcuts: the keys, then the drags, with Reset, Export and Import above them.
+    pub(crate) fn shortcuts_settings(&mut self, ui: &mut egui::Ui) {
+        self.settings_ui.shortcut_drawn = true;
+        self.serve_shortcut_file();
+        let header = self.shortcut_header(ui);
+        self.capture_shortcut(ui);
+        self.keys_section(ui);
+        self.drags_section(ui);
+        match header {
+            Some(Header::Reset) => self.reset_shortcuts(),
+            Some(Header::Export) => self.open_shortcut_file(ShortcutJob::Export),
+            Some(Header::Import) => self.open_shortcut_file(ShortcutJob::Import),
+            None => {}
+        }
+    }
+
+    /// The header row: Reset, Export and Import, with the last notice under it.
+    fn shortcut_header(&self, ui: &mut egui::Ui) -> Option<Header> {
+        let text = &self.text;
+        let say = |key: &'static str| text.render(&Message::new(key));
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            if ui.button(say("ui.shortcuts.reset")).clicked() {
+                chosen = Some(Header::Reset);
+            }
+            if ui.button(say("ui.shortcuts.export")).clicked() {
+                chosen = Some(Header::Export);
+            }
+            if ui.button(say("ui.shortcuts.import")).clicked() {
+                chosen = Some(Header::Import);
+            }
+        });
+        if let Some(notice) = &self.settings_ui.shortcut_notice {
+            ui.label(ui_kit::quiet(notice.clone()));
+        }
+        chosen
+    }
+
+    /// Takes the next key press for the command the Keys list is changing. Escape gives up.
+    fn capture_shortcut(&mut self, ui: &egui::Ui) {
+        let Some(action) = self.settings_ui.capturing else {
+            return;
+        };
+        let pressed = ui.ctx().input_mut(|input| {
+            let at = input.events.iter().position(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        pressed: true,
+                        repeat: false,
+                        ..
+                    }
+                )
+            })?;
+            match input.events.remove(at) {
+                egui::Event::Key { key, modifiers, .. } => Some((key, modifiers)),
+                _ => None,
+            }
+        });
+        let Some((key, modifiers)) = pressed else {
+            return;
+        };
+        self.settings_ui.capturing = None;
+        if key != egui::Key::Escape {
+            let shortcut = keymap::from_press(key, modifiers);
+            keymap::set_only(&mut self.settings.keys, action, shortcut);
+            self.save_settings();
+        }
+    }
+
+    /// The Keys list: each command with its keys and a Change button, and a note where a key is
+    /// shared with another command.
+    fn keys_section(&mut self, ui: &mut egui::Ui) {
+        let text = &self.text;
+        let say = |key: &'static str| text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.shortcuts.keys"));
+        let ctx = ui.ctx().clone();
+        let mut change = None;
+        for action in ACTIONS {
+            let keys = &self.settings.keys;
+            let shortcuts = keymap::shortcuts_of(keys, action);
+            let shown = if shortcuts.is_empty() {
+                say("ui.shortcuts.none")
+            } else {
+                shortcut_text(&ctx, &shortcuts)
+            };
+            ui.horizontal(|ui| {
+                ui.add_sized([180.0, 20.0], egui::Label::new(say(action_key(action))));
+                ui.add_sized([170.0, 20.0], egui::Label::new(shown));
+                if self.settings_ui.capturing == Some(action) {
+                    ui.label(say("ui.shortcuts.press_key"));
+                } else if ui.button(say("ui.shortcuts.change")).clicked() {
+                    change = Some(action);
+                }
+                if keymap::is_shared(keys, action) {
+                    ui.label(ui_kit::error(say("ui.shortcuts.shared")));
+                }
+            });
+        }
+        if change.is_some() {
+            self.settings_ui.capturing = change;
+        }
+    }
+
+    /// The Mouse list: each drag rule as an editable row, and a button to add a drag.
+    fn drags_section(&mut self, ui: &mut egui::Ui) {
+        let text = &self.text;
+        let say = |key: &'static str| text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.shortcuts.mouse"));
+        let rules = &mut self.settings.navigation;
+        let mut changed = false;
+        let mut remove = None;
+        for (index, rule) in rules.iter_mut().enumerate() {
+            let before = *rule;
+            if drag_row(ui, &say, index, rule) {
+                remove = Some(index);
+            }
+            changed |= *rule != before;
+        }
+        if let Some(index) = remove {
+            rules.remove(index);
+            changed = true;
+        }
+        if ui.button(say("ui.shortcuts.add_drag")).clicked() {
+            rules.push(Rule {
+                button: Button::Secondary,
+                shift: false,
+                ctrl: false,
+                views: Views::Any,
+                what: Move::Orbit,
+            });
+            changed = true;
+        }
+        if changed {
+            self.save_settings();
+        }
+    }
+
+    /// Puts back Curva's own keys and drags, and says so.
+    fn reset_shortcuts(&mut self) {
+        let profile = Profile::default();
+        self.settings.keys = profile.keys;
+        self.settings.navigation = profile.navigation;
+        self.settings_ui.capturing = None;
+        self.save_settings();
+        let done = self.text.render(&Message::new("ui.shortcuts.reset_done"));
+        self.settings_ui.shortcut_notice = Some(done);
+    }
+
+    /// Opens the system's dialog to choose the file to export to, or import from.
+    fn open_shortcut_file(&mut self, job: ShortcutJob) {
+        if self.settings_ui.shortcut_file.is_some() {
+            return;
+        }
+        let kind = self.text.render(&Message::new("ui.shortcuts.file_kind"));
+        let save = job == ShortcutJob::Export;
+        let mut dialog = rfd::AsyncFileDialog::new().add_filter(kind, &["json"]);
+        if save {
+            dialog = dialog.set_file_name(FILE_NAME);
+        }
+        let (send, picked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let chosen = pollster::block_on(async {
+                if save {
+                    dialog.save_file().await
+                } else {
+                    dialog.pick_file().await
+                }
+            });
+            let _ = send.send(chosen.map(|file| file.path().to_path_buf()));
+        });
+        self.settings_ui.shortcut_file = Some((job, picked));
+    }
+
+    /// Exports or imports once the dialog the tab opened has closed.
+    fn serve_shortcut_file(&mut self) {
+        let Some((_, picked)) = &self.settings_ui.shortcut_file else {
+            return;
+        };
+        let answer = match picked.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        let Some((job, _)) = self.settings_ui.shortcut_file.take() else {
+            return;
+        };
+        let Some(path) = answer else {
+            return;
+        };
+        let notice = match job {
+            ShortcutJob::Export => self.export_profile(&path),
+            ShortcutJob::Import => self.import_profile(&path),
+        };
+        self.settings_ui.shortcut_notice = Some(notice);
+    }
+
+    /// Writes the profile to `path`, and says how that went.
+    fn export_profile(&self, path: &Path) -> String {
+        let profile = Profile {
+            keys: self.settings.keys.clone(),
+            navigation: self.settings.navigation.clone(),
+        };
+        let written = shortcut_profile::to_json(&profile)
+            .map_err(|error| error.to_string())
+            .and_then(|json| std::fs::write(path, json).map_err(|error| error.to_string()));
+        match written {
+            Ok(()) => self.text.render(&Message::new("ui.shortcuts.saved")),
+            Err(error) => error,
+        }
+    }
+
+    /// Reads the profile at `path` and puts it in use, or says why it could not be read.
+    fn import_profile(&mut self, path: &Path) -> String {
+        let read = std::fs::read_to_string(path)
+            .map_err(|error| error.to_string())
+            .and_then(|text| shortcut_profile::from_json(&text).map_err(|error| error.to_string()));
+        match read {
+            Ok(profile) => {
+                self.settings.keys = profile.keys;
+                self.settings.navigation = profile.navigation;
+                self.settings_ui.capturing = None;
+                self.save_settings();
+                self.text.render(&Message::new("ui.shortcuts.imported"))
+            }
+            Err(error) => error,
+        }
+    }
+}
+
+/// One drag rule as a row: its button, Shift and Ctrl, its views and its move, then Remove. True
+/// when Remove is pressed.
+fn drag_row(
+    ui: &mut egui::Ui,
+    say: &dyn Fn(&'static str) -> String,
+    index: usize,
+    rule: &mut Rule,
+) -> bool {
+    let mut remove = false;
+    ui.horizontal(|ui| {
+        let button = say(button_key(rule.button));
+        ui_kit::dropdown_sized(ui, ("drag-button", index), button, 130.0, |ui| {
+            for button in [Button::Primary, Button::Secondary, Button::Middle] {
+                ui_kit::pick(ui, &mut rule.button, button, say(button_key(button)));
+            }
+        });
+        ui_kit::toggle(ui, &mut rule.shift, say("ui.shortcuts.shift"));
+        ui_kit::toggle(ui, &mut rule.ctrl, say("ui.shortcuts.ctrl"));
+        let views = say(view_key(rule.views));
+        ui_kit::dropdown_sized(ui, ("drag-views", index), views, 130.0, |ui| {
+            for views in [Views::Any, Views::Perspective, Views::Parallel] {
+                ui_kit::pick(ui, &mut rule.views, views, say(view_key(views)));
+            }
+        });
+        let what = say(move_key(rule.what));
+        ui_kit::dropdown_sized(ui, ("drag-move", index), what, 110.0, |ui| {
+            for what in [Move::Orbit, Move::Pan, Move::Zoom] {
+                ui_kit::pick(ui, &mut rule.what, what, say(move_key(what)));
+            }
+        });
+        remove = ui.button(say("ui.shortcuts.remove")).clicked();
+    });
+    remove
+}
+
+/// The shortcuts as they are read on this platform, comma-separated. A key egui does not know is
+/// shown by the name in the file.
+fn shortcut_text(ctx: &egui::Context, shortcuts: &[Shortcut]) -> String {
+    shortcuts
+        .iter()
+        .map(|shortcut| match shortcut.to_egui() {
+            Some(egui_shortcut) => ctx.format_shortcut(&egui_shortcut),
+            None => shortcut.key.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The text key for a command's name in the Keys list.
+fn action_key(action: Action) -> &'static str {
+    match action {
+        Action::Undo => "ui.shortcuts.action.undo",
+        Action::Redo => "ui.shortcuts.action.redo",
+        Action::ViewBack => "ui.shortcuts.action.view_back",
+        Action::ViewAhead => "ui.shortcuts.action.view_ahead",
+        Action::Save => "ui.shortcuts.action.save",
+        Action::SaveAs => "ui.shortcuts.action.save_as",
+        Action::Open => "ui.shortcuts.action.open",
+        Action::New => "ui.shortcuts.action.new",
+        Action::Settings => "ui.shortcuts.action.settings",
+        Action::Copy => "ui.shortcuts.action.copy",
+        Action::Cut => "ui.shortcuts.action.cut",
+        Action::Paste => "ui.shortcuts.action.paste",
+        Action::SelectAll => "ui.shortcuts.action.select_all",
+    }
+}
+
+/// The text key for a mouse button in a drag rule.
+fn button_key(button: Button) -> &'static str {
+    match button {
+        Button::Primary => "ui.shortcuts.button.primary",
+        Button::Secondary => "ui.shortcuts.button.secondary",
+        Button::Middle => "ui.shortcuts.button.middle",
+    }
+}
+
+/// The text key for the views a drag rule applies to.
+fn view_key(views: Views) -> &'static str {
+    match views {
+        Views::Any => "ui.shortcuts.view.any",
+        Views::Perspective => "ui.shortcuts.view.perspective",
+        Views::Parallel => "ui.shortcuts.view.parallel",
+    }
+}
+
+/// The text key for the move a drag makes.
+fn move_key(what: Move) -> &'static str {
+    match what {
+        Move::Orbit => "ui.shortcuts.move.orbit",
+        Move::Pan => "ui.shortcuts.move.pan",
+        Move::Zoom => "ui.shortcuts.move.zoom",
+    }
+}

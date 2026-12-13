@@ -395,6 +395,7 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "MatchMeshEdge",
         "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
@@ -543,9 +544,10 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
-        // PlanarMesh commits the moment its outlines are chosen, so there is no step at which a
-        // preview could show. PlanarSrf is listed for the same reason.
+        // PlanarMesh and MeshPatch commit the moment their outlines are chosen, so there is no step at
+        // which a preview could show. PlanarSrf is listed for the same reason.
         "PlanarMesh",
+        "MeshPatch",
         "Loft",
         "BooleanUnion",
     ];
