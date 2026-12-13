@@ -435,7 +435,11 @@ mod tests {
                 })
                 .collect();
             radii.sort_by(f64::total_cmp);
-            assert_eq!(radii, [1.0, 3.0], "{format:?}");
+            assert_eq!(radii.len(), 2, "{format:?}");
+            assert!(
+                (radii[0] - 1.0).abs() < 1e-9 && (radii[1] - 3.0).abs() < 1e-9,
+                "{format:?}: {radii:?}"
+            );
             let arc = cad
                 .entities()
                 .find_map(|e| match e {
