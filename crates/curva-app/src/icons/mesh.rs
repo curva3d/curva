@@ -267,7 +267,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
-/// CollapseMeshEdge's, SplitMeshEdge's or CollapseMeshVertex's; returns whether it was.
+/// CollapseMeshEdge's, SplitMeshEdge's, MatchMeshEdge's or CollapseMeshVertex's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -283,6 +283,15 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
                 true,
                 pen.accent(),
             );
+        }
+        "matchmeshedge" => {
+            // Two quads with a gap between them: the gap is bridged, its two edges joined.
+            let left = [(2.0, 3.0), (10.0, 3.0), (10.0, 19.0), (2.0, 19.0)];
+            let right = [(14.0, 3.0), (22.0, 3.0), (22.0, 19.0), (14.0, 19.0)];
+            pen.path(&left, true);
+            pen.path(&right, true);
+            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.accent());
+            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.accent());
         }
         "swapmeshedge" => {
             // Two triangles: the edge between them, dashed, gives way to the other diagonal.

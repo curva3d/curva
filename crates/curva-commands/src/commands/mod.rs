@@ -395,6 +395,7 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "MatchMeshEdge",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",

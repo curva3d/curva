@@ -11,6 +11,7 @@ pub(crate) mod ellipsoid;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
 pub(crate) mod intersect;
+pub(crate) mod match_mesh_edge;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
@@ -42,6 +43,7 @@ pub(crate) use faces::{
 };
 pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use intersect::MeshIntersect;
+pub(crate) use match_mesh_edge::MatchMeshEdge;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
 pub(crate) use polyline::MeshPolyline;
@@ -98,6 +100,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
     recipe!("CollapseMeshEdge", [], true, CollapseMeshEdge),
     recipe!("SplitMeshEdge", [], true, SplitMeshEdge),
+    recipe!("MatchMeshEdge", [], true, MatchMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
 ];
@@ -127,6 +130,7 @@ pub(crate) const TAB: &[&str] = &[
     "SwapMeshEdge",
     "CollapseMeshEdge",
     "SplitMeshEdge",
+    "MatchMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
     "MeshBooleanUnion",
