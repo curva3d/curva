@@ -347,6 +347,24 @@ mod tests {
         doc.select(&[]);
     }
 
+    /// The mesh kinds add to the selection, as the others do in `they_add_to_the_selection`.
+    #[test]
+    fn mesh_kinds_add_to_the_selection() {
+        use curva_document::Shape;
+        use curva_mesh::{Frame, Mesh};
+        let mut doc = Document::default();
+        let welded = doc.add_shape(Shape::Mesh(
+            Mesh::mesh_box(&Frame::world(), [1.0; 3], [1, 1, 1])
+                .welded(0.0)
+                .0,
+        ));
+        let line = doc.add(Curve::line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        run(&mut doc, &["SelMesh"]);
+        assert!(doc.selection().contains(&line), "{:?}", doc.selection());
+        assert!(doc.selection().contains(&welded), "{:?}", doc.selection());
+    }
+
     /// Rhino 8's picks on the same scene, 5 December 2026 (#851).
     #[test]
     fn each_kind_picks_what_rhino_picks() {
