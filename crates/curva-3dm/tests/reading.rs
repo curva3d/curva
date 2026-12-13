@@ -894,3 +894,19 @@ fn detail_square(model: &curva_3dm::model::Model) {
             .all(|d| d.look.is_none() || d.scale.is_none())
     );
 }
+
+#[test]
+fn block_definitions_without_instances_are_kept() {
+    // Rhino 8: "Used Block" placed once, "Unused Block" and "Unused Line Block" with no
+    // instances (#1048). Rhino keeps all three; Purge is what removes the unused ones.
+    let (doc, _) = open("v8_unused_blocks.3dm");
+    let mut names: Vec<&str> = doc.definitions().iter().map(|b| b.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Unused Block", "Unused Line Block", "Used Block"]);
+    assert!(doc.definitions().iter().all(|b| b.objects.len() == 1));
+    // And they are written again, so Rhino finds them in Curva's file.
+    let (model, _) = curva_3dm::export::export_document(&doc, None);
+    let back = curva_3dm::read::read(&curva_3dm::write::write(&model)).unwrap();
+    let (again, _) = curva_3dm::import::open(&back);
+    assert_eq!(again.definitions().len(), 3);
+}

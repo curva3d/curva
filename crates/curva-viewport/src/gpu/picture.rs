@@ -100,10 +100,7 @@ pub(crate) fn draw_picture_in_chunks(
     let _turn = crate::device_turn::take();
     let [width, height] = size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-            .map_err(|error| error.to_string())?;
+    let (_instance, adapter) = crate::timer::headless_adapter()?;
     let (device, queue) =
         pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, extras)))
             .map_err(|error| error.to_string())?;

@@ -83,6 +83,12 @@ impl BigTurnLines {
         }
     }
 
+    /// Whether the big meshes' turns held are those of `wanted`, a view's: a sheet drawn again over its
+    /// details finds its details' held (#1030).
+    pub(crate) fn holds(&self, wanted: &Arc<Vec<PlacedBigTurns>>) -> bool {
+        Arc::ptr_eq(&self.source, wanted)
+    }
+
     /// Sends the meshes' turns that are not on the card yet, and lets go of those not `wanted`.
     /// A mesh moved from the scene's origin, recoloured or renumbered keeps its points and turns.
     pub(crate) fn update(

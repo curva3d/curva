@@ -17,6 +17,8 @@ pub(crate) struct Startup {
     /// The update being downloaded.
     pub(crate) update_download:
         Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
+    /// Whether Bevy's failure to draw has been said (#1028).
+    pub(crate) bevy_failure_said: bool,
 }
 
 /// What clicking one of the command bar's own lines does.
@@ -48,6 +50,22 @@ impl Notice {
             action,
             born: None,
         }
+    }
+}
+
+/// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
+fn append_to_log(line: &str) {
+    use std::io::Write;
+    let Some(folder) = recovery::app_folder() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&folder);
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("curva.log"))
+    {
+        let _ = writeln!(log, "{line}");
     }
 }
 
@@ -125,9 +143,11 @@ impl Curva {
     }
 
     /// The command bar's own lines above the command history: an update on offer, what an update
-    /// brought, and the welcome. They glow softly in the accent for their first two seconds.
+    /// brought, Bevy's failure to draw, and the welcome. They glow softly in the accent for their
+    /// first two seconds.
     pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
         self.receive_update(ui.ctx());
+        self.say_bevy_failure();
         let now = ui.input(|input| input.time);
         let mut clicked = None;
         for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
@@ -167,6 +187,24 @@ impl Curva {
                 NoticeAction::None => {}
             }
         }
+    }
+
+    /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
+    /// views' surfaces, if it has (#1028).
+    fn say_bevy_failure(&mut self) {
+        if self.startup.bevy_failure_said {
+            return;
+        }
+        let Some(reason) = curva_viewport::bevy_failure() else {
+            return;
+        };
+        self.startup.bevy_failure_said = true;
+        append_to_log(&format!("Bevy stopped drawing: {reason}"));
+        let line = self
+            .text
+            .render(&Message::with("ui.bevy.failed", vec![reason]));
+        self.notices
+            .insert(0, Notice::new(line, NoticeAction::None));
     }
 
     /// Takes the answer of the check for updates, and the download, when they come.

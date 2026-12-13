@@ -1897,6 +1897,7 @@ dependencies = [
 name = "curva-architecture"
 version = "0.1.7"
 dependencies = [
+ "curva-document",
  "curva-kernel",
  "geo",
  "opo-engine",
@@ -1936,6 +1937,7 @@ dependencies = [
  "acadrust",
  "curva-document",
  "curva-kernel",
+ "curva-mesh",
 ]
 
 [[package]]

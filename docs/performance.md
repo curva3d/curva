@@ -851,6 +851,101 @@ another stream built (14 builds or tests running).
 
 *Large* and *Medium* hold no meshes, so their runs are split as before (*Large* 8.1 s, busy).
 
+### Copies share their exact edges (7 December 2026, #963)
+
+*Large*'s exact edges for snapping still took 8 s of the threads' time. Its 10,000 solids are
+copies of 100 shapes, and each copy worked its edges out from its own record. A shape now works
+them out once, from its faces as made, and keeps them beside its shared display mesh; each copy
+only places them (`Body::edge_curves` and `Body::edge_curve`, `body_edges.rs`).
+
+`cargo run --release -p curva-kernel --example body_costs`, main dce6dcd against this, three runs
+each in turn both ways round while other streams built (3 to 5 compilers running): the rounded box
+above, moved.
+
+| | Main | This |
+|---|---|---|
+| Its exact edges, the first time | 6.6 to 7.1 ms | 2.2 to 2.4 ms |
+| The same again (average of 20) | 2.1 to 2.2 ms | 0.014 to 0.016 ms |
+| The exact edges of 100 new copies of it (average of 5) | 555 to 801 ms | 1.4 to 1.8 ms |
+
+`curva --orbit-benchmark --scene large`, release builds without debug information, six runs each
+in turn both ways round. Other streams built all the while (7 to 11 compilers running, the
+processor 88 to 99 % busy), so every time is longer than on a quiet machine.
+
+| *Large*, busy | Main | This |
+|---|---|---|
+| **First picture** | **9.6 to 11.2 s** (median 9.9 s) | **8.5 to 9.6 s** (median 8.9 s) |
+| Time between frames (median) | 21.3 to 21.8 ms | 21.1 to 22.7 ms |
+| Work per frame | 18.9 to 19.8 ms | 18.9 to 22.2 ms |
+
+Four more runs each, with only 3 to 5 compilers running:
+
+| *Large*, quieter | Main | This |
+|---|---|---|
+| **First picture** | **7.7 to 9.7 s** | **6.3 to 7.4 s** |
+| Time between frames (median) | 20.9 to 21.3 ms | 20.9 to 21.1 ms |
+| Work per frame | 15.0 to 18.3 ms | 15.3 to 17.8 ms |
+
+In the runs with the same load, the work per frame was 0.3 ms more on this branch (15.3 to 15.4 ms
+against 15.0 to 15.1 ms), though it changes nothing done per frame; snapping per frame took 0.37
+to 0.38 ms against 0.36 ms.
+
+### Scorecard against the targets (7 December 2026, display-on-Bevy step 5, #227)
+
+**How the first picture is read** (the orchestrator's reading of spec `display-on-bevy.md` §2,
+7 December 2026): from when the model is ready, which is the target, and always beside it from when
+the window opens, which is what the user waits. The benchmark makes its own model after the window
+opens (`starting_panes`), about 3 s on *Large*, so the two differ by that. The benchmark now prints
+both. **Graphics memory** is read as the scene's own share above an empty window, which takes
+1.05 GB by Windows' counters with nothing in it; both figures are given.
+
+RTX 3060, release build without debug information, main dce6dcd. Other streams were building
+(9 builds running), so times are, if anything, slower than on a quiet machine.
+
+| Scene | Target | Measured | Met |
+|---|---|---|---|
+| *Medium* | No more than 10% slower than before Bevy between frames; faster than Rhino (about 10 ms) | 7.0 ms between frames (4.9 to 5.0 ms quiet, 5 December) | Yes |
+| *Large*, speed | Faster than Rhino (about 167 ms) | 20.9 ms between frames | Yes |
+| *Large*, graphics card | At or below before Bevy | Curva's lines 16.4 ms, as before | Yes |
+| *Large*, **first picture** | Under 5 s | **4.8, 5.0, 5.1 s from the model being ready** (one run 7.2 s); 7.8 to 8.0 s from the window opening (one run 11.0 s) | **On the line** |
+| *Large*, graphics memory | Under 1 GB | 1.11 to 1.17 GB in all, so **0.06 to 0.12 GB** for the scene | Yes |
+| *Meshes*, speed | Under 16 ms per frame | 12.9 ms between frames (99th percentile 18.3 ms) | Yes |
+| *Meshes*, graphics memory | Under 1 GB | 1.36 GB in all, so **0.31 GB** for the scene | Yes |
+| *Medium*, first picture (not a target) | | 3.1 s from the model being ready; 48 s from the window opening, nearly all of it making its 500 solids | |
+
+*Far*, selecting and lines were measured in their own steps (above: "Far from the origin",
+"Selecting under 1 ms", and the pictures compared pixel by pixel in the viewport tests).
+
+**What *Large*'s first picture still waits for**, from the model being ready: working out the
+scene (2.8 s, most of it solids' exact edges for snapping, which copies of one shape could share,
+#963 with the features stream), the parts handed to the graphics card (0.8 s), and drawing the first
+frame (0.7 to 2 s; #1014 makes Bevy's share of it 135 ms from 470 by readying its pipelines while
+Curva opens). With #963 it should be well under 5 s. A stricter clock, from the window opening,
+would make it a target for opening speed, under #476.
+
+## Ambient occlusion's cost (6 December 2026, display-on-Bevy step 6, #226)
+
+What a style's Ambient occlusion layer costs on the views Bevy draws (#1027): Bevy's
+`ScreenSpaceAmbientOcclusion` at its default quality, Curva's `occlusion-layer` shading, and SMAA
+in place of four samples per pixel. `--orbit-benchmark --occlusion` draws the perspective view with
+a copy of Shaded with the layer on; the other views stay as they were.
+
+The same machine (NVIDIA GeForce RTX 3060, Vulkan), one release build without debug information,
+each scene run four times, layer off, on, on, off. Other streams were building (3 to 7 builds or
+tests running), so *Medium*'s first picture was slow in every run, on and off alike.
+
+| Scene | Time between frames (median), off | on | First picture, off | on |
+|---|---|---|---|---|
+| *Medium* | 6.4, 6.4 ms | **7.6, 7.4 ms** | 44.4, 45.0 s | 46.2, 47.3 s |
+| *Large* | 20.9, 21.0 ms | **27.6, 27.7 ms** | 7.8, 8.0 s | 7.9, 8.2 s |
+| *meshes* | 11.7, 11.1 ms | **16.2, 16.1 ms** | 16.1, 14.3 s | 15.3, 14.7 s |
+
+The layer adds about 1 ms between frames on *Medium*, 5 ms on *meshes* and 7 ms on *Large*, where
+frames go from about 48 to 36 a second; the first picture does not change beyond the noise. The
+processor's work per frame barely moves (*Large* 15.7 to 16.1 ms off, 16.4 to 16.7 ms on), so the
+time is the graphics card's, in Bevy's passes: its depth and normal prepasses, the occlusion and
+its denoising, and SMAA, all at full size. On a card without the five storage textures the layer
+needs, views draw as without it, at no cost.
 ### Bevy readied while Curva opens (6 December 2026)
 
 Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts

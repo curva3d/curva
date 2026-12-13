@@ -63,7 +63,7 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
             opo_type.bytes_text(),
         ));
     }
-    let block_ids = blocks_needed(state, &chosen, &mut ids);
+    let block_ids = blocks_needed(state, &chosen, only.is_none(), &mut ids);
     let style_ids = styles_out(&mut model, &mut ids, state, &chosen);
     let pattern_index = patterns_out(&mut model, &mut ids, state, &chosen);
     // Section styles on layers, now that the patterns they name have their places.
@@ -251,9 +251,26 @@ fn chosen_objects(
     (expanded, object_ids)
 }
 
-/// The block definitions the chosen objects use, nested ones included, each with its id.
-fn blocks_needed(state: &State, chosen: &[&Object], ids: &mut Ids) -> BTreeMap<u64, Uuid> {
-    let mut needed: Vec<u64> = Vec::new();
+/// The block definitions to write, each with its id: for the whole model every block, placed or
+/// not, as Rhino keeps them (#1048; Purge is what removes unused ones); for chosen objects the
+/// blocks they use, nested ones included. Built copies of OPO objects are the document's own and
+/// are not blocks.
+fn blocks_needed(
+    state: &State,
+    chosen: &[&Object],
+    whole: bool,
+    ids: &mut Ids,
+) -> BTreeMap<u64, Uuid> {
+    let mut needed: Vec<u64> = if whole {
+        state
+            .blocks
+            .iter()
+            .filter(|b| b.opo.is_none())
+            .map(|b| b.id)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut queue: Vec<&Object> = chosen.to_vec();
     while let Some(o) = queue.pop() {
         if let Some(i) = o.shape.as_instance()
