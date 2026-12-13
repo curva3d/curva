@@ -12,7 +12,7 @@ use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
 use curva_kernel::Point;
-use opo_engine::{Body as OpoBody, NurbsCurve, Placement, build_scene};
+use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
 /// The drawn walls and doors as an IFC building on one storey. `runs` are the walls' corners in
@@ -55,27 +55,7 @@ pub fn building(
             .walls
             .get(i)
             .ok_or_else(|| WallError("a wall is missing from the scene".into()))?;
-        let OpoBody::Extrusion {
-            outer,
-            holes,
-            direction,
-        } = &object.body
-        else {
-            return Err(WallError(
-                "a wall is not one extrusion, so it has no plain outline".into(),
-            ));
-        };
-        if !holes.is_empty() {
-            return Err(WallError("a wall with a hole has no plain outline".into()));
-        }
-        if direction[0] != 0.0 || direction[1] != 0.0 || direction[2] <= 0.0 {
-            return Err(WallError("a wall is not extruded straight up".into()));
-        }
-        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
-        let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-        let footprint = Footprint {
-            curves: outer.0.iter().map(|c| in_wall(c, a, u)).collect(),
-        };
+        let (footprint, direction) = footprint_of(&object.body, a, b)?;
         // The wall type's own total (OPO's `sum(layers.thickness)`, metres), not the footprint's
         // width: a mitred corner, a T or a curve would make that width wrong.
         let thickness = evaluated[i]
@@ -84,28 +64,7 @@ pub fn building(
             .as_f64()
             .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
             * MM;
-        let mut openings = Vec::new();
-        for (j, door) in doors.iter().enumerate() {
-            if door.wall != k {
-                continue;
-            }
-            let mut void = Vec::new();
-            if let Some(body) = door_objects[j].void().map_err(failed)? {
-                doors::body_points(&body, &mut void);
-            }
-            let (x_lo, x_hi) = bounds(&void, 0);
-            let (z_lo, z_hi) = bounds(&void, 2);
-            let width = (x_hi - x_lo) * MM;
-            openings.push(Opening {
-                // `at` is the door's middle, from the start of its piece as drawn (millimetres).
-                along: door.at - width / 2.0,
-                width,
-                sill: z_lo * MM,
-                height: (z_hi - z_lo) * MM,
-                door: Some(format!("Door {}", j + 1)),
-                hinge_left: hinge_left(door.hinge_flipped),
-            });
-        }
+        let openings = openings_of(k, doors, &door_objects)?;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
             type_name: walls::WALL_TYPE_NAME.into(),
@@ -419,4 +378,66 @@ mod tests {
         );
         assert!(b.walls[1].openings.is_empty());
     }
+}
+
+/// The openings a wall gets from the doors placed in it: each door's void, in millimetres.
+fn openings_of(
+    k: usize,
+    doors: &[DoorPlacement],
+    door_objects: &[Evaluated<'static>],
+) -> Result<Vec<Opening>, WallError> {
+    let mut openings = Vec::new();
+    for (j, door) in doors.iter().enumerate() {
+        if door.wall != k {
+            continue;
+        }
+        let mut void = Vec::new();
+        if let Some(body) = door_objects[j].void().map_err(failed)? {
+            doors::body_points(&body, &mut void);
+        }
+        let (x_lo, x_hi) = bounds(&void, 0);
+        let (z_lo, z_hi) = bounds(&void, 2);
+        let width = (x_hi - x_lo) * MM;
+        openings.push(Opening {
+            // `at` is the door's middle, from the start of its piece as drawn (millimetres).
+            along: door.at - width / 2.0,
+            width,
+            sill: z_lo * MM,
+            height: (z_hi - z_lo) * MM,
+            door: Some(format!("Door {}", j + 1)),
+            hinge_left: hinge_left(door.hinge_flipped),
+        });
+    }
+    Ok(openings)
+}
+
+/// A wall's plain outline in its own plan frame, and its extrusion direction (metres). Fails for
+/// a wall that is not one straight-up extrusion without holes.
+fn footprint_of(
+    body: &OpoBody,
+    a: [f64; 2],
+    b: [f64; 2],
+) -> Result<(Footprint, [f64; 3]), WallError> {
+    let OpoBody::Extrusion {
+        outer,
+        holes,
+        direction,
+    } = body
+    else {
+        return Err(WallError(
+            "a wall is not one extrusion, so it has no plain outline".into(),
+        ));
+    };
+    if !holes.is_empty() {
+        return Err(WallError("a wall with a hole has no plain outline".into()));
+    }
+    if direction[0] != 0.0 || direction[1] != 0.0 || direction[2] <= 0.0 {
+        return Err(WallError("a wall is not extruded straight up".into()));
+    }
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let footprint = Footprint {
+        curves: outer.0.iter().map(|c| in_wall(c, a, u)).collect(),
+    };
+    Ok((footprint, *direction))
 }
