@@ -167,3 +167,56 @@ fn a_mesh_drawn_from_shared_positions_looks_the_same() {
     assert!(shown.count() > 300, "the ring shows");
     assert!(apart == shared, "the same picture");
 }
+
+/// Two triangles covering the view, as the filled letters of an annotation make them: faces of
+/// `kind`, in grey.
+fn covering_faces(kind: FaceKind) -> Vec<crate::MeshVertex> {
+    let corner = |position: [f32; 3]| crate::MeshVertex {
+        position,
+        normal: [0.0, 0.0, 1.0],
+        colour: [0.6; 3],
+        object: 0,
+        kind,
+    };
+    let (a, b, c, d) = (
+        [-1.0e5, -1.0e5, 0.0],
+        [1.0e5, -1.0e5, 0.0],
+        [1.0e5, 1.0e5, 0.0],
+        [-1.0e5, 1.0e5, 0.0],
+    );
+    [a, b, c, a, c, d].into_iter().map(corner).collect()
+}
+
+/// The middle pixel of faces of `kind` covering the view seen from above in `style`, once it has
+/// settled.
+fn faces_seen(kind: FaceKind, style: &ViewStyle) -> Option<[u8; 4]> {
+    let (mut pilot, device, queue) = pilot()?;
+    let mut view = drawing(StandardView::Top, covering_faces(kind));
+    view.style = Style::of(style);
+    for _ in 0..3 {
+        middle(&mut pilot, &device, &queue, &view);
+    }
+    Some(middle(&mut pilot, &device, &queue, &view))
+}
+
+/// An annotation's letters are filled in Wireframe, as Rhino 8 and print fill them, while a
+/// body's faces stay out of Wireframe, which shows only lines for bodies.
+#[test]
+fn annotation_fills_show_in_wireframe_and_body_faces_do_not() {
+    let _turn = one_at_a_time();
+    let wireframe = ViewStyle::wireframe();
+    let Some(fill) = faces_seen(FaceKind::Given, &wireframe) else {
+        return;
+    };
+    assert_ne!(
+        fill, BACKGROUND,
+        "a letter's fill is drawn in Wireframe: {fill:?}"
+    );
+    let Some(body) = faces_seen(FaceKind::Nurbs, &wireframe) else {
+        return;
+    };
+    assert_eq!(
+        body, BACKGROUND,
+        "a body's faces are not drawn in Wireframe: {body:?}"
+    );
+}
