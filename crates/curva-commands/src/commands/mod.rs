@@ -414,6 +414,9 @@ mod tests {
         "MeshBooleanSplit",
         "MeshIntersect",
         "MeshSplit",
+        // The cut is made once the curves are chosen with Enter, so there is no step at which a
+        // preview could show.
+        "SplitMeshWithCurve",
         "TriangulateMesh",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
@@ -548,7 +551,6 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
-        "SplitMeshWithCurve", // Needs a mesh and a curve through it; no preview test yet.
         "MultiPipe",
         "Bevel",
         "OffsetSubD",

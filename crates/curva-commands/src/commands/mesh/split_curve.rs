@@ -150,7 +150,8 @@ mod tests {
     fn a_curve_across_a_mesh_makes_two_pieces_and_keeps_the_curve() {
         let mut doc = Document::default();
         let mesh = doc.add_shape(Shape::Mesh(grid()));
-        let line = doc.add(Curve::polyline(vec![[-1.0, 3.0, 0.0], [5.0, 3.0, 0.0]], false).unwrap());
+        let line =
+            doc.add(Curve::polyline(vec![[-1.0, 3.0, 0.0], [5.0, 3.0, 0.0]], false).unwrap());
         split(&mut doc, &[mesh], &[line]);
         let meshes = doc
             .state()
@@ -166,8 +167,41 @@ mod tests {
     fn a_curve_that_misses_the_mesh_changes_nothing() {
         let mut doc = Document::default();
         let mesh = doc.add_shape(Shape::Mesh(grid()));
-        let line = doc.add(Curve::polyline(vec![[-1.0, 10.0, 0.0], [5.0, 10.0, 0.0]], false).unwrap());
+        let line =
+            doc.add(Curve::polyline(vec![[-1.0, 10.0, 0.0], [5.0, 10.0, 0.0]], false).unwrap());
         split(&mut doc, &[mesh], &[line]);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    /// SplitMeshWithCurve has no preview: the cut is made once the curves are chosen with Enter, so
+    /// there is no step at which a preview could show. Nothing is shown or cut while they are picked.
+    #[test]
+    fn nothing_is_previewed_while_the_curves_are_asked_for() {
+        let mut doc = Document::default();
+        let mesh = doc.add_shape(Shape::Mesh(grid()));
+        let line =
+            doc.add(Curve::polyline(vec![[-1.0, 3.0, 0.0], [5.0, 3.0, 0.0]], false).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[mesh]);
+        processor.submit(&mut doc, "splitmeshwithcurve");
+        assert!(processor.is_running());
+        doc.select(&[line]);
+        assert!(
+            processor
+                .preview(&doc, Some([2.0, 3.0, 0.0]), "")
+                .is_empty()
+        );
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "nothing is cut while the curves are asked for"
+        );
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        assert_eq!(
+            doc.state().objects.len(),
+            3,
+            "the cut is made once the curves are chosen"
+        );
     }
 }

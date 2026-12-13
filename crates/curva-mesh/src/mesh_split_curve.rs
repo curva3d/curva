@@ -1,7 +1,7 @@
 //! Rhino 8's SplitMeshWithCurve, as far as Curva does it. Rhino's raw output is in
 //! `C:\curva-scratch\mesh\item26-splitmeshwithcurve-raw.txt` (a 2 × 2 grid cut at y = 3) and
 //! `item26-splitmeshwithcurve-hypothesis-raw.txt` (cases A to G, 13 December 2026; the tests below
-//! check their points).
+//! check A, B, D, E, F and G, and case C, triangles only, is not checked yet).
 //!
 //! The mesh must be flat and the curve must lie in its plane. Each quad is first split into two
 //! triangles along its shorter diagonal (where the two are equal, from its first corner to its
@@ -195,7 +195,12 @@ fn inside_loop(p: P2, l: &[P2]) -> bool {
 
 /// The loop with `start` to `end` cut out along `interior` (the points between them, from start to
 /// end): the two loops on either side.
-fn split_loop(poly: &[u32], start: u32, end: u32, interior: &[u32]) -> Option<(Vec<u32>, Vec<u32>)> {
+fn split_loop(
+    poly: &[u32],
+    start: u32,
+    end: u32,
+    interior: &[u32],
+) -> Option<(Vec<u32>, Vec<u32>)> {
     let l = poly.len();
     let i = poly.iter().position(|&v| v == start)?;
     let rot: Vec<u32> = (0..l).map(|k| poly[(i + k) % l]).collect();
@@ -261,9 +266,7 @@ struct Item {
 /// Whether a point is on the mesh: inside one of its faces, or on one of its edges.
 fn on_mesh(p: P2, loops2: &[Vec<P2>], edges: &[Edge], tol: f64) -> bool {
     loops2.iter().any(|l| inside_loop(p, l))
-        || edges
-            .iter()
-            .any(|e| near_segment(p, e.a2, e.b2).0 <= tol)
+        || edges.iter().any(|e| near_segment(p, e.a2, e.b2).0 <= tol)
 }
 
 /// The outline edge nearest to `p`, and where on it (0 to 1) the nearest point is.
@@ -342,7 +345,11 @@ impl Mesh {
         }
         let loops2: Vec<Vec<P2>> = faces
             .iter()
-            .map(|f| f.iter().map(|&v| frame.project(vertices[v as usize])).collect())
+            .map(|f| {
+                f.iter()
+                    .map(|&v| frame.project(vertices[v as usize]))
+                    .collect()
+            })
             .collect();
 
         // The cut in the plane. An open cut's end that lies off the mesh moves to the nearest point
@@ -400,7 +407,8 @@ impl Mesh {
                 if (t <= eps || t >= 1.0 - eps) && !(e.outline && at_end(si, t)) {
                     return Err(SplitCurveError::Dangling);
                 }
-                let id = u32::try_from(out_vertices.len()).map_err(|_| SplitCurveError::Dangling)?;
+                let id =
+                    u32::try_from(out_vertices.len()).map_err(|_| SplitCurveError::Dangling)?;
                 let point3 = lerp(a3, b3, u);
                 out_vertices.push(point3);
                 hits.push(Hit {
@@ -537,10 +545,10 @@ impl Mesh {
                     Some((f, vec![i, i + 1]))
                 }
             };
-            if items[i + 1].cross.is_some() {
-                if let Some(done) = open.take() {
-                    paths.push(done);
-                }
+            if items[i + 1].cross.is_some()
+                && let Some(done) = open.take()
+            {
+                paths.push(done);
             }
         }
         if open.is_some() {
@@ -824,7 +832,9 @@ mod tests {
         // Rhino 8, case B: the cut from (9, 1) to (15, 3) passes through the vertex (12, 2). Its
         // ends move to (10, 1) and (14, 3), and each piece has 7 points and 5 triangles.
         let cut = [[9.0, 1.0, 0.0], [15.0, 3.0, 0.0]];
-        let pieces = grid_at(10.0, false).split_with_polyline(&cut, false).unwrap();
+        let pieces = grid_at(10.0, false)
+            .split_with_polyline(&cut, false)
+            .unwrap();
         assert_eq!(pieces.len(), 2);
         let upper = piece_with(&pieces, [14.0, 4.0]);
         let lower = piece_with(&pieces, [14.0, 0.0]);
@@ -861,7 +871,9 @@ mod tests {
         // Rhino 8, case D: the ends (29, 1) and (35, 2.5) move to (30, 1) and (34, 2.5). The
         // chord crosses the lower-left quad's shorter diagonal at (31.6, 1.6).
         let cut = [[29.0, 1.0, 0.0], [35.0, 2.5, 0.0]];
-        let pieces = grid_at(30.0, false).split_with_polyline(&cut, false).unwrap();
+        let pieces = grid_at(30.0, false)
+            .split_with_polyline(&cut, false)
+            .unwrap();
         assert_eq!(pieces.len(), 2);
         let upper = piece_with(&pieces, [34.0, 4.0]);
         let lower = piece_with(&pieces, [34.0, 0.0]);
@@ -903,7 +915,9 @@ mod tests {
         // Rhino 8, case E: the ends (39, 1) and (45, 2.5) move to (40, 1) and (44, 2.5). Equal
         // diagonals run from each quad's first corner to its third, here bottom-right to top-left.
         let cut = [[39.0, 1.0, 0.0], [45.0, 2.5, 0.0]];
-        let pieces = grid_at(40.0, true).split_with_polyline(&cut, false).unwrap();
+        let pieces = grid_at(40.0, true)
+            .split_with_polyline(&cut, false)
+            .unwrap();
         assert_eq!(pieces.len(), 2);
         let upper = piece_with(&pieces, [44.0, 4.0]);
         let lower = piece_with(&pieces, [44.0, 0.0]);
@@ -1012,7 +1026,13 @@ mod tests {
         assert_points(upper, &[[left, 0.5], [right, 0.5], [100.0, 9.0]]);
         assert_points(
             lower,
-            &[[99.0, 0.0], [100.0, -0.1], [101.0, 0.0], [left, 0.5], [right, 0.5]],
+            &[
+                [99.0, 0.0],
+                [100.0, -0.1],
+                [101.0, 0.0],
+                [left, 0.5],
+                [right, 0.5],
+            ],
         );
         assert_eq!(upper.faces().count(), 1);
         assert_eq!(lower.faces().count(), 3);
@@ -1022,15 +1042,23 @@ mod tests {
     fn a_quad_is_split_along_its_shorter_diagonal() {
         // A trapezoid: the diagonal from corner 1 to corner 3 (length sqrt 13) is shorter than
         // the one from corner 0 to corner 2 (sqrt 29).
-        let trapezoid: Vec<Point> =
-            vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [5.0, 2.0, 0.0], [1.0, 2.0, 0.0]];
+        let trapezoid: Vec<Point> = vec![
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [5.0, 2.0, 0.0],
+            [1.0, 2.0, 0.0],
+        ];
         assert_eq!(
             halve_quads(&trapezoid, vec![vec![0, 1, 2, 3]]),
             vec![vec![0, 1, 3], vec![1, 2, 3]]
         );
         // A square: both diagonals are equal, so the one from corner 0 to corner 2.
-        let square: Vec<Point> =
-            vec![[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 2.0, 0.0]];
+        let square: Vec<Point> = vec![
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [0.0, 2.0, 0.0],
+        ];
         assert_eq!(
             halve_quads(&square, vec![vec![0, 1, 2, 3]]),
             vec![vec![0, 1, 2], vec![0, 2, 3]]

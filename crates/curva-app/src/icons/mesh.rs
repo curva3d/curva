@@ -626,7 +626,7 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is MeshSplit's; returns whether it was.
+/// Draws the icon `key` if it is MeshSplit's or SplitMeshWithCurve's; returns whether it was.
 fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "meshsplit" => {
@@ -641,6 +641,15 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((7.0, 19.0), (11.0, 13.0));
             pen.line_in((5.0, 9.0), (17.0, 9.0), pen.accent());
             pen.line_in((5.0, 13.0), (17.0, 13.0), pen.accent());
+        }
+        "splitmeshwithcurve" => {
+            // A flat grid of quads with a curve drawn across it, the curve marked.
+            grid(pen, (2.0, 4.0), (20.0, 18.0), 2);
+            pen.path_in(
+                &[(0.0, 13.0), (7.0, 9.0), (14.0, 15.0), (22.0, 10.0)],
+                false,
+                pen.accent(),
+            );
         }
         _ => return false,
     }
