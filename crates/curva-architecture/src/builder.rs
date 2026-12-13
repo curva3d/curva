@@ -10,21 +10,71 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
+use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
 const TOUCHING: f64 = 1.0;
 
+/// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
+/// in the catalogue of `curva-commands`).
+pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
+
+thread_local! {
+    /// The objects of the groups that failed in the last rebuild. Kept per thread: the app
+    /// rebuilds on its interface thread, for the one document open there. A second document
+    /// rebuilt on the same thread would share this list, so its ids could quieten or say a
+    /// failure of the first; the app has one document open at a time.
+    static FAILING: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Tells the user about the groups that failed in this rebuild, and keeps their objects for the
+/// next one. A failure is said, and its reason logged, when a group has an object that was not
+/// failing before; a drag repeating the same failure says nothing. Objects that are fixed or gone
+/// drop out of the list.
+fn report(failed: &[(Vec<u64>, String)]) {
+    let now: Vec<u64> = failed
+        .iter()
+        .flat_map(|(ids, _)| ids.iter().copied())
+        .collect();
+    let before = FAILING.with(|failing| std::mem::replace(&mut *failing.borrow_mut(), now));
+    if let Some(log) = new_failures_log(&before, failed) {
+        curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);
+    }
+}
+
+/// The log line for the groups of `failed` that have an object not in `before`, or none when every
+/// such group was failing already.
+fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<String> {
+    let lines: Vec<String> = failed
+        .iter()
+        .filter(|(ids, _)| ids.iter().any(|id| !before.contains(id)))
+        .map(|(ids, reason)| format!("objects {ids:?}: {reason}"))
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "A wall or door could not be rebuilt and keeps its old copy; {}",
+            lines.join("; ")
+        )
+    })
+}
+
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        return Vec::new();
+    }
     let mut walls = BTreeSet::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
@@ -61,19 +111,32 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
+    let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
+        // A group that cannot be built keeps its old copies; the user is told, once.
+        .filter_map(|group| match rebuild_group(doc, &group, unit, None) {
+            Ok(made) => Some(made),
+            Err(error) => {
+                failed.push((group, error.to_string()));
+                None
+            }
+        })
         .flatten()
         .collect();
+    report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
+    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
     let mut given = HashSet::new();
     for made in &mut out {
-        if made.placement.is_none()
-            && (!given.insert(made.key.clone()) || doc.built_copy(&made.key).is_some())
-        {
+        let kept_with_plan = doc
+            .definitions()
+            .iter()
+            .any(|d| d.opo.as_deref() == Some(made.key.as_str()) && d.plan.is_some());
+        if made.placement.is_none() && (!given.insert(made.key.clone()) || kept_with_plan) {
             made.shapes = None;
+            made.plan = None;
         }
     }
     out
@@ -185,6 +248,210 @@ fn rebuild_group(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
 ) -> Result<Vec<Rebuilt>, WallError> {
+    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door)?;
+    let built = build_runs(&runs, &doors, Detail::Medium)?;
+    let to_model = scaled(1.0 / unit, 0.0);
+    let mut out = Vec::new();
+    for (id, range) in starts {
+        let mut shapes = Vec::new();
+        for (body, wall) in built.solids.iter().zip(&built.solid_walls) {
+            if range.contains(wall) {
+                shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
+            }
+        }
+        // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines, in
+        // the model's frame, with the material's definition.
+        let hatches = wall_hatches(&built, &range, to_model)?;
+        out.push(Rebuilt {
+            object: id,
+            key: format!("wall {id}"),
+            shapes: Some(shapes),
+            placement: Some(PLACED_AS_IS),
+            opo_type: None,
+            plan: Some(PlanData {
+                hatches,
+                ..PlanData::default()
+            }),
+        });
+    }
+    for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
+        out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
+    }
+    Ok(out)
+}
+
+/// A door's copy in the frame the document places it in. That frame mirrors a door opening the
+/// other way about the wall's path, but a door turns about the middle of its own depth, which
+/// lies `depth` off the path when the wall is not drawn on its centre line: so the copy is moved
+/// across by `depth`, the other way for a door opening the other way, and the two land the same.
+fn door_copy(
+    door: u64,
+    swing_flipped: bool,
+    placed: &PlacedDoor,
+    unit: f64,
+) -> Result<Rebuilt, WallError> {
+    let across = if swing_flipped {
+        -placed.depth
+    } else {
+        placed.depth
+    };
+    // Micrometres are as fine as door copies are told apart (doors::door_copy).
+    let across_um = (across * 1000.0).round() + 0.0;
+    let key = format!("door {:016x} {across_um} {unit}", placed.copy.key);
+    let m = scaled(1.0 / unit, across);
+    let mut shapes = Vec::new();
+    for body in &placed.copy.solids {
+        shapes.push(Shape::Body(body.transformed(m).map_err(fail)?));
+    }
+    for curve in &placed.copy.symbols {
+        shapes.push(Shape::Curve(curve.mapped_affine(m).map_err(fail)?));
+    }
+    let copy_plan = &placed.copy.plan;
+    // The plan's areas are the open leaf at medium detail (the jambs are cut parts, not areas);
+    // OPO does not give an area its own material key, so it takes the leaf's.
+    let leaf = hatch_def(copy_plan.leaf_material.as_deref());
+    let mut hatches = Vec::new();
+    for loops in &copy_plan.areas {
+        hatches.push(PlanHatch {
+            loops: mapped(loops, m)?,
+            layer: 0,
+            level: Level::Medium,
+            hatch: leaf.clone(),
+        });
+    }
+    let mut curves = Vec::new();
+    for (curve, role) in &copy_plan.curves {
+        curves.push(PlanCurve {
+            curve: curve.mapped_affine(m).map_err(fail)?,
+            role: *role,
+            category: "symbol".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        });
+    }
+    let parts = copy_plan
+        .parts
+        .iter()
+        .map(|(name, category, shape)| PlanPart {
+            name: name.clone(),
+            category: category.clone(),
+            level: Level::Medium,
+            shape: *shape,
+        })
+        .collect();
+    Ok(Rebuilt {
+        object: door,
+        key,
+        shapes: Some(shapes),
+        placement: None,
+        opo_type: None,
+        plan: Some(PlanData {
+            hatches,
+            curves,
+            parts,
+        }),
+    })
+}
+
+/// A material's hatch definition: its key, and what its cut hatch draws when the built-in files
+/// define it (#987). A key with no definition has no spec.
+fn hatch_def(material: Option<&str>) -> HatchDef {
+    let key = material.unwrap_or_default();
+    hatch_defs::materials()
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| HatchDef {
+            material: key.to_owned(),
+            spec: None,
+        })
+}
+
+/// The curves mapped by an affine matrix, as an error when one cannot be.
+fn mapped(curves: &[Curve], m: [[f64; 4]; 4]) -> Result<Vec<Curve>, WallError> {
+    curves
+        .iter()
+        .map(|c| c.mapped_affine(m).map_err(fail))
+        .collect()
+}
+
+/// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
+fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
+    [
+        [k, 0.0, 0.0, 0.0],
+        [0.0, k, 0.0, 0.0],
+        [0.0, 0.0, k, 0.0],
+        [0.0, across * k, 0.0, 1.0],
+    ]
+}
+
+fn fail(e: impl std::fmt::Display) -> WallError {
+    WallError(e.to_string())
+}
+
+/// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
+/// them, and how far along that piece, in millimetres. Kept within the path, as the document
+/// keeps a door within its wall.
+fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
+    let lengths: Vec<f64> = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .collect();
+    // Pieces under a millimetre are no walls (walls::pieces).
+    let last = lengths.iter().rposition(|l| *l >= 1.0)?;
+    let mut left = distance.max(0.0);
+    for (i, length) in lengths.iter().enumerate() {
+        if *length < 1.0 {
+            continue;
+        }
+        if left <= *length || i == last {
+            return Some((i, left.min(*length)));
+        }
+        left -= length;
+    }
+    None
+}
+
+#[cfg(test)]
+#[path = "builder_tests.rs"]
+mod tests;
+
+/// A wall's plan at medium detail: its layers' hatches in the model's frame, each with its
+/// material's definition (#987).
+fn wall_hatches(
+    built: &Built,
+    range: &std::ops::Range<usize>,
+    to_model: [[f64; 4]; 4],
+) -> Result<Vec<PlanHatch>, WallError> {
+    built
+        .hatches
+        .iter()
+        .filter(|h| range.contains(&h.wall))
+        .map(|hatch| {
+            Ok(PlanHatch {
+                loops: mapped(&hatch.loops, to_model)?,
+                layer: u32::try_from(hatch.layer).unwrap_or(u32::MAX),
+                level: Level::Medium,
+                hatch: hatch_def(hatch.material.as_deref()),
+            })
+        })
+        .collect()
+}
+
+/// Each wall's run and the doors in it, as the builder takes them, with the doors' documents and
+/// each wall's range of solids.
+type GroupInputs = (
+    Vec<Run>,
+    Vec<DoorPlacement>,
+    Vec<u64>,
+    Vec<(u64, std::ops::Range<usize>)>,
+);
+
+fn group_inputs(
+    doc: &Document,
+    walls: &[u64],
+    unit: f64,
+    new_door: Option<(Host, DoorSize)>,
+) -> Result<GroupInputs, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
     let mut hosted = Vec::new();
@@ -232,102 +499,5 @@ fn rebuild_group(
             wall.values.clone(),
         ));
     }
-    let built = build_runs(&runs, &doors, Detail::Medium)?;
-    let to_model = scaled(1.0 / unit, 0.0);
-    let mut out = Vec::new();
-    for (id, range) in starts {
-        let mut shapes = Vec::new();
-        for (body, wall) in built.solids.iter().zip(&built.solid_walls) {
-            if range.contains(wall) {
-                shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
-            }
-        }
-        out.push(Rebuilt {
-            object: id,
-            key: format!("wall {id}"),
-            shapes: Some(shapes),
-            placement: Some(PLACED_AS_IS),
-            opo_type: None,
-        });
-    }
-    for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
-        out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
-    }
-    Ok(out)
+    Ok((runs, doors, hosted, starts))
 }
-
-/// A door's copy in the frame the document places it in. That frame mirrors a door opening the
-/// other way about the wall's path, but a door turns about the middle of its own depth, which
-/// lies `depth` off the path when the wall is not drawn on its centre line: so the copy is moved
-/// across by `depth`, the other way for a door opening the other way, and the two land the same.
-fn door_copy(
-    door: u64,
-    swing_flipped: bool,
-    placed: &PlacedDoor,
-    unit: f64,
-) -> Result<Rebuilt, WallError> {
-    let across = if swing_flipped {
-        -placed.depth
-    } else {
-        placed.depth
-    };
-    // Micrometres are as fine as door copies are told apart (doors::door_copy).
-    let across_um = (across * 1000.0).round() + 0.0;
-    let key = format!("door {:016x} {across_um} {unit}", placed.copy.key);
-    let m = scaled(1.0 / unit, across);
-    let mut shapes = Vec::new();
-    for body in &placed.copy.solids {
-        shapes.push(Shape::Body(body.transformed(m).map_err(fail)?));
-    }
-    for curve in &placed.copy.symbols {
-        shapes.push(Shape::Curve(curve.mapped_affine(m).map_err(fail)?));
-    }
-    Ok(Rebuilt {
-        object: door,
-        key,
-        shapes: Some(shapes),
-        placement: None,
-        opo_type: None,
-    })
-}
-
-/// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
-fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
-    [
-        [k, 0.0, 0.0, 0.0],
-        [0.0, k, 0.0, 0.0],
-        [0.0, 0.0, k, 0.0],
-        [0.0, across * k, 0.0, 1.0],
-    ]
-}
-
-fn fail(e: impl std::fmt::Display) -> WallError {
-    WallError(e.to_string())
-}
-
-/// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
-/// them, and how far along that piece, in millimetres. Kept within the path, as the document
-/// keeps a door within its wall.
-fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
-    let lengths: Vec<f64> = path
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .collect();
-    // Pieces under a millimetre are no walls (walls::pieces).
-    let last = lengths.iter().rposition(|l| *l >= 1.0)?;
-    let mut left = distance.max(0.0);
-    for (i, length) in lengths.iter().enumerate() {
-        if *length < 1.0 {
-            continue;
-        }
-        if left <= *length || i == last {
-            return Some((i, left.min(*length)));
-        }
-        left -= length;
-    }
-    None
-}
-
-#[cfg(test)]
-#[path = "builder_tests.rs"]
-mod tests;

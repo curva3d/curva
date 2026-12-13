@@ -17,6 +17,11 @@ pub fn gap(a: Point, b: Point) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
 }
 
+/// Whether every coordinate of a point is a finite number.
+pub(crate) fn is_finite_point(p: Point) -> bool {
+    p.iter().all(|v| v.is_finite())
+}
+
 pub(crate) fn shifted(p: Point, by: Point) -> Point {
     [p[0] + by[0], p[1] + by[1], p[2] + by[2]]
 }
@@ -47,7 +52,8 @@ pub fn cross(a: Point, b: Point) -> Point {
 #[must_use]
 pub fn unit(a: Point) -> Option<Point> {
     let length = dot(a, a).sqrt();
-    (length >= SMALLEST).then(|| [a[0] / length, a[1] / length, a[2] / length])
+    (length.is_finite() && length >= SMALLEST)
+        .then(|| [a[0] / length, a[1] / length, a[2] / length])
 }
 
 /// A vector with its part along a unit `normal` removed.

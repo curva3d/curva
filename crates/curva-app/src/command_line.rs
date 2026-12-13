@@ -259,7 +259,15 @@ impl Curva {
         let mut clicked = None;
         ui.horizontal_wrapped(|ui| {
             for (name, label) in options {
-                if ui_kit::option_chip(ui, label).on_hover_text(name).clicked() {
+                let chip = ui_kit::option_chip(ui, label).on_hover_text(name);
+                if crate::ui_checks::recording() {
+                    // The checks find a chip to click by its answer; nothing else reads this.
+                    let rect = chip.rect;
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(egui::Id::unique(("ui-checks-option", name)), rect);
+                    });
+                }
+                if chip.clicked() {
                     clicked = Some(name);
                 }
             }
