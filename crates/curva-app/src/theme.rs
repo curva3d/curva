@@ -184,6 +184,9 @@ pub struct Settings {
     /// What each drag does to a view, tried in order and the first that fits wins: Curva's own
     /// profile is the drags it made before profiles (#489).
     pub navigation: Vec<crate::navigation::Rule>,
+    /// The keys for each command, as the active profile sets them; Curva's own keys by default
+    /// (#489 step 2).
+    pub keys: Vec<crate::keymap::KeyRule>,
 }
 
 impl Default for Settings {
@@ -205,6 +208,7 @@ impl Default for Settings {
             reduce_motion: false,
             trackpad: false,
             navigation: crate::navigation::curva_rules(),
+            keys: crate::keymap::curva_keys(),
         }
     }
 }

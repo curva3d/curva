@@ -146,6 +146,7 @@ pub fn sample() -> State {
         )],
         linked: None,
         opo: None,
+        plan: None,
     });
     state.next_block = 1;
     for dx in [20.0, 25.0] {

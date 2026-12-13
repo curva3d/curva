@@ -49,6 +49,7 @@ mod gumball;
 mod gumball_relocate;
 mod icons;
 mod inside_detail;
+mod keymap;
 mod layout;
 mod menus;
 mod mesh_preview;
