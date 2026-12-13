@@ -13,6 +13,7 @@ pub(crate) mod ellipsoid;
 pub(crate) mod extract_edges;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
+pub(crate) mod from_lines;
 pub(crate) mod intersect;
 pub(crate) mod match_mesh_edge;
 pub(crate) mod mesh_command;
@@ -53,6 +54,7 @@ pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
 pub(crate) use fill_hole::FillMeshHole;
+pub(crate) use from_lines::MeshFromLines;
 pub(crate) use intersect::MeshIntersect;
 pub(crate) use match_mesh_edge::MatchMeshEdge;
 pub(crate) use mesh_command::MeshCommand;
@@ -116,6 +118,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("AddNgonsToMesh", [], true, AddNgonsToMesh),
     recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("MeshFromLines", [], true, MeshFromLines),
     recipe!("PlanarMesh", [], true, PlanarMesh),
     recipe!("MeshPatch", [], true, MeshPatch),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
@@ -141,6 +144,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshTorus",
     "MeshPlane",
     "MeshPolyline",
+    "MeshFromLines",
     "PlanarMesh",
     "MeshPatch",
     "ReduceMesh",
