@@ -115,6 +115,11 @@ it is lifted.*
     slot, check that its process is gone. Never answer a recovery dialog or kill a Rhino.
 22. **Helper code lands together with its command** (13 December, mesh). Why: many drafts add
     code nothing uses yet.
+23. **The OPO side's spec for walls and doors counts beside ours** (13 December; the owner sent it,
+    marked approved 6 December). Architecture adds its acceptance plan as a test, the missing wall
+    options and `WallSetPath`, and records the differences in our spec. Display takes #987 (plans
+    with layer hatches and door swings) before the grips check. Why: plans are one of the five
+    things that spec asks walls and doors to prove, and nobody was working on them.
 
 ## Next issues per stream
 
@@ -124,9 +129,9 @@ milestone 0.1.9.*
 | Stream | Next, in order |
 |---|---|
 | features | Numbers that aren't finite → #1147 (Save As to DXF/DWG) → #996 (ask to save, pull request #1097) → IFC in Export (#990, after #1160) → #1050 → DWG files with one damaged record → #1129 (solidcore) |
-| display | #1164 → self-checks (#1165) → #1162 → #1132 → its green drafts (#1088, #1094, #1100, #1123, #1107, #1109, #1115) → #1159 → the grips check |
+| display | #1164 → self-checks (#1165) → #1162 → #1132 → its green drafts (#1088, #1094, #1100, #1123, #1107, #1109, #1115) → #1159 → **#987 (plans of walls and doors)** → the grips check |
 | mesh | #1163, #1168, #1090, #1099 → #1102 → the helper drafts as commands, #1119 first |
-| architecture | #1096 → #1113 → #1091, #1092, #1161 → IFC (#1133, #1118, #1114, #1080, #1160) → grips and arrows → fast mitred walls |
+| architecture | #1096 → #1113 → #1091, #1092, #1161 → IFC (#1133, #1118, #1114, #1080, #1160) → the OPO acceptance plan as a test → grips and arrows → missing wall options and `WallSetPath` → fast mitred walls |
 | testing | #1071, #1070, #1062, #1072 → Rhino checks the other streams ask for |
 
 ## 13 December 2026: release 0.1.8
