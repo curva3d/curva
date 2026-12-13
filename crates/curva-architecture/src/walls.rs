@@ -236,7 +236,7 @@ pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), Wa
 }
 
 /// The built-in wall type, loaded once.
-fn wall_type() -> Result<&'static (Library, Object), WallError> {
+pub(crate) fn wall_type() -> Result<&'static (Library, Object), WallError> {
     static WALL: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
     WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
         .as_ref()
