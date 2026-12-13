@@ -219,6 +219,7 @@ pub(super) const ORDER: &[&str] = &[
     "Section",
     "Contour",
     "Intersect",
+    "IntersectTwoSets",
     "Project",
     "MoveFace",
     "PushPull",
