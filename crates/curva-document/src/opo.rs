@@ -509,6 +509,7 @@ impl Document {
             objects,
             linked: None,
             opo: Some(key.to_owned()),
+            plan: None,
         });
         id
     }

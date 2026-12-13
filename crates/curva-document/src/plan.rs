@@ -1,0 +1,341 @@
+//! Plan data of a built copy of OPO objects (#987): what a plan draws of the object, beside the
+//! solids it is built of. The builder makes it with the copy and it is saved with the copy, so a
+//! file without it opens and gets it at its first rebuild (a rebuild does not mark the document
+//! changed and adds no undo step).
+//!
+//! Units: every length here is in metres, as OPO's files give them; a reader converts to the
+//! drawing's units. Colours are OPO's `#rrggbb` strings.
+
+use curva_kernel::Curve;
+use serde::{Deserialize, Serialize};
+
+/// The level of detail an item belongs to, as OPO's `low`, `medium` and `high` representations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Level {
+    /// The low representation.
+    Low,
+    /// The medium representation.
+    Medium,
+    /// The high representation.
+    High,
+}
+
+/// Whether a hatch's scale is on the sheet or in the model. A paper hatch keeps its size on the
+/// sheet whatever the plan's scale; a model hatch is drawn at real size and shrinks with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScaleMode {
+    /// Its size is on the sheet.
+    Paper,
+    /// Its size is in the model (metres).
+    Model,
+}
+
+/// One family of parallel lines of a hatch, as OPO's `opo::hatches` gives it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LineFamily {
+    /// The angle of the lines, in radians.
+    pub angle: f64,
+    /// The point the pattern starts from, `[x, y]`, in metres.
+    pub origin: [f64; 2],
+    /// The offset from one line to the next, `[along, across]`, in metres.
+    pub offset: [f64; 2],
+    /// The dashes of a line: positive is pen down, negative is a gap, zero is a dot. In metres.
+    pub dashes: Vec<f64>,
+}
+
+/// A hatch's definition, taken from the object: its material key, and what it draws, if the
+/// object defines that key. A key the object does not define has no spec: its outline is drawn
+/// with no fill.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HatchDef {
+    /// The material key, as the object gives it.
+    pub material: String,
+    /// What the hatch draws, if the key has a definition.
+    pub spec: Option<HatchSpec>,
+}
+
+/// What a hatch draws.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HatchSpec {
+    /// Lines, in one or more families.
+    Lines {
+        /// Whether its size is on the sheet or in the model.
+        scale: ScaleMode,
+        /// The families of lines.
+        families: Vec<LineFamily>,
+    },
+    /// A solid fill.
+    Solid {
+        /// The colour, as OPO's `#rrggbb` string.
+        colour: String,
+    },
+}
+
+/// A closed region of a layer or part, filled with its material's hatch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanHatch {
+    /// The closed loops of the region, drawn even-odd.
+    pub loops: Vec<Curve>,
+    /// The layer it belongs to, counted from the first.
+    pub layer: u32,
+    /// The level of detail it is drawn at.
+    pub level: Level,
+    /// Its material and what it draws.
+    pub hatch: HatchDef,
+}
+
+/// What a plan line is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlanRole {
+    /// A cut: a line of the object cut at the plan's height (a jamb at medium detail).
+    Cut,
+    /// The swing of a door, drawn as an arc.
+    Swing,
+    /// The open leaf of a door, drawn in plan with its hatch.
+    OpenLeaf,
+}
+
+/// One line of a plan.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanCurve {
+    /// The line.
+    pub curve: Curve,
+    /// What the line is.
+    pub role: PlanRole,
+    /// The OPO category of the part it belongs to (`structure`, `frame`, `leaf`, `trim`,
+    /// `hardware` ...), as the object gives it; display applies the category table.
+    pub category: String,
+    /// The level of detail it is drawn at.
+    pub level: Level,
+    /// Its hatch, when it has one.
+    pub hatch: Option<HatchDef>,
+}
+
+/// One built part of an object: its name, category and level, and which of the copy's shapes it
+/// is. The shape is not repeated here: `shape` indexes the copy's shapes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanPart {
+    /// The part's name in the object.
+    pub name: String,
+    /// Its OPO category.
+    pub category: String,
+    /// The level of detail it is built at.
+    pub level: Level,
+    /// The index of its shape among the copy's shapes.
+    pub shape: usize,
+}
+
+/// The plan data of one built copy.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanData {
+    /// The hatched regions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hatches: Vec<PlanHatch>,
+    /// The plan lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<PlanCurve>,
+    /// The built parts, each pointing at its shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PlanPart>,
+}
+
+impl PlanData {
+    /// Whether there is no plan data at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.hatches.is_empty() && self.curves.is_empty() && self.parts.is_empty()
+    }
+}
+
+/// The plan items at one level of detail.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LevelPlan<'a> {
+    /// The hatched regions at this level.
+    pub hatches: Vec<&'a PlanHatch>,
+    /// The plan lines at this level.
+    pub curves: Vec<&'a PlanCurve>,
+    /// The built parts at this level.
+    pub parts: Vec<&'a PlanPart>,
+}
+
+/// A level whose plan data is not built yet: a view falls back from it, never draws an empty plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotYetBuilt {
+    /// The level asked for.
+    pub level: Level,
+}
+
+impl std::fmt::Display for NotYetBuilt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the {:?} plan data is not built yet", self.level)
+    }
+}
+
+impl std::error::Error for NotYetBuilt {}
+
+impl PlanData {
+    /// The levels whose plan data is built. Only medium for now.
+    pub const BUILT_LEVELS: &'static [Level] = &[Level::Medium];
+
+    /// The items at `level`, or [`NotYetBuilt`] when that level is not built yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotYetBuilt`] for a level outside [`Self::BUILT_LEVELS`].
+    pub fn at(&self, level: Level) -> Result<LevelPlan<'_>, NotYetBuilt> {
+        if !Self::BUILT_LEVELS.contains(&level) {
+            return Err(NotYetBuilt { level });
+        }
+        Ok(LevelPlan {
+            hatches: self.hatches.iter().filter(|h| h.level == level).collect(),
+            curves: self.curves.iter().filter(|c| c.level == level).collect(),
+            parts: self.parts.iter().filter(|p| p.level == level).collect(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::BlockDefinition;
+
+    fn sample() -> PlanData {
+        PlanData {
+            hatches: vec![PlanHatch {
+                loops: Vec::new(),
+                layer: 2,
+                level: Level::Medium,
+                hatch: HatchDef {
+                    material: "plaster".to_owned(),
+                    spec: Some(HatchSpec::Solid {
+                        colour: "#d4d4d4".to_owned(),
+                    }),
+                },
+            }],
+            curves: vec![PlanCurve {
+                curve: Curve::line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]).unwrap(),
+                role: PlanRole::Swing,
+                category: "leaf".to_owned(),
+                level: Level::Medium,
+                hatch: None,
+            }],
+            parts: vec![PlanPart {
+                name: "Leaf".to_owned(),
+                category: "leaf".to_owned(),
+                level: Level::High,
+                shape: 0,
+            }],
+        }
+    }
+
+    #[test]
+    fn plan_data_round_trips_with_its_copy() {
+        let block = BlockDefinition {
+            id: 1,
+            name: "OPO door".to_owned(),
+            objects: Vec::new(),
+            linked: None,
+            opo: Some("door".to_owned()),
+            plan: Some(sample()),
+        };
+        let text = serde_json::to_string(&block).unwrap();
+        let back: BlockDefinition = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, block);
+    }
+
+    #[test]
+    fn a_block_saved_without_plan_data_opens_with_none() {
+        // A block as 0.1.8 writes it: no `plan` key at all.
+        let old = r#"{"id":1,"name":"OPO wall","objects":[],"opo":"wall"}"#;
+        let block: BlockDefinition = serde_json::from_str(old).unwrap();
+        assert_eq!(block.plan, None);
+        assert_eq!(block.opo.as_deref(), Some("wall"));
+    }
+
+    #[test]
+    fn a_block_without_plan_data_writes_no_plan_key() {
+        let block = BlockDefinition {
+            id: 2,
+            name: "Plain".to_owned(),
+            objects: Vec::new(),
+            linked: None,
+            opo: None,
+            plan: None,
+        };
+        let text = serde_json::to_string(&block).unwrap();
+        assert!(!text.contains("plan"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod level_and_file_tests {
+    use super::*;
+    use crate::Document;
+    use crate::blocks::BlockDefinition;
+
+    fn hatch(level: Level) -> PlanHatch {
+        PlanHatch {
+            loops: Vec::new(),
+            layer: 1,
+            level,
+            hatch: HatchDef {
+                material: "plaster".to_owned(),
+                spec: None,
+            },
+        }
+    }
+
+    #[test]
+    fn low_and_high_are_not_built_yet_and_say_so() {
+        let plan = PlanData {
+            hatches: vec![hatch(Level::Medium)],
+            ..PlanData::default()
+        };
+        assert_eq!(
+            plan.at(Level::Low).unwrap_err(),
+            NotYetBuilt { level: Level::Low }
+        );
+        assert_eq!(
+            plan.at(Level::High).unwrap_err(),
+            NotYetBuilt { level: Level::High }
+        );
+    }
+
+    #[test]
+    fn medium_returns_only_medium_items() {
+        let plan = PlanData {
+            hatches: vec![hatch(Level::Medium), hatch(Level::High)],
+            ..PlanData::default()
+        };
+        let medium = plan.at(Level::Medium).unwrap();
+        assert_eq!(medium.hatches.len(), 1);
+        assert_eq!(medium.hatches[0].level, Level::Medium);
+    }
+
+    #[test]
+    fn plan_data_survives_a_save_and_reopen_through_the_document_file() {
+        let path = std::env::temp_dir().join("curva-plan-data-sample.curva");
+        let sample = PlanData {
+            hatches: vec![hatch(Level::Medium)],
+            ..PlanData::default()
+        };
+        let mut doc = Document::default();
+        doc.state.blocks.push(BlockDefinition {
+            id: 9,
+            name: "OPO wall".to_owned(),
+            objects: Vec::new(),
+            linked: None,
+            opo: Some("wall".to_owned()),
+            plan: Some(sample.clone()),
+        });
+        doc.save(&path).unwrap();
+        let reopened = Document::open(&path).unwrap();
+        let block = reopened
+            .state()
+            .blocks
+            .iter()
+            .find(|b| b.id == 9)
+            .expect("the block is saved");
+        assert_eq!(block.plan, Some(sample));
+    }
+}
