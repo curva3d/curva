@@ -684,6 +684,107 @@ fn wall_line(wall: &Wall) -> (f64, f64, f64) {
     }
 }
 
+/// The units the file's measures are in: length (millimetres), area, volume and plane angle, as
+/// the buildingSMART samples declare them.
+fn units(w: &mut Writer) -> u32 {
+    let metre = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("LENGTHUNIT"),
+            Arg::Enum("MILLI"),
+            Arg::Enum("METRE"),
+        ],
+    );
+    let square = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("AREAUNIT"),
+            Arg::Nil,
+            Arg::Enum("SQUARE_METRE"),
+        ],
+    );
+    let cubic = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("VOLUMEUNIT"),
+            Arg::Nil,
+            Arg::Enum("CUBIC_METRE"),
+        ],
+    );
+    let radian = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("PLANEANGLEUNIT"),
+            Arg::Nil,
+            Arg::Enum("RADIAN"),
+        ],
+    );
+    w.add(
+        "IFCUNITASSIGNMENT",
+        &[Arg::List(vec![
+            Arg::Ref(metre),
+            Arg::Ref(square),
+            Arg::Ref(cubic),
+            Arg::Ref(radian),
+        ])],
+    )
+}
+
+/// The project, its site, building and storey, and what aggregates what. Returns the storey's
+/// placement and the storey.
+fn spatial_tree(
+    w: &mut Writer,
+    ids: &mut Ids,
+    building: &Building,
+    context: u32,
+    world: u32,
+    units: u32,
+) -> (u32, u32) {
+    let project_id = ids.next();
+    let project = w.add(
+        "IFCPROJECT",
+        &[
+            Arg::Text(project_id),
+            Arg::Nil,
+            Arg::Text(building.name.clone()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(context)]),
+            Arg::Ref(units),
+        ],
+    );
+    let site_placement = local_placement(w, None, world);
+    let site = spatial(w, ids, "IFCSITE", "Site", site_placement, &[]);
+    let building_placement = local_placement(w, Some(site_placement), world);
+    let building_id = spatial(
+        w,
+        ids,
+        "IFCBUILDING",
+        &building.name,
+        building_placement,
+        &[],
+    );
+    let storey_placement = local_placement(w, Some(building_placement), world);
+    let storey = spatial(
+        w,
+        ids,
+        "IFCBUILDINGSTOREY",
+        &building.storey,
+        storey_placement,
+        &[Arg::Real(0.0)],
+    );
+    relate(w, ids, "IFCRELAGGREGATES", project, &[site]);
+    relate(w, ids, "IFCRELAGGREGATES", site, &[building_id]);
+    relate(w, ids, "IFCRELAGGREGATES", building_id, &[storey]);
+    (storey_placement, storey)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -947,106 +1048,4 @@ mod tests {
         assert!(!text.contains("'Pset_WallCommon'"), "{text}");
         assert!(!text.contains("'Pset_DoorCommon'"), "{text}");
     }
-}
-
-/// The units the file's measures are in: length (millimetres), area, volume and plane angle, as
-/// the buildingSMART samples declare them.
-fn units(w: &mut Writer) -> u32 {
-    let metre = w.add(
-        "IFCSIUNIT",
-        &[
-            Arg::Derived,
-            Arg::Enum("LENGTHUNIT"),
-            Arg::Enum("MILLI"),
-            Arg::Enum("METRE"),
-        ],
-    );
-    let square = w.add(
-        "IFCSIUNIT",
-        &[
-            Arg::Derived,
-            Arg::Enum("AREAUNIT"),
-            Arg::Nil,
-            Arg::Enum("SQUARE_METRE"),
-        ],
-    );
-    let cubic = w.add(
-        "IFCSIUNIT",
-        &[
-            Arg::Derived,
-            Arg::Enum("VOLUMEUNIT"),
-            Arg::Nil,
-            Arg::Enum("CUBIC_METRE"),
-        ],
-    );
-    let radian = w.add(
-        "IFCSIUNIT",
-        &[
-            Arg::Derived,
-            Arg::Enum("PLANEANGLEUNIT"),
-            Arg::Nil,
-            Arg::Enum("RADIAN"),
-        ],
-    );
-    let units = w.add(
-        "IFCUNITASSIGNMENT",
-        &[Arg::List(vec![
-            Arg::Ref(metre),
-            Arg::Ref(square),
-            Arg::Ref(cubic),
-            Arg::Ref(radian),
-        ])],
-    );
-    units
-}
-
-/// The project, its site, building and storey, and what aggregates what. Returns the storey's
-/// placement and the storey.
-fn spatial_tree(
-    w: &mut Writer,
-    ids: &mut Ids,
-    building: &Building,
-    context: u32,
-    world: u32,
-    units: u32,
-) -> (u32, u32) {
-    let project_id = ids.next();
-    let project = w.add(
-        "IFCPROJECT",
-        &[
-            Arg::Text(project_id),
-            Arg::Nil,
-            Arg::Text(building.name.clone()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(vec![Arg::Ref(context)]),
-            Arg::Ref(units),
-        ],
-    );
-    let site_placement = local_placement(w, None, world);
-    let site = spatial(w, ids, "IFCSITE", "Site", site_placement, &[]);
-    let building_placement = local_placement(w, Some(site_placement), world);
-    let building_id = spatial(
-        w,
-        ids,
-        "IFCBUILDING",
-        &building.name,
-        building_placement,
-        &[],
-    );
-    let storey_placement = local_placement(w, Some(building_placement), world);
-    let storey = spatial(
-        w,
-        ids,
-        "IFCBUILDINGSTOREY",
-        &building.storey,
-        storey_placement,
-        &[Arg::Real(0.0)],
-    );
-    relate(w, ids, "IFCRELAGGREGATES", project, &[site]);
-    relate(w, ids, "IFCRELAGGREGATES", site, &[building_id]);
-    relate(w, ids, "IFCRELAGGREGATES", building_id, &[storey]);
-    (storey_placement, storey)
 }
