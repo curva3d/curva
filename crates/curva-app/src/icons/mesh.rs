@@ -189,6 +189,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
                 || cut_tools(pen, key);
@@ -237,25 +238,6 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 270.0);
             pen.line_in((20.0, 11.0), (17.0, 8.0), pen.accent());
         }
-        "deletemeshngons" => {
-            // A pentagon n-gon with its fan of triangles inside, its outline dashed: the outline goes.
-            let corners = [
-                (11.0, 3.0),
-                (18.6, 8.5),
-                (15.7, 17.5),
-                (6.3, 17.5),
-                (3.4, 8.5),
-            ];
-            for corner in corners {
-                pen.line((11.0, 11.0), corner);
-            }
-            pen.dashed(
-                &[
-                    corners[0], corners[1], corners[2], corners[3], corners[4], corners[0],
-                ],
-                1.0,
-            );
-        }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.
             grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
@@ -282,6 +264,31 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => return false,
     }
+    true
+}
+
+/// Draws the icon `key` if it is DeleteMeshNgons's; returns whether it was.
+fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "deletemeshngons" {
+        return false;
+    }
+    // A pentagon n-gon with its fan of triangles inside, its outline dashed: the outline goes.
+    let corners = [
+        (11.0, 3.0),
+        (18.6, 8.5),
+        (15.7, 17.5),
+        (6.3, 17.5),
+        (3.4, 8.5),
+    ];
+    for corner in corners {
+        pen.line((11.0, 11.0), corner);
+    }
+    pen.dashed(
+        &[
+            corners[0], corners[1], corners[2], corners[3], corners[4], corners[0],
+        ],
+        1.0,
+    );
     true
 }
 
