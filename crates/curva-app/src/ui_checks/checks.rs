@@ -883,9 +883,11 @@ fn probe_line(c: &Curva, ui: &egui::Ui) -> String {
     let curves = c.processor.preview(&c.doc, aim, &c.typed).len();
     let replaces = c.processor.preview_replaces(&c.doc, aim, &c.typed).len();
     format!(
-        "running {}, preview bodies {bodies}, preview curves {curves}, replaces {replaces}, ghosted cache {}, objects {}, selected {}, real pointer {:?}, over pane {:?}, aim {aim:?}",
+        "running {}, preview bodies {bodies}, preview curves {curves}, replaces {replaces}, ghosted bodies {}, ghosted corners {}, origin {:?}, objects {}, selected {}, real pointer {:?}, over pane {:?}, aim {aim:?}",
         c.processor.is_running(),
         c.ghosted.0.len(),
+        c.ghosted.1.len(),
+        c.drawing.origin,
         c.doc.state().objects.len(),
         c.doc.selection().len(),
         ui.input(|input| input.pointer.latest_pos()),
@@ -1013,11 +1015,14 @@ fn wall_keyboard() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
+        Step::Do("probe: before the wall", probe),
         Step::Type("wall"),
         Step::Enter,
         Step::Type("0,0"),
         Step::Enter,
         Step::Type("5000,0"),
+        Step::Wait(3),
+        Step::Do("probe: wall running, before its end", probe),
         Step::Enter,
         Step::Enter,
         Step::Wait(6),
@@ -1026,6 +1031,7 @@ fn wall_keyboard() -> Vec<Step> {
         Step::Wait(SETTLE),
         Step::Wait(60),
         Step::Do("probe: typed wall, 66 frames on", probe),
+        Step::Check("ghosts: nothing drawn after the wall ends", ghosts_gone),
         Step::Picture("keyboard-wall.png"),
         Step::Type("door"),
         Step::Enter,
@@ -1039,6 +1045,28 @@ fn wall_keyboard() -> Vec<Step> {
         Step::Escape,
         Step::Wait(3),
     ]
+}
+
+/// PASS when the one solid placed has left nothing drawn as a preview. The ghosted corners are
+/// kept from the origin they were measured from; a command that moved the origin used to leave the
+/// last preview's corners drawn from the new origin (the orange slab).
+fn ghosts_gone(c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let line = probe_line(c, ui);
+    if c.processor.is_running() {
+        return Err(format!("a command is still running ({line})"));
+    }
+    let objects = c.doc.state().objects.len();
+    if objects != 1 {
+        return Err(format!(
+            "expected the one solid, found {objects} objects ({line})"
+        ));
+    }
+    let left = c.ghosted.1.len();
+    if left == 0 {
+        Ok(format!("no ghosted corners left drawn ({line})"))
+    } else {
+        Err(format!("{left} ghosted corners still drawn ({line})"))
+    }
 }
 
 // ---- Check 4d: FilletEdge's preview (docs/releasing.md item 4) ----
