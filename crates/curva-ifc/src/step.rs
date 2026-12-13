@@ -53,6 +53,7 @@ impl Writer {
 
     /// What STEP cannot take, found while writing: one line per fault, naming the entity. Empty
     /// for a file that can be read.
+    #[cfg(test)]
     #[must_use]
     pub fn problems(&self) -> &[String] {
         &self.problems
