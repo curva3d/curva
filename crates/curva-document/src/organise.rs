@@ -99,6 +99,15 @@ impl Document {
         }
     }
 
+    /// Sets an object's name; an empty name removes it.
+    pub fn set_object_name(&mut self, id: u64, name: &str) {
+        for object in &mut self.state.objects {
+            if object.id == id {
+                std::sync::Arc::make_mut(object).name = name.to_owned();
+            }
+        }
+    }
+
     /// Sets (or, with an empty value, removes) a key of user text on objects.
     pub fn set_user_text(&mut self, ids: &[u64], key: &str, value: &str) {
         for object in &mut self.state.objects {
