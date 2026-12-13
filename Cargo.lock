@@ -1853,7 +1853,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curva-3dm"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "crc32fast",
  "curva-document",
@@ -1864,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "curva-app"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-architecture",
  "curva-commands",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "curva-architecture"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "curva-commands"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-3dm",
  "curva-architecture",
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "curva-document"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64",
  "curva-kernel",
@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "curva-dxf"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "acadrust",
  "curva-document",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "curva-formats"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-3dm",
  "curva-document",
@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "curva-kernel"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -1961,7 +1961,7 @@ dependencies = [
 
 [[package]]
 name = "curva-mcp"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-commands",
  "curva-document",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "curva-mesh"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-kernel",
  "manifold-rust",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "curva-meshfiles"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -1994,7 +1994,7 @@ dependencies = [
 
 [[package]]
 name = "curva-pdf"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-document",
  "krilla",
@@ -2002,11 +2002,11 @@ dependencies = [
 
 [[package]]
 name = "curva-size-check"
-version = "0.1.7"
+version = "0.1.8"
 
 [[package]]
 name = "curva-skp"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "curva-step"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2024,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "curva-viewport"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "bevy",
  "curva-document",
@@ -3259,7 +3259,7 @@ dependencies = [
 
 [[package]]
 name = "kernel-eval"
-version = "0.1.7"
+version = "0.1.8"
 
 [[package]]
 name = "khronos-egl"

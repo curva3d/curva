@@ -395,6 +395,7 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -415,6 +416,7 @@ mod tests {
         "MeshIntersect",
         "MeshSplit",
         "TriangulateMesh",
+        "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
         "MeshToNURB",
@@ -501,6 +503,10 @@ mod tests {
         "SelDupAll",
         "SelLinetype",
         "SelObjectsWithHistory",
+        "SelMesh",
+        "SelOpenMesh",
+        "SelClosedMesh",
+        "SelSubD",
         "SelID",
         "SelGroup",
         "Plan",
@@ -532,6 +538,9 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
+        // PlanarMesh commits the moment its outlines are chosen, so there is no step at which a
+        // preview could show. PlanarSrf is listed for the same reason.
+        "PlanarMesh",
         "Loft",
         "BooleanUnion",
     ];
@@ -1186,7 +1195,14 @@ mod tests {
     fn completion_finds_aliases_and_puts_an_exact_match_first() {
         assert_eq!(
             completions("pl"),
-            ["Polyline", "Plane", "Plan", "PlanarSrf", "Print"]
+            [
+                "Polyline",
+                "Plane",
+                "Plan",
+                "PlanarMesh",
+                "PlanarSrf",
+                "Print"
+            ]
         );
         assert_eq!(
             completions("c"),

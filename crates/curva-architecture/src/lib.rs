@@ -10,3 +10,6 @@ pub mod doors;
 mod joins;
 pub mod settings;
 pub mod walls;
+
+#[cfg(test)]
+mod conformance;
