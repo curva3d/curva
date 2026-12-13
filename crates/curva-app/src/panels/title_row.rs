@@ -36,6 +36,12 @@ fn title_tab(
     let (row, rect) = frame;
     let mut event = None;
     let tab = tabs[index];
+    if crate::ui_checks::recording() {
+        // The checks find a tab by the piece it shows, to pull it out; nothing else reads this.
+        let piece = place.pieces[index];
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(egui::Id::unique(("ui-checks-tab", piece)), tab));
+    }
     let active = place.pieces.len() > 1 && index == place.active.min(place.pieces.len() - 1);
     if place.pieces.len() > 1 {
         let response = ui
@@ -301,8 +307,8 @@ impl Curva {
     }
 }
 
-/// DEBUG ONLY (throwaway branch layouts-close-debug): one line per frame while the pointer is in
-/// a title row, appended to the scratch log.
+/// Checks only (`--ui-checks`): one line per frame while the pointer is in a title row, appended
+/// to `title-row.log` in the check's own folder. A normal run writes nothing.
 #[allow(clippy::too_many_arguments)]
 fn debug_log_title(
     ui: &egui::Ui,
@@ -316,6 +322,9 @@ fn debug_log_title(
     closed: &egui::Response,
 ) {
     use std::io::Write;
+    let Some(path) = crate::ui_checks::file_in_folder("title-row.log") else {
+        return;
+    };
     let ctx = ui.ctx();
     let pointer = ctx.pointer_hover_pos();
     let layer_on_top = pointer.and_then(|p| ctx.layer_id_at(p));
@@ -336,7 +345,7 @@ fn debug_log_title(
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("C:/curva-scratch/display/layouts-close-debug.log")
+        .open(path)
     {
         let _ = file.write_all(line.as_bytes());
     }

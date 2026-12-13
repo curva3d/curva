@@ -1,151 +1,199 @@
-//! `curva --ui-checks <folder>`: checks that drive Curva's own panels. They feed egui the pointer
-//! events a mouse would send, through `raw_input_hook`, a few frames apart, so the real panel and
-//! viewport code answers them. Nothing moves the Windows mouse or keyboard. Everything Curva keeps
-//! per user goes to `<folder>\app-data`, never the owner's folder. Each check saves pictures and
-//! appends PASS or FAIL, with the measured value, to `<folder>\report.txt`.
+//! `curva --ui-checks <folder> [--check <name>]`: checks that drive Curva's panels and viewports the
+//! way a person would. They feed egui the pointer and key events a mouse and keyboard send, through
+//! `raw_input_hook`, a few frames apart, so the real panel and viewport code answers them. Some steps
+//! also read Curva's own state (the command line, the document, the camera, the snaps) to assert what
+//! happened. Nothing moves the Windows mouse or keyboard. Everything Curva keeps per user goes to
+//! `<folder>\app-data`, never to the owner's folder. Each check writes PASS, FAIL and INFO lines, with
+//! what it measured, to `<folder>\report.txt`, and saves its pictures in that folder.
 //!
-//! Not covered: input Curva reads from the operating system or winit directly instead of from
-//! egui (keys the window system handles itself, the window's own frame and buttons, the mouse
-//! wheel). Step 1 covers the floating Layouts panel's close cross and its hide V only.
+//! The checks are lists of [`Step`]s in `checks.rs`, one per name: `layouts` (the floating Layouts
+//! panel's close cross and hide V, each in two timings), `typing`, `options`, `escape`, `previews`,
+//! `snapping` and `clipboard`.
 //!
-//! Options: by default the arrangement is the standard one. `--saved-layout` starts from the
-//! `layout.json` already in the run's app data (copy the file there before the run) and maximises
-//! the window. `--first-sheet` shows the model's first sheet once `--open <file>` has loaded it.
+//! Not covered here: input Curva takes from the operating system rather than from egui (the window's
+//! own frame and buttons, shortcuts the system handles first). Nothing writes the Windows clipboard:
+//! the clipboard check pastes Curva's own copy, and says so.
+
+mod checks;
 
 use crate::*;
+use curva_viewport::Handle;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-/// The window's size in the checks, in points, so positions never depend on the screen.
-const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
-/// Frames a state settles for (panels slide in, the scene draws) before a click.
-const SETTLE: u32 = 40;
-/// Frames the pointer rests on a button before the press: egui hits what it drew last frame.
+/// Whether a check is running. Only then does the app keep what checks read (the option chips'
+/// rectangles), so an ordinary run does nothing different.
+static RECORDING: AtomicBool = AtomicBool::new(false);
+
+/// The folder of the running check, set when `--ui-checks` starts; a check writes its files there.
+static FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// A file in the running check's own folder, such as its log. `None` outside `--ui-checks`, so a
+/// normal run writes nothing.
+pub(crate) fn file_in_folder(name: &str) -> Option<std::path::PathBuf> {
+    FOLDER.get().map(|folder| folder.join(name))
+}
+
+/// Whether a check is running (see [`RECORDING`]).
+pub(crate) fn recording() -> bool {
+    RECORDING.load(Ordering::Relaxed)
+}
+
+/// Frames a state settles for (panels slide in, the scene draws) before a check looks at it.
+pub(crate) const SETTLE: u32 = 40;
+/// Frames the pointer rests on a control before a press: egui hits what it drew last frame.
 const HOVER: u32 = 3;
 /// Frames to let a click's result settle before it is looked at.
 const AFTER: u32 = 12;
-/// Most frames the whole run may take; past it the run fails rather than hangs.
-const LIMIT: u32 = 4000;
-/// Frames before a model is looked for: the open starts on the frame after it is asked for.
-const LOAD_FRAMES: u32 = 30;
+/// The most frames a run may take; past it the run fails rather than hangs.
+const LIMIT: u32 = 6000;
+/// Frames before a model is looked for: its open starts after the frame it is asked for.
+pub(crate) const LOAD_FRAMES: u32 = 30;
+/// Points the pointer comes in from before a press, so every press follows a move.
+const RUN_UP: f32 = 120.0;
 
 /// What a run starts from, from its command line.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Options {
-    /// `--saved-layout`: the arrangement in the run's app data is used, not the standard one.
+    /// `--saved-layout`: the arrangement in the run's app data is used, not the standard one, and
+    /// the window is maximised.
     pub(crate) saved_layout: bool,
     /// `--first-sheet`: after the model opens, its first sheet is shown.
     pub(crate) first_sheet: bool,
+    /// `--check <name>`: the check to run; `layouts` when none is given.
+    pub(crate) check: String,
 }
 
-/// Which button of the floating Layouts panel a click is for.
+/// Which of the floating Layouts panel's title-row buttons.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Target {
+pub(crate) enum Target {
     /// The close cross.
     Close,
     /// The hide V.
     Fold,
 }
 
-/// One click on a button of the floating Layouts panel, and how its release is timed.
-#[derive(Clone, Copy, Debug)]
-struct Click {
-    target: Target,
-    /// Press and release in the same frame, rather than the release one frame later.
-    same_frame: bool,
-    /// The check's name in the report.
-    name: &'static str,
+/// A place the pointer is sent to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Spot {
+    /// A point in a viewport, as fractions of its visible area from its left and top edges.
+    Pane(usize, f32, f32),
+    /// A point on the model, where a viewport's camera shows it.
+    Model(usize, [f64; 3]),
+    /// An option chip in the command line, by the answer it gives.
+    Option(&'static str),
+    /// A button of the floating Layouts panel's title row.
+    Layouts(Target),
+    /// The title row of a panel, on its left, where a drag moves the panel.
+    Grip(layout::Piece),
+    /// A tab in a panel's title row, by the piece it shows.
+    Tab(layout::Piece),
+    /// A point inside a panel, as fractions of its width and height from its top left.
+    Inside(layout::Piece, f32, f32),
+    /// A point on the window, as fractions of its width and height.
+    Screen(f32, f32),
+    /// The right edge of a panel, just inside it, where a drag resizes it.
+    RightEdge(layout::Piece),
+    /// A point the given distance to the right of a panel's right edge, level with its middle.
+    Beyond(layout::Piece, f32),
+    /// The gumball's handle, where it is held in the perspective view.
+    Handle(Handle),
+    /// The point a number of points beyond a gumball handle, on the line out from the gumball's centre.
+    Outward(Handle, f32),
 }
 
-/// Step 1, as the checks have always run it: the standard arrangement.
-const STANDARD: [Click; 2] = [
-    Click {
-        target: Target::Close,
-        same_frame: false,
-        name: "1 close cross closes the floating Layouts panel",
-    },
-    Click {
-        target: Target::Fold,
-        same_frame: false,
-        name: "2 hide V folds the floating Layouts panel",
-    },
-];
+/// What a step does with Curva and the run. Ok is what it measured; Err is why it failed.
+pub(crate) type Act = fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>;
 
-/// The saved-layout run: each button pressed with its release in the same frame, and one frame
-/// later, with the panel reopened by the Layouts command between clicks.
-const SAVED: [Click; 4] = [
-    Click {
-        target: Target::Close,
-        same_frame: true,
-        name: "R1 close cross, press and release in one frame",
-    },
-    Click {
-        target: Target::Fold,
-        same_frame: false,
-        name: "R2 hide V, release one frame later",
-    },
-    Click {
-        target: Target::Close,
-        same_frame: false,
-        name: "R3 close cross, release one frame later",
-    },
-    Click {
-        target: Target::Fold,
-        same_frame: true,
-        name: "R4 hide V, press and release in one frame",
-    },
-];
+/// One step of a check, run in order.
+#[derive(Clone, Copy)]
+pub(crate) enum Step {
+    /// Sets the window and, unless the saved layout is used, the standard arrangement.
+    Start,
+    /// Waits until the model has loaded and no command is running.
+    Settle,
+    /// Runs code against Curva and reports what it did.
+    Do(&'static str, Act),
+    /// Asserts what the code finds: PASS if it returns Ok, FAIL with its message if it does not.
+    Check(&'static str, Act),
+    /// Hands a line to the command processor, as Enter does for a typed command name.
+    Command(&'static str),
+    /// Types text into the command line, as keys would, with no Enter.
+    Type(&'static str),
+    /// Presses Enter.
+    Enter,
+    /// Presses Escape.
+    Escape,
+    /// Clicks a spot with the primary button. `true` releases in the frame the press is in.
+    Click(Spot, bool),
+    /// Drags from one spot to another with a button held.
+    Drag(Spot, Spot, egui::PointerButton),
+    /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
+    Hover(Spot),
+    /// Waits this many frames.
+    Wait(u32),
+    /// Saves a picture of the window as this file in the check's folder.
+    Picture(&'static str),
+}
 
-/// The checks, and where the run is in them.
+/// A check's run: its steps, where it is in them, the input still to deliver, and what its steps keep
+/// for one another.
 pub(crate) struct UiChecks {
     folder: std::path::PathBuf,
+    name: String,
     options: Options,
-    plan: Vec<Click>,
-    /// The click in the plan that is next, or being judged.
-    index: usize,
-    stage: Stage,
-    /// Frames left in the current stage before it acts.
+    steps: Vec<Step>,
+    /// The step that runs next.
+    next: usize,
+    /// Frames left before the next step runs.
     wait: u32,
     /// Frames run so far.
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
-    /// The Layouts title row, as the last frame drew it.
+    /// The Layouts title row and the window's scale, as last logged.
     last_row: Option<egui::Rect>,
-    /// The scale and the window's size, as the last frame saw them.
     last_scale: Option<(f32, egui::Rect)>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Stage {
-    /// The arrangement and the window are set.
-    Open,
-    /// The model opens in the background; once it has, the first sheet is shown if asked.
-    Loading,
-    /// The next click, once the panel is drawn.
-    Ready,
-    /// What the last click did is measured, then the panel is reopened.
-    Judge,
-    /// The window closes.
-    Done,
+    /// What steps keep for the ones after them.
+    count: usize,
+    ids: Vec<u64>,
+    numbers: Vec<f64>,
+    text: String,
+    mode: Option<curva_commands::DisplayMode>,
+    passed: u32,
+    failed: u32,
 }
 
 impl UiChecks {
     pub(crate) fn new(folder: &std::path::Path, options: Options) -> Self {
-        Self {
+        RECORDING.store(true, Ordering::Relaxed);
+        let _ = FOLDER.set(folder.to_owned());
+        let mut run = Self {
             folder: folder.to_owned(),
+            name: options.check.clone(),
             options,
-            plan: if options.saved_layout {
-                SAVED.to_vec()
-            } else {
-                STANDARD.to_vec()
-            },
-            index: 0,
-            stage: Stage::Open,
+            steps: Vec::new(),
+            next: 0,
             wait: 0,
             spent: 0,
             timed: Vec::new(),
             last_row: None,
             last_scale: None,
+            count: 0,
+            ids: Vec::new(),
+            numbers: Vec::new(),
+            text: String::new(),
+            mode: None,
+            passed: 0,
+            failed: 0,
+        };
+        match checks::steps(&run.options) {
+            Ok(steps) => run.steps = steps,
+            Err(error) => {
+                run.failed += 1;
+                run.record(&format!("FAIL {}: {error}", run.name));
+            }
         }
+        run
     }
 
     /// The input due this frame, handed to egui before it reads the frame's input.
@@ -163,10 +211,10 @@ impl UiChecks {
         due
     }
 
-    /// Moves the pointer from `from` to `at` in steps, as a hand does, rests it there, then presses
-    /// the primary button and releases it in the same frame or one frame later. Returns the frame,
-    /// counted from now, in which the release is delivered.
-    fn click_from(&mut self, from: egui::Pos2, at: egui::Pos2, same_frame: bool) -> u32 {
+    /// Moves the pointer from `from` to `at` in steps, as a hand does, then presses the primary button
+    /// there and releases it in the same frame or one frame later. Returns the frame, counted from now,
+    /// in which the release is delivered.
+    pub(crate) fn click_at(&mut self, from: egui::Pos2, at: egui::Pos2, same_frame: bool) -> u32 {
         const STEPS: u32 = 10;
         self.timed.push((0, egui::Event::PointerMoved(from)));
         for step in 1..=STEPS {
@@ -175,18 +223,57 @@ impl UiChecks {
         }
         let press = 2 * STEPS + HOVER;
         let release = if same_frame { press } else { press + 1 };
-        self.timed.push((press, button(at, true)));
-        self.timed.push((release, button(at, false)));
+        self.timed.push((
+            press,
+            pointer_button(at, egui::PointerButton::Primary, true),
+        ));
+        self.timed.push((
+            release,
+            pointer_button(at, egui::PointerButton::Primary, false),
+        ));
         release
     }
 
-    fn next(&mut self, stage: Stage, wait: u32) {
-        self.stage = stage;
-        self.wait = wait;
+    /// Presses `button` at `from`, moves to `to` in steps, and releases it there. Returns the frame in
+    /// which the release is delivered.
+    pub(crate) fn drag_at(
+        &mut self,
+        from: egui::Pos2,
+        to: egui::Pos2,
+        button: egui::PointerButton,
+    ) -> u32 {
+        const STEPS: u32 = 10;
+        self.timed.push((0, egui::Event::PointerMoved(from)));
+        self.timed.push((HOVER, pointer_button(from, button, true)));
+        for step in 1..=STEPS {
+            let pos = from + (to - from) * (step as f32 / STEPS as f32);
+            self.timed
+                .push((HOVER + 2 * step, egui::Event::PointerMoved(pos)));
+        }
+        let release = HOVER + 2 * STEPS + 1;
+        self.timed
+            .push((release, pointer_button(to, button, false)));
+        release
+    }
+
+    /// Presses a key, then releases it a frame later.
+    pub(crate) fn key(&mut self, key: egui::Key) {
+        for (frames, pressed) in [(0, true), (1, false)] {
+            self.timed.push((
+                frames,
+                egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ));
+        }
     }
 
     /// Appends a line to the report, and says it on the console too.
-    fn record(&self, line: &str) {
+    pub(crate) fn record(&self, line: &str) {
         eprintln!("{line}");
         let _ = std::fs::create_dir_all(&self.folder);
         if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -199,8 +286,27 @@ impl UiChecks {
         }
     }
 
+    /// Records what a step found: a check is PASS or FAIL; any other step is INFO, or FAIL if it failed.
+    pub(crate) fn report(&mut self, check: bool, name: &str, result: Result<String, String>) {
+        match (check, result) {
+            (true, Ok(measured)) => {
+                self.passed += 1;
+                self.record(&format!("PASS {name}: {measured}"));
+            }
+            (true, Err(measured)) => {
+                self.failed += 1;
+                self.record(&format!("FAIL {name}: {measured}"));
+            }
+            (false, Ok(measured)) => self.record(&format!("INFO {name}: {measured}")),
+            (false, Err(measured)) => {
+                self.failed += 1;
+                self.record(&format!("FAIL {name}: {measured}"));
+            }
+        }
+    }
+
     /// Saves a picture of the window as it is now, as `name` in the folder.
-    fn snapshot(&self, ctx: &egui::Context, name: &str) {
+    pub(crate) fn snapshot(&self, ctx: &egui::Context, name: &str) {
         let file = self.folder.join(name);
         let callback = egui::ScreenshotCallback::new(move |image| {
             if let Err(error) = ui_pictures::save_picture(&image, &file) {
@@ -211,39 +317,43 @@ impl UiChecks {
     }
 }
 
-fn button(at: egui::Pos2, pressed: bool) -> egui::Event {
+fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
     egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
+        pos,
+        button,
         pressed,
         modifiers: egui::Modifiers::NONE,
     }
 }
 
-/// Whether the checks run at the owner's panel positions and clicks (`CURVA_CHECK_GEOMETRY=owner`).
-fn owner_geometry() -> bool {
-    std::env::var("CURVA_CHECK_GEOMETRY").is_ok_and(|v| v == "owner")
-}
-
-/// The pointer's path to a button: under the owner's geometry, the owner's click at `owner_at`,
-/// coming in from x 640; otherwise a run-up from the left to the button's centre.
-fn click_path(centre: egui::Pos2, owner_at: egui::Pos2) -> (egui::Pos2, egui::Pos2) {
-    if owner_geometry() {
-        (egui::pos2(640.0, owner_at.y), owner_at)
-    } else {
-        (centre - egui::vec2(120.0, 0.0), centre)
-    }
-}
-
-/// `PASS` or `FAIL`, the name of the check, and what was measured.
-fn verdict(pass: bool, name: &str, measured: &str) -> String {
-    format!("{} {name}: {measured}", if pass { "PASS" } else { "FAIL" })
+/// Ends the run: its summary line, then the window closes.
+fn finish(ctx: &egui::Context, run: &mut UiChecks) {
+    run.record(&format!(
+        "DONE {}: {} passed, {} failed",
+        run.name, run.passed, run.failed
+    ));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 }
 
 impl Curva {
     /// The title row of the floating Layouts panel, as drawn now, if it is drawn.
     fn layouts_title_row(&self) -> Option<egui::Rect> {
-        let panel = self.layout.panel_of(layout::Piece::Layouts)?;
+        self.title_row_of(layout::Piece::Layouts)
+    }
+
+    /// The rectangle the panel showing `piece` is drawn at, if it is drawn.
+    fn drawn_of(&self, piece: layout::Piece) -> Option<egui::Rect> {
+        let panel = self.layout.panel_of(piece)?;
+        self.frames
+            .drawn_panels
+            .iter()
+            .find(|(p, _)| *p == panel)
+            .map(|(_, rect)| *rect)
+    }
+
+    /// The title row of the panel showing `piece`, as drawn now, if it is drawn.
+    fn title_row_of(&self, piece: layout::Piece) -> Option<egui::Rect> {
+        let panel = self.layout.panel_of(piece)?;
         let (_, drawn) = self
             .frames
             .drawn_panels
@@ -252,171 +362,264 @@ impl Curva {
         Some(panels::title_row::title_row_in(*drawn))
     }
 
-    /// Opens Layouts the way the command does. Under the owner's geometry it is then moved to the
-    /// owner's place, so every open puts the title row where the owner's sits.
-    fn open_layouts_for_check(&mut self) {
-        if !owner_geometry() {
-            self.open_piece(layout::Piece::Layouts);
-            return;
-        }
-        // What `open_piece` does, without its save (the checks keep nothing in the owner's folder).
-        self.layout = self
-            .layout
-            .restored(layout::Piece::Layouts, self.window_rect);
-        if let Some(panel) = self.layout.panel_of(layout::Piece::Layouts) {
-            self.layout = self.layout.moved(
-                panel,
-                layout::Dock::Floating { x: 360.0, y: 159.0 },
-                egui::vec2(560.0, 460.0),
-            );
-        }
-    }
-
-    /// Records, whenever they change, the Layouts title row and the scale and size of the window.
-    fn watch_layouts(&self, ctx: &egui::Context, checks: &mut UiChecks) {
+    /// Records, whenever they change, the Layouts title row and the window's scale and size.
+    fn watch_layouts(&self, ctx: &egui::Context, run: &mut UiChecks) {
         let row = self.layouts_title_row();
-        if row != checks.last_row {
-            checks.record(&format!(
+        if row != run.last_row {
+            run.record(&format!(
                 "ROW frame {}: {:?} -> {:?}",
-                checks.spent, checks.last_row, row
+                run.spent, run.last_row, row
             ));
-            checks.last_row = row;
+            run.last_row = row;
         }
         let scale = (ctx.pixels_per_point(), ctx.content_rect());
-        if checks.last_scale != Some(scale) {
-            checks.record(&format!(
+        if run.last_scale != Some(scale) {
+            run.record(&format!(
                 "SCALE frame {}: pixels_per_point {} window {:?}",
-                checks.spent, scale.0, scale.1
+                run.spent, scale.0, scale.1
             ));
-            checks.last_scale = Some(scale);
+            run.last_scale = Some(scale);
         }
     }
 
-    /// Moves the checks along: each stage waits its frames, then acts on the window as it is.
-    pub(crate) fn take_ui_checks(&mut self, ctx: &egui::Context) {
-        let Some(mut checks) = self.startup.ui_checks.take() else {
+    /// Where a gumball handle is held in the perspective view now, in points from the view's corner.
+    fn gumball_screen(&self, handle: Handle) -> Option<[f64; 2]> {
+        let (rect, _) = self.pane_areas.get(crate::PERSPECTIVE).copied().flatten()?;
+        let size = viewports::pane_size(rect);
+        let camera = &self.panes[crate::PERSPECTIVE].camera;
+        let at = self.gumball()?.handle_point(camera, size, handle)?;
+        camera.project(at, size)
+    }
+
+    /// Where a spot is on the screen now, if it is.
+    fn resolve(&self, ctx: &egui::Context, spot: Spot) -> Option<egui::Pos2> {
+        match spot {
+            Spot::Pane(pane, fx, fy) => {
+                let (_, visible) = self.pane_areas.get(pane).copied().flatten()?;
+                Some(visible.min + egui::vec2(visible.width() * fx, visible.height() * fy))
+            }
+            Spot::Model(pane, at) => {
+                let (rect, _) = self.pane_areas.get(pane).copied().flatten()?;
+                let [x, y] = self.panes[pane]
+                    .camera
+                    .project(at, viewports::pane_size(rect))?;
+                Some(rect.min + egui::vec2(x as f32, y as f32))
+            }
+            Spot::Option(name) => ctx
+                .data(|data| {
+                    data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-option", name)))
+                })
+                .map(|rect| rect.center()),
+            Spot::Layouts(target) => {
+                let (hide, close) =
+                    panels::title_row::title_button_centres(self.layouts_title_row()?);
+                Some(match target {
+                    Target::Close => close,
+                    Target::Fold => hide,
+                })
+            }
+            Spot::Grip(piece) => {
+                let row = self.title_row_of(piece)?;
+                Some(egui::pos2(row.min.x + 40.0, row.center().y))
+            }
+            Spot::Tab(piece) => ctx
+                .data(|data| {
+                    data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-tab", piece)))
+                })
+                .map(|rect| rect.center()),
+            Spot::Inside(piece, fx, fy) => {
+                let panel = self.layout.panel_of(piece)?;
+                let (_, drawn) = self.frames.drawn_panels.iter().find(|(p, _)| *p == panel)?;
+                Some(drawn.min + egui::vec2(drawn.width() * fx, drawn.height() * fy))
+            }
+            Spot::Screen(fx, fy) => {
+                let area = ctx.content_rect();
+                Some(area.min + egui::vec2(area.width() * fx, area.height() * fy))
+            }
+            Spot::RightEdge(piece) => {
+                let drawn = self.drawn_of(piece)?;
+                Some(egui::pos2(drawn.max.x - 2.0, drawn.center().y))
+            }
+            Spot::Beyond(piece, dx) => {
+                let drawn = self.drawn_of(piece)?;
+                Some(egui::pos2(drawn.max.x + dx, drawn.center().y))
+            }
+            Spot::Handle(handle) => {
+                let (rect, _) = self.pane_areas.get(crate::PERSPECTIVE).copied().flatten()?;
+                let [x, y] = self.gumball_screen(handle)?;
+                Some(rect.min + egui::vec2(x as f32, y as f32))
+            }
+            Spot::Outward(handle, distance) => {
+                let (rect, _) = self.pane_areas.get(crate::PERSPECTIVE).copied().flatten()?;
+                let [hx, hy] = self.gumball_screen(handle)?;
+                let camera = &self.panes[crate::PERSPECTIVE].camera;
+                let [cx, cy] =
+                    camera.project(self.gumball()?.centre, viewports::pane_size(rect))?;
+                let (dx, dy) = (hx - cx, hy - cy);
+                let length = (dx * dx + dy * dy).sqrt().max(1e-9);
+                let distance = f64::from(distance);
+                let (x, y) = (hx + dx / length * distance, hy + dy / length * distance);
+                Some(rect.min + egui::vec2(x as f32, y as f32))
+            }
+        }
+    }
+
+    /// Runs one step. Returns whether the step after it may run in the same frame: true for steps
+    /// that only read or assert, false for steps that set the frames to wait in `run.wait`.
+    fn run_step(&mut self, ui: &egui::Ui, run: &mut UiChecks, step: Step) -> bool {
+        let ctx = ui.ctx().clone();
+        match step {
+            Step::Start => {
+                // Maximised, so every check sees the same window: a requested size is not honoured on
+                // this desktop (1280 x 800).
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                if !run.options.saved_layout {
+                    self.layout = layout::Layout::default();
+                }
+                run.record(&format!(
+                    "INFO start: check {}, saved layout {}, pixels_per_point {}",
+                    run.name,
+                    run.options.saved_layout,
+                    ctx.pixels_per_point()
+                ));
+                run.wait = 2;
+                false
+            }
+            Step::Settle => {
+                if run.spent < LOAD_FRAMES || self.processor.is_running() {
+                    run.next -= 1;
+                    run.wait = 1;
+                    return false;
+                }
+                let measured = format!(
+                    "{} objects, {} sheets",
+                    self.doc.state().objects.len(),
+                    self.doc.layouts().len()
+                );
+                run.report(false, "settled", Ok(measured));
+                true
+            }
+            Step::Do(name, act) => {
+                let result = act(self, ui, run);
+                run.report(false, name, result);
+                true
+            }
+            Step::Check(name, act) => {
+                let result = act(self, ui, run);
+                run.report(true, name, result);
+                true
+            }
+            Step::Command(text) => {
+                self.processor.submit(&mut self.doc, text);
+                run.wait = 2;
+                false
+            }
+            Step::Type(text) => {
+                run.timed.push((0, egui::Event::Text(text.to_owned())));
+                run.wait = 2;
+                false
+            }
+            Step::Enter => {
+                run.key(egui::Key::Enter);
+                run.wait = 3;
+                false
+            }
+            Step::Escape => {
+                run.key(egui::Key::Escape);
+                run.wait = 3;
+                false
+            }
+            Step::Click(spot, same_frame) => match self.resolve(&ctx, spot) {
+                Some(at) => {
+                    let release = run.click_at(at - egui::vec2(RUN_UP, 0.0), at, same_frame);
+                    let timing = if same_frame {
+                        "released in the press frame"
+                    } else {
+                        "released one frame later"
+                    };
+                    run.record(&format!("INFO click {spot:?} at {at:?}, {timing}"));
+                    run.wait = release + AFTER;
+                    false
+                }
+                None => {
+                    run.report(true, "click", Err(format!("{spot:?} is not on screen")));
+                    true
+                }
+            },
+            Step::Drag(from, to, button) => {
+                match (self.resolve(&ctx, from), self.resolve(&ctx, to)) {
+                    (Some(a), Some(b)) => {
+                        let release = run.drag_at(a, b, button);
+                        run.record(&format!("INFO drag {from:?} to {to:?} with {button:?}"));
+                        run.wait = release + AFTER;
+                        false
+                    }
+                    _ => {
+                        run.report(
+                            true,
+                            "drag",
+                            Err(format!("{from:?} or {to:?} is not on screen")),
+                        );
+                        true
+                    }
+                }
+            }
+            Step::Hover(spot) => match self.resolve(&ctx, spot) {
+                Some(at) => {
+                    run.timed.push((0, egui::Event::PointerMoved(at)));
+                    run.wait = HOVER + 4;
+                    false
+                }
+                None => {
+                    run.report(true, "hover", Err(format!("{spot:?} is not on screen")));
+                    true
+                }
+            },
+            Step::Wait(frames) => {
+                run.wait = frames;
+                false
+            }
+            Step::Picture(name) => {
+                run.snapshot(&ctx, name);
+                run.wait = 2;
+                false
+            }
+        }
+    }
+
+    /// Runs the check's steps as far as they go this frame.
+    pub(crate) fn take_ui_checks(&mut self, ui: &egui::Ui) {
+        let Some(mut run) = self.startup.ui_checks.take() else {
             return;
         };
+        let ctx = ui.ctx().clone();
         ctx.request_repaint();
-        checks.spent += 1;
-        if checks.spent > LIMIT {
-            checks.record("FAIL run: did not finish within the frame limit");
+        run.spent += 1;
+        if run.spent > LIMIT {
+            run.failed += 1;
+            run.record(&format!(
+                "FAIL {}: did not finish within {LIMIT} frames",
+                run.name
+            ));
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
-        self.watch_layouts(ctx, &mut checks);
-        if checks.wait > 0 {
-            checks.wait -= 1;
-            self.startup.ui_checks = Some(checks);
+        self.watch_layouts(&ctx, &mut run);
+        if run.wait > 0 {
+            run.wait -= 1;
+            self.startup.ui_checks = Some(run);
             return;
         }
-        match checks.stage {
-            Stage::Open => {
-                let owner = owner_geometry();
-                if checks.options.saved_layout {
-                    // The arrangement is the copy the run started with: nothing is reset here.
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                } else {
-                    // The owner's panel positions: Layouts floats at x 360 with its title row at y
-                    // 223 to 243, where the owner's live numbers put it (panel top 219, row about 232).
-                    // This desktop is 1280 x 800 (work area 1280 x 752): the owner's 1704 x 886 cannot
-                    // fit, so the owner's placement is tried in the largest window this screen gives.
-                    let size = if owner {
-                        egui::vec2(1280.0, 752.0)
-                    } else {
-                        WINDOW
-                    };
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-                    if owner {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                    }
-                    self.layout = layout::Layout::default();
-                    self.open_layouts_for_check();
-                }
-                checks.record(&format!(
-                    "INFO start: saved layout {}, first sheet {}, pixels_per_point {}",
-                    checks.options.saved_layout,
-                    checks.options.first_sheet,
-                    ctx.pixels_per_point(),
-                ));
-                checks.next(Stage::Loading, 0);
-            }
-            Stage::Loading => {
-                // The model opens in the background: its sheets are there only once it has.
-                if checks.spent >= LOAD_FRAMES && !self.processor.is_running() {
-                    let first = self.doc.layouts().first().map(|sheet| sheet.id);
-                    checks.record(&format!(
-                        "INFO model: {} objects, {} sheets",
-                        self.doc.state().objects.len(),
-                        self.doc.layouts().len(),
-                    ));
-                    if let (true, Some(sheet)) = (checks.options.first_sheet, first) {
-                        self.go_to_space(Some(sheet));
-                        checks.record(&format!("INFO sheet shown: layout {sheet}"));
-                    }
-                    checks.next(Stage::Ready, SETTLE);
-                }
-            }
-            Stage::Ready => match checks.plan.get(checks.index).copied() {
-                None => checks.next(Stage::Done, AFTER),
-                Some(click) => match self.layouts_title_row() {
-                    Some(row) => {
-                        let (hide, close) = panels::title_row::title_button_centres(row);
-                        let (centre, owner_at) = match click.target {
-                            Target::Close => (close, egui::pos2(904.0, 231.0)),
-                            Target::Fold => (hide, egui::pos2(884.0, 231.0)),
-                        };
-                        let (from, at) = click_path(centre, owner_at);
-                        let timing = if click.same_frame {
-                            "press and release in one frame"
-                        } else {
-                            "release one frame later"
-                        };
-                        checks.record(&format!(
-                            "INFO {}: Layouts drawn with title row {row:?}, pressing {at:?}, {timing}",
-                            click.name
-                        ));
-                        checks.snapshot(ctx, &format!("{}-before.png", checks.index + 1));
-                        let release = checks.click_from(from, at, click.same_frame);
-                        checks.next(Stage::Judge, release + AFTER);
-                    }
-                    None => {
-                        checks.record(&format!("FAIL {}: Layouts panel not drawn", click.name));
-                        checks.next(Stage::Done, 0);
-                    }
-                },
-            },
-            Stage::Judge => {
-                let click = checks.plan[checks.index];
-                let place = self
-                    .layout
-                    .panel_of(layout::Piece::Layouts)
-                    .and_then(|panel| self.layout.place(panel));
-                let placed = place.is_some();
-                let hidden = place.is_some_and(|place| place.hidden);
-                let closed = self.layout.closed.contains(&layout::Piece::Layouts);
-                let (pass, measured) = match click.target {
-                    Target::Close => (
-                        !placed && closed,
-                        format!("still placed: {placed}; in closed list: {closed}"),
-                    ),
-                    Target::Fold => (hidden, format!("placed: {placed}; hidden: {hidden}")),
-                };
-                checks.record(&verdict(
-                    pass,
-                    click.name,
-                    &format!("{measured}; pixels_per_point {}", ctx.pixels_per_point()),
-                ));
-                checks.snapshot(ctx, &format!("{}-after.png", checks.index + 1));
-                checks.index += 1;
-                self.open_layouts_for_check();
-                checks.next(Stage::Ready, SETTLE);
-            }
-            Stage::Done => {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        loop {
+            let Some(step) = run.steps.get(run.next).copied() else {
+                finish(&ctx, &mut run);
                 return;
+            };
+            run.next += 1;
+            if !self.run_step(ui, &mut run, step) {
+                break;
             }
         }
-        self.startup.ui_checks = Some(checks);
+        self.startup.ui_checks = Some(run);
     }
 }

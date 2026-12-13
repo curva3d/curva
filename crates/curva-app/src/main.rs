@@ -445,7 +445,7 @@ impl Curva {
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.take_ui_pictures(ui.ctx());
-        self.take_ui_checks(ui.ctx());
+        self.take_ui_checks(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
         self.follow_space();
@@ -579,6 +579,7 @@ fn run() -> Result<(), String> {
             .iter()
             .any(|argument| argument == "--saved-layout"),
         first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
+        check: value("--check").map_or("layouts", String::as_str).to_owned(),
     };
     let checks = value("--ui-checks").map(|folder| {
         recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));
