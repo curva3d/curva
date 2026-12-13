@@ -65,6 +65,23 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` | partly |
 | ProjectToCPlane | Select objects; keep or delete the input | none | none | partly |
 
+### Kinds under transforms (measured in Rhino 8)
+
+What each kind of curve becomes under each map, as Rhino 8 gives it. Curva keeps these kinds for
+blocks (define, explode and block edit) and for transforms of curves (#1188).
+
+| Curve | Move, rotate (about Z or a tilted axis), mirror, uniform scale | Scale in X only, shear, flatten to Z = 0 |
+|---|---|---|
+| Line | Line | Line |
+| Polyline | Polyline | Polyline |
+| Arc | Arc | Rational NURBS, degree 2 |
+| Circle | Circle | Rational NURBS, degree 2 |
+| Joined line and arc | PolyCurve | PolyCurve (the arc's result under the last three maps is not measured) |
+
+Rhino goes by the kind of map, not by the result: an arc that already lies in the plane becomes a
+NURBS under flattening too. A block holding a line, a polyline, an arc, a circle and a joined curve
+keeps all five kinds. A non-uniform scale of an exploded block is not measured reliably.
+
 ## Editing
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
