@@ -1,4 +1,5 @@
 use super::*;
+use crate::doors::DoorSize;
 use crate::walls::Alignment;
 use curva_document::Unit;
 use curva_document::opo::{Host, OpoObject};
@@ -227,6 +228,7 @@ fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
                 swing_flipped,
                 ..Host::new(wall, 2000.0)
             },
+            DoorSize::default(),
         )
         .expect("preview");
         // The wall, cut, and the door's solids in it, its middle where asked.
@@ -273,4 +275,462 @@ fn walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away() {
     doc.refresh_history();
     let (_, hi) = bounds(&shapes(&doc, first));
     assert!((hi[0] - 5000.0).abs() < 1.0, "{hi:?}");
+}
+
+/// The plan data a built object's copy carries (#987).
+fn plan_of(doc: &Document, id: u64) -> curva_document::plan::PlanData {
+    let built = doc.opo_object(id).expect("object").built.expect("built");
+    doc.definitions()
+        .iter()
+        .find(|d| d.id == built)
+        .and_then(|d| d.plan.clone())
+        .expect("a built copy with plan data")
+}
+
+#[test]
+fn a_wall_plan_hatches_each_layer_with_its_material_definition() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let plan = plan_of(&doc, wall);
+    // The library build-up: plaster, block, plaster.
+    let materials: Vec<&str> = plan
+        .hatches
+        .iter()
+        .map(|h| h.hatch.material.as_str())
+        .collect();
+    assert_eq!(
+        materials,
+        ["plaster", "concrete_block", "plaster"],
+        "{materials:?}"
+    );
+    // The block layer's definition is its line hatch, with angles in radians (45 degrees).
+    let block = &plan.hatches[1].hatch;
+    match &block.spec {
+        Some(curva_document::plan::HatchSpec::Lines { families, .. }) => {
+            assert!((families[0].angle - 45f64.to_radians()).abs() < 1e-12);
+        }
+        other => panic!("block layer has no line hatch: {other:?}"),
+    }
+    // Each layer's outlines lie over the wall, at the model's origin (not moved per wall).
+    let (lo, hi) = bounds(&solids(&doc, wall));
+    for h in &plan.hatches {
+        assert!(h.level == curva_document::plan::Level::Medium);
+        for c in &h.loops {
+            let (a, b) = Shape::Curve(c.clone()).bounds().expect("bounds");
+            for k in 0..2 {
+                assert!(
+                    a[k] >= lo[k] - 1.0 && b[k] <= hi[k] + 1.0,
+                    "{a:?} {b:?} vs {lo:?} {hi:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_door_plan_draws_each_jamb_once_and_points_at_its_own_solids() {
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let plan = plan_of(&doc, doors[0]);
+    // The open leaf is the one area, in the leaf's material; the swing is the one line.
+    assert_eq!(plan.hatches.len(), 1);
+    assert_eq!(plan.hatches[0].hatch.material, "painted_timber");
+    assert_eq!(
+        plan.curves
+            .iter()
+            .filter(|c| c.role == curva_document::plan::PlanRole::Swing)
+            .count(),
+        1
+    );
+    // Each solid is listed once, so no jamb or part is cut twice; a frame is not listed at all.
+    let mut indexes: Vec<usize> = plan.parts.iter().map(|p| p.shape).collect();
+    indexes.sort_unstable();
+    indexes.dedup();
+    assert_eq!(indexes.len(), plan.parts.len(), "a part is listed twice");
+    assert!(plan.parts.iter().all(|p| p.category != "frame"));
+    // Each part's index names its own solid among the copy's shapes.
+    let own = shapes(&doc, doors[0]);
+    for part in &plan.parts {
+        assert!(
+            own.get(part.shape).and_then(Shape::body).is_some(),
+            "{} points at shape {}, not a solid",
+            part.name,
+            part.shape
+        );
+    }
+}
+
+/// The builder as it was before plan data: the same copies, without their plan.
+fn without_plan(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    rebuild(doc, stale)
+        .into_iter()
+        .map(|made| Rebuilt { plan: None, ..made })
+        .collect()
+}
+
+#[test]
+fn an_older_file_gets_its_plan_data_on_open_with_no_undo_step() {
+    curva_document::opo::set_builder(rebuild);
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(without_plan));
+    let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec()));
+    doc.refresh_history();
+    assert!(doc.definitions().iter().all(|d| d.plan.is_none()));
+    let path = std::env::temp_dir().join("curva-plan-data-older.curva");
+    doc.save(&path).expect("saves");
+    let opened = Document::open(&path).expect("opens");
+    assert_eq!(
+        plan_of(&opened, wall).hatches.len(),
+        3,
+        "the plan is made on open"
+    );
+    assert_eq!(
+        opened.undo_mark(),
+        0,
+        "no undo step is recorded for the rebuild"
+    );
+}
+
+/// A file saved by 0.1.8 (its wall, nothing else), as a fixture.
+const SAVED_BY_0_1_8: &[u8] = include_bytes!("../tests/fixtures/wall-0.1.8.curva");
+
+#[test]
+fn a_file_saved_by_0_1_8_gets_its_wall_plan_on_open_and_is_left_unchanged() {
+    curva_document::opo::set_builder(rebuild);
+    // Open a copy, so the fixture in the repository stays as it is.
+    let path = std::env::temp_dir().join("curva-plan-data-0.1.8.curva");
+    std::fs::write(&path, SAVED_BY_0_1_8).expect("writes the copy");
+    let before = std::fs::read(&path).expect("reads");
+    let opened = Document::open(&path).expect("0.1.8 files open");
+    let wall = opened
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(o.shape, Shape::Opo(_)))
+        .expect("the wall")
+        .id;
+    assert_eq!(
+        plan_of(&opened, wall).hatches.len(),
+        3,
+        "the wall gets its plan on open"
+    );
+    assert_eq!(
+        opened.undo_mark(),
+        0,
+        "no undo step is recorded for the rebuild"
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("reads"),
+        before,
+        "the file is not written"
+    );
+}
+
+#[test]
+fn a_door_of_its_own_size_cuts_its_own_opening() {
+    let full = 5000.0 * 230.0 * 2700.0;
+    let opening = |size: DoorSize| {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
+        door.values = size.values();
+        let door = doc.add_opo(door);
+        doc.refresh_history();
+        let (lo, hi) = bounds(&solids(&doc, door));
+        (full - volume(&shapes(&doc, wall)), hi[0] - lo[0])
+    };
+    let (standard, standard_width) = opening(DoorSize::default());
+    let (wide, wide_width) = opening(DoorSize {
+        width: Some(1200.0),
+        height: Some(2400.0),
+    });
+    // 300 wider and 300 higher, right through the 230 wall.
+    let more = (1200.0 * 2400.0 - 900.0 * 2100.0) * 230.0;
+    assert!(
+        (wide - standard - more).abs() < 0.05 * more,
+        "{standard} {wide}"
+    );
+    assert!(
+        (wide_width - standard_width - 300.0).abs() < 1.0,
+        "{standard_width} {wide_width}"
+    );
+}
+
+#[test]
+fn an_edit_of_a_walls_height_rebuilds_it_and_one_undo_puts_it_back() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    // 3.0 m, from the 2.7 m the wall had: the values hold metres, as OPO's do.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("unconnected_height".into(), serde_json::json!(3.0));
+    });
+    let after = volume(&shapes(&doc, wall));
+    let want = before * 3000.0 / 2700.0;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+    assert!(doc.undo(), "the edit is an undo step");
+    let restored = volume(&shapes(&doc, wall));
+    assert!((restored - before).abs() < 1e-6 * before, "{restored}");
+    // The wall keeps the 2.7 m it had: the edit is what the undo takes back.
+    let height = doc
+        .opo_object(wall)
+        .and_then(|o| o.values.get("unconnected_height"))
+        .and_then(serde_json::Value::as_f64);
+    assert_eq!(height, Some(2.7));
+}
+
+#[test]
+fn flipping_a_door_is_one_undo_step() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    let flipped = |doc: &Document| {
+        doc.opo_object(door)
+            .and_then(|o| o.host)
+            .is_some_and(|h| h.swing_flipped)
+    };
+    assert!(!flipped(&doc));
+    doc.edit_opo(door, |object| {
+        if let Some(host) = object.host.as_mut() {
+            host.swing_flipped = true;
+        }
+    });
+    assert!(flipped(&doc), "the door swings the other way");
+    assert!(doc.undo());
+    assert!(!flipped(&doc), "one undo puts the swing back");
+}
+
+#[test]
+fn an_edit_that_changes_nothing_is_no_undo_step() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    doc.edit_opo(wall, |_| {});
+    assert!(!doc.undo(), "nothing to undo");
+}
+
+/// A wall's default value for one OPO parameter.
+fn wall_default(name: &str) -> serde_json::Value {
+    crate::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .expect("a wall parameter")
+        .default
+}
+
+/// The lowest and highest point of a wall's solids, in the document's unit (millimetres here).
+fn wall_extent(doc: &Document, wall: u64) -> (Point, Point) {
+    bounds(&solids(doc, wall))
+}
+
+#[test]
+fn a_layers_thickness_changes_the_wall_in_3d() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    let mut layers = wall_default("layers");
+    let thicknesses = |layers: &serde_json::Value| -> Vec<f64> {
+        layers
+            .as_array()
+            .expect("layers")
+            .iter()
+            .map(|l| l["thickness"].as_f64().expect("a thickness"))
+            .collect()
+    };
+    let default_total: f64 = thicknesses(&layers).iter().sum();
+    let first = thicknesses(&layers)[0];
+    layers.as_array_mut().expect("layers")[0]["thickness"] = serde_json::json!(first * 2.0);
+    doc.edit_opo(wall, |object| {
+        object.values.insert("layers".into(), layers.clone());
+    });
+    let after = volume(&shapes(&doc, wall));
+    // The wall is as thick as its layers now: the first one doubled, so the thickness grows by it.
+    let want = before * (default_total + first) / default_total;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+}
+
+#[test]
+fn the_alignment_moves_the_wall_across_the_drawn_line() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (centre_lo, centre_hi) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    let (lo, hi) = wall_extent(&doc, wall);
+    // Same thickness, but it no longer straddles the line.
+    assert!(((hi[1] - lo[1]) - (centre_hi[1] - centre_lo[1])).abs() < 1e-6);
+    assert!(
+        (lo[1] - centre_lo[1]).abs() > 1.0,
+        "{lo:?} vs {centre_lo:?}"
+    );
+}
+
+#[test]
+fn a_base_offset_lifts_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (base, _) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("base_offset".into(), serde_json::json!(0.5));
+    });
+    let (lifted, _) = wall_extent(&doc, wall);
+    assert!(
+        (lifted[2] - base[2] - 500.0).abs() < 1e-6,
+        "{lifted:?} vs {base:?}"
+    );
+}
+
+#[test]
+fn a_top_offset_raises_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    // A top offset is for a wall topped by its storey, not by its own height.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_mode".into(), serde_json::json!("storey"));
+    });
+    let (_, top) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_offset".into(), serde_json::json!(0.5));
+    });
+    let (_, raised) = wall_extent(&doc, wall);
+    assert!(
+        (raised[2] - top[2] - 500.0).abs() < 1e-6,
+        "{raised:?} vs {top:?}"
+    );
+}
+
+/// The extent of shapes along each axis: their overall size.
+fn extent(shapes: &[Shape]) -> [f64; 3] {
+    let (lo, hi) = bounds(shapes);
+    [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]]
+}
+
+#[test]
+fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
+    let door_of = |width: Option<f64>| {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
+        door.values = DoorSize {
+            width,
+            height: None,
+        }
+        .values();
+        let door = doc.add_opo(door);
+        doc.refresh_history();
+        (doc, wall, door)
+    };
+    let (std_doc, std_wall, std_door) = door_of(None);
+    let (wide_doc, wide_wall, wide_door) = door_of(Some(1000.0));
+
+    // The opening: 100 mm wider than the standard 900, through the 230 wall, 2100 high.
+    let cut = |doc: &Document, wall: u64| 5000.0 * 230.0 * 2700.0 - volume(&shapes(doc, wall));
+    let more = cut(&wide_doc, wide_wall) - cut(&std_doc, std_wall);
+    assert!(
+        (more - 100.0 * 2100.0 * 230.0).abs() < 0.05 * 100.0 * 2100.0 * 230.0,
+        "{more}"
+    );
+
+    // The plan's parts: each trim solid is 100 mm longer across the door's width.
+    let (std_plan, wide_plan) = (plan_of(&std_doc, std_door), plan_of(&wide_doc, wide_door));
+    let std_shapes = shapes(&std_doc, std_door);
+    let wide_shapes = shapes(&wide_doc, wide_door);
+    assert_eq!(std_plan.parts.len(), wide_plan.parts.len());
+    let trims: Vec<(usize, usize)> = std_plan
+        .parts
+        .iter()
+        .zip(&wide_plan.parts)
+        .filter(|(s, _)| s.name == "Stop" || s.name == "Casing")
+        .map(|(s, w)| (s.shape, w.shape))
+        .collect();
+    assert!(!trims.is_empty());
+    for (s, w) in trims {
+        let grow = extent(&wide_shapes[w..=w])[0] - extent(&std_shapes[s..=s])[0];
+        assert!((grow - 100.0).abs() < 1.0, "a trim grew {grow}");
+    }
+
+    // The open leaf in the plan: its loops are 100 mm longer.
+    let leaf_extent = |plan: &curva_document::plan::PlanData| {
+        let curves: Vec<Shape> = plan.hatches[0]
+            .loops
+            .iter()
+            .map(|c| Shape::Curve(c.clone()))
+            .collect();
+        let e = extent(&curves);
+        e[0].max(e[1])
+    };
+    let leaf_grow = leaf_extent(&wide_plan) - leaf_extent(&std_plan);
+    assert!((leaf_grow - 100.0).abs() < 1.0, "the leaf grew {leaf_grow}");
+
+    // The swing: its arc reaches 100 mm further, the leaf's width.
+    let swing_extent = |plan: &curva_document::plan::PlanData| {
+        let curves: Vec<Shape> = plan
+            .curves
+            .iter()
+            .filter(|c| c.role == curva_document::plan::PlanRole::Swing)
+            .map(|c| Shape::Curve(c.curve.clone()))
+            .collect();
+        let e = extent(&curves);
+        e[0].max(e[1])
+    };
+    let swing_grow = swing_extent(&wide_plan) - swing_extent(&std_plan);
+    assert!(
+        (swing_grow - 100.0).abs() < 1.0,
+        "the swing grew {swing_grow}"
+    );
 }

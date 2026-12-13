@@ -245,6 +245,19 @@ impl Writer<'_> {
         record
     }
 
+    /// An object's name as XDATA under Curva's application name, registered the first time
+    /// (#1149). Rhino may ignore it.
+    fn name_out(&mut self, name: &str) -> acadrust::xdata::ExtendedDataRecord {
+        if self.cad.app_ids.get(NAME_APP).is_none() {
+            let mut app = acadrust::tables::AppId::new(NAME_APP);
+            acadrust::tables::TableEntry::set_handle(&mut app, self.cad.allocate_handle());
+            let _ = self.cad.app_ids.add(app);
+        }
+        let mut record = acadrust::xdata::ExtendedDataRecord::new(NAME_APP);
+        record.add_value(XDataValue::String(name.to_owned()));
+        record
+    }
+
     /// The DXF layer for a Curva layer, made the first time it is needed.
     fn layer(&mut self, id: u64) -> String {
         if let Some(name) = self.layers.get(&id) {
@@ -382,9 +395,14 @@ impl Writer<'_> {
         // User text as Rhino's DXF writes it: XDATA under "Rhino", each key and value in braces.
         let user_text =
             (!object.user_text.is_empty()).then(|| self.user_text_out(&object.user_text));
+        // The object's name, under Curva's own application name (#1149).
+        let name = (!object.name.is_empty()).then(|| self.name_out(&object.name));
         for entity in made.iter_mut() {
             let common = entity.common_mut();
             if let Some(record) = &user_text {
+                common.extended_data.upsert_record(record.clone());
+            }
+            if let Some(record) = &name {
                 common.extended_data.upsert_record(record.clone());
             }
             common.layer.clone_from(&layer);

@@ -2,6 +2,8 @@
 
 mod big_turns;
 mod camera;
+#[cfg(test)]
+mod census;
 mod circles;
 mod detail_view;
 mod device_turn;
@@ -17,11 +19,14 @@ mod mesh_wires;
 mod meshes;
 mod outline;
 mod outlines;
+pub mod page_hatch;
 mod palette;
 mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
+#[cfg(test)]
+mod shared_device;
 mod simplify;
 mod snap;
 mod styles;
