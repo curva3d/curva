@@ -89,6 +89,7 @@ pub use mesh_collapse_edge::CollapseRefusal;
 pub use mesh_intersect::{CoplanarFaces, MeshIntersections, intersect_meshes};
 pub use mesh_ngon_groups::{NgonGroup, boundary_loops};
 pub use mesh_offset::OffsetDirection;
+pub use mesh_outline::OutlineLoop;
 pub use mesh_split::{SplitOptions, split_mesh};
 pub use mesh_split_curve::SplitCurveError;
 pub use mesh_split_edge::SplitRefusal;
