@@ -226,12 +226,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
-        "meshfromlines" => {
-            // Lines closing a loop, and the face they make.
-            let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
-            pen.path_in(&corners, true, pen.accent());
-            pen.line((2.0, 4.0), (18.0, 18.0));
-        }
+        "meshfromlines" => mesh_from_lines(pen),
         "meshpolyline" => {
             // A closed polyline and the triangles that fill it.
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
@@ -280,6 +275,13 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         _ => return false,
     }
     true
+}
+
+/// MeshFromLines' icon: lines closing a loop, and the face they make.
+fn mesh_from_lines(pen: &Pen<'_>) {
+    let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
+    pen.path_in(&corners, true, pen.accent());
+    pen.line((2.0, 4.0), (18.0, 18.0));
 }
 
 /// Draws the icon `key` if it is AddNgonsToMesh's or DeleteMeshNgons's; returns whether it was.
