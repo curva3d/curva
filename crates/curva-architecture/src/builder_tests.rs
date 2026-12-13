@@ -1,4 +1,5 @@
 use super::*;
+use crate::doors::DoorSize;
 use crate::walls::Alignment;
 use curva_document::Unit;
 use curva_document::opo::{Host, OpoObject};
@@ -227,6 +228,7 @@ fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
                 swing_flipped,
                 ..Host::new(wall, 2000.0)
             },
+            DoorSize::default(),
         )
         .expect("preview");
         // The wall, cut, and the door's solids in it, its middle where asked.
@@ -430,5 +432,124 @@ fn a_file_saved_by_0_1_8_gets_its_wall_plan_on_open_and_is_left_unchanged() {
         std::fs::read(&path).expect("reads"),
         before,
         "the file is not written"
+    );
+}
+
+#[test]
+fn a_door_of_its_own_size_cuts_its_own_opening() {
+    let full = 5000.0 * 230.0 * 2700.0;
+    let opening = |size: DoorSize| {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
+        door.values = size.values();
+        let door = doc.add_opo(door);
+        doc.refresh_history();
+        let (lo, hi) = bounds(&solids(&doc, door));
+        (full - volume(&shapes(&doc, wall)), hi[0] - lo[0])
+    };
+    let (standard, standard_width) = opening(DoorSize::default());
+    let (wide, wide_width) = opening(DoorSize {
+        width: Some(1200.0),
+        height: Some(2400.0),
+    });
+    // 300 wider and 300 higher, right through the 230 wall.
+    let more = (1200.0 * 2400.0 - 900.0 * 2100.0) * 230.0;
+    assert!(
+        (wide - standard - more).abs() < 0.05 * more,
+        "{standard} {wide}"
+    );
+    assert!(
+        (wide_width - standard_width - 300.0).abs() < 1.0,
+        "{standard_width} {wide_width}"
+    );
+}
+
+/// The extent of shapes along each axis: their overall size.
+fn extent(shapes: &[Shape]) -> [f64; 3] {
+    let (lo, hi) = bounds(shapes);
+    [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]]
+}
+
+#[test]
+fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
+    let door_of = |width: Option<f64>| {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
+        door.values = DoorSize {
+            width,
+            height: None,
+        }
+        .values();
+        let door = doc.add_opo(door);
+        doc.refresh_history();
+        (doc, wall, door)
+    };
+    let (std_doc, std_wall, std_door) = door_of(None);
+    let (wide_doc, wide_wall, wide_door) = door_of(Some(1000.0));
+
+    // The opening: 100 mm wider than the standard 900, through the 230 wall, 2100 high.
+    let cut = |doc: &Document, wall: u64| 5000.0 * 230.0 * 2700.0 - volume(&shapes(doc, wall));
+    let more = cut(&wide_doc, wide_wall) - cut(&std_doc, std_wall);
+    assert!(
+        (more - 100.0 * 2100.0 * 230.0).abs() < 0.05 * 100.0 * 2100.0 * 230.0,
+        "{more}"
+    );
+
+    // The plan's parts: each trim solid is 100 mm longer across the door's width.
+    let (std_plan, wide_plan) = (plan_of(&std_doc, std_door), plan_of(&wide_doc, wide_door));
+    let std_shapes = shapes(&std_doc, std_door);
+    let wide_shapes = shapes(&wide_doc, wide_door);
+    assert_eq!(std_plan.parts.len(), wide_plan.parts.len());
+    let trims: Vec<(usize, usize)> = std_plan
+        .parts
+        .iter()
+        .zip(&wide_plan.parts)
+        .filter(|(s, _)| s.name == "Stop" || s.name == "Casing")
+        .map(|(s, w)| (s.shape, w.shape))
+        .collect();
+    assert!(!trims.is_empty());
+    for (s, w) in trims {
+        let grow = extent(&wide_shapes[w..=w])[0] - extent(&std_shapes[s..=s])[0];
+        assert!((grow - 100.0).abs() < 1.0, "a trim grew {grow}");
+    }
+
+    // The open leaf in the plan: its loops are 100 mm longer.
+    let leaf_extent = |plan: &curva_document::plan::PlanData| {
+        let curves: Vec<Shape> = plan.hatches[0]
+            .loops
+            .iter()
+            .map(|c| Shape::Curve(c.clone()))
+            .collect();
+        let e = extent(&curves);
+        e[0].max(e[1])
+    };
+    let leaf_grow = leaf_extent(&wide_plan) - leaf_extent(&std_plan);
+    assert!((leaf_grow - 100.0).abs() < 1.0, "the leaf grew {leaf_grow}");
+
+    // The swing: its arc reaches 100 mm further, the leaf's width.
+    let swing_extent = |plan: &curva_document::plan::PlanData| {
+        let curves: Vec<Shape> = plan
+            .curves
+            .iter()
+            .filter(|c| c.role == curva_document::plan::PlanRole::Swing)
+            .map(|c| Shape::Curve(c.curve.clone()))
+            .collect();
+        let e = extent(&curves);
+        e[0].max(e[1])
+    };
+    let swing_grow = swing_extent(&wide_plan) - swing_extent(&std_plan);
+    assert!(
+        (swing_grow - 100.0).abs() < 1.0,
+        "the swing grew {swing_grow}"
     );
 }
