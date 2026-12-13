@@ -236,7 +236,7 @@ pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), Wa
 }
 
 /// The built-in wall type, loaded once.
-fn wall_type() -> Result<&'static (Library, Object), WallError> {
+pub(crate) fn wall_type() -> Result<&'static (Library, Object), WallError> {
     static WALL: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
     WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
         .as_ref()
@@ -675,6 +675,7 @@ mod tests {
                 at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
                 hinge_flipped: flipped,
                 swing_flipped: flipped,
+                ..DoorPlacement::default()
             })
             .collect();
         let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
