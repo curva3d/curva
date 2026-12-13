@@ -1,0 +1,163 @@
+//! IFC on Curva's list of formats (#990): the model's walls and doors written as an IFC file, as
+//! `Export` offers it. Each thing the file does not hold is listed in the command bar, as DXF
+//! lists what it leaves out. IFC is an export only: nothing opens or imports an `.ifc` file.
+
+use crate::ifc;
+use curva_document::Document;
+use curva_document::formats::{Done, Format as Listed};
+use std::path::Path;
+use std::time::SystemTime;
+
+/// `.ifc` files, as the list holds them: written from the model, never read back.
+#[must_use]
+pub fn ifc() -> Listed {
+    Listed {
+        export: Some(export),
+        ..Listed::new("files.ifc", &["ifc"])
+    }
+}
+
+/// The model's walls and doors written to `path` as an IFC file, through a partial file so a
+/// failed write never leaves half a building. The file's time stamp is the time of this call.
+fn export(doc: &Document, only: Option<&[u64]>, path: &Path, shown: &str) -> Result<Done, String> {
+    if only.is_some() {
+        return Err(
+            "an IFC file holds the whole model, so use Export, not ExportSelected".to_owned(),
+        );
+    }
+    let exported = ifc::export(doc, &iso_utc(SystemTime::now())).map_err(|e| e.to_string())?;
+    let partial = path.with_extension("partial");
+    std::fs::write(&partial, &exported.bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
+    Ok(Done {
+        key: "done.export_ifc",
+        args: vec![shown.to_owned(), summary(&exported.left_out)],
+    })
+}
+
+/// What the file leaves out, for the command bar: the first few things by name, then how many
+/// more. A drawing can leave out hundreds of lines, so the bar never lists them all.
+fn summary(left_out: &[String]) -> String {
+    const NAMED: usize = 5;
+    if left_out.is_empty() {
+        return "walls and doors written, nothing left out".to_owned();
+    }
+    let named = left_out
+        .iter()
+        .take(NAMED)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    let more = left_out.len().saturating_sub(NAMED);
+    let tail = if more > 0 {
+        format!("; and {more} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "walls and doors written; left out {}: {named}{tail}",
+        left_out.len()
+    )
+}
+
+/// `time` in UTC to the second, as ISO 8601 with no zone: the form IFC writes its time stamp in.
+fn iso_utc(time: SystemTime) -> String {
+    let seconds = time
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    let (year, month, day) = civil(days);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
+        of_day / 3600,
+        of_day % 3600 / 60,
+        of_day % 60
+    )
+}
+
+/// The civil date (year, month, day) of `days` after 1970-01-01, by Howard Hinnant's algorithm.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::doors::DOOR_TYPE;
+    use crate::walls::WALL_TYPE;
+    use curva_document::opo::{Host, OpoObject, PATH};
+    use ifc_lite_core::EntityScanner;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn the_time_stamp_is_iso_8601_in_utc() {
+        assert_eq!(iso_utc(UNIX_EPOCH), "1970-01-01T00:00:00");
+        let leap_day = UNIX_EPOCH + Duration::from_secs(951_782_400);
+        assert_eq!(iso_utc(leap_day), "2000-02-29T00:00:00");
+        let later = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        assert_eq!(iso_utc(later), "2023-11-14T22:13:20");
+    }
+
+    #[test]
+    fn the_summary_names_the_first_five_things_left_out() {
+        assert_eq!(summary(&[]), "walls and doors written, nothing left out");
+        let few = vec!["a".to_owned(), "b".to_owned()];
+        assert_eq!(summary(&few), "walls and doors written; left out 2: a; b");
+        let many: Vec<String> = (1..=7).map(|i| format!("thing {i}")).collect();
+        assert_eq!(
+            summary(&many),
+            "walls and doors written; left out 7: thing 1; thing 2; thing 3; thing 4; \
+             thing 5; and 2 more"
+        );
+    }
+
+    #[test]
+    fn a_wall_and_its_door_export_and_read_back() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        let path = std::env::temp_dir().join(format!("curva-ifc-{}.ifc", std::process::id()));
+        let done = export(&doc, None, &path, "house.ifc").expect("exports");
+        assert_eq!(done.key, "done.export_ifc");
+        assert_eq!(done.args[0], "house.ifc");
+        let text = std::fs::read_to_string(&path).expect("the file was written");
+        let _ = std::fs::remove_file(&path);
+        // IFClite reads the file back: each entity's type, as its scanner finds it.
+        let mut kinds = Vec::new();
+        let mut scanner = EntityScanner::new(&text);
+        while let Some((_, kind, _, _)) = scanner.next_entity() {
+            kinds.push(kind);
+        }
+        for kind in ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR"] {
+            assert_eq!(
+                kinds.iter().filter(|k| **k == kind).count(),
+                1,
+                "{kind} in {kinds:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn selecting_objects_is_refused_and_writes_nothing() {
+        let doc = Document::default();
+        let path = std::env::temp_dir().join(format!("curva-ifc-sel-{}.ifc", std::process::id()));
+        assert!(export(&doc, Some(&[1_u64][..]), &path, "house.ifc").is_err());
+        assert!(!path.exists());
+    }
+}

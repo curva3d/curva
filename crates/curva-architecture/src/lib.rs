@@ -11,6 +11,7 @@ mod corner_heights;
 pub mod doors;
 mod hatch_defs;
 pub mod ifc;
+pub mod ifc_format;
 mod joins;
 pub mod settings;
 pub mod wall_types;
