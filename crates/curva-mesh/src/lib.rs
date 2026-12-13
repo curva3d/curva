@@ -72,6 +72,7 @@ mod transform;
 mod triangulate;
 mod truncated_cone;
 mod weld_angle;
+mod weld_picked;
 
 pub use check::MeshCheck;
 pub use curva_kernel::Point;
