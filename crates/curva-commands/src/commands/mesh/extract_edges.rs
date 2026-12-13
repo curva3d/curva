@@ -163,16 +163,18 @@ mod tests {
         Mesh::new(points, &faces).unwrap()
     }
 
-    /// The curves ExtractMeshEdges makes from `mesh` when the mesh is selected, with these option
-    /// lines typed before Enter accepts the options.
-    fn extracted(mesh: Mesh, options: &[&str]) -> Vec<Curve> {
+    /// The curves ExtractMeshEdges makes from `mesh` when the mesh is selected, with these options.
+    /// A selected mesh answers the command's only step at once, so the options cannot be typed in
+    /// after it: they are set as remembered, as Rhino keeps them from one run to the next.
+    fn extracted(mesh: Mesh, by: &str, range: (f64, f64), join: bool) -> Vec<Curve> {
         let mut doc = Document::default();
         let id = doc.add_shape(Shape::Mesh(mesh));
         doc.select(&[id]);
-        let mut lines = vec!["extractmeshedges"];
-        lines.extend_from_slice(options);
-        lines.push("");
-        run(&mut doc, &lines);
+        doc.remember_text("extractmeshedges.extractby", by);
+        doc.remember("extractmeshedges.greaterthanangle", range.0);
+        doc.remember("extractmeshedges.lessthanangle", range.1);
+        doc.remember("extractmeshedges.joinresults", f64::from(u8::from(join)));
+        run(&mut doc, &["extractmeshedges"]);
         doc.state()
             .objects
             .iter()
@@ -186,7 +188,7 @@ mod tests {
     #[test]
     fn an_unwelded_box_gives_its_twelve_edges_as_lines() {
         // Measured in Rhino 8 (default options): 12 lines of 10.0.
-        let edges = extracted(unwelded_box(), &[]);
+        let edges = extracted(unwelded_box(), "Unwelded", (0.0, 0.0), false);
         assert_eq!(edges.len(), 12);
         assert!(edges.iter().all(|c| matches!(c, Curve::Line { .. })));
     }
@@ -194,7 +196,7 @@ mod tests {
     #[test]
     fn a_naked_strip_joins_into_one_closed_polyline() {
         // Measured in Rhino 8: the naked boundary, joined, is one closed loop.
-        let edges = extracted(strip(), &["ExtractBy", "Naked", "JoinResults"]);
+        let edges = extracted(strip(), "Naked", (0.0, 0.0), true);
         assert_eq!(edges.len(), 1);
         assert!(matches!(&edges[0], Curve::Polyline { closed: true, .. }));
     }
@@ -203,42 +205,16 @@ mod tests {
     fn break_angle_takes_the_box_edges_when_the_range_holds_ninety() {
         // Measured in Rhino 8 on a welded box: its edges are at 90, so a range holding 90 takes all
         // twelve, and 0 to 89 or 91 to 180 take none.
-        let all = [
-            "ExtractBy",
-            "BreakAngle",
-            "GreaterThanAngle",
-            "0",
-            "LessThanAngle",
-            "180",
-        ];
-        let ninety = [
-            "ExtractBy",
-            "BreakAngle",
-            "GreaterThanAngle",
-            "0",
-            "LessThanAngle",
-            "90",
-        ];
-        let low = [
-            "ExtractBy",
-            "BreakAngle",
-            "GreaterThanAngle",
-            "0",
-            "LessThanAngle",
-            "89",
-        ];
-        let high = [
-            "ExtractBy",
-            "BreakAngle",
-            "GreaterThanAngle",
-            "91",
-            "LessThanAngle",
-            "180",
-        ];
-        assert_eq!(extracted(welded_box(), &all).len(), 12);
-        assert_eq!(extracted(welded_box(), &ninety).len(), 12);
-        assert!(extracted(welded_box(), &low).is_empty());
-        assert!(extracted(welded_box(), &high).is_empty());
+        assert_eq!(
+            extracted(welded_box(), "BreakAngle", (0.0, 180.0), false).len(),
+            12
+        );
+        assert_eq!(
+            extracted(welded_box(), "BreakAngle", (0.0, 90.0), false).len(),
+            12
+        );
+        assert!(extracted(welded_box(), "BreakAngle", (0.0, 89.0), false).is_empty());
+        assert!(extracted(welded_box(), "BreakAngle", (91.0, 180.0), false).is_empty());
     }
 
     #[test]
@@ -249,15 +225,14 @@ mod tests {
             Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap(),
         ));
         doc.select(&[id]);
-        run(&mut doc, &["extractmeshedges", ""]);
+        run(&mut doc, &["extractmeshedges"]);
         assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]
     fn nothing_extracted_makes_nothing_and_no_error() {
-        // As on a welded closed box with Unwelded, which Rhino measured: nothing is taken, and Rhino
-        // prints nothing. A closed mesh has no naked edges, so Naked takes none either.
-        let mut doc = Document::default();
+        // A closed tetrahedron has no naked edges, so Naked takes none, and nothing is made. (Rhino
+        // prints nothing in that case; the message is not checked here.)
         let faces: [[u32; 3]; 4] = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]];
         let mesh = Mesh::new(
             vec![
@@ -269,9 +244,6 @@ mod tests {
             &faces,
         )
         .unwrap();
-        let id = doc.add_shape(Shape::Mesh(mesh));
-        doc.select(&[id]);
-        run(&mut doc, &["extractmeshedges", "ExtractBy", "Naked", ""]);
-        assert_eq!(doc.state().objects.len(), 1);
+        assert!(extracted(mesh, "Naked", (0.0, 0.0), false).is_empty());
     }
 }
