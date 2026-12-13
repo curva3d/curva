@@ -64,7 +64,12 @@ fn rectangle_grid(points: &[Point]) -> Option<(Vec<Point>, Vec<[u32; 4]>)> {
     let mut faces = Vec::with_capacity(CELLS * CELLS);
     for i in 0..CELLS {
         for j in 0..CELLS {
-            let quad = [index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)];
+            let quad = [
+                index(i, j),
+                index(i + 1, j),
+                index(i + 1, j + 1),
+                index(i, j + 1),
+            ];
             faces.push(if flip {
                 [quad[0], quad[3], quad[2], quad[1]]
             } else {

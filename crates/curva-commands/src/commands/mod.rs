@@ -532,6 +532,8 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
+        // Asks for its outlines and makes the meshes at once, as Rhino does: nothing to preview.
+        "PlanarMesh",
         "Loft",
         "BooleanUnion",
     ];
@@ -548,7 +550,6 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
-        "PlanarMesh", // Needs closed planar outlines; no preview test yet.
         "MultiPipe",
         "Bevel",
         "OffsetSubD",
@@ -1187,7 +1188,14 @@ mod tests {
     fn completion_finds_aliases_and_puts_an_exact_match_first() {
         assert_eq!(
             completions("pl"),
-            ["Polyline", "Plane", "Plan", "PlanarSrf", "Print"]
+            [
+                "Polyline",
+                "Plane",
+                "Plan",
+                "PlanarMesh",
+                "PlanarSrf",
+                "Print"
+            ]
         );
         assert_eq!(
             completions("c"),

@@ -70,7 +70,10 @@ mod tests {
             .objects
             .iter()
             .filter_map(|o| match &o.shape {
-                Shape::Mesh(m) => Some((m.faces().count(), m.faces().filter(|f| f.len() == 4).count())),
+                Shape::Mesh(m) => Some((
+                    m.faces().count(),
+                    m.faces().filter(|f| f.len() == 4).count(),
+                )),
                 _ => None,
             })
             .collect()
@@ -103,5 +106,34 @@ mod tests {
         let open = Curve::polyline(rectangle(2.0, 2.0), false).unwrap();
         let circle = Curve::circle([0.0; 3], 1.0).unwrap();
         assert!(made(vec![open, circle]).is_empty());
+    }
+
+    /// PlanarMesh has no preview: it asks for the outlines and makes the meshes at once, as Rhino
+    /// does, so nothing is shown while it asks and the model changes only once they are chosen.
+    #[test]
+    fn nothing_is_previewed_while_the_outlines_are_asked_for() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::polyline(rectangle(4.0, 2.0), true).unwrap());
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "planarmesh");
+        assert!(processor.is_running());
+        assert!(
+            processor
+                .preview(&doc, Some([2.0, 1.0, 0.0]), "")
+                .is_empty()
+        );
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "nothing changes while it asks"
+        );
+        doc.select(&[id]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "the mesh comes once the outline is chosen"
+        );
     }
 }
