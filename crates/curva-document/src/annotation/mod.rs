@@ -136,7 +136,10 @@ impl Annotation {
                 h.with_loops(
                     h.loops
                         .iter()
-                        .map(|c| c.mapped_affine(*m).unwrap_or_else(|_| c.clone()))
+                        .map(|c| {
+                            c.mapped_affine_keeping_kind(*m)
+                                .unwrap_or_else(|_| c.clone())
+                        })
                         .collect(),
                     &point,
                     &direction,
@@ -670,5 +673,49 @@ mod tests {
         let inside = arc_length(0.0, 120.0, 6.0).parts(style, 1.0, String::new());
         let (a, b) = inside.lines[0];
         assert!(b[0] < a[0]);
+    }
+
+    #[test]
+    fn a_circular_hatch_loop_stays_a_circle_under_a_move_and_turn_and_not_under_a_stretch() {
+        let hatch = Annotation::Hatch(Hatch {
+            loops: vec![curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap()],
+            pattern: "Solid".to_owned(),
+            scale: 1.0,
+            rotation: 0.0,
+            base: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        });
+        // A quarter turn about Z, then a move to (3, 4, 0).
+        let turn_and_move = [
+            [0.0, 1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [3.0, 4.0, 0.0, 1.0],
+        ];
+        let Annotation::Hatch(moved) = hatch.placed(&turn_and_move) else {
+            panic!("the hatch became something else");
+        };
+        let curva_kernel::Curve::Circle { centre, radius, .. } = moved.loops[0] else {
+            panic!("the circle became {:?}", moved.loops[0]);
+        };
+        assert!((centre[0] - 3.0).abs() < 1e-9 && (centre[1] - 4.0).abs() < 1e-9);
+        assert!(centre[2].abs() < 1e-9);
+        assert!((radius - 5.0).abs() < 1e-9);
+        // Stretched in X only: an ellipse, which is a spline.
+        let stretch = [
+            [2.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let Annotation::Hatch(wide) = hatch.placed(&stretch) else {
+            panic!("the hatch became something else");
+        };
+        assert!(
+            matches!(wide.loops[0], curva_kernel::Curve::Nurbs { .. }),
+            "{:?}",
+            wide.loops[0]
+        );
     }
 }
