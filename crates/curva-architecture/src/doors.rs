@@ -23,7 +23,7 @@ pub fn door_type_file() -> &'static [u8] {
 }
 
 /// The built-in door type, loaded once.
-fn door_type() -> Result<&'static (Library, Object), WallError> {
+pub(crate) fn door_type() -> Result<&'static (Library, Object), WallError> {
     static DOOR: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
     DOOR.get_or_init(|| built_in(DOOR_TYPE, DOOR_OBJECT))
         .as_ref()
