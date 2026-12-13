@@ -37,6 +37,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "wall-frame-first" => wall_frame_first(),
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
+        "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels and gumball"
@@ -1067,6 +1068,41 @@ fn ghosts_gone(c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<Stri
     } else {
         Err(format!("{left} ghosted corners still drawn ({line})"))
     }
+}
+
+/// Frames the view on the box typed by `box_keyboard`, far from the origin, so the picture shows it.
+fn frame_far_box(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let margin = 500.0;
+    c.frame_all(
+        [20000.0 - margin, 20000.0 - margin, -margin],
+        [22000.0 + margin, 22000.0 + margin, 2000.0 + margin],
+    );
+    Ok("view framed on the box".to_owned())
+}
+
+/// A Box typed from the keyboard far from the origin, probed and checked like the wall, to see
+/// whether other solids leave the same ghost.
+fn box_keyboard() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("20000,20000,0"),
+        Step::Enter,
+        Step::Type("22000,22000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Wait(6),
+        Step::Do("probe: typed box placed", probe),
+        Step::Wait(60),
+        Step::Do("probe: typed box, 66 frames on", probe),
+        Step::Check("ghosts: nothing drawn after the box ends", ghosts_gone),
+        Step::Do("frame the box", frame_far_box),
+        Step::Wait(SETTLE),
+        Step::Picture("keyboard-box.png"),
+    ]
 }
 
 // ---- Check 4d: FilletEdge's preview (docs/releasing.md item 4) ----
