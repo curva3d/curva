@@ -536,6 +536,34 @@ mod tests {
         assert_eq!(outlines.pick(&camera, at, SIZE, 1.0), Some(id));
     }
 
+    #[test]
+    fn a_letter_s_fill_is_an_annotation_face() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let mut doc = Document::default();
+        doc.add_annotation(Annotation::Text(Text {
+            content: "I".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 40.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let kinds: Vec<crate::FaceKind> = Outlines::of(doc.state())
+            .faces
+            .iter()
+            .map(|faces| faces.face_kind)
+            .collect();
+        assert!(!kinds.is_empty(), "a letter has a fill");
+        assert!(
+            kinds
+                .iter()
+                .all(|kind| *kind == crate::FaceKind::Annotation),
+            "every letter's fill is an annotation face: {kinds:?}"
+        );
+    }
+
     fn one_point() -> (Outlines, u64) {
         let mut doc = Document::default();
         let id = doc.add(Curve::Point {

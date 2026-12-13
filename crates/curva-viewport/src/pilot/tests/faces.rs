@@ -205,7 +205,7 @@ fn faces_seen(kind: FaceKind, style: &ViewStyle) -> Option<[u8; 4]> {
 fn annotation_fills_show_in_wireframe_and_body_faces_do_not() {
     let _turn = one_at_a_time();
     let wireframe = ViewStyle::wireframe();
-    let Some(fill) = faces_seen(FaceKind::Given, &wireframe) else {
+    let Some(fill) = faces_seen(FaceKind::Annotation, &wireframe) else {
         return;
     };
     assert_ne!(

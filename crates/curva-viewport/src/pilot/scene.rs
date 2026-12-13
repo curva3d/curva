@@ -108,8 +108,8 @@ fn group_faces(faces: &[MeshVertex], most: usize) -> HashMap<PartKey, Triangles>
     let mut pieces: HashMap<(u32, [u32; 3], bool), u32> = HashMap::new();
     for triangle in faces.as_chunks::<3>().0 {
         let (object, colour) = (triangle[0].object, triangle[0].colour.map(f32::to_bits));
-        // An annotation's fills (kind Given) are kept apart from the faces hidden with the bodies.
-        let fills = triangle[0].kind == FaceKind::Given;
+        // An annotation's fills (kind Annotation) stay apart from the faces hidden with the bodies.
+        let fills = triangle[0].kind == FaceKind::Annotation;
         let piece = pieces.entry((object, colour, fills)).or_default();
         if groups
             .get(&(object, colour, *piece, fills))
@@ -813,16 +813,18 @@ mod tests {
         let groups = group_faces(&faces, 9);
         let grey = [0.5f32; 3].map(f32::to_bits);
         let sizes: Vec<usize> = (0..3)
-            .map(|piece| groups[&(0, grey, piece, true)].0.len())
+            .map(|piece| groups[&(0, grey, piece, false)].0.len())
             .collect();
         assert_eq!(
             sizes,
             [9, 9, 3],
             "three triangles a piece, the rest in the last"
         );
-        assert_eq!(groups[&(1, grey, 0, true)].0.len(), 3);
+        assert_eq!(groups[&(1, grey, 0, false)].0.len(), 3);
         assert_eq!(
-            groups[&(0, [0.9f32; 3].map(f32::to_bits), 0, true)].0.len(),
+            groups[&(0, [0.9f32; 3].map(f32::to_bits), 0, false)]
+                .0
+                .len(),
             3
         );
         assert_eq!(groups.len(), 5);
@@ -830,8 +832,8 @@ mod tests {
         assert_eq!(corners, faces.len());
     }
 
-    /// An annotation's fills (kind Given) stay apart from a body's faces of the same object and
-    /// colour, so Wireframe can hide the one and show the other.
+    /// An annotation's fills (kind Annotation) stay apart from a body's faces of the same object
+    /// and colour, so Wireframe can hide the one and show the other.
     #[test]
     fn annotation_fills_are_kept_apart_from_a_body_s_faces_of_the_same_colour() {
         let body = triangle(0, [0.5; 3]).map(|corner| MeshVertex {
@@ -839,7 +841,10 @@ mod tests {
             ..corner
         });
         let mut faces = body.to_vec();
-        faces.extend(triangle(0, [0.5; 3]));
+        faces.extend(triangle(0, [0.5; 3]).map(|corner| MeshVertex {
+            kind: crate::FaceKind::Annotation,
+            ..corner
+        }));
         let groups = group_faces(&faces, 1_000);
         let grey = [0.5f32; 3].map(f32::to_bits);
         assert_eq!(groups[&(0, grey, 0, false)].0.len(), 3, "the body's faces");

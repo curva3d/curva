@@ -636,6 +636,7 @@ impl Outlines {
                 crate::LineKind::Edge => crate::FaceKind::Nurbs,
                 crate::LineKind::MeshWire => crate::FaceKind::Mesh,
                 crate::LineKind::SubdEdge | crate::LineKind::SubdWire => crate::FaceKind::Subd,
+                crate::LineKind::Annotation => crate::FaceKind::Annotation,
                 _ => crate::FaceKind::Given,
             },
         });
