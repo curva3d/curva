@@ -179,6 +179,8 @@ pub struct LayerHatch {
     pub layer: usize,
     /// The layer's material key in OPO, if it has one.
     pub material: Option<String>,
+    /// The straight piece of the run it belongs to, counted as `solid_walls` counts them.
+    pub wall: usize,
 }
 
 /// What a set of walls became.
@@ -379,6 +381,7 @@ fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), Wall
                     loops,
                     layer,
                     material: material.clone(),
+                    wall: index,
                 });
             }
         }

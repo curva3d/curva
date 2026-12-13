@@ -7,6 +7,7 @@
 pub mod builder;
 pub mod convert;
 pub mod doors;
+mod hatch_defs;
 mod joins;
 pub mod settings;
 pub mod walls;

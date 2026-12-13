@@ -4,8 +4,9 @@
 
 use crate::convert::{self, MM, Report};
 use crate::walls::{Built, WallError, built_in, failed, fingerprint};
+use curva_document::plan::PlanRole;
 use curva_kernel::{Body, Curve};
-use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Profile, Scene};
+use opo_engine::{Body as OpoBody, Evaluated, Library, NurbsCurve, Object, Profile, Scene};
 use serde_json::Map;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -246,6 +247,23 @@ pub(crate) struct DoorCopy {
     pub(crate) key: u64,
     pub(crate) solids: Vec<Body>,
     pub(crate) symbols: Vec<Curve>,
+    /// Its plan data at medium detail (#987).
+    pub(crate) plan: DoorPlan,
+}
+
+/// A door's plan data at medium detail, in its frame in millimetres.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DoorPlan {
+    /// Its plan lines, with their roles: the jambs (cut) and the swing.
+    pub(crate) curves: Vec<(Curve, PlanRole)>,
+    /// Its plan areas, the open leaf, as closed loops.
+    pub(crate) areas: Vec<Vec<Curve>>,
+    /// The material of the open leaf: the leaf part's material key, if it has one.
+    pub(crate) leaf_material: Option<String>,
+    /// Its parts drawn in plan at medium: name, category, and the index of its solid among the
+    /// copy's solids. A frame is left out: its jambs are drawn as plan lines, so it is not cut
+    /// again.
+    pub(crate) parts: Vec<(String, String, usize)>,
 }
 
 /// A door as built in its wall: its copy, and how far its frame's origin (the middle of the
@@ -293,43 +311,125 @@ fn door_copy(
         .flat_map(|s| &s.curves)
         .map(|c| c.mapped(&local))
         .collect();
-    // Areas in the plan (the open leaf at medium and high detail), drawn by their outlines
-    // until plans hatch them (#987).
+    // Areas in the plan (the open leaf at medium and high detail), in the frame (#987).
     let areas: Vec<Profile> = object
         .symbols
         .iter()
         .filter_map(|s| s.area.as_ref())
         .map(|a| area_in_frame(a, &local))
         .collect();
-    let key = serde_json::to_string(&(&parts, &curves, &areas)).map_err(failed)?;
+    let (part_meta, symbol_roles) = plan_inputs(object);
+    let key = serde_json::to_string(&(&parts, &curves, &areas, &part_meta, &symbol_roles))
+        .map_err(failed)?;
     let copies = COPIES.get_or_init(Mutex::default);
     if let Some(copy) = copies.lock().map_err(failed)?.get(&key) {
         report.reused += 1;
         return Ok(Arc::clone(copy));
     }
-    let mut solids = Vec::new();
-    for part in &parts {
-        if let Some(b) = convert::body(part, report).map_err(failed)? {
-            solids.push(b);
-        }
-    }
-    let mut symbols = curves
-        .iter()
-        .map(convert::curve)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
-    symbols.extend(areas.iter().flat_map(convert::hatch_loops));
-    let copy = Arc::new(DoorCopy {
-        key: fingerprint(key.as_bytes()),
-        solids,
-        symbols,
-    });
+    let copy = Arc::new(build_copy(
+        fingerprint(key.as_bytes()),
+        Inputs {
+            parts: &parts,
+            part_meta: &part_meta,
+            curves: &curves,
+            areas: &areas,
+            symbol_roles: &symbol_roles,
+        },
+        report,
+    )?);
     let mut kept = copies.lock().map_err(failed)?;
     if kept.len() >= MOST_COPIES {
         kept.clear();
     }
     kept.insert(key, Arc::clone(&copy));
     Ok(copy)
+}
+
+/// A door's part and symbol metadata, the plan's inputs (#987).
+fn plan_inputs(object: &opo_engine::SceneObject) -> (Vec<PartMeta>, Vec<SymbolRole>) {
+    let part_meta = object
+        .parts
+        .iter()
+        .map(|p| {
+            (
+                p.part.clone(),
+                p.category.as_ref().map(|c| format!("{c:?}").to_lowercase()),
+                p.material.clone(),
+            )
+        })
+        .collect();
+    let symbol_roles = object
+        .symbols
+        .iter()
+        .flat_map(|s| {
+            s.curves
+                .iter()
+                .map(move |_| (s.class.clone(), s.role.clone()))
+        })
+        .collect();
+    (part_meta, symbol_roles)
+}
+
+/// A part's name, OPO category and material key.
+type PartMeta = (Option<String>, Option<String>, Option<String>);
+
+/// A symbol's line class and role.
+type SymbolRole = (Option<String>, Option<String>);
+
+/// What a door copy is built of, in its frame.
+struct Inputs<'a> {
+    parts: &'a [OpoBody],
+    part_meta: &'a [PartMeta],
+    curves: &'a [NurbsCurve],
+    areas: &'a [Profile],
+    symbol_roles: &'a [SymbolRole],
+}
+
+/// The door's solids, plan lines and plan data, built once in its frame.
+fn build_copy(key: u64, input: Inputs<'_>, report: &mut Report) -> Result<DoorCopy, WallError> {
+    let mut solids = Vec::new();
+    let mut plan_parts = Vec::new();
+    for (part, (name, category, _)) in input.parts.iter().zip(input.part_meta) {
+        if let Some(b) = convert::body(part, report).map_err(failed)? {
+            let category = category.clone().unwrap_or_default();
+            // A frame is left out of the plan's parts: its jambs are the plan's own lines.
+            if category != "frame" {
+                plan_parts.push((name.clone().unwrap_or_default(), category, solids.len()));
+            }
+            solids.push(b);
+        }
+    }
+    let plan_curves: Vec<(Curve, PlanRole)> = input
+        .curves
+        .iter()
+        .map(convert::curve)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?
+        .into_iter()
+        .zip(input.symbol_roles)
+        .map(|(c, (_, role))| {
+            let role = if role.as_deref() == Some("swing") {
+                PlanRole::Swing
+            } else {
+                PlanRole::Cut
+            };
+            (c, role)
+        })
+        .collect();
+    let mut symbols: Vec<Curve> = plan_curves.iter().map(|(c, _)| c.clone()).collect();
+    symbols.extend(input.areas.iter().flat_map(convert::hatch_loops));
+    let plan = DoorPlan {
+        curves: plan_curves,
+        areas: input.areas.iter().map(convert::hatch_loops).collect(),
+        leaf_material: material_of(input.part_meta, "leaf"),
+        parts: plan_parts,
+    };
+    Ok(DoorCopy {
+        key,
+        solids,
+        symbols,
+        plan,
+    })
 }
 
 /// A plan area in another frame.
@@ -374,4 +474,15 @@ fn in_frame(
             minus: minus.iter().map(|p| in_frame(p, point, vector)).collect(),
         },
     }
+}
+
+/// The material key of the first part of a category, if it has one.
+fn material_of(
+    parts: &[(Option<String>, Option<String>, Option<String>)],
+    category: &str,
+) -> Option<String> {
+    parts
+        .iter()
+        .find(|(_, c, _)| c.as_deref() == Some(category))
+        .and_then(|(_, _, material)| material.clone())
 }
