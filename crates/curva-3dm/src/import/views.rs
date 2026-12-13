@@ -63,6 +63,11 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         parallel: v.parallel,
         lens: None,
         style: None,
+        folder: None,
+        scale: None,
+        locked: false,
+        hidden_layers: Vec::new(),
+        sun: None,
     })
 }
 

@@ -333,21 +333,7 @@ impl Document {
         // No two sheets have the same number.
         layout.user_text.remove(crate::layout_folders::NUMBER);
         self.state.layouts.insert(index + 1, layout);
-        let on_it: Vec<Object> = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| o.space == Some(id))
-            .map(|o| Object::clone(o))
-            .collect();
-        let mut renamed = std::collections::BTreeMap::new();
-        for mut object in on_it {
-            renamed.insert(object.id, self.state.next_id);
-            object.id = self.state.next_id;
-            self.state.next_id += 1;
-            object.space = Some(copy);
-            self.state.objects.push(std::sync::Arc::new(object));
-        }
+        let renamed = self.copy_objects_to(id, copy, |_| true);
         // The copy's details follow the copies of their frames.
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout
@@ -360,6 +346,56 @@ impl Document {
                     None => false,
                 });
         }
+        Some(copy)
+    }
+
+    /// Copies the objects on one layout onto another, each with a new id, except those `keep`
+    /// refuses. Returns the new id of each copy, by the id it had.
+    fn copy_objects_to(
+        &mut self,
+        from: u64,
+        to: u64,
+        keep: impl Fn(&Object) -> bool,
+    ) -> std::collections::BTreeMap<u64, u64> {
+        let on_it: Vec<Object> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(from) && keep(o))
+            .map(|o| Object::clone(o))
+            .collect();
+        let mut renamed = std::collections::BTreeMap::new();
+        for mut object in on_it {
+            renamed.insert(object.id, self.state.next_id);
+            object.id = self.state.next_id;
+            self.state.next_id += 1;
+            object.space = Some(to);
+            self.state.objects.push(std::sync::Arc::new(object));
+        }
+        renamed
+    }
+
+    /// Copies a layout without its details: its title block, annotation, revisions and text,
+    /// named `name`. The frames of its details stay behind, so the copy has no views on it, as a
+    /// view sits on one layout only (spec `layouts-and-views-panels.md` §3). Returns the copy's id,
+    /// or `None` if there is no layout with `id`.
+    pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
+        let index = self.state.layouts.iter().position(|l| l.id == id)?;
+        let frames: Vec<u64> = self.state.layouts[index]
+            .details
+            .iter()
+            .map(|detail| detail.frame)
+            .collect();
+        let copy = self.state.next_layout;
+        self.state.next_layout += 1;
+        let mut layout = self.state.layouts[index].clone();
+        layout.id = copy;
+        layout.name = name;
+        layout.details.clear();
+        // No two sheets have the same number.
+        layout.user_text.remove(crate::layout_folders::NUMBER);
+        self.state.layouts.insert(index + 1, layout);
+        self.copy_objects_to(id, copy, |object| !frames.contains(&object.id));
         Some(copy)
     }
 
@@ -581,6 +617,67 @@ mod tests {
         doc.delete_layout(sheet);
         assert_eq!(doc.layouts().len(), 1);
         assert_eq!(count(&doc, sheet), 0);
+    }
+
+    #[test]
+    fn a_duplicate_layout_keeps_its_annotation_and_none_of_its_views() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.state.layouts[0]
+            .user_text
+            .insert(crate::layout_folders::NUMBER.to_owned(), "A-101".to_owned());
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [10.0, 10.0, 0.0],
+                    [100.0, 10.0, 0.0],
+                    [100.0, 80.0, 0.0],
+                    [10.0, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add(line());
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.set_space(None);
+        let copy = doc.duplicate_layout(sheet, "Copy".to_owned()).unwrap();
+        assert_eq!(doc.layouts().len(), 2);
+        assert_eq!(doc.layout(copy).unwrap().name, "Copy");
+        assert!(
+            !doc.layout(copy)
+                .unwrap()
+                .user_text
+                .contains_key(crate::layout_folders::NUMBER)
+        );
+        assert!(doc.layout(copy).unwrap().details.is_empty());
+        assert!(doc.details_on(copy).is_empty());
+        // The annotation is copied; the frame is not.
+        let count = |doc: &Document, id| {
+            doc.state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(id))
+                .count()
+        };
+        assert_eq!((count(&doc, sheet), count(&doc, copy)), (2, 1));
+        // The original keeps its detail and its frame.
+        assert_eq!(doc.details_on(sheet).len(), 1);
+        assert!(doc.duplicate_layout(999, "Missing".to_owned()).is_none());
     }
 }
 

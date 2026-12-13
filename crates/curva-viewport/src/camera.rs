@@ -476,6 +476,11 @@ impl Camera {
             parallel: self.parallel,
             lens: Some(self.lens_length),
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         }
     }
 

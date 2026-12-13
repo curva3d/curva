@@ -361,6 +361,11 @@ fn named_views_and_construction_planes_come_back() {
             parallel: false,
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         },
         SavedView {
             name: "Plan".to_owned(),
@@ -373,6 +378,11 @@ fn named_views_and_construction_planes_come_back() {
             parallel: true,
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         },
         SavedView {
             name: "Elevation".to_owned(),
@@ -385,6 +395,11 @@ fn named_views_and_construction_planes_come_back() {
             parallel: true,
             lens: None,
             style: None,
+            folder: None,
+            scale: None,
+            locked: false,
+            hidden_layers: Vec::new(),
+            sun: None,
         },
     ];
     for v in &views {

@@ -171,6 +171,11 @@ fn saved_views_follow_a_renamed_style() {
         parallel: true,
         lens: None,
         style: style.map(str::to_owned),
+        folder: None,
+        scale: None,
+        locked: false,
+        hidden_layers: Vec::new(),
+        sun: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));
