@@ -742,6 +742,7 @@ fn blocks_in(
             objects,
             linked: None,
             opo: None,
+            plan: None,
         });
     }
 }

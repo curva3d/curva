@@ -1,6 +1,15 @@
 //! Reading DXF or DWG into a model.
 
 use crate::*;
+use acadrust::{DwgReadOptions, ReadOutcome};
+
+/// A DXF or DWG file read, and the records a failsafe DWG read left out, if any.
+pub struct Drawing {
+    /// The model read.
+    pub cad: CadDocument,
+    /// The records left out, if any were.
+    pub lost: Option<LostRecords>,
+}
 
 /// A DXF or DWG file read.
 ///
@@ -17,6 +26,47 @@ pub fn read(bytes: &[u8], format: Format) -> Result<CadDocument, String> {
             .read()
             .map_err(|e| e.to_string()),
     }
+}
+
+/// A DXF or DWG file read. A DWG the strict reader refuses is read again in failsafe mode: what
+/// can be read comes through, and `lost` says which records were left out. When no drawable
+/// object can be read, the failure carries the records lost, so their type codes can be logged.
+///
+/// # Errors
+///
+/// When the file is not one, or nothing drawable in a damaged one can be read.
+pub fn read_drawing(bytes: &[u8], format: Format) -> Result<Drawing, ReadFailure> {
+    let strict = match format {
+        Format::Dxf => return read(bytes, format).map(whole).map_err(ReadFailure::Other),
+        Format::Dwg => DwgReader::from_stream(Cursor::new(bytes.to_vec())).read(),
+    };
+    let error = match strict {
+        Ok(cad) => return Ok(whole(cad)),
+        Err(error) => error,
+    };
+    match DwgReader::from_stream_with_options(
+        Cursor::new(bytes.to_vec()),
+        DwgReadOptions::failsafe(),
+    )
+    .read_with_stats()
+    {
+        Ok(ReadOutcome { document, stats }) if stats.skipped_source_records > 0 => {
+            let lost = lost_records(&stats);
+            if stats.output_entities == 0 {
+                Err(ReadFailure::NothingRead(lost))
+            } else {
+                Ok(Drawing {
+                    cad: document,
+                    lost: Some(lost),
+                })
+            }
+        }
+        _ => Err(ReadFailure::Other(error.to_string())),
+    }
+}
+
+fn whole(cad: CadDocument) -> Drawing {
+    Drawing { cad, lost: None }
 }
 
 /// The curves a DXF entity draws, or the kind it is when left out.
@@ -717,6 +767,32 @@ impl Reader<'_> {
                 continue;
             }
             self.entity(doc, &run, Some(layer), sheet.offset, report);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_dwg_that_reads_whole_leaves_nothing_out() {
+        let mut doc = Document::default();
+        doc.add_shape_on(
+            Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            None,
+        );
+        let (bytes, _) = export(&doc, None, Format::Dwg).unwrap();
+        let drawing = read_drawing(&bytes, Format::Dwg).unwrap();
+        assert!(drawing.lost.is_none());
+        let mut back = Document::default();
+        let report = import(&drawing.cad, &mut back);
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    #[test]
+    fn bytes_that_are_not_a_drawing_are_an_error() {
+        for bytes in [&b""[..], &b"not a drawing at all"[..]] {
+            assert!(read_drawing(bytes, Format::Dwg).is_err());
         }
     }
 }

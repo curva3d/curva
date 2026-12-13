@@ -296,8 +296,15 @@ fn patch_tools(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is DeleteMeshNgons's; returns whether it was.
+/// Draws the icon `key` if it is AddNgonsToMesh's or DeleteMeshNgons's; returns whether it was.
 fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key == "addngonstomesh" {
+        // Two triangles of a quad, their shared edge dashed: the outline is one n-gon.
+        let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+        pen.path_in(&corners, true, pen.accent());
+        pen.dashed(&[(2.0, 3.0), (20.0, 19.0)], 1.0);
+        return true;
+    }
     if key != "deletemeshngons" {
         return false;
     }
@@ -322,7 +329,7 @@ fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
-/// CollapseMeshEdge's, SplitMeshEdge's or CollapseMeshVertex's; returns whether it was.
+/// CollapseMeshEdge's, SplitMeshEdge's, MatchMeshEdge's or CollapseMeshVertex's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -650,9 +657,19 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's, UnweldVertex's or Weld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's, WeldVertices' or
+/// MatchMeshEdge's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "matchmeshedge" => {
+            // Two quads with a gap between them: the gap is bridged, its two edges joined.
+            let left = [(2.0, 3.0), (10.0, 3.0), (10.0, 19.0), (2.0, 19.0)];
+            let right = [(14.0, 3.0), (22.0, 3.0), (22.0, 19.0), (14.0, 19.0)];
+            pen.path(&left, true);
+            pen.path(&right, true);
+            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.accent());
+            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.accent());
+        }
         "unweldvertex" => {
             // Four faces round a point come apart there: each corner at the middle a point of
             // its own.
@@ -708,6 +725,13 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 13.0), (11.0, 10.0));
             pen.line((11.0, 10.0), (20.0, 13.0));
             pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
+        }
+        "weldvertices" => {
+            // Four faces joined at their middle point, and along the edges leaving it.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
+            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
+            pen.path_in(&[(2.0, 11.0), (20.0, 11.0)], false, pen.accent());
+            pen.dot(11.0, 11.0);
         }
         _ => return false,
     }

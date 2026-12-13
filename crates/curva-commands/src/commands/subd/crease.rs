@@ -2,6 +2,9 @@
 //! again. Measured in Rhino 8 (RhinoCommon picks, Enter, 21 November 2026): only edges count (a
 //! picked face changes nothing), a crease's ends become darts, and the message counts the SubDs
 //! changed ("Added creases to 1 object.", "Removed creases from 2 objects.").
+//!
+//! On meshes, measured on 6 December 2026, Crease is UnweldEdge with ModifyNormals on (even when
+//! UnweldEdge's own ModifyNormals is off) and RemoveCrease is WeldEdge, with the same messages.
 
 use crate::Message;
 use crate::recipe::{Context, Made, Recipe, StepDef, Value};
@@ -39,14 +42,21 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
         }
         let mut made = Made::default();
         for (id, edges) in picked {
-            let Some(subd) = cx
-                .doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == id)
-                .and_then(|o| o.shape.subd())
-            else {
+            let Some(object) = cx.doc.state().objects.iter().find(|o| o.id == id) else {
+                continue;
+            };
+            if let Some(mesh) = object.shape.mesh() {
+                let changed = if ADD {
+                    mesh.with_edges_unwelded(&edges, true)
+                } else {
+                    mesh.with_edges_welded(&edges)
+                };
+                if let Ok(changed) = changed {
+                    made.replace.push((id, Shape::Mesh(changed)));
+                }
+                continue;
+            }
+            let Some(subd) = object.shape.subd() else {
                 continue;
             };
             let changed = if ADD {
@@ -75,7 +85,7 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
 mod tests {
     use crate::commands::run;
     use curva_document::{Document, MeshPart, Shape};
-    use curva_mesh::{Frame, SubD, VertexTag};
+    use curva_mesh::{Attribute, Frame, Mesh, SubD, VertexTag};
 
     fn subd_box(doc: &mut Document) -> u64 {
         doc.add_shape(Shape::SubD(SubD::subd_box(
@@ -124,5 +134,59 @@ mod tests {
         run(&mut doc, &["crease", ""]);
         let after = subd(&doc, id);
         assert_eq!(after.creases().count(), 0);
+    }
+
+    fn mesh(doc: &Document, id: u64) -> &Mesh {
+        let object = doc.state().objects.iter().find(|o| o.id == id).unwrap();
+        object.shape.mesh().unwrap()
+    }
+
+    #[test]
+    fn a_mesh_creases_and_comes_back_as_in_rhino() {
+        // Rhino 8, on two unit quads folded upright along a shared edge: Crease parts them
+        // there as UnweldEdge does, each side with its face's normal, and RemoveCrease welds
+        // them back as WeldEdge does.
+        let mut doc = Document::default();
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+        ];
+        let fold = Mesh::new(points, &[[0, 1, 2, 3], [1, 4, 5, 2]]).unwrap();
+        let id = doc.add_shape(Shape::Mesh(fold.with_rebuilt_normals()));
+        doc.select_mesh_parts(&[(id, MeshPart::edge(1, 2))]);
+        let processor = run(&mut doc, &["crease", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l == "Added creases to 1 object.")
+        );
+        let faces: Vec<&[u32]> = mesh(&doc, id).faces().collect();
+        assert_eq!(faces, [&[0, 4, 7, 1][..], &[5, 2, 3, 6]]);
+        let Attribute::PerVertex(normals) = mesh(&doc, id).normals() else {
+            panic!("one normal per point");
+        };
+        assert_eq!(
+            normals[4..8],
+            [
+                [0.0, 0.0, 1.0],
+                [-1.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0]
+            ]
+        );
+        doc.select_mesh_parts(&[(id, MeshPart::edge(4, 7))]);
+        let processor = run(&mut doc, &["removecrease", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l == "Removed creases from 1 object.")
+        );
+        assert_eq!(mesh(&doc, id).vertex_count(), 6);
     }
 }

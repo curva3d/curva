@@ -95,7 +95,7 @@ fn arc_entity(centre: P, radius: f64, x: P, y: P, sweep: f64) -> EntityType {
 }
 
 /// A NURBS curve as a spline, or as an ellipse when it is an exact one, as AutoCAD and Rhino
-/// draw them.
+/// draw them. An exact circle or arc goes out as a CIRCLE or an ARC, as they write them (#1184).
 fn nurbs_entity(
     curve: &Curve,
     degree: usize,
@@ -107,6 +107,21 @@ fn nurbs_entity(
     if let Some(found) = curve.as_ellipse() {
         let length = |v: P| dot(v, v).sqrt();
         if let Some(normal) = unit(cross(found.major, found.minor)) {
+            let (major, minor) = (length(found.major), length(found.minor));
+            // Equal axes at a right angle: a circle, whole or in part.
+            if (major - minor).abs() <= 1e-9 * major
+                && dot(found.major, found.minor).abs() <= 1e-9 * major * minor
+            {
+                return circle_or_arc(
+                    found.centre,
+                    major,
+                    found.major,
+                    found.minor,
+                    found.start,
+                    found.sweep,
+                    normal,
+                );
+            }
             let mut ellipse = Ellipse::new();
             ellipse.center = v3(found.centre);
             ellipse.major_axis = v3(found.major);
@@ -126,6 +141,29 @@ fn nurbs_entity(
         spline.weights = weights.to_vec();
     }
     EntityType::Spline(spline)
+}
+
+/// An exact circle, with its radius and its axes `major` and `minor` from the centre, or a part
+/// of one from `start` (the angle from `major` towards `minor`) through `sweep`: a CIRCLE for a
+/// whole turn, else an ARC (#1184).
+fn circle_or_arc(
+    centre: P,
+    radius: f64,
+    major: P,
+    minor: P,
+    start: f64,
+    sweep: f64,
+    normal: P,
+) -> EntityType {
+    if (sweep - std::f64::consts::TAU).abs() <= 1e-9 {
+        let mut circle = Circle::from_center_radius(v3(to_object(centre, normal)), radius);
+        circle.normal = v3(normal);
+        return EntityType::Circle(circle);
+    }
+    let (s, c) = start.sin_cos();
+    let along: P = std::array::from_fn(|i| (major[i] * c + minor[i] * s) / radius);
+    let across = cross(normal, along);
+    arc_entity(centre, radius, along, across, sweep)
 }
 
 /// A name AutoCAD takes for a layer or block: the characters it refuses become `_`.
@@ -333,11 +371,19 @@ impl Writer<'_> {
     /// A dimension of any kind as a DIMENSION entity with its drawing as an anonymous block, or,
     /// off the world's XY plane, the drawing alone.
     fn dimension(&mut self, a: &Annotation, object: &curva_document::Object) -> Vec<EntityType> {
-        let state = self.doc.state();
+        let doc = self.doc;
+        let state = doc.state();
         let name = format!("*D{}", self.dimensions + 1);
         let written = dims::dimension_out(a, state, object.space, &name)
             .filter(|(_, contents)| !contents.is_empty())
-            .and_then(|(dimension, contents)| {
+            .and_then(|(dimension, mut contents)| {
+                // The drawing is a block, and an object inside a block keeps its own layer: a 0
+                // there means the layer the block is placed on, so the drawing takes the
+                // dimension's layer (#1184).
+                let layer = self.layer(object.layer);
+                for entity in &mut contents {
+                    entity.common_mut().layer.clone_from(&layer);
+                }
                 blocks::write_block(&mut self.cad, &name, contents)
                     .ok()
                     .map(|()| dimension)

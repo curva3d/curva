@@ -10,12 +10,14 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
+use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
@@ -63,17 +65,22 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let all = joins::walls(doc);
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
+        // A group that cannot be built keeps its old copies; saying so waits for the log sink.
         .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
         .flatten()
         .collect();
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
+    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
     let mut given = HashSet::new();
     for made in &mut out {
-        if made.placement.is_none()
-            && (!given.insert(made.key.clone()) || doc.built_copy(&made.key).is_some())
-        {
+        let kept_with_plan = doc
+            .definitions()
+            .iter()
+            .any(|d| d.opo.as_deref() == Some(made.key.as_str()) && d.plan.is_some());
+        if made.placement.is_none() && (!given.insert(made.key.clone()) || kept_with_plan) {
             made.shapes = None;
+            made.plan = None;
         }
     }
     out
@@ -185,49 +192,7 @@ fn rebuild_group(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let mut runs = Vec::new();
-    let mut doors = Vec::new();
-    let mut hosted = Vec::new();
-    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
-    let (mut first_piece, mut first_solid) = (0, 0);
-    let mut starts = Vec::new();
-    for &id in walls {
-        let wall = doc
-            .opo_object(id)
-            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
-        let path: Vec<Point> = wall_path(doc, id)?
-            .iter()
-            .map(|p| p.map(|c| c * unit))
-            .collect();
-        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
-            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
-            Some((door, object.host?, DoorSize::from_values(&object.values)))
-        });
-        let new = new_door
-            .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, h, size));
-        for (door, host, size) in in_wall.chain(new) {
-            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
-                continue;
-            };
-            doors.push(DoorPlacement {
-                wall: first_piece + piece,
-                at,
-                hinge_flipped: host.hinge_flipped,
-                swing_flipped: host.swing_flipped,
-                size,
-            });
-            hosted.push(door);
-        }
-        let solids = path
-            .windows(2)
-            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
-            .count();
-        starts.push((id, first_solid..first_solid + solids));
-        first_piece += path.len() - 1;
-        first_solid += solids;
-        runs.push((path, WallSettings::from_values(&wall.values)));
-    }
+    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door)?;
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
@@ -238,12 +203,19 @@ fn rebuild_group(
                 shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
             }
         }
+        // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines, in
+        // the model's frame, with the material's definition.
+        let hatches = wall_hatches(&built, &range, to_model)?;
         out.push(Rebuilt {
             object: id,
             key: format!("wall {id}"),
             shapes: Some(shapes),
             placement: Some(PLACED_AS_IS),
             opo_type: None,
+            plan: Some(PlanData {
+                hatches,
+                ..PlanData::default()
+            }),
         });
     }
     for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
@@ -278,13 +250,72 @@ fn door_copy(
     for curve in &placed.copy.symbols {
         shapes.push(Shape::Curve(curve.mapped_affine(m).map_err(fail)?));
     }
+    let copy_plan = &placed.copy.plan;
+    // The plan's areas are the open leaf at medium detail (the jambs are cut parts, not areas);
+    // OPO does not give an area its own material key, so it takes the leaf's.
+    let leaf = hatch_def(copy_plan.leaf_material.as_deref());
+    let mut hatches = Vec::new();
+    for loops in &copy_plan.areas {
+        hatches.push(PlanHatch {
+            loops: mapped(loops, m)?,
+            layer: 0,
+            level: Level::Medium,
+            hatch: leaf.clone(),
+        });
+    }
+    let mut curves = Vec::new();
+    for (curve, role) in &copy_plan.curves {
+        curves.push(PlanCurve {
+            curve: curve.mapped_affine(m).map_err(fail)?,
+            role: *role,
+            category: "symbol".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        });
+    }
+    let parts = copy_plan
+        .parts
+        .iter()
+        .map(|(name, category, shape)| PlanPart {
+            name: name.clone(),
+            category: category.clone(),
+            level: Level::Medium,
+            shape: *shape,
+        })
+        .collect();
     Ok(Rebuilt {
         object: door,
         key,
         shapes: Some(shapes),
         placement: None,
         opo_type: None,
+        plan: Some(PlanData {
+            hatches,
+            curves,
+            parts,
+        }),
     })
+}
+
+/// A material's hatch definition: its key, and what its cut hatch draws when the built-in files
+/// define it (#987). A key with no definition has no spec.
+fn hatch_def(material: Option<&str>) -> HatchDef {
+    let key = material.unwrap_or_default();
+    hatch_defs::materials()
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| HatchDef {
+            material: key.to_owned(),
+            spec: None,
+        })
+}
+
+/// The curves mapped by an affine matrix, as an error when one cannot be.
+fn mapped(curves: &[Curve], m: [[f64; 4]; 4]) -> Result<Vec<Curve>, WallError> {
+    curves
+        .iter()
+        .map(|c| c.mapped_affine(m).map_err(fail))
+        .collect()
 }
 
 /// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
@@ -327,3 +358,90 @@ fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
 #[cfg(test)]
 #[path = "builder_tests.rs"]
 mod tests;
+
+/// A wall's plan at medium detail: its layers' hatches in the model's frame, each with its
+/// material's definition (#987).
+fn wall_hatches(
+    built: &Built,
+    range: &std::ops::Range<usize>,
+    to_model: [[f64; 4]; 4],
+) -> Result<Vec<PlanHatch>, WallError> {
+    built
+        .hatches
+        .iter()
+        .filter(|h| range.contains(&h.wall))
+        .map(|hatch| {
+            Ok(PlanHatch {
+                loops: mapped(&hatch.loops, to_model)?,
+                layer: u32::try_from(hatch.layer).unwrap_or(u32::MAX),
+                level: Level::Medium,
+                hatch: hatch_def(hatch.material.as_deref()),
+            })
+        })
+        .collect()
+}
+
+/// Each wall's run and the doors in it, as the builder takes them, with the doors' documents and
+/// each wall's range of solids.
+type GroupInputs = (
+    Vec<Run>,
+    Vec<DoorPlacement>,
+    Vec<u64>,
+    Vec<(u64, std::ops::Range<usize>)>,
+);
+
+fn group_inputs(
+    doc: &Document,
+    walls: &[u64],
+    unit: f64,
+    new_door: Option<(Host, DoorSize)>,
+) -> Result<GroupInputs, WallError> {
+    let mut runs = Vec::new();
+    let mut doors = Vec::new();
+    let mut hosted = Vec::new();
+    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
+    let (mut first_piece, mut first_solid) = (0, 0);
+    let mut starts = Vec::new();
+    for &id in walls {
+        let wall = doc
+            .opo_object(id)
+            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
+        let path: Vec<Point> = wall_path(doc, id)?
+            .iter()
+            .map(|p| p.map(|c| c * unit))
+            .collect();
+        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
+            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
+            Some((door, object.host?, DoorSize::from_values(&object.values)))
+        });
+        let new = new_door
+            .filter(|(h, _)| h.wall == id)
+            .map(|(h, size)| (NEW_DOOR, h, size));
+        for (door, host, size) in in_wall.chain(new) {
+            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
+                continue;
+            };
+            doors.push(DoorPlacement {
+                wall: first_piece + piece,
+                at,
+                hinge_flipped: host.hinge_flipped,
+                swing_flipped: host.swing_flipped,
+                size,
+            });
+            hosted.push(door);
+        }
+        let solids = path
+            .windows(2)
+            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
+            .count();
+        starts.push((id, first_solid..first_solid + solids));
+        first_piece += path.len() - 1;
+        first_solid += solids;
+        runs.push((
+            path,
+            WallSettings::from_values(&wall.values),
+            wall.values.clone(),
+        ));
+    }
+    Ok((runs, doors, hosted, starts))
+}

@@ -395,6 +395,7 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "MatchMeshEdge",
         "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
@@ -403,6 +404,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -419,6 +421,7 @@ mod tests {
         // preview could show.
         "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
