@@ -10,7 +10,9 @@ const ALPHABET: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn
 pub fn encode(value: u128) -> String {
     let mut out = String::with_capacity(22);
     // The first digit holds bits 126 and 127, so it is 0 to 3.
-    out.push(char::from(ALPHABET[usize::try_from(value >> 126).unwrap_or(0)]));
+    out.push(char::from(
+        ALPHABET[usize::try_from(value >> 126).unwrap_or(0)],
+    ));
     for i in 0..21 {
         let shift = 120 - 6 * i;
         out.push(char::from(
@@ -70,9 +72,17 @@ mod tests {
     fn text_that_is_not_a_globalid_is_refused() {
         assert_eq!(decode("short"), None);
         assert_eq!(decode(&"0".repeat(23)), None, "too long");
-        assert_eq!(decode(&format!("4{}", "0".repeat(21))), None, "first digit above 3");
+        assert_eq!(
+            decode(&format!("4{}", "0".repeat(21))),
+            None,
+            "first digit above 3"
+        );
         assert_eq!(decode(&format!("0{} 0", "0".repeat(19))), None, "a space");
-        assert_eq!(decode(&format!("{}!", "0".repeat(21))), None, "outside the alphabet");
+        assert_eq!(
+            decode(&format!("{}!", "0".repeat(21))),
+            None,
+            "outside the alphabet"
+        );
     }
 
     #[test]
