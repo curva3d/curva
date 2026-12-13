@@ -1,5 +1,6 @@
-//! The faces ExtractMeshFacesByArea picks: those whose area lies within a range. Each face's area
-//! is the sum of its fan triangles' areas, so a quad or an n-gon is measured as it lies.
+//! The faces ExtractMeshFacesByArea picks: those whose area lies within a range, both ends
+//! included, as Rhino 8 takes them (a face of exactly either end is taken). Each face's area is
+//! the sum of its fan triangles' areas; rectangles were measured in Rhino 8, n-gons were not.
 //!
 //! Rhino 8's option names, defaults and prompt wording for this command are not measured yet
 //! (**to confirm on screen**). This is the test only; the command's options are not wired.
@@ -36,7 +37,8 @@ impl Mesh {
             .collect()
     }
 
-    /// The indices of the faces whose area is at least `min` and at most `max`, in order.
+    /// The indices of the faces whose area is at least `min` and at most `max`, in order. Both
+    /// ends are included, as Rhino 8 takes them.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-area
     pub fn faces_with_area_between(&self, min: f64, max: f64) -> Vec<usize> {
@@ -78,6 +80,15 @@ mod tests {
         for k in &large {
             assert!(boxed.face_areas()[*k] >= 1.5);
         }
+    }
+
+    #[test]
+    fn a_face_exactly_at_either_end_of_the_range_is_taken() {
+        // The same 2 × 1 × 1 box: the two ends have area 1, the four sides area 2.
+        let boxed = Mesh::mesh_box(&Frame::world(), [2.0, 1.0, 1.0], [1, 1, 1]);
+        assert_eq!(boxed.faces_with_area_between(1.0, 1.0).len(), 2);
+        assert_eq!(boxed.faces_with_area_between(2.0, 2.0).len(), 4);
+        assert_eq!(boxed.faces_with_area_between(1.0, 2.0).len(), 6);
     }
 
     #[test]
