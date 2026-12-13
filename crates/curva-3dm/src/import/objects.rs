@@ -740,6 +740,7 @@ fn blocks_in(
             id,
             name,
             objects,
+            description: block.description.clone(),
             linked: None,
             opo: None,
         });

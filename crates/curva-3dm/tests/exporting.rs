@@ -139,6 +139,7 @@ pub fn sample() -> State {
     state.blocks.push(BlockDefinition {
         id: 0,
         name: "Box".to_owned(),
+        description: String::new(),
         objects: vec![object(
             100,
             Shape::Body(Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap()),
@@ -169,6 +170,25 @@ pub fn sample() -> State {
         );
     }
     state
+}
+
+#[test]
+fn a_block_description_goes_out_and_comes_back() {
+    // A block's description is kept with it in a 3dm file, and read back (#1184).
+    let mut state = sample();
+    state
+        .blocks
+        .iter_mut()
+        .find(|b| b.name == "Box")
+        .expect("the sample's block")
+        .description = "Hinged, 900 mm".to_owned();
+    let back = round_trip(&state);
+    let block = back
+        .blocks
+        .iter()
+        .find(|b| b.name == "Box")
+        .expect("the block comes back");
+    assert_eq!(block.description, "Hinged, 900 mm");
 }
 
 fn round_trip(state: &State) -> State {

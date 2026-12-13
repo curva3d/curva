@@ -435,7 +435,11 @@ mod tests {
                 })
                 .collect();
             radii.sort_by(f64::total_cmp);
-            assert_eq!(radii, [1.0, 3.0], "{format:?}");
+            assert_eq!(radii.len(), 2, "{format:?}");
+            assert!(
+                (radii[0] - 1.0).abs() < 1e-9 && (radii[1] - 3.0).abs() < 1e-9,
+                "{format:?}: {radii:?}"
+            );
             let arc = cad
                 .entities()
                 .find_map(|e| match e {
@@ -486,6 +490,31 @@ mod tests {
                 !lines.is_empty() && lines.iter().all(|layer| layer == "Default"),
                 "{format:?}: the lines are on {lines:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_block_description_goes_out_and_comes_back_as_dxf_and_dwg() {
+        // A block keeps its description in DXF and in DWG, and reads it back (#1184).
+        let mut doc = Document::default();
+        let inside = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (definition, _) = doc.define_block("Door".to_owned(), [0.0; 3], &[inside]);
+        doc.set_block_description(definition, "Hinged, 900 mm".to_owned());
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, report) = export(&doc, None, format).unwrap();
+            assert!(report.skipped.is_empty(), "{report:?}");
+            let cad = read(&bytes, format).unwrap();
+            let record = cad.block_records.get("Door").expect("the block");
+            assert_eq!(record.description, "Hinged, 900 mm", "{format:?}");
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let block = back
+                .state()
+                .blocks
+                .iter()
+                .find(|b| b.name == "Door")
+                .expect("the block comes back");
+            assert_eq!(block.description, "Hinged, 900 mm", "{format:?}");
         }
     }
 

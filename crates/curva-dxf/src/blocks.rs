@@ -16,11 +16,22 @@ pub(crate) fn write_block(
     name: &str,
     contents: Vec<EntityType>,
 ) -> Result<(), String> {
+    write_described_block(cad, name, contents, "")
+}
+
+/// As [`write_block`], with the block's description, which the block and its record keep (#1184).
+pub(crate) fn write_described_block(
+    cad: &mut CadDocument,
+    name: &str,
+    contents: Vec<EntityType>,
+    description: &str,
+) -> Result<(), String> {
     let mut record = BlockRecord::new(name);
     record.handle = cad.allocate_handle();
+    record.description = description.to_owned();
     let owner = record.handle;
     cad.block_records.add(record).map_err(|e| e.to_string())?;
-    let mut block = Block::new(name, Vector3::ZERO);
+    let mut block = Block::new(name, Vector3::ZERO).with_description(description);
     block.common.owner_handle = owner;
     let handle = cad
         .add_entity(EntityType::Block(block))

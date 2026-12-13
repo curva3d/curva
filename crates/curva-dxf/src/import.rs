@@ -442,6 +442,12 @@ impl Reader<'_> {
             }
         }
         let (definition, instance) = doc.define_block(name.to_owned(), [0.0; 3], &ids);
+        let description = cad
+            .block_records
+            .get(name)
+            .map(|record| record.description.clone())
+            .unwrap_or_default();
+        doc.set_block_description(definition, description);
         doc.remove(&[instance]);
         self.blocks.insert(name.to_owned(), Some(definition));
         Some(definition)
