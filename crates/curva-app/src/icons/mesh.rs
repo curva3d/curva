@@ -247,12 +247,6 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 270.0);
             pen.line_in((20.0, 11.0), (17.0, 8.0), pen.accent());
         }
-        "addngonstomesh" => {
-            // Two triangles of a quad, their shared edge dashed: the outline is one n-gon.
-            let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
-            pen.path_in(&corners, true, pen.accent());
-            pen.dashed(&[(2.0, 3.0), (20.0, 19.0)], 1.0);
-        }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.
             grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
@@ -282,8 +276,15 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is DeleteMeshNgons's; returns whether it was.
+/// Draws the icon `key` if it is AddNgonsToMesh's or DeleteMeshNgons's; returns whether it was.
 fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key == "addngonstomesh" {
+        // Two triangles of a quad, their shared edge dashed: the outline is one n-gon.
+        let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+        pen.path_in(&corners, true, pen.accent());
+        pen.dashed(&[(2.0, 3.0), (20.0, 19.0)], 1.0);
+        return true;
+    }
     if key != "deletemeshngons" {
         return false;
     }
