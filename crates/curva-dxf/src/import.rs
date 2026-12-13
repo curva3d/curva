@@ -351,6 +351,12 @@ impl Reader<'_> {
                 doc.set_user_text(&[id], &key, &value);
             }
         }
+        // The object's name, as Curva wrote it (#1149).
+        if let Some(record) = entity.common().extended_data.get_record(NAME_APP)
+            && let Some(name) = name_in(&record.values)
+        {
+            doc.set_object_name(id, &name);
+        }
         if let EntityType::Insert(insert) = entity {
             for attribute in &insert.attributes {
                 if !attribute.tag.trim().is_empty() {

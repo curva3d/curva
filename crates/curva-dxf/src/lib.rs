@@ -45,6 +45,18 @@ pub(crate) type P = curva_kernel::Point;
 /// The application name Rhino keeps objects' user text under in DXF and DWG.
 pub(crate) const RHINO_APP: &str = "Rhino";
 
+/// The application name an object's name is kept under in DXF and DWG. Curva's own: Rhino's DXF
+/// does not show that it keeps names this way, so Rhino may ignore it (#1149).
+pub(crate) const NAME_APP: &str = "Curva";
+
+/// An object's name from its XDATA under `NAME_APP`: the first text value, if any.
+pub(crate) fn name_in(values: &[XDataValue]) -> Option<String> {
+    values.iter().find_map(|value| match value {
+        XDataValue::String(name) if !name.is_empty() => Some(name.clone()),
+        _ => None,
+    })
+}
+
 /// User text from Rhino's XDATA: each key and value is a pair of strings in braces.
 pub(crate) fn user_text_in(values: &[XDataValue]) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -514,6 +526,32 @@ mod tests {
                 Some("{60} min"),
                 "{format:?}"
             );
+        }
+    }
+
+    #[test]
+    fn object_names_go_out_and_come_back_as_dxf_and_dwg() {
+        // #1149: a name survives a write and a read-back in Curva, and an unnamed object stays
+        // unnamed.
+        let mut doc = Document::default();
+        let wall = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let door = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0, 10.0, 0.0], [10.0, 10.0, 0.0]).unwrap());
+        doc.set_object_name(wall, "wall-A");
+        doc.set_object_name(door, "locked-obj");
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let mut names: Vec<String> = back
+                .state()
+                .objects
+                .iter()
+                .map(|object| object.name.clone())
+                .collect();
+            names.sort();
+            assert_eq!(names, ["", "locked-obj", "wall-A"], "{format:?}");
         }
     }
 
