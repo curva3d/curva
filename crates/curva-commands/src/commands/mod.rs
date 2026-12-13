@@ -403,6 +403,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -419,6 +420,7 @@ mod tests {
         // preview could show.
         "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
@@ -598,6 +600,7 @@ mod tests {
         "Section",
         "Contour",
         "Intersect",
+        "IntersectTwoSets",
         "Project",
         "MoveFace",
         "PushPull",

@@ -854,3 +854,4 @@ required check, and pull requests that touch no website files merge without it.
 - Not yet checked: a Windows build and installer showing the new icon, and the website build. Small sizes (16 and 24 px) are soft; a separate small mark is possible if needed.
 - The owner has not approved merging. The pull request stays a draft until he does.
 
+- **What, as Rhino 8 describes each object** (curva3d/curva#842): the What text gives no volume, area or length, since Rhino 8 does not show them there, and a circle or an arc gives its start and end. The change is committed locally; its tests run once builds resume.

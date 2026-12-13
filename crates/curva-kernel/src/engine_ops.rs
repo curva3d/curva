@@ -444,6 +444,11 @@ impl Body {
     /// (Rhino's Shear and the like). A map that only moves, turns, scales evenly or mirrors, as
     /// most block instances do, gives a copy sharing the faces as made, with nothing remade.
     pub fn transformed(&self, map: [[f64; 4]; 4]) -> Result<Self, KernelError> {
+        if !map.iter().flatten().all(|v| v.is_finite()) {
+            return Err(KernelError(
+                "the transform has a value that is not a finite number".to_owned(),
+            ));
+        }
         if let Some(copy) = self.placed_by(&map) {
             return Ok(copy);
         }
@@ -505,6 +510,11 @@ impl Curve {
     /// The curve under any affine map: rows are the images of x, y and z, then the move. Exact,
     /// on its NURBS control points.
     pub fn mapped_affine(&self, map: [[f64; 4]; 4]) -> Result<Curve, KernelError> {
+        if !map.iter().flatten().all(|v| v.is_finite()) {
+            return Err(KernelError(
+                "the transform has a value that is not a finite number".to_owned(),
+            ));
+        }
         let apply = |p: Point| -> Point {
             std::array::from_fn(|j| {
                 p[0] * map[0][j] + p[1] * map[1][j] + p[2] * map[2][j] + map[3][j]
