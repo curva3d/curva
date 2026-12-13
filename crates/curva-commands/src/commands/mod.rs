@@ -532,7 +532,8 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
-        // Asks for its outlines and makes the meshes at once, as Rhino does: nothing to preview.
+        // PlanarMesh commits the moment its outlines are chosen, so there is no step at which a
+        // preview could show. PlanarSrf is listed for the same reason.
         "PlanarMesh",
         "Loft",
         "BooleanUnion",
