@@ -189,6 +189,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || patch_tools(pen, key)
                 || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
@@ -282,6 +283,25 @@ fn mesh_from_lines(pen: &Pen<'_>) {
     let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
     pen.path_in(&corners, true, pen.accent());
     pen.line((2.0, 4.0), (18.0, 18.0));
+}
+
+/// Draws the icon `key` if it is MeshPatch's; returns whether it was.
+fn patch_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "meshpatch" {
+        return false;
+    }
+    // A closed outline with its triangles drawn as a fan from one corner.
+    let corners = [
+        (3.0, 8.0),
+        (10.0, 2.0),
+        (18.0, 6.0),
+        (18.0, 16.0),
+        (8.0, 19.0),
+    ];
+    pen.line(corners[0], corners[2]);
+    pen.line(corners[0], corners[3]);
+    pen.path_in(&corners, true, pen.accent());
+    true
 }
 
 /// Draws the icon `key` if it is AddNgonsToMesh's or DeleteMeshNgons's; returns whether it was.
