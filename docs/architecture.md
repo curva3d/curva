@@ -462,7 +462,7 @@ SolidCraft and solidcore are about a month old (started October 2026). Re-check 
 1. **Build on SolidCraft's code, or start fresh** while reusing parts of it? Test it hands-on first.
 2. **`.curva` container:** redb vs zip-style package. Measure both in Milestone 1.
 3. **Interface toolkit:** egui vs Slint vs iced. It must handle a different layout per specialization.
-4. **IFC library:** openbim-ifc, or our own. Check its licence and IFC 4.3 coverage.
+4. **IFC library:** OpenBIM.rs or IFClite (decision 0031). Head-to-head results and the licence question: [IFC library head to head](specs/ifc-library-head-to-head.md).
 5. **Mesh boolean library:** manifold-rust (decision 0032, replacing 0008's csgrs).
 6. **Licence:** answered by decision 0025: the application is GPL-3.0-or-later with a plugin exception, the reusable libraries MIT OR Apache-2.0.
 7. **Rhino licensing for automated reference generation:** check Rhino's licence terms for scripted, unattended use on the Windows machine (section 15).

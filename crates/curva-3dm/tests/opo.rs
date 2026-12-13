@@ -28,6 +28,8 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     key: format!("wall {id}"),
                     shapes: Some(vec![Shape::Curve(Curve::polyline(path, false).ok()?)]),
                     placement: Some(PLACED_AS_IS),
+                    opo_type: None,
+                    plan: None,
                 }
             } else {
                 let key = "door 900".to_owned();
@@ -41,6 +43,8 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     key,
                     shapes,
                     placement: None,
+                    opo_type: None,
+                    plan: None,
                 }
             })
         })

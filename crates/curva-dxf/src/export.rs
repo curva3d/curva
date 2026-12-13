@@ -95,7 +95,7 @@ fn arc_entity(centre: P, radius: f64, x: P, y: P, sweep: f64) -> EntityType {
 }
 
 /// A NURBS curve as a spline, or as an ellipse when it is an exact one, as AutoCAD and Rhino
-/// draw them.
+/// draw them. An exact circle or arc goes out as a CIRCLE or an ARC, as they write them (#1184).
 fn nurbs_entity(
     curve: &Curve,
     degree: usize,
@@ -107,6 +107,21 @@ fn nurbs_entity(
     if let Some(found) = curve.as_ellipse() {
         let length = |v: P| dot(v, v).sqrt();
         if let Some(normal) = unit(cross(found.major, found.minor)) {
+            let (major, minor) = (length(found.major), length(found.minor));
+            // Equal axes at a right angle: a circle, whole or in part.
+            if (major - minor).abs() <= 1e-9 * major
+                && dot(found.major, found.minor).abs() <= 1e-9 * major * minor
+            {
+                return circle_or_arc(
+                    found.centre,
+                    major,
+                    found.major,
+                    found.minor,
+                    found.start,
+                    found.sweep,
+                    normal,
+                );
+            }
             let mut ellipse = Ellipse::new();
             ellipse.center = v3(found.centre);
             ellipse.major_axis = v3(found.major);
@@ -126,6 +141,29 @@ fn nurbs_entity(
         spline.weights = weights.to_vec();
     }
     EntityType::Spline(spline)
+}
+
+/// An exact circle, with its radius and its axes `major` and `minor` from the centre, or a part
+/// of one from `start` (the angle from `major` towards `minor`) through `sweep`: a CIRCLE for a
+/// whole turn, else an ARC (#1184).
+fn circle_or_arc(
+    centre: P,
+    radius: f64,
+    major: P,
+    minor: P,
+    start: f64,
+    sweep: f64,
+    normal: P,
+) -> EntityType {
+    if (sweep - std::f64::consts::TAU).abs() <= 1e-9 {
+        let mut circle = Circle::from_center_radius(v3(to_object(centre, normal)), radius);
+        circle.normal = v3(normal);
+        return EntityType::Circle(circle);
+    }
+    let (s, c) = start.sin_cos();
+    let along: P = std::array::from_fn(|i| (major[i] * c + minor[i] * s) / radius);
+    let across = cross(normal, along);
+    arc_entity(centre, radius, along, across, sweep)
 }
 
 /// A name AutoCAD takes for a layer or block: the characters it refuses become `_`.
@@ -245,6 +283,19 @@ impl Writer<'_> {
         record
     }
 
+    /// An object's name as XDATA under Curva's application name, registered the first time
+    /// (#1149). Rhino may ignore it.
+    fn name_out(&mut self, name: &str) -> acadrust::xdata::ExtendedDataRecord {
+        if self.cad.app_ids.get(NAME_APP).is_none() {
+            let mut app = acadrust::tables::AppId::new(NAME_APP);
+            acadrust::tables::TableEntry::set_handle(&mut app, self.cad.allocate_handle());
+            let _ = self.cad.app_ids.add(app);
+        }
+        let mut record = acadrust::xdata::ExtendedDataRecord::new(NAME_APP);
+        record.add_value(XDataValue::String(name.to_owned()));
+        record
+    }
+
     /// The DXF layer for a Curva layer, made the first time it is needed.
     fn layer(&mut self, id: u64) -> String {
         if let Some(name) = self.layers.get(&id) {
@@ -296,8 +347,7 @@ impl Writer<'_> {
             }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => (Vec::new(), "surfaces and solids"),
-            // Not written to DXF yet (its MESH and POLYFACE entities are for later).
-            Shape::Mesh(_) => (Vec::new(), "meshes"),
+            Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
             Shape::SubD(_) => (Vec::new(), "SubDs"),
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
@@ -314,17 +364,26 @@ impl Writer<'_> {
         };
         self.name_styles(object, &mut made);
         self.stamp(object, &mut made);
+        meshes::records_like_polyline(&mut made);
         (made, kind)
     }
 
     /// A dimension of any kind as a DIMENSION entity with its drawing as an anonymous block, or,
     /// off the world's XY plane, the drawing alone.
     fn dimension(&mut self, a: &Annotation, object: &curva_document::Object) -> Vec<EntityType> {
-        let state = self.doc.state();
+        let doc = self.doc;
+        let state = doc.state();
         let name = format!("*D{}", self.dimensions + 1);
         let written = dims::dimension_out(a, state, object.space, &name)
             .filter(|(_, contents)| !contents.is_empty())
-            .and_then(|(dimension, contents)| {
+            .and_then(|(dimension, mut contents)| {
+                // The drawing is a block, and an object inside a block keeps its own layer: a 0
+                // there means the layer the block is placed on, so the drawing takes the
+                // dimension's layer (#1184).
+                let layer = self.layer(object.layer);
+                for entity in &mut contents {
+                    entity.common_mut().layer.clone_from(&layer);
+                }
                 blocks::write_block(&mut self.cad, &name, contents)
                     .ok()
                     .map(|()| dimension)
@@ -382,9 +441,14 @@ impl Writer<'_> {
         // User text as Rhino's DXF writes it: XDATA under "Rhino", each key and value in braces.
         let user_text =
             (!object.user_text.is_empty()).then(|| self.user_text_out(&object.user_text));
+        // The object's name, under Curva's own application name (#1149).
+        let name = (!object.name.is_empty()).then(|| self.name_out(&object.name));
         for entity in made.iter_mut() {
             let common = entity.common_mut();
             if let Some(record) = &user_text {
+                common.extended_data.upsert_record(record.clone());
+            }
+            if let Some(record) = &name {
                 common.extended_data.upsert_record(record.clone());
             }
             common.layer.clone_from(&layer);
@@ -556,6 +620,24 @@ pub fn export(
         let mut next_viewport: i16 = 2;
         for (index, layout) in doc.state().layouts.iter().enumerate() {
             writer.layout(index, layout, &mut next_viewport)?;
+        }
+        // Every block, placed or not, as Rhino keeps them (#1048); the placed ones are written
+        // already. Built copies of OPO objects are the document's own, not blocks.
+        let every: Vec<u64> = doc
+            .state()
+            .blocks
+            .iter()
+            .filter(|b| b.opo.is_none())
+            .map(|b| b.id)
+            .collect();
+        for id in every {
+            writer.block(id);
+        }
+        // Every layer, with something on it or not, as Rhino writes them (#1052); those in use
+        // are written already.
+        let every: Vec<u64> = doc.state().layers.iter().map(|l| l.id).collect();
+        for id in every {
+            writer.layer(id);
         }
     }
     let bytes = match format {

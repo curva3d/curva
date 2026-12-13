@@ -3,9 +3,10 @@
 //! for hinge and swing by Curva until OPO does (spec decision 4, opo-format/opo#48).
 
 use crate::convert::{self, MM, Report};
-use crate::walls::{Built, WallError, built_in, failed};
+use crate::walls::{Built, WallError, built_in, failed, fingerprint};
+use curva_document::plan::PlanRole;
 use curva_kernel::{Body, Curve};
-use opo_engine::{Body as OpoBody, Evaluated, Library, Object, Scene};
+use opo_engine::{Body as OpoBody, Evaluated, Library, NurbsCurve, Object, Profile, Scene};
 use serde_json::Map;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -13,12 +14,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// The built-in single swing door (see `assets/README.md`).
 const DOOR_OBJECT: &[u8] = include_bytes!("../assets/door-single-swing/object.ifcx");
 
+/// The key the built-in door type goes by in a document.
+pub const DOOR_TYPE: &str = "door-single-swing";
+
+/// The built-in door type's file, as a document keeps it.
+#[must_use]
+pub fn door_type_file() -> &'static [u8] {
+    DOOR_OBJECT
+}
+
 /// The built-in door type, loaded once.
-fn door_type() -> Result<&'static (Library, Object), WallError> {
-    static DOOR: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
-    DOOR.get_or_init(|| built_in("door-single-swing", DOOR_OBJECT))
-        .as_ref()
-        .map_err(Clone::clone)
+pub(crate) fn door_type() -> Result<&'static (Library, Object), WallError> {
+    static DOOR: OnceLock<(Library, Object)> = OnceLock::new();
+    crate::walls::cached(&DOOR, || built_in(DOOR_TYPE, DOOR_OBJECT))
 }
 
 /// A door in one of the walls.
@@ -32,6 +40,56 @@ pub struct DoorPlacement {
     pub hinge_flipped: bool,
     /// Opens to the other side of the wall.
     pub swing_flipped: bool,
+    /// Its own size, in millimetres: nominal width and height, the type's (900 by 2100) when
+    /// `None`.
+    pub size: DoorSize,
+}
+
+/// A door's nominal size in millimetres, each the type's when `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DoorSize {
+    /// Nominal width.
+    pub width: Option<f64>,
+    /// Nominal height.
+    pub height: Option<f64>,
+}
+
+/// The names the door type gives its nominal width and height (metres).
+const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
+
+impl DoorSize {
+    /// The size a door object's values give (metres), the type's for any it lacks.
+    #[must_use]
+    pub fn from_values(values: &Map<String, serde_json::Value>) -> Self {
+        let get = |name: &str| {
+            values
+                .get(name)
+                .and_then(serde_json::Value::as_f64)
+                .map(|m| m * MM)
+        };
+        Self {
+            width: get(NOMINAL[0]),
+            height: get(NOMINAL[1]),
+        }
+    }
+
+    /// The values a door object keeps for this size (metres): only those given.
+    #[must_use]
+    pub fn values(&self) -> Map<String, serde_json::Value> {
+        let mut values = Map::new();
+        for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
+            if let Some(mm) = mm {
+                values.insert((*name).to_owned(), serde_json::json!(mm / MM));
+            }
+        }
+        values
+    }
+}
+
+impl DoorPlacement {
+    fn values(&self) -> Map<String, serde_json::Value> {
+        self.size.values()
+    }
 }
 
 /// Every control point of a solid.
@@ -49,6 +107,16 @@ fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
+    }
+}
+
+/// Every control point of a solid before anything is cut from it: a wall's faces without the
+/// openings, which need not be centred on it.
+fn uncut_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
+    match b {
+        OpoBody::Difference { from, .. } => uncut_points(from, out),
+        OpoBody::Union { of } => of.iter().for_each(|p| uncut_points(p, out)),
+        OpoBody::Extrusion { .. } => body_points(b, out),
     }
 }
 
@@ -74,9 +142,9 @@ pub(crate) struct Placed {
     along: [f64; 2],
 }
 
-/// Each piece as doors count them: its wall in the scene and its ends as drawn (metres), or
-/// `None` for a piece too short to be a wall.
-pub(crate) type Counted = Vec<Option<(usize, [f64; 2], [f64; 2])>>;
+/// Each piece as doors count them: its wall in the scene, its ends as drawn (metres) and whether
+/// its path runs the other way (flipped), or `None` for a piece too short to be a wall.
+pub(crate) type Counted = Vec<Option<(usize, [f64; 2], [f64; 2], bool)>>;
 
 /// The doors evaluated against their walls, placed so their middle is at `at` along the drawn
 /// line.
@@ -84,12 +152,11 @@ pub(crate) fn evaluate(
     doors: &[DoorPlacement],
     counted: &Counted,
     walls: &[Evaluated<'_>],
-    flip: bool,
 ) -> Result<(Vec<Evaluated<'static>>, Vec<Placed>), WallError> {
     let mut objects = Vec::new();
     let mut placed = Vec::new();
     for door in doors {
-        let Some(Some((wall, a, b))) = counted.get(door.wall).copied() else {
+        let Some(Some((wall, a, b, flip))) = counted.get(door.wall).copied() else {
             return Err(WallError(format!(
                 "a door names wall {}, which is not drawn",
                 door.wall
@@ -102,7 +169,7 @@ pub(crate) fn evaluate(
         let (library, object) = door_type()?;
         let host = walls[wall].provides().map_err(failed)?;
         let d = object
-            .evaluate(library, &Map::new(), &Map::new(), Some(&host))
+            .evaluate(library, &door.values(), &Map::new(), Some(&host))
             .map_err(failed)?;
         // The door's own middle across its width, from its opening.
         let mut local = Vec::new();
@@ -132,11 +199,13 @@ pub(crate) fn add(
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
         // The door's own frame: origin at the middle of its opening on the wall's centre line
-        // (the middle of the door's depth), x along the wall, y to the wall's left. Doors that
-        // are the same in their frame share one Curva copy, built once (#989).
+        // (halfway between the wall's faces), x along the wall, y to the wall's left. Not the
+        // middle of the door's own depth: handles and casings stand out unevenly, and a swing
+        // flipped about that would leave the frame off the wall's faces. Doors that are the same
+        // in their frame share one Curva copy, built once (#989).
         let mut world = Vec::new();
-        for part in &object.parts {
-            body_points(&part.body, &mut world);
+        if let Some(wall) = scene.walls.get(p.wall) {
+            uncut_points(&wall.body, &mut world);
         }
         let across = [-p.along[1], p.along[0]];
         let depth = middle(&world, p.centre, across);
@@ -145,6 +214,10 @@ pub(crate) fn add(
             p.centre[1] + across[1] * depth,
         ];
         let copy = door_copy(object, origin, p.along, &mut built.report)?;
+        built.placed.push(PlacedDoor {
+            copy: Arc::clone(&copy),
+            depth: depth * MM,
+        });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
         let sx = if door.hinge_flipped { -1.0 } else { 1.0 };
@@ -166,9 +239,37 @@ pub(crate) fn add(
 }
 
 /// A door built once in its own frame, in millimetres.
-struct DoorCopy {
-    solids: Vec<Body>,
-    symbols: Vec<Curve>,
+#[derive(Debug)]
+pub(crate) struct DoorCopy {
+    /// A fingerprint of what it was built from, the same for doors alike.
+    pub(crate) key: u64,
+    pub(crate) solids: Vec<Body>,
+    pub(crate) symbols: Vec<Curve>,
+    /// Its plan data at medium detail (#987).
+    pub(crate) plan: DoorPlan,
+}
+
+/// A door's plan data at medium detail, in its frame in millimetres.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DoorPlan {
+    /// Its plan lines, with their roles: the jambs (cut) and the swing.
+    pub(crate) curves: Vec<(Curve, PlanRole)>,
+    /// Its plan areas, the open leaf, as closed loops.
+    pub(crate) areas: Vec<Vec<Curve>>,
+    /// The material of the open leaf: the leaf part's material key, if it has one.
+    pub(crate) leaf_material: Option<String>,
+    /// Its parts drawn in plan at medium: name, category, and the index of its solid among the
+    /// copy's solids. A frame is left out: its jambs are drawn as plan lines, so it is not cut
+    /// again.
+    pub(crate) parts: Vec<(String, String, usize)>,
+}
+
+/// A door as built in its wall: its copy, and how far its frame's origin (the middle of the
+/// door's depth) lies to the left of the wall's path, in millimetres.
+#[derive(Clone, Debug)]
+pub(crate) struct PlacedDoor {
+    pub(crate) copy: Arc<DoorCopy>,
+    pub(crate) depth: f64,
 }
 
 /// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each
@@ -208,30 +309,142 @@ fn door_copy(
         .flat_map(|s| &s.curves)
         .map(|c| c.mapped(&local))
         .collect();
-    let key = serde_json::to_string(&(&parts, &curves)).map_err(failed)?;
+    // Areas in the plan (the open leaf at medium and high detail), in the frame (#987).
+    let areas: Vec<Profile> = object
+        .symbols
+        .iter()
+        .filter_map(|s| s.area.as_ref())
+        .map(|a| area_in_frame(a, &local))
+        .collect();
+    let (part_meta, symbol_roles) = plan_inputs(object);
+    let key = serde_json::to_string(&(&parts, &curves, &areas, &part_meta, &symbol_roles))
+        .map_err(failed)?;
     let copies = COPIES.get_or_init(Mutex::default);
     if let Some(copy) = copies.lock().map_err(failed)?.get(&key) {
         report.reused += 1;
         return Ok(Arc::clone(copy));
     }
-    let mut solids = Vec::new();
-    for part in &parts {
-        if let Some(b) = convert::body(part, report).map_err(failed)? {
-            solids.push(b);
-        }
-    }
-    let symbols = curves
-        .iter()
-        .map(convert::curve)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
-    let copy = Arc::new(DoorCopy { solids, symbols });
+    let copy = Arc::new(build_copy(
+        fingerprint(key.as_bytes()),
+        Inputs {
+            parts: &parts,
+            part_meta: &part_meta,
+            curves: &curves,
+            areas: &areas,
+            symbol_roles: &symbol_roles,
+        },
+        report,
+    )?);
     let mut kept = copies.lock().map_err(failed)?;
     if kept.len() >= MOST_COPIES {
         kept.clear();
     }
     kept.insert(key, Arc::clone(&copy));
     Ok(copy)
+}
+
+/// A door's part and symbol metadata, the plan's inputs (#987).
+fn plan_inputs(object: &opo_engine::SceneObject) -> (Vec<PartMeta>, Vec<SymbolRole>) {
+    let part_meta = object
+        .parts
+        .iter()
+        .map(|p| {
+            (
+                p.part.clone(),
+                p.category.as_ref().map(|c| format!("{c:?}").to_lowercase()),
+                p.material.clone(),
+            )
+        })
+        .collect();
+    let symbol_roles = object
+        .symbols
+        .iter()
+        .flat_map(|s| {
+            s.curves
+                .iter()
+                .map(move |_| (s.class.clone(), s.role.clone()))
+        })
+        .collect();
+    (part_meta, symbol_roles)
+}
+
+/// A part's name, OPO category and material key.
+type PartMeta = (Option<String>, Option<String>, Option<String>);
+
+/// A symbol's line class and role.
+type SymbolRole = (Option<String>, Option<String>);
+
+/// What a door copy is built of, in its frame.
+struct Inputs<'a> {
+    parts: &'a [OpoBody],
+    part_meta: &'a [PartMeta],
+    curves: &'a [NurbsCurve],
+    areas: &'a [Profile],
+    symbol_roles: &'a [SymbolRole],
+}
+
+/// The door's solids, plan lines and plan data, built once in its frame.
+fn build_copy(key: u64, input: Inputs<'_>, report: &mut Report) -> Result<DoorCopy, WallError> {
+    let mut solids = Vec::new();
+    let mut plan_parts = Vec::new();
+    for (part, (name, category, _)) in input.parts.iter().zip(input.part_meta) {
+        if let Some(b) = convert::body(part, report).map_err(failed)? {
+            let category = category.clone().unwrap_or_default();
+            // A frame is left out of the plan's parts: its jambs are the plan's own lines.
+            if category != "frame" {
+                plan_parts.push((name.clone().unwrap_or_default(), category, solids.len()));
+            }
+            solids.push(b);
+        }
+    }
+    let plan_curves: Vec<(Curve, PlanRole)> = input
+        .curves
+        .iter()
+        .map(convert::curve)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?
+        .into_iter()
+        .zip(input.symbol_roles)
+        .map(|(c, (_, role))| {
+            let role = if role.as_deref() == Some("swing") {
+                PlanRole::Swing
+            } else {
+                PlanRole::Cut
+            };
+            (c, role)
+        })
+        .collect();
+    let mut symbols: Vec<Curve> = plan_curves.iter().map(|(c, _)| c.clone()).collect();
+    symbols.extend(input.areas.iter().flat_map(convert::hatch_loops));
+    let plan = DoorPlan {
+        curves: plan_curves,
+        areas: input.areas.iter().map(convert::hatch_loops).collect(),
+        leaf_material: material_of(input.part_meta, "leaf"),
+        parts: plan_parts,
+    };
+    Ok(DoorCopy {
+        key,
+        solids,
+        symbols,
+        plan,
+    })
+}
+
+/// A plan area in another frame.
+fn area_in_frame(a: &Profile, point: &impl Fn([f64; 3]) -> [f64; 3]) -> Profile {
+    match a {
+        Profile::Area { outer, holes } => Profile::Area {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+        },
+        Profile::Union { of } => Profile::Union {
+            of: of.iter().map(|p| area_in_frame(p, point)).collect(),
+        },
+        Profile::Difference { from, minus } => Profile::Difference {
+            from: Box::new(area_in_frame(from, point)),
+            minus: minus.iter().map(|p| area_in_frame(p, point)).collect(),
+        },
+    }
 }
 
 /// A solid in another frame: points by `point`, extrusion directions by `vector` (OPO's own
@@ -259,4 +472,15 @@ fn in_frame(
             minus: minus.iter().map(|p| in_frame(p, point, vector)).collect(),
         },
     }
+}
+
+/// The material key of the first part of a category, if it has one.
+fn material_of(
+    parts: &[(Option<String>, Option<String>, Option<String>)],
+    category: &str,
+) -> Option<String> {
+    parts
+        .iter()
+        .find(|(_, c, _)| c.as_deref() == Some(category))
+        .and_then(|(_, _, material)| material.clone())
 }

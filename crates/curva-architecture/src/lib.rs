@@ -4,6 +4,13 @@
 //!
 //! Spec: `docs/specs/opo-walls-and-doors.md`.
 
+pub mod builder;
 pub mod convert;
 pub mod doors;
+mod hatch_defs;
+mod joins;
+pub mod settings;
 pub mod walls;
+
+#[cfg(test)]
+mod conformance;
