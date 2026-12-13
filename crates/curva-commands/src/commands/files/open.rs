@@ -37,7 +37,7 @@ const DWG_KEYS: [&str; 4] = [
 /// one (a DWG's, from `DWG_KEYS`), and otherwise its error, as the file error.
 pub(crate) fn file_failed(error: String) -> Message {
     match DWG_KEYS.iter().find(|key| **key == error) {
-        Some(key) => Message::new(*key),
+        Some(key) => Message::new(key),
         None => Message::with("error.file", vec![error]),
     }
 }
