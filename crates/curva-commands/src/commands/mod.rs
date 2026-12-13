@@ -413,6 +413,7 @@ mod tests {
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
         "MeshIntersect",
+        "MeshSelfIntersect",
         "MeshSplit",
         "TriangulateMesh",
         "QuadrangulateMesh",
