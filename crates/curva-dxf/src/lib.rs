@@ -376,6 +376,120 @@ mod tests {
     }
 
     #[test]
+    fn exact_circles_and_arcs_go_out_as_circles_and_arcs_and_come_back() {
+        // A circle or an arc held as a NURBS curve, as Rhino's are, goes out as a CIRCLE or an ARC
+        // and not as an ELLIPSE from 315 to 675 degrees (#1184). A circle or arc Curva holds as
+        // one, a true ellipse and a spline go out as they did.
+        let mut doc = Document::default();
+        doc.add(
+            Curve::circle([1.0, 2.0, 0.0], 3.0)
+                .unwrap()
+                .to_nurbs()
+                .unwrap(),
+        );
+        doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [2.0, 0.0, 0.0],
+                [0.0, 2.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap()
+            .to_nurbs()
+            .unwrap(),
+        );
+        doc.add(Curve::circle([5.0, 0.0, 0.0], 1.0).unwrap());
+        doc.add(Curve::ellipse([0.0; 3], [6.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        doc.add(
+            Curve::interpolated(
+                vec![[0.0; 3], [1.0, 2.0, 0.0], [3.0, 1.0, 0.0], [4.0, 0.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut kinds: Vec<&str> = cad
+                .entities()
+                .filter_map(|e| match e {
+                    EntityType::Circle(_) => Some("circle"),
+                    EntityType::Arc(_) => Some("arc"),
+                    EntityType::Ellipse(_) => Some("ellipse"),
+                    EntityType::Spline(_) => Some("spline"),
+                    _ => None,
+                })
+                .collect();
+            kinds.sort_unstable();
+            assert_eq!(
+                kinds,
+                ["arc", "circle", "circle", "ellipse", "spline"],
+                "{format:?}"
+            );
+            let mut radii: Vec<f64> = cad
+                .entities()
+                .filter_map(|e| match e {
+                    EntityType::Circle(c) => Some(c.radius),
+                    _ => None,
+                })
+                .collect();
+            radii.sort_by(f64::total_cmp);
+            assert_eq!(radii, [1.0, 3.0], "{format:?}");
+            let arc = cad
+                .entities()
+                .find_map(|e| match e {
+                    EntityType::Arc(a) => Some(a),
+                    _ => None,
+                })
+                .expect("the arc");
+            assert!((arc.radius - 2.0).abs() < 1e-9, "{format:?}");
+            let turn = (arc.end_angle - arc.start_angle).rem_euclid(std::f64::consts::TAU);
+            assert!(
+                (turn - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+                "{format:?}: a quarter"
+            );
+            let mut back = Document::default();
+            let report = import(&cad, &mut back);
+            assert_eq!(report.brought, vec![("curves".to_owned(), 5)], "{format:?}");
+            assert!(
+                close(&ends(&doc), &ends(&back)),
+                "{format:?}: the same ends"
+            );
+        }
+    }
+
+    #[test]
+    fn block_contents_keep_their_layer_as_dxf_and_dwg() {
+        // Objects inside a block keep their layer, Default, in both files. Layer 0 inside a block
+        // means the layer the block is placed on, so a 0 here changes colour and visibility (#1184).
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let inside = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.define_block("Door".to_owned(), [0.0; 3], &[inside]);
+        let layer_of = |e: &EntityType| e.common().layer.clone();
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let in_block: Vec<String> = cad
+                .entities_in_block("Door")
+                .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)))
+                .map(layer_of)
+                .collect();
+            assert_eq!(in_block, ["Default"], "{format:?}: inside the block");
+            let lines: Vec<String> = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Line(_)))
+                .map(layer_of)
+                .collect();
+            assert!(
+                !lines.is_empty() && lines.iter().all(|layer| layer == "Default"),
+                "{format:?}: the lines are on {lines:?}"
+            );
+        }
+    }
+
+    #[test]
     fn what_cannot_go_is_reported() {
         let mut doc = Document::default();
         doc.add_shape(Shape::Body(
