@@ -29,6 +29,7 @@ fn stop(error: &RenderError, main: &mut World, _render: &mut World) -> RenderErr
     if !main.contains_resource::<Failure>() {
         let reason = reason(error);
         eprintln!("Curva: Bevy stopped drawing: {reason}");
+        crate::gpu::frame_log::failed(&reason);
         if let Ok(mut first) = FIRST.lock() {
             first.get_or_insert_with(|| reason.clone());
         }
