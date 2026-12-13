@@ -103,6 +103,18 @@ mod tests {
                 Some(curva.as_path()),
                 "the model keeps its own file"
             );
+            // The drawing did not save the model: its own file still lacks the line, and the
+            // model in memory keeps it, so the model stays unsaved.
+            let own = Document::open(&curva).unwrap();
+            assert!(
+                own.state().objects.is_empty(),
+                "{name}: the model's own file was written"
+            );
+            assert_eq!(
+                doc.state().objects.len(),
+                1,
+                "{name}: the model lost its line"
+            );
         }
         let _ = std::fs::remove_dir_all(&folder);
     }
