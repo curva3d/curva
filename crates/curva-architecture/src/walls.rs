@@ -110,7 +110,7 @@ pub enum Detail {
 }
 
 impl Detail {
-    fn lod(self) -> Lod {
+    pub(crate) fn lod(self) -> Lod {
         match self {
             Detail::Low => Lod::Low,
             Detail::Medium => Lod::Medium,
@@ -236,7 +236,7 @@ pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), Wa
 }
 
 /// The built-in wall type, loaded once.
-fn wall_type() -> Result<&'static (Library, Object), WallError> {
+pub(crate) fn wall_type() -> Result<&'static (Library, Object), WallError> {
     static WALL: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
     WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
         .as_ref()
@@ -329,7 +329,7 @@ type Piece = (Value, Map<String, Value>);
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
 /// and values, its base height (millimetres), and the pieces as doors count them.
-fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
+pub(crate) fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
     let mut counted = Counted::new();

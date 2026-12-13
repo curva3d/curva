@@ -7,5 +7,6 @@
 pub mod builder;
 pub mod convert;
 pub mod doors;
+pub mod ifc;
 mod joins;
 pub mod walls;
