@@ -150,6 +150,7 @@ impl Curva {
     pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
         self.receive_update(ui.ctx());
         self.say_bevy_failure();
+        self.show_document_notes();
         let now = ui.input(|input| input.time);
         let mut clicked = None;
         for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
@@ -193,6 +194,14 @@ impl Curva {
 
     /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
     /// views' surfaces, if it has (#1028).
+    /// Shows the lines the document said (`log_file::say`), such as a wall that could not be
+    /// built, in the command bar. They are already in `curva.log`.
+    fn show_document_notes(&mut self) {
+        for line in curva_document::log_file::take_said() {
+            self.notices.push(Notice::new(line, NoticeAction::None));
+        }
+    }
+
     fn say_bevy_failure(&mut self) {
         if self.startup.bevy_failure_said {
             return;

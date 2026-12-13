@@ -16,3 +16,34 @@ pub fn log_line(line: &str) {
         sink(line);
     }
 }
+
+/// Lines said to the user, waiting for the app to show them in the command bar.
+static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Writes a line to the log file and queues it for the command bar, for a thing the user should
+/// see, such as a group of walls that could not be built.
+pub fn say(line: &str) {
+    log_line(line);
+    if let Ok(mut queue) = SAID.lock() {
+        queue.push(line.to_string());
+    }
+}
+
+/// The lines [`say`] queued since the last call, oldest first.
+pub fn take_said() -> Vec<String> {
+    SAID.lock()
+        .map(|mut queue| std::mem::take(&mut *queue))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_said_line_is_queued_once_and_taken_once() {
+        say("a wall could not be built");
+        assert_eq!(take_said(), vec!["a wall could not be built".to_string()]);
+        assert!(take_said().is_empty());
+    }
+}
