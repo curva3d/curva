@@ -1,5 +1,6 @@
 //! Mesh commands and the meshing they share (the mesh stream's folder, `AGENTS.md`).
 
+pub(crate) mod add_ngons;
 pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
@@ -25,6 +26,7 @@ pub(crate) mod swap_edge;
 pub(crate) mod unweld;
 pub(crate) mod weld;
 
+pub(crate) use add_ngons::AddNgonsToMesh;
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
     MeshBooleanDifference, MeshBooleanIntersection, MeshBooleanSplit, MeshBooleanUnion,
@@ -92,6 +94,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Weld", [], true, Weld),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
+    recipe!("AddNgonsToMesh", [], true, AddNgonsToMesh),
     recipe!("MeshPolyline", [], true, MeshPolyline),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
@@ -140,6 +143,7 @@ pub(crate) const TAB: &[&str] = &[
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
+    "AddNgonsToMesh",
     "Unweld",
     "Weld",
     "UnifyMeshNormals",

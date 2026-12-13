@@ -21,7 +21,7 @@
 //! [`Mesh::ngon_groups`]). Rhino draws the n-gon over the whole square, its outer loop only; Curva
 //! keeps the hole, because the triangles are the surface.
 //!
-//! The command's prompt is not wired; its wording is **to confirm on screen**.
+//! The command is AddNgonsToMesh, in curva-commands.
 
 use crate::mesh::NewCorner;
 use crate::{Mesh, NgonGroup, Point};
@@ -49,8 +49,15 @@ impl Mesh {
     /// group whose boundary is more than one loop (a ring) stays as its triangles, grouped with its
     /// loops (see [`Mesh::ngon_groups`]). See the module notes.
     #[must_use]
-    // CUSTOM MESH OPERATION: mesh-add-ngons
     pub fn with_ngons(&self, tolerance: f64) -> Self {
+        self.with_ngons_counted(tolerance).0
+    }
+
+    /// `with_ngons`, and the number of faces merged and of n-gons made. Each group made into an
+    /// n-gon counts its faces and one n-gon, a ring too.
+    #[must_use]
+    // CUSTOM MESH OPERATION: mesh-add-ngons
+    pub fn with_ngons_counted(&self, tolerance: f64) -> (Self, usize, usize) {
         let n = self.face_count();
         let unit: Vec<Option<Point>> = (0..n).map(|f| self.triangle_normal(f)).collect();
         let mut across: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
@@ -119,7 +126,10 @@ impl Mesh {
                 None => {}
             }
         }
-        self.made_from(&absorbed, polygon_at, rings)
+        let merged =
+            absorbed.iter().filter(|&&a| a).count() + rings.iter().map(Vec::len).sum::<usize>();
+        let ngons = polygon_at.len() + rings.len();
+        (self.made_from(&absorbed, polygon_at, rings), merged, ngons)
     }
 
     /// The mesh made from the faces `with_ngons` keeps: each polygon of `polygon_at`, and each face
