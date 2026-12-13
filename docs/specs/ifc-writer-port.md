@@ -94,8 +94,11 @@ marked points.
 5. Add the door type and the wall type (IFCDOORTYPE, IFCWALLTYPE, IFCRELDEFINESBYTYPE).
 6. Run the samples' read-back for sample 1 (wall, opening, window). Stop and report the class
    gaps: window and materials are the expected ones.
-7. (Stop, owner's decision) Windows, materials and slabs for sample 1 and sample 2. Estimated
-   2 to 4 weeks for sample 1 and 2 to 3 weeks for sample 2 (from #1118).
+7. (Deferred, owner's answer "A", 13 Dec 2026) Windows, materials and slabs for sample 1 and sample 2.
+   Estimated 2 to 4 weeks for sample 1 and 2 to 3 weeks for sample 2 (from #1118). The owner's
+   question was whether architecture should export them now (A: later, finish walls, openings and
+   doors first, so a real export can be opened and judged; B: now). The owner chose A. Not started
+   until the owner has judged a real export of walls, openings and doors.
 8. Open a draft PR per step, stacked on the one before. No merge without the owner.
 
 ## 6. Out of scope
@@ -116,6 +119,8 @@ marked points.
 
 1. Option A or B for the IFC code (§1). Blocking. Recommended: A.
 2. Whether windows, materials and slabs (steps 6 and 7) are wanted now, or only walls, openings and doors.
+   **Answered 13 Dec 2026 by the owner: "A".** Later: finish walls, openings and doors first, so a real
+   export can be opened and judged. Step 7 stays deferred until then (see §5, step 7).
 3. Whether IFC import is wanted at all, and when (§6).
 
 ### Step 6 result (12 Dec 2026): class gaps for sample 1
