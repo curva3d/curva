@@ -42,6 +42,10 @@ pub struct BlockDefinition {
     /// the document's own, left out of the block lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opo: Option<String>,
+    /// The plan data of a built copy of OPO objects (#987), saved with it. Older files have none
+    /// and get it at their first rebuild.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<crate::plan::PlanData>,
 }
 
 /// A point placed.
@@ -227,6 +231,7 @@ impl Document {
             objects,
             linked: None,
             opo: None,
+            plan: None,
         });
         let instance = self.add_shape_on(
             Shape::Instance(Instance {
@@ -253,6 +258,7 @@ impl Document {
             objects,
             linked,
             opo: None,
+            plan: None,
         });
         id
     }

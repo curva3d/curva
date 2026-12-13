@@ -179,6 +179,8 @@ pub struct LayerHatch {
     pub layer: usize,
     /// The layer's material key in OPO, if it has one.
     pub material: Option<String>,
+    /// The straight piece of the run it belongs to, counted as `solid_walls` counts them.
+    pub wall: usize,
 }
 
 /// What a set of walls became.
@@ -370,6 +372,7 @@ fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), Wall
                     loops,
                     layer,
                     material: material.clone(),
+                    wall: index,
                 });
             }
         }
@@ -675,6 +678,7 @@ mod tests {
                 at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
                 hinge_flipped: flipped,
                 swing_flipped: flipped,
+                ..DoorPlacement::default()
             })
             .collect();
         let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
