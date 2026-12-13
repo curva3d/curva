@@ -158,11 +158,9 @@ fn curve_described(curve: &Curve, doc: &curva_document::Document) -> String {
         Curve::Interpolated { .. } => "interpolated curve",
     };
     match curve {
-        Curve::Line { start, end } => format!(
-            "line from {} to {}",
-            point_text(*start),
-            point_text(*end)
-        ),
+        Curve::Line { start, end } => {
+            format!("line from {} to {}", point_text(*start), point_text(*end))
+        }
         Curve::Circle {
             centre,
             radius,
