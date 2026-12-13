@@ -49,7 +49,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Move | Select objects; point to move from (Enter: bounding box centre); point to move to (a typed distance constrains) | `Normal` `Vertical` | `Vertical` | partly |
-| Copy | Select objects; point to copy from (Enter: bounding box centre); points to copy to, once per copy; Enter ends | `Vertical` `InPlace` `FromLastPoint` `UseLastDistance` `UseLastDirection` | `Vertical` `InPlace` | partly |
+| Copy | Select objects; point to copy from (Enter: bounding box centre); points to copy to, once per copy; Enter ends | `Vertical` `InPlace` `FromLastPoint` `UseLastDistance` `UseLastDirection` | `Vertical` `InPlace` `FromLastPoint` `UseLastDistance` `UseLastDirection` (#849: the three as Rhino 8's help says; prompts to confirm on screen) | partly |
 | Rotate | Select objects; centre (`UseLastCenter` once a rotation has finished); angle typed or two reference points (Rhino offers an angle to take with Enter, `<90>`: still to come) | `UseLastCenter` `Copy` | `UseLastCenter` `Copy` | partly |
 | Rotate3D | Select objects; axis start; axis end; angle typed or two reference points (`Copy` is offered once the axis is given; with it, angle after angle until Enter: measured in Rhino 8) | `SurfaceNormal` `UseLastAxis` `Copy` | none | partly |
 | Scale | Select objects; base point (Enter: bounding box centre); factor typed or two reference points (Rhino offers a factor to take with Enter, `<1>`: still to come) | `Copy` `Rigid` | `Copy` `Rigid` | partly |
