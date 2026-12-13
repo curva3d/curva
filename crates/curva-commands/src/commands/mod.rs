@@ -548,6 +548,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "PlanarMesh", // Needs closed planar outlines; no preview test yet.
         "MultiPipe",
         "Bevel",
         "OffsetSubD",
