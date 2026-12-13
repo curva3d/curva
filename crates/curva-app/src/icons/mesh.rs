@@ -199,7 +199,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, PlanarMesh's, MeshPatch's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -240,6 +240,19 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 true,
                 pen.accent(),
             );
+        }
+        "meshpatch" => {
+            // A closed outline with its triangles drawn as a fan from one corner.
+            let corners = [
+                (3.0, 8.0),
+                (10.0, 2.0),
+                (18.0, 6.0),
+                (18.0, 16.0),
+                (8.0, 19.0),
+            ];
+            pen.line(corners[0], corners[2]);
+            pen.line(corners[0], corners[3]);
+            pen.path_in(&corners, true, pen.accent());
         }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
