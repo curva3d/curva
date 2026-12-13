@@ -20,7 +20,17 @@ fn opened(doc: &mut Document, read: Result<(Document, Message), String>) -> Step
             doc.replace_with(model);
             Step::Done(Some(message))
         }
-        Err(error) => Step::Failed(Message::with("error.file", vec![error])),
+        Err(error) => Step::Failed(file_failed(error)),
+    }
+}
+
+/// The message for a file that could not be read: the format's own message when it gives the key
+/// of one (the DWG reader's "nothing read", `curva_dxf::NOTHING_READ`), and otherwise its error.
+pub(crate) fn file_failed(error: String) -> Message {
+    if error == "error.dwg_nothing_read" {
+        Message::new("error.dwg_nothing_read")
+    } else {
+        Message::with("error.file", vec![error])
     }
 }
 
