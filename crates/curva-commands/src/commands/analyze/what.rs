@@ -1,7 +1,8 @@
 //! The `What` command, as Rhino 8 describes each object (#842): one block per selected object,
-//! with its name, layer and geometry (the kind, the sizes, and for bodies the edge tally; for
-//! curves their degree and control points, or the circle or arc's centre and radius). The window
-//! Rhino opens for the text is a user-interface step, to confirm on screen.
+//! with its name, layer and geometry (the kind, the number of surfaces, and for bodies the edge
+//! tally; for curves their degree and control points, or a circle or arc's centre, radius, start
+//! and end). It gives no volume, area or length: those are other commands' work. The window Rhino
+//! opens for the text is a user-interface step, to confirm on screen.
 
 use crate::Message;
 use crate::recipe::{Context, Made, Recipe, StepDef, Value};
@@ -63,7 +64,7 @@ fn described(o: &curva_document::Object, doc: &curva_document::Document) -> Stri
     match &o.shape {
         Shape::Annotation(a) => annotation_described(a, doc),
         Shape::Curve(curve) => curve_described(curve, doc),
-        Shape::Body(body) => body_described(body, doc.state().unit),
+        Shape::Body(body) => body_described(body),
         Shape::Instance(i) => {
             let name = doc
                 .definitions()
@@ -141,7 +142,7 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
     }
 }
 
-/// A curve: its kind and length, or a point and where it is.
+/// A curve: its kind, and for a circle or an arc its centre, radius, start and end.
 fn curve_described(curve: &Curve, doc: &curva_document::Document) -> String {
     let kind = match curve {
         Curve::Point { at } => {
@@ -156,30 +157,39 @@ fn curve_described(curve: &Curve, doc: &curva_document::Document) -> String {
         Curve::Compound { .. } => "joined curve",
         Curve::Interpolated { .. } => "interpolated curve",
     };
-    let length = curve
-        .length()
-        .map(|l| format!(", {} long", doc.length_text(l)))
-        .unwrap_or_default();
     match curve {
         Curve::Line { start, end } => format!(
-            "line from {} to {}{length}",
+            "line from {} to {}",
             point_text(*start),
             point_text(*end)
         ),
-        Curve::Circle { centre, radius, .. } => format!(
-            "circle, centre {}, radius {}{length}",
-            point_text(*centre),
-            doc.length_text(*radius)
-        ),
+        Curve::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        } => {
+            let start = on_circle(*centre, *radius, *x, *y, 0.0);
+            format!(
+                "circle, centre {}, radius {}, start {}, end {}",
+                point_text(*centre),
+                doc.length_text(*radius),
+                point_text(start),
+                point_text(start)
+            )
+        }
         Curve::Arc {
             centre,
             radius,
+            x,
+            y,
             sweep,
-            ..
         } => format!(
-            "arc, centre {}, radius {}, sweep {:.2}°{length}",
+            "arc, centre {}, radius {}, start {}, end {}, sweep {:.2}°",
             point_text(*centre),
             doc.length_text(*radius),
+            point_text(on_circle(*centre, *radius, *x, *y, 0.0)),
+            point_text(on_circle(*centre, *radius, *x, *y, *sweep)),
             sweep.to_degrees()
         ),
         Curve::Nurbs {
@@ -190,37 +200,31 @@ fn curve_described(curve: &Curve, doc: &curva_document::Document) -> String {
         } => {
             let rational = weights.iter().any(|w| (w - 1.0).abs() > 1e-12);
             format!(
-                "NURBS curve, degree {degree}, {} control points, {}{length}",
+                "NURBS curve, degree {degree}, {} control points, {}",
                 points.len(),
                 if rational { "rational" } else { "non-rational" }
             )
         }
-        _ => format!("{kind}{length}"),
+        _ => kind.to_owned(),
     }
 }
 
-/// A solid with its volume, or a surface with its area; then its faces and its edge tally.
-fn body_described(body: &curva_kernel::Body, unit: curva_document::Unit) -> String {
+/// A circle's or arc's point at `angle` radians from its start, which lies along `x`.
+fn on_circle(centre: Point, radius: f64, x: Point, y: Point, angle: f64) -> Point {
+    let (sin, cos) = angle.sin_cos();
+    std::array::from_fn(|i| centre[i] + radius * (cos * x[i] + sin * y[i]))
+}
+
+/// A solid, or a surface or polysurface: its kind and face count; then its edge tally.
+fn body_described(body: &curva_kernel::Body) -> String {
     let faces = body.face_count().unwrap_or(0);
     let mut lines = Vec::new();
     if body.is_solid() {
-        let volume = body
-            .volume()
-            .map(|v| format!(", volume {}", curva_document::units::format_volume(v, unit)))
-            .unwrap_or_default();
-        lines.push(format!(
-            "closed solid polysurface with {faces} surfaces{volume}"
-        ));
+        lines.push(format!("closed solid polysurface with {faces} surfaces"));
+    } else if faces > 1 {
+        lines.push(format!("open polysurface with {faces} surfaces"));
     } else {
-        let area = body
-            .area()
-            .map(|a| format!(", area {}", curva_document::units::format_area(a, unit)))
-            .unwrap_or_default();
-        lines.push(if faces > 1 {
-            format!("open polysurface with {faces} surfaces{area}")
-        } else {
-            format!("surface{area}")
-        });
+        lines.push("surface".to_owned());
     }
     if let (Ok(edges), Ok(naked)) = (body.edge_curves(), body.naked_edges()) {
         let manifold = edges.len().saturating_sub(naked.len());
@@ -256,6 +260,7 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("Edge tally: 12 manifold edges"), "{text}");
+        assert!(!text.contains("volume"), "{text}");
     }
 
     /// The circle's centre and radius, as Rhino 8 gives them for a circle of radius 5.
@@ -270,5 +275,33 @@ mod tests {
             text.contains("circle, centre (20.000, 0.000, 0.000)"),
             "{text}"
         );
+        assert!(
+            text.contains("start (25.000, 0.000, 0.000), end (25.000, 0.000, 0.000)"),
+            "{text}"
+        );
+        assert!(!text.contains("long"), "{text}");
+    }
+
+    /// An arc's start and end, from its centre and plane, as Rhino 8 gives them; no length.
+    #[test]
+    fn an_arc_gives_its_start_and_end_and_no_length() {
+        let mut doc = Document::default();
+        let arc = Curve::arc(
+            [0.0; 3],
+            [5.0, 0.0, 0.0],
+            [0.0, 5.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap();
+        let id = doc.add(arc);
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["what"]);
+        let text = &processor.log()[0];
+        assert!(
+            text.contains("start (5.000, 0.000, 0.000), end (0.000, 5.000, 0.000)"),
+            "{text}"
+        );
+        assert!(!text.contains("long"), "{text}");
     }
 }
