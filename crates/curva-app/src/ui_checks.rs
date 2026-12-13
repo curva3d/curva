@@ -1,13 +1,16 @@
 //! `curva --ui-checks <folder>`: checks that drive Curva's own panels. They feed egui the pointer
 //! events a mouse would send, through `raw_input_hook`, a few frames apart, so the real panel and
 //! viewport code answers them. Nothing moves the Windows mouse or keyboard. Everything Curva keeps
-//! per user goes to `<folder>\app-data`, never the owner's folder, and the arrangement starts from
-//! the standard one. Each check saves pictures and appends PASS or FAIL, with the measured value,
-//! to `<folder>\report.txt`.
+//! per user goes to `<folder>\app-data`, never the owner's folder. Each check saves pictures and
+//! appends PASS or FAIL, with the measured value, to `<folder>\report.txt`.
 //!
 //! Not covered: input Curva reads from the operating system or winit directly instead of from
 //! egui (keys the window system handles itself, the window's own frame and buttons, the mouse
 //! wheel). Step 1 covers the floating Layouts panel's close cross and its hide V only.
+//!
+//! Options: by default the arrangement is the standard one. `--saved-layout` starts from the
+//! `layout.json` already in the run's app data (copy the file there before the run) and maximises
+//! the window. `--first-sheet` shows the model's first sheet once `--open <file>` has loaded it.
 
 use crate::*;
 
@@ -21,10 +24,83 @@ const HOVER: u32 = 3;
 const AFTER: u32 = 12;
 /// Most frames the whole run may take; past it the run fails rather than hangs.
 const LIMIT: u32 = 4000;
+/// Frames before a model is looked for: the open starts on the frame after it is asked for.
+const LOAD_FRAMES: u32 = 30;
+
+/// What a run starts from, from its command line.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Options {
+    /// `--saved-layout`: the arrangement in the run's app data is used, not the standard one.
+    pub(crate) saved_layout: bool,
+    /// `--first-sheet`: after the model opens, its first sheet is shown.
+    pub(crate) first_sheet: bool,
+}
+
+/// Which button of the floating Layouts panel a click is for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    /// The close cross.
+    Close,
+    /// The hide V.
+    Fold,
+}
+
+/// One click on a button of the floating Layouts panel, and how its release is timed.
+#[derive(Clone, Copy, Debug)]
+struct Click {
+    target: Target,
+    /// Press and release in the same frame, rather than the release one frame later.
+    same_frame: bool,
+    /// The check's name in the report.
+    name: &'static str,
+}
+
+/// Step 1, as the checks have always run it: the standard arrangement.
+const STANDARD: [Click; 2] = [
+    Click {
+        target: Target::Close,
+        same_frame: false,
+        name: "1 close cross closes the floating Layouts panel",
+    },
+    Click {
+        target: Target::Fold,
+        same_frame: false,
+        name: "2 hide V folds the floating Layouts panel",
+    },
+];
+
+/// The saved-layout run: each button pressed with its release in the same frame, and one frame
+/// later, with the panel reopened by the Layouts command between clicks.
+const SAVED: [Click; 4] = [
+    Click {
+        target: Target::Close,
+        same_frame: true,
+        name: "R1 close cross, press and release in one frame",
+    },
+    Click {
+        target: Target::Fold,
+        same_frame: false,
+        name: "R2 hide V, release one frame later",
+    },
+    Click {
+        target: Target::Close,
+        same_frame: false,
+        name: "R3 close cross, release one frame later",
+    },
+    Click {
+        target: Target::Fold,
+        same_frame: true,
+        name: "R4 hide V, press and release in one frame",
+    },
+];
 
 /// The checks, and where the run is in them.
 pub(crate) struct UiChecks {
     folder: std::path::PathBuf,
+    options: Options,
+    plan: Vec<Click>,
+    /// The click in the plan that is next, or being judged.
+    index: usize,
     stage: Stage,
     /// Frames left in the current stage before it acts.
     wait: u32,
@@ -32,34 +108,43 @@ pub(crate) struct UiChecks {
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
+    /// The Layouts title row, as the last frame drew it.
+    last_row: Option<egui::Rect>,
+    /// The scale and the window's size, as the last frame saw them.
+    last_scale: Option<(f32, egui::Rect)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Stage {
-    /// The standard arrangement, then the Layouts command.
+    /// The arrangement and the window are set.
     Open,
-    /// The floating Layouts panel's close cross is clicked.
-    Close,
-    /// What the close cross did is measured.
-    AfterClose,
-    /// The Layouts command again.
-    Reopen,
-    /// The panel's hide V is clicked.
-    Fold,
-    /// What the hide V did is measured.
-    AfterFold,
+    /// The model opens in the background; once it has, the first sheet is shown if asked.
+    Loading,
+    /// The next click, once the panel is drawn.
+    Ready,
+    /// What the last click did is measured, then the panel is reopened.
+    Judge,
     /// The window closes.
     Done,
 }
 
 impl UiChecks {
-    pub(crate) fn new(folder: &std::path::Path) -> Self {
+    pub(crate) fn new(folder: &std::path::Path, options: Options) -> Self {
         Self {
             folder: folder.to_owned(),
+            options,
+            plan: if options.saved_layout {
+                SAVED.to_vec()
+            } else {
+                STANDARD.to_vec()
+            },
+            index: 0,
             stage: Stage::Open,
             wait: 0,
             spent: 0,
             timed: Vec::new(),
+            last_row: None,
+            last_scale: None,
         }
     }
 
@@ -79,8 +164,9 @@ impl UiChecks {
     }
 
     /// Moves the pointer from `from` to `at` in steps, as a hand does, rests it there, then presses
-    /// and releases the primary button. Returns the frames until the release.
-    fn click_from(&mut self, from: egui::Pos2, at: egui::Pos2) -> u32 {
+    /// the primary button and releases it in the same frame or one frame later. Returns the frame,
+    /// counted from now, in which the release is delivered.
+    fn click_from(&mut self, from: egui::Pos2, at: egui::Pos2, same_frame: bool) -> u32 {
         const STEPS: u32 = 10;
         self.timed.push((0, egui::Event::PointerMoved(from)));
         for step in 1..=STEPS {
@@ -88,9 +174,10 @@ impl UiChecks {
             self.timed.push((2 * step, egui::Event::PointerMoved(pos)));
         }
         let press = 2 * STEPS + HOVER;
+        let release = if same_frame { press } else { press + 1 };
         self.timed.push((press, button(at, true)));
-        self.timed.push((press + 1, button(at, false)));
-        press + 1
+        self.timed.push((release, button(at, false)));
+        release
     }
 
     fn next(&mut self, stage: Stage, wait: u32) {
@@ -154,6 +241,17 @@ fn verdict(pass: bool, name: &str, measured: &str) -> String {
 }
 
 impl Curva {
+    /// The title row of the floating Layouts panel, as drawn now, if it is drawn.
+    fn layouts_title_row(&self) -> Option<egui::Rect> {
+        let panel = self.layout.panel_of(layout::Piece::Layouts)?;
+        let (_, drawn) = self
+            .frames
+            .drawn_panels
+            .iter()
+            .find(|(drawn_panel, _)| *drawn_panel == panel)?;
+        Some(panels::title_row::title_row_in(*drawn))
+    }
+
     /// Opens Layouts the way the command does. Under the owner's geometry it is then moved to the
     /// owner's place, so every open puts the title row where the owner's sits.
     fn open_layouts_for_check(&mut self) {
@@ -174,15 +272,24 @@ impl Curva {
         }
     }
 
-    /// The title row of the floating Layouts panel, as drawn now, if it is drawn.
-    fn layouts_title_row(&self) -> Option<egui::Rect> {
-        let panel = self.layout.panel_of(layout::Piece::Layouts)?;
-        let (_, drawn) = self
-            .frames
-            .drawn_panels
-            .iter()
-            .find(|(drawn_panel, _)| *drawn_panel == panel)?;
-        Some(panels::title_row::title_row_in(*drawn))
+    /// Records, whenever they change, the Layouts title row and the scale and size of the window.
+    fn watch_layouts(&self, ctx: &egui::Context, checks: &mut UiChecks) {
+        let row = self.layouts_title_row();
+        if row != checks.last_row {
+            checks.record(&format!(
+                "ROW frame {}: {:?} -> {:?}",
+                checks.spent, checks.last_row, row
+            ));
+            checks.last_row = row;
+        }
+        let scale = (ctx.pixels_per_point(), ctx.content_rect());
+        if checks.last_scale != Some(scale) {
+            checks.record(&format!(
+                "SCALE frame {}: pixels_per_point {} window {:?}",
+                checks.spent, scale.0, scale.1
+            ));
+            checks.last_scale = Some(scale);
+        }
     }
 
     /// Moves the checks along: each stage waits its frames, then acts on the window as it is.
@@ -197,6 +304,7 @@ impl Curva {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
+        self.watch_layouts(ctx, &mut checks);
         if checks.wait > 0 {
             checks.wait -= 1;
             self.startup.ui_checks = Some(checks);
@@ -204,84 +312,105 @@ impl Curva {
         }
         match checks.stage {
             Stage::Open => {
-                // The owner's panel positions: Layouts floats at x 360 with its title row at y 223
-                // to 243, where the owner's live numbers put it (panel top 219, row about 232).
                 let owner = owner_geometry();
-                // This desktop is 1280 x 800 (work area 1280 x 752): the owner's 1704 x 886 cannot
-                // fit, so the owner's placement is tried in the largest window this screen gives.
-                let size = if owner {
-                    egui::vec2(1280.0, 752.0)
-                } else {
-                    WINDOW
-                };
-                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-                if owner {
+                if checks.options.saved_layout {
+                    // The arrangement is the copy the run started with: nothing is reset here.
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                } else {
+                    // The owner's panel positions: Layouts floats at x 360 with its title row at y
+                    // 223 to 243, where the owner's live numbers put it (panel top 219, row about 232).
+                    // This desktop is 1280 x 800 (work area 1280 x 752): the owner's 1704 x 886 cannot
+                    // fit, so the owner's placement is tried in the largest window this screen gives.
+                    let size = if owner {
+                        egui::vec2(1280.0, 752.0)
+                    } else {
+                        WINDOW
+                    };
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+                    if owner {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                    }
+                    self.layout = layout::Layout::default();
+                    self.open_layouts_for_check();
                 }
-                self.layout = layout::Layout::default();
-                self.open_layouts_for_check();
-                checks.next(Stage::Close, SETTLE);
-            }
-            Stage::Close => match self.layouts_title_row() {
-                Some(row) => {
-                    let (_, close) = panels::title_row::title_button_centres(row);
-                    let (from, at) = click_path(close, egui::pos2(904.0, 231.0));
-                    checks.record(&format!(
-                        "INFO 1 close cross: Layouts drawn with title row {row:?}, clicking {at:?}"
-                    ));
-                    checks.snapshot(ctx, "0-before-close.png");
-                    let release = checks.click_from(from, at);
-                    checks.next(Stage::AfterClose, release + AFTER);
-                }
-                None => {
-                    checks.record("FAIL 1 close cross: Layouts panel not drawn after its command");
-                    checks.next(Stage::Done, 0);
-                }
-            },
-            Stage::AfterClose => {
-                let placed = self.layout.panel_of(layout::Piece::Layouts).is_some();
-                let closed = self.layout.closed.contains(&layout::Piece::Layouts);
-                checks.record(&verdict(
-                    !placed && closed,
-                    "1 close cross closes the floating Layouts panel",
-                    &format!("still placed: {placed}; in closed list: {closed}"),
+                checks.record(&format!(
+                    "INFO start: saved layout {}, first sheet {}, pixels_per_point {}",
+                    checks.options.saved_layout,
+                    checks.options.first_sheet,
+                    ctx.pixels_per_point(),
                 ));
-                checks.snapshot(ctx, "1-after-close.png");
-                checks.next(Stage::Reopen, 0);
+                checks.next(Stage::Loading, 0);
             }
-            Stage::Reopen => {
-                self.open_layouts_for_check();
-                checks.next(Stage::Fold, SETTLE);
-            }
-            Stage::Fold => match self.layouts_title_row() {
-                Some(row) => {
-                    let (hide, _) = panels::title_row::title_button_centres(row);
-                    let (from, at) = click_path(hide, egui::pos2(884.0, 231.0));
+            Stage::Loading => {
+                // The model opens in the background: its sheets are there only once it has.
+                if checks.spent >= LOAD_FRAMES && !self.processor.is_running() {
+                    let first = self.doc.layouts().first().map(|sheet| sheet.id);
                     checks.record(&format!(
-                        "INFO 2 hide V: Layouts drawn again with title row {row:?}, clicking {at:?}"
+                        "INFO model: {} objects, {} sheets",
+                        self.doc.state().objects.len(),
+                        self.doc.layouts().len(),
                     ));
-                    checks.snapshot(ctx, "2-before-fold.png");
-                    let release = checks.click_from(from, at);
-                    checks.next(Stage::AfterFold, release + AFTER);
+                    if let (true, Some(sheet)) = (checks.options.first_sheet, first) {
+                        self.go_to_space(Some(sheet));
+                        checks.record(&format!("INFO sheet shown: layout {sheet}"));
+                    }
+                    checks.next(Stage::Ready, SETTLE);
                 }
-                None => {
-                    checks.record("FAIL 2 hide V: Layouts panel not drawn after its command");
-                    checks.next(Stage::Done, 0);
-                }
+            }
+            Stage::Ready => match checks.plan.get(checks.index).copied() {
+                None => checks.next(Stage::Done, AFTER),
+                Some(click) => match self.layouts_title_row() {
+                    Some(row) => {
+                        let (hide, close) = panels::title_row::title_button_centres(row);
+                        let (centre, owner_at) = match click.target {
+                            Target::Close => (close, egui::pos2(904.0, 231.0)),
+                            Target::Fold => (hide, egui::pos2(884.0, 231.0)),
+                        };
+                        let (from, at) = click_path(centre, owner_at);
+                        let timing = if click.same_frame {
+                            "press and release in one frame"
+                        } else {
+                            "release one frame later"
+                        };
+                        checks.record(&format!(
+                            "INFO {}: Layouts drawn with title row {row:?}, pressing {at:?}, {timing}",
+                            click.name
+                        ));
+                        checks.snapshot(ctx, &format!("{}-before.png", checks.index + 1));
+                        let release = checks.click_from(from, at, click.same_frame);
+                        checks.next(Stage::Judge, release + AFTER);
+                    }
+                    None => {
+                        checks.record(&format!("FAIL {}: Layouts panel not drawn", click.name));
+                        checks.next(Stage::Done, 0);
+                    }
+                },
             },
-            Stage::AfterFold => {
+            Stage::Judge => {
+                let click = checks.plan[checks.index];
                 let place = self
                     .layout
                     .panel_of(layout::Piece::Layouts)
                     .and_then(|panel| self.layout.place(panel));
+                let placed = place.is_some();
                 let hidden = place.is_some_and(|place| place.hidden);
+                let closed = self.layout.closed.contains(&layout::Piece::Layouts);
+                let (pass, measured) = match click.target {
+                    Target::Close => (
+                        !placed && closed,
+                        format!("still placed: {placed}; in closed list: {closed}"),
+                    ),
+                    Target::Fold => (hidden, format!("placed: {placed}; hidden: {hidden}")),
+                };
                 checks.record(&verdict(
-                    hidden,
-                    "2 hide V folds the floating Layouts panel",
-                    &format!("placed: {}; hidden: {hidden}", place.is_some()),
+                    pass,
+                    click.name,
+                    &format!("{measured}; pixels_per_point {}", ctx.pixels_per_point()),
                 ));
-                checks.snapshot(ctx, "3-after-fold.png");
-                checks.next(Stage::Done, AFTER);
+                checks.snapshot(ctx, &format!("{}-after.png", checks.index + 1));
+                checks.index += 1;
+                self.open_layouts_for_check();
+                checks.next(Stage::Ready, SETTLE);
             }
             Stage::Done => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

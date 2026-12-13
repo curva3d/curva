@@ -574,13 +574,20 @@ fn run() -> Result<(), String> {
         .map(|folder| ui_pictures::UiPictures::new(std::path::Path::new(folder)));
     // `--ui-checks <folder>`: Curva's checks, fed to itself. Everything it keeps per user goes to
     // `<folder>\app-data`, so the owner's files are neither read nor written.
+    let options = ui_checks::Options {
+        saved_layout: arguments
+            .iter()
+            .any(|argument| argument == "--saved-layout"),
+        first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
+    };
     let checks = value("--ui-checks").map(|folder| {
         recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));
-        ui_checks::UiChecks::new(std::path::Path::new(folder))
+        ui_checks::UiChecks::new(std::path::Path::new(folder), options)
     });
     let checking = checks.is_some();
+    // With the checks, `--open <file>` loads the model too (`.3dm`, `.dwg`, `.dxf` or `.curva`).
     let model = value("--open")
-        .filter(|_| benchmark.is_some())
+        .filter(|_| benchmark.is_some() || checking)
         .map(std::path::PathBuf::from);
     eframe::run_native(
         "Curva",
