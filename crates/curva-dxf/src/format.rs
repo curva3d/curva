@@ -53,9 +53,10 @@ pub fn dwg() -> Listed {
 /// A `.dxf` or `.dwg` file as a new model, unsaved, named after the file, as `.3dm` files open.
 fn open(path: &Path, shown: &str, format: Format) -> Result<(Document, Done), String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
-    let cad = crate::read(&data, format)?;
+    let drawing = crate::read_drawing(&data, format)?;
     let mut doc = Document::default();
-    let report = crate::import(&cad, &mut doc);
+    let mut report = crate::import(&drawing.cad, &mut doc);
+    report.skipped.extend(drawing.unread);
     let beside = path.with_extension("curva");
     doc.set_path((!beside.exists()).then_some(beside));
     let done = Done {
@@ -67,8 +68,9 @@ fn open(path: &Path, shown: &str, format: Format) -> Result<(Document, Done), St
 
 fn import(doc: &mut Document, path: &Path, shown: &str, format: Format) -> Result<Done, String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
-    let cad = crate::read(&data, format)?;
-    let report = crate::import(&cad, doc);
+    let drawing = crate::read_drawing(&data, format)?;
+    let mut report = crate::import(&drawing.cad, doc);
+    report.skipped.extend(drawing.unread);
     Ok(Done {
         key: "done.import",
         args: vec![shown.to_owned(), report.summary()],

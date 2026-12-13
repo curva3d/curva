@@ -22,7 +22,7 @@ pub use export::export;
 pub(crate) use export::*;
 pub use format::Format;
 pub(crate) use import::*;
-pub use import::{import, read};
+pub use import::{Drawing, import, read, read_drawing};
 pub(crate) use ocs::*;
 pub(crate) use units::*;
 

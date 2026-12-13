@@ -1,6 +1,15 @@
 //! Reading DXF or DWG into a model.
 
 use crate::*;
+use acadrust::{DwgReadOptions, ReadOutcome, ReadStats};
+
+/// A DXF or DWG file read, and what a failsafe DWG read left out.
+pub struct Drawing {
+    /// The model read.
+    pub cad: CadDocument,
+    /// The records that could not be read, by kind, as a report lists what is left out.
+    pub unread: Vec<(String, usize)>,
+}
 
 /// A DXF or DWG file read.
 ///
@@ -16,6 +25,108 @@ pub fn read(bytes: &[u8], format: Format) -> Result<CadDocument, String> {
         Format::Dwg => DwgReader::from_stream(stream)
             .read()
             .map_err(|e| e.to_string()),
+    }
+}
+
+/// A DXF or DWG file read. A DWG the strict reader refuses is read again in failsafe mode: what
+/// can be read comes through, and `unread` says which records were left out. When no drawable
+/// object can be read, the error says so and names the type codes of the records that were lost.
+///
+/// # Errors
+///
+/// When the file is not one, or nothing drawable in a damaged one can be read.
+pub fn read_drawing(bytes: &[u8], format: Format) -> Result<Drawing, String> {
+    let strict = match format {
+        Format::Dxf => return read(bytes, format).map(whole),
+        Format::Dwg => DwgReader::from_stream(Cursor::new(bytes.to_vec())).read(),
+    };
+    let error = match strict {
+        Ok(cad) => return Ok(whole(cad)),
+        Err(error) => error,
+    };
+    match DwgReader::from_stream_with_options(
+        Cursor::new(bytes.to_vec()),
+        DwgReadOptions::failsafe(),
+    )
+    .read_with_stats()
+    {
+        Ok(ReadOutcome { document, stats }) if stats.skipped_source_records > 0 => {
+            if stats.output_entities == 0 {
+                Err(nothing_read(&stats))
+            } else {
+                Ok(Drawing {
+                    cad: document,
+                    unread: unread_records(&stats),
+                })
+            }
+        }
+        _ => Err(error.to_string()),
+    }
+}
+
+fn whole(cad: CadDocument) -> Drawing {
+    Drawing {
+        cad,
+        unread: Vec::new(),
+    }
+}
+
+/// Whether a read diagnostic is for a record that was left out. acadrust counts these in
+/// `skipped_source_records`; a record it kept, as an auxiliary object, has another code.
+fn left_out(code: &str) -> bool {
+    matches!(
+        code,
+        "record-catalog-failed" | "record-read-failed" | "record-decode-failed"
+    )
+}
+
+/// The records a failsafe read left out, by type code where acadrust gives one, then the rest.
+fn unread_records(stats: &ReadStats) -> Vec<(String, usize)> {
+    let mut unread: Vec<(String, usize)> = Vec::new();
+    for diagnostic in stats.diagnostics.iter().filter(|d| left_out(&d.code)) {
+        let Some(code) = diagnostic.record_type.as_deref() else {
+            continue;
+        };
+        let kind = format!("DWG records that could not be read (type {code})");
+        match unread.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n += 1,
+            None => unread.push((kind, 1)),
+        }
+    }
+    let named: usize = unread.iter().map(|(_, n)| n).sum();
+    let rest = stats.skipped_source_records.saturating_sub(named);
+    if rest > 0 {
+        unread.push(("DWG records that could not be read".to_owned(), rest));
+    }
+    unread
+}
+
+/// The error when a damaged DWG has no drawable object left: the only object that was lost, or
+/// the records lost, with their type codes where acadrust gives them.
+fn nothing_read(stats: &ReadStats) -> String {
+    let mut codes: Vec<&str> = Vec::new();
+    for code in stats
+        .diagnostics
+        .iter()
+        .filter(|d| left_out(&d.code))
+        .filter_map(|d| d.record_type.as_deref())
+    {
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
+    let named = match codes.as_slice() {
+        [] => String::new(),
+        [code] => format!(" (type code {code})"),
+        many => format!(" (type codes {})", many.join(", ")),
+    };
+    if stats.skipped_source_records == 1 {
+        format!("The drawing's only object could not be read{named}.")
+    } else {
+        format!(
+            "Nothing in the drawing could be read: {} records left out{named}.",
+            stats.skipped_source_records
+        )
     }
 }
 
@@ -711,6 +822,88 @@ impl Reader<'_> {
                 continue;
             }
             self.entity(doc, &run, Some(layer), sheet.offset, report);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acadrust::{ReadDiagnostic, ReadStage};
+
+    /// A diagnostic for a record of the given type code, if acadrust gives one.
+    fn diagnostic(code: &str, record_type: Option<&str>) -> ReadDiagnostic {
+        let mut diagnostic = ReadDiagnostic::new(code, ReadStage::RecordStream, "a record");
+        diagnostic.record_type = record_type.map(str::to_owned);
+        diagnostic
+    }
+
+    #[test]
+    fn records_a_failsafe_read_left_out_are_counted_by_type_code() {
+        let stats = ReadStats {
+            skipped_source_records: 5,
+            diagnostics: vec![
+                diagnostic("record-decode-failed", Some("-5")),
+                diagnostic("record-decode-failed", Some("-5")),
+                diagnostic("record-read-failed", Some("12")),
+                diagnostic("record-catalog-failed", None),
+                diagnostic("auxiliary-object-preserved", Some("7")),
+            ],
+            ..ReadStats::default()
+        };
+        assert_eq!(
+            unread_records(&stats),
+            [
+                ("DWG records that could not be read (type -5)".to_owned(), 2),
+                ("DWG records that could not be read (type 12)".to_owned(), 1),
+                ("DWG records that could not be read".to_owned(), 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_damaged_drawing_with_nothing_drawable_says_what_was_lost() {
+        let mut stats = ReadStats {
+            skipped_source_records: 1,
+            diagnostics: vec![diagnostic("record-decode-failed", Some("-5"))],
+            ..ReadStats::default()
+        };
+        assert_eq!(
+            nothing_read(&stats),
+            "The drawing's only object could not be read (type code -5)."
+        );
+        stats.skipped_source_records = 3;
+        stats
+            .diagnostics
+            .push(diagnostic("record-read-failed", Some("12")));
+        stats
+            .diagnostics
+            .push(diagnostic("record-decode-failed", Some("-5")));
+        assert_eq!(
+            nothing_read(&stats),
+            "Nothing in the drawing could be read: 3 records left out (type codes -5, 12)."
+        );
+    }
+
+    #[test]
+    fn a_dwg_that_reads_whole_leaves_nothing_out() {
+        let mut doc = Document::default();
+        doc.add_shape_on(
+            Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            None,
+        );
+        let (bytes, _) = export(&doc, None, Format::Dwg).unwrap();
+        let drawing = read_drawing(&bytes, Format::Dwg).unwrap();
+        assert!(drawing.unread.is_empty());
+        let mut back = Document::default();
+        let report = import(&drawing.cad, &mut back);
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    #[test]
+    fn bytes_that_are_not_a_drawing_are_an_error() {
+        for bytes in [&b""[..], &b"not a drawing at all"[..]] {
+            assert!(read_drawing(bytes, Format::Dwg).is_err());
         }
     }
 }
