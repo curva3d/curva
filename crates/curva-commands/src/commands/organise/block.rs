@@ -97,7 +97,7 @@ mod tests {
         );
         doc.select(&[first]);
         run(&mut doc, &["explodeblock"]);
-        // The lamp's circle, placed (as an exact NURBS circle).
+        // The lamp's circle, placed: still an exact circle, as a block keeps its kind (#1188).
         assert!(
             doc.state()
                 .objects

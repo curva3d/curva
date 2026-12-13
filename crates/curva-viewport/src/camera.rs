@@ -180,7 +180,7 @@ impl Camera {
     }
 
     /// Forward, right and up directions.
-    fn axes(&self) -> (Point, Point, Point) {
+    pub(crate) fn axes(&self) -> (Point, Point, Point) {
         if let Some([forward, right, up]) = self.fixed_axes {
             return (forward, right, up);
         }
@@ -476,6 +476,9 @@ impl Camera {
             parallel: self.parallel,
             lens: Some(self.lens_length),
             style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
         }
     }
 

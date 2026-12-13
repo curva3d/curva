@@ -179,6 +179,8 @@ pub struct LayerHatch {
     pub layer: usize,
     /// The layer's material key in OPO, if it has one.
     pub material: Option<String>,
+    /// The straight piece of the run it belongs to, counted as `solid_walls` counts them.
+    pub wall: usize,
 }
 
 /// What a set of walls became.
@@ -221,26 +223,67 @@ pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
 /// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
 /// folder (OPO point: load from bytes), so it is written to a cache folder first.
 pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), WallError> {
-    let root: PathBuf = std::env::temp_dir()
+    built_in_under(&std::env::temp_dir(), name, bytes)
+}
+
+/// [`built_in`] with its cache folder under `base`. Several processes or threads may write the
+/// same file at once, so each writes its own file and renames it into place; a rename that fails
+/// (Windows, when another process holds the file) is fine when the file already has the bytes.
+pub(crate) fn built_in_under(
+    base: &std::path::Path,
+    name: &str,
+    bytes: &[u8],
+) -> Result<(Library, Object), WallError> {
+    let root: PathBuf = base
         .join(format!("curva-opo-{}", env!("CARGO_PKG_VERSION")))
         .join(format!("{:016x}", fingerprint(bytes)));
     let folder = root.join(name);
     let file = folder.join("object.ifcx");
     if std::fs::read(&file).ok().as_deref() != Some(bytes) {
         std::fs::create_dir_all(&folder).map_err(failed)?;
-        std::fs::write(&file, bytes).map_err(failed)?;
+        put_in_place(&folder, &file, bytes)?;
     }
     let library = Library::new(&root);
     let object = library.load(&folder).map_err(failed)?;
     Ok((library, object))
 }
 
-/// The built-in wall type, loaded once.
-fn wall_type() -> Result<&'static (Library, Object), WallError> {
-    static WALL: OnceLock<Result<(Library, Object), WallError>> = OnceLock::new();
-    WALL.get_or_init(|| built_in("IfcWall", WALL_TEMPLATE))
-        .as_ref()
-        .map_err(Clone::clone)
+/// Writes `bytes` to `file` through a file of its own in `folder`, then renames it over `file`.
+fn put_in_place(
+    folder: &std::path::Path,
+    file: &std::path::Path,
+    bytes: &[u8],
+) -> Result<(), WallError> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = folder.join(format!("object.{}.{n}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(failed)?;
+    if std::fs::rename(&tmp, file).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        if std::fs::read(file).ok().as_deref() != Some(bytes) {
+            return Err(WallError(format!("could not write {}", file.display())));
+        }
+    }
+    Ok(())
+}
+
+/// The built-in wall type, loaded once. A failed load is not kept: the next call tries again.
+pub(crate) fn wall_type() -> Result<&'static (Library, Object), WallError> {
+    static WALL: OnceLock<(Library, Object)> = OnceLock::new();
+    cached(&WALL, || built_in("IfcWall", WALL_TEMPLATE))
+}
+
+/// The value in `cell`, loading it with `load` when it is not there yet. An error is returned
+/// and not kept.
+pub(crate) fn cached<T: Send + Sync>(
+    cell: &OnceLock<T>,
+    load: impl FnOnce() -> Result<T, WallError>,
+) -> Result<&T, WallError> {
+    if let Some(value) = cell.get() {
+        return Ok(value);
+    }
+    let value = load()?;
+    Ok(cell.get_or_init(|| value))
 }
 
 /// A short fingerprint of the built-in file, so a changed file goes to a fresh folder.
@@ -273,25 +316,43 @@ pub fn build(
     if !(settings.height > 0.0 && settings.height.is_finite()) {
         return Err(WallError(format!("height {} mm", settings.height)));
     }
-    let runs: Vec<(Vec<Point>, WallSettings)> =
-        runs.iter().map(|run| (run.clone(), *settings)).collect();
+    let runs: Vec<Run> = runs
+        .iter()
+        .map(|run| (run.clone(), *settings, Map::new()))
+        .collect();
     build_runs(&runs, doors, detail)
 }
 
+/// A run of walls to build: its path, its settings, and the values its wall object keeps (OPO's
+/// settings the user has changed, layers and offsets among them).
+pub type Run = (Vec<Point>, WallSettings, Map<String, Value>);
+
 /// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
-/// or alignments, joined where they meet.
+/// or alignments, joined where they meet. A run's stored values go over its settings' own, so
+/// every setting OPO's wall type defines reaches the wall.
 ///
 /// # Errors
 ///
 /// When a height is not a positive number, or OPO cannot evaluate or join the walls.
 pub fn build_runs(
-    runs: &[(Vec<Point>, WallSettings)],
+    runs: &[Run],
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Built, WallError> {
-    if let Some((_, s)) = runs
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    build_runs_on(runs, doors, detail, threads)
+}
+
+/// As [`build_runs`], with the walls built on `threads` threads; the result does not depend on it.
+pub(crate) fn build_runs_on(
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    threads: usize,
+) -> Result<Built, WallError> {
+    if let Some((_, s, _)) = runs
         .iter()
-        .find(|(_, s)| !(s.height > 0.0 && s.height.is_finite()))
+        .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
     {
         return Err(WallError(format!("height {} mm", s.height)));
     }
@@ -319,9 +380,27 @@ pub fn build_runs(
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
     let mut built = Built::default();
-    add_walls(&scene, &bases, &mut built)?;
+    add_walls(&scene, &bases, &mut built, threads)?;
     doors::add(&scene, &placed, doors, &bases, &mut built)?;
     Ok(built)
+}
+
+/// Moves the corner `from` to `to`: every run that starts or ends there takes `to` in its place,
+/// so the walls joined at that corner follow it when they are rebuilt. Returns how many run ends
+/// moved. Points are compared exactly, as the walls' paths hold them.
+pub fn move_corner(runs: &mut [Vec<Point>], from: Point, to: Point) -> usize {
+    let mut moved = 0;
+    for run in runs.iter_mut().filter(|run| run.len() >= 2) {
+        if let Some(first) = run.first_mut().filter(|p| **p == from) {
+            *first = to;
+            moved += 1;
+        }
+        if let Some(last) = run.last_mut().filter(|p| **p == from) {
+            *last = to;
+            moved += 1;
+        }
+    }
+    moved
 }
 
 /// One wall for OPO: its path (metres) and values.
@@ -329,13 +408,15 @@ type Piece = (Value, Map<String, Value>);
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
 /// and values, its base height (millimetres), and the pieces as doors count them.
-fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
+fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
     let mut counted = Counted::new();
-    for (run, settings) in runs {
+    for (run, settings, stored) in runs {
         let Some(first) = run.first() else { continue };
-        let values = settings.values();
+        // The settings first; then the object's own values, which win where it has them.
+        let mut values = settings.values();
+        values.extend(stored.clone());
         for pair in run.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
@@ -352,27 +433,90 @@ fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted
     (paths, bases, counted)
 }
 
-/// The scene's walls and their layer hatches added to `built`.
-fn add_walls(scene: &Scene, bases: &[f64], built: &mut Built) -> Result<(), WallError> {
-    for (index, (w, base)) in scene.walls.iter().zip(bases).enumerate() {
-        let lift = [0.0, 0.0, *base];
-        if let Some(body) = convert::body(&w.body, &mut built.report).map_err(failed)? {
-            built.solids.push(body.translated(lift));
+/// One wall's solid, its layer hatches and what building them did.
+struct WallOut {
+    body: Option<Body>,
+    hatches: Vec<LayerHatch>,
+    report: Report,
+}
+
+/// The scene's walls and their layer hatches added to `built`. Walls are independent, so each
+/// chunk of them is built on its own thread, one per core; the results are added in the walls'
+/// order, so the output is the same as building them one by one.
+fn add_walls(
+    scene: &Scene,
+    bases: &[f64],
+    built: &mut Built,
+    threads: usize,
+) -> Result<(), WallError> {
+    let chunk = scene.walls.len().div_ceil(threads).max(1);
+    let outs: Vec<Result<WallOut, WallError>> = std::thread::scope(|s| {
+        let handles: Vec<_> = scene
+            .walls
+            .chunks(chunk)
+            .zip(bases.chunks(chunk))
+            .map(|(walls, bases)| {
+                s.spawn(move || {
+                    // Each thread on an engine of its own: on the shared one the walls wait on
+                    // one another (solidcore's process kernel lock).
+                    curva_kernel::parallel::on_own_engine(|| {
+                        walls
+                            .iter()
+                            .zip(bases)
+                            .map(|(w, base)| {
+                                let lift = [0.0, 0.0, *base];
+                                let mut report = Report::default();
+                                let body = convert::body(&w.body, &mut report)
+                                    .map_err(failed)?
+                                    .map(|body| body.translated(lift));
+                                let mut hatches = Vec::new();
+                                for (layer, (area, material)) in w.layers.iter().enumerate() {
+                                    let loops: Vec<Curve> = convert::hatch_loops(area)
+                                        .into_iter()
+                                        .map(|c| c.translated(lift))
+                                        .collect();
+                                    if !loops.is_empty() {
+                                        hatches.push(LayerHatch {
+                                            loops,
+                                            layer,
+                                            material: material.clone(),
+                                            // The piece's index: set in order below, where it is known.
+                                            wall: 0,
+                                        });
+                                    }
+                                }
+                                Ok(WallOut {
+                                    body,
+                                    hatches,
+                                    report,
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a wall thread finished"))
+            .collect()
+    });
+    for (index, out) in outs.into_iter().enumerate() {
+        let out = out?;
+        if let Some(body) = out.body {
+            built.solids.push(body);
             built.solid_walls.push(index);
         }
-        for (layer, (area, material)) in w.layers.iter().enumerate() {
-            let loops: Vec<Curve> = convert::hatch_loops(area)
+        built.hatches.extend(
+            out.hatches
                 .into_iter()
-                .map(|c| c.translated(lift))
-                .collect();
-            if !loops.is_empty() {
-                built.hatches.push(LayerHatch {
-                    loops,
-                    layer,
-                    material: material.clone(),
-                });
-            }
-        }
+                .map(|h| LayerHatch { wall: index, ..h }),
+        );
+        let r = out.report;
+        built.report.extrusions += r.extrusions;
+        built.report.booleans += r.booleans;
+        built.report.failed.extend(r.failed);
+        built.report.reused += r.reused;
     }
     Ok(())
 }
@@ -675,6 +819,7 @@ mod tests {
                 at: if i % 2 == 0 { 1500.0 } else { 4000.0 },
                 hinge_flipped: flipped,
                 swing_flipped: flipped,
+                ..DoorPlacement::default()
             })
             .collect();
         let built = build(&runs, &doors, &WallSettings::default(), Detail::High).expect("builds");
@@ -711,5 +856,30 @@ mod tests {
     fn alignment_names() {
         assert_eq!(Alignment::named("leftface"), Some(Alignment::LeftFace));
         assert_eq!(Alignment::named("nowhere"), None);
+    }
+
+    /// Several writers at once into a cache folder that does not exist yet: each one loads the
+    /// built-in type. (Before the rename, one could load a file another had just truncated.)
+    #[test]
+    fn writers_at_once_into_an_empty_folder_all_load_the_built_in_type() {
+        for round in 0..20 {
+            let base =
+                std::env::temp_dir().join(format!("curva-race-{}-{round}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            let handles: Vec<_> = (0..8)
+                .map(|_| {
+                    let base = base.clone();
+                    std::thread::spawn(move || {
+                        built_in_under(&base, "IfcWall", WALL_TEMPLATE)
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    })
+                })
+                .collect();
+            for handle in handles {
+                handle.join().expect("no panic").expect("loads");
+            }
+            let _ = std::fs::remove_dir_all(&base);
+        }
     }
 }
