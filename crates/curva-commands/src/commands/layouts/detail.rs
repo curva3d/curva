@@ -137,7 +137,7 @@ fn model_extent(doc: &Document, projection: &str) -> (Point, Option<[f64; 2]>) {
         .objects
         .iter()
         .filter(|o| o.space.is_none() && !o.hidden)
-        .filter_map(|o| o.shape.bounds())
+        .filter_map(|o| crate::commands::edit::support::bounds_of(doc, o))
         .collect();
     let Some(first) = boxes.first().copied() else {
         return ([0.0; 3], None);
@@ -253,8 +253,10 @@ impl Command for Detail {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::walls::{WALL_TYPE, WallSettings};
     use curva_document::Document;
-    use curva_kernel::Curve;
+    use curva_document::opo::{OpoObject, PATH};
+    use curva_kernel::{Body, Curve};
 
     /// A model with a 10 m wide box of lines, and an A3 layout open.
     fn model_and_sheet() -> Document {
@@ -310,5 +312,68 @@ mod tests {
         run(&mut doc, &["Detail", "0,0", "10,10"]);
         assert!(doc.layouts().is_empty());
         assert!(doc.state().objects.is_empty());
+    }
+
+    /// A wall of 5 m drawn from `x`, along the x axis.
+    fn wall_from(doc: &mut Document, x: f64) -> u64 {
+        let mut wall = OpoObject::new(WALL_TYPE)
+            .with_input(PATH, vec![[x, 0.0, 0.0], [x + 5_000.0, 0.0, 0.0]]);
+        wall.values = WallSettings::default().values();
+        let id = doc.add_opo(wall);
+        doc.refresh_history();
+        id
+    }
+
+    /// A 1 m cube at `x`, made into a block whose one instance stands where it was drawn.
+    fn block_from(doc: &mut Document, x: f64) -> u64 {
+        let cube = doc.add_body(Body::cuboid([x, 0.0, 0.0], [1_000.0; 3]).unwrap());
+        doc.define_block("Cube".to_owned(), [0.0; 3], &[cube]).1
+    }
+
+    /// The detail's target: the middle of the model's extent in x.
+    fn target_x(doc: &Document) -> f64 {
+        doc.details_on(doc.space().unwrap())[0].0.target[0]
+    }
+
+    #[test]
+    fn a_detail_frames_walls_where_they_stand() {
+        let mut doc = Document::default();
+        wall_from(&mut doc, 30_000.0);
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        assert!(
+            (target_x(&doc) - 32_500.0).abs() < 1e-6,
+            "{}",
+            target_x(&doc)
+        );
+    }
+
+    #[test]
+    fn a_detail_frames_a_block_where_it_stands() {
+        let mut doc = Document::default();
+        block_from(&mut doc, 40_000.0);
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        assert!(
+            (target_x(&doc) - 40_500.0).abs() < 1e-6,
+            "{}",
+            target_x(&doc)
+        );
+    }
+
+    #[test]
+    fn a_detail_frames_a_solid_a_wall_and_a_block_together() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1_000.0; 3]).unwrap());
+        wall_from(&mut doc, 30_000.0);
+        block_from(&mut doc, 40_000.0);
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        // The extent runs from 0 (the solid) to 41 m (the block's far face): its middle is 20.5 m.
+        assert!(
+            (target_x(&doc) - 20_500.0).abs() < 1e-6,
+            "{}",
+            target_x(&doc)
+        );
     }
 }
