@@ -1,6 +1,6 @@
 # Plan: the Layouts panel and the Views panel
 
-**Status:** Draft for the owner's discussion · 21 November 2026 (features stream, #490).
+**Status:** Approved by the owner on 26 November 2026, as recommended (his answers are in the decisions section). Drafted 21 November 2026 (features stream, #490).
 **Covers:** the owner's request of 21 November 2026: "a layout panel just like in Rhino and a views
 panel just like in Archicad or Revit… mind you the views or details will also be the live drawings."
 **Builds on:** `layouts.md` (approved), `views-and-styles.md` §1 (approved: views are saved items

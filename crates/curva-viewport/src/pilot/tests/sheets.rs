@@ -149,3 +149,51 @@ fn a_sheet_s_selection_shows_beside_and_over_its_details() {
         );
     }
 }
+
+/// A blue circle on the sheet, six pixels round the middle, inside a detail over the middle third;
+/// the sheet's lines and the detail's hold no circles.
+fn circled_sheet() -> crate::Drawing {
+    let mut view = sheet();
+    view.scene = Arc::default();
+    let size = [f64::from(SIZE[0]), f64::from(SIZE[1])];
+    let at = |x: f64| view.camera.project([x, 0.0, 0.0], size);
+    let (Some(centre), Some(one)) = (at(0.0), at(1.0)) else {
+        return view;
+    };
+    let radius = 6.0 / (one[0] - centre[0]).abs();
+    view.circles = Arc::new(vec![crate::PlacedCircle {
+        centre: [0.0; 3],
+        x: [radius as f32, 0.0, 0.0],
+        y: [0.0, radius as f32, 0.0],
+        colour: [0.0, 0.0, 1.0],
+        width: -2.0,
+        object: NO_OBJECT,
+        kind: crate::LineKind::Given,
+    }]);
+    view
+}
+
+/// The sheet's circles show over its details too: the details, drawn after the sheet in the same
+/// frame, have none, and the sheet's pass over them drew with the last view's (#1030).
+#[test]
+fn a_sheet_s_circles_show_over_its_details() {
+    let _turn = one_at_a_time();
+    let third = epaint::vec2(SIZE[0] as f32 / 3.0, SIZE[1] as f32 / 3.0);
+    let frame = epaint::Rect::from_min_size(epaint::pos2(third.x, third.y), third);
+    let (Some(hidden), Some(shown)) = (
+        pixels_of(circled_sheet, false, frame),
+        pixels_of(circled_sheet, true, frame),
+    ) else {
+        return;
+    };
+    let blue_inside = |pixels: &[u8]| {
+        (frame.min.y as u32 + 1..frame.max.y as u32 - 1).any(|y| {
+            (frame.min.x as u32 + 1..frame.max.x as u32 - 1).any(|x| {
+                let at = ((y * SIZE[0] + x) * 4) as usize;
+                pixels[at + 2] > 150 && pixels[at] < 100 && pixels[at + 1] < 100
+            })
+        })
+    };
+    assert!(!blue_inside(&hidden), "the detail alone covers the circle");
+    assert!(blue_inside(&shown), "the circle shows over the detail");
+}
