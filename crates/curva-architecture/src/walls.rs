@@ -741,3 +741,142 @@ mod tests {
         assert_eq!(Alignment::named("nowhere"), None);
     }
 }
+
+#[cfg(test)]
+mod straight_paths {
+    //! The elevation-outline path and the boolean path build the same walls: same solids, volume,
+    //! bounds, faces and closedness, for walls with no, one and two doors, at a free end and at a
+    //! corner.
+    use super::*;
+    use crate::convert::{Report, body, body_by_booleans};
+    use crate::doors::DoorSize;
+
+    /// The OPO solids of the walls and doors, as the builder makes them.
+    fn wall_parts(runs: &[Run], doors: &[DoorPlacement]) -> Vec<opo_engine::Body> {
+        let (library, wall) = wall_type().expect("the wall type loads");
+        let (paths, _bases, counted) = pieces(runs);
+        let walls: Vec<_> = paths
+            .iter()
+            .map(|(path, values)| {
+                let mut inputs = Map::new();
+                inputs.insert("path".into(), Value::clone(path));
+                wall.evaluate(library, values, &inputs, None)
+                    .expect("evaluates")
+            })
+            .collect();
+        let (door_objects, placed) = doors::evaluate(doors, &counted, &walls).expect("doors");
+        let placements: Vec<Placement<'_, '_>> = placed
+            .iter()
+            .zip(&door_objects)
+            .map(|(p, object)| Placement {
+                object,
+                wall: p.wall,
+                at: p.insertion,
+            })
+            .collect();
+        let refs: Vec<_> = walls.iter().collect();
+        let scene =
+            build_scene(&refs, &placements, Detail::Medium.lod()).expect("the scene builds");
+        scene.walls.iter().map(|w| w.body.clone()).collect()
+    }
+
+    fn door(wall: usize, at: f64) -> DoorPlacement {
+        DoorPlacement {
+            wall,
+            at,
+            hinge_flipped: false,
+            swing_flipped: false,
+            size: DoorSize::default(),
+        }
+    }
+
+    /// Both paths for every wall of the case: the solids, volume, bounds, faces and closedness of
+    /// each must agree, and the report says which path built it.
+    fn check(name: &str, runs: &[Run], doors: &[DoorPlacement], straight_expected: usize) {
+        let mut straight_seen = 0;
+        for (i, part) in wall_parts(runs, doors).iter().enumerate() {
+            let (mut fast_report, mut slow_report) = (Report::default(), Report::default());
+            let fast = body(part, &mut fast_report).expect("builds");
+            let slow = body_by_booleans(part, &mut slow_report).expect("builds");
+            straight_seen += fast_report.straight_cuts;
+            match (&fast, &slow) {
+                (Some(f), Some(s)) => {
+                    let (vf, vs) = (f.volume().expect("volume"), s.volume().expect("volume"));
+                    assert!(
+                        (vf - vs).abs() <= 1e-7 * vs.abs().max(1.0),
+                        "{name} wall {i}: volume {vf} and {vs}"
+                    );
+                    let ((fl, fh), (sl, sh)) =
+                        (f.bounds().expect("bounds"), s.bounds().expect("bounds"));
+                    for k in 0..3 {
+                        assert!(
+                            (fl[k] - sl[k]).abs() < 1e-3 && (fh[k] - sh[k]).abs() < 1e-3,
+                            "{name} wall {i}: bounds on axis {k}: {fl:?}..{fh:?} and {sl:?}..{sh:?}"
+                        );
+                    }
+                    assert_eq!(
+                        f.face_surfaces().expect("faces").len(),
+                        s.face_surfaces().expect("faces").len(),
+                        "{name} wall {i}: faces"
+                    );
+                    assert!(f.is_solid() && s.is_solid(), "{name} wall {i}: both closed");
+                }
+                (None, None) => {}
+                _ => panic!("{name} wall {i}: one path left nothing and the other did not"),
+            }
+        }
+        assert_eq!(
+            straight_seen, straight_expected,
+            "{name}: walls built as one outline"
+        );
+    }
+
+    fn free_wall() -> Vec<Run> {
+        vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            Map::new(),
+        )]
+    }
+
+    fn corner() -> Vec<Run> {
+        vec![
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                WallSettings::default(),
+                Map::new(),
+            ),
+            (
+                vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+                WallSettings::default(),
+                Map::new(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_free_wall_with_no_door_is_the_same_both_ways() {
+        check("free, no door", &free_wall(), &[], 0);
+    }
+
+    #[test]
+    fn a_free_wall_with_one_door_is_the_same_both_ways() {
+        check("free, one door", &free_wall(), &[door(0, 2500.0)], 1);
+    }
+
+    #[test]
+    fn a_free_wall_with_two_doors_is_the_same_both_ways() {
+        check(
+            "free, two doors",
+            &free_wall(),
+            &[door(0, 1500.0), door(0, 3000.0)],
+            1,
+        );
+    }
+
+    #[test]
+    fn a_corner_wall_is_the_same_both_ways_and_takes_the_boolean_path() {
+        check("corner, no door", &corner(), &[], 0);
+        check("corner, one door", &corner(), &[door(0, 2500.0)], 0);
+    }
+}

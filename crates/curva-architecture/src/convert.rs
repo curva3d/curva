@@ -51,6 +51,8 @@ pub struct Report {
     pub booleans: usize,
     /// Cuts the kernel could not make; the solid is kept uncut there.
     pub failed: Vec<String>,
+    /// Walls made as one elevation outline extruded across the thickness, with no boolean.
+    pub straight_cuts: usize,
     /// Objects taken from copies built before instead of built again.
     pub reused: usize,
 }
@@ -58,7 +60,11 @@ pub struct Report {
 /// An OPO solid as a Curva solid, in millimetres. `None` when nothing is left (a cut removed it
 /// all). A cut the kernel fails on is skipped and listed in `report`, so one bad opening does not
 /// lose the wall.
-pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
+fn body_with(
+    b: &OpoBody,
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
     match b {
         OpoBody::Extrusion {
             outer,
@@ -80,7 +86,7 @@ pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelErro
         OpoBody::Union { of } => {
             let mut acc: Option<Body> = None;
             for part in of {
-                let Some(next) = body(part, report)? else {
+                let Some(next) = body_with(part, report, straight)? else {
                     continue;
                 };
                 acc = Some(match acc {
@@ -97,11 +103,16 @@ pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelErro
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => {
-            let Some(mut acc) = body(from, report)? else {
+            if straight && let Some(solid) = straight_cut(from, minus) {
+                report.extrusions += 1;
+                report.straight_cuts += 1;
+                return Ok(Some(solid));
+            }
+            let Some(mut acc) = body_with(from, report, straight)? else {
                 return Ok(None);
             };
             for part in minus {
-                let Some(cut) = body(part, report)? else {
+                let Some(cut) = body_with(part, report, straight)? else {
                     continue;
                 };
                 report.booleans += 1;
@@ -175,6 +186,182 @@ pub fn hatch_loops(p: &Profile) -> Vec<Curve> {
         }
     }
     out
+}
+
+/// An OPO solid as a Curva solid, in millimetres. A straight wall whose openings are cut through
+/// its thickness is built as one elevation outline (its length by its height, the openings as
+/// notches and holes) extruded across the thickness: one solid, no boolean. Anything else is cut
+/// by booleans, as [`body_by_booleans`] does.
+pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
+    body_with(b, report, true)
+}
+
+/// As [`body`], with every cut made by booleans: the path the straight walls are checked against.
+pub fn body_by_booleans(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
+    body_with(b, report, false)
+}
+
+/// The tolerance for comparing corners, in metres.
+const SAME: f64 = 1e-9;
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn unit(a: [f64; 3]) -> [f64; 3] {
+    let n = dot(a, a).sqrt();
+    [a[0] / n, a[1] / n, a[2] / n]
+}
+
+/// The four corners of a flat closed loop of four straight edges, in order.
+fn rectangle_corners(l: &Loop) -> Option<[[f64; 3]; 4]> {
+    if l.0.len() != 4 || l.0.iter().any(|c| c.degree != 1 || c.points.len() != 2) {
+        return None;
+    }
+    let mut corners = [[0.0; 3]; 4];
+    for (i, c) in l.0.iter().enumerate() {
+        corners[i] = c.points[0];
+        let next = l.0[(i + 1) % 4].points[0];
+        if dot(sub(c.points[1], next), sub(c.points[1], next)).sqrt() > SAME {
+            return None;
+        }
+    }
+    Some(corners)
+}
+
+/// The straight-wall path of [`body`]: `None` unless the wall is a rectangle standing on the
+/// ground (its ends square to its length) cut by openings that are rectangles through its
+/// thickness, each covering the whole thickness. Otherwise `None` and the booleans do the cut.
+fn straight_cut(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
+    let OpoBody::Extrusion {
+        outer,
+        holes,
+        direction,
+    } = from
+    else {
+        return None;
+    };
+    if !holes.is_empty()
+        || direction[0].abs() > SAME
+        || direction[1].abs() > SAME
+        || direction[2] <= 0.0
+    {
+        return None;
+    }
+    let foot = rectangle_corners(outer)?;
+    let base = foot[0];
+    if foot.iter().any(|p| (p[2] - base[2]).abs() > SAME) {
+        return None;
+    }
+    // Which edge runs along the wall is not fixed by the loop's order: the longer edge does.
+    let (e1, e2) = (sub(foot[1], foot[0]), sub(foot[3], foot[0]));
+    let (along, across) = if dot(e1, e1) >= dot(e2, e2) {
+        (e1, e2)
+    } else {
+        (e2, e1)
+    };
+    let (length, thick) = (dot(along, along).sqrt(), dot(across, across).sqrt());
+    // A rectangle: the far corner is where both edges put it. A mitred end is a trapezoid, which the
+    // booleans cut.
+    let far = [
+        foot[0][0] + along[0] + across[0],
+        foot[0][1] + along[1] + across[1],
+        foot[0][2] + along[2] + across[2],
+    ];
+    if dot(sub(foot[2], far), sub(foot[2], far)).sqrt() > SAME {
+        return None;
+    }
+    let (u_dir, v_dir) = (unit(along), unit(across));
+    if dot(u_dir, v_dir).abs() > 1e-9 || length <= 0.0 || thick <= 0.0 {
+        return None;
+    }
+    let height = direction[2];
+    // Each opening, as a rectangle in (along, height), with the thickness it is cut through.
+    let mut cuts: Vec<(f64, f64, f64, f64)> = Vec::new();
+    for part in minus {
+        let OpoBody::Extrusion {
+            outer,
+            holes,
+            direction,
+        } = part
+        else {
+            return None;
+        };
+        if !holes.is_empty() {
+            return None;
+        }
+        let q = rectangle_corners(outer)?;
+        let across_cut = unit(*direction);
+        if dot(across_cut, v_dir).abs() < 1.0 - 1e-9 || dot(across_cut, u_dir).abs() > 1e-9 {
+            return None;
+        }
+        let offsets: Vec<(f64, f64, f64)> = q
+            .iter()
+            .map(|p| {
+                let d = sub(*p, base);
+                (dot(d, u_dir), dot(d, v_dir), p[2] - base[2])
+            })
+            .collect();
+        let v0 = offsets[0].1;
+        if offsets.iter().any(|o| (o.1 - v0).abs() > SAME) {
+            return None;
+        }
+        let reach = v0 + dot(*direction, v_dir);
+        let (lo, hi) = (v0.min(reach), v0.max(reach));
+        if lo > SAME || hi < thick - SAME {
+            return None;
+        }
+        let u_lo = offsets.iter().map(|o| o.0).fold(f64::INFINITY, f64::min);
+        let u_hi = offsets
+            .iter()
+            .map(|o| o.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let z_lo = offsets.iter().map(|o| o.2).fold(f64::INFINITY, f64::min);
+        let z_hi = offsets
+            .iter()
+            .map(|o| o.2)
+            .fold(f64::NEG_INFINITY, f64::max);
+        cuts.push((u_lo, u_hi, z_lo, z_hi));
+    }
+    // The elevation, minus the openings: one region, or the cut is left to the booleans.
+    let rect = |u0: f64, u1: f64, z0: f64, z1: f64| {
+        Polygon::new(
+            LineString::from(vec![(u0, z0), (u1, z0), (u1, z1), (u0, z1), (u0, z0)]),
+            vec![],
+        )
+    };
+    let mut region = MultiPolygon(vec![rect(0.0, length, 0.0, height)]);
+    for (u0, u1, z0, z1) in cuts {
+        region = region.difference(&MultiPolygon(vec![rect(u0, u1, z0, z1)]));
+    }
+    if region.0.len() != 1 {
+        return None;
+    }
+    let point = |u: f64, z: f64| {
+        let x = base[0] + u_dir[0] * u;
+        let y = base[1] + u_dir[1] * u;
+        mm([x, y, base[2] + z])
+    };
+    let polygon = &region.0[0];
+    let mut curves = vec![ring_curve(polygon.exterior(), &point).ok()?];
+    for hole in polygon.interiors() {
+        curves.push(ring_curve(hole, &point).ok()?);
+    }
+    Body::extruded(&curves, v_dir, thick * MM, true).ok()
+}
+
+/// A closed ring in the elevation, as a closed Curva polyline.
+fn ring_curve(
+    ring: &LineString<f64>,
+    point: &impl Fn(f64, f64) -> [f64; 3],
+) -> Result<Curve, KernelError> {
+    let mut pts: Vec<[f64; 3]> = ring.coords().map(|c| point(c.x, c.y)).collect();
+    pts.pop();
+    Curve::polyline(pts, true)
 }
 
 #[cfg(test)]
