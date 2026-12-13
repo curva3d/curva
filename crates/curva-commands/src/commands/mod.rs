@@ -417,6 +417,7 @@ mod tests {
         "TriangulateMesh",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
+        "ExtractMeshEdges",
         "MeshToNURB",
         "Check",
         "MeshRepair",

@@ -79,6 +79,7 @@ pub use from_body::density_tolerances;
 pub use insert_edge::{InsertAmount, InsertSide};
 pub use mesh::{Attribute, Mesh, MeshError};
 pub use mesh_collapse_edge::CollapseRefusal;
+pub use mesh_extract_edges::{EdgeChain, EdgeRule};
 pub use mesh_intersect::{CoplanarFaces, MeshIntersections, intersect_meshes};
 pub use mesh_offset::OffsetDirection;
 pub use mesh_split::{SplitOptions, split_mesh};
