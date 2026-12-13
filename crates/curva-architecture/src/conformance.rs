@@ -11,6 +11,7 @@
 
 use crate::convert::{self, Report};
 use crate::doors;
+use crate::walls;
 use opo_model::Lod;
 use serde_json::{Map, Value};
 
@@ -83,4 +84,59 @@ fn the_default_door_matches_the_conformance_volumes() {
             "{name} is not checked"
         );
     }
+}
+
+const WALL_SUITE: &str = include_str!("../tests/conformance/template-IfcWall.json");
+
+#[test]
+fn the_default_wall_matches_the_conformance_volume() {
+    // The suite's default case: a 5 m path, 3 m high, 230 mm of layers, at `model.medium`.
+    let suite: Value = serde_json::from_str(WALL_SUITE).expect("the suite is JSON");
+    let case = suite["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|c| c["id"] == "default")
+        .expect("a default case");
+    let expected = case["expected"]["geometry"]["model.medium"]
+        .as_array()
+        .expect("medium items");
+    let want_solids: usize = expected
+        .iter()
+        .map(|i| usize::try_from(i["solids"].as_u64().expect("solids")).expect("count"))
+        .sum();
+    let want_volume: f64 = expected
+        .iter()
+        .map(|i| i["volume"].as_f64().expect("volume"))
+        .sum();
+    let tolerance = expected
+        .iter()
+        .map(|i| i["tolerance"].as_f64().expect("tolerance"))
+        .fold(0.0f64, f64::max);
+    let (library, object) = walls::wall_type().expect("the wall type loads");
+    let mut inputs = Map::new();
+    inputs.insert("path".into(), serde_json::json!([[0.0, 0.0], [5.0, 0.0]]));
+    let evaluated = object
+        .evaluate(library, &Map::new(), &inputs, None)
+        .expect("the wall evaluates");
+    let parts = evaluated.model(Lod::Medium).expect("the medium model");
+    let mut report = Report::default();
+    let (mut count, mut volume) = (0usize, 0.0);
+    for part in &parts {
+        if let Some(body) = convert::body(&part.body, &mut report).expect("it converts") {
+            count += 1;
+            volume += body.volume().expect("a volume") / 1e9;
+        }
+    }
+    // The suite lists three layer solids, from its frozen prototype. OPO decision 0028 (accepted
+    // 26 Nov 2026) makes a wall one closed solid at every 3D level, layers only drawn in cuts, and
+    // the wall asset follows it. So the count is one; the volume is the suite's.
+    assert_eq!(
+        count, 1,
+        "one solid, as decision 0028 says (the suite lists {want_solids})"
+    );
+    assert!(
+        (volume - want_volume).abs() <= tolerance * want_volume.max(1.0),
+        "{volume} m3, the suite says {want_volume} m3"
+    );
 }
