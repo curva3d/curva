@@ -1,9 +1,10 @@
 //! `Copy`, as in Rhino: places copies of objects at each point given, until Enter. Enter for the
 //! point to copy from takes the middle of the box around them, as in Rhino 8. `InPlace` adds a
 //! copy where the objects are and ends; `Vertical` places copies straight up or down from the
-//! plane being drawn on. `FromLastPoint` takes the point the last copy went to as the base; the
-//! other two keep the last copy's distance or direction from the base, as Rhino 8's help says
-//! (#849). Their prompts are to confirm on screen.
+//! plane being drawn on. `FromLastPoint` measures the next copy from the point the last copy went
+//! to; `UseLastDistance` and `UseLastDirection` keep the last copy's length and direction from that
+//! origin, as measured in Rhino 8, 13 December (#849). Each copy moves its objects by where it lands
+//! from the base point. Their prompts are to confirm on screen.
 
 use crate::Message;
 use crate::commands::edit::move_objects::{end, end_step, start};
@@ -28,6 +29,16 @@ fn along(v: Point, len: f64) -> Option<Point> {
     (n > 1e-12).then(|| v.map(|c| c / n * len))
 }
 
+/// The dot product of two vectors.
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// `a` moved by `b`.
+fn plus(a: Point, b: Point) -> Point {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
 /// The recipe.
 #[derive(Default)]
 pub struct CopyObjects;
@@ -38,9 +49,10 @@ impl Recipe for CopyObjects {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(VERTICAL, false),
         OptionDef::finish(IN_PLACE),
-        OptionDef::toggle(FROM_LAST_POINT, false),
-        OptionDef::toggle(USE_LAST_DISTANCE, false),
-        OptionDef::toggle(USE_LAST_DIRECTION, false),
+        // Read fresh each time Copy runs, as Rhino 8 does: the next Copy starts with them off.
+        OptionDef::this_run(FROM_LAST_POINT, false),
+        OptionDef::this_run(USE_LAST_DISTANCE, false),
+        OptionDef::this_run(USE_LAST_DIRECTION, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -84,46 +96,43 @@ impl Recipe for CopyObjects {
         let mut changes: Vec<Change> = Vec::new();
         let mut guides = Vec::new();
         if let Some(from) = start(cx, 1) {
-            // The last copy's target and the vector it moved by.
+            // Where the last copy landed, and the vector it was placed along from its own origin.
             let mut last: Option<(Point, Point)> = None;
             for value in &cx.values[2..] {
                 let Some(aimed) = end(cx, from, Some(value)) else {
                     continue;
                 };
+                // FromLastPoint measures from the point the last copy landed at, else from the base.
                 let origin = match last {
-                    Some((to, _)) if cx.toggle(FROM_LAST_POINT) => to,
+                    Some((landed, _)) if cx.toggle(FROM_LAST_POINT) => landed,
                     _ => from,
                 };
-                // Without a last copy, or with neither option on, the copy goes where it was aimed.
-                let to = match last {
-                    Some((_, vector))
+                // Without a last copy, or with neither option on, the copy lands where it was aimed.
+                let landed = match last {
+                    Some((_, along_last))
                         if cx.toggle(USE_LAST_DISTANCE) || cx.toggle(USE_LAST_DIRECTION) =>
                     {
-                        let aimed_vector = sub(aimed, origin);
-                        let direction = if cx.toggle(USE_LAST_DIRECTION) {
-                            vector
-                        } else {
-                            aimed_vector
-                        };
-                        let distance = if cx.toggle(USE_LAST_DISTANCE) {
-                            length(vector)
-                        } else {
-                            length(aimed_vector)
-                        };
-                        along(direction, distance).map_or(aimed, |offset| {
-                            [
-                                origin[0] + offset[0],
-                                origin[1] + offset[1],
-                                origin[2] + offset[2],
-                            ]
-                        })
+                        let mut offset = sub(aimed, origin);
+                        // UseLastDirection keeps the part of the aim along the last copy's
+                        // direction, which may run back the other way.
+                        if cx.toggle(USE_LAST_DIRECTION)
+                            && let Some(unit) = along(along_last, 1.0)
+                        {
+                            offset = along(unit, dot(offset, unit)).unwrap_or([0.0; 3]);
+                        }
+                        // UseLastDistance gives the offset the last copy's length, keeping its
+                        // direction or sign.
+                        if cx.toggle(USE_LAST_DISTANCE) {
+                            offset = along(offset, length(along_last)).unwrap_or([0.0; 3]);
+                        }
+                        plus(origin, offset)
                     }
                     _ => aimed,
                 };
-                let vector = sub(to, origin);
-                changes.push(Change::Move(vector));
-                guides.extend(curva_kernel::Curve::line(origin, to).ok());
-                last = Some((to, vector));
+                // Each copy moves its objects by where it lands from the base point.
+                changes.push(Change::Move(sub(landed, from)));
+                guides.extend(curva_kernel::Curve::line(origin, landed).ok());
+                last = Some((landed, sub(landed, origin)));
             }
         }
         if cx.mode == Some(IN_PLACE) {
@@ -141,7 +150,7 @@ impl Recipe for CopyObjects {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_kernel::Curve;
+    use curva_kernel::{Curve, Point};
 
     fn one_selected_line() -> Document {
         let mut doc = Document::default();
@@ -236,7 +245,8 @@ mod tests {
         assert_eq!(objects[0].shape, objects[1].shape);
     }
 
-    /// Rhino 8's help: FromLastPoint Yes uses the point the last object was copied to as the base.
+    /// Measured in Rhino 8, 13 December: FromLastPoint measures the next copy from the last copy,
+    /// and the copy lands at the point aimed at.
     #[test]
     fn from_last_point_uses_the_last_copy_as_the_base() {
         let mut doc = one_selected_line();
@@ -248,11 +258,12 @@ mod tests {
         assert_eq!(objects.len(), 3);
         assert_eq!(
             *objects[2].curve().unwrap(),
-            Curve::line([-5.0, 5.0, 0.0], [-4.0, 5.0, 0.0]).unwrap()
+            Curve::line([0.0, 5.0, 0.0], [1.0, 5.0, 0.0]).unwrap()
         );
     }
 
-    /// Rhino 8's help: UseLastDistance Yes places the next copy at the last copy's distance.
+    /// Measured in Rhino 8, 13 December: UseLastDistance gives the next copy the last copy's
+    /// length, in the direction aimed.
     #[test]
     fn use_last_distance_keeps_the_last_distance_from_the_base() {
         let mut doc = one_selected_line();
@@ -268,7 +279,8 @@ mod tests {
         );
     }
 
-    /// Rhino 8's help: UseLastDirection Yes places the next copy at the last copy's angle.
+    /// Measured in Rhino 8, 13 December: UseLastDirection keeps the part of the aim along the last
+    /// copy's direction, so an aim square to it lands the copy on the original.
     #[test]
     fn use_last_direction_keeps_the_last_angle_from_the_base() {
         let mut doc = one_selected_line();
@@ -280,7 +292,177 @@ mod tests {
         assert_eq!(objects.len(), 3);
         assert_eq!(
             *objects[2].curve().unwrap(),
-            Curve::line([3.0, 0.0, 0.0], [4.0, 0.0, 0.0]).unwrap()
+            Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap()
+        );
+    }
+
+    fn one_selected_point() -> Document {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::Point { at: [0.0; 3] });
+        doc.select(&[id]);
+        doc
+    }
+
+    /// Where each object sits, in the order they were made: the original, then each copy.
+    fn points(doc: &Document) -> Vec<Point> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| match object.curve() {
+                Some(Curve::Point { at }) => *at,
+                other => panic!("expected a point, got {other:?}"),
+            })
+            .collect()
+    }
+
+    /// Equal to within the six decimal places Rhino 8 shows.
+    fn close(a: Point, b: Point) -> bool {
+        a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 1e-5)
+    }
+
+    /// One row of the table: the options on, the first copy's point, the points aimed at, and where
+    /// each copy lands.
+    type Case = (
+        &'static [&'static str],
+        &'static str,
+        &'static [&'static str],
+        &'static [Point],
+    );
+
+    /// One point object at 0,0,0, as measured in Rhino 8 on 13 December 2026. Each case gives the
+    /// options on, the first copy's point, the points aimed at, and where each copy lands.
+    #[test]
+    fn the_copies_land_where_rhino_8_puts_them() {
+        let cases: &[Case] = &[
+            (
+                &[],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[30.0, 0.0, 0.0], [35.0, 7.0, 0.0]],
+            ),
+            (
+                &["fromlastpoint"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[30.0, 0.0, 0.0], [35.0, 7.0, 0.0]],
+            ),
+            (
+                &["uselastdistance"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[10.0, 0.0, 0.0], [9.805807, 1.961161, 0.0]],
+            ),
+            (
+                &["uselastdirection"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[30.0, 0.0, 0.0], [35.0, 0.0, 0.0]],
+            ),
+            (
+                &["fromlastpoint", "uselastdistance"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[20.0, 0.0, 0.0], [29.061831, 4.228855, 0.0]],
+            ),
+            (
+                &["fromlastpoint", "uselastdirection"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[30.0, 0.0, 0.0], [35.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdistance", "uselastdirection"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[10.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+            ),
+            (
+                &["fromlastpoint", "uselastdistance", "uselastdirection"],
+                "10,0,0",
+                &["30,0,0", "35,7,0"],
+                &[[20.0, 0.0, 0.0], [30.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdirection"],
+                "10,0,0",
+                &["-20,5,0"],
+                &[[-20.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdirection"],
+                "10,0,0",
+                &["0,3,0"],
+                &[[0.0, 0.0, 0.0]],
+            ),
+            (
+                &["fromlastpoint", "uselastdirection"],
+                "10,0,0",
+                &["5,4,0"],
+                &[[5.0, 0.0, 0.0]],
+            ),
+            (
+                &["fromlastpoint", "uselastdirection"],
+                "10,0,0",
+                &["30,2,0", "12,1,0"],
+                &[[30.0, 0.0, 0.0], [12.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdistance"],
+                "10,0,0",
+                &["0,0,0"],
+                &[[0.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdistance", "uselastdirection"],
+                "10,0,0",
+                &["-20,5,0"],
+                &[[-10.0, 0.0, 0.0]],
+            ),
+            (
+                &["uselastdirection"],
+                "3,4,0",
+                &["10,0,5"],
+                &[[3.6, 4.8, 0.0]],
+            ),
+        ];
+        for &(options, first, aims, lands) in cases {
+            let mut doc = one_selected_point();
+            let mut args = vec!["copy", "0,0", first];
+            args.extend_from_slice(options);
+            args.extend_from_slice(aims);
+            args.push("");
+            run(&mut doc, &args);
+            let at = points(&doc);
+            assert_eq!(
+                at.len(),
+                2 + lands.len(),
+                "options {options:?}, aimed at {aims:?}"
+            );
+            for (got, want) in at[2..].iter().zip(lands) {
+                assert!(
+                    close(*got, *want),
+                    "options {options:?}, aimed at {aims:?}: {got:?} is not {want:?}"
+                );
+            }
+        }
+    }
+
+    /// The options are read fresh each time Copy runs, as Rhino 8 does: the next Copy starts off.
+    #[test]
+    fn the_options_are_not_remembered_by_the_next_copy() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::Point { at: [0.0; 3] });
+        doc.select(&[id]);
+        run(
+            &mut doc,
+            &["copy", "0,0", "10,0,0", "uselastdirection", "30,0,0", ""],
+        );
+        doc.select(&[id]);
+        run(&mut doc, &["copy", "0,0", "10,0,0", "35,7,0", ""]);
+        assert!(
+            close(points(&doc)[4], [35.0, 7.0, 0.0]),
+            "the second Copy aims as it is: {:?}",
+            points(&doc)[4]
         );
     }
 }
