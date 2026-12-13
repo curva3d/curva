@@ -604,9 +604,42 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's or Weld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's or Weld's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "unweldvertex" => {
+            // Four faces round a point come apart there: each corner at the middle a point of
+            // its own.
+            for (x, y) in [(2.0, 2.0), (12.0, 2.0), (2.0, 12.0), (12.0, 12.0)] {
+                pen.path(
+                    &[(x, y), (x + 8.0, y), (x + 8.0, y + 8.0), (x, y + 8.0)],
+                    true,
+                );
+            }
+            pen.path_in(
+                &[(10.0, 5.0), (10.0, 10.0), (5.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 5.0), (12.0, 10.0), (17.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(10.0, 17.0), (10.0, 12.0), (5.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 17.0), (12.0, 12.0), (17.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            for (x, y) in [(10.0, 10.0), (12.0, 10.0), (10.0, 12.0), (12.0, 12.0)] {
+                pen.dot(x, y);
+            }
+        }
         "unweld" => {
             // A mesh folded along its middle, the fold come apart: each side on its own points.
             pen.path(&[(2.0, 6.0), (10.0, 3.0), (10.0, 17.0), (2.0, 20.0)], true);
