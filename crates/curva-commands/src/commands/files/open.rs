@@ -108,6 +108,8 @@ impl Command for Open {
 
 #[cfg(test)]
 mod tests {
+    use super::{DWG_KEYS, file_failed};
+    use crate::Message;
     use crate::commands::run;
     use curva_document::Document;
 
