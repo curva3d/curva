@@ -43,6 +43,31 @@ pub struct Wall {
     pub openings: Vec<Opening>,
     /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same.
     pub is_external: bool,
+    /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
+    /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
+    pub footprint: Option<Footprint>,
+}
+
+/// A wall's outline in plan, in the wall's own frame: x along the wall from its start, y across
+/// it (to the left of the drawn line), in millimetres. Its curves join end to end and close the
+/// outer boundary. Curves stay exact (NURBS, with weights for arcs): nothing is turned into points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Footprint {
+    /// The boundary's curves in order, each starting where the one before ends.
+    pub curves: Vec<Nurbs>,
+}
+
+/// One NURBS curve of a footprint, in the wall's plan frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nurbs {
+    /// The degree.
+    pub degree: usize,
+    /// The knot vector, clamped: `points.len() + degree + 1` values.
+    pub knots: Vec<f64>,
+    /// The control points, in the wall's plan frame (millimetres).
+    pub points: Vec<[f64; 2]>,
+    /// One weight per control point; all 1 for a polynomial curve, not 1 for an arc.
+    pub weights: Vec<f64>,
 }
 
 /// An opening in a wall, and the door that fills it, if any.
@@ -389,12 +414,15 @@ fn write_wall(
     let (dx, dy, length) = wall_line(wall);
     let frame = axis3(w, [wall.start[0], wall.start[1], wall.base], [dx, dy, 0.0]);
     let placement = local_placement(w, Some(storey_placement), frame);
-    let body = extruded_box(
-        w,
-        [length / 2.0, 0.0],
-        [length, wall.thickness],
-        wall.height,
-    );
+    let body = match &wall.footprint {
+        Some(footprint) => extruded_outline(w, footprint, wall.height),
+        None => extruded_box(
+            w,
+            [length / 2.0, 0.0],
+            [length, wall.thickness],
+            wall.height,
+        ),
+    };
     let shape = product_shape(w, context, body);
     let g = ids.next();
     let id = w.add(
@@ -574,6 +602,76 @@ fn extruded_box(w: &mut Writer, centre: [f64; 2], size: [f64; 2], height: f64) -
     )
 }
 
+/// A footprint extruded up: its outer boundary as a composite of exact B-spline curves (rational
+/// where they are arcs), in the wall's frame, which the wall's placement already sets.
+fn extruded_outline(w: &mut Writer, footprint: &Footprint, height: f64) -> u32 {
+    let segments: Vec<Arg> = footprint
+        .curves
+        .iter()
+        .map(|curve| {
+            let parent = nurbs_curve(w, curve);
+            let segment = w.add(
+                "IFCCOMPOSITECURVESEGMENT",
+                &[Arg::Enum("CONTINUOUS"), Arg::Enum("T"), Arg::Ref(parent)],
+            );
+            Arg::Ref(segment)
+        })
+        .collect();
+    let boundary = w.add(
+        "IFCCOMPOSITECURVE",
+        &[Arg::List(segments), Arg::Enum("F")],
+    );
+    let profile = w.add(
+        "IFCARBITRARYCLOSEDPROFILEDEF",
+        &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(boundary)],
+    );
+    let origin = axis3(w, [0.0; 3], [1.0, 0.0, 0.0]);
+    let up = direction(w, &[0.0, 0.0, 1.0]);
+    w.add(
+        "IFCEXTRUDEDAREASOLID",
+        &[
+            Arg::Ref(profile),
+            Arg::Ref(origin),
+            Arg::Ref(up),
+            Arg::Real(height),
+        ],
+    )
+}
+
+/// One NURBS curve as an IFC B-spline: rational when any weight is not 1 (an arc). Its clamped knot
+/// vector is written as distinct knots with their multiplicities, as IFC asks.
+fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
+    let points: Vec<Arg> = curve
+        .points
+        .iter()
+        .map(|p| Arg::Ref(point(w, &[p[0], p[1]])))
+        .collect();
+    let mut knots: Vec<(f64, i64)> = Vec::new();
+    for &k in &curve.knots {
+        match knots.last_mut() {
+            Some((value, count)) if (*value - k).abs() < 1e-12 => *count += 1,
+            _ => knots.push((k, 1)),
+        }
+    }
+    let rational = curve.weights.iter().any(|&wt| (wt - 1.0).abs() > 1e-12);
+    let mut args = vec![
+        Arg::Int(i64::try_from(curve.degree).unwrap_or(i64::MAX)),
+        Arg::List(points),
+        Arg::Enum("UNSPECIFIED"),
+        Arg::Enum("F"),
+        Arg::Enum("F"),
+        Arg::List(knots.iter().map(|(_, c)| Arg::Int(*c)).collect()),
+        Arg::List(knots.iter().map(|(k, _)| Arg::Real(*k)).collect()),
+        Arg::Enum("UNSPECIFIED"),
+    ];
+    if rational {
+        args.push(Arg::List(curve.weights.iter().map(|&wt| Arg::Real(wt)).collect()));
+        w.add("IFCRATIONALBSPLINECURVEWITHKNOTS", &args)
+    } else {
+        w.add("IFCBSPLINECURVEWITHKNOTS", &args)
+    }
+}
+
 /// The product's shape: one body item in the model's context.
 fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
     let rep = w.add(
@@ -619,6 +717,7 @@ mod tests {
                 height: 2700.0,
                 thickness: 230.0,
                 is_external: true,
+                footprint: None,
                 openings: vec![Opening {
                     along: 2050.0,
                     width: 900.0,
@@ -766,6 +865,34 @@ mod tests {
             definition(&opening_placement)
                 .contains(&format!("=IFCLOCALPLACEMENT({wall_placement},"))
         );
+    }
+
+    #[test]
+    fn a_footprint_wall_is_written_as_exact_curves_and_an_arc_as_rational() {
+        // A straight edge, then a quarter-circle arc of radius 100 (rational, weights 1, √2/2, 1).
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        let line = Nurbs {
+            degree: 1,
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            points: vec![[0.0, 0.0], [1000.0, 0.0]],
+            weights: vec![1.0, 1.0],
+        };
+        let arc = Nurbs {
+            degree: 2,
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            points: vec![[1000.0, 0.0], [1100.0, 100.0], [1000.0, 200.0]],
+            weights: vec![1.0, s, 1.0],
+        };
+        let mut building = sample();
+        building.walls[0].footprint = Some(Footprint {
+            curves: vec![line, arc],
+        });
+        let text = reference_view(&building);
+        assert!(text.contains("=IFCCOMPOSITECURVE("), "{text}");
+        assert!(text.contains("=IFCBSPLINECURVEWITHKNOTS("), "{text}");
+        assert!(text.contains("=IFCRATIONALBSPLINECURVEWITHKNOTS("), "{text}");
+        assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+        assert!(references_resolve(&text), "a reference points nowhere");
     }
 
     #[test]
