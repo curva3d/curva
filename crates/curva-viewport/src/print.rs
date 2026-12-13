@@ -69,6 +69,18 @@ impl Placing<'_> {
     }
 }
 
+/// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
+fn printed_shapes(state: &State, object: &Object) -> Vec<Shape> {
+    match object.shape.as_instance() {
+        Some(instance) => state
+            .instance_shapes(&instance)
+            .into_iter()
+            .map(|(shape, _)| shape)
+            .collect(),
+        None => vec![object.shape.clone()],
+    }
+}
+
 /// What one object prints as, through `placing`.
 fn marks_of(
     state: &State,
@@ -87,14 +99,7 @@ fn marks_of(
     });
     let width = object.print_width.resolved(layer).unwrap_or(0.0);
     let dashes = state.object_pattern(object).to_vec();
-    let shapes: Vec<Shape> = match object.shape.as_instance() {
-        Some(instance) => state
-            .instance_shapes(&instance)
-            .into_iter()
-            .map(|(shape, _)| shape)
-            .collect(),
-        None => vec![object.shape.clone()],
-    };
+    let shapes = printed_shapes(state, object);
     let line = |points: &[Point], marks: &mut Vec<Mark>| {
         for run in placing.line(points) {
             marks.push(Mark::Line {
