@@ -54,7 +54,7 @@ impl Notice {
 }
 
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
-fn append_to_log(line: &str) {
+pub(crate) fn append_to_log(line: &str) {
     use std::io::Write;
     let Some(folder) = recovery::app_folder() else {
         return;

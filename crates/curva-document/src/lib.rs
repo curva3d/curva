@@ -30,6 +30,7 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
