@@ -141,6 +141,10 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelDupAll | none: adds every copy in the model, the first of each set too (#851) | none | none | done |
 | SelLinetype | Select objects with target linetype (a selection made beforehand answers it); `Linetype` asks "Linetype name" instead, whatever its case, without wildcards. Adds the curves, surfaces, polysurfaces, dimensions and leaders drawn with the same linetype, their layer's for those following it (#851) | `Linetype` | `Linetype` | done |
 | SelObjectsWithHistory | none: adds the objects made with history, and live booleans' results; not the objects they follow (#851) | none | none | done |
+| SelMesh | none: adds every mesh, closed or open, and not SubDs (#851) | none | none | partial |
+| SelOpenMesh | none: adds the meshes that are not closed (#851) | none | none | partial |
+| SelClosedMesh | none: adds the meshes that are closed (#851) | none | none | partial |
+| SelSubD | none: adds every SubD (#851) | none | none | partial |
 | SelID | Object ID to select: one id, then it ends; a hidden or locked object is not taken (#851). Curva's ids are whole numbers, Rhino's GUIDs | none | none | done |
 | SelGroup | Group name to select (the dashed form; Rhino's own lists the groups): case counts, `*` stands for any run of characters and `?` for any one. Adds the members to the selection, leaving out hidden ones and locked ones, which Rhino 8 selected; an unknown name adds nothing and says nothing (#851) | none | none | done |
 | SelChain | Select curve in chain: one curve. The selection made beforehand does not answer it and is kept, the chain added to it. Where several curves carry the chain on, Select connected curve. Press Enter when done: a curve picked there carries it on, Enter takes the curve made last, and it asks again at the next branch. A closed curve joins a chain at its seam, and nothing chains from one picked (#851) | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`; where the chain branches `Undo`, `Next`, `All` | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`, `Undo` | partly |
