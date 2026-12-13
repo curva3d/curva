@@ -1,6 +1,7 @@
 //! Writing a model to DXF or DWG.
 
 use crate::*;
+use curva_document::meshing::{mesh_of, remembered_settings};
 
 /// A layer's DXF name: its full path, with `$` between levels (DXF names cannot hold `:`), as
 /// Rhino writes sublayers.
@@ -295,7 +296,7 @@ impl Writer<'_> {
                 (dims::leader_out(l, state, object.space), "leaders")
             }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
-            Shape::Body(_) => (Vec::new(), "surfaces and solids"),
+            Shape::Body(_) => self.body(object),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
             Shape::SubD(_) => (Vec::new(), "SubDs"),
             Shape::Instance(_) | Shape::Opo(_) => {
@@ -315,6 +316,20 @@ impl Writer<'_> {
         self.stamp(object, &mut made);
         meshes::records_like_polyline(&mut made);
         (made, kind)
+    }
+
+    /// A surface or solid as its mesh at the mesh settings last used (issue #387), since Curva
+    /// writes no other form of one to these files; one with no mesh is left out.
+    fn body(&self, object: &curva_document::Object) -> (Vec<EntityType>, &'static str) {
+        let settings = remembered_settings(self.doc);
+        let made: Vec<EntityType> = mesh_of(&object.shape, &settings)
+            .map(|mesh| meshes::mesh_out(&mesh))
+            .unwrap_or_default();
+        if made.is_empty() {
+            (made, "surfaces and solids")
+        } else {
+            (made, "surfaces and solids written as meshes")
+        }
     }
 
     /// A dimension of any kind as a DIMENSION entity with its drawing as an anonymous block, or,

@@ -115,6 +115,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acadrust::entities::{Region, Solid3D};
 
     fn model() -> Document {
         let mut doc = Document::default();
@@ -364,14 +365,36 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_go_is_reported() {
+    fn a_surface_or_solid_goes_out_as_its_mesh_and_is_reported_as_one() {
         let mut doc = Document::default();
         doc.add_shape(Shape::Body(
             curva_kernel::Body::cuboid([0.0; 3], [1.0; 3]).unwrap(),
         ));
         let (_, report) = export(&doc, None, Format::Dxf).unwrap();
-        assert_eq!(report.skipped, vec![("surfaces and solids".to_owned(), 1)]);
-        assert!(report.summary().contains("left out 1 surfaces and solids"));
+        assert!(report.skipped.is_empty(), "{report:?}");
+        assert_eq!(
+            report.brought,
+            vec![("surfaces and solids written as meshes".to_owned(), 1)]
+        );
+        assert!(
+            report
+                .summary()
+                .contains("1 surfaces and solids written as meshes")
+        );
+    }
+
+    #[test]
+    fn what_import_leaves_out_is_named_by_kind() {
+        let mut cad = CadDocument::with_version(DxfVersion::AC1015);
+        cad.add_entity(EntityType::Solid3D(Solid3D::new())).unwrap();
+        cad.add_entity(EntityType::Region(Region::new())).unwrap();
+        cad.add_entity(EntityType::Region(Region::new())).unwrap();
+        let report = import(&cad, &mut Document::default());
+        assert_eq!(
+            report.skipped,
+            vec![("solids".to_owned(), 1), ("regions".to_owned(), 2)]
+        );
+        assert_eq!(report.summary(), "nothing; left out 1 solids, 2 regions");
     }
 
     #[test]

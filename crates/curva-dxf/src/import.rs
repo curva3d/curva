@@ -55,9 +55,26 @@ pub(crate) fn curve_of(entity: &EntityType) -> Result<Vec<Curve>, &'static str> 
         EntityType::Ellipse(e) => ellipse_of(e)?,
         EntityType::Leader(_) => return Err("leaders"),
         EntityType::MultiLeader(_) => return Err("multileaders"),
-        _ => return Err("other objects"),
+        _ => return Err(left_out_kind(entity)),
     };
     Ok(vec![made])
+}
+
+/// What a DXF entity Curva does not bring across is called in the report, by its kind, in the
+/// plural as the other kinds are, so a file's left-out objects read as what they are.
+fn left_out_kind(entity: &EntityType) -> &'static str {
+    match entity {
+        EntityType::Solid3D(_) | EntityType::Body(_) => "solids",
+        EntityType::Region(_) => "regions",
+        EntityType::Surface(_) => "surfaces",
+        EntityType::Mesh(_) => "meshes",
+        EntityType::RasterImage(_) => "images",
+        EntityType::Table(_) => "tables",
+        EntityType::Ray(_) | EntityType::XLine(_) => "rays and construction lines",
+        EntityType::Wipeout(_) => "wipeouts",
+        EntityType::Tolerance(_) => "tolerances",
+        _ => "other objects",
+    }
 }
 
 /// An entity's normal as a unit vector, or the world's Z when it has none.
