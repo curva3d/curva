@@ -198,7 +198,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -230,6 +230,15 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
             pen.line(corners[0], corners[2]);
             pen.path_in(&corners, true, pen.accent());
+        }
+        "planarmesh" => {
+            // A flat outline with a grid of quads filling it, the outline marked.
+            grid(pen, (3.0, 4.0), (19.0, 18.0), 3);
+            pen.path_in(
+                &[(3.0, 4.0), (19.0, 4.0), (19.0, 18.0), (3.0, 18.0)],
+                true,
+                pen.accent(),
+            );
         }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
