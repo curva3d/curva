@@ -42,6 +42,10 @@ everything ahead of it before it reaches `main`.
 
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
 
+**0.1.8 was published on 13 December 2026 at 21:17 Singapore time** (tag `v0.1.8` on `49981ae`;
+notes: [`docs/releases/v0.1.8.md`](docs/releases/v0.1.8.md)): the first walls and doors, and many more
+commands as Rhino 8 measured them. Its open issues moved to milestone **0.1.9**.
+
 **0.1.7 was published on 27 November 2026 at 17:00 at the owner's request** (tag `v0.1.7` on
 `1b3fd90`; notes: [`docs/releases/v0.1.7.md`](docs/releases/v0.1.7.md)): many more commands as Rhino 8
 measured them, display styles edited live, clipping planes and layouts as Rhino's. The owner had it
