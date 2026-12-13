@@ -1,9 +1,15 @@
-//! The faces ExtractMeshFacesByEdgeLength picks: those with any edge whose length lies within a
-//! range, inclusive. A face's edges are its consecutive corners, the last to the first.
+//! The faces ExtractMeshFacesByEdgeLength picks, as Rhino 8 takes them: those with an edge at
+//! most a limit (SelectFaces Shorter) or at least a limit (SelectFaces Longer), both ends
+//! included. A face's edges are its consecutive corners, the last to the first.
 //!
-//! Rhino 8's option names, defaults, prompt wording and which edges count (any, all, longest or
-//! shortest) are not measured yet (**to confirm on screen**). This is the test for "any edge"
-//! only; the command is not wired.
+//! Measured in Rhino 8 with the edge length 5 and SelectFaces set to Shorter or Longer (both
+//! accepted as typed): a face with a 2 edge and a 10 edge was taken as Shorter, so not all of its
+//! edges need to pass; a 6 × 6 square was not taken as Shorter; a 1 × 3 rectangle was not taken as
+//! Longer; a 5 × 5 square, every edge exactly 5, was taken as both. A two-sided range was not
+//! measured.
+//!
+//! The prompt wording and the option defaults are not measured yet (**to confirm on screen**).
+//! These are the tests only; the command is not wired.
 
 use crate::Mesh;
 
@@ -27,15 +33,28 @@ impl Mesh {
             .collect()
     }
 
-    /// The indices of the faces with at least one edge at least `min` and at most `max` long, in
-    /// order.
+    /// The indices of the faces with at least one edge at most `max` long, in order (Shorter).
+    /// The limit itself is included.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-edge-length
-    pub fn faces_with_any_edge_between(&self, min: f64, max: f64) -> Vec<usize> {
+    pub fn faces_with_an_edge_at_most(&self, max: f64) -> Vec<usize> {
         self.face_edge_lengths()
             .into_iter()
             .enumerate()
-            .filter(|(_, lengths)| lengths.iter().any(|&l| l >= min && l <= max))
+            .filter(|(_, lengths)| lengths.iter().any(|&l| l <= max))
+            .map(|(k, _)| k)
+            .collect()
+    }
+
+    /// The indices of the faces with at least one edge at least `min` long, in order (Longer).
+    /// The limit itself is included.
+    #[must_use]
+    // CUSTOM MESH OPERATION: mesh-faces-by-edge-length
+    pub fn faces_with_an_edge_at_least(&self, min: f64) -> Vec<usize> {
+        self.face_edge_lengths()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, lengths)| lengths.iter().any(|&l| l >= min))
             .map(|(k, _)| k)
             .collect()
     }
@@ -68,20 +87,31 @@ mod tests {
     }
 
     #[test]
-    fn a_long_edge_picks_only_the_face_that_has_it() {
+    fn shorter_takes_a_face_with_any_edge_at_most_the_limit() {
+        // Face 0 has edges of 10 and 1; face 1 has four edges of 1. Both have an edge of 1.
         let mesh = rectangle_and_square();
-        assert_eq!(mesh.faces_with_any_edge_between(5.0, 20.0), vec![0]);
+        assert_eq!(mesh.faces_with_an_edge_at_most(1.0), vec![0, 1]);
+        assert!(mesh.faces_with_an_edge_at_most(0.5).is_empty());
     }
 
     #[test]
-    fn a_range_that_takes_in_the_short_edges_picks_both_faces() {
+    fn longer_takes_a_face_with_any_edge_at_least_the_limit() {
         let mesh = rectangle_and_square();
-        assert_eq!(mesh.faces_with_any_edge_between(0.5, 1.5), vec![0, 1]);
+        assert_eq!(mesh.faces_with_an_edge_at_least(10.0), vec![0]);
+        assert!(mesh.faces_with_an_edge_at_least(10.5).is_empty());
     }
 
     #[test]
-    fn a_range_between_the_lengths_picks_nothing() {
-        let mesh = rectangle_and_square();
-        assert!(mesh.faces_with_any_edge_between(2.0, 9.0).is_empty());
+    fn a_face_whose_edges_all_equal_the_limit_is_taken_both_ways() {
+        // A 5 × 5 square: every edge is exactly 5.
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0],
+            [5.0, 5.0, 0.0],
+            [0.0, 5.0, 0.0],
+        ];
+        let square = Mesh::new(points, &[vec![0, 1, 2, 3]]).unwrap();
+        assert_eq!(square.faces_with_an_edge_at_most(5.0), vec![0]);
+        assert_eq!(square.faces_with_an_edge_at_least(5.0), vec![0]);
     }
 }
