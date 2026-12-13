@@ -1576,12 +1576,6 @@ mod tests {
             "background through: {ghosted:?}"
         );
         view.style = crate::Style::wireframe();
-        // A body's face, which Wireframe hides; an annotation's fill (kind Given) it keeps.
-        let mut body = square([0.0, 0.0, 1.0], grey);
-        for corner in &mut body {
-            corner.kind = crate::FaceKind::Nurbs;
-        }
-        view.faces = Arc::new(body);
         assert_eq!(
             middle(&mut pilot, &device, &queue, &view),
             [200, 120, 40, 255]

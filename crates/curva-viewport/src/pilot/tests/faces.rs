@@ -220,3 +220,33 @@ fn annotation_fills_show_in_wireframe_and_body_faces_do_not() {
         "a body's faces are not drawn in Wireframe: {body:?}"
     );
 }
+
+/// A locked body stays out of Wireframe, as on main, whether it comes as a shape (its faces
+/// Given) or as plain triangles (its body's kind).
+#[test]
+fn a_locked_body_stays_hidden_in_wireframe_in_both_paths() {
+    let _turn = one_at_a_time();
+    let wireframe = ViewStyle::wireframe();
+    let Some(shape) = seen(FaceKind::Given, &wireframe) else {
+        return;
+    };
+    assert_eq!(shape, BACKGROUND, "a locked shape's faces: {shape:?}");
+    let Some(triangles) = faces_seen(FaceKind::Nurbs, &wireframe) else {
+        return;
+    };
+    assert_eq!(
+        triangles, BACKGROUND,
+        "a locked body's triangles: {triangles:?}"
+    );
+}
+
+/// A section fill, and a command's preview, are Given triangles, as a locked shape is, and stay
+/// out of Wireframe as on main: only annotation's fills show there.
+#[test]
+fn a_section_fill_and_a_preview_stay_hidden_in_wireframe_as_on_main() {
+    let _turn = one_at_a_time();
+    let Some(fill) = faces_seen(FaceKind::Given, &ViewStyle::wireframe()) else {
+        return;
+    };
+    assert_eq!(fill, BACKGROUND, "a section fill's faces: {fill:?}");
+}
