@@ -8,6 +8,18 @@ use acadrust::io::dwg::dwg_stream_readers::object_reader::common::is_entity_type
 /// that finds nothing gives it as its error, which the file commands show as that message.
 pub const NOTHING_READ: &str = "error.dwg_nothing_read";
 
+/// The key of the message for a DWG whose version the reader does not know: it is not one Curva
+/// can read (`locales/en.txt`). The reader's own words go to the log file, not the screen.
+pub const NOT_A_DWG: &str = "error.dwg_not_dwg";
+
+/// The key of the message for a DWG that is empty or cut off (`locales/en.txt`): the reader ran out
+/// of bytes. The reader's own words go to the log file, not the screen.
+pub const INCOMPLETE: &str = "error.dwg_incomplete";
+
+/// The key of the message for a DWG the reader refused for another reason (`locales/en.txt`). The
+/// reader's own words go to the log file, not the screen.
+pub const UNREADABLE: &str = "error.dwg_unreadable";
+
 /// The records a failsafe DWG read left out: how many, the type codes acadrust gave for them, and
 /// whether every one is a drawn object rather than a style, a layer or another item.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,11 +32,20 @@ pub struct LostRecords {
     pub all_objects: bool,
 }
 
-/// Why a DWG could not be read: nothing drawable is left in it, or it is not one at all.
+/// Why a file could not be read: nothing drawable is left in a DWG, or the reader refused a DWG.
+/// A DXF that does not read gives `Other`, with the reader's words.
 #[derive(Debug)]
 pub enum ReadFailure {
     /// No drawable object in a damaged drawing can be read; these are the records lost.
     NothingRead(LostRecords),
+    /// A DWG the reader refused, which the failsafe read could not get anything from: the key of
+    /// the message to show, and the reader's own words for the log.
+    Refused {
+        /// One of `NOT_A_DWG`, `INCOMPLETE` and `UNREADABLE`.
+        key: &'static str,
+        /// The reader's own words, as acadrust gives them.
+        reader: String,
+    },
     /// Any other reason, as acadrust gives it.
     Other(String),
 }
