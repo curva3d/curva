@@ -529,6 +529,8 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
+    curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
