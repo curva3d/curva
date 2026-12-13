@@ -189,6 +189,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
                 || cut_tools(pen, key);
@@ -272,6 +273,31 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => return false,
     }
+    true
+}
+
+/// Draws the icon `key` if it is DeleteMeshNgons's; returns whether it was.
+fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "deletemeshngons" {
+        return false;
+    }
+    // A pentagon n-gon with its fan of triangles inside, its outline dashed: the outline goes.
+    let corners = [
+        (11.0, 3.0),
+        (18.6, 8.5),
+        (15.7, 17.5),
+        (6.3, 17.5),
+        (3.4, 8.5),
+    ];
+    for corner in corners {
+        pen.line((11.0, 11.0), corner);
+    }
+    pen.dashed(
+        &[
+            corners[0], corners[1], corners[2], corners[3], corners[4], corners[0],
+        ],
+        1.0,
+    );
     true
 }
 
@@ -604,9 +630,42 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's or Weld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's or Weld's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "unweldvertex" => {
+            // Four faces round a point come apart there: each corner at the middle a point of
+            // its own.
+            for (x, y) in [(2.0, 2.0), (12.0, 2.0), (2.0, 12.0), (12.0, 12.0)] {
+                pen.path(
+                    &[(x, y), (x + 8.0, y), (x + 8.0, y + 8.0), (x, y + 8.0)],
+                    true,
+                );
+            }
+            pen.path_in(
+                &[(10.0, 5.0), (10.0, 10.0), (5.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 5.0), (12.0, 10.0), (17.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(10.0, 17.0), (10.0, 12.0), (5.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            pen.path_in(
+                &[(12.0, 17.0), (12.0, 12.0), (17.0, 12.0)],
+                false,
+                pen.accent(),
+            );
+            for (x, y) in [(10.0, 10.0), (12.0, 10.0), (10.0, 12.0), (12.0, 12.0)] {
+                pen.dot(x, y);
+            }
+        }
         "unweld" => {
             // A mesh folded along its middle, the fold come apart: each side on its own points.
             pen.path(&[(2.0, 6.0), (10.0, 3.0), (10.0, 17.0), (2.0, 20.0)], true);
