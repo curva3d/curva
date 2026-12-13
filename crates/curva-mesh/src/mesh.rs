@@ -2,6 +2,7 @@
 //! coordinates and colours.
 
 use crate::Point;
+use crate::mesh_ngon_groups::NgonGroup;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
@@ -107,6 +108,12 @@ pub enum MeshError {
         /// The edge, by its two points.
         edge: [u32; 2],
     },
+    /// An n-gon group names faces that are not triangles of the mesh, or faces another group
+    /// names, or has loops that are not the boundary of its triangles.
+    NgonGroup {
+        /// Which group.
+        group: usize,
+    },
 }
 
 // Messages for logs and reports to agents; the interface words its own from translation files.
@@ -124,6 +131,12 @@ impl fmt::Display for MeshError {
             }
             Self::UnusableEdge { edge: [a, b] } => {
                 write!(f, "edge {a}-{b} cannot be used by this edit")
+            }
+            Self::NgonGroup { group } => {
+                write!(
+                    f,
+                    "n-gon group {group} does not name the triangles it bounds"
+                )
             }
         }
     }
@@ -146,6 +159,10 @@ pub struct Mesh {
     normals: Attribute<Point>,
     texture: Attribute<[f64; 2]>,
     colours: Attribute<[f32; 3]>,
+    /// The groups of triangles that are n-gons (see [`NgonGroup`]). They name faces by number, so
+    /// any change to the faces drops them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ngons: Vec<NgonGroup>,
 }
 
 impl Mesh {
@@ -390,7 +407,8 @@ impl Mesh {
         self.face_count() > 0 && self.edge_uses().values().all(|&n| n >= 2)
     }
 
-    /// The same mesh with every face turned to face the other way.
+    /// The same mesh with every face turned to face the other way. Its n-gon groups keep their faces,
+    /// with their loops reversed.
     #[must_use]
     pub fn flipped(&self) -> Self {
         let mut order = Vec::with_capacity(self.corners.len());
@@ -408,6 +426,7 @@ impl Mesh {
             normals,
             texture: self.texture.corners_reordered(&order),
             colours: self.colours.corners_reordered(&order),
+            ngons: self.ngons.iter().map(NgonGroup::flipped).collect(),
         }
     }
 
@@ -417,6 +436,19 @@ impl Mesh {
             normals,
             ..self.clone()
         }
+    }
+
+    /// The groups of triangles that are n-gons: each a ring, kept as its triangles with its loops
+    /// (see [`NgonGroup`]). Empty unless the mesh came from Rhino's n-gons or [`Mesh::with_ngons`].
+    #[must_use]
+    pub fn ngon_groups(&self) -> &[NgonGroup] {
+        &self.ngons
+    }
+
+    /// The same mesh with these n-gon groups, which the caller has checked (see
+    /// [`Mesh::with_ngon_groups`]).
+    pub(crate) fn with_ngon_groups_unchecked(self, ngons: Vec<NgonGroup>) -> Self {
+        Self { ngons, ..self }
     }
 
     /// For each vertex, the first vertex at exactly the same place (itself when it is the first).
@@ -463,6 +495,7 @@ impl Mesh {
             }),
             texture: carried(&self.texture, kept, &made, old, |t, _| *t),
             colours: carried(&self.colours, kept, &made, old, |c, _| *c),
+            ngons: Vec::new(),
         }
     }
 }

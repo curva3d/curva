@@ -65,6 +65,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let all = joins::walls(doc);
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
+        // A group that cannot be built keeps its old copies; saying so waits for the log sink.
         .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
         .flatten()
         .collect();

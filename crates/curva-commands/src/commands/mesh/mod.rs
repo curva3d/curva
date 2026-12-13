@@ -1,5 +1,6 @@
 //! Mesh commands and the meshing they share (the mesh stream's folder, `AGENTS.md`).
 
+pub(crate) mod add_ngons;
 pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
@@ -21,13 +22,16 @@ pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
 pub(crate) mod split;
+pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
 pub(crate) mod split_edge;
 pub(crate) mod swap_edge;
 pub(crate) mod unweld;
 pub(crate) mod unweld_vertex;
 pub(crate) mod weld;
+pub(crate) mod weld_vertices;
 
+pub(crate) use add_ngons::AddNgonsToMesh;
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
     MeshBooleanDifference, MeshBooleanIntersection, MeshBooleanSplit, MeshBooleanUnion,
@@ -54,12 +58,14 @@ pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphe
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
 pub(crate) use split::MeshSplit;
+pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
 pub(crate) use split_edge::SplitMeshEdge;
 pub(crate) use swap_edge::SwapMeshEdge;
 pub(crate) use unweld::Unweld;
 pub(crate) use unweld_vertex::UnweldVertex;
 pub(crate) use weld::Weld;
+pub(crate) use weld_vertices::WeldVertices;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -91,13 +97,16 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
     recipe!("MeshSplit", [], true, MeshSplit),
+    recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("QuadRemesh", [], true, QuadRemesh),
     recipe!("ApplyMesh", [], true, ApplyMesh),
     recipe!("OffsetMesh", [], true, OffsetMesh),
     recipe!("Unweld", [], true, Unweld),
     recipe!("Weld", [], true, Weld),
+    recipe!("WeldVertices", [], true, WeldVertices),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
+    recipe!("AddNgonsToMesh", [], true, AddNgonsToMesh),
     recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
     recipe!("PlanarMesh", [], true, PlanarMesh),
@@ -146,14 +155,17 @@ pub(crate) const TAB: &[&str] = &[
     "MeshBooleanSplit",
     "MeshIntersect",
     "MeshSplit",
+    "SplitMeshWithCurve",
     "Check",
     "MeshRepair",
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
+    "AddNgonsToMesh",
     "DeleteMeshNgons",
     "Unweld",
     "Weld",
+    "WeldVertices",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",
