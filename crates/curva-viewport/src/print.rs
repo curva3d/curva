@@ -125,6 +125,7 @@ fn marks_of(
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
                 let drawing =
                     curva_document::shape::annotation_drawing(&shown, state, object.space);
+                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
