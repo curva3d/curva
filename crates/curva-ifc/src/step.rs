@@ -85,7 +85,9 @@ fn arg_text(arg: &Arg, id: u32, problems: &mut Vec<String>) -> String {
                 problems.push(format!("#{id}: {value} is not a number STEP can take"));
                 return "$".to_owned();
             }
-            let text = format!("{value}");
+            // Rounded to 1e-9, well under the file's precision, so 115.00000000000001 is 115.
+            let rounded = (value * 1e9).round() / 1e9 + 0.0;
+            let text = format!("{rounded}");
             if text.contains('.') {
                 text
             } else {

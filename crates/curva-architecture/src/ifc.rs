@@ -362,7 +362,54 @@ mod tests {
         assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 1);
         assert_eq!(text.matches("=IFCRELVOIDSELEMENT(").count(), 1);
         assert_eq!(text.matches("=IFCRELFILLSELEMENT(").count(), 1);
-        assert!(text.contains("=IFCCOMPOSITECURVE("));
+        // The house's outlines are straight: each wall's outline is one closed polyline of its
+        // corners with the first repeated, and no composite curve is written for it.
+        assert!(!text.contains("=IFCCOMPOSITECURVE("), "{text}");
+        let loops = closed_polylines(&text);
+        assert_eq!(loops.len(), 3, "{loops:?}");
+        for points in &loops {
+            assert!(points.len() >= 5, "{points:?}");
+            assert_eq!(points.first(), points.last(), "{points:?}");
+        }
+    }
+
+    /// The closed polylines in a file (each with at least five points, its first repeated last):
+    /// the points they list, as coordinates.
+    fn closed_polylines(text: &str) -> Vec<Vec<[f64; 2]>> {
+        let mut points = std::collections::HashMap::new();
+        for line in text.lines() {
+            let Some((id, rest)) = line.split_once("=IFCCARTESIANPOINT((") else {
+                continue;
+            };
+            let (Ok(id), Some(body)) = (
+                id.trim_start_matches('#').parse::<u32>(),
+                rest.split("))").next(),
+            ) else {
+                continue;
+            };
+            let mut parts = body.split(',').map(|v| v.trim().parse::<f64>());
+            if let (Some(Ok(x)), Some(Ok(y))) = (parts.next(), parts.next()) {
+                points.insert(id, [x, y]);
+            }
+        }
+        let mut loops = Vec::new();
+        for line in text.lines() {
+            let Some((_, rest)) = line.split_once("=IFCPOLYLINE((") else {
+                continue;
+            };
+            let body = rest.split("))").next().unwrap_or_default();
+            let mut loop_points = Vec::new();
+            for reference in body.split(',') {
+                let id = reference.trim().trim_start_matches('#').parse::<u32>().ok();
+                if let Some(point) = id.and_then(|id| points.get(&id)) {
+                    loop_points.push(*point);
+                }
+            }
+            if loop_points.len() >= 5 && loop_points.first() == loop_points.last() {
+                loops.push(loop_points);
+            }
+        }
+        loops
     }
 
     /// Truth table for the hinge (checked against OPO's door fixtures and doors.rs). The swing flag

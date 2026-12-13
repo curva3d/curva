@@ -9,6 +9,7 @@
 //! and wall types. Those are the later steps of #1064.
 
 mod guid;
+mod profile;
 mod step;
 
 use step::{Arg, Writer};
@@ -401,7 +402,7 @@ fn write_wall(
     let frame = axis3(w, [wall.start[0], wall.start[1], wall.base], [dx, dy, 0.0]);
     let placement = local_placement(w, Some(storey_placement), frame);
     let body = match &wall.footprint {
-        Some(footprint) => extruded_outline(w, footprint, wall.height),
+        Some(footprint) => profile::extruded_outline(w, footprint, wall.height),
         None => extruded_box(
             w,
             [length / 2.0, 0.0],
@@ -568,39 +569,6 @@ fn extruded_box(w: &mut Writer, centre: [f64; 2], size: [f64; 2], height: f64) -
             Arg::Real(size[0]),
             Arg::Real(size[1]),
         ],
-    );
-    let origin = axis3(w, [0.0; 3], [1.0, 0.0, 0.0]);
-    let up = direction(w, &[0.0, 0.0, 1.0]);
-    w.add(
-        "IFCEXTRUDEDAREASOLID",
-        &[
-            Arg::Ref(profile),
-            Arg::Ref(origin),
-            Arg::Ref(up),
-            Arg::Real(height),
-        ],
-    )
-}
-
-/// A footprint extruded up: its outer boundary as a composite of exact B-spline curves (rational
-/// where they are arcs), in the wall's frame, which the wall's placement already sets.
-fn extruded_outline(w: &mut Writer, footprint: &Footprint, height: f64) -> u32 {
-    let segments: Vec<Arg> = footprint
-        .curves
-        .iter()
-        .map(|curve| {
-            let parent = nurbs_curve(w, curve);
-            let segment = w.add(
-                "IFCCOMPOSITECURVESEGMENT",
-                &[Arg::Enum("CONTINUOUS"), Arg::Enum("T"), Arg::Ref(parent)],
-            );
-            Arg::Ref(segment)
-        })
-        .collect();
-    let boundary = w.add("IFCCOMPOSITECURVE", &[Arg::List(segments), Arg::Enum("F")]);
-    let profile = w.add(
-        "IFCARBITRARYCLOSEDPROFILEDEF",
-        &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(boundary)],
     );
     let origin = axis3(w, [0.0; 3], [1.0, 0.0, 0.0]);
     let up = direction(w, &[0.0, 0.0, 1.0]);
