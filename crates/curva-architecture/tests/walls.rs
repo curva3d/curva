@@ -178,3 +178,62 @@ fn a_layer_thickness_from_the_object_changes_its_plan_band() {
         band(1)
     );
 }
+
+#[test]
+fn a_moved_corner_moves_every_wall_that_meets_there() {
+    // Two walls meet at (5000, 0); the corner is dragged to (5500, 0). Both walls' ends at that
+    // point follow, and nothing else moves (spec `docs/specs/opo-walls-and-doors.md` §4).
+    let mut runs = vec![
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+        vec![[0.0, 4000.0, 0.0], [0.0, 0.0, 0.0]],
+    ];
+    let moved =
+        curva_architecture::walls::move_corner(&mut runs, [5000.0, 0.0, 0.0], [5500.0, 0.0, 0.0]);
+    assert_eq!(moved, 2, "the two walls at the corner");
+    assert_eq!(runs[0][1], [5500.0, 0.0, 0.0]);
+    assert_eq!(runs[1][0], [5500.0, 0.0, 0.0]);
+    assert_eq!(runs[1][1], [5000.0, 4000.0, 0.0], "the far end stays");
+    assert_eq!(
+        runs[2][1],
+        [0.0, 0.0, 0.0],
+        "the walls not at the corner stay"
+    );
+}
+
+#[test]
+fn walls_after_a_corner_move_build_as_if_drawn_there() {
+    // The moved walls must join as walls drawn at the new corner do: the same solids, volumes
+    // and extent.
+    let before = vec![
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+    ];
+    let mut moved = before.clone();
+    curva_architecture::walls::move_corner(&mut moved, [5000.0, 0.0, 0.0], [5500.0, 0.0, 0.0]);
+    let drawn = vec![
+        vec![[0.0, 0.0, 0.0], [5500.0, 0.0, 0.0]],
+        vec![[5500.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+    ];
+    let settings = WallSettings::default();
+    let a = build(&moved, settings, Detail::Medium);
+    let b = build(&drawn, settings, Detail::Medium);
+    assert_eq!(a.solids.len(), 2);
+    assert!(
+        (volume(&a) - volume(&b)).abs() < 1e-3 * volume(&b),
+        "volumes {} and {}",
+        volume(&a),
+        volume(&b)
+    );
+    assert_eq!(across(&a), across(&b));
+}
+
+#[test]
+fn a_point_no_wall_ends_at_moves_nothing() {
+    let mut runs = straight(5000.0);
+    let before = runs.clone();
+    let moved =
+        curva_architecture::walls::move_corner(&mut runs, [2500.0, 0.0, 0.0], [2600.0, 0.0, 0.0]);
+    assert_eq!(moved, 0);
+    assert_eq!(runs, before);
+}
