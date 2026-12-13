@@ -21,7 +21,7 @@ it is lifted.*
    M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
    not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
    for work with no release chosen; only the owner moves issues into a release.
-5. **All streams: merging goes through GitHub's merge queue, with auto-merge** (since 6 December
+5. **All streams: merging goes through GitHub's merge queue** (direction 25 replaces the auto-merge part; since 6 December
    2026; the owner switched both on). As soon as you open a pull request, and after any push, run
    `gh pr merge <number> --auto --squash`: GitHub adds it to the queue by itself once its checks
    pass. A pull request flagged "weakened tests" needs the owner's yes, through the orchestrator,
@@ -120,19 +120,54 @@ it is lifted.*
     options and `WallSetPath`, and records the differences in our spec. Display takes #987 (plans
     with layer hatches and door swings) before the grips check. Why: plans are one of the five
     things that spec asks walls and doors to prove, and nobody was working on them.
+24. **One wall per straight side** (the owner, 13 December). Each straight side is its own wall,
+    joined at the corners; walls saved by 0.1.8 are never split without saying so.
+25. **Queue by hand, not with auto-merge** (14 December). Why: in the app, auto-merge is only for
+    when the owner asks for it. Use the GraphQL command in direction 5 once all four checks and the
+    CLA run are green; leave out `--auto`.
+26. **The CLA run that counts is the one your `recheck` comment starts.** The automatic one always
+    shows `startup_failure`. After the last push: comment `recheck`, see that run pass, then queue.
+27. **Merge main just before each push** (14 December). Why: the "weakened tests" check compares
+    with the tip of main, so a branch behind it seems to delete main's newer tests. Once per push is
+    enough: don't push again only because main moved, since the queue tests on current main. Use a
+    merge commit, not a rebase.
+28. **Run new tests alone as well** (14 December), with `--exact`. Why: GitHub runs every test in its
+    own process. A test that needs the wall builder passed here only because another had set it.
+29. **Changed tests need the owner's yes** when they are already on main, even if not weakened; ask
+    through the orchestrator. Tests new in an unmerged pull request may be corrected, not loosened.
+30. **Lighter local runs** (14 December): only the crates you changed, `--locked`, `-j 2`, one build
+    at a time per stream, `CARGO_INCREMENTAL=0` where you can. Why: C: fell to 40 GB.
+31. **Checking in VisualARQ:** use `VisualARQ.Script`'s `IsWall` and `IsDoor`, not object names. Its
+    IFC import opens a dialog, so it needs the owner at the PC.
+32. **Printing and layers** (14 December): no separate layers for the parts of a dimension, and no
+    line weights per category. What a plan leaves out follows the OPO proposal on parts and detail.
+33. **Moves** (13 and 14 December): #1102 and the withdrawn serde version went to mesh; #1185 and
+    #1192 to architecture; #1188 and #1191 to features; #1190 to display, measured by testing.
 
 ## Next issues per stream
 
-*In order, since 13 December 2026. When a list ends, take the next open issue with your label in
+*In order, since 14 December 2026. When a list ends, take the next open issue with your label in
 milestone 0.1.9.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Numbers that aren't finite → #1147 (Save As to DXF/DWG) → #996 (ask to save, pull request #1097) → IFC in Export (#990, after #1160) → #1050 → DWG files with one damaged record → #1129 (solidcore) |
-| display | #1164 → self-checks (#1165) → #1162 → #1132 → its green drafts (#1088, #1094, #1100, #1123, #1107, #1109, #1115) → #1159 → **#987 (plans of walls and doors)** → the grips check |
-| mesh | #1163, #1168, #1090, #1099 → #1102 → the helper drafts as commands, #1119 first |
-| architecture | #1096 → #1113 → #1091, #1092, #1161 → IFC (#1133, #1118, #1114, #1080, #1160) → the OPO acceptance plan as a test → grips and arrows → missing wall options and `WallSetPath` → fast mitred walls |
-| testing | #1071, #1070, #1062, #1072 → Rhino checks the other streams ask for |
+| features | #1188 (lines and arcs in blocks) → #1191 → #1178 → #514, first group → #1184, block descriptions → #1050 → #1129 last |
+| display | #1109 → #1171 → **#987 (plans of walls and doors)** → #1190 (large-model stall) with #1182 → #1186 |
+| mesh | #1128 → #1116 → #1106 → #1130 → #1101, #1103, #1104, #1105, #1111, #1112, #1108 → #1110 |
+| architecture | #1193 → #1118, then the rest of the IFC stack (#1137, #1142, #1154, #1160) → #1173, #1174 → #1185 → one wall per side → the OPO acceptance plan as a test → missing wall options and `WallSetPath` |
+| testing | Timing #1190 → the self-checks on each new main → Rhino checks the other streams ask for |
+
+## 14 December 2026: the first night after 0.1.8
+
+- Merged among others: wall and door plans, wall and door settings, corner grips, several walls
+  rebuilt at once (a house of four walls from 0.54 to 0.16 s), the first IFC writer, damaged DWG
+  files opened as far as they go, circles and arcs kept in DXF and DWG, the Shortcuts page,
+  `MatchMeshEdge` and `AddNgonsToMesh`.
+- serde 1.0.229 was withdrawn by its authors. The licences step fails on it in some queue runs, not
+  in all. The update waits for the owner.
+- `--ui-checks` passed 25 of 25 on cf03209 and 6ee4966.
+- A boolean takes 26 to 61 ms in what was measured, about 95% of it inside solidcore in the cases
+  that were timed in parts.
 
 ## 13 December 2026: release 0.1.8
 
