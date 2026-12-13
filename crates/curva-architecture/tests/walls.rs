@@ -136,3 +136,45 @@ fn every_wall_is_a_closed_solid() {
     assert_eq!(built.solids.len(), 4);
     assert!(built.solids.iter().all(curva_kernel::Body::is_solid));
 }
+
+#[test]
+fn a_layer_thickness_from_the_object_changes_its_plan_band() {
+    use curva_architecture::settings::parameters;
+    use curva_architecture::walls::{Run, build_runs};
+    let layers = parameters("IfcWall")
+        .into_iter()
+        .find(|p| p.name == "layers")
+        .expect("the layers")
+        .default;
+    let mut layers = layers;
+    let first = layers[0]["thickness"].as_f64().expect("a thickness");
+    layers[0]["thickness"] = serde_json::json!(first * 2.0);
+    let mut stored = serde_json::Map::new();
+    stored.insert("layers".into(), layers);
+    let runs: Vec<Run> = vec![(
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        WallSettings::default(),
+        stored,
+    )];
+    let built = build_runs(&runs, &[], Detail::Medium).expect("builds");
+    let band = |layer: usize| -> f64 {
+        built
+            .hatches
+            .iter()
+            .filter(|h| h.layer == layer)
+            .flat_map(|h| h.loops.iter())
+            .map(|c| area(&c.sample().expect("points")))
+            .sum()
+    };
+    // The first layer is twice as thick in plan; the others are as they were.
+    assert!(
+        (band(0) - 5000.0 * LAYERS[0] * 2.0).abs() < 1e-4 * band(0),
+        "{}",
+        band(0)
+    );
+    assert!(
+        (band(1) - 5000.0 * LAYERS[1]).abs() < 1e-4 * band(1),
+        "{}",
+        band(1)
+    );
+}

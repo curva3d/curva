@@ -57,6 +57,7 @@ mod mouse;
 mod named_views;
 mod navigation;
 mod notices;
+mod opo_select;
 mod pan;
 mod pane_drawing;
 mod panels;
