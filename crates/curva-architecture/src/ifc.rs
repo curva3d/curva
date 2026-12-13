@@ -73,7 +73,14 @@ pub fn building(
         let footprint = Footprint {
             curves: outer.0.iter().map(|c| in_wall(c, a, u)).collect(),
         };
-        let thickness = y_extent_mm(&footprint);
+        // The wall type's own total (OPO's `sum(layers.thickness)`, metres), not the footprint's
+        // width: a mitred corner, a T or a curve would make that width wrong.
+        let thickness = evaluated[i]
+            .value("total_thickness")
+            .map_err(failed)?
+            .as_f64()
+            .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
+            * MM;
         let mut openings = Vec::new();
         for (j, door) in doors.iter().enumerate() {
             if door.wall != k {
@@ -93,7 +100,7 @@ pub fn building(
                 sill: z_lo * MM,
                 height: (z_hi - z_lo) * MM,
                 door: Some(format!("Door {}", j + 1)),
-                hinge_left: !door.hinge_flipped,
+                hinge_left: hinge_left(door.hinge_flipped),
             });
         }
         built.push(Wall {
@@ -104,8 +111,8 @@ pub fn building(
             height: direction[2] * MM,
             thickness,
             openings,
-            // Set from the wall's use once the model says it; the house test does not depend on it.
-            is_external: true,
+            // Curva does not record whether a wall is external yet, so no property set is written.
+            is_external: None,
             footprint: Some(footprint),
         });
     }
@@ -136,17 +143,12 @@ fn in_wall(c: &NurbsCurve, a: [f64; 2], u: [f64; 2]) -> Nurbs {
     }
 }
 
-/// The footprint's width across the wall (its y extent), in millimetres. Approximate for a wall
-/// whose outline carries arcs: it uses the control points.
-fn y_extent_mm(footprint: &Footprint) -> f64 {
-    let ys: Vec<f64> = footprint
-        .curves
-        .iter()
-        .flat_map(|c| c.points.iter().map(|p| p[1]))
-        .collect();
-    let lo = ys.iter().copied().fold(f64::INFINITY, f64::min);
-    let hi = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if lo.is_finite() { hi - lo } else { 0.0 }
+/// Whether an IFC door's hinge is on the left, from Curva's hinge flag. The door object's own
+/// operation expression reads its default flip (left), because Curva mirrors the door's geometry
+/// itself (doors.rs: `sx`), so the flag is the source. Unflipped, the hinge is at the object's
+/// negative x, which is the left (`SINGLE_SWING_LEFT`, as OPO's door fixtures write it).
+fn hinge_left(hinge_flipped: bool) -> bool {
+    !hinge_flipped
 }
 
 /// The lowest and highest value of one coordinate of a set of points (zero, zero when empty).
@@ -228,6 +230,42 @@ mod tests {
         assert_eq!(text.matches("=IFCRELVOIDSELEMENT(").count(), 1);
         assert_eq!(text.matches("=IFCRELFILLSELEMENT(").count(), 1);
         assert!(text.contains("=IFCCOMPOSITECURVE("));
+    }
+
+    /// Truth table for the hinge (checked against OPO's door fixtures and doors.rs). The swing flag
+    /// does not change the IFC operation: `SINGLE_SWING_LEFT`/`RIGHT` give the hinge side only, and
+    /// the swing side is in the door's geometry.
+    #[test]
+    fn the_hinge_side_table_matches_the_door_object() {
+        // (hinge_flipped, swing_flipped) -> hinge_left
+        let table = [
+            (false, false, true),
+            (false, true, true),
+            (true, false, false),
+            (true, true, false),
+        ];
+        for (hinge, swing, expected) in table {
+            let _ = swing; // the swing does not reach the operation
+            assert_eq!(hinge_left(hinge), expected, "hinge {hinge}, swing {swing}");
+        }
+    }
+
+    #[test]
+    fn a_flipped_hinge_is_written_as_a_right_hand_swing() {
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+        )];
+        let doors = [DoorPlacement {
+            wall: 0,
+            at: 2500.0,
+            hinge_flipped: true,
+            swing_flipped: false,
+        }];
+        let b = building("Hinge", "Ground floor", &runs, &doors, Detail::default())
+            .expect("the wall builds");
+        let text = curva_ifc::reference_view(&b);
+        assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
     }
 
     #[test]

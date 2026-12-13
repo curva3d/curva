@@ -41,8 +41,10 @@ pub struct Wall {
     pub thickness: f64,
     /// The openings cut in it.
     pub openings: Vec<Opening>,
-    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same.
-    pub is_external: bool,
+    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same. `None`
+    /// (the default for a drawn wall: Curva does not know it yet) writes no property set at all,
+    /// rather than a guessed value.
+    pub is_external: Option<bool>,
     /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
     /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
     pub footprint: Option<Footprint>,
@@ -183,14 +185,18 @@ fn write_walls(
     for wall in &building.walls {
         let (wall_id, wall_placement) = write_wall(w, ids, wall, context, storey_placement);
         contained.push(wall_id);
-        property_set(w, ids, "Pset_WallCommon", wall.is_external, &[wall_id]);
+        if let Some(external) = wall.is_external {
+            property_set(w, ids, "Pset_WallCommon", external, &[wall_id]);
+        }
         for opening in &wall.openings {
             let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
             relate_void(w, ids, wall_id, void);
             if let Some(door) = door {
                 relate_fill(w, ids, void, door);
                 contained.push(door);
-                property_set(w, ids, "Pset_DoorCommon", wall.is_external, &[door]);
+                if let Some(external) = wall.is_external {
+                    property_set(w, ids, "Pset_DoorCommon", external, &[door]);
+                }
             }
         }
     }
@@ -716,7 +722,7 @@ mod tests {
                 base: 0.0,
                 height: 2700.0,
                 thickness: 230.0,
-                is_external: true,
+                is_external: Some(true),
                 footprint: None,
                 openings: vec![Opening {
                     along: 2050.0,
@@ -903,5 +909,15 @@ mod tests {
         assert!(text.contains("'Pset_DoorCommon'"));
         assert!(text.contains("'IsExternal',$,IFCBOOLEAN(.T.),$"));
         assert_eq!(text.matches("=IFCRELDEFINESBYPROPERTIES(").count(), 2);
+    }
+
+    #[test]
+    fn an_unknown_external_flag_writes_no_property_set() {
+        let mut building = sample();
+        building.walls[0].is_external = None;
+        let text = reference_view(&building);
+        assert!(!text.contains("'IsExternal'"), "{text}");
+        assert!(!text.contains("'Pset_WallCommon'"), "{text}");
+        assert!(!text.contains("'Pset_DoorCommon'"), "{text}");
     }
 }
