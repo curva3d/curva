@@ -3,8 +3,9 @@
 //! edge; a shaded one prints the lines in front, from the exact hidden lines Make2D draws, so a
 //! solid hides what is behind it. Section fills print in their colours.
 
-use super::{Placing, PrintColour, Style, marks_of, prints, shape_lines, style_of};
+use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
+use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
@@ -90,11 +91,16 @@ fn cut_model<'a>(
             others.push((object, layer));
             continue;
         };
+        // The copy carries the curves its plan draws too: each is drawn once, from the plan (#987).
+        let lines = plan::placed(state, object)
+            .map(|plan| plan.lines)
+            .unwrap_or_default();
         for shape in shapes {
             match shape {
                 Shape::Body(body) => {
                     bodies.extend(cut_body(&body, cuts).map(|kept| (kept, (object, layer))));
                 }
+                Shape::Curve(curve) if lines.contains(&curve) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)
                         .into_iter()
@@ -102,6 +108,13 @@ fn cut_model<'a>(
                 ),
                 _ => {}
             }
+        }
+        for line in &lines {
+            curves.extend(
+                clipped_curve(line, cuts, None)
+                    .into_iter()
+                    .map(|piece| (piece, (object, layer))),
+            );
         }
     }
     let (body_list, mut from): (Vec<Body>, Vec<Source<'a>>) = bodies.into_iter().unzip();
@@ -275,6 +288,45 @@ fn fill_marks(
         for &(a, b) in &section.hatch {
             push_lines(placing.line(&[a, b]), section.object, &hatch, marks);
         }
+    }
+    if plan::is_plan(cuts) {
+        region_fills(state, detail, placing, colour_mode, marks);
+    }
+}
+
+/// The hatched regions of the plan data of the objects a plan detail shows, in their materials
+/// (#987). A detail's scale is paper per model, so the sheet's denominator is its reciprocal.
+fn region_fills(
+    state: &State,
+    detail: &Detail,
+    placing: &Placing<'_>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let denominator = detail
+        .scale
+        .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
+    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+        let object: &Object = entry;
+        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
+            continue;
+        };
+        let Some(plan) = plan::placed(state, object) else {
+            continue;
+        };
+        if plan.regions.is_empty() {
+            continue;
+        }
+        let style = style_of(state, object, layer, colour_mode);
+        plan::region_marks(
+            &plan.regions,
+            placing,
+            denominator,
+            colour_mode,
+            &style,
+            object.id,
+            marks,
+        );
     }
 }
 

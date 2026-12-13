@@ -11,6 +11,7 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
+mod plan;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
