@@ -20,9 +20,20 @@ pub fn folder() -> Option<PathBuf> {
     Some(app_folder()?.join("recovery"))
 }
 
+/// The folder `--ui-checks` keeps all of its per-user files in, so the owner's are never read.
+static CHECKS_FOLDER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Sends everything Curva keeps per user (layout, settings, recovery, its log) to `folder`.
+pub fn use_checks_folder(folder: PathBuf) {
+    let _ = CHECKS_FOLDER.set(folder);
+}
+
 /// Curva's own folder in the user's app data, for what Curva keeps per user.
 #[must_use]
 pub fn app_folder() -> Option<PathBuf> {
+    if let Some(folder) = CHECKS_FOLDER.get() {
+        return Some(folder.clone());
+    }
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {

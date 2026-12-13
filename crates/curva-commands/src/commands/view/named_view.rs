@@ -101,6 +101,9 @@ mod tests {
             parallel: true,
             lens: None,
             style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
         });
         doc
     }
