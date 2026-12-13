@@ -316,6 +316,7 @@ mod tests {
 
     /// A wall of 5 m drawn from `x`, along the x axis.
     fn wall_from(doc: &mut Document, x: f64) -> u64 {
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
         let mut wall = OpoObject::new(WALL_TYPE)
             .with_input(PATH, vec![[x, 0.0, 0.0], [x + 5_000.0, 0.0, 0.0]]);
         wall.values = WallSettings::default().values();

@@ -121,6 +121,7 @@ mod tests {
     #[test]
     fn a_wall_is_measured() {
         let mut doc = Document::default();
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
         let mut wall = curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
             .with_input(
                 curva_document::opo::PATH,
