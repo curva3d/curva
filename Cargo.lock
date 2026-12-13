@@ -1955,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "curva-ifc"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "ifc-lite-core",
  "ifc-lite-geometry",
