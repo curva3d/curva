@@ -31,7 +31,7 @@ pub struct Building {
 pub struct Wall {
     /// The wall's name.
     pub name: String,
-    /// The wall type it is of, such as "IfcWall" (OPO's wall type). Walls with the same type name
+    /// The wall type it is of, by its name as an architect sees it in a type list, such as "Wall". Walls with the same type name
     /// share one IFCWALLTYPE named after it.
     pub type_name: String,
     /// Its start, in plan (x, y), in millimetres.
@@ -778,7 +778,7 @@ mod tests {
             time_stamp: "2026-12-13T00:00:00".into(),
             walls: vec![Wall {
                 name: "Wall".into(),
-                type_name: "IfcWall".into(),
+                type_name: "Wall".into(),
                 start: [0.0, 0.0],
                 end: [5000.0, 0.0],
                 base: 0.0,
@@ -980,7 +980,7 @@ mod tests {
         let text = reference_view(&building);
         assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1, "{text}");
         assert!(
-            text.contains("=IFCWALLTYPE('") && text.contains(",'IfcWall',"),
+            text.contains("=IFCWALLTYPE('") && text.contains(",'Wall',"),
             "{text}"
         );
         assert_eq!(text.matches("=IFCWALL(").count(), 2);

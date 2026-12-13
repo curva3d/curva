@@ -296,7 +296,7 @@ fn fail(e: impl std::fmt::Display) -> WallError {
 /// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
 /// them, and how far along that piece, in millimetres. Kept within the path, as the document
 /// keeps a door within its wall.
-fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
+pub(crate) fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
     let lengths: Vec<f64> = path
         .windows(2)
         .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))

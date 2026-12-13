@@ -6,8 +6,10 @@
 //! run.
 
 use crate::convert::MM;
-use crate::doors;
-use crate::walls::{self, Detail, DoorPlacement, WallError, WallSettings, failed};
+use crate::doors::{self, DOOR_TYPE};
+use crate::walls::{self, Detail, DoorPlacement, WALL_TYPE, WallError, WallSettings, failed};
+use curva_document::opo::PATH;
+use curva_document::{Document, Shape};
 use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
 use curva_kernel::Point;
 use opo_engine::{Body as OpoBody, NurbsCurve, Placement, build_scene};
@@ -106,7 +108,7 @@ pub fn building(
         }
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
-            type_name: walls::WALL_TYPE.into(),
+            type_name: walls::WALL_TYPE_NAME.into(),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
             base: bases[i],
@@ -162,6 +164,103 @@ fn bounds(points: &[[f64; 3]], axis: usize) -> (f64, f64) {
         .map(|p| p[axis])
         .fold(f64::NEG_INFINITY, f64::max);
     if lo.is_finite() { (lo, hi) } else { (0.0, 0.0) }
+}
+
+/// What an export wrote: the IFC file, as bytes, and what the document had that the file leaves
+/// out, one line each (so the caller can tell the user without guessing).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Export {
+    /// The IFC 4.3 file, STEP text in UTF-8.
+    pub bytes: Vec<u8>,
+    /// Each thing in the document the file does not contain, and why.
+    pub left_out: Vec<String>,
+}
+
+/// The document's walls and the doors in them as an IFC file on one storey. Walls and doors are
+/// read the way the builder reads them (the same paths, settings and piece counts), so the file
+/// matches what is on screen. Anything else in the document is left out and listed. `time_stamp`
+/// is the file's creation time (ISO 8601), from the caller.
+///
+/// # Errors
+/// As [`building`] for the walls and doors.
+pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
+    let mut left_out = Vec::new();
+    let mut runs: Vec<(Vec<Point>, WallSettings)> = Vec::new();
+    let mut wall_ids = Vec::new();
+    for object in &doc.state().objects {
+        let id = object.id;
+        match &object.shape {
+            Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
+                Some(path) if path.len() >= 2 => {
+                    wall_ids.push(id);
+                    runs.push((path.clone(), WallSettings::from_values(&o.values)));
+                }
+                _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
+            },
+            // Doors are written inside their walls below.
+            Shape::Opo(o) if o.opo_type == DOOR_TYPE => {}
+            Shape::Opo(o) => left_out.push(format!(
+                "object {id}: OPO type \"{}\" is not a wall or door, so it is left out",
+                o.opo_type
+            )),
+            _ => left_out.push(format!(
+                "object {id}: not a wall or door (lines, bodies, text and the like), so it is left out"
+            )),
+        }
+    }
+    // Each door, in the piece of its wall it sits in. The piece numbers count as the walls'
+    // pieces do: each wall's segments in order, after the walls before it.
+    let mut doors = Vec::new();
+    let mut first_piece = 0;
+    let mut piece_of_wall: Vec<(u64, usize)> = Vec::new();
+    for (k, id) in wall_ids.iter().enumerate() {
+        piece_of_wall.push((*id, first_piece));
+        first_piece += runs[k].0.len() - 1;
+    }
+    for object in &doc.state().objects {
+        let Shape::Opo(o) = &object.shape else {
+            continue;
+        };
+        if o.opo_type != DOOR_TYPE {
+            continue;
+        }
+        let id = object.id;
+        let Some(host) = o.host else {
+            left_out.push(format!("door {id}: it is not in a wall, so it is left out"));
+            continue;
+        };
+        let Some(&(_, base)) = piece_of_wall.iter().find(|(w, _)| *w == host.wall) else {
+            left_out.push(format!(
+                "door {id}: its wall is not exported, so it is left out"
+            ));
+            continue;
+        };
+        let k = wall_ids.iter().position(|w| *w == host.wall).unwrap_or(0);
+        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance) else {
+            left_out.push(format!(
+                "door {id}: it lies outside its wall, so it is left out"
+            ));
+            continue;
+        };
+        doors.push(DoorPlacement {
+            wall: base + piece,
+            at,
+            hinge_flipped: host.hinge_flipped,
+            swing_flipped: host.swing_flipped,
+        });
+    }
+    let built = building(
+        "Curva model",
+        "Ground floor",
+        time_stamp,
+        &runs,
+        &doors,
+        Detail::default(),
+    )?;
+    Ok(Export {
+        bytes: curva_ifc::reference_view(&built).into_bytes(),
+        left_out,
+    })
 }
 
 #[cfg(test)]
@@ -283,6 +382,29 @@ mod tests {
         .expect("the wall builds");
         let text = curva_ifc::reference_view(&b);
         assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
+    }
+
+    #[test]
+    fn export_writes_the_wall_and_its_door_and_lists_what_it_leaves_out() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.add_opo(OpoObject::new("stair-flight"));
+        let export = export(&doc, "2026-12-13T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCWALL(").count(), 1);
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 1);
+        assert!(text.contains("FILE_NAME('curva.ifc','2026-12-13T00:00:00'"));
+        assert_eq!(export.left_out.len(), 1, "{:?}", export.left_out);
+        assert!(
+            export.left_out[0].contains("stair-flight"),
+            "{:?}",
+            export.left_out
+        );
     }
 
     #[test]

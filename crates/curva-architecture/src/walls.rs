@@ -21,6 +21,10 @@ const WALL_TEMPLATE: &[u8] = include_bytes!("../assets/IfcWall/object.ifcx");
 /// The key the built-in wall type goes by in a document.
 pub const WALL_TYPE: &str = "IfcWall";
 
+/// The built-in wall type's name as an architect sees it in a type list. The asset is titled
+/// "Wall (class template)"; the suffix is the library's, not the type's.
+pub const WALL_TYPE_NAME: &str = "Wall";
+
 /// The built-in wall type's file, as a document keeps it.
 #[must_use]
 pub fn wall_type_file() -> &'static [u8] {
