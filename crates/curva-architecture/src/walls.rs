@@ -374,6 +374,24 @@ pub fn build_runs(
     Ok(built)
 }
 
+/// Moves the corner `from` to `to`: every run that starts or ends there takes `to` in its place,
+/// so the walls joined at that corner follow it when they are rebuilt. Returns how many run ends
+/// moved. Points are compared exactly, as the walls' paths hold them.
+pub fn move_corner(runs: &mut [Vec<Point>], from: Point, to: Point) -> usize {
+    let mut moved = 0;
+    for run in runs.iter_mut().filter(|run| run.len() >= 2) {
+        if let Some(first) = run.first_mut().filter(|p| **p == from) {
+            *first = to;
+            moved += 1;
+        }
+        if let Some(last) = run.last_mut().filter(|p| **p == from) {
+            *last = to;
+            moved += 1;
+        }
+    }
+    moved
+}
+
 /// One wall for OPO: its path (metres) and values.
 type Piece = (Value, Map<String, Value>);
 
