@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 pub fn building(
     name: &str,
     storey: &str,
+    time_stamp: &str,
     runs: &[(Vec<Point>, WallSettings)],
     doors: &[DoorPlacement],
     detail: Detail,
@@ -105,6 +106,7 @@ pub fn building(
         }
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
+            type_name: walls::WALL_TYPE.into(),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
             base: bases[i],
@@ -120,6 +122,7 @@ pub fn building(
         name: name.into(),
         storey: storey.into(),
         walls: built,
+        time_stamp: time_stamp.into(),
     })
 }
 
@@ -189,8 +192,15 @@ mod tests {
             hinge_flipped: false,
             swing_flipped: false,
         }];
-        building("House", "Ground floor", &runs, &doors, Detail::default())
-            .expect("the house builds")
+        building(
+            "House",
+            "Ground floor",
+            "2026-12-13T00:00:00",
+            &runs,
+            &doors,
+            Detail::default(),
+        )
+        .expect("the house builds")
     }
 
     /// A wall's plan outline in millimetres, from its footprint's control points (exact for the
@@ -262,8 +272,15 @@ mod tests {
             hinge_flipped: true,
             swing_flipped: false,
         }];
-        let b = building("Hinge", "Ground floor", &runs, &doors, Detail::default())
-            .expect("the wall builds");
+        let b = building(
+            "Hinge",
+            "Ground floor",
+            "2026-12-13T00:00:00",
+            &runs,
+            &doors,
+            Detail::default(),
+        )
+        .expect("the wall builds");
         let text = curva_ifc::reference_view(&b);
         assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
     }

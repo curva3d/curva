@@ -22,6 +22,8 @@ pub struct Building {
     pub storey: String,
     /// The walls on the storey.
     pub walls: Vec<Wall>,
+    /// The file's creation time, ISO 8601, from the caller (so tests can give a fixed one).
+    pub time_stamp: String,
 }
 
 /// A straight wall, drawn as a line in plan and extruded up.
@@ -29,6 +31,9 @@ pub struct Building {
 pub struct Wall {
     /// The wall's name.
     pub name: String,
+    /// The wall type it is of, such as "IfcWall" (OPO's wall type). Walls with the same type name
+    /// share one IFCWALLTYPE named after it.
+    pub type_name: String,
     /// Its start, in plan (x, y), in millimetres.
     pub start: [f64; 2],
     /// Its end, in plan (x, y), in millimetres.
@@ -96,10 +101,17 @@ const VOID_OVERHANG: f64 = 10.0;
 /// The thickness of a door leaf, in millimetres.
 const DOOR_LEAF: f64 = 40.0;
 
-/// The Reference View's header: the view definition and the schema.
-const HEADER: &str = "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\n\
-FILE_NAME('curva.ifc','',(''),(''),'Curva','Curva','');\n\
-FILE_SCHEMA(('IFC4X3_ADD2'));\n";
+/// The file header. It claims no view definition: nothing here checks the shapes against one (the
+/// Reference View's rules are not in hand). The time stamp is the caller's, ISO 8601, so a file
+/// written twice from the same input is the same file.
+fn header(time_stamp: &str) -> String {
+    format!(
+        "FILE_DESCRIPTION(('IFC 4.3 file written by Curva'),'2;1');\n\
+FILE_NAME('curva.ifc','{}',(''),(''),'Curva','Curva','');\n\
+FILE_SCHEMA(('IFC4X3_ADD2'));\n",
+        time_stamp.replace('\'', "''")
+    )
+}
 
 /// The building as an IFC 4.3 Reference View file, as text.
 #[must_use]
@@ -118,6 +130,8 @@ pub fn reference_view(building: &Building) -> String {
             Arg::Nil,
         ],
     );
+    // The units the file's measures are in: length (millimetres), area, volume and plane angle, as
+    // the buildingSMART samples declare them.
     let metre = w.add(
         "IFCSIUNIT",
         &[
@@ -127,7 +141,42 @@ pub fn reference_view(building: &Building) -> String {
             Arg::Enum("METRE"),
         ],
     );
-    let units = w.add("IFCUNITASSIGNMENT", &[Arg::List(vec![Arg::Ref(metre)])]);
+    let square = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("AREAUNIT"),
+            Arg::Nil,
+            Arg::Enum("SQUARE_METRE"),
+        ],
+    );
+    let cubic = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("VOLUMEUNIT"),
+            Arg::Nil,
+            Arg::Enum("CUBIC_METRE"),
+        ],
+    );
+    let radian = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("PLANEANGLEUNIT"),
+            Arg::Nil,
+            Arg::Enum("RADIAN"),
+        ],
+    );
+    let units = w.add(
+        "IFCUNITASSIGNMENT",
+        &[Arg::List(vec![
+            Arg::Ref(metre),
+            Arg::Ref(square),
+            Arg::Ref(cubic),
+            Arg::Ref(radian),
+        ])],
+    );
     let project_id = ids.next();
     let project = w.add(
         "IFCPROJECT",
@@ -169,7 +218,7 @@ pub fn reference_view(building: &Building) -> String {
 
     let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
     relate_contained(&mut w, &mut ids, storey, &contained);
-    w.file(HEADER)
+    w.file(&header(&building.time_stamp))
 }
 
 /// Writes each wall with its openings and doors. Returns the elements the storey contains: the
@@ -182,8 +231,20 @@ fn write_walls(
     storey_placement: u32,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
+    // One IFCWALLTYPE per wall type name, shared by every wall of that type.
+    let mut types: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
     for wall in &building.walls {
-        let (wall_id, wall_placement) = write_wall(w, ids, wall, context, storey_placement);
+        let wall_type = *types.entry(wall.type_name.as_str()).or_insert_with(|| {
+            type_object(
+                w,
+                ids,
+                "IFCWALLTYPE",
+                &wall.type_name,
+                &[Arg::Enum("STANDARD")],
+            )
+        });
+        let (wall_id, wall_placement) =
+            write_wall(w, ids, wall, wall_type, context, storey_placement);
         contained.push(wall_id);
         if let Some(external) = wall.is_external {
             property_set(w, ids, "Pset_WallCommon", external, &[wall_id]);
@@ -414,6 +475,7 @@ fn write_wall(
     w: &mut Writer,
     ids: &mut Ids,
     wall: &Wall,
+    wall_type: u32,
     context: u32,
     storey_placement: u32,
 ) -> (u32, u32) {
@@ -445,7 +507,6 @@ fn write_wall(
             Arg::Enum("STANDARD"),
         ],
     );
-    let wall_type = type_object(w, ids, "IFCWALLTYPE", &wall.name, &[Arg::Enum("STANDARD")]);
     relate_by_type(w, ids, &[id], wall_type);
     (id, placement)
 }
@@ -652,6 +713,11 @@ fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
         }
     }
     let rational = curve.weights.iter().any(|&wt| (wt - 1.0).abs() > 1e-12);
+    // Degree 1 with weights of 1 is a polyline through its control points (exact): write it as
+    // one, which every program reads as a plain wall edge. Only real curves stay B-splines.
+    if curve.degree == 1 && !rational {
+        return w.add("IFCPOLYLINE", &[Arg::List(points)]);
+    }
     let mut args = vec![
         Arg::Int(i64::try_from(curve.degree).unwrap_or(i64::MAX)),
         Arg::List(points),
@@ -709,8 +775,10 @@ mod tests {
         Building {
             name: "Test building".into(),
             storey: "Ground floor".into(),
+            time_stamp: "2026-12-13T00:00:00".into(),
             walls: vec![Wall {
                 name: "Wall".into(),
+                type_name: "IfcWall".into(),
                 start: [0.0, 0.0],
                 end: [5000.0, 0.0],
                 base: 0.0,
@@ -889,13 +957,57 @@ mod tests {
         });
         let text = reference_view(&building);
         assert!(text.contains("=IFCCOMPOSITECURVE("), "{text}");
-        assert!(text.contains("=IFCBSPLINECURVEWITHKNOTS("), "{text}");
+        // The straight edge is a plain polyline; only the arc is a (rational) B-spline.
+        assert!(text.contains("=IFCPOLYLINE("), "{text}");
+        assert!(!text.contains("=IFCBSPLINECURVEWITHKNOTS("), "{text}");
         assert!(
             text.contains("=IFCRATIONALBSPLINECURVEWITHKNOTS("),
             "{text}"
         );
         assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
         assert!(references_resolve(&text), "a reference points nowhere");
+    }
+
+    #[test]
+    fn walls_of_one_type_share_one_wall_type_named_after_it() {
+        let mut building = sample();
+        let mut second = building.walls[0].clone();
+        second.name = "Wall 2".into();
+        second.start = [5000.0, 0.0];
+        second.end = [5000.0, 3000.0];
+        second.openings.clear();
+        building.walls.push(second);
+        let text = reference_view(&building);
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1, "{text}");
+        assert!(
+            text.contains("=IFCWALLTYPE('") && text.contains(",'IfcWall',"),
+            "{text}"
+        );
+        assert_eq!(text.matches("=IFCWALL(").count(), 2);
+        // Each wall and the door is related to its type: two walls and one door.
+        assert_eq!(text.matches("=IFCRELDEFINESBYTYPE(").count(), 3, "{text}");
+    }
+
+    #[test]
+    fn the_units_cover_length_area_volume_and_plane_angle() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCSIUNIT(").count(), 4, "{text}");
+        for unit in ["LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT"] {
+            assert!(text.contains(&format!(".{unit}.")), "{unit} missing");
+        }
+    }
+
+    #[test]
+    fn the_header_takes_the_callers_time_and_claims_no_view() {
+        let text = reference_view(&sample());
+        assert!(
+            text.contains("FILE_NAME('curva.ifc','2026-12-13T00:00:00'"),
+            "{text}"
+        );
+        assert!(!text.contains("ReferenceView"), "{text}");
+        let mut later = sample();
+        later.time_stamp = "2027-01-01T00:00:00".into();
+        assert!(reference_view(&later).contains("'2027-01-01T00:00:00'"));
     }
 
     #[test]

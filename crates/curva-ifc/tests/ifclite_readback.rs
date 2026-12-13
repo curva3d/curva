@@ -12,8 +12,10 @@ fn building() -> Building {
     Building {
         name: "Read-back".into(),
         storey: "Ground floor".into(),
+        time_stamp: "2026-12-13T00:00:00".into(),
         walls: vec![Wall {
             name: "Wall".into(),
+            type_name: "IfcWall".into(),
             start: [0.0, 0.0],
             end: [5000.0, 0.0],
             base: 0.0,
