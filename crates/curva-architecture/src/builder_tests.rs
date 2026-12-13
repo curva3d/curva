@@ -274,3 +274,126 @@ fn walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away() {
     let (_, hi) = bounds(&shapes(&doc, first));
     assert!((hi[0] - 5000.0).abs() < 1.0, "{hi:?}");
 }
+
+/// The plan data a built object's copy carries (#987).
+fn plan_of(doc: &Document, id: u64) -> curva_document::plan::PlanData {
+    let built = doc.opo_object(id).expect("object").built.expect("built");
+    doc.definitions()
+        .iter()
+        .find(|d| d.id == built)
+        .and_then(|d| d.plan.clone())
+        .expect("a built copy with plan data")
+}
+
+#[test]
+fn a_wall_plan_hatches_each_layer_with_its_material_definition() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let plan = plan_of(&doc, wall);
+    // The library build-up: plaster, block, plaster.
+    let materials: Vec<&str> = plan
+        .hatches
+        .iter()
+        .map(|h| h.hatch.material.as_str())
+        .collect();
+    assert_eq!(
+        materials,
+        ["plaster", "concrete_block", "plaster"],
+        "{materials:?}"
+    );
+    // The block layer's definition is its line hatch, with angles in radians (45 degrees).
+    let block = &plan.hatches[1].hatch;
+    match &block.spec {
+        Some(curva_document::plan::HatchSpec::Lines { families, .. }) => {
+            assert!((families[0].angle - 45f64.to_radians()).abs() < 1e-12);
+        }
+        other => panic!("block layer has no line hatch: {other:?}"),
+    }
+    // Each layer's outlines lie over the wall, at the model's origin (not moved per wall).
+    let (lo, hi) = bounds(&solids(&doc, wall));
+    for h in &plan.hatches {
+        assert!(h.level == curva_document::plan::Level::Medium);
+        for c in &h.loops {
+            let (a, b) = Shape::Curve(c.clone()).bounds().expect("bounds");
+            for k in 0..2 {
+                assert!(
+                    a[k] >= lo[k] - 1.0 && b[k] <= hi[k] + 1.0,
+                    "{a:?} {b:?} vs {lo:?} {hi:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_door_plan_draws_each_jamb_once_and_points_at_its_own_solids() {
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let plan = plan_of(&doc, doors[0]);
+    // The open leaf is the one area, in the leaf's material; the swing is the one line.
+    assert_eq!(plan.hatches.len(), 1);
+    assert_eq!(plan.hatches[0].hatch.material, "painted_timber");
+    assert_eq!(
+        plan.curves
+            .iter()
+            .filter(|c| c.role == curva_document::plan::PlanRole::Swing)
+            .count(),
+        1
+    );
+    // Each solid is listed once, so no jamb or part is cut twice; a frame is not listed at all.
+    let mut indexes: Vec<usize> = plan.parts.iter().map(|p| p.shape).collect();
+    indexes.sort_unstable();
+    indexes.dedup();
+    assert_eq!(indexes.len(), plan.parts.len(), "a part is listed twice");
+    assert!(plan.parts.iter().all(|p| p.category != "frame"));
+    // Each part's index names its own solid among the copy's shapes.
+    let own = shapes(&doc, doors[0]);
+    for part in &plan.parts {
+        assert!(
+            own.get(part.shape).and_then(Shape::body).is_some(),
+            "{} points at shape {}, not a solid",
+            part.name,
+            part.shape
+        );
+    }
+}
+
+/// The builder as it was before plan data: the same copies, without their plan.
+fn without_plan(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    rebuild(doc, stale)
+        .into_iter()
+        .map(|made| Rebuilt { plan: None, ..made })
+        .collect()
+}
+
+#[test]
+fn an_older_file_gets_its_plan_data_on_open_with_no_undo_step() {
+    curva_document::opo::set_builder(rebuild);
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(without_plan));
+    let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec()));
+    doc.refresh_history();
+    assert!(doc.definitions().iter().all(|d| d.plan.is_none()));
+    let path = std::env::temp_dir().join("curva-plan-data-older.curva");
+    doc.save(&path).expect("saves");
+    let opened = Document::open(&path).expect("opens");
+    assert_eq!(
+        plan_of(&opened, wall).hatches.len(),
+        3,
+        "the plan is made on open"
+    );
+    assert_eq!(
+        opened.undo_mark(),
+        0,
+        "no undo step is recorded for the rebuild"
+    );
+}

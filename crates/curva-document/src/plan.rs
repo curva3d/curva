@@ -328,6 +328,10 @@ mod level_and_file_tests {
             opo: Some("wall".to_owned()),
             plan: Some(sample.clone()),
         });
+        // An object uses the copy: a copy no object uses is dropped when the file opens.
+        let mut wall = crate::opo::OpoObject::new("wall");
+        wall.built = Some(9);
+        doc.add_opo(wall);
         doc.save(&path).unwrap();
         let reopened = Document::open(&path).unwrap();
         let block = reopened
