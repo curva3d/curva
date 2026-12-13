@@ -630,7 +630,8 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's, UnweldVertex's or Weld's; returns whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's or WeldVertices'; returns
+/// whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "unweldvertex" => {
@@ -688,6 +689,13 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 13.0), (11.0, 10.0));
             pen.line((11.0, 10.0), (20.0, 13.0));
             pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
+        }
+        "weldvertices" => {
+            // Four faces joined at their middle point, and along the edges leaving it.
+            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
+            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
+            pen.path_in(&[(2.0, 11.0), (20.0, 11.0)], false, pen.accent());
+            pen.dot(11.0, 11.0);
         }
         _ => return false,
     }

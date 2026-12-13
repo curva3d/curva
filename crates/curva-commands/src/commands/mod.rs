@@ -403,6 +403,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
