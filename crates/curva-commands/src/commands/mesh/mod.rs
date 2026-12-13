@@ -14,6 +14,7 @@ pub(crate) mod intersect;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
+pub(crate) mod planar;
 pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
@@ -44,6 +45,7 @@ pub(crate) use fill_hole::FillMeshHole;
 pub(crate) use intersect::MeshIntersect;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
+pub(crate) use planar::PlanarMesh;
 pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
@@ -93,6 +95,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
     recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("PlanarMesh", [], true, PlanarMesh),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
     recipe!("SwapMeshEdge", [], true, SwapMeshEdge),
@@ -114,6 +117,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshTorus",
     "MeshPlane",
     "MeshPolyline",
+    "PlanarMesh",
     "ReduceMesh",
     "TriangulateMesh",
     "QuadrangulateMesh",
