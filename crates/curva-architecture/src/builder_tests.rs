@@ -837,3 +837,107 @@ fn one_core_and_all_cores_build_the_same_house() {
     );
     assert_eq!(bounds(&before), bounds(&after), "bounds after reopening");
 }
+
+/// A wall that cannot be rebuilt (height 0) is said once, however many refreshes follow while it
+/// stays so, as a drag's frames do; a rebuild that builds again ends it, and a new failure is said.
+#[test]
+fn a_wall_that_cannot_be_rebuilt_is_said_once_until_it_builds_again() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let (mut doc, wall, _) = house(Unit::Millimetres, broken, ALONG_X.to_vec(), &[]);
+    let said = || log_file::take_said();
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(said(), once, "the first failure is said");
+    for _ in 0..5 {
+        doc.refresh_history();
+    }
+    assert!(
+        said().is_empty(),
+        "later refreshes of the same failure say nothing"
+    );
+
+    doc.edit_opo(wall, |o| o.values = WallSettings::default().values());
+    doc.refresh_history();
+    assert!(said().is_empty(), "a wall that builds says nothing");
+
+    doc.edit_opo(wall, |o| o.values = broken.values());
+    doc.refresh_history();
+    assert_eq!(said(), once, "a new failure, after it built, is said again");
+}
+
+/// A second wall that cannot be rebuilt is said while the first one still fails: the first is not
+/// the only failure the user must hear about.
+#[test]
+fn a_second_wall_that_cannot_be_rebuilt_is_said_while_the_first_still_fails() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut first = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    first.values = broken.values();
+    doc.add_opo(first);
+    let mut second = OpoObject::new(WALL_TYPE)
+        .with_input(PATH, vec![[0.0, 10000.0, 0.0], [5000.0, 10000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(log_file::take_said(), once, "the first wall is said");
+    doc.edit_opo(second, |o| o.values = broken.values());
+    doc.refresh_history();
+    assert_eq!(log_file::take_said(), once, "the second wall is said too");
+}
+
+/// After the failing wall is deleted, a new failure is said again: deleting it must not quieten
+/// the walls that come after.
+#[test]
+fn a_failure_is_said_again_after_the_failing_wall_is_deleted() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let (mut doc, wall, _) = house(Unit::Millimetres, broken, ALONG_X.to_vec(), &[]);
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(log_file::take_said(), once, "the failure is said");
+    doc.remove(&[wall]);
+    doc.refresh_history();
+    assert!(
+        log_file::take_said().is_empty(),
+        "deleting the wall says nothing"
+    );
+    let mut next = OpoObject::new(WALL_TYPE)
+        .with_input(PATH, vec![[0.0, 10000.0, 0.0], [5000.0, 10000.0, 0.0]]);
+    next.values = broken.values();
+    doc.add_opo(next);
+    doc.refresh_history();
+    assert_eq!(
+        log_file::take_said(),
+        once,
+        "a new failure is said after the deletion"
+    );
+}
+
+/// The log names the groups that are new; a group already failing is not logged again.
+#[test]
+fn only_a_new_failing_group_is_logged() {
+    let failed = vec![(vec![7], "height 0 mm".to_string())];
+    assert_eq!(new_failures_log(&[7], &failed), None);
+    let both = vec![
+        (vec![7], "height 0 mm".to_string()),
+        (vec![9], "height -1 mm".to_string()),
+    ];
+    let line = new_failures_log(&[7], &both).expect("9 is new");
+    assert!(
+        line.contains("[9]") && line.contains("height -1 mm"),
+        "{line}"
+    );
+    assert!(!line.contains("height 0 mm"), "{line}");
+}
