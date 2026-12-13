@@ -626,11 +626,21 @@ impl Curva {
         self.take_ui_checks(ui);
     }
 
+    /// Keeps the update offer off the command bar while the checks run. Its line installs the update
+    /// when clicked, and no check may install anything: the answer of the update check is dropped
+    /// unread, and any update line already there is removed.
+    fn keep_update_offer_away(&mut self) {
+        self.startup.update_check = None;
+        self.notices
+            .retain(|notice| notice.action != crate::notices::NoticeAction::Update);
+    }
+
     /// Runs the check's steps as far as they go this frame.
     pub(crate) fn take_ui_checks(&mut self, ui: &egui::Ui) {
         let Some(mut run) = self.startup.ui_checks.take() else {
             return;
         };
+        self.keep_update_offer_away();
         let ctx = ui.ctx().clone();
         ctx.request_repaint();
         run.spent += 1;
