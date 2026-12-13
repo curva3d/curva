@@ -403,6 +403,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -415,7 +416,11 @@ mod tests {
         "MeshBooleanSplit",
         "MeshIntersect",
         "MeshSplit",
+        // The cut is made once the curves are chosen with Enter, so there is no step at which a
+        // preview could show.
+        "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
@@ -595,6 +600,7 @@ mod tests {
         "Section",
         "Contour",
         "Intersect",
+        "IntersectTwoSets",
         "Project",
         "MoveFace",
         "PushPull",
