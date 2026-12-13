@@ -33,6 +33,7 @@ mod mesh_match_edges;
 mod mesh_ngon_groups;
 mod mesh_offset;
 mod mesh_overlap;
+mod mesh_patch;
 mod mesh_planar;
 mod mesh_polyline;
 mod mesh_rebuild;
