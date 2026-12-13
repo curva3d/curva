@@ -1,18 +1,22 @@
-//! Rhino 8's PlanarMesh, as far as Curva matches it (probes 13 December 2026, raw in
-//! `C:\curva-scratch\mesh\item24-planarmesh-probes-raw.txt` and `item24-planarmesh-probes2-raw.txt`).
+//! Rhino 8's PlanarMesh, as far as Curva matches it (probes on 13 December 2026: raw in
+//! `C:\curva-scratch\mesh\item24-planarmesh-probes-raw.txt`, `item24-planarmesh-probes2-raw.txt`
+//! and `item24-planarmesh-strips-raw.txt`).
 //!
-//! A closed planar outline with four corners that form a rectangle is filled with a quad grid: four
-//! cells along the shorter side, and along the longer side as many as keep the cells near square.
-//! Any other closed outline is filled with triangles by [`Mesh::from_polyline`] (the MeshPolyline
-//! fill). The outline's corners are kept exactly, the mesh lies flat in the outline's plane, and
-//! there are no gaps.
+//! A closed planar outline with four corners that form a rectangle is filled with a quad grid of
+//! four cells along each side, whatever the lengths: Rhino gives that for squares of 4 and 8, for a
+//! 3 × 2 rectangle, and for strips 1 × 2 to 1 × 8. Any other closed outline is filled with
+//! triangles by [`Mesh::from_polyline`] (the MeshPolyline fill). The outline's corners are kept
+//! exactly, the mesh lies flat in the outline's plane, and there are no gaps.
 //!
-//! Rhino's counts differ from this rule on some probes (listed in the PR): a 3 × 2 rectangle has
-//! four cells along its long side in Rhino, six here; a 1 × 10 strip has five, forty here; the
-//! triangle, the regular hexagon and the circle are not filled the same way.
+//! Known differences from Rhino: a strip longer than 8 along its long side (Rhino gives 5 cells
+//! for 1 × 10, 7 × 3 for 1 × 20 and 8 × 2 for 1 × 40, where this gives 4 × 4), and the triangle,
+//! the regular hexagon and the circle, which Rhino does not fill with triangles of this kind.
 
 use crate::triangulate::newell_normal;
 use crate::{Mesh, MeshError, Point};
+
+/// Cells along each side of a rectangle, as Rhino's probes give them.
+const CELLS: usize = 4;
 
 /// The corners of a rectangle, as a grid of vertices and quad faces, or `None` if the outline has
 /// other than four corners or they do not form a rectangle.
@@ -42,31 +46,24 @@ fn rectangle_grid(points: &[Point]) -> Option<(Vec<Point>, Vec<[u32; 4]>)> {
     if (0..3).any(|i| (off[i] - b[i]).abs() > tol) {
         return None;
     }
-    // Short side first, long side second.
-    let (short, long, ls, ll) = if la <= lb { (a, b, la, lb) } else { (b, a, lb, la) };
-    let short_cells = 4_usize;
-    let long_cells = (ll / (ls / short_cells as f64)).round().max(1.0) as usize;
-    let mut vertices = Vec::with_capacity((short_cells + 1) * (long_cells + 1));
-    for i in 0..=short_cells {
-        for j in 0..=long_cells {
-            let s = i as f64 / short_cells as f64;
-            let l = j as f64 / long_cells as f64;
+    let mut vertices = Vec::with_capacity((CELLS + 1) * (CELLS + 1));
+    for i in 0..=CELLS {
+        for j in 0..=CELLS {
+            let s = i as f64 / CELLS as f64;
+            let l = j as f64 / CELLS as f64;
             vertices.push([
-                p0[0] + s * short[0] + l * long[0],
-                p0[1] + s * short[1] + l * long[1],
-                p0[2] + s * short[2] + l * long[2],
+                p0[0] + s * a[0] + l * b[0],
+                p0[1] + s * a[1] + l * b[1],
+                p0[2] + s * a[2] + l * b[2],
             ]);
         }
     }
-    let index = |i: usize, j: usize| u32::try_from(i * (long_cells + 1) + j).unwrap_or(u32::MAX);
-    // Faces run along the short then the long side: their normal is short x long. Turn them to
-    // the outline's own normal.
-    let outline_normal = newell_normal(points);
-    let face_normal = cross(short, long);
-    let flip = dot(outline_normal, face_normal) < 0.0;
-    let mut faces = Vec::with_capacity(short_cells * long_cells);
-    for i in 0..short_cells {
-        for j in 0..long_cells {
+    let index = |i: usize, j: usize| u32::try_from(i * (CELLS + 1) + j).unwrap_or(u32::MAX);
+    // Faces run along a then b, so their normal is a x b. Turn them to the outline's own normal.
+    let flip = dot(newell_normal(points), cross(a, b)) < 0.0;
+    let mut faces = Vec::with_capacity(CELLS * CELLS);
+    for i in 0..CELLS {
+        for j in 0..CELLS {
             let quad = [index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)];
             faces.push(if flip {
                 [quad[0], quad[3], quad[2], quad[1]]
@@ -115,19 +112,28 @@ mod tests {
     }
 
     #[test]
-    fn a_rectangle_has_four_cells_on_the_short_side_and_near_square_cells() {
-        // Rhino gives four cells along each side here (cells 0.75 x 0.5); this rule gives six
-        // along the long side (a known difference, listed in the PR).
+    fn a_rectangle_is_four_cells_a_side_as_in_rhino() {
+        // Rhino 8 (13 December 2026): 3 × 2 gives four cells along each side, 0.75 x 0.5.
         let m = Mesh::planar_from_polyline(&rect(3.0, 2.0)).unwrap();
-        assert_eq!(m.vertices().len(), (4 + 1) * (6 + 1));
-        assert_eq!(quads(&m), 24);
+        assert_eq!(m.vertices().len(), 25);
+        assert_eq!(quads(&m), 16);
     }
 
     #[test]
-    fn a_strip_follows_the_rule_not_rhino_known_difference() {
-        // Rhino gives five cells along the 10 side; this rule gives forty (0.25-wide cells).
+    fn a_short_strip_is_four_cells_a_side_as_in_rhino() {
+        // Rhino 8: 1 x 2, 1 x 3, 1 x 4, 1 x 6 and 1 x 8 all give 4 x 4.
+        for w in [2.0, 3.0, 4.0, 6.0, 8.0] {
+            let m = Mesh::planar_from_polyline(&rect(w, 1.0)).unwrap();
+            assert_eq!(quads(&m), 16, "1 x {w}");
+        }
+    }
+
+    #[test]
+    fn a_long_strip_is_four_by_four_too_a_known_difference() {
+        // Rhino 8 gives 5 x 4 cells on 1 x 10, 7 x 3 on 1 x 20 and 8 x 2 on 1 x 40 (raw in
+        // item24-planarmesh-strips-raw.txt); this gives 4 x 4 on each. Listed in the PR.
         let m = Mesh::planar_from_polyline(&rect(10.0, 1.0)).unwrap();
-        assert_eq!(quads(&m), 160);
+        assert_eq!(quads(&m), 16);
     }
 
     #[test]
