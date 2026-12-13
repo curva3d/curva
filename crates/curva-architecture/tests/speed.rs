@@ -2,8 +2,8 @@
 //! `docs/specs/opo-walls-and-doors.md` §7 issue 3, §8 step 6). Two timings: one wall on its own
 //! with its two doors (the target), and a whole house (four walls, eight doors), for comparison.
 //!
-//! Ignored by default. Run for release timings with
-//! `cargo test --release -p curva-architecture --test speed -- --ignored --nocapture`.
+//! Runs with the other tests; it prints the timings and asserts nothing. For release timings run
+//! `cargo test --release -p curva-architecture --test speed -- --nocapture`.
 
 use curva_architecture::doors::{DoorPlacement, DoorSize};
 use curva_architecture::walls::{Detail, Run, WallSettings, build_runs};
@@ -69,7 +69,6 @@ fn median_rebuild_with(count: usize, with_doors: bool) -> Duration {
 }
 
 #[test]
-#[ignore = "a timing; run with --ignored --nocapture, ideally with --release"]
 fn a_rebuild_of_one_edited_wall_and_of_a_house() {
     let one_wall = median_rebuild(1);
     let house = median_rebuild(4);
