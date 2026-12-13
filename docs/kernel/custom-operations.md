@@ -9,33 +9,81 @@ and for each row check whether solidcore now covers the operation fully (the ope
 on solidcore's). Where it does, switch to solidcore's, delete Curva's code and the row, and say so in
 the release notes. Then update "Checked at".
 
+**Status for 0.1.8 (13 Dec 2026):** the "Checked at" column below was read against solidcore
+`e6d6c60` (its `HEAD` on GitHub on 13 Dec 2026, merge of #31628), **read, not run**: function
+signatures and doc comments were read in solidcore's source, and nothing was built or tested
+against it. The revision the tests last ran on is different: #1129 (the pin move to `57878b9`) and
+main (`9342f32`). No row is fully covered, so no operation is switched for 0.1.8. The pin stays at
+`9342f32` in 0.1.8: `57878b9` fails `an_open_cone_comes_out_as_rhinos` (14 vs 16 creases) and its
+open step was slower (#1146). Rows marked "not re-read" below carry their earlier verdict.
+
 | Operation | Code | Used by | solidcore today | Checked at |
 |---|---|---|---|---|
-| spline-toolkit | `curva-kernel/src/spline.rs` | Match, Weight, Reparameterize, MakeUniform, SimplifyCrv, HandleCurve, Conic, Hyperbola, the arc extension | `curve_knots::insert_knot`, `remove_knot`, `set_degree` and `curve::extend_curve` cover parts on record curves; reparameterizing, uniform knots, weights, reversing and end derivatives are not there (`9342f32` adds an arc about a centre, proportional extension and proportional CV stretching, still not these) | `c6d5d7a` |
-| surface-toolkit | `curva-kernel/src/surface.rs` (`NurbsSurface`) | BlendSrf, MatchSrf, ShrinkTrimmedSrf, ExtractIsocurve, the deformations | solidcore makes sheets from surfaces only inside itself (`surface::sheet` is private); `face_surface::FaceSurface` evaluates faces, which Curva uses where it can | `c6d5d7a` |
-| isocurves | `curva-kernel/src/surface_ops.rs` (`Body::isocurve_through`) | ExtractIsocurve | `face_surface::FaceSurface` finds the point (engine); no isocurve extraction | `c6d5d7a` |
-| shrink-trimmed | `curva-kernel/src/surface_ops.rs` (`Body::shrunk`) | ShrinkTrimmedSrf | none | `c6d5d7a` |
-| surface-blending | `curva-kernel/src/surface_ops.rs` (`Body::blend_to`) | BlendSrf | `blend_surface::blend_edges` (G0 to G3, crown) since `9342f32`, but its G0 blend between straight edges is a plane whose record does not read back (status 1007), so a model holding it would not reopen | `c6d5d7a` |
-| surface-matching | `curva-kernel/src/surface_ops.rs` (`Body::matched_to`) | MatchSrf | `surface_cvs::match_edge` (G0 to G2) since `9342f32`, but it refuses rational surfaces (cylinders, revolved surfaces) and flat faces, which MatchSrf takes | `c6d5d7a` |
-| space-deformation | `curva-kernel/src/surface_ops.rs` (`Body::deformed`, `Curve::deformed`) | Twist, Bend, Taper, Flow, CageEdit | `surface_cvs::move_net` moves one untrimmed surface's points; deforming whole trimmed bodies is Curva's | `c6d5d7a` |
-| curves-on-surfaces | `curva-kernel/src/surface_ops.rs` (`Body::pulled`, `curve_on_face`, `offset_on_surface`) | Pull, InterpCrvOnSrf, OffsetCrvOnSrf | `face_surface::FaceSurface` evaluates and finds nearest points (engine); the curves are fitted by Curva; `sweep::drop_curves` (since `9342f32`) drops curves onto one face's surface with its trims ignored, so Pull across a polysurface is Curva's | `c6d5d7a` |
-| silhouettes | `curva-kernel/src/surface_ops2.rs` (`Body::silhouette`) | Silhouette | none; Curva reads its display mesh | `c6d5d7a` |
-| unrolling | `curva-kernel/src/surface_ops2.rs` (`Body::unrolled`) | UnrollSrf | none | `c6d5d7a` |
-| face-extrusion | `curva-kernel/src/surface_ops2.rs` (`Body::face_extruded`) | ExtrudeFace | `offset_faces` moves faces; extruding one face's outline and joining it is Curva's (with the engine's extrusion and boolean) | `c6d5d7a` |
-| surface-fillets | `curva-kernel/src/surface_ops2.rs` (`Body::filleted_with`) | FilletSrf, ChamferSrf | `offset_sheet` and `split_faces` (engine) find the spine; the sections and skin are Curva's; `blend_surface::fillet_sheets` (since `9342f32`) rounds only sheets that meet along an edge, not ones that cross or stand apart as FilletSrf takes them | `c6d5d7a` |
-| face-assembly | `curva-kernel/src/assemble.rs` (`Body::assembled`) | ExtrudeSrf, the gumball's extrusion, RailRevolve's seam | `stitch::stitch` sews one body; merging several bodies' records into one is Curva's | `c6d5d7a` |
-| straight-extrusion | `curva-kernel/src/assemble.rs` (`Body::extruded_straight`) | ExtrudeSrf, the gumball | `thicken` and `offset_sheet` push along the normal, not along a direction | `c6d5d7a` |
-| cone-to-point | `curva-kernel/src/making2.rs` (`Body::extruded_to_point`) | ExtrudeCrvToPoint for smooth curves | `loft_to_point` takes polygons of lines only; `surface::ruled` takes two curves | `c6d5d7a` |
-| rail-revolve | `curva-kernel/src/making2.rs` (`Body::rail_revolved`) | RailRevolve | none | `c6d5d7a` |
-| arc-extension | `curva-commands/src/commands/curves/extend.rs` (`extended`) | Extend with `Arc` | `curve::extend_curve` does natural and straight extensions only | `c6d5d7a` |
-| curve-fairing | `curva-commands/src/commands/curves/fair.rs` (`Fair`) | Fair | none | `c6d5d7a` |
-| curve-boolean-regions | `curva-commands/src/commands/curves/curve_boolean.rs` (`regions`) | CurveBoolean, Hatch with `Boundary` | `boolean::boolean2d` combines planar sheets; picking regions by clicks is Curva's | `c6d5d7a` |
-| curve-matching | `curva-commands/src/commands/curves/match_curve.rs` (`matched_end`) | Match | none | `c6d5d7a` |
-| curve-simplifying | `curva-commands/src/commands/curves/simplify_crv.rs` (`simpler`) | SimplifyCrv | none | `c6d5d7a` |
-| planar-capping | `curva-kernel/src/assemble.rs` (`Body::capped`) | Cap | `stitch` closes the shell but leaves no solid region inside it (tangency-labs/solidcore#3266); Curva fills and sews with `face-assembly` | `c6d5d7a` |
-| mesh-area-centroid | `curva-commands/src/commands/support.rs` (`area_centroid`) | AreaCentroid of solids | `mass_properties` gives a solid's volume centroid, not its area centroid | `c6d5d7a` |
-| hatch-patterns | `curva-document/src/hatch.rs` (`pattern_pieces`) | Hatch | none: `cell_grid` fills a field with closed cells, not lines; `prism::profile::Loop2::holds` tests one point. No Rust crate reads `.pat` files | `c6d5d7a` |
-| hidden-lines | `curva-kernel/src/hidden.rs` (`hidden_lines`) | Make2D, printed technical views | Visibility is solidcore's (`topology::brep::p2::ray_fire`, `curva-kernel/src/rays.rs`); edges are the engine's exact curves. Curva's own: splitting where projected lines cross, joining and cleaning the pieces, exact silhouettes of cylinders and spheres (trimmed by the engine's point classification), and tessellation silhouettes for other curved faces (`intersect::surface_silhouette` needs the B-rep cache plumbing first). No hidden-line removal in solidcore | `c6d5d7a` |
+| spline-toolkit | `curva-kernel/src/spline.rs` | Match, Weight, Reparameterize, MakeUniform, SimplifyCrv, HandleCurve, Conic, Hyperbola, the arc extension | `curve_knots::insert_knot`, `remove_knot`, `set_degree` and `curve::extend_curve` cover parts on record curves; reparameterizing, uniform knots, weights, reversing and end derivatives are not there (`9342f32` adds an arc about a centre, proportional extension and proportional CV stretching, still not these) | `e6d6c60` (read 13 Dec 2026, not run) |
+| surface-toolkit | `curva-kernel/src/surface.rs` (`NurbsSurface`) | BlendSrf, MatchSrf, ShrinkTrimmedSrf, ExtractIsocurve, the deformations | solidcore makes sheets from surfaces only inside itself (`surface::sheet` is private); `face_surface::FaceSurface` evaluates faces, which Curva uses where it can | `e6d6c60` (read 13 Dec 2026, not run) |
+| isocurves | `curva-kernel/src/surface_ops.rs` (`Body::isocurve_through`) | ExtractIsocurve | `face_surface::FaceSurface` finds the point (engine); no isocurve extraction | `e6d6c60` (read 13 Dec 2026, not run) |
+| shrink-trimmed | `curva-kernel/src/surface_ops.rs` (`Body::shrunk`) | ShrinkTrimmedSrf | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| surface-blending | `curva-kernel/src/surface_ops.rs` (`Body::blend_to`) | BlendSrf | `blend_surface::blend_edges` (G0 to G3, crown) since `9342f32`, but its G0 blend between straight edges is a plane whose record does not read back (status 1007), so a model holding it would not reopen | `e6d6c60` (read 13 Dec 2026, not run) |
+| surface-matching | `curva-kernel/src/surface_ops.rs` (`Body::matched_to`) | MatchSrf | `surface_cvs::match_edge` (G0 to G2) since `9342f32`, but it refuses rational surfaces (cylinders, revolved surfaces) and flat faces, which MatchSrf takes | `e6d6c60` (read 13 Dec 2026, not run) |
+| space-deformation | `curva-kernel/src/surface_ops.rs` (`Body::deformed`, `Curve::deformed`) | Twist, Bend, Taper, Flow, CageEdit | `surface_cvs::move_net` moves one untrimmed surface's points; deforming whole trimmed bodies is Curva's | `e6d6c60` (read 13 Dec 2026, not run) |
+| curves-on-surfaces | `curva-kernel/src/surface_ops.rs` (`Body::pulled`, `curve_on_face`, `offset_on_surface`) | Pull, InterpCrvOnSrf, OffsetCrvOnSrf | `face_surface::FaceSurface` evaluates and finds nearest points (engine); the curves are fitted by Curva; `sweep::drop_curves` (since `9342f32`) drops curves onto one face's surface with its trims ignored, so Pull across a polysurface is Curva's | `e6d6c60` (read 13 Dec 2026, not run) |
+| silhouettes | `curva-kernel/src/surface_ops2.rs` (`Body::silhouette`) | Silhouette | none; Curva reads its display mesh | `e6d6c60` (read 13 Dec 2026, not run) |
+| unrolling | `curva-kernel/src/surface_ops2.rs` (`Body::unrolled`) | UnrollSrf | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| face-extrusion | `curva-kernel/src/surface_ops2.rs` (`Body::face_extruded`) | ExtrudeFace | `offset_faces` moves faces; extruding one face's outline and joining it is Curva's (with the engine's extrusion and boolean) | `e6d6c60` (read 13 Dec 2026, not run) |
+| surface-fillets | `curva-kernel/src/surface_ops2.rs` (`Body::filleted_with`) | FilletSrf, ChamferSrf | `offset_sheet` and `split_faces` (engine) find the spine; the sections and skin are Curva's; `blend_surface::fillet_sheets` (since `9342f32`) rounds only sheets that meet along an edge, not ones that cross or stand apart as FilletSrf takes them | `e6d6c60` (read 13 Dec 2026, not run) |
+| face-assembly | `curva-kernel/src/assemble.rs` (`Body::assembled`) | ExtrudeSrf, the gumball's extrusion, RailRevolve's seam | `stitch::stitch` sews one body; merging several bodies' records into one is Curva's | `e6d6c60` (read 13 Dec 2026, not run) |
+| straight-extrusion | `curva-kernel/src/assemble.rs` (`Body::extruded_straight`) | ExtrudeSrf, the gumball | `thicken` and `offset_sheet` push along the normal, not along a direction | `e6d6c60` (read 13 Dec 2026, not run) |
+| cone-to-point | `curva-kernel/src/making2.rs` (`Body::extruded_to_point`) | ExtrudeCrvToPoint for smooth curves | `loft_to_point` takes polygons of lines only; `surface::ruled` takes two curves | `e6d6c60` (read 13 Dec 2026, not run) |
+| rail-revolve | `curva-kernel/src/making2.rs` (`Body::rail_revolved`) | RailRevolve | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| arc-extension | `curva-commands/src/commands/curves/extend.rs` (`extended`) | Extend with `Arc` | `curve::extend_curve` does natural and straight extensions only | `e6d6c60` (read 13 Dec 2026, not run) |
+| curve-fairing | `curva-commands/src/commands/curves/fair.rs` (`Fair`) | Fair | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| curve-boolean-regions | `curva-commands/src/commands/curves/curve_boolean.rs` (`regions`) | CurveBoolean, Hatch with `Boundary` | `boolean::boolean2d` combines planar sheets; picking regions by clicks is Curva's | `e6d6c60` (read 13 Dec 2026, not run) |
+| curve-matching | `curva-commands/src/commands/curves/match_curve.rs` (`matched_end`) | Match | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| curve-simplifying | `curva-commands/src/commands/curves/simplify_crv.rs` (`simpler`) | SimplifyCrv | none | `e6d6c60` (read 13 Dec 2026, not run) |
+| planar-capping | `curva-kernel/src/assemble.rs` (`Body::capped`) | Cap | `stitch` closes the shell but leaves no solid region inside it (tangency-labs/solidcore#3266); Curva fills and sews with `face-assembly` | `e6d6c60` (read 13 Dec 2026, not run) |
+| mesh-area-centroid | `curva-commands/src/commands/support.rs` (`area_centroid`) | AreaCentroid of solids | `mass_properties` gives a solid's volume centroid, not its area centroid | `e6d6c60` (read 13 Dec 2026, not run) |
+| hatch-patterns | `curva-document/src/hatch.rs` (`pattern_pieces`) | Hatch | none: `cell_grid` fills a field with closed cells, not lines; `prism::profile::Loop2::holds` tests one point. No Rust crate reads `.pat` files | `e6d6c60` (read 13 Dec 2026, not run) |
+| hidden-lines | `curva-kernel/src/hidden.rs` (`hidden_lines`) | Make2D, printed technical views | Visibility is solidcore's (`topology::brep::p2::ray_fire`, `curva-kernel/src/rays.rs`); edges are the engine's exact curves. Curva's own: splitting where projected lines cross, joining and cleaning the pieces, exact silhouettes of cylinders and spheres (trimmed by the engine's point classification), and tessellation silhouettes for other curved faces (`intersect::surface_silhouette` needs the B-rep cache plumbing first). No hidden-line removal in solidcore | `e6d6c60` (read 13 Dec 2026, not run) |
+
+## Partly covered at `e6d6c60` (read, not run): candidates after 0.1.8
+
+These are not switched for 0.1.8. Each needs its operation's tests run on solidcore's function before
+a switch. Functions are in `solidcore-ops` unless marked otherwise.
+
+- **spline-toolkit:** `curve_knots::insert_knot`, `remove_knot`, `set_degree`, `curve::extend_curve`
+  and `curve_fit::rebuild` cover parts on record curves. Missing: reparameterizing, uniform knots,
+  weights and end derivatives; `rebuild` refuses rational and closed periodic splines.
+- **surface-blending:** `blend_surface::blend_edges` and `fillet_sheets`. Missing: a G0 blend between
+  straight edges reads back as status 1007 (the table's reason), and the rest of BlendSrf's options.
+- **surface-matching:** `surface_cvs::match_edge` (G0 to G3 seam matching, refused when the seam would
+  be worse). Missing: the table's refusal of rational surfaces and flat faces, not re-tested at
+  `e6d6c60`.
+- **curves-on-surfaces:** `curve::offset_on_surface` (new: geodesic offset of a curve on a sheet's
+  surface, with a measured tolerance), `sweep::drop_curves`, `FaceSurface`. Missing: Pull across a
+  polysurface, and InterpCrvOnSrf's fitting.
+- **silhouettes:** `solidcore-hlr` crate, `hlr/silhouette.rs` (new: exact silhouettes of planes,
+  cylinders, cones, spheres and tori). Missing: freeform spline and revolution faces, which solidcore
+  reports as unsupported; Curva keeps its tessellation silhouettes for them.
+- **surface-fillets:** `blend_surface::fillet_sheets` rounds only sheets that meet along an edge.
+  Missing: sheets that cross or stand apart, as FilletSrf takes them.
+- **face-assembly:** `stitch::stitch` sews one body. Missing: merging several bodies' records into
+  one. Not re-read at `e6d6c60`; stitch itself confirmed present.
+- **cone-to-point:** `sweep::loft_to_point` (new: takes one closed loop of lines, arcs and splines),
+  `loft_to_point_tangent`. Missing: open curves, which ExtrudeCrvToPoint also takes.
+- **curve-simplifying:** `curve_fit::rebuild` (new: refit at a given degree and span count, keeping end
+  directions per the 0.1.7 note). Missing: whether it matches SimplifyCrv (lines and arcs back from
+  splines); needs its tests.
+- **planar-capping:** `stitch` closes a cavity (per the 0.1.7 note, tangency-labs/solidcore#3266).
+  Missing: whether it leaves the solid region inside. Not re-read at `e6d6c60`.
+- **hidden-lines:** `solidcore-hlr` crate (new: exact hidden lines for analytic faces, freeform faces
+  listed as unsupported and their hidden status reported as uncertain). Missing: freeform faces, and
+  Curva's own cut-up and tessellation silhouettes for them.
+
+Checked at `e6d6c60` by reading solidcore's doc comments or signatures: spline-toolkit, surface-blending,
+surface-matching, curves-on-surfaces, silhouettes, surface-fillets, cone-to-point, curve-simplifying,
+hidden-lines, space-deformation, mesh-area-centroid, and hatch-patterns (by grep only). Rows not
+checked again carry their earlier verdict: face-assembly and planar-capping in this list are "partly"
+from the 0.1.7 note.
 
 ## Moved to solidcore at the 0.4.2 check (`377457d`)
 
