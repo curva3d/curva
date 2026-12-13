@@ -420,6 +420,7 @@ mod tests {
         // preview could show.
         "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
