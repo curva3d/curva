@@ -29,6 +29,7 @@ pub(crate) mod swap_edge;
 pub(crate) mod unweld;
 pub(crate) mod unweld_vertex;
 pub(crate) mod weld;
+pub(crate) mod weld_vertices;
 
 pub(crate) use apply::ApplyMesh;
 pub(crate) use boolean::{
@@ -64,6 +65,7 @@ pub(crate) use swap_edge::SwapMeshEdge;
 pub(crate) use unweld::Unweld;
 pub(crate) use unweld_vertex::UnweldVertex;
 pub(crate) use weld::Weld;
+pub(crate) use weld_vertices::WeldVertices;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -101,6 +103,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("OffsetMesh", [], true, OffsetMesh),
     recipe!("Unweld", [], true, Unweld),
     recipe!("Weld", [], true, Weld),
+    recipe!("WeldVertices", [], true, WeldVertices),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
     recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
@@ -162,6 +165,7 @@ pub(crate) const TAB: &[&str] = &[
     "DeleteMeshNgons",
     "Unweld",
     "Weld",
+    "WeldVertices",
     "UnifyMeshNormals",
     "RebuildMeshNormals",
     "CullDegenerateMeshFaces",
