@@ -65,8 +65,17 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let all = joins::walls(doc);
     let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
-        // A group that cannot be built keeps its old copies; saying so waits for the log sink.
-        .filter_map(|group| rebuild_group(doc, &group, unit, None).ok())
+        // A group that cannot be built keeps its old copies. Until the document has a log sink,
+        // the reason goes to stderr, so it is not silent.
+        .filter_map(|group| match rebuild_group(doc, &group, unit, None) {
+            Ok(made) => Some(made),
+            Err(error) => {
+                eprintln!(
+                    "curva: a wall or door could not be built and keeps its old copy: {error}"
+                );
+                None
+            }
+        })
         .flatten()
         .collect();
     // A door's copy is made once: later doors of the same key, and doors whose copy the
