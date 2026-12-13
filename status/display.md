@@ -8,6 +8,11 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 13 December 2026
+
+**Done**
+- **Annotation's filled letters and arrowheads stay filled in Wireframe** (curva3d/curva#1162; `lines.rs`, `pilot/scene.rs`, `view_style.rs`, `gpu/upload.rs`). They had Given's face kind, which Wireframe hides with the bodies, and section fills and command previews share that kind. Annotation fills now have their own kind, which every style draws as Given, so the owner's decision (filled, not hollow) holds in the Bevy scene, and section fills and previews stay hidden in Wireframe as on main. **Not done:** the wgpu fallback (`gpu/upload.rs`) still draws them hollow in Wireframe, since its face table needs a tenth row; the Wireframe pictures on a sheet and in the model; section fills in Wireframe, which testing's Rhino capture left unmeasured.
+
 ## 7 December 2026
 
 **Done**
