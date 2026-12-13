@@ -309,7 +309,7 @@ fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is DupMeshEdge's, DupMeshHoleBoundary's, SwapMeshEdge's,
-/// CollapseMeshEdge's, SplitMeshEdge's or CollapseMeshVertex's; returns whether it was.
+/// CollapseMeshEdge's, SplitMeshEdge's, MatchMeshEdge's or CollapseMeshVertex's; returns whether it was.
 fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "dupmeshedge" => {
@@ -637,10 +637,19 @@ fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's or WeldVertices'; returns
-/// whether it was.
+/// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's, WeldVertices' or
+/// MatchMeshEdge's; returns whether it was.
 fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "matchmeshedge" => {
+            // Two quads with a gap between them: the gap is bridged, its two edges joined.
+            let left = [(2.0, 3.0), (10.0, 3.0), (10.0, 19.0), (2.0, 19.0)];
+            let right = [(14.0, 3.0), (22.0, 3.0), (22.0, 19.0), (14.0, 19.0)];
+            pen.path(&left, true);
+            pen.path(&right, true);
+            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.accent());
+            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.accent());
+        }
         "unweldvertex" => {
             // Four faces round a point come apart there: each corner at the middle a point of
             // its own.
