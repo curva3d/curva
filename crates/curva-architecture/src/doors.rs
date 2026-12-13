@@ -41,6 +41,56 @@ pub struct DoorPlacement {
     pub hinge_flipped: bool,
     /// Opens to the other side of the wall.
     pub swing_flipped: bool,
+    /// Its own size, in millimetres: nominal width and height, the type's (900 by 2100) when
+    /// `None`.
+    pub size: DoorSize,
+}
+
+/// A door's nominal size in millimetres, each the type's when `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DoorSize {
+    /// Nominal width.
+    pub width: Option<f64>,
+    /// Nominal height.
+    pub height: Option<f64>,
+}
+
+/// The names the door type gives its nominal width and height (metres).
+const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
+
+impl DoorSize {
+    /// The size a door object's values give (metres), the type's for any it lacks.
+    #[must_use]
+    pub fn from_values(values: &Map<String, serde_json::Value>) -> Self {
+        let get = |name: &str| {
+            values
+                .get(name)
+                .and_then(serde_json::Value::as_f64)
+                .map(|m| m * MM)
+        };
+        Self {
+            width: get(NOMINAL[0]),
+            height: get(NOMINAL[1]),
+        }
+    }
+
+    /// The values a door object keeps for this size (metres): only those given.
+    #[must_use]
+    pub fn values(&self) -> Map<String, serde_json::Value> {
+        let mut values = Map::new();
+        for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
+            if let Some(mm) = mm {
+                values.insert((*name).to_owned(), serde_json::json!(mm / MM));
+            }
+        }
+        values
+    }
+}
+
+impl DoorPlacement {
+    fn values(&self) -> Map<String, serde_json::Value> {
+        self.size.values()
+    }
 }
 
 /// Every control point of a solid.
@@ -120,7 +170,7 @@ pub(crate) fn evaluate(
         let (library, object) = door_type()?;
         let host = walls[wall].provides().map_err(failed)?;
         let d = object
-            .evaluate(library, &Map::new(), &Map::new(), Some(&host))
+            .evaluate(library, &door.values(), &Map::new(), Some(&host))
             .map_err(failed)?;
         // The door's own middle across its width, from its opening.
         let mut local = Vec::new();

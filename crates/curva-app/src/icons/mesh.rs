@@ -189,6 +189,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => {
             return offset_or_apply(pen, key)
+                || ngon_tools(pen, key)
                 || edge_tools(pen, key)
                 || weld_tools(pen, key)
                 || cut_tools(pen, key);
@@ -198,7 +199,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -230,6 +231,15 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
             pen.line(corners[0], corners[2]);
             pen.path_in(&corners, true, pen.accent());
+        }
+        "planarmesh" => {
+            // A flat outline with a grid of quads filling it, the outline marked.
+            grid(pen, (3.0, 4.0), (19.0, 18.0), 3);
+            pen.path_in(
+                &[(3.0, 4.0), (19.0, 4.0), (19.0, 18.0), (3.0, 18.0)],
+                true,
+                pen.accent(),
+            );
         }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
@@ -263,6 +273,31 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         }
         _ => return false,
     }
+    true
+}
+
+/// Draws the icon `key` if it is DeleteMeshNgons's; returns whether it was.
+fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "deletemeshngons" {
+        return false;
+    }
+    // A pentagon n-gon with its fan of triangles inside, its outline dashed: the outline goes.
+    let corners = [
+        (11.0, 3.0),
+        (18.6, 8.5),
+        (15.7, 17.5),
+        (6.3, 17.5),
+        (3.4, 8.5),
+    ];
+    for corner in corners {
+        pen.line((11.0, 11.0), corner);
+    }
+    pen.dashed(
+        &[
+            corners[0], corners[1], corners[2], corners[3], corners[4], corners[0],
+        ],
+        1.0,
+    );
     true
 }
 

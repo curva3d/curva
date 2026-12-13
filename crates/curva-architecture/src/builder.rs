@@ -9,7 +9,7 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
-use crate::doors::{DOOR_TYPE, DoorPlacement, PlacedDoor};
+use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
 use crate::joins::{self, Bounds};
 use crate::walls::{Detail, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -123,12 +123,17 @@ pub fn wall_near(doc: &Document, p: Point, reach: f64) -> Option<WallPick> {
 }
 
 /// What placing a door in a wall would look like, for a command's preview: the wall with the
-/// door's opening cut, and the door, in the model's unit, where they stand.
+/// door's opening cut, and the door, of `size`, in the model's unit, where they stand.
 ///
 /// # Errors
 ///
 /// When the wall cannot be built or the door has no place on it.
-pub fn door_preview(doc: &Document, wall: u64, door: Host) -> Result<Vec<Shape>, WallError> {
+pub fn door_preview(
+    doc: &Document,
+    wall: u64,
+    door: Host,
+    size: DoorSize,
+) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
     let frame =
@@ -144,7 +149,7 @@ pub fn door_preview(doc: &Document, wall: u64, door: Host) -> Result<Vec<Shape>,
     .next()
     .unwrap_or_else(|| vec![wall]);
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some(door))? {
+    for made in rebuild_group(doc, &group, unit, Some((door, size)))? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -178,7 +183,7 @@ fn rebuild_group(
     doc: &Document,
     walls: &[u64],
     unit: f64,
-    new_door: Option<Host>,
+    new_door: Option<(Host, DoorSize)>,
 ) -> Result<Vec<Rebuilt>, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
@@ -196,10 +201,12 @@ fn rebuild_group(
             .collect();
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
-            Some((door, object.host?))
+            Some((door, object.host?, DoorSize::from_values(&object.values)))
         });
-        let new = new_door.filter(|h| h.wall == id).map(|h| (NEW_DOOR, h));
-        for (door, host) in in_wall.chain(new) {
+        let new = new_door
+            .filter(|(h, _)| h.wall == id)
+            .map(|(h, size)| (NEW_DOOR, h, size));
+        for (door, host, size) in in_wall.chain(new) {
             let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
                 continue;
             };
@@ -208,6 +215,7 @@ fn rebuild_group(
                 at,
                 hinge_flipped: host.hinge_flipped,
                 swing_flipped: host.swing_flipped,
+                size,
             });
             hosted.push(door);
         }
