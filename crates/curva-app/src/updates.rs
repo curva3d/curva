@@ -180,6 +180,10 @@ pub fn download(release: &Release) -> Result<PathBuf, String> {
 /// - macOS: opens the disk image for the user to drag Curva to Applications (an unsigned app
 ///   cannot replace itself), and leaves a small helper that opens the new copy once it is there.
 pub fn install(file: &Path, version: &str, reopen: Option<&Path>) -> Result<(), String> {
+    // A run of the UI checks never installs, whichever notice asks for it.
+    if crate::ui_checks::recording() {
+        return Err("the UI checks are running".to_string());
+    }
     let model = reopen.map(|p| p.display().to_string()).unwrap_or_default();
     if cfg!(target_os = "windows") {
         let folder = std::env::var("LOCALAPPDATA").map_err(|e| e.to_string())?;
