@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod collapse_edge;
 pub(crate) mod collapse_face;
 pub(crate) mod collapse_vertex;
+pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod faces;
@@ -35,6 +36,7 @@ pub(crate) use check::{
 pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_face::CollapseMeshFace;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
+pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use faces::{
@@ -92,6 +94,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Weld", [], true, Weld),
     recipe!("SplitDisjointMesh", [], true, SplitDisjointMesh),
     recipe!("RebuildMesh", [], true, RebuildMesh),
+    recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
     recipe!("DupMeshHoleBoundary", [], true, DupMeshHoleBoundary),
@@ -140,6 +143,7 @@ pub(crate) const TAB: &[&str] = &[
     "FillMeshHoles",
     "FillMeshHole",
     "RebuildMesh",
+    "DeleteMeshNgons",
     "Unweld",
     "Weld",
     "UnifyMeshNormals",

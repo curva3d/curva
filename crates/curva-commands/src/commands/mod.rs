@@ -415,6 +415,7 @@ mod tests {
         "MeshIntersect",
         "MeshSplit",
         "TriangulateMesh",
+        "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
         "MeshToNURB",

@@ -10,7 +10,7 @@
 //! pentagon gives 3 triangles and a hexagon 4, so the counts above match. Which triangles is
 //! Curva's split; Rhino's are the ones the n-gon was made of, which Curva does not keep.
 //!
-//! The command and its prompt are not wired; the prompt wording is **to confirm on screen**.
+//! The command is DeleteMeshNgons, in curva-commands.
 
 use crate::Mesh;
 
