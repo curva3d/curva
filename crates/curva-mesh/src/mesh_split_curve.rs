@@ -1,19 +1,21 @@
-//! Rhino 8's SplitMeshWithCurve, as far as Curva does it. Rhino's raw output for a 2 × 2 quad grid
-//! cut at y = 3 is in `C:\curva-scratch\mesh\item26-splitmeshwithcurve-raw.txt`; the diagonal tests
-//! are in `item26-splitmeshwithcurve-hypothesis-raw.txt` (both 13 December 2026).
+//! Rhino 8's SplitMeshWithCurve, as far as Curva does it. Rhino's raw output is in
+//! `C:\curva-scratch\mesh\item26-splitmeshwithcurve-raw.txt` (a 2 × 2 grid cut at y = 3) and
+//! `item26-splitmeshwithcurve-hypothesis-raw.txt` (cases A to G, 13 December 2026; the tests below
+//! check their points).
 //!
 //! The mesh must be flat and the curve must lie in its plane. Each quad is first split into two
 //! triangles along its shorter diagonal (where the two are equal, from its first corner to its
-//! third), as Rhino splits it before a cut. Where the curve crosses an edge, a vertex is put on the
-//! edge. Each face is then cut along the pieces of the curve inside it, every resulting region is
-//! filled with triangles (ear clipping), and triangles are grouped into pieces across every edge
-//! the curve does not cut. Each piece is returned as a mesh of its own.
+//! third), as Rhino splits it before a cut. An open curve with an end outside the mesh has that end
+//! moved to the nearest point of the mesh's outline, and the cut runs between the moved ends: it
+//! lands on that chord, not on the curve's own line. Where the cut crosses an edge a vertex is put
+//! on the edge; where it passes through a vertex, that vertex is used. Each face is then cut along
+//! the pieces of the cut inside it, every resulting region is filled with triangles (ear clipping),
+//! and triangles are grouped into pieces across every edge the cut does not use. Each piece is
+//! returned as a mesh of its own.
 //!
-//! On the grid above this gives 6 and 10 triangles (8 and 11 vertices), as Rhino does. Rhino moves
-//! the ends of a cut that lie outside the mesh to the nearest boundary point and runs the cut
-//! between them; this follows the curve's own line, so an angled cut lands in other places. The
-//! curve must cross the mesh from edge to edge: one that ends inside, or passes through a vertex,
-//! is refused with [`SplitCurveError::Dangling`].
+//! On the 2 × 2 grid cut at y = 3 this gives 6 and 10 triangles (8 and 11 vertices), as Rhino does.
+//! A cut that ends inside the mesh, or runs along one of its edges, is refused with
+//! [`SplitCurveError::Dangling`]. A closed curve is not moved.
 
 use crate::triangulate::{ear_clip, newell_normal};
 use crate::{Mesh, MeshError, Point};
@@ -29,7 +31,7 @@ pub enum SplitCurveError {
     OffPlane,
     /// The curve does not cross the mesh, so there is nothing to split.
     NoCut,
-    /// The curve ends inside the mesh, or passes through a vertex or along an edge.
+    /// The curve ends inside the mesh, or runs along one of its edges.
     Dangling,
     /// A piece could not be made into a mesh.
     Build(MeshError),
@@ -41,7 +43,10 @@ impl fmt::Display for SplitCurveError {
             Self::NotFlat => write!(f, "the mesh is not flat"),
             Self::OffPlane => write!(f, "the curve is not in the mesh's plane"),
             Self::NoCut => write!(f, "the curve does not cross the mesh"),
-            Self::Dangling => write!(f, "the curve must cross the mesh from edge to edge"),
+            Self::Dangling => write!(
+                f,
+                "the curve ends inside the mesh or runs along one of its edges"
+            ),
             Self::Build(e) => write!(f, "{e}"),
         }
     }
@@ -79,6 +84,10 @@ fn lerp(a: Point, b: Point, t: f64) -> Point {
 
 fn cross2(a: P2, b: P2) -> f64 {
     a[0] * b[1] - a[1] * b[0]
+}
+
+fn norm_2(a: P2) -> f64 {
+    a[0].hypot(a[1])
 }
 
 fn key(a: u32, b: u32) -> (u32, u32) {
@@ -210,11 +219,70 @@ fn find(parent: &mut [usize], mut x: usize) -> usize {
     x
 }
 
-/// A point along the curve, with the vertex it becomes if it is a crossing.
+/// The distance from `p` to the segment `a b`, and where along it (0 to 1) the nearest point is.
+fn near_segment(p: P2, a: P2, b: P2) -> (f64, f64) {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let len2 = d[0] * d[0] + d[1] * d[1];
+    let s = if len2 > 0.0 {
+        (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let q = [a[0] + s * d[0], a[1] + s * d[1]];
+    ((p[0] - q[0]).hypot(p[1] - q[1]), s)
+}
+
+/// A mesh edge in the plane: its vertices (lower number first), their points, and whether it is on
+/// the outline (one face uses it) or inside (two do).
+struct Edge {
+    lo: u32,
+    hi: u32,
+    a2: P2,
+    b2: P2,
+    outline: bool,
+}
+
+/// Where the cut meets the mesh: on an edge, where a new vertex is made, or at a vertex of the mesh.
+struct Hit {
+    seg: usize,
+    t: f64,
+    id: u32,
+    pos2: P2,
+    pos3: Point,
+}
+
+/// A point along the cut, with the vertex it becomes if it is a hit.
 struct Item {
     pos2: P2,
     pos3: Point,
     cross: Option<u32>,
+}
+
+/// Whether a point is on the mesh: inside one of its faces, or on one of its edges.
+fn on_mesh(p: P2, loops2: &[Vec<P2>], edges: &[Edge], tol: f64) -> bool {
+    loops2.iter().any(|l| inside_loop(p, l))
+        || edges
+            .iter()
+            .any(|e| near_segment(p, e.a2, e.b2).0 <= tol)
+}
+
+/// The outline edge nearest to `p`, and where on it (0 to 1) the nearest point is.
+fn nearest_outline(p: P2, edges: &[Edge]) -> Option<(usize, f64)> {
+    let mut best: Option<(usize, f64, f64)> = None;
+    for (i, e) in edges.iter().enumerate() {
+        if !e.outline {
+            continue;
+        }
+        let (d, s) = near_segment(p, e.a2, e.b2);
+        let closer = match best {
+            Some((_, _, bd)) => d < bd,
+            None => true,
+        };
+        if closer {
+            best = Some((i, s, d));
+        }
+    }
+    best.map(|(i, s, _)| (i, s))
 }
 
 impl Mesh {
@@ -222,8 +290,8 @@ impl Mesh {
     /// own (see the module notes).
     ///
     /// # Errors
-    /// Not flat, not in its plane, not crossing it, or ending or passing through it at a vertex or
-    /// along an edge.
+    /// Not flat, not in its plane, not crossing it, or ending inside it or running along one of
+    /// its edges.
     // CUSTOM MESH OPERATION: split-mesh-with-curve
     pub fn split_with_polyline(
         &self,
@@ -238,146 +306,255 @@ impl Mesh {
             return Err(SplitCurveError::OffPlane);
         }
         let n = curve.len();
-        let curve2: Vec<P2> = curve.iter().map(|&p| frame.project(p)).collect();
-        let mut segments: Vec<(usize, usize)> = (0..n - 1).map(|k| (k, k + 1)).collect();
-        if closed {
-            segments.push((n - 1, 0));
-        }
         let eps = 1e-9;
+        let extent = 1.0
+            + vertices
+                .iter()
+                .map(|&p| norm(sub(p, frame.origin)))
+                .fold(0.0_f64, f64::max);
+        let tol = 1e-9 * extent;
 
-        // Where the curve crosses each mesh edge, with a new vertex there.
-        let mut edges: Vec<(u32, u32)> = Vec::new();
-        let mut seen = HashSet::new();
+        // The mesh's edges in the plane, in a fixed order; an edge with one face is on the outline.
+        let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
         for face in &faces {
             for k in 0..face.len() {
-                let e = key(face[k], face[(k + 1) % face.len()]);
-                if seen.insert(e) {
-                    edges.push(e);
-                }
+                *uses
+                    .entry(key(face[k], face[(k + 1) % face.len()]))
+                    .or_insert(0) += 1;
             }
         }
-        let mut out_vertices = vertices.clone();
-        let mut crossings: Vec<(usize, f64, u32, P2, Point)> = Vec::new();
-        let mut on_edge: HashMap<(u32, u32), Vec<(f64, u32)>> = HashMap::new();
-        for &(lo, hi) in &edges {
-            let a3 = vertices[lo as usize];
-            let b3 = vertices[hi as usize];
-            let a2 = frame.project(a3);
-            let b2 = frame.project(b3);
-            let e = [b2[0] - a2[0], b2[1] - a2[1]];
-            for (si, &(k0, k1)) in segments.iter().enumerate() {
-                let p2 = curve2[k0];
-                let q2 = curve2[k1];
-                let r = [q2[0] - p2[0], q2[1] - p2[1]];
-                let denom = cross2(r, e);
-                if denom.abs() <= 1e-12 * (norm_2(r) * norm_2(e)).max(1e-300) {
-                    continue;
-                }
-                let w = [a2[0] - p2[0], a2[1] - p2[1]];
-                let t = cross2(w, e) / denom;
-                let u = cross2(w, r) / denom;
-                if t < -eps || t > 1.0 + eps || u < -eps || u > 1.0 + eps {
-                    continue;
-                }
-                let on_vertex = u <= eps || u >= 1.0 - eps;
-                let on_curve_vertex = t <= eps || t >= 1.0 - eps;
-                if on_vertex || on_curve_vertex {
-                    return Err(SplitCurveError::Dangling);
-                }
-                let point3 = lerp(a3, b3, u);
-                let id = u32::try_from(out_vertices.len()).map_err(|_| SplitCurveError::Dangling)?;
-                out_vertices.push(point3);
-                let pos2 = [p2[0] + t * r[0], p2[1] + t * r[1]];
-                crossings.push((si, t, id, pos2, point3));
-                on_edge.entry((lo, hi)).or_default().push((u, id));
-            }
+        let mut keys: Vec<(u32, u32)> = uses.keys().copied().collect();
+        keys.sort_unstable();
+        let edges: Vec<Edge> = keys
+            .iter()
+            .map(|&(lo, hi)| Edge {
+                lo,
+                hi,
+                a2: frame.project(vertices[lo as usize]),
+                b2: frame.project(vertices[hi as usize]),
+                outline: uses[&(lo, hi)] == 1,
+            })
+            .collect();
+        let mut on_outline_vertex = vec![false; vertices.len()];
+        for e in edges.iter().filter(|e| e.outline) {
+            on_outline_vertex[e.lo as usize] = true;
+            on_outline_vertex[e.hi as usize] = true;
         }
-        if crossings.is_empty() {
-            return Err(SplitCurveError::NoCut);
-        }
-        for list in on_edge.values_mut() {
-            list.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
-        crossings.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap_or(std::cmp::Ordering::Equal));
-
-        // The curve as items: its vertices and crossings, in order.
-        let mut items: Vec<Item> = vec![Item {
-            pos2: curve2[0],
-            pos3: curve[0],
-            cross: None,
-        }];
-        for (si, &(_, k1)) in segments.iter().enumerate() {
-            for &(_, _, id, pos2, pos3) in crossings.iter().filter(|c| c.0 == si) {
-                items.push(Item {
-                    pos2,
-                    pos3,
-                    cross: Some(id),
-                });
-            }
-            let last = items.last().map(|i| i.pos2);
-            let next = curve2[k1];
-            let same = last.is_some_and(|l| (l[0] - next[0]).hypot(l[1] - next[1]) <= eps);
-            if !same {
-                items.push(Item {
-                    pos2: next,
-                    pos3: curve[k1],
-                    cross: None,
-                });
-            }
-        }
-
-        // Which face each stretch between two items lies in; none where it is outside the mesh.
         let loops2: Vec<Vec<P2>> = faces
             .iter()
             .map(|f| f.iter().map(|&v| frame.project(vertices[v as usize])).collect())
             .collect();
-        let stretch: Vec<Option<usize>> = (0..items.len() - 1)
-            .map(|i| {
-                let (a, b) = (items[i].pos2, items[i + 1].pos2);
-                let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-                loops2.iter().position(|l| inside_loop(mid, l))
-            })
-            .collect();
 
-        // The runs of the curve inside the mesh, cut face by face, each from one crossing to the next.
+        // The cut in the plane. An open cut's end that lies off the mesh moves to the nearest point
+        // of the outline, and the cut runs between the moved ends.
+        let mut curve3: Vec<Point> = curve.to_vec();
+        let mut curve2: Vec<P2> = curve.iter().map(|&p| frame.project(p)).collect();
+        if !closed {
+            for k in [0, n - 1] {
+                if on_mesh(curve2[k], &loops2, &edges, tol) {
+                    continue;
+                }
+                if let Some((i, s)) = nearest_outline(curve2[k], &edges) {
+                    let e = &edges[i];
+                    curve3[k] = lerp(vertices[e.lo as usize], vertices[e.hi as usize], s);
+                    curve2[k] = frame.project(curve3[k]);
+                }
+            }
+        }
+        let mut segments: Vec<(usize, usize)> = (0..n - 1).map(|k| (k, k + 1)).collect();
+        if closed {
+            segments.push((n - 1, 0));
+        }
+        let last = segments.len() - 1;
+        // Whether a hit at `t` on segment `seg` is one of an open cut's two ends.
+        let at_end = |seg: usize, t: f64| {
+            !closed && ((seg == 0 && t <= eps) || (seg == last && t >= 1.0 - eps))
+        };
+
+        // Where the cut meets the mesh: each edge it crosses gets a new vertex, and each vertex it
+        // passes through is used as it is.
+        let mut out_vertices = vertices.clone();
+        let mut hits: Vec<Hit> = Vec::new();
+        let mut on_edge: HashMap<(u32, u32), Vec<(f64, u32)>> = HashMap::new();
+        for e in &edges {
+            let (a3, b3) = (vertices[e.lo as usize], vertices[e.hi as usize]);
+            let ev = [e.b2[0] - e.a2[0], e.b2[1] - e.a2[1]];
+            for (si, &(k0, k1)) in segments.iter().enumerate() {
+                let p2 = curve2[k0];
+                let r = [curve2[k1][0] - p2[0], curve2[k1][1] - p2[1]];
+                let denom = cross2(r, ev);
+                if denom.abs() <= 1e-12 * (norm_2(r) * norm_2(ev)).max(1e-300) {
+                    continue;
+                }
+                let w = [e.a2[0] - p2[0], e.a2[1] - p2[1]];
+                let t = cross2(w, ev) / denom;
+                let u = cross2(w, r) / denom;
+                if t < -eps || t > 1.0 + eps || u < -eps || u > 1.0 + eps {
+                    continue;
+                }
+                if u <= eps || u >= 1.0 - eps {
+                    // At one of the edge's vertices: the vertex pass below finds it.
+                    continue;
+                }
+                let t = t.clamp(0.0, 1.0);
+                if (t <= eps || t >= 1.0 - eps) && !(e.outline && at_end(si, t)) {
+                    return Err(SplitCurveError::Dangling);
+                }
+                let id = u32::try_from(out_vertices.len()).map_err(|_| SplitCurveError::Dangling)?;
+                let point3 = lerp(a3, b3, u);
+                out_vertices.push(point3);
+                hits.push(Hit {
+                    seg: si,
+                    t,
+                    id,
+                    pos2: [p2[0] + t * r[0], p2[1] + t * r[1]],
+                    pos3: point3,
+                });
+                on_edge.entry((e.lo, e.hi)).or_default().push((u, id));
+            }
+        }
+        for (vi, &pv3) in vertices.iter().enumerate() {
+            let pv2 = frame.project(pv3);
+            for (si, &(k0, k1)) in segments.iter().enumerate() {
+                let p2 = curve2[k0];
+                let r = [curve2[k1][0] - p2[0], curve2[k1][1] - p2[1]];
+                let len2 = r[0] * r[0] + r[1] * r[1];
+                if len2 <= 0.0 {
+                    continue;
+                }
+                let w = [pv2[0] - p2[0], pv2[1] - p2[1]];
+                let t = (w[0] * r[0] + w[1] * r[1]) / len2;
+                let off = cross2(r, w).abs() / len2.sqrt();
+                if off > tol || t < -eps || t > 1.0 + eps {
+                    continue;
+                }
+                let t = t.clamp(0.0, 1.0);
+                if (t <= eps || t >= 1.0 - eps) && !(on_outline_vertex[vi] && at_end(si, t)) {
+                    return Err(SplitCurveError::Dangling);
+                }
+                hits.push(Hit {
+                    seg: si,
+                    t,
+                    id: u32::try_from(vi).map_err(|_| SplitCurveError::Dangling)?,
+                    pos2: pv2,
+                    pos3: pv3,
+                });
+            }
+        }
+        if hits.is_empty() {
+            return Err(SplitCurveError::NoCut);
+        }
+        hits.sort_by(|a, b| a.seg.cmp(&b.seg).then(a.t.total_cmp(&b.t)));
+        for list in on_edge.values_mut() {
+            list.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+
+        // The cut as items: its start, then each hit and the curve's own points, in order.
+        let mut items: Vec<Item> = Vec::new();
+        match hits.iter().find(|h| h.seg == 0 && h.t <= eps) {
+            Some(h) => items.push(Item {
+                pos2: h.pos2,
+                pos3: h.pos3,
+                cross: Some(h.id),
+            }),
+            None => items.push(Item {
+                pos2: curve2[0],
+                pos3: curve3[0],
+                cross: None,
+            }),
+        }
+        for (si, &(_, k1)) in segments.iter().enumerate() {
+            for h in hits
+                .iter()
+                .filter(|h| h.seg == si && h.t > eps && h.t < 1.0 - eps)
+            {
+                items.push(Item {
+                    pos2: h.pos2,
+                    pos3: h.pos3,
+                    cross: Some(h.id),
+                });
+            }
+            match hits.iter().find(|h| h.seg == si && h.t >= 1.0 - eps) {
+                Some(h) if si == last => items.push(Item {
+                    pos2: h.pos2,
+                    pos3: h.pos3,
+                    cross: Some(h.id),
+                }),
+                _ => items.push(Item {
+                    pos2: curve2[k1],
+                    pos3: curve3[k1],
+                    cross: None,
+                }),
+            }
+        }
+
+        // The face each stretch between two items lies in. A stretch along the outline is outside
+        // (it cuts nothing); one along an inner edge is refused, as the cut would lie on the edge.
+        let mut stretch: Vec<Option<usize>> = Vec::with_capacity(items.len() - 1);
+        for pair in items.windows(2) {
+            let mid = [
+                (pair[0].pos2[0] + pair[1].pos2[0]) / 2.0,
+                (pair[0].pos2[1] + pair[1].pos2[1]) / 2.0,
+            ];
+            let mut along_outline = false;
+            for e in &edges {
+                if near_segment(mid, e.a2, e.b2).0 <= tol {
+                    if !e.outline {
+                        return Err(SplitCurveError::Dangling);
+                    }
+                    along_outline = true;
+                }
+            }
+            stretch.push(if along_outline {
+                None
+            } else {
+                loops2.iter().position(|l| inside_loop(mid, l))
+            });
+        }
+
+        // The runs of the cut inside the mesh, each from one hit to the next within one face.
         let mut paths: Vec<(usize, Vec<usize>)> = Vec::new();
         let mut open: Option<(usize, Vec<usize>)> = None;
         for (i, face) in stretch.iter().enumerate() {
-            match face {
-                None => {
-                    if open.is_some() {
+            let Some(f) = *face else {
+                if open.is_some() {
+                    return Err(SplitCurveError::Dangling);
+                }
+                continue;
+            };
+            open = match open.take() {
+                Some((pf, mut idx)) => {
+                    if pf != f {
                         return Err(SplitCurveError::Dangling);
                     }
+                    idx.push(i + 1);
+                    Some((pf, idx))
                 }
-                Some(f) => {
-                    if let Some((pf, idx)) = open.as_mut() {
-                        if *pf != *f {
-                            return Err(SplitCurveError::Dangling);
-                        }
-                        idx.push(i + 1);
-                    } else {
-                        if items[i].cross.is_none() {
-                            return Err(SplitCurveError::Dangling);
-                        }
-                        open = Some((*f, vec![i, i + 1]));
+                None => {
+                    if items[i].cross.is_none() {
+                        return Err(SplitCurveError::Dangling);
                     }
-                    if items[i + 1].cross.is_some() {
-                        if let Some(done) = open.take() {
-                            paths.push(done);
-                        }
-                    }
+                    Some((f, vec![i, i + 1]))
+                }
+            };
+            if items[i + 1].cross.is_some() {
+                if let Some(done) = open.take() {
+                    paths.push(done);
                 }
             }
         }
         if open.is_some() {
             return Err(SplitCurveError::Dangling);
         }
+        if paths.is_empty() {
+            return Err(SplitCurveError::NoCut);
+        }
 
-        // Vertices for the curve's own points inside the mesh, made only where a path uses them.
+        // The cut's own points inside the mesh become vertices where a path uses them.
         let mut item_vertex: HashMap<usize, u32> = HashMap::new();
         let mut path_ids: Vec<(usize, Vec<u32>)> = Vec::new();
         for (f, idx) in paths {
-            let mut ids = Vec::with_capacity(idx.len());
+            let mut ids: Vec<u32> = Vec::with_capacity(idx.len());
             for &k in &idx {
                 let id = match items[k].cross {
                     Some(id) => id,
@@ -396,29 +573,37 @@ impl Mesh {
             }
             path_ids.push((f, ids));
         }
+        let used: HashSet<u32> = path_ids
+            .iter()
+            .flat_map(|(_, ids)| ids.iter().copied())
+            .collect();
 
-        // Each face as a loop with its crossings in, then cut along its pieces of the curve.
+        // Each face as a loop of its corners, with the points on its edges that the cut uses, then
+        // cut along its pieces of the cut.
         let mut polys: Vec<Vec<Vec<u32>>> = faces
             .iter()
             .map(|face| {
-                let mut out = Vec::with_capacity(face.len());
+                let mut out: Vec<u32> = Vec::with_capacity(2 * face.len());
                 for k in 0..face.len() {
                     let (a, b) = (face[k], face[(k + 1) % face.len()]);
                     out.push(a);
                     if let Some(list) = on_edge.get(&key(a, b)) {
-                        if a < b {
-                            out.extend(list.iter().map(|&(_, id)| id));
-                        } else {
-                            out.extend(list.iter().rev().map(|&(_, id)| id));
+                        let mut along: Vec<u32> = list
+                            .iter()
+                            .filter(|e| used.contains(&e.1))
+                            .map(|e| e.1)
+                            .collect();
+                        if a > b {
+                            along.reverse();
                         }
+                        out.extend(along);
                     }
                 }
                 vec![out]
             })
             .collect();
         for (f, ids) in &path_ids {
-            let start = ids[0];
-            let end = ids[ids.len() - 1];
+            let (start, end) = (ids[0], ids[ids.len() - 1]);
             if start == end {
                 return Err(SplitCurveError::Dangling);
             }
@@ -428,7 +613,8 @@ impl Mesh {
                 .position(|poly| poly.contains(&start) && poly.contains(&end))
                 .ok_or(SplitCurveError::Dangling)?;
             let poly = polys[*f].swap_remove(k);
-            let (a, b) = split_loop(&poly, start, end, interior).ok_or(SplitCurveError::Dangling)?;
+            let (a, b) =
+                split_loop(&poly, start, end, interior).ok_or(SplitCurveError::Dangling)?;
             polys[*f].push(a);
             polys[*f].push(b);
         }
@@ -444,7 +630,7 @@ impl Mesh {
             }
         }
 
-        // Pieces: triangles joined across every edge the curve does not cut.
+        // Pieces: triangles joined across every edge the cut does not use.
         let mut cut: HashSet<(u32, u32)> = HashSet::new();
         for (_, ids) in &path_ids {
             for w in ids.windows(2) {
@@ -481,7 +667,7 @@ impl Mesh {
             }
             groups.entry(root).or_default().push(*tri);
         }
-        let mut pieces = Vec::with_capacity(order.len());
+        let mut pieces: Vec<Mesh> = Vec::with_capacity(order.len());
         for root in order {
             let tris = &groups[&root];
             let mut index: HashMap<u32, u32> = HashMap::new();
@@ -504,31 +690,37 @@ impl Mesh {
     }
 }
 
-fn norm_2(a: P2) -> f64 {
-    a[0].hypot(a[1])
-}
-
 #[cfg(test)]
 mod tests {
     use super::halve_quads;
     use crate::{Mesh, Point};
 
-    /// A 2 × 2 grid of quads on (0..4, 0..4), cells 2.0.
-    fn grid() -> Mesh {
+    /// The 2 × 2 grid of quads on (x0..x0 + 4, 0..4), cells 2.0. Each quad is listed from its
+    /// bottom-left corner, or from its bottom-right corner when `from_bottom_right`.
+    fn grid_at(x0: f64, from_bottom_right: bool) -> Mesh {
         let mut vertices: Vec<Point> = Vec::new();
         for j in 0..3 {
             for i in 0..3 {
-                vertices.push([i as f64 * 2.0, j as f64 * 2.0, 0.0]);
+                vertices.push([x0 + i as f64 * 2.0, j as f64 * 2.0, 0.0]);
             }
         }
         let mut faces: Vec<[u32; 4]> = Vec::new();
         for j in 0..2_u32 {
             for i in 0..2_u32 {
                 let a = j * 3 + i;
-                faces.push([a, a + 1, a + 4, a + 3]);
+                faces.push(if from_bottom_right {
+                    [a + 1, a + 4, a + 3, a]
+                } else {
+                    [a, a + 1, a + 4, a + 3]
+                });
             }
         }
         Mesh::new(vertices, faces.as_slice()).unwrap()
+    }
+
+    /// The grid at the origin, each quad from its bottom-left corner.
+    fn grid() -> Mesh {
+        grid_at(0.0, false)
     }
 
     fn area(m: &Mesh) -> f64 {
@@ -540,6 +732,35 @@ mod tests {
                 cross.abs() / 2.0
             })
             .sum()
+    }
+
+    /// A piece's points as (x, y).
+    fn points_of(piece: &Mesh) -> Vec<[f64; 2]> {
+        piece.vertices().iter().map(|p| [p[0], p[1]]).collect()
+    }
+
+    fn same_point(a: [f64; 2], b: [f64; 2]) -> bool {
+        (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3
+    }
+
+    /// The piece that has a point at `at` (x, y).
+    fn piece_with(pieces: &[Mesh], at: [f64; 2]) -> &Mesh {
+        pieces
+            .iter()
+            .find(|m| points_of(m).iter().any(|&p| same_point(p, at)))
+            .expect("a piece with that point")
+    }
+
+    /// Asserts that a piece has exactly these points (x, y), each to a thousandth as Rhino prints.
+    fn assert_points(piece: &Mesh, expected: &[[f64; 2]]) {
+        let got = points_of(piece);
+        assert_eq!(got.len(), expected.len(), "points {got:?}");
+        for &e in expected {
+            assert!(
+                got.iter().any(|&g| same_point(g, e)),
+                "{e:?} is not in {got:?}"
+            );
+        }
     }
 
     #[test]
@@ -555,6 +776,246 @@ mod tests {
             .collect();
         counts.sort_unstable();
         assert_eq!(counts, vec![(6, 8), (10, 11)]);
+    }
+
+    #[test]
+    fn a_cut_at_two_and_a_half_gives_rhinos_points() {
+        // Rhino 8, case A: the ends (-1, 2.5) and (5, 2.5) move to (0, 2.5) and (4, 2.5).
+        let cut = [[-1.0, 2.5, 0.0], [5.0, 2.5, 0.0]];
+        let pieces = grid().split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [0.0, 4.0]);
+        let lower = piece_with(&pieces, [0.0, 0.0]);
+        assert_points(
+            upper,
+            &[
+                [0.0, 2.5],
+                [0.0, 4.0],
+                [0.5, 2.5],
+                [2.0, 2.5],
+                [2.0, 4.0],
+                [2.5, 2.5],
+                [4.0, 2.5],
+                [4.0, 4.0],
+            ],
+        );
+        assert_points(
+            lower,
+            &[
+                [0.0, 0.0],
+                [0.0, 2.0],
+                [0.0, 2.5],
+                [0.5, 2.5],
+                [2.0, 0.0],
+                [2.0, 2.0],
+                [2.0, 2.5],
+                [2.5, 2.5],
+                [4.0, 0.0],
+                [4.0, 2.0],
+                [4.0, 2.5],
+            ],
+        );
+        assert_eq!(upper.faces().count(), 6);
+        assert_eq!(lower.faces().count(), 10);
+    }
+
+    #[test]
+    fn a_cut_through_a_vertex_gives_rhinos_pieces() {
+        // Rhino 8, case B: the cut from (9, 1) to (15, 3) passes through the vertex (12, 2). Its
+        // ends move to (10, 1) and (14, 3), and each piece has 7 points and 5 triangles.
+        let cut = [[9.0, 1.0, 0.0], [15.0, 3.0, 0.0]];
+        let pieces = grid_at(10.0, false).split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [14.0, 4.0]);
+        let lower = piece_with(&pieces, [14.0, 0.0]);
+        assert_points(
+            upper,
+            &[
+                [10.0, 1.0],
+                [12.0, 2.0],
+                [14.0, 3.0],
+                [14.0, 4.0],
+                [12.0, 4.0],
+                [10.0, 4.0],
+                [10.0, 2.0],
+            ],
+        );
+        assert_points(
+            lower,
+            &[
+                [10.0, 1.0],
+                [12.0, 2.0],
+                [14.0, 3.0],
+                [14.0, 2.0],
+                [14.0, 0.0],
+                [12.0, 0.0],
+                [10.0, 0.0],
+            ],
+        );
+        assert_eq!(upper.faces().count(), 5);
+        assert_eq!(lower.faces().count(), 5);
+    }
+
+    #[test]
+    fn a_cut_whose_ends_move_to_the_outline_gives_rhinos_pieces() {
+        // Rhino 8, case D: the ends (29, 1) and (35, 2.5) move to (30, 1) and (34, 2.5). The
+        // chord crosses the lower-left quad's shorter diagonal at (31.6, 1.6).
+        let cut = [[29.0, 1.0, 0.0], [35.0, 2.5, 0.0]];
+        let pieces = grid_at(30.0, false).split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [34.0, 4.0]);
+        let lower = piece_with(&pieces, [34.0, 0.0]);
+        assert_points(
+            upper,
+            &[
+                [30.0, 1.0],
+                [31.6, 1.6],
+                [32.0, 1.75],
+                [32.667, 2.0],
+                [34.0, 2.5],
+                [34.0, 4.0],
+                [32.0, 4.0],
+                [30.0, 4.0],
+                [30.0, 2.0],
+                [32.0, 2.0],
+            ],
+        );
+        assert_points(
+            lower,
+            &[
+                [30.0, 1.0],
+                [31.6, 1.6],
+                [32.0, 1.75],
+                [32.667, 2.0],
+                [34.0, 2.5],
+                [30.0, 0.0],
+                [32.0, 0.0],
+                [34.0, 0.0],
+                [34.0, 2.0],
+            ],
+        );
+        assert_eq!(upper.faces().count(), 9);
+        assert_eq!(lower.faces().count(), 7);
+    }
+
+    #[test]
+    fn a_cut_across_quads_listed_from_bottom_right_follows_their_other_diagonal() {
+        // Rhino 8, case E: the ends (39, 1) and (45, 2.5) move to (40, 1) and (44, 2.5). Equal
+        // diagonals run from each quad's first corner to its third, here bottom-right to top-left.
+        let cut = [[39.0, 1.0, 0.0], [45.0, 2.5, 0.0]];
+        let pieces = grid_at(40.0, true).split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [44.0, 4.0]);
+        let lower = piece_with(&pieces, [44.0, 0.0]);
+        assert_points(
+            lower,
+            &[
+                [40.0, 1.0],
+                [40.727, 1.273],
+                [42.0, 1.75],
+                [42.182, 1.818],
+                [42.667, 2.0],
+                [43.636, 2.364],
+                [44.0, 2.5],
+                [40.0, 0.0],
+                [42.0, 0.0],
+                [44.0, 0.0],
+                [44.0, 2.0],
+            ],
+        );
+        assert_points(
+            upper,
+            &[
+                [40.0, 1.0],
+                [40.727, 1.273],
+                [42.0, 1.75],
+                [42.182, 1.818],
+                [42.667, 2.0],
+                [43.636, 2.364],
+                [44.0, 2.5],
+                [40.0, 2.0],
+                [42.0, 2.0],
+                [40.0, 4.0],
+                [42.0, 4.0],
+                [44.0, 4.0],
+            ],
+        );
+        assert_eq!(lower.faces().count(), 9);
+        assert_eq!(upper.faces().count(), 11);
+    }
+
+    #[test]
+    fn a_cut_across_a_trapezoid_follows_its_shorter_diagonal() {
+        // Rhino 8, case F: the diagonal from (64, 0) to (61, 2) is shorter than the other, and the
+        // cut crosses it at (63.25, 0.5). Both ends lie on the outline already.
+        let trapezoid = Mesh::new(
+            vec![
+                [60.0, 0.0, 0.0],
+                [64.0, 0.0, 0.0],
+                [65.0, 2.0, 0.0],
+                [61.0, 2.0, 0.0],
+            ],
+            &[[0u32, 1, 2, 3]],
+        )
+        .unwrap();
+        let cut = [[60.25, 0.5, 0.0], [64.25, 0.5, 0.0]];
+        let pieces = trapezoid.split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [65.0, 2.0]);
+        let lower = piece_with(&pieces, [64.0, 0.0]);
+        assert_points(
+            lower,
+            &[
+                [60.0, 0.0],
+                [64.0, 0.0],
+                [60.25, 0.5],
+                [63.25, 0.5],
+                [64.25, 0.5],
+            ],
+        );
+        assert_points(
+            upper,
+            &[
+                [60.25, 0.5],
+                [63.25, 0.5],
+                [64.25, 0.5],
+                [65.0, 2.0],
+                [61.0, 2.0],
+            ],
+        );
+        assert_eq!(lower.faces().count(), 3);
+        assert_eq!(upper.faces().count(), 3);
+    }
+
+    #[test]
+    fn a_kite_is_split_along_its_shorter_diagonal() {
+        // Rhino 8, case G: the kite's shorter diagonal, from (99, 0) to (101, 0), does not meet
+        // the cut, which runs between two points on the outline. The lower piece keeps that
+        // diagonal, and nothing is added at the Delaunay diagonal's crossing.
+        let kite = Mesh::new(
+            vec![
+                [99.0, 0.0, 0.0],
+                [100.0, -0.1, 0.0],
+                [101.0, 0.0, 0.0],
+                [100.0, 9.0, 0.0],
+            ],
+            &[[0u32, 1, 2, 3]],
+        )
+        .unwrap();
+        let left = 99.0 + 0.5 / 9.0;
+        let right = 101.0 - 0.5 / 9.0;
+        let cut = [[left, 0.5, 0.0], [right, 0.5, 0.0]];
+        let pieces = kite.split_with_polyline(&cut, false).unwrap();
+        assert_eq!(pieces.len(), 2);
+        let upper = piece_with(&pieces, [100.0, 9.0]);
+        let lower = piece_with(&pieces, [99.0, 0.0]);
+        assert_points(upper, &[[left, 0.5], [right, 0.5], [100.0, 9.0]]);
+        assert_points(
+            lower,
+            &[[99.0, 0.0], [100.0, -0.1], [101.0, 0.0], [left, 0.5], [right, 0.5]],
+        );
+        assert_eq!(upper.faces().count(), 1);
+        assert_eq!(lower.faces().count(), 3);
     }
 
     #[test]
@@ -604,6 +1065,7 @@ mod tests {
 
     #[test]
     fn a_curve_ending_inside_is_refused() {
+        // The end (1, 3) lies on the grid's inner diagonal, not on the outline.
         let cut = [[-1.0, 3.0, 0.0], [1.0, 3.0, 0.0]];
         assert!(matches!(
             grid().split_with_polyline(&cut, false),
