@@ -1,4 +1,4 @@
-//! Rhino 8's PlanarMesh, as far as Curva matches it (#1132 draft; probes 13 December 2026, raw in
+//! Rhino 8's PlanarMesh, as far as Curva matches it (probes 13 December 2026, raw in
 //! `C:\curva-scratch\mesh\item24-planarmesh-probes-raw.txt` and `item24-planarmesh-probes2-raw.txt`).
 //!
 //! A closed planar outline with four corners that form a rectangle is filled with a quad grid: four
@@ -88,7 +88,7 @@ impl Mesh {
     // CUSTOM MESH OPERATION: planar-mesh
     pub fn planar_from_polyline(points: &[Point]) -> Result<Self, MeshError> {
         match rectangle_grid(points) {
-            Some((vertices, faces)) => Mesh::new(vertices, &faces),
+            Some((vertices, faces)) => Mesh::new(vertices, faces.as_slice()),
             None => Mesh::from_polyline(points),
         }
     }
