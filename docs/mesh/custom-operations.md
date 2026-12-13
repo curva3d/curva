@@ -28,6 +28,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | offset-mesh | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset`) | OffsetMesh | none: no library offsets a polygon mesh along its vertex normals | manifold-rust 0.19.2 |
 | offset-mesh-solid | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset_solid`) | OffsetMesh (`Solid`) | none: manifold-rust has no offset or shell for meshes | manifold-rust 0.19.2 |
 | unweld-by-angle | `curva-mesh/src/mesh_unweld_angle.rs` (`Mesh::unwelded_by_angle`) | Unweld | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
+| unweld-vertex | `curva-mesh/src/mesh_unweld_vertex.rs` (`Mesh::with_vertices_unwelded`) | UnweldVertex | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | split-disjoint-mesh | `curva-mesh/src/mesh_disjoint.rs` (`Mesh::disjoint_pieces`) | SplitDisjointMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | rebuild-mesh | `curva-mesh/src/mesh_rebuild.rs` (`Mesh::rebuilt_plain`) | RebuildMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; the order the points go in (Rhino's, so ties break as in Rhino), choosing those inside and sorting the points are Curva's | spade 2.15.1 |
@@ -47,6 +48,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | quad-remesh-hard-edges | `curva-mesh/src/quad_remesh.rs` (`onto_hard_edges`) | QuadRemesh (`DetectHardEdges`) | quadrs, with the `crease_angle` option Curva added to its copy, brings points within about a fifth of a quad of each hard edge; Rhino puts them exactly on, corners included | quadrs 1.0.0 |
 | mesh-intersect | `curva-mesh/src/mesh_intersect.rs` (`intersect_meshes`), with `mesh_intersect_join.rs` and `mesh_overlap.rs` | MeshIntersect | none: manifold-rust joins and cuts closed solids, and gives no curves where meshes cross | manifold-rust 0.19.2 |
 | mesh-split | `curva-mesh/src/mesh_split.rs` (`split_mesh`), with `mesh_split_cuts.rs`, `mesh_split_divide.rs` and `mesh_split_pieces.rs` | MeshSplit | spade divides each cut triangle along its cuts; finding the cuts, sharing points between faces and gathering the pieces are Curva's. manifold-rust cuts only closed solids by closed solids, into closed triangle meshes | spade 2.15.1, manifold-rust 0.19.2 |
+| split-mesh-with-curve | `curva-mesh/src/mesh_split_curve.rs` (`Mesh::split_with_polyline`) | SplitMeshWithCurve | the split of each quad along its shorter diagonal (the first to third corner when equal) before the cut is as Rhino measured on 13 December 2026; the crossings, the cut of each face, the triangles (ear clipping) and the grouping into pieces are Curva's; Rhino moves a cut's ends that lie outside the mesh to the nearest boundary point, which Curva does too (cases B, D and E, 13 December 2026) | none (no library) |
 
 ## Patched copies of libraries
 
