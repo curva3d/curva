@@ -22,6 +22,7 @@ pub fn encode(value: u128) -> String {
     out
 }
 
+#[cfg(test)]
 /// The value of a 22-character GlobalId, or `None` when the text is not one: wrong length, a
 /// character outside the alphabet, or a first character above `3`.
 #[cfg(test)]
