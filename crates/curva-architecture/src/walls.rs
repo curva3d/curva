@@ -316,25 +316,32 @@ pub fn build(
     if !(settings.height > 0.0 && settings.height.is_finite()) {
         return Err(WallError(format!("height {} mm", settings.height)));
     }
-    let runs: Vec<(Vec<Point>, WallSettings)> =
-        runs.iter().map(|run| (run.clone(), *settings)).collect();
+    let runs: Vec<Run> = runs
+        .iter()
+        .map(|run| (run.clone(), *settings, Map::new()))
+        .collect();
     build_runs(&runs, doors, detail)
 }
 
+/// A run of walls to build: its path, its settings, and the values its wall object keeps (OPO's
+/// settings the user has changed, layers and offsets among them).
+pub type Run = (Vec<Point>, WallSettings, Map<String, Value>);
+
 /// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
-/// or alignments, joined where they meet.
+/// or alignments, joined where they meet. A run's stored values go over its settings' own, so
+/// every setting OPO's wall type defines reaches the wall.
 ///
 /// # Errors
 ///
 /// When a height is not a positive number, or OPO cannot evaluate or join the walls.
 pub fn build_runs(
-    runs: &[(Vec<Point>, WallSettings)],
+    runs: &[Run],
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Built, WallError> {
-    if let Some((_, s)) = runs
+    if let Some((_, s, _)) = runs
         .iter()
-        .find(|(_, s)| !(s.height > 0.0 && s.height.is_finite()))
+        .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
     {
         return Err(WallError(format!("height {} mm", s.height)));
     }
@@ -367,18 +374,38 @@ pub fn build_runs(
     Ok(built)
 }
 
+/// Moves the corner `from` to `to`: every run that starts or ends there takes `to` in its place,
+/// so the walls joined at that corner follow it when they are rebuilt. Returns how many run ends
+/// moved. Points are compared exactly, as the walls' paths hold them.
+pub fn move_corner(runs: &mut [Vec<Point>], from: Point, to: Point) -> usize {
+    let mut moved = 0;
+    for run in runs.iter_mut().filter(|run| run.len() >= 2) {
+        if let Some(first) = run.first_mut().filter(|p| **p == from) {
+            *first = to;
+            moved += 1;
+        }
+        if let Some(last) = run.last_mut().filter(|p| **p == from) {
+            *last = to;
+            moved += 1;
+        }
+    }
+    moved
+}
+
 /// One wall for OPO: its path (metres) and values.
 type Piece = (Value, Map<String, Value>);
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
 /// and values, its base height (millimetres), and the pieces as doors count them.
-fn pieces(runs: &[(Vec<Point>, WallSettings)]) -> (Vec<Piece>, Vec<f64>, Counted) {
+fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
     let mut counted = Counted::new();
-    for (run, settings) in runs {
+    for (run, settings, stored) in runs {
         let Some(first) = run.first() else { continue };
-        let values = settings.values();
+        // The settings first; then the object's own values, which win where it has them.
+        let mut values = settings.values();
+        values.extend(stored.clone());
         for pair in run.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if (b[0] - a[0]).hypot(b[1] - a[1]) < 1.0 {
