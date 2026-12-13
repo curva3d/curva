@@ -71,6 +71,18 @@ impl Placing<'_> {
     }
 }
 
+/// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
+fn printed_shapes(state: &State, object: &Object) -> Vec<Shape> {
+    match object.shape.as_instance() {
+        Some(instance) => state
+            .instance_shapes(&instance)
+            .into_iter()
+            .map(|(shape, _)| shape)
+            .collect(),
+        None => vec![object.shape.clone()],
+    }
+}
+
 /// How an object's lines and fills print: its colour, its width (zero for a hairline) and dashes.
 struct Style {
     colour: Colour,
@@ -112,14 +124,7 @@ fn marks_of(
         width,
         dashes,
     } = style_of(state, object, layer, colour_mode);
-    let shapes: Vec<Shape> = match object.shape.as_instance() {
-        Some(instance) => state
-            .instance_shapes(&instance)
-            .into_iter()
-            .map(|(shape, _)| shape)
-            .collect(),
-        None => vec![object.shape.clone()],
-    };
+    let shapes = printed_shapes(state, object);
     let line = |points: &[Point], marks: &mut Vec<Mark>| {
         for run in placing.line(points) {
             marks.push(Mark::Line {
@@ -150,6 +155,7 @@ fn marks_of(
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
                 let drawing =
                     curva_document::shape::annotation_drawing(&shown, state, object.space);
+                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
