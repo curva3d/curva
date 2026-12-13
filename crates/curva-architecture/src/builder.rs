@@ -12,7 +12,7 @@
 use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::walls::{Built, Detail, WALL_TYPE, WallError, WallSettings, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, WallSettings, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
@@ -192,49 +192,7 @@ fn rebuild_group(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let mut runs = Vec::new();
-    let mut doors = Vec::new();
-    let mut hosted = Vec::new();
-    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
-    let (mut first_piece, mut first_solid) = (0, 0);
-    let mut starts = Vec::new();
-    for &id in walls {
-        let wall = doc
-            .opo_object(id)
-            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
-        let path: Vec<Point> = wall_path(doc, id)?
-            .iter()
-            .map(|p| p.map(|c| c * unit))
-            .collect();
-        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
-            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
-            Some((door, object.host?, DoorSize::from_values(&object.values)))
-        });
-        let new = new_door
-            .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, h, size));
-        for (door, host, size) in in_wall.chain(new) {
-            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
-                continue;
-            };
-            doors.push(DoorPlacement {
-                wall: first_piece + piece,
-                at,
-                hinge_flipped: host.hinge_flipped,
-                swing_flipped: host.swing_flipped,
-                size,
-            });
-            hosted.push(door);
-        }
-        let solids = path
-            .windows(2)
-            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
-            .count();
-        starts.push((id, first_solid..first_solid + solids));
-        first_piece += path.len() - 1;
-        first_solid += solids;
-        runs.push((path, WallSettings::from_values(&wall.values)));
-    }
+    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door)?;
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
@@ -421,4 +379,69 @@ fn wall_hatches(
             })
         })
         .collect()
+}
+
+/// Each wall's run and the doors in it, as the builder takes them, with the doors' documents and
+/// each wall's range of solids.
+type GroupInputs = (
+    Vec<Run>,
+    Vec<DoorPlacement>,
+    Vec<u64>,
+    Vec<(u64, std::ops::Range<usize>)>,
+);
+
+fn group_inputs(
+    doc: &Document,
+    walls: &[u64],
+    unit: f64,
+    new_door: Option<(Host, DoorSize)>,
+) -> Result<GroupInputs, WallError> {
+    let mut runs = Vec::new();
+    let mut doors = Vec::new();
+    let mut hosted = Vec::new();
+    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
+    let (mut first_piece, mut first_solid) = (0, 0);
+    let mut starts = Vec::new();
+    for &id in walls {
+        let wall = doc
+            .opo_object(id)
+            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
+        let path: Vec<Point> = wall_path(doc, id)?
+            .iter()
+            .map(|p| p.map(|c| c * unit))
+            .collect();
+        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
+            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
+            Some((door, object.host?, DoorSize::from_values(&object.values)))
+        });
+        let new = new_door
+            .filter(|(h, _)| h.wall == id)
+            .map(|(h, size)| (NEW_DOOR, h, size));
+        for (door, host, size) in in_wall.chain(new) {
+            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
+                continue;
+            };
+            doors.push(DoorPlacement {
+                wall: first_piece + piece,
+                at,
+                hinge_flipped: host.hinge_flipped,
+                swing_flipped: host.swing_flipped,
+                size,
+            });
+            hosted.push(door);
+        }
+        let solids = path
+            .windows(2)
+            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
+            .count();
+        starts.push((id, first_solid..first_solid + solids));
+        first_piece += path.len() - 1;
+        first_solid += solids;
+        runs.push((
+            path,
+            WallSettings::from_values(&wall.values),
+            wall.values.clone(),
+        ));
+    }
+    Ok((runs, doors, hosted, starts))
 }
