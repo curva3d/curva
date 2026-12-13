@@ -223,7 +223,7 @@ fn pieces(
 
 /// What the new mesh is made of: for each of its vertices the old vertex it copies, the corners
 /// on it, and the normal of its faces when it is new.
-struct Unwelded {
+pub(crate) struct Unwelded {
     sources: Vec<u32>,
     corners: Vec<u32>,
     new_normals: Vec<Option<Point>>,
@@ -240,7 +240,17 @@ impl Mesh {
     /// When the unwelded faces do not make a mesh, which they always should.
     pub fn unwelded_by_angle(&self, angle: f64, modify_normals: bool) -> Result<Self, MeshError> {
         // CUSTOM MESH OPERATION: unweld-by-angle
-        let parts = self.unweld_parts(angle);
+        let parts = self.unweld_parts(angle, None);
+        self.unwelded_from(&parts, modify_normals)
+    }
+
+    /// The mesh made from `parts`, each new vertex with the normal of its faces when
+    /// `modify_normals`, else its old one.
+    pub(crate) fn unwelded_from(
+        &self,
+        parts: &Unwelded,
+        modify_normals: bool,
+    ) -> Result<Self, MeshError> {
         let points: Vec<Point> = parts
             .sources
             .iter()
@@ -279,7 +289,9 @@ impl Mesh {
     }
 
     /// The vertices and corners of the mesh unwelded at `angle` degrees.
-    fn unweld_parts(&self, angle: f64) -> Unwelded {
+    /// The vertices and corners of the mesh unwelded at `angle` degrees or, given `apart`, with
+    /// every face its own piece at those places and the other places left whole.
+    pub(crate) fn unweld_parts(&self, angle: f64, apart: Option<&BTreeSet<u32>>) -> Unwelded {
         let place = self.places();
         let points = self.vertices();
         let face_normals: Vec<Point> = self
@@ -296,6 +308,9 @@ impl Mesh {
         for (&v, fan) in &fans {
             let order = round(v, fan, &faces_on);
             let parts = pieces(&order, |a, b, link| {
+                if let Some(apart) = apart {
+                    return !apart.contains(&v);
+                }
                 let (a, b) = (fan[a], fan[b]);
                 let alike = a.vertex == b.vertex
                     && dot(face_normals[a.face], face_normals[b.face]) >= limit;
