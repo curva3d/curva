@@ -10,3 +10,6 @@ pub mod doors;
 mod hatch_defs;
 mod joins;
 pub mod walls;
+
+#[cfg(test)]
+mod conformance;
