@@ -16,18 +16,11 @@ it is lifted.*
    for checks: check your pull requests after each step and queue them as they pass. The
    orchestrator checks every stream about every 20 minutes. When it quotes the owner's words, that
    is his decision (`AGENTS.md`, from pull request #993).
-2. **All streams: 0.1.5 issues before Backlog issues** (since 6 December 2026). Why: the owner's
-   instruction. Open items from his first impressions are in milestone 0.1.5 and come first; then
+2. **All streams: 0.1.9 issues before Backlog issues** (since 6 December 2026). Why: the owner's
+   instruction. Open items from his first impressions are in milestone 0.1.9 and come first; then
    M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
    not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
    for work with no release chosen; only the owner moves issues into a release.
-3. **Features: merge pull request #725 (BoundingBox, #688)** (since 6 December 2026). **The
-   owner allowed the renamed test** on 6 December: Rhino's BoundingBox adds a box, so the old test
-   checked the wrong behaviour. His words to the orchestrator: "I agree with all your
-   recommendations, keep working". #993 has merged, so the orchestrator's relay is his decision.
-4. **Mesh: rebase #962 and #969 and queue them one at a time** (since 6 December 2026). Why: all
-   four mesh pull requests add to the same shared lists (`order.rs`, `en.txt`,
-   `rhino-reference.md`); #961 and #964 merged first, and the other two now clash.
 5. **All streams: merging goes through GitHub's merge queue, with auto-merge** (since 6 December
    2026; the owner switched both on). As soon as you open a pull request, and after any push, run
    `gh pr merge <number> --auto --squash`: GitHub adds it to the queue by itself once its checks
@@ -81,20 +74,75 @@ it is lifted.*
    to its OPO-types-in-the-document work; #1055 (DXF/DWG hatch scale) sits in the same code as #1052.
 9. **#333 moves from features to mesh** (6 December 2026). Why: it is picking points, edges and faces
    of meshes and SubDs, written for the mesh stream; features had released its claim and it sat
-   unowned in 0.1.5 (testing's release audit).
+   unowned in 0.1.8 (testing's release audit).
+
+10. **Milestone "0.1.5" is now "0.1.8"** (7 December 2026). Why: 0.1.5 shipped on 21 November and
+    the latest release is 0.1.7, so the open items from the owner's first impressions belong to the
+    next release. Same issues, same order; only the name changed. The owner spotted it.
+11. **The owner's answers of 7 December** (his words: "Agree with everything"):
+    - **solidcore is pinned at 481fb8d** (features' bisect index 1265, the first commit with
+      extrude's speed-up), plus Curva skipping the read-back for imported, unhealed records. The
+      cone ToSubD test may record Rhino's 16 creases against solidcore's 14 as a known difference.
+      The slowdown report goes to solidcore upstream.
+    - **IFC:** no OpenBIM.rs, under neither licence. Curva writes its own IFC, reads with IFClite
+      and cross-checks its files with it in tests, and uses buildingSMART's Certification-datasets
+      (CC-BY-4.0) as test data.
+    - **Plans engine:** Bevy draws everything on screen, including plans and sheets (#235 showed
+      it is as accurate as the print). Display records it as a decision after 0027.
+    - **#349, #204 and #205 move from 0.1.8 to Backlog.**
+12. **Streams run on a smaller model from 7 December** (the owner's change). The orchestrator now
+    sends numbered steps with exact numbers and stop-and-report points. If a step is unclear, ask
+    the orchestrator rather than guessing.
+15. **Feature pull requests never edit `status/*.md`** (since 7 December). Why: those files, and
+    shared lists such as `order.rs`, `en.txt` and `docs/commands/rhino-reference.md`, made queued
+    pull requests clash with each other. Each stream opens at most one status-only pull request a
+    day; pull requests that touch the shared lists merge one at a time.
+16. **The orchestrator runs the release hand checks** in the app before tagging (the owner agreed
+    to its recommendation on 8 December). The owner may also try walls and doors.
+17. **The release hold is lifted** (13 December, 13:17 UTC). 0.1.8 is published (tag `v0.1.8` on
+    `49981ae`). Streams mark ready and queue their own green pull requests, one in the queue at a
+    time, rebased on `main` first. Milestone **0.1.9** holds the open issues of 0.1.8.
+18. **Wall grips and door arrows move to architecture**, the app side included (13 December). Why:
+    it owns the editing step of the walls spec, and features and display have full lists.
+19. **Saving solids to DXF and DWG (#1050), in this order** (13 December): name what was left out
+    and write meshes; then read exact solids; then write them. Why: consultants' files are where
+    a silent loss hurts most.
+20. **Annotation letters and arrowheads are filled in Wireframe** (#1162, 13 December). Why: the
+    approved annotation spec asks for filled arrows, and Curva's print and Rhino 8 fill both.
+21. **Rhino slots** (13 December). Why: an untitled document in a slot autosaves over one shared
+    file. First run `-_SaveAs` to a scratch path, before any other script. Don't spawn while a
+    Rhino without `_MCPSpawn` on its command line is open: it is the owner's. After closing a
+    slot, check that its process is gone. Never answer a recovery dialog or kill a Rhino.
+22. **Helper code lands together with its command** (13 December, mesh). Why: many drafts add
+    code nothing uses yet.
+23. **The OPO side's spec for walls and doors counts beside ours** (13 December; the owner sent it,
+    marked approved 6 December). Architecture adds its acceptance plan as a test, the missing wall
+    options and `WallSetPath`, and records the differences in our spec. Display takes #987 (plans
+    with layer hatches and door swings) before the grips check. Why: plans are one of the five
+    things that spec asks walls and doors to prove, and nobody was working on them.
 
 ## Next issues per stream
 
-*In order. Tidy-up first: each session starts with one open `tidy-up` issue in code it owns, then
-takes the first issue here that nobody has claimed.*
+*In order, since 13 December 2026. When a list ends, take the next open issue with your label in
+milestone 0.1.9.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Merge #725 once #993 merges (direction 3); queue #982–#985 as they pass → #294 (under way) → **#988 (M4: a shape kind for OPO objects and host-following placements; it blocks architecture's step 2)** → **the owner's hand-check findings, 0.1.5:** #1004 (Alt-drag gumball copy, + cursor), #1005 (Tab through overlapping objects), #1003 (layouts and details) → tidy-up #178 → **0.1.5:** #475 and #479 (check whether #499, #500 and #580 already fixed them; close if so) → #476 (.3dm opening speed and accuracy) → the rest of 0.1.5 (#514, #381, #203/#204/#317, #136), then Backlog, starting with #996 (closing with unsaved changes loses the work) and your plan: #874, #849, #842, #846, #851 |
-| display | Queue #1001 and the Bevy warm-up as they pass → **0.1.5:** #1002 (the owner's finding: a pause of about 1 s before the second step's preview in Box and Ellipsoid) → #227 (display-on-Bevy step 5: speed targets and Rhino figures, under way) → #226 (step 6: styles as settings; shadows come from the view's sun in every style, by the approved spec) → #235 (can Bevy draw plans and sheets as accurately as the print?) → #205 (live plans in viewports). Then #911 (audit F-01, critical: the sheet on screen and the PDF drawn by separate code; made `agent-ready` by the owner on 6 December), #997 (tab names for screen readers), then #899 |
-| mesh | #961, #962, #964, #969 through the queue (direction 4) → **0.1.5:** #329 (QuadRemesh: the owner chose to record AdaptiveSize and guide curves as known differences, not to patch quadrs further) → #349 (back to quadrs from crates.io, when its author releases the fix). Then Backlog: the rest of #847 (CollapseMeshFace as Rhino's help describes, not its invalid mesh, decided from the CollapseMeshEdge precedent), #733, #938 (closes with #961), #925 (check that #928 and #929 finished it, then close) |
-| architecture | **M4:** spec approved by the owner on 6 December (#975, merged). #995 and #998 done. Rebase draft #1021 (document builder, Wall, Door) once #1007, #1008 and #1011 merge, then queue it → joining separate wall objects → layer hatches once display reaches #987 → the rest of M4 from #987–#991. The 11 OPO points are filed in the OPO repositories (blockers opo-rs#65, opo#48, opo-rs#66). #916 (audit F-06: the history model is too small for smart objects) is in M4 but belongs to the features stream, and like every `audit` issue waits for the owner |
-| testing | Done on 6 December: #906, #925 closed; #938 confirmed (open only for other options); Shear Copy (#1009) matches headless (#1024 filed); #479 can close (#1020 filed). Next: #1007 against VisualARQ → rerun the Same\* rows in Rhino 8 → confirm or close 0.1.5 issues marked fixed. Waiting: #688 (after #725), #962/#969 (mesh), #475 (needs the owner's 483 MB file). Screen checks wait for a live display: #1002 frame log, #1003 points 1/4/5, #1001 shadows, and the five 0.1.7 hand checks |
+| features | Numbers that aren't finite → #1147 (Save As to DXF/DWG) → #996 (ask to save, pull request #1097) → IFC in Export (#990, after #1160) → #1050 → DWG files with one damaged record → #1129 (solidcore) |
+| display | #1164 → self-checks (#1165) → #1162 → #1132 → its green drafts (#1088, #1094, #1100, #1123, #1107, #1109, #1115) → #1159 → **#987 (plans of walls and doors)** → the grips check |
+| mesh | #1163, #1168, #1090, #1099 → #1102 → the helper drafts as commands, #1119 first |
+| architecture | #1096 → #1113 → #1091, #1092, #1161 → IFC (#1133, #1118, #1114, #1080, #1160) → the OPO acceptance plan as a test → grips and arrows → missing wall options and `WallSetPath` → fast mitred walls |
+| testing | #1071, #1070, #1062, #1072 → Rhino checks the other streams ask for |
+
+## 13 December 2026: release 0.1.8
+
+- The PC restarted at 01:29 Singapore time, so the 07:00 release was missed. It went out at 21:17.
+- All eight hand checks were done, some on screen and the rest with `--ui-checks` (#1165). They
+  found a preview left behind after a typed wall or solid (fixed in #1166 before the release), and
+  #1162 and #1164 for afterwards.
+- Not covered: a real mouse in the self-checks, 150% scaling, the Windows clipboard, and
+  installing the published files by hand.
+- #819 and #1030 closed. #874 stays open: the rest of the Layouts list the owner agreed.
 
 ## 6 December 2026 — first orchestrator session (about 02:45 UTC)
 

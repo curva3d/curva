@@ -40,6 +40,11 @@ pub struct Look {
     /// Whether the view's sun casts shadows, whatever the lighting: in the Studio look it is added
     /// softly for them ([`crate::Style::shadows`]).
     pub shadows: bool,
+    /// How dark the shadows are, and their colour.
+    pub shadow_tone: crate::ShadowTone,
+    /// How far the darkening where surfaces meet reaches, in the model's units; `None` for none
+    /// ([`crate::Style::occlusion`]). Set only where the card can draw it.
+    pub occlusion: Option<f32>,
 }
 
 impl Default for Look {
@@ -48,6 +53,8 @@ impl Default for Look {
             lighting: Lighting::Studio,
             shine: 0.6,
             shadows: false,
+            shadow_tone: crate::ShadowTone::default(),
+            occlusion: None,
         }
     }
 }
@@ -181,6 +188,8 @@ pub(super) struct ViewScene {
     headlight: Entity,
     from_above: Entity,
     sun: Entity,
+    /// The sun's light that shadows leave, from the same direction, never casting any.
+    sun_kept: Entity,
     /// Curva's background behind the scene, and the two colours it was made with.
     backdrop: Entity,
     /// A command's live preview of the surfaces it makes, see-through, and the faces it shows.
@@ -238,6 +247,7 @@ impl ViewScene {
         // A little light from above as well, so tops and sides of a box differ.
         let from_above = light(Transform::IDENTITY.looking_to(Vec3::NEG_Z, Vec3::Y));
         let sun = light(Transform::IDENTITY.looking_to(-Vec3::from_array(SUN_FROM), Vec3::Z));
+        let sun_kept = light(Transform::IDENTITY.looking_to(-Vec3::from_array(SUN_FROM), Vec3::Z));
         let flat = world
             .resource_mut::<Assets<StandardMaterial>>()
             .add(StandardMaterial {
@@ -262,6 +272,7 @@ impl ViewScene {
             headlight,
             from_above,
             sun,
+            sun_kept,
             backdrop,
             preview,
             preview_faces: None,
@@ -376,7 +387,7 @@ impl ViewScene {
             self.mirror_shapes(world, &mut meshes.1, &drawing.shapes);
             self.shapes = Some(Arc::clone(&drawing.shapes));
         }
-        let clips = Clips::of(&drawing.clips);
+        let clips = Clips::of(&drawing.clips, drawing.style.occlusion);
         if self.clips != Some(clips) {
             self.clips = Some(clips);
             let materials = self.materials.values().cloned().collect::<Vec<_>>();
@@ -478,21 +489,39 @@ impl ViewScene {
         } else {
             0.0
         };
-        for (entity, lux, shadows) in [
+        let sun = if studio { lent } else { SUN_LUX };
+        let (cast, kept) = if look.shadows {
+            split_sun(look.shadow_tone)
+        } else {
+            ([1.0; 3], [0.0; 3])
+        };
+        let white = [1.0; 3];
+        for (entity, lux, colour, shadows) in [
             (
                 self.headlight,
                 if studio { HEADLIGHT_LUX - lent } else { 0.0 },
+                white,
                 false,
             ),
             (
                 self.from_above,
                 if studio { LIGHT_FROM_ABOVE_LUX } else { 0.0 },
+                white,
                 false,
             ),
-            (self.sun, if studio { lent } else { SUN_LUX }, look.shadows),
+            (self.sun, sun, cast, look.shadows),
+            (self.sun_kept, sun, kept, false),
         ] {
             if let Some(mut light) = world.get_mut::<DirectionalLight>(entity) {
-                light.illuminance = lux;
+                // A colour's brightest part goes in the light's strength, as Bevy's colours
+                // reach 1 at most.
+                let most = colour.iter().copied().fold(0.0, f32::max);
+                light.illuminance = lux * most;
+                light.color = if most > 0.0 {
+                    Color::linear_rgb(colour[0] / most, colour[1] / most, colour[2] / most)
+                } else {
+                    Color::WHITE
+                };
                 light.shadow_maps_enabled = shadows;
             }
         }
@@ -601,6 +630,17 @@ impl ViewScene {
         }
         self.picked = now;
     }
+}
+
+/// The sun's light split for `tone`, each colour channel a part of it, as light (linear): what
+/// shadows take away, cast by the sun, and what they leave, from the same direction, casting
+/// none. Lit faces get both, so they are as bright as with no shadows; in shadow, a face keeps
+/// `1 - strength` of the light, plus `strength` of it in the shadow's colour (#226).
+fn split_sun(tone: crate::ShadowTone) -> ([f32; 3], [f32; 3]) {
+    let colour = Color::srgb(tone.colour[0], tone.colour[1], tone.colour[2]).to_linear();
+    let strength = tone.strength.clamp(0.0, 1.0);
+    let kept = [colour.red, colour.green, colour.blue].map(|c| 1.0 - strength + strength * c);
+    (kept.map(|k| 1.0 - k), kept)
 }
 
 /// From matte (0) to polished (1): rougher surfaces spread their highlights wide and faint.
