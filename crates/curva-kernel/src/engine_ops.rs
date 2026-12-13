@@ -5,11 +5,49 @@
 
 use crate::body::{Body, failed};
 use crate::record_io::{from_record_curve, to_record_curve, to_record_spline};
-use crate::{Curve, KernelError, Point};
+use crate::{Curve, KernelError, Point, gap};
 use solidcore_record::brep::Curve as RecordCurve;
 
 fn records(curves: &[Curve]) -> Result<Vec<RecordCurve>, KernelError> {
     curves.iter().map(to_record_curve).collect()
+}
+
+/// How far a map may be from a similarity, relative to its scale: the images of x, y and z must
+/// be equal in length and at right angles to this much. A segment that shrinks to this fraction
+/// of its length or less has collapsed to nothing.
+const SIMILAR: f64 = 1e-9;
+
+/// A point under an affine map: the rows are the images of x, y and z, then the move.
+fn affine_point(map: [[f64; 4]; 4], p: Point) -> Point {
+    std::array::from_fn(|j| p[0] * map[0][j] + p[1] * map[1][j] + p[2] * map[2][j] + map[3][j])
+}
+
+/// A direction under the linear part of an affine map (no move).
+fn affine_direction(map: [[f64; 4]; 4], v: Point) -> Point {
+    std::array::from_fn(|j| v[0] * map[0][j] + v[1] * map[1][j] + v[2] * map[2][j])
+}
+
+/// The scale of a map that is a similarity (a move, a turn, a mirror or a uniform scale) within
+/// `SIMILAR`; None for any other map.
+fn similarity_scale(map: [[f64; 4]; 4]) -> Option<f64> {
+    let rows: [Point; 3] = std::array::from_fn(|i| [map[i][0], map[i][1], map[i][2]]);
+    let length = |v: Point| gap(v, [0.0; 3]);
+    let dot = |a: Point, b: Point| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let s = length(rows[0]);
+    let equal = |a: f64| (a - s).abs() <= SIMILAR * s;
+    let level = |a: f64| a.abs() <= SIMILAR * s * s;
+    (s > 0.0
+        && equal(length(rows[1]))
+        && equal(length(rows[2]))
+        && level(dot(rows[0], rows[1]))
+        && level(dot(rows[0], rows[2]))
+        && level(dot(rows[1], rows[2])))
+    .then_some(s)
+}
+
+/// Whether a segment that was `before` long is now `after` long or less: flattened to nothing.
+fn collapses(before: f64, after: f64) -> bool {
+    before > 0.0 && after <= SIMILAR * before
 }
 
 /// A curve in the engine's sweep form (lines, arcs, NURBS) as a Curva curve, over `interval`
@@ -531,6 +569,75 @@ impl Curve {
         }
         spline.to_curve()
     }
+    /// The curve under an affine map, keeping its kind as Rhino does (`curva3d/curva#1188`): lines
+    /// and polylines under any affine map, circles and arcs under a similarity (a move, a turn, a
+    /// mirror or a uniform scale), and a joined curve part by part. Anything else gives what
+    /// `mapped_affine` gives, and so does a line, a polyline segment or a radius that the map
+    /// would collapse to nothing.
+    pub fn mapped_affine_keeping_kind(&self, map: [[f64; 4]; 4]) -> Result<Curve, KernelError> {
+        if !map.iter().flatten().all(|v| v.is_finite()) {
+            return self.mapped_affine(map); // which reports the bad number
+        }
+        if let Self::Compound { segments } = self {
+            let segments = segments
+                .iter()
+                .map(|part| part.mapped_affine_keeping_kind(map))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(Self::Compound { segments });
+        }
+        let kept = match self {
+            Self::Line { start, end } => {
+                let (a, b) = (affine_point(map, *start), affine_point(map, *end));
+                (!collapses(gap(*start, *end), gap(a, b)))
+                    .then_some(Self::Line { start: a, end: b })
+            }
+            Self::Polyline { points, closed } => {
+                let mapped: Vec<Point> = points.iter().map(|p| affine_point(map, *p)).collect();
+                let n = points.len();
+                let mut joins: Vec<(usize, usize)> = (1..n).map(|i| (i - 1, i)).collect();
+                if *closed && n > 1 {
+                    joins.push((n - 1, 0));
+                }
+                let intact = joins.iter().all(|&(i, j)| {
+                    !collapses(gap(points[i], points[j]), gap(mapped[i], mapped[j]))
+                });
+                intact.then_some(Self::Polyline {
+                    points: mapped,
+                    closed: *closed,
+                })
+            }
+            Self::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => similarity_scale(map).map(|s| Self::Circle {
+                centre: affine_point(map, *centre),
+                radius: radius * s,
+                x: affine_direction(map, *x).map(|c| c / s),
+                y: affine_direction(map, *y).map(|c| c / s),
+            }),
+            Self::Arc {
+                centre,
+                radius,
+                x,
+                y,
+                sweep,
+            } => similarity_scale(map).map(|s| Self::Arc {
+                centre: affine_point(map, *centre),
+                radius: radius * s,
+                x: affine_direction(map, *x).map(|c| c / s),
+                y: affine_direction(map, *y).map(|c| c / s),
+                sweep: *sweep,
+            }),
+            _ => None,
+        };
+        match kept {
+            Some(curve) => Ok(curve),
+            None => self.mapped_affine(map),
+        }
+    }
+
     /// The curve at degree `degree` through the engine: raised exactly, or lowered when it stays
     /// within `tolerance` (then with how far it moved).
     pub fn with_degree(
