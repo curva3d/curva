@@ -108,6 +108,11 @@ impl Curve {
 
     /// A line between two different points.
     pub fn line(start: Point, end: Point) -> Result<Self, KernelError> {
+        if !is_finite_point(start) || !is_finite_point(end) {
+            return Err(KernelError(
+                "a line's ends must be finite points".to_owned(),
+            ));
+        }
         if gap(start, end) < SMALLEST {
             return Err(KernelError("the two points are the same".to_owned()));
         }
@@ -119,6 +124,9 @@ impl Curve {
         if points.len() < 2 {
             return Err(KernelError("a polyline needs two points".to_owned()));
         }
+        if !points.iter().all(|p| is_finite_point(*p)) {
+            return Err(KernelError("a polyline's points must be finite".to_owned()));
+        }
         Ok(Self::Polyline { points, closed })
     }
 
@@ -129,6 +137,11 @@ impl Curve {
 
     /// A circle with a positive radius on the plane of two directions at a right angle.
     pub fn circle_on(centre: Point, radius: f64, x: Point, y: Point) -> Result<Self, KernelError> {
+        if !is_finite_point(centre) {
+            return Err(KernelError(
+                "a circle's centre must be a finite point".to_owned(),
+            ));
+        }
         if !radius.is_finite() || radius < SMALLEST {
             return Err(KernelError("the radius must be positive".to_owned()));
         }
@@ -160,6 +173,12 @@ impl Curve {
         plane_y: Point,
     ) -> Result<Self, KernelError> {
         let bad = || KernelError("those points do not make an arc".to_owned());
+        if ![centre, start, end, plane_x, plane_y]
+            .iter()
+            .all(|p| is_finite_point(*p))
+        {
+            return Err(bad());
+        }
         let normal = unit(cross(plane_x, plane_y)).ok_or_else(bad)?;
         let from_centre = flattened(sub(start, centre), normal);
         let x = unit(from_centre).ok_or_else(bad)?;
@@ -252,6 +271,9 @@ impl Curve {
         let bad = |why: &str| Err(KernelError(format!("not a valid NURBS curve: {why}")));
         if degree == 0 || points.len() <= degree {
             return bad("too few control points for its degree");
+        }
+        if !points.iter().all(|p| is_finite_point(*p)) {
+            return bad("the control points must be finite");
         }
         if knots.len() != points.len() + degree + 1 {
             return bad("wrong number of knots");
@@ -402,7 +424,7 @@ impl Curve {
     pub fn divided_by_length(&self, by: f64) -> Result<Vec<Point>, KernelError> {
         self.points_along(|total, closed| {
             let steps = (total / by + 1e-9).floor();
-            (by > 0.0 && steps <= 1e5).then(|| {
+            (by.is_finite() && by > 0.0 && steps <= 1e5).then(|| {
                 // A length longer than an open curve marks both its ends.
                 if steps < 1.0 && !closed {
                     return vec![0.0, total];
@@ -474,6 +496,9 @@ impl Curve {
         if points.len() < 2 {
             return Err(KernelError("a curve needs two points".to_owned()));
         }
+        if !points.iter().all(|p| is_finite_point(*p)) {
+            return Err(KernelError("a curve's points must be finite".to_owned()));
+        }
         spline(&points, closed)?;
         Ok(Self::Interpolated { points, closed })
     }
@@ -495,6 +520,12 @@ impl Curve {
     ) -> Result<Self, KernelError> {
         if points.len() < 2 {
             return Err(KernelError("a curve needs two points".to_owned()));
+        }
+        let finite = |p: &Point| is_finite_point(*p);
+        if !points.iter().all(finite) || !start.iter().chain(end.iter()).all(finite) {
+            return Err(KernelError(
+                "a fitted curve's points and end vectors must be finite".to_owned(),
+            ));
         }
         if closed && spacing == Spacing::Chord {
             return Self::interpolated(points, closed);
