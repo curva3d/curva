@@ -17,10 +17,16 @@
 //! A cut that ends inside the mesh, or runs along one of its edges, is refused with
 //! [`SplitCurveError::Dangling`]. A closed curve is not moved.
 
-use crate::triangulate::{ear_clip, newell_normal};
+use crate::triangulate::newell_normal;
 use crate::{Mesh, MeshError, Point};
-use std::collections::{HashMap, HashSet};
 use std::fmt;
+
+mod stages;
+
+use stages::{
+    Cut, Plane, cut_faces, cut_paths, fill_regions, join_pieces, path_vertices, piece_meshes,
+    stretches,
+};
 
 /// Why a mesh cannot be split with a curve.
 #[derive(Debug)]
@@ -308,147 +314,11 @@ impl Mesh {
         if curve.len() < 2 || curve.iter().any(|&p| frame.height(p).abs() > frame.tol) {
             return Err(SplitCurveError::OffPlane);
         }
-        let n = curve.len();
-        let eps = 1e-9;
-        let extent = 1.0
-            + vertices
-                .iter()
-                .map(|&p| norm(sub(p, frame.origin)))
-                .fold(0.0_f64, f64::max);
-        let tol = 1e-9 * extent;
-
-        // The mesh's edges in the plane, in a fixed order; an edge with one face is on the outline.
-        let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
-        for face in &faces {
-            for k in 0..face.len() {
-                *uses
-                    .entry(key(face[k], face[(k + 1) % face.len()]))
-                    .or_insert(0) += 1;
-            }
-        }
-        let mut keys: Vec<(u32, u32)> = uses.keys().copied().collect();
-        keys.sort_unstable();
-        let edges: Vec<Edge> = keys
-            .iter()
-            .map(|&(lo, hi)| Edge {
-                lo,
-                hi,
-                a2: frame.project(vertices[lo as usize]),
-                b2: frame.project(vertices[hi as usize]),
-                outline: uses[&(lo, hi)] == 1,
-            })
-            .collect();
-        let mut on_outline_vertex = vec![false; vertices.len()];
-        for e in edges.iter().filter(|e| e.outline) {
-            on_outline_vertex[e.lo as usize] = true;
-            on_outline_vertex[e.hi as usize] = true;
-        }
-        let loops2: Vec<Vec<P2>> = faces
-            .iter()
-            .map(|f| {
-                f.iter()
-                    .map(|&v| frame.project(vertices[v as usize]))
-                    .collect()
-            })
-            .collect();
-
-        // The cut in the plane. An open cut's end that lies off the mesh moves to the nearest point
-        // of the outline, and the cut runs between the moved ends.
-        let mut curve3: Vec<Point> = curve.to_vec();
-        let mut curve2: Vec<P2> = curve.iter().map(|&p| frame.project(p)).collect();
-        if !closed {
-            for k in [0, n - 1] {
-                if on_mesh(curve2[k], &loops2, &edges, tol) {
-                    continue;
-                }
-                if let Some((i, s)) = nearest_outline(curve2[k], &edges) {
-                    let e = &edges[i];
-                    curve3[k] = lerp(vertices[e.lo as usize], vertices[e.hi as usize], s);
-                    curve2[k] = frame.project(curve3[k]);
-                }
-            }
-        }
-        let mut segments: Vec<(usize, usize)> = (0..n - 1).map(|k| (k, k + 1)).collect();
-        if closed {
-            segments.push((n - 1, 0));
-        }
-        let last = segments.len() - 1;
-        // Whether a hit at `t` on segment `seg` is one of an open cut's two ends.
-        let at_end = |seg: usize, t: f64| {
-            !closed && ((seg == 0 && t <= eps) || (seg == last && t >= 1.0 - eps))
-        };
-
-        // Where the cut meets the mesh: each edge it crosses gets a new vertex, and each vertex it
-        // passes through is used as it is.
         let mut out_vertices = vertices.clone();
-        let mut hits: Vec<Hit> = Vec::new();
-        let mut on_edge: HashMap<(u32, u32), Vec<(f64, u32)>> = HashMap::new();
-        for e in &edges {
-            let (a3, b3) = (vertices[e.lo as usize], vertices[e.hi as usize]);
-            let ev = [e.b2[0] - e.a2[0], e.b2[1] - e.a2[1]];
-            for (si, &(k0, k1)) in segments.iter().enumerate() {
-                let p2 = curve2[k0];
-                let r = [curve2[k1][0] - p2[0], curve2[k1][1] - p2[1]];
-                let denom = cross2(r, ev);
-                if denom.abs() <= 1e-12 * (norm_2(r) * norm_2(ev)).max(1e-300) {
-                    continue;
-                }
-                let w = [e.a2[0] - p2[0], e.a2[1] - p2[1]];
-                let t = cross2(w, ev) / denom;
-                let u = cross2(w, r) / denom;
-                if t < -eps || t > 1.0 + eps || u < -eps || u > 1.0 + eps {
-                    continue;
-                }
-                if u <= eps || u >= 1.0 - eps {
-                    // At one of the edge's vertices: the vertex pass below finds it.
-                    continue;
-                }
-                let t = t.clamp(0.0, 1.0);
-                if (t <= eps || t >= 1.0 - eps) && !(e.outline && at_end(si, t)) {
-                    return Err(SplitCurveError::Dangling);
-                }
-                let id =
-                    u32::try_from(out_vertices.len()).map_err(|_| SplitCurveError::Dangling)?;
-                let point3 = lerp(a3, b3, u);
-                out_vertices.push(point3);
-                hits.push(Hit {
-                    seg: si,
-                    t,
-                    id,
-                    pos2: [p2[0] + t * r[0], p2[1] + t * r[1]],
-                    pos3: point3,
-                });
-                on_edge.entry((e.lo, e.hi)).or_default().push((u, id));
-            }
-        }
-        for (vi, &pv3) in vertices.iter().enumerate() {
-            let pv2 = frame.project(pv3);
-            for (si, &(k0, k1)) in segments.iter().enumerate() {
-                let p2 = curve2[k0];
-                let r = [curve2[k1][0] - p2[0], curve2[k1][1] - p2[1]];
-                let len2 = r[0] * r[0] + r[1] * r[1];
-                if len2 <= 0.0 {
-                    continue;
-                }
-                let w = [pv2[0] - p2[0], pv2[1] - p2[1]];
-                let t = (w[0] * r[0] + w[1] * r[1]) / len2;
-                let off = cross2(r, w).abs() / len2.sqrt();
-                if off > tol || t < -eps || t > 1.0 + eps {
-                    continue;
-                }
-                let t = t.clamp(0.0, 1.0);
-                if (t <= eps || t >= 1.0 - eps) && !(on_outline_vertex[vi] && at_end(si, t)) {
-                    return Err(SplitCurveError::Dangling);
-                }
-                hits.push(Hit {
-                    seg: si,
-                    t,
-                    id: u32::try_from(vi).map_err(|_| SplitCurveError::Dangling)?,
-                    pos2: pv2,
-                    pos3: pv3,
-                });
-            }
-        }
+        let plane = Plane::new(vertices, faces, frame);
+        let cut = Cut::new(curve, closed, &plane);
+        let (mut hits, mut on_edge) = cut.crossings(&plane, &mut out_vertices)?;
+        cut.pass_through_vertices(&plane, &mut hits)?;
         if hits.is_empty() {
             return Err(SplitCurveError::NoCut);
         }
@@ -456,245 +326,17 @@ impl Mesh {
         for list in on_edge.values_mut() {
             list.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-
-        // The cut as items: its start, then each hit and the curve's own points, in order.
-        let mut items: Vec<Item> = Vec::new();
-        match hits.iter().find(|h| h.seg == 0 && h.t <= eps) {
-            Some(h) => items.push(Item {
-                pos2: h.pos2,
-                pos3: h.pos3,
-                cross: Some(h.id),
-            }),
-            None => items.push(Item {
-                pos2: curve2[0],
-                pos3: curve3[0],
-                cross: None,
-            }),
-        }
-        for (si, &(_, k1)) in segments.iter().enumerate() {
-            for h in hits
-                .iter()
-                .filter(|h| h.seg == si && h.t > eps && h.t < 1.0 - eps)
-            {
-                items.push(Item {
-                    pos2: h.pos2,
-                    pos3: h.pos3,
-                    cross: Some(h.id),
-                });
-            }
-            match hits.iter().find(|h| h.seg == si && h.t >= 1.0 - eps) {
-                Some(h) if si == last => items.push(Item {
-                    pos2: h.pos2,
-                    pos3: h.pos3,
-                    cross: Some(h.id),
-                }),
-                _ => items.push(Item {
-                    pos2: curve2[k1],
-                    pos3: curve3[k1],
-                    cross: None,
-                }),
-            }
-        }
-
-        // The face each stretch between two items lies in. A stretch along the outline is outside
-        // (it cuts nothing); one along an inner edge is refused, as the cut would lie on the edge.
-        let mut stretch: Vec<Option<usize>> = Vec::with_capacity(items.len() - 1);
-        for pair in items.windows(2) {
-            let mid = [
-                (pair[0].pos2[0] + pair[1].pos2[0]) / 2.0,
-                (pair[0].pos2[1] + pair[1].pos2[1]) / 2.0,
-            ];
-            let mut along_outline = false;
-            for e in &edges {
-                if near_segment(mid, e.a2, e.b2).0 <= tol {
-                    if !e.outline {
-                        return Err(SplitCurveError::Dangling);
-                    }
-                    along_outline = true;
-                }
-            }
-            stretch.push(if along_outline {
-                None
-            } else {
-                loops2.iter().position(|l| inside_loop(mid, l))
-            });
-        }
-
-        // The runs of the cut inside the mesh, each from one hit to the next within one face.
-        let mut paths: Vec<(usize, Vec<usize>)> = Vec::new();
-        let mut open: Option<(usize, Vec<usize>)> = None;
-        for (i, face) in stretch.iter().enumerate() {
-            let Some(f) = *face else {
-                if open.is_some() {
-                    return Err(SplitCurveError::Dangling);
-                }
-                continue;
-            };
-            open = match open.take() {
-                Some((pf, mut idx)) => {
-                    if pf != f {
-                        return Err(SplitCurveError::Dangling);
-                    }
-                    idx.push(i + 1);
-                    Some((pf, idx))
-                }
-                None => {
-                    if items[i].cross.is_none() {
-                        return Err(SplitCurveError::Dangling);
-                    }
-                    Some((f, vec![i, i + 1]))
-                }
-            };
-            if items[i + 1].cross.is_some()
-                && let Some(done) = open.take()
-            {
-                paths.push(done);
-            }
-        }
-        if open.is_some() {
-            return Err(SplitCurveError::Dangling);
-        }
+        let items = cut.items(&hits);
+        let stretch = stretches(&plane, &items)?;
+        let paths = cut_paths(&stretch, &items)?;
         if paths.is_empty() {
             return Err(SplitCurveError::NoCut);
         }
-
-        // The cut's own points inside the mesh become vertices where a path uses them.
-        let mut item_vertex: HashMap<usize, u32> = HashMap::new();
-        let mut path_ids: Vec<(usize, Vec<u32>)> = Vec::new();
-        for (f, idx) in paths {
-            let mut ids: Vec<u32> = Vec::with_capacity(idx.len());
-            for &k in &idx {
-                let id = match items[k].cross {
-                    Some(id) => id,
-                    None => match item_vertex.get(&k) {
-                        Some(&id) => id,
-                        None => {
-                            let id = u32::try_from(out_vertices.len())
-                                .map_err(|_| SplitCurveError::Dangling)?;
-                            out_vertices.push(items[k].pos3);
-                            item_vertex.insert(k, id);
-                            id
-                        }
-                    },
-                };
-                ids.push(id);
-            }
-            path_ids.push((f, ids));
-        }
-        let used: HashSet<u32> = path_ids
-            .iter()
-            .flat_map(|(_, ids)| ids.iter().copied())
-            .collect();
-
-        // Each face as a loop of its corners, with the points on its edges that the cut uses, then
-        // cut along its pieces of the cut.
-        let mut polys: Vec<Vec<Vec<u32>>> = faces
-            .iter()
-            .map(|face| {
-                let mut out: Vec<u32> = Vec::with_capacity(2 * face.len());
-                for k in 0..face.len() {
-                    let (a, b) = (face[k], face[(k + 1) % face.len()]);
-                    out.push(a);
-                    if let Some(list) = on_edge.get(&key(a, b)) {
-                        let mut along: Vec<u32> = list
-                            .iter()
-                            .filter(|e| used.contains(&e.1))
-                            .map(|e| e.1)
-                            .collect();
-                        if a > b {
-                            along.reverse();
-                        }
-                        out.extend(along);
-                    }
-                }
-                vec![out]
-            })
-            .collect();
-        for (f, ids) in &path_ids {
-            let (start, end) = (ids[0], ids[ids.len() - 1]);
-            if start == end {
-                return Err(SplitCurveError::Dangling);
-            }
-            let interior = &ids[1..ids.len() - 1];
-            let k = polys[*f]
-                .iter()
-                .position(|poly| poly.contains(&start) && poly.contains(&end))
-                .ok_or(SplitCurveError::Dangling)?;
-            let poly = polys[*f].swap_remove(k);
-            let (a, b) =
-                split_loop(&poly, start, end, interior).ok_or(SplitCurveError::Dangling)?;
-            polys[*f].push(a);
-            polys[*f].push(b);
-        }
-
-        // Every region filled with triangles.
-        let mut triangles: Vec<[u32; 3]> = Vec::new();
-        for face_polys in &polys {
-            for poly in face_polys {
-                let corners: Vec<Point> = poly.iter().map(|&v| out_vertices[v as usize]).collect();
-                for t in ear_clip(&corners) {
-                    triangles.push([poly[t[0]], poly[t[1]], poly[t[2]]]);
-                }
-            }
-        }
-
-        // Pieces: triangles joined across every edge the cut does not use.
-        let mut cut: HashSet<(u32, u32)> = HashSet::new();
-        for (_, ids) in &path_ids {
-            for w in ids.windows(2) {
-                cut.insert(key(w[0], w[1]));
-            }
-        }
-        let mut by_edge: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
-        for (t, tri) in triangles.iter().enumerate() {
-            for k in 0..3 {
-                by_edge
-                    .entry(key(tri[k], tri[(k + 1) % 3]))
-                    .or_default()
-                    .push(t);
-            }
-        }
-        let mut parent: Vec<usize> = (0..triangles.len()).collect();
-        for (e, ts) in &by_edge {
-            if cut.contains(e) {
-                continue;
-            }
-            for w in ts.windows(2) {
-                let (ra, rb) = (find(&mut parent, w[0]), find(&mut parent, w[1]));
-                if ra != rb {
-                    parent[ra] = rb;
-                }
-            }
-        }
-        let mut order: Vec<usize> = Vec::new();
-        let mut groups: HashMap<usize, Vec<[u32; 3]>> = HashMap::new();
-        for (t, tri) in triangles.iter().enumerate() {
-            let root = find(&mut parent, t);
-            if !groups.contains_key(&root) {
-                order.push(root);
-            }
-            groups.entry(root).or_default().push(*tri);
-        }
-        let mut pieces: Vec<Mesh> = Vec::with_capacity(order.len());
-        for root in order {
-            let tris = &groups[&root];
-            let mut index: HashMap<u32, u32> = HashMap::new();
-            let mut points: Vec<Point> = Vec::new();
-            let mut local: Vec<[u32; 3]> = Vec::with_capacity(tris.len());
-            for tri in tris {
-                let mut corner = [0_u32; 3];
-                for (c, &v) in tri.iter().enumerate() {
-                    let id = *index.entry(v).or_insert_with(|| {
-                        points.push(out_vertices[v as usize]);
-                        u32::try_from(points.len() - 1).unwrap_or(u32::MAX)
-                    });
-                    corner[c] = id;
-                }
-                local.push(corner);
-            }
-            pieces.push(Mesh::new(points, local.as_slice()).map_err(SplitCurveError::Build)?);
-        }
-        Ok(pieces)
+        let (path_ids, used) = path_vertices(paths, &items, &mut out_vertices)?;
+        let polys = cut_faces(&plane, &on_edge, &used, &path_ids)?;
+        let triangles = fill_regions(&polys, &out_vertices);
+        let groups = join_pieces(&triangles, &path_ids);
+        piece_meshes(&groups, &out_vertices)
     }
 }
 
