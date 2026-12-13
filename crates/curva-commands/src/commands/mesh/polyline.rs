@@ -10,7 +10,7 @@ use curva_kernel::{Curve, Point};
 use curva_mesh::Mesh;
 
 /// A closed polyline's corners, each once; `None` for any other curve.
-fn corners(curve: &Curve) -> Option<Vec<Point>> {
+pub(crate) fn corners(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return None;
     };

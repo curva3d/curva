@@ -24,12 +24,15 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | explode-mesh | `curva-mesh/src/join.rs` (`Mesh::pieces`) | Explode (for meshes) | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | apply-mesh | `curva-mesh/src/mesh_apply.rs` (`Mesh::applied_to`) | ApplyMesh | none: no library wraps a mesh onto a surface by its texture coordinates | manifold-rust 0.19.2 |
 | mesh-edge-runs | `curva-mesh/src/mesh_edge_runs.rs` (`Mesh::hole_boundary`, `Mesh::edge_run`) | DupMeshHoleBoundary, DupMeshEdge | none: no library follows a mesh's open or unwelded edges into polylines | none |
+| mesh-delete-ngons | `curva-mesh/src/mesh_delete_ngons.rs` (`Mesh::without_ngons`) | DeleteMeshNgons | none: a few lines over RebuildMesh's own split (`Mesh::without_large_faces`) | none |
 | offset-mesh | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset`) | OffsetMesh | none: no library offsets a polygon mesh along its vertex normals | manifold-rust 0.19.2 |
 | offset-mesh-solid | `curva-mesh/src/mesh_offset.rs` (`Mesh::offset_solid`) | OffsetMesh (`Solid`) | none: manifold-rust has no offset or shell for meshes | manifold-rust 0.19.2 |
 | unweld-by-angle | `curva-mesh/src/mesh_unweld_angle.rs` (`Mesh::unwelded_by_angle`) | Unweld | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
+| unweld-vertex | `curva-mesh/src/mesh_unweld_vertex.rs` (`Mesh::with_vertices_unwelded`) | UnweldVertex | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | split-disjoint-mesh | `curva-mesh/src/mesh_disjoint.rs` (`Mesh::disjoint_pieces`) | SplitDisjointMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | rebuild-mesh | `curva-mesh/src/mesh_rebuild.rs` (`Mesh::rebuilt_plain`) | RebuildMesh | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | mesh-polyline | `curva-mesh/src/mesh_polyline.rs` (`Mesh::from_polyline`) | MeshPolyline | spade makes the triangles; the order the points go in (Rhino's, so ties break as in Rhino), choosing those inside and sorting the points are Curva's | spade 2.15.1 |
+| planar-mesh | `curva-mesh/src/mesh_planar.rs` (`Mesh::planar_from_polyline`) | PlanarMesh | the rectangle rule (four cells a side) is Curva's, measured in Rhino 8 on 13 December 2026 (squares, the 3 × 2 rectangle and strips 1 × 2 to 1 × 8 match; longer strips do not); the triangles on other outlines are MeshPolyline's fill (spade) | spade 2.15.1 |
 | swap-mesh-edge | `curva-mesh/src/mesh_swap_edge.rs` (`Mesh::with_edge_swapped`) | SwapMeshEdge | none for Curva's meshes (polygons, data per corner) | manifold-rust 0.19.2 |
 | collapse-mesh-edge | `curva-mesh/src/mesh_collapse_edge.rs` (`Mesh::with_edge_collapsed`) | CollapseMeshEdge | none for Curva's meshes (polygons, data per corner): manifold-rust collapses edges only inside its own simplify, on closed triangle meshes | manifold-rust 0.19.2 |
 | split-mesh-edge | `curva-mesh/src/mesh_split_edge.rs` (`Mesh::with_edge_split`) | SplitMeshEdge | none for Curva's meshes (polygons, data per corner): no library splits a mesh edge at given points | manifold-rust 0.19.2 |
@@ -45,6 +48,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | mesh-intersect | `curva-mesh/src/mesh_intersect.rs` (`intersect_meshes`), with `mesh_intersect_join.rs` and `mesh_overlap.rs` | MeshIntersect | none: manifold-rust joins and cuts closed solids, and gives no curves where meshes cross | manifold-rust 0.19.2 |
 | mesh-split | `curva-mesh/src/mesh_split.rs` (`split_mesh`), with `mesh_split_cuts.rs`, `mesh_split_divide.rs` and `mesh_split_pieces.rs` | MeshSplit | spade divides each cut triangle along its cuts; finding the cuts, sharing points between faces and gathering the pieces are Curva's. manifold-rust cuts only closed solids by closed solids, into closed triangle meshes | spade 2.15.1, manifold-rust 0.19.2 |
 | match-mesh-edges | `curva-mesh/src/mesh_match_edges.rs` (`Mesh::with_edges_matched_across`) | MatchMeshEdge | none found in the libraries Curva uses; rachet is not done (see the module notes) | none |
+| split-mesh-with-curve | `curva-mesh/src/mesh_split_curve.rs` (`Mesh::split_with_polyline`) | SplitMeshWithCurve | the split of each quad along its shorter diagonal (the first to third corner when equal) before the cut is as Rhino measured on 13 December 2026; the crossings, the cut of each face, the triangles (ear clipping) and the grouping into pieces are Curva's; Rhino moves a cut's ends that lie outside the mesh to the nearest boundary point, which Curva does too (cases B, D and E, 13 December 2026) | none (no library) |
 
 ## Patched copies of libraries
 

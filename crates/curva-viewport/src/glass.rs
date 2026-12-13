@@ -261,6 +261,8 @@ pub(crate) struct Compositor {
 
 impl Compositor {
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        #[cfg(test)]
+        crate::census::note("compositor");
         let copy_layout = sampled_layout(device, false);
         let step_layout = sampled_layout(device, true);
         let module = |label, source: &str| {
@@ -687,8 +689,8 @@ mod tests {
 
     /// A graphics device, or `None` on a machine without one.
     fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-        let (_instance, adapter) = crate::timer::headless_adapter().ok()?;
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+        let shared = crate::shared_device::get(crate::shared_device::Kind::Default).ok()?;
+        Some((shared.device, shared.queue))
     }
 
     #[test]
