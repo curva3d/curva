@@ -26,6 +26,7 @@ mod mesh_collapse_vertex;
 mod mesh_delete_ngons;
 mod mesh_disjoint;
 mod mesh_edge_runs;
+mod mesh_from_lines;
 mod mesh_hole_fill;
 mod mesh_intersect;
 mod mesh_intersect_join;
