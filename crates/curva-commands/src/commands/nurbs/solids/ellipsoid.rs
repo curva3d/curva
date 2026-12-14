@@ -59,7 +59,12 @@ impl Recipe for Ellipsoid {
         let arc = Curve::arc(c, bottom, top, a, up).map_err(|e| failed(&e))?;
         let axis = Curve::line(top, bottom).map_err(|e| failed(&e))?;
         let half = Curve::compound(vec![arc, axis]).map_err(|e| failed(&e))?;
-        let body = Body::revolved(&[half], c, up, TAU, true)
+        let key = [c, up, a, [ra, 0.0, 0.0]]
+            .concat()
+            .iter()
+            .map(|v| v.to_bits())
+            .collect();
+        let body = sphere_of(key, || Body::revolved(&[half], c, up, TAU, true))
             .and_then(|s| s.stretched(c, b, rb / ra))
             .and_then(|s| s.stretched(c, up, rc / ra))
             .map_err(|e| failed(&e))?;
@@ -69,6 +74,28 @@ impl Recipe for Ellipsoid {
             ..Made::default()
         })
     }
+}
+
+/// The sphere of the first radius last made, with the key it was made from. Moving the third axis
+/// changes only the stretches, so a move reuses it instead of revolving it again (#1002).
+static LAST_SPHERE: std::sync::Mutex<Option<(Vec<u64>, Body)>> = std::sync::Mutex::new(None);
+
+/// The sphere for `key`, from the last one made if its key is the same, else `make`'s.
+fn sphere_of(
+    key: Vec<u64>,
+    make: impl FnOnce() -> Result<Body, curva_kernel::KernelError>,
+) -> Result<Body, curva_kernel::KernelError> {
+    let Ok(mut last) = LAST_SPHERE.lock() else {
+        return make();
+    };
+    if let Some((held, body)) = last.as_ref()
+        && *held == key
+    {
+        return Ok(body.clone());
+    }
+    let body = make()?;
+    *last = Some((key, body.clone()));
+    Ok(body)
 }
 
 #[cfg(test)]

@@ -31,6 +31,13 @@ pub enum Recipe {
         /// Which of the offset's curves it is, when the offset falls apart into several (#885).
         #[serde(default)]
         piece: usize,
+        /// Rhino's `Loose` (#514): each vertex moved along its segment, not the offset of the curve.
+        #[serde(default)]
+        loose: bool,
+        /// Rhino's `Trim` (#514): the loops an open curve's offset crosses itself with are taken
+        /// away; false in files from before it, which kept them.
+        #[serde(default)]
+        trim: bool,
     },
     /// A mesh of the surface or solid `source` (Rhino's `Mesh`).
     MeshOf {
@@ -70,14 +77,29 @@ impl Recipe {
                 side,
                 corner,
                 piece,
+                loose,
+                trim,
                 ..
-            } => source
-                .curve()?
-                .offset_pieces(*normal, *distance, *side, *corner)
-                .ok()?
-                .into_iter()
-                .nth(*piece)
-                .map(Shape::Curve),
+            } => {
+                let curve = source.curve()?;
+                if *loose {
+                    return curve
+                        .offset_loose(*normal, *distance, *side)
+                        .ok()
+                        .map(Shape::Curve);
+                }
+                let copy = curve
+                    .offset_pieces(*normal, *distance, *side, *corner)
+                    .ok()?
+                    .into_iter()
+                    .nth(*piece)?;
+                let copy = if *trim {
+                    copy.without_loops().ok()?
+                } else {
+                    copy
+                };
+                Some(Shape::Curve(copy))
+            }
             Self::MeshOf { density, .. } => {
                 let body = source.body()?;
                 let (low, high) = body.bounds().ok()?;

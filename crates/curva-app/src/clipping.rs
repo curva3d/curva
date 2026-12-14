@@ -2,8 +2,7 @@
 //! detail, and the section fills where they cut closed solids.
 
 use crate::*;
-use curva_document::clipping::{ClipView, PlaneCut, SectionFill};
-use curva_document::section::{SectionHatch, SectionStyle};
+use curva_document::clipping::{ClipView, PlaneCut};
 
 /// Faces as the graphics card draws them, shared between frames.
 type Faces = Arc<Vec<curva_viewport::MeshVertex>>;
@@ -53,47 +52,19 @@ pub(crate) struct Sections {
     pub(crate) lines: Arc<Vec<curva_viewport::Vertex>>,
 }
 
-/// The sections where `cuts` cut the model's closed solids, each as its solid's section style
-/// draws it: its own, else its layer's, else the plane's (spec `layouts.md` §3). A style with no
-/// fill leaves the cut open, behind its hatch if it has one.
+/// The sections where `cuts` cut the model's closed solids, as the graphics card draws them. Their
+/// geometry comes from the shared cutting (`curva_document::cutting`), which the printed page
+/// also takes, so both show the same fills and hatches.
 fn sections_for(state: &State, cuts: &[PlaneCut], origin: Point) -> Sections {
     let (mut faces, mut lines) = (Vec::new(), Vec::new());
-    for cut in cuts {
-        for object in state
-            .objects
-            .iter()
-            .filter(|o| o.space.is_none() && !o.hidden)
-        {
-            let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
-                continue;
-            };
-            let style = state
-                .section_style(object.id, cut.frame)
-                .unwrap_or(SectionStyle {
-                    fill: cut.section,
-                    hatch: None,
-                });
-            if !style.shows() {
-                continue;
-            }
-            let Ok(curves) = body.section(cut.origin, cut.keep) else {
-                continue;
-            };
-            if curves.is_empty() {
-                continue;
-            }
-            if let SectionFill::Solid(colour) = style.fill {
-                fill(&mut faces, &curves, cut, colour, origin);
-            }
-            let colour = state.object_colour(object);
-            if let Some(hatch) = &style.hatch {
-                match hatch_lines(state, hatch, &curves, cut) {
-                    Some(pieces) => lines.extend(pieces.into_iter().flat_map(|(a, b)| {
-                        [a, b].map(|p| hatch_vertex(placed(p, cut, origin), colour))
-                    })),
-                    None => fill(&mut faces, &curves, cut, colour, origin),
-                }
-            }
+    for section in curva_document::cutting::sections(state, cuts, |_| true) {
+        for colour in &section.fills {
+            fill(&mut faces, &section.loops, section.keep, *colour, origin);
+        }
+        for &(a, b) in &section.hatch {
+            lines.extend(
+                [a, b].map(|p| hatch_vertex(placed(p, section.keep, origin), section.colour)),
+            );
         }
     }
     Sections {
@@ -102,21 +73,22 @@ fn sections_for(state: &State, cuts: &[PlaneCut], origin: Point) -> Sections {
     }
 }
 
-/// `point` of a section of `cut` as it is drawn: measured from `origin`, a hair into the side the
-/// plane keeps ([`INTO_KEPT`]).
-fn placed(point: Point, cut: &PlaneCut, origin: Point) -> [f32; 3] {
+/// `point` of a section of a cut that keeps the side `keep` faces, as it is drawn: measured from
+/// `origin`, a hair into the side the plane keeps ([`INTO_KEPT`]).
+fn placed(point: Point, keep: Point, origin: Point) -> [f32; 3] {
     let far = (0..3)
         .map(|i| (point[i] - origin[i]).abs())
         .fold(1.0, f64::max);
-    let moved = std::array::from_fn(|i| point[i] + cut.keep[i] * far * INTO_KEPT);
+    let moved = std::array::from_fn(|i| point[i] + keep[i] * far * INTO_KEPT);
     curva_viewport::narrow_from(moved, origin)
 }
 
-/// Adds the triangles filling a section's outline `curves` in `colour`.
+/// Adds the triangles filling a section's outline `curves` in `colour`, for a cut that keeps the
+/// side `keep` faces.
 fn fill(
     faces: &mut Vec<curva_viewport::MeshVertex>,
     curves: &[Curve],
-    cut: &PlaneCut,
+    keep: Point,
     colour: [f32; 3],
     origin: Point,
 ) {
@@ -127,8 +99,8 @@ fn fill(
         if let Some(position) = mesh.positions.get(corner as usize) {
             #[allow(clippy::cast_possible_truncation)]
             faces.push(curva_viewport::MeshVertex {
-                position: placed(*position, cut, origin),
-                normal: cut.keep.map(|v| v as f32),
+                position: placed(*position, keep, origin),
+                normal: keep.map(|v| v as f32),
                 colour,
                 object: curva_viewport::NO_OBJECT,
                 kind: curva_viewport::FaceKind::Given,
@@ -148,57 +120,6 @@ fn hatch_vertex(position: [f32; 3], colour: [f32; 3]) -> curva_viewport::Vertex 
         kind: curva_viewport::LineKind::Given,
         pattern: 0,
     }
-}
-
-/// Where a hatch pattern starts on a cut, and its X and Y, as measured in Rhino 8: X level and to
-/// the right, and Y up the cut, seen from the side cut away (Y along the world's on a level cut);
-/// from the world's origin, dropped onto the plane. They depend neither on the solid nor on how
-/// the clipping plane is turned in its own plane.
-fn hatch_plane(cut: &PlaneCut) -> (Point, Point, Point) {
-    let n = cut.keep;
-    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let up = if n[2].abs() > 0.999_999 {
-        [0.0, 1.0, 0.0]
-    } else {
-        [0.0, 0.0, 1.0]
-    };
-    let along = dot(up, n);
-    let y: Point = std::array::from_fn(|i| up[i] - n[i] * along);
-    let length = dot(y, y).sqrt();
-    let y = y.map(|v| v / length);
-    let x = [
-        n[1] * y[2] - n[2] * y[1],
-        n[2] * y[0] - n[0] * y[2],
-        n[0] * y[1] - n[1] * y[0],
-    ];
-    let away = dot(cut.origin, n);
-    (n.map(|v| v * away), x, y)
-}
-
-/// The lines of a section's hatch pattern inside its outline `curves`; `None` for a pattern that
-/// fills solid, or is no longer on offer, as a hatch draws it.
-fn hatch_lines(
-    state: &State,
-    hatch: &SectionHatch,
-    curves: &[Curve],
-    cut: &PlaneCut,
-) -> Option<Vec<(Point, Point)>> {
-    let pattern = state
-        .patterns()
-        .into_iter()
-        .find(|p| p.name.eq_ignore_ascii_case(&hatch.pattern))
-        .filter(|p| !p.is_solid())?;
-    let (base, x, y) = hatch_plane(cut);
-    let drawn = curva_document::annotation::Hatch {
-        loops: curves.to_vec(),
-        pattern: hatch.pattern.clone(),
-        scale: hatch.scale,
-        rotation: hatch.rotation,
-        base,
-        x,
-        y,
-    };
-    Some(drawn.pieces(&pattern, 1.0 / state.unit.millimetres()))
 }
 
 impl Curva {
@@ -288,9 +209,10 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
-    use super::{PlaneCut, hatch_plane, sections_for};
+    use super::{PlaneCut, sections_for};
     use curva_document::Document;
     use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+    use curva_document::cutting::hatch_plane;
     use curva_document::section::{SectionHatch, SectionStyle};
     use curva_kernel::{Body, Curve};
 
