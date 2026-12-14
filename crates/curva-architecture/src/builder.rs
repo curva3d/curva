@@ -298,8 +298,12 @@ fn door_copy(
     };
     // Micrometres are as fine as door copies are told apart (doors::door_copy).
     let across_um = (across * 1000.0).round() + 0.0;
-    let key = format!("door {:016x} {across_um} {unit}", placed.copy.key);
-    let m = scaled(1.0 / unit, across);
+    // Doors on walls with other base_offsets are other copies: the lift is part of the key.
+    let lift_um = (placed.lift * 1000.0).round() + 0.0;
+    let key = format!("door {:016x} {across_um} {lift_um} {unit}", placed.copy.key);
+    let mut m = scaled(1.0 / unit, across);
+    // The door stands with its wall: the wall's base_offset above its path, in model units.
+    m[3][2] = placed.lift / unit;
     let mut shapes = Vec::new();
     for body in &placed.copy.solids {
         shapes.push(Shape::Body(body.transformed(m).map_err(fail)?));
