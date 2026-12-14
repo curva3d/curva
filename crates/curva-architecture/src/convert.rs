@@ -764,4 +764,76 @@ mod tests {
         let total: f64 = loops.iter().map(|c| c.length().expect("length")).sum();
         close(total, 2.0 * (2000.0 + 100.0) + 2.0 * (2100.0 + 100.0), 1e-6);
     }
+    /// A block of the given plan rectangle from height `z` up by `h` (metres).
+    fn raised(x0: f64, y0: f64, x1: f64, y1: f64, z: f64, h: f64) -> OpoBody {
+        OpoBody::Extrusion {
+            outer: Loop::polygon(&[[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]),
+            holes: vec![],
+            direction: [0.0, 0.0, h],
+        }
+    }
+
+    /// The wall as the straight-face path and the boolean path build it, each with its volume
+    /// (mm^3) and whether the straight path was taken.
+    fn both_ways(wall: &OpoBody) -> ((f64, usize), f64) {
+        let mut straight = Report::default();
+        let v = body(wall, &mut straight)
+            .expect("builds")
+            .expect("not empty")
+            .volume()
+            .expect("volume");
+        let mut boolean = Report::default();
+        let b = body_by_booleans(wall, &mut boolean)
+            .expect("builds")
+            .expect("not empty")
+            .volume()
+            .expect("volume");
+        ((v, straight.straight_cuts), b)
+    }
+
+    /// A 0.23 m thick wall of `length` m, 2.7 m high, with a 0.9 x 2.1 m door at 2.05 m and a
+    /// 1.2 x 1.2 m window at z 0.9 m, at 3.5 m, in it, as cutters across the wall.
+    fn walls_of(length: f64, door: bool, window: bool) -> OpoBody {
+        let mut minus = Vec::new();
+        if door {
+            minus.push(block(2.05, -0.1, 2.95, 0.33, 2.1));
+        }
+        if window {
+            minus.push(raised(3.5, -0.1, 4.7, 0.33, 0.9, 1.2));
+        }
+        let _ = length;
+        OpoBody::Difference {
+            from: Box::new(block(0.0, 0.0, length, 0.23, 2.7)),
+            minus,
+        }
+    }
+
+    fn hand_volume(length: f64, door: bool, window: bool) -> f64 {
+        let mut v = length * 0.23 * 2.7;
+        if door {
+            v -= 0.9 * 0.23 * 2.1;
+        }
+        if window {
+            v -= 1.2 * 0.23 * 1.2;
+        }
+        v * 1e9
+    }
+
+    #[test]
+    fn walls_with_a_door_a_window_or_both_have_their_hand_computed_volumes() {
+        for length in [5.0, 50.0] {
+            for (door, window) in [(true, false), (false, true), (true, true)] {
+                let wall = walls_of(length, door, window);
+                let expected = hand_volume(length, door, window);
+                let ((straight, cuts), boolean) = both_ways(&wall);
+                let tol = 1e-9 * expected;
+                close(straight, expected, tol);
+                close(boolean, expected, tol);
+                assert!(
+                    cuts >= 1,
+                    "the straight path was not taken for {length} m, door {door}, window {window}"
+                );
+            }
+        }
+    }
 }
