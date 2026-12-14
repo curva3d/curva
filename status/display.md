@@ -23,6 +23,14 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 - `987-plan-marks` (head 2c72ee2e, no PR): part 2 of curva3d/curva#987. Merged main, and added `layout_drawing`, which names the materials of a drawing's plans that have no hatch (for curva3d/curva#1178). Not compiled or tested yet.
 - curva3d/curva#1186 (ui-checks has no check for plan hatches or print): not started.
 
+**Branches pushed at the wind-down (one line each)**
+- `987-plan-marks` (2c72ee2e, no PR yet): main merged in, with the plan's print and plan changes and the no-hatch names. Not built after the merge.
+- `annotation-wireframe-fill` (d4d0457e, the head of draft curva3d/curva#1171): merge of an older main. Not built after the merge.
+- `226-style-reset` (a2431e3b, the head of curva3d/curva#1109): tested at 0d4c030e; not built after the second merge (a2431e3).
+- `899-census` (82ff2c2b): counts the graphics objects the viewport tests make (curva3d/curva#899). Not merged with main; not built.
+- `226-views-items` (621508fb): views keep their own layers, sun and lock, and styles come back from a .3dm file (curva3d/curva#226 step 6, parts 1 and 2 of 3). Not merged with main; not built.
+- `1035-headless-device` is not pushed and not needed: main's picture module already shares one test device (curva3d/curva#1132, curva3d/curva#899).
+
 **Next, in order**
 1. The crash (curva3d/curva#1230): repeat runs with standard error and memory captured; a symbol build to find offset 0x7947a41; whether the height check gave up or Curva lost the click.
 2. curva3d/curva#1171: merge main, test, mark ready, queue.
