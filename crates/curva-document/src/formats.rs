@@ -312,6 +312,8 @@ impl Document {
         other.formats = Arc::clone(&self.formats);
         other.just_opened = true;
         *self = other;
+        // What was just opened or made counts as saved (#996).
+        self.saved_mark = self.undo_mark();
     }
 
     /// Whether the model has just replaced another (see [`Self::replace_with`]), once: asking
