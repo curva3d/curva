@@ -29,7 +29,7 @@ pub fn building(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Building, WallError> {
-    let (paths, bases, counted) = walls::pieces(runs);
+    let (paths, bases, counted, lifts) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
     let evaluated = paths
         .iter()
@@ -72,7 +72,7 @@ pub fn building(
             type_name: wall_type_name(values, &mut own_types),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
-            base: bases[i],
+            base: bases[i] + lifts[i],
             height: direction[2] * MM,
             thickness,
             openings,
@@ -428,6 +428,58 @@ mod tests {
             height: 2700.0,
             ..WallSettings::default()
         }
+    }
+
+    /// A wall with a door, lifted by `base_offset` (metres), exported as a building.
+    fn lifted_building(lift: Option<f64>) -> Building {
+        let mut values = Map::new();
+        if let Some(lift) = lift {
+            values.insert("base_offset".into(), serde_json::json!(lift));
+        }
+        let runs = [(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            values,
+        )];
+        let doors = [DoorPlacement {
+            wall: 0,
+            at: 2000.0,
+            hinge_flipped: false,
+            swing_flipped: false,
+            size: DoorSize::default(),
+        }];
+        building(
+            "House",
+            "Ground floor",
+            "2026-12-14T00:00:00",
+            &runs,
+            &doors,
+            Detail::default(),
+        )
+        .expect("the wall builds")
+    }
+
+    #[test]
+    fn a_base_offset_places_the_ifc_wall_and_its_opening_with_it() {
+        let flat = lifted_building(None);
+        let raised = lifted_building(Some(0.5));
+        let (f, r) = (&flat.walls[0], &raised.walls[0]);
+        let (fo, ro) = (&f.openings[0], &r.openings[0]);
+        // The wall stands 500 mm higher, its height is the same, and the opening stays at the same
+        // sill above it: the door moves with the wall.
+        assert!(
+            (r.base - f.base - 500.0).abs() < 1e-6,
+            "base {} vs {}",
+            r.base,
+            f.base
+        );
+        assert!((r.height - f.height).abs() < 1e-6);
+        assert!(
+            (ro.sill - fo.sill).abs() < 1e-6,
+            "sill {} vs {}",
+            ro.sill,
+            fo.sill
+        );
     }
 
     /// The house: an L corner, a wall meeting the first at a T, and one door in the first wall, at
