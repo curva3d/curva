@@ -308,6 +308,7 @@ pub(super) const ORDER: &[&str] = &[
     "CollapseMeshVertex",
     "CollapseMeshFace",
     "CollapseMeshFacesByArea",
+    "CollapseMeshFacesByEdgeLength",
     "UnweldVertex",
     "ExtractIsocurve",
     "ShrinkTrimmedSrf",
