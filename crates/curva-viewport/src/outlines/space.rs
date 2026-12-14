@@ -22,6 +22,8 @@ impl Outlines {
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
         cache.refresh(state);
+        // Turns are worked out again per drawing, so meshes that have gone are not kept.
+        cache.turns.clear();
         // What blocks draw from besides themselves; while unchanged, so is an unchanged instance.
         let context_same = cache
             .context
