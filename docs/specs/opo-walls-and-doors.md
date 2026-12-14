@@ -314,28 +314,38 @@ rules") and `creating-walls.md`. To check against the real list when it turns up
 
 ## 11. Acceptance plan as a test (six walls, four doors)
 
-The plan from the OPO engine's acceptance check (`opo-spec` conformance, the six walls and four doors)
-is a test: `acceptance_tests.rs` in `crates/curva-commands/src/commands/architecture/`. It draws the
-plan with the commands and checks the table within 1e-6 m³ each, that every wall is a closed solid,
-and that the same numbers come out after saving and reopening.
+`acceptance_tests.rs` in `crates/curva-commands/src/commands/architecture/` draws the plan with the
+commands and checks each volume against the table within 1e-6 m³, that every wall is a closed solid,
+and that the same numbers come out after saving and reopening. A second test draws the same plan
+with the internal walls cut short by hand and checks the same table.
+
+The table is part of the approved plan: its top, left, bottom and one-door internal 1 rows, and its
+total, come from the OPO engine's acceptance check. The rest is ours, worked out from that total:
+the right wall (2.906625 m³) and internal 2 (0.811406 m³), the layer split, and the positions of the
+right wall's door, of internal 2 and of its door.
 
 | Wall | Drawn as | Layers (thickness) | Door | Volume (m³) |
 |---|---|---|---|---|
 | Top, external | (6000,4000) → (0,4000), Height 3000 | render 10, concrete block 200, insulation 65, plasterboard 12.5 mm | none | 5.175 |
 | Left, external | (0,4000) → (0,0) | as above | none | 3.45 |
 | Bottom, external | (0,0) → (6000,0) | as above | one, at x 1500 | 4.631625 |
-| Right, external | (6000,0) → (6000,4000) | as above | one, at y 2000 | 2.906625 |
-| Internal 1 | (3000,143.75) → (3000,3856.25) | partition 125 mm | one, at y 2000 | 1.155937 |
-| Internal 2 | (3062.5,2000) → (5856.25,2000) | partition 125 mm | one, at x 4500 | 0.811406 |
-| **Total** | | | four doors 900 × 2100 | **18.130594** (six rows, exact 18.13059375) |
+| Right, external (ours) | (6000,0) → (6000,4000) | as above | one, at y 2000 | 2.906625 |
+| Internal 1 | (3000,0) → (3000,4000), on the centre line | partition 125 mm | one, at y 2000 | 1.155937 |
+| Internal 2 (ours) | (3000,1000) → (6000,1000), on the centre line | partition 125 mm | one, at x 4500, y 1000 | 0.811406 |
+| **Total** | | | four doors 900 × 2100 | **18.130595** (printed; the six rows add to 18.13059375) |
 
 Notes:
+- The internal walls are drawn on their centre lines. Curva cuts them at the inside faces of the
+  external walls and of each other: internal 1 stops 143.75 mm in from the top and bottom walls,
+  internal 2 meets internal 1 at its face (62.5 mm off the centre line) and the right wall at 143.75 mm
+  in. With that cut, all six volumes match the table within 1e-6 m³ (largest difference 4.3e-7 m³).
+- The second test draws them already cut (internal 1 from y 143.75 to 3856.25; internal 2 from x 3062.5
+  to 5856.25 at y 2000, where internal 1 has its door). Its volumes are 1.1559375 and 0.81140625 m³,
+  also within tolerance.
 - The external layers split 287.5 mm as above; only the total sets the volumes, so the split is ours.
-- Internal walls stop at the inside faces of the external walls (143.75 mm in, 62.5 mm off internal 1's
-  centre line, 143.75 mm short of the right wall).
 - Heights are 3000 mm: fixed, no levels yet.
-- The table prints the total as 18.130595. Its six rows add up to 18.13059375, so the printed total is
-  1.25 µm high. The test allows two tolerances (2e-6 m³) and does not adjust either figure.
+- The printed total is 18.130595. Its six rows add up to 18.13059375, so the printed total is
+  1.25e-6 m³ (not µm) high. The test allows two tolerances (2e-6 m³) and does not adjust either figure.
 - Joins: separate walls meeting at a corner measure within about 150 mm³ of a wall drawn alone (out of
   3.1e9 mm³). The volumes check the rebuild, not the mitre.
 - TopOffset: left out. Walls have a fixed height until levels exist; library's `top_offset` then does

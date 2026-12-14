@@ -94,15 +94,18 @@ fn closed(doc: &Document, wall: u64) -> bool {
     !bodies.is_empty() && bodies.iter().all(|&c| c)
 }
 
-/// The plan, drawn: walls in the order top, left, bottom, right, internal 1, internal 2 is not
-/// the order they are made in; `ids` is in the order the table lists them.
+/// The plan as drawn, in the order the walls are made: the four external sides, then the two
+/// internal walls. `walls` lists them in the table's order.
 struct Plan {
     doc: Document,
     /// Top, left, bottom, right, internal 1, internal 2: the table's order.
     walls: [u64; 6],
 }
 
-fn draw_plan() -> Plan {
+/// Draws the plan. With `centre_lines` the internal walls run on the centre lines and Curva cuts
+/// them at the inside faces; without, they are drawn already cut short by hand (143.75 and
+/// 62.5 mm in), with internal 2 at y 2000, where internal 1 has its door.
+fn draw_plan(centre_lines: bool) -> Plan {
     let mut doc = Document::default();
     // Each straight side its own wall, two points each, Height 3000 (no levels yet).
     let sides: [(&str, &str); 4] = [
@@ -114,15 +117,25 @@ fn draw_plan() -> Plan {
     for (a, b) in sides {
         run(&mut doc, &["wall", "height", "3000", a, b, ""]);
     }
-    // The internal walls stop at the inside faces of the external ones (143.75 mm in).
-    run(
-        &mut doc,
-        &["wall", "height", "3000", "3000,143.75", "3000,3856.25", ""],
-    );
-    run(
-        &mut doc,
-        &["wall", "height", "3000", "3062.5,2000", "5856.25,2000", ""],
-    );
+    if centre_lines {
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "3000,0", "3000,4000", ""],
+        );
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "3000,1000", "6000,1000", ""],
+        );
+    } else {
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "3000,143.75", "3000,3856.25", ""],
+        );
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "3062.5,2000", "5856.25,2000", ""],
+        );
+    }
     let ids = walls_of(&doc);
     assert_eq!(ids.len(), 6, "six walls");
     let (bottom, right, top, left, int1, int2) = (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);
@@ -133,10 +146,15 @@ fn draw_plan() -> Plan {
         set_layers(&mut doc, w, INTERNAL);
     }
     // Four doors, 900 × 2100, by the walls at the places chosen here.
+    let int2_door = if centre_lines {
+        "4500,1000"
+    } else {
+        "4500,2000"
+    };
     run(&mut doc, &["door", "1500,0"]);
     run(&mut doc, &["door", "6000,2000"]);
     run(&mut doc, &["door", "3000,2000"]);
-    run(&mut doc, &["door", "4500,2000"]);
+    run(&mut doc, &["door", int2_door]);
     Plan {
         doc,
         walls: [top, left, bottom, right, int1, int2],
@@ -171,13 +189,13 @@ fn check(doc: &Document, walls: &[u64; 6]) {
 
 #[test]
 fn the_acceptance_plan_matches_the_table_and_is_closed() {
-    let plan = draw_plan();
+    let plan = draw_plan(true);
     check(&plan.doc, &plan.walls);
 }
 
 #[test]
 fn the_acceptance_plan_matches_the_table_after_saving_and_reopening() {
-    let mut plan = draw_plan();
+    let mut plan = draw_plan(true);
     let path = std::env::temp_dir().join(format!(
         "curva-acceptance-plan-{}.curva",
         std::process::id()
@@ -187,4 +205,12 @@ fn the_acceptance_plan_matches_the_table_after_saving_and_reopening() {
     let _ = std::fs::remove_file(&path);
     // The walls keep their ids through the file.
     check(&reopened, &plan.walls);
+}
+
+#[test]
+fn the_hand_cut_plan_matches_the_table() {
+    // The same six walls and four doors with the internal walls cut short by hand: a second
+    // test, so the cut is not the only thing checked.
+    let plan = draw_plan(false);
+    check(&plan.doc, &plan.walls);
 }
