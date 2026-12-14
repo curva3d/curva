@@ -3,10 +3,12 @@
 
 pub(crate) mod door;
 pub(crate) mod wall;
+pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
 
 pub(crate) use door::Door;
 pub(crate) use wall::Wall;
+pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -14,6 +16,7 @@ pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Wall", [], true, Wall),
     recipe!("WallRectangle", [], true, WallRectangle),
+    recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
 ];
