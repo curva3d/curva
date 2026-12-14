@@ -44,7 +44,7 @@ impl Recipe for ExtractNonManifoldMeshEdges {
         let least = cx.number(LEAST).round().max(FEWEST) as usize;
         let mut made = Made::default();
         for (id, mesh) in found {
-            let chosen = mesh.non_manifold_edge_faces(least, cx.toggle(HANGING));
+            let chosen = mesh.crowded_edge_faces(least, cx.toggle(HANGING));
             // Rhino does nothing, and says nothing, when there is no such face or when every face
             // of the mesh is one.
             if chosen.is_empty() || chosen.len() == mesh.face_count() {

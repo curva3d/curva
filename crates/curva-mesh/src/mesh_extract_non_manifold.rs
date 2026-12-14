@@ -14,11 +14,18 @@ use crate::Mesh;
 use std::collections::BTreeMap;
 
 impl Mesh {
+    /// The indices of the faces that use a non-manifold edge, in order. An edge is non-manifold
+    /// when three or more faces share it by the same point numbers (`non_manifold_edges`).
+    #[must_use]
+    pub fn non_manifold_edge_faces(&self) -> Vec<usize> {
+        self.crowded_edge_faces(3, false)
+    }
+
     /// The indices, in order, of the faces that use an edge `least` or more faces share by the same
     /// point numbers. With `hanging_only`, only those that also have an edge no other face uses.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-extract-non-manifold
-    pub fn non_manifold_edge_faces(&self, least: usize, hanging_only: bool) -> Vec<usize> {
+    pub fn crowded_edge_faces(&self, least: usize, hanging_only: bool) -> Vec<usize> {
         let edges_of = |face: &[u32]| -> Vec<[u32; 2]> {
             (0..face.len())
                 .map(|i| {
@@ -50,10 +57,11 @@ impl Mesh {
 mod tests {
     use crate::{Frame, Mesh};
 
-    /// The mesh measured in Rhino 8: three triangles on the edge from (0,0,0) to (10,0,0), a
-    /// fourth sharing only the welded edge (10,0,0)-(5,5,0) with the first, and two unwelded
-    /// quads (the second quad's copy of the first's edge has other point numbers).
-    fn measured() -> Mesh {
+    #[test]
+    fn the_three_faces_on_a_non_manifold_edge_are_the_ones_taken() {
+        // The mesh measured in Rhino 8: three triangles on the edge from (0,0,0) to (10,0,0),
+        // a fourth sharing only the welded edge (10,0,0)-(5,5,0) with the first, and two
+        // unwelded quads (the second quad's copy of the first's edge has other point numbers).
         let points = vec![
             [0.0, 0.0, 0.0],
             [10.0, 0.0, 0.0],
@@ -70,7 +78,7 @@ mod tests {
             [30.0, 20.0, 0.0],
             [40.0, 20.0, 0.0],
         ];
-        Mesh::new(
+        let mesh = Mesh::new(
             points,
             &[
                 vec![0, 1, 2],
@@ -81,17 +89,14 @@ mod tests {
                 vec![10, 11, 12, 13],
             ],
         )
-        .unwrap()
+        .unwrap();
+        assert_eq!(mesh.non_manifold_edge_faces(), vec![0, 1, 2]);
     }
 
     #[test]
-    fn the_three_faces_on_a_non_manifold_edge_are_the_ones_taken() {
-        assert_eq!(measured().non_manifold_edge_faces(3, false), vec![0, 1, 2]);
-    }
-
-    #[test]
-    fn an_edge_needs_the_least_number_of_faces() {
-        assert!(measured().non_manifold_edge_faces(4, false).is_empty());
+    fn a_closed_box_has_no_non_manifold_faces() {
+        let boxed = Mesh::mesh_box(&Frame::world(), [10.0; 3], [1, 1, 1]);
+        assert!(boxed.non_manifold_edge_faces().is_empty());
     }
 
     #[test]
@@ -119,13 +124,22 @@ mod tests {
             vec![4, 5, 8, 9],
         ];
         let mesh = Mesh::new(points, &faces).unwrap();
-        assert_eq!(mesh.non_manifold_edge_faces(3, false), vec![1, 2, 6]);
-        assert_eq!(mesh.non_manifold_edge_faces(3, true), vec![6]);
+        assert_eq!(mesh.crowded_edge_faces(3, false), vec![1, 2, 6]);
+        assert_eq!(mesh.crowded_edge_faces(3, true), vec![6]);
     }
 
     #[test]
-    fn a_closed_box_has_no_non_manifold_faces() {
-        let boxed = Mesh::mesh_box(&Frame::world(), [10.0; 3], [1, 1, 1]);
-        assert!(boxed.non_manifold_edge_faces(3, false).is_empty());
+    fn an_edge_needs_the_least_number_of_faces() {
+        // Three triangles on one edge: enough for three, not for four.
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [5.0, 5.0, 0.0],
+            [5.0, -5.0, 0.0],
+            [5.0, 0.0, 5.0],
+        ];
+        let mesh = Mesh::new(points, &[vec![0, 1, 2], vec![1, 0, 3], vec![0, 1, 4]]).unwrap();
+        assert_eq!(mesh.crowded_edge_faces(3, false), vec![0, 1, 2]);
+        assert!(mesh.crowded_edge_faces(4, false).is_empty());
     }
 }
