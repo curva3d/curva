@@ -259,6 +259,37 @@ fn rect(a0: f64, a1: f64, b0: f64, b1: f64) -> Polygon<f64> {
     )
 }
 
+/// The candidate nearest to `v`, when one is within `SAME`; `None` when none is.
+fn exact(v: f64, candidates: &[f64]) -> Option<f64> {
+    candidates
+        .iter()
+        .map(|c| (*c, (c - v).abs()))
+        .filter(|(_, d)| *d <= SAME)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(c, _)| c)
+}
+
+/// `p` with each corner put back on the exact value it came from: the first coordinate on one
+/// of `cu`, the second on one of `cz`. `None` when a corner matches none, or `p` has holes. A
+/// boolean difference hands back corners about 1e-9 m off, so its faces would not sew to the
+/// others' exact corners.
+fn exact_polygon(p: &Polygon<f64>, cu: &[f64], cz: &[f64]) -> Option<Polygon<f64>> {
+    if !p.interiors().is_empty() {
+        return None;
+    }
+    let mut ring: Vec<(f64, f64)> = Vec::new();
+    for c in p.exterior().coords() {
+        let point = (exact(c.x, cu)?, exact(c.y, cz)?);
+        if ring.last() != Some(&point) {
+            ring.push(point);
+        }
+    }
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    (ring.len() >= 3).then(|| Polygon::new(LineString::from(ring), vec![]))
+}
+
 /// A closed ring of a plane region, as a closed Curva polyline in millimetres: its plane
 /// coordinates mapped to points by `at`.
 fn ring_curve(ring: &LineString<f64>, at: &dyn Fn(f64, f64) -> [f64; 3]) -> Option<Curve> {
@@ -470,6 +501,8 @@ fn openings(
         let us: Vec<f64> = q.iter().map(|c| f.u_of(*c)).collect();
         let zs: Vec<f64> = q.iter().map(|c| c[2] - f.zb).collect();
         let ((u0, u1), (z0, z1)) = (span(&us), span(&zs));
+        // An opening on the ground starts at exactly 0, so its reveals and the walls' edges share it.
+        let z0 = if z0.abs() <= SAME { 0.0 } else { z0 };
         // A rectangle: each of its four corners is at one of the four combinations.
         let rectangle = [(u0, z0), (u1, z0), (u1, z1), (u0, z1)]
             .iter()
@@ -508,7 +541,17 @@ fn long_side_faces(
         if region.0.len() != 1 {
             return None;
         }
-        faces.push(plane_face(&region.0[0], &|u, z| f.at(u, n, z))?);
+        // `difference` hands back corners about 1e-9 m off their exact values; put them back.
+        let cu: Vec<f64> = [lo, hi]
+            .into_iter()
+            .chain(openings.iter().flat_map(|o| [o.u0, o.u1]))
+            .collect();
+        let cz: Vec<f64> = [0.0, f.height]
+            .into_iter()
+            .chain(openings.iter().flat_map(|o| [o.z0, o.z1]))
+            .collect();
+        let side = exact_polygon(&region.0[0], &cu, &cz)?;
+        faces.push(plane_face(&side, &|u, z| f.at(u, n, z))?);
     }
     Some(faces)
 }
@@ -559,8 +602,17 @@ fn floor_and_top(
     }
     // A door gap splits the floor into pieces: one face each.
     let mut faces = Vec::new();
+    // The corners go back on the outline's and the gaps' exact values (see `long_side_faces`).
+    let cu: Vec<f64> = outline
+        .exterior()
+        .coords()
+        .map(|c| c.x)
+        .chain(openings.iter().flat_map(|o| [o.u0, o.u1]))
+        .collect();
+    let cn: Vec<f64> = outline.exterior().coords().map(|c| c.y).collect();
     for piece in &floor.0 {
-        faces.push(plane_face(piece, &|u, n| f.at(u, n, 0.0))?);
+        let piece = exact_polygon(piece, &cu, &cn)?;
+        faces.push(plane_face(&piece, &|u, n| f.at(u, n, 0.0))?);
     }
     faces.push(plane_face(&outline, &|u, n| f.at(u, n, f.height))?);
     Some(faces)

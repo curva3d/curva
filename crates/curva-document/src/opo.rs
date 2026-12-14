@@ -165,6 +165,9 @@ pub struct Rebuilt {
     /// saved files carry it. A type the document already holds stays as it is. `None` brings
     /// nothing.
     pub opo_type: Option<OpoType>,
+    /// The plan data of the copy, when the builder brings it (#987). With `shapes` `None` it is
+    /// not used: the copy kept under `key` keeps its own.
+    pub plan: Option<crate::plan::PlanData>,
 }
 
 /// Builds OPO objects: given the document and the objects whose built copies are out of date,
@@ -435,19 +438,26 @@ impl Document {
         let Some(builder) = self.opo_builder.or_else(|| BUILDER.get().copied()) else {
             return;
         };
-        let stale: Vec<u64> = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| match &o.shape {
-                Shape::Opo(x) => x.built.is_none() || x.built_from != self.opo_fingerprint(o.id),
-                _ => false,
-            })
-            .map(|o| o.id)
-            .collect();
-        if stale.is_empty() {
-            return;
-        }
+        // A copy kept without plan data (a file from before #987) is out of date too: the builder
+        // gives it its plan once, at the first refresh after opening.
+        let stale: Vec<u64> =
+            self.state
+                .objects
+                .iter()
+                .filter(|o| match &o.shape {
+                    Shape::Opo(x) => {
+                        x.built.is_none()
+                            || x.built_from != self.opo_fingerprint(o.id)
+                            || self.state.blocks.iter().any(|d| {
+                                Some(d.id) == x.built && d.opo.is_some() && d.plan.is_none()
+                            })
+                    }
+                    _ => false,
+                })
+                .map(|o| o.id)
+                .collect();
+        // The builder is called even with nothing stale, so that it can forget the failures of
+        // objects that are gone or fixed; with nothing stale it does no other work.
         let rebuilt = builder(self, &stale);
         self.keep_rebuilt(rebuilt);
     }
@@ -471,7 +481,7 @@ impl Document {
                 continue;
             };
             let definition = match made.shapes {
-                Some(shapes) => self.keep_built_copy(&made.key, shapes),
+                Some(shapes) => self.keep_built_copy(&made.key, shapes, made.plan),
                 None => match self.built_copy(&made.key) {
                     Some(definition) => definition,
                     None => continue,
@@ -502,7 +512,12 @@ impl Document {
 
     /// Keeps `shapes` as the built copy under `key`, in place of one kept before. Returns its
     /// definition id.
-    fn keep_built_copy(&mut self, key: &str, shapes: Vec<Shape>) -> u64 {
+    fn keep_built_copy(
+        &mut self,
+        key: &str,
+        shapes: Vec<Shape>,
+        plan: Option<crate::plan::PlanData>,
+    ) -> u64 {
         // On the first layer, as a block definition's parts drawn as their instance's are.
         let objects: Vec<Object> = (0_u64..)
             .zip(shapes)
@@ -515,6 +530,7 @@ impl Document {
             .find(|d| d.opo.as_deref() == Some(key))
         {
             kept.objects = objects;
+            kept.plan = plan;
             return kept.id;
         }
         let id = self.state.next_block;
@@ -525,6 +541,7 @@ impl Document {
             objects,
             linked: None,
             opo: Some(key.to_owned()),
+            plan,
         });
         id
     }

@@ -49,11 +49,13 @@ mod gumball;
 mod gumball_relocate;
 mod icons;
 mod inside_detail;
+mod keymap;
 mod layout;
 mod menus;
 mod mesh_preview;
 mod mouse;
 mod named_views;
+mod navigation;
 mod notices;
 mod opo_select;
 mod pan;
@@ -67,6 +69,8 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod shortcut_profile;
+mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod status_bar;
@@ -75,6 +79,7 @@ mod styles;
 mod text_edit;
 mod theme;
 mod top_bar;
+mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
@@ -422,6 +427,13 @@ impl eframe::App for Curva {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
     }
+
+    /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(checks) = self.startup.ui_checks.as_mut() {
+            raw_input.events.extend(checks.due_events());
+        }
+    }
 }
 
 impl Curva {
@@ -441,7 +453,7 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_pictures(ui.ctx());
+        self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
         self.follow_space();
@@ -523,6 +535,8 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
+    curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
@@ -568,16 +582,34 @@ fn run() -> Result<(), String> {
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
         .map(|folder| ui_pictures::UiPictures::new(std::path::Path::new(folder)));
+    // `--ui-checks <folder>`: Curva's checks, fed to itself. Everything it keeps per user goes to
+    // `<folder>\app-data`, so the owner's files are neither read nor written.
+    let options = ui_checks::Options {
+        saved_layout: arguments
+            .iter()
+            .any(|argument| argument == "--saved-layout"),
+        first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
+        check: value("--check")
+            .map_or("layouts", String::as_str)
+            .to_owned(),
+    };
+    let checks = value("--ui-checks").map(|folder| {
+        recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));
+        ui_checks::UiChecks::new(std::path::Path::new(folder), options)
+    });
+    let checking = checks.is_some();
+    // With the checks, `--open <file>` loads the model too (`.3dm`, `.dwg`, `.dxf` or `.curva`).
     let model = value("--open")
-        .filter(|_| benchmark.is_some())
+        .filter(|_| benchmark.is_some() || checking)
         .map(std::path::PathBuf::from);
     eframe::run_native(
         "Curva",
         native_options(),
         Box::new(move |context| {
             let mut app = Curva::new(context, benchmark).opened(&context.egui_ctx, file.as_deref());
-            app.startup.pictures_run = pictures.is_some();
+            app.startup.pictures_run = pictures.is_some() || checking;
             app.startup.ui_pictures = pictures;
+            app.startup.ui_checks = checks;
             if let Some(path) = model.as_deref() {
                 app.open_for_benchmark(path);
             }

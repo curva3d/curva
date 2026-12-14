@@ -8,7 +8,7 @@ mod big_turns;
 mod circles;
 mod depth;
 mod drawing;
-mod frame_log;
+pub(crate) mod frame_log;
 mod over;
 mod picture;
 mod shaders;

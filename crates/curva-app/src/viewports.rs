@@ -231,6 +231,34 @@ pub(crate) fn pane_size(rect: egui::Rect) -> [f64; 2] {
     ]
 }
 
+/// Drops the bodies and ghosted triangles of the solid preview when the origin they are measured
+/// from moves: the triangles are made again from the new origin, and a preview that has ended
+/// leaves none behind. A still origin keeps them.
+fn forget_ghosts_on_move(
+    ghosted: &mut (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
+    from: Point,
+    to: Point,
+) {
+    if from != to {
+        *ghosted = (Vec::new(), Arc::default());
+    }
+}
+
+/// The ghosted triangles of the bodies a command would make, measured from `origin`. They are made
+/// again only when the bodies change, so a still preview costs nothing.
+fn ghost_faces_of(
+    ghosted: &mut (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
+    bodies: Vec<curva_kernel::Body>,
+    origin: Point,
+) -> Arc<Vec<MeshVertex>> {
+    if bodies != ghosted.0 {
+        let meshes: Vec<curva_kernel::BodyMesh> =
+            bodies.iter().filter_map(|body| body.mesh().ok()).collect();
+        *ghosted = (bodies, Arc::new(ghost_faces(&meshes, origin)));
+    }
+    Arc::clone(&ghosted.1)
+}
+
 impl Curva {
     /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
     pub(crate) fn refresh_scene(&mut self) {
@@ -284,10 +312,7 @@ impl Curva {
             self.drawing.turns = Arc::new(parts.turns);
             self.drawing.big_turns = Arc::new(parts.big_turns);
             self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            if parts.origin != self.drawing.origin {
-                // Previews measured from the old origin are made again.
-                self.ghosted.0.clear();
-            }
+            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
             self.drawing.origin = parts.origin;
             self.drawing.objects = Arc::new(parts.objects);
             self.drawing.faces_without.0.clear();
@@ -321,12 +346,7 @@ impl Curva {
             .processor
             .preview_bodies(&self.doc, cursor, &self.typed);
         bodies.extend(extra);
-        if bodies != self.ghosted.0 {
-            let meshes: Vec<curva_kernel::BodyMesh> =
-                bodies.iter().filter_map(|body| body.mesh().ok()).collect();
-            self.ghosted = (bodies, Arc::new(ghost_faces(&meshes, self.drawing.origin)));
-        }
-        Arc::clone(&self.ghosted.1)
+        ghost_faces_of(&mut self.ghosted, bodies, self.drawing.origin)
     }
 
     /// Tells the document which plane flat objects go on: the last-used viewport's.
@@ -838,6 +858,47 @@ mod tests {
         assert!(pane.grid.iter().all(|v| v.position[2] == 5.0));
         pane.set_plane(pane.view.plane());
         assert_eq!(pane.plane, CPlane::WORLD_XY);
+    }
+
+    #[test]
+    fn ghosts_do_not_outlive_a_preview_that_ended_when_the_origin_moves() {
+        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
+        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
+        let drawn = ghost_faces_of(&mut ghosted, vec![body], [0.0; 3]);
+        assert!(!drawn.is_empty());
+        // The command ends in the same refresh that moves the origin, so no body is previewed.
+        let moved = [3000.0, 0.0, 1000.0];
+        forget_ghosts_on_move(&mut ghosted, [0.0; 3], moved);
+        let after = ghost_faces_of(&mut ghosted, Vec::new(), moved);
+        assert!(
+            after.is_empty(),
+            "{} ghosted corners are still drawn",
+            after.len()
+        );
+    }
+
+    #[test]
+    fn ghosts_of_a_still_preview_are_measured_again_from_a_moved_origin() {
+        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
+        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
+        let (from, to) = ([0.0; 3], [3000.0, 0.0, 1000.0]);
+        ghost_faces_of(&mut ghosted, vec![body.clone()], from);
+        forget_ghosts_on_move(&mut ghosted, from, to);
+        let moved = ghost_faces_of(&mut ghosted, vec![body.clone()], to);
+        let meshes = vec![body.mesh().unwrap()];
+        assert_eq!(moved.as_slice(), ghost_faces(&meshes, to).as_slice());
+        assert_ne!(moved.as_slice(), ghost_faces(&meshes, from).as_slice());
+    }
+
+    #[test]
+    fn ghosts_stay_while_the_origin_stays() {
+        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
+        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
+        let origin = [0.0; 3];
+        let first = ghost_faces_of(&mut ghosted, vec![body.clone()], origin);
+        forget_ghosts_on_move(&mut ghosted, origin, origin);
+        let again = ghost_faces_of(&mut ghosted, vec![body], origin);
+        assert!(Arc::ptr_eq(&first, &again));
     }
 
     #[test]

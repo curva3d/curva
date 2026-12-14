@@ -102,6 +102,26 @@ fn page_preview(
     }
 }
 
+/// Whether a detail prints differently from how it shows on screen: drawn as anything but
+/// wireframe, or cut by a clipping plane. The print draws every edge and applies neither (#911).
+fn prints_differently_from_screen(display: &str, clipped: bool) -> bool {
+    display != "Wireframe" || clipped
+}
+
+/// Whether any of the chosen layouts holds a detail that prints differently from the screen.
+fn any_detail_prints_differently(doc: &Document, layouts: &[u64]) -> bool {
+    layouts
+        .iter()
+        .filter_map(|id| doc.layout(*id))
+        .flat_map(|layout| layout.details.iter())
+        .any(|detail| {
+            prints_differently_from_screen(
+                &detail.display,
+                doc.clipping_plane_of(detail.frame).is_some(),
+            )
+        })
+}
+
 impl Curva {
     /// The Print panel's contents.
     pub(crate) fn print_panel(&mut self, ui: &mut egui::Ui) {
@@ -147,6 +167,9 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
+        if any_detail_prints_differently(&self.doc, &chosen) {
+            ui.label(say("ui.print.differs"));
+        }
         if !chosen.is_empty() {
             page_preview(ui, &self.doc, panel, &chosen, &say);
         }
@@ -205,5 +228,22 @@ impl Curva {
             job.to = PrintTo::Pdf(path);
             self.print(&job);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prints_differently_from_screen;
+
+    #[test]
+    fn a_wireframe_detail_prints_as_it_shows() {
+        assert!(!prints_differently_from_screen("Wireframe", false));
+    }
+
+    #[test]
+    fn a_shaded_ghosted_or_cut_detail_warns_it_prints_differently() {
+        assert!(prints_differently_from_screen("Shaded", false));
+        assert!(prints_differently_from_screen("Ghosted", false));
+        assert!(prints_differently_from_screen("Wireframe", true));
     }
 }
