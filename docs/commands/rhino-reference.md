@@ -208,7 +208,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Cone | Base center; radius; end of cone | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` `Diameter` | `2Point` `3Point` `Diameter` | partly |
 | TruncatedCone | Base center; radius; end; top radius | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` | none | partly |
 | Torus | Center; radius; second radius | `Vertical` `2Point` `3Point` `Tangent` `AroundCurve` `Diameter` `FixInnerRadius` | `2Point` `3Point` `Diameter` (at the first radius; Rhino also has its own at the second) | partly |
-| Tube | Base center; outer radius; inner radius; end of tube | `DirectionConstraint` `Diameter` `WallThickness` `BothSides` `Cap` | `BothSides` | partly |
+| Tube | Base center; outer radius; inner radius; end of tube | `DirectionConstraint` `Diameter` `WallThickness` `BothSides` `Cap` | `Diameter` `WallThickness` `BothSides` | partly |
 | Polygon | Center; corner or the middle of a side (`Mode`). `Edge`: start and end of a side, polygon to its left (`Flip`: right), corners from the end. `Star`: center, corner, second radius (Enter: the regular star's; picked: its distance only). Measured 5 December 2026 (#931) | `NumSides` `Mode` `Edge` `Star` `Flip` `Vertical` `AroundCurve` | `NumSides` `Mode` `Edge` `Star` `Flip` | partly |
 | Helix | Start of axis; end of axis; radius | `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `ReverseTwist` `Diameter` | partly |
 | Spiral | Start of axis; end; first radius; second radius | `Flat` `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `Flat` `ReverseTwist` `Diameter` | partly |
