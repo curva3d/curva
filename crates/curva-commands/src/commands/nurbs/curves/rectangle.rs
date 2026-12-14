@@ -1,7 +1,9 @@
 //! `Rectangle`, as in Rhino: two opposite corners on the plane being drawn on. Option `Center`
 //! takes the centre and a corner; `3Point` takes two corners along one side, then a point on the
-//! opposite side, so the rectangle can lie at any angle. Rhino's `EdgeMidpoint`, `Vertical`,
-//! `AroundCurve` and `Rounded` are still to come (`docs/commands/rhino-reference.md`).
+//! opposite side, so the rectangle can lie at any angle. Option `Rounded` takes two corners, then
+//! a radius (Enter takes the radius offered), and rounds every corner with a quarter arc, as Rhino 8
+//! does (#514). Rhino's `EdgeMidpoint`, `Vertical` and `AroundCurve` are still to come
+//! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -12,6 +14,7 @@ use curva_kernel::{Curve, Point, cross, dot, sub, unit};
 const SMALLEST_SIDE: f64 = 1e-9;
 const CENTER: &str = "Center";
 const THREE_POINT: &str = "3Point";
+const ROUNDED: &str = "Rounded";
 
 /// The recipe.
 #[derive(Default)]
@@ -71,7 +74,11 @@ fn ring(cx: &Context<'_>) -> Option<Vec<Point>> {
 
 impl Recipe for Rectangle {
     const NAME: &'static str = "rectangle";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(CENTER), OptionDef::mode(THREE_POINT)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::mode(CENTER),
+        OptionDef::mode(THREE_POINT),
+        OptionDef::mode(ROUNDED),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first_prompt = match cx.mode {
@@ -85,9 +92,10 @@ impl Recipe for Rectangle {
             } else {
                 "prompt.rectangle.other"
             };
-            // Two opposite corners show width × depth; 3Point's side does not. The other corner
-            // also takes a typed length, then asks for the width, as in Rhino.
-            steps.push(if cx.mode == Some(THREE_POINT) {
+            // Two opposite corners show width × depth; 3Point's side does not, and Rounded takes
+            // two corners only (a typed length with it is not measured yet). The other corner
+            // otherwise also takes a typed length, then asks for the width, as in Rhino.
+            steps.push(if matches!(cx.mode, Some(THREE_POINT | ROUNDED)) {
                 StepDef::point(other).from(a).offering(&[])
             } else {
                 StepDef::point_or_number(other)
@@ -107,6 +115,9 @@ impl Recipe for Rectangle {
                         .from(b)
                         .offering(&[]),
                 );
+            }
+            if cx.mode == Some(ROUNDED) && point(cx, 1).is_some() {
+                steps.push(StepDef::number("prompt.rectangle.radius").remembered("Radius", 1.0));
             }
         }
         steps
@@ -139,6 +150,20 @@ impl Recipe for Rectangle {
         };
         let rectangle = Curve::polyline(corners, true)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        // Rounded: each corner becomes a quarter arc of the radius answered last. Until that is
+        // answered, the plain rectangle shows only as a guide.
+        let rectangle = match (cx.mode, cx.values.get(2)) {
+            (Some(ROUNDED), Some(Value::Number(radius))) => rectangle
+                .fillet_corners(*radius)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?,
+            (Some(ROUNDED), _) => {
+                return Ok(Made {
+                    guides: vec![rectangle],
+                    ..Made::default()
+                });
+            }
+            _ => rectangle,
+        };
         Ok(Made {
             add: vec![Shape::Curve(rectangle)],
             message: Some(Message::new("done.rectangle")),
@@ -151,6 +176,7 @@ impl Recipe for Rectangle {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
+    use curva_kernel::Curve;
 
     #[test]
     fn makes_a_closed_rectangle_of_the_right_size() {
@@ -214,5 +240,39 @@ mod tests {
             curva_kernel::gap(points[2], [-1.0, 7.0, 0.0]) < 1e-9,
             "{points:?}"
         );
+    }
+
+    #[test]
+    fn rounded_corners_are_quarter_arcs_of_the_typed_radius_as_in_rhino() {
+        // Measured in Rhino 8 (#514): 10 by 5 with radius 2 gives one closed curve of length
+        // 26.566370614359172, made of sides 6, 1, 6 and 1 and four quarter arcs of radius 2.
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "rounded", "0,0", "10,5", "2"]);
+        let curve = doc.state().objects[0].curve().unwrap();
+        assert!((curve.length().unwrap() - 26.566_370_614_359_172).abs() < 1e-9);
+        let Curve::Compound { segments } = curve else {
+            panic!("the rounded rectangle is not a joined curve");
+        };
+        assert_eq!(segments.len(), 8);
+        let arcs = segments
+            .iter()
+            .filter(|s| matches!(s, Curve::Arc { .. }))
+            .count();
+        assert_eq!(arcs, 4);
+    }
+
+    #[test]
+    fn rounded_defaults_to_radius_one_and_remembers_the_last_radius() {
+        // Rhino 8 showed this in a scripted run (#514), not yet checked by hand: Enter at the radius
+        // takes 1.000, and after a typed 2 the next radius is offered as <2.000>.
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "rounded", "0,0", "10,5", ""]);
+        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
+        assert!((length - 28.283_185_307_179_586).abs() < 1e-9);
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "rounded", "0,0", "10,5", "2"]);
+        run(&mut doc, &["rectangle", "rounded", "20,0", "30,5", ""]);
+        let length = doc.state().objects[1].curve().unwrap().length().unwrap();
+        assert!((length - 26.566_370_614_359_172).abs() < 1e-9);
     }
 }

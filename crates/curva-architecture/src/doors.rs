@@ -93,7 +93,7 @@ impl DoorPlacement {
 }
 
 /// Every control point of a solid.
-fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
+pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
     match b {
         OpoBody::Extrusion { outer, holes, .. } => {
             for l in std::iter::once(outer).chain(holes) {
