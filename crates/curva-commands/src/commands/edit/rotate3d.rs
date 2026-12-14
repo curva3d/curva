@@ -33,6 +33,8 @@ impl Recipe for Rotate3D {
         OptionDef::toggle(COPY, false),
         OptionDef::last_line(USE_LAST_AXIS),
     ];
+    // Each copy goes in as its angle is given, so Escape keeps those made, as Rhino's do.
+    const PLACES_AS_IT_GOES: bool = true;
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.rotate.objects").offering(&[])];
@@ -194,6 +196,17 @@ mod tests {
         assert_eq!(starts(&doc).len(), 3);
         assert!(doc.undo());
         assert_eq!(starts(&doc), vec![[0.0, 1.0, 0.0]]);
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_made_as_rhino_does() {
+        let mut doc = selected_line();
+        let mut processor = run(
+            &mut doc,
+            &["rotate3d", "0,0,0", "1,0,0", "copy", "30", "60"],
+        );
+        processor.cancel(&mut doc);
+        assert_eq!(starts(&doc).len(), 3);
     }
 
     #[test]
