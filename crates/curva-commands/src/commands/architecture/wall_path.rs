@@ -163,8 +163,10 @@ mod tests {
         args.extend_from_slice(points);
         args.push("");
         crate::commands::run(&mut doc, &args);
-        let wall = walls_of(&doc)[0];
-        wall_volume(&doc, wall)
+        walls_of(&doc)
+            .into_iter()
+            .map(|wall| wall_volume(&doc, wall))
+            .sum()
     }
 
     /// Two walls drawn as the wall command draws them, A along x then B up from its end: the
