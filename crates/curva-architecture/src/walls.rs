@@ -385,7 +385,7 @@ pub(crate) fn build_runs_on(
         return Err(WallError(format!("height {} mm", s.height)));
     }
     let (library, wall) = wall_type()?;
-    let (paths, bases, counted) = pieces(runs);
+    let (paths, bases, counted, lifts) = pieces(runs);
     let walls = paths
         .iter()
         .map(|(path, values)| {
@@ -408,8 +408,9 @@ pub(crate) fn build_runs_on(
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
     let mut built = Built::default();
-    add_walls(&scene, &bases, &mut built, threads)?;
-    doors::add(&scene, &placed, doors, &bases, &mut built)?;
+    let wall_bases: Vec<f64> = bases.iter().zip(&lifts).map(|(b, l)| b + l).collect();
+    add_walls(&scene, &wall_bases, &mut built, threads)?;
+    doors::add(&scene, &placed, doors, &bases, &lifts, &mut built)?;
     Ok(built)
 }
 
@@ -436,9 +437,10 @@ type Piece = (Value, Map<String, Value>);
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
 /// and values, its base height (millimetres), and the pieces as doors count them.
-pub(crate) fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
+pub(crate) fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted, Vec<f64>) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
+    let mut lifts = Vec::new();
     let mut counted = Counted::new();
     for (run, settings, stored) in runs {
         let Some(first) = run.first() else { continue };
@@ -454,11 +456,23 @@ pub(crate) fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
             let (a, b) = ([a[0] / MM, a[1] / MM], [b[0] / MM, b[1] / MM]);
             counted.push(Some((paths.len(), a, b, settings.flip)));
             let (s, e) = if settings.flip { (b, a) } else { (a, b) };
-            paths.push((json!([s, e]), values.clone()));
+            // OPO builds the wall at its path; the base_offset lift is applied after the scene, to
+            // the walls and the doors alike, so the doors cut the walls at their lifted height.
+            let mut opo = values.clone();
+            opo.remove("base_offset");
+            paths.push((json!([s, e]), opo));
+            // The wall stands at its base_offset above its path: metres in the value, mm here.
+            lifts.push(
+                values
+                    .get("base_offset")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+                    * MM,
+            );
             bases.push(first[2]);
         }
     }
-    (paths, bases, counted)
+    (paths, bases, counted, lifts)
 }
 
 /// One wall's solid, its layer hatches and what building them did.
@@ -925,7 +939,7 @@ mod straight_paths {
     /// The OPO solids of the walls and doors, as the builder makes them.
     fn wall_parts(runs: &[Run], doors: &[DoorPlacement]) -> Vec<opo_engine::Body> {
         let (library, wall) = wall_type().expect("the wall type loads");
-        let (paths, _bases, counted) = pieces(runs);
+        let (paths, _bases, counted, _lifts) = pieces(runs);
         let walls: Vec<_> = paths
             .iter()
             .map(|(path, values)| {

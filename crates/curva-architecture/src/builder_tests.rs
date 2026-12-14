@@ -967,3 +967,68 @@ fn a_wall_with_a_door_has_its_hand_computed_volume_at_5_m_and_50_m() {
         );
     }
 }
+
+#[test]
+fn a_base_offset_moves_the_door_and_its_opening_with_the_wall() {
+    let (mut doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let volume_before = volume(&shapes(&doc, wall));
+    let (wall_base, _) = wall_extent(&doc, wall);
+    let (door_base, _) = wall_extent(&doc, door);
+    for lift in [0.5, -0.3] {
+        doc.edit_opo(wall, |object| {
+            object
+                .values
+                .insert("base_offset".into(), serde_json::json!(lift));
+        });
+        let (wall_now, _) = wall_extent(&doc, wall);
+        let (door_now, _) = wall_extent(&doc, door);
+        let moved = lift * 1000.0;
+        assert!(
+            (wall_now[2] - wall_base[2] - moved).abs() < 0.01,
+            "wall {wall_now:?}"
+        );
+        assert!(
+            (door_now[2] - door_base[2] - moved).abs() < 0.01,
+            "door base {} did not move by {moved} with the wall (base {})",
+            door_now[2],
+            door_base[2]
+        );
+        // The opening is cut where the door is, so the wall's volume does not change.
+        let volume_now = volume(&shapes(&doc, wall));
+        assert!(
+            (volume_now - volume_before).abs() < 1e3,
+            "volume {volume_now} with base {lift} m, {volume_before} without"
+        );
+    }
+}
+
+#[test]
+fn undo_takes_back_a_base_offset_and_the_door_with_it() {
+    let (mut doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let (door_before, _) = wall_extent(&doc, door);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("base_offset".into(), serde_json::json!(-0.3));
+    });
+    let (door_lowered, _) = wall_extent(&doc, door);
+    assert!((door_lowered[2] - door_before[2] + 300.0).abs() < 0.01);
+    assert!(doc.undo(), "the edit is one undo step");
+    let (door_after, _) = wall_extent(&doc, door);
+    assert!(
+        (door_after[2] - door_before[2]).abs() < 0.01,
+        "{door_after:?} vs {door_before:?}"
+    );
+}
