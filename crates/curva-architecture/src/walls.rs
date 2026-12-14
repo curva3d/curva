@@ -21,6 +21,10 @@ const WALL_TEMPLATE: &[u8] = include_bytes!("../assets/IfcWall/object.ifcx");
 /// The key the built-in wall type goes by in a document.
 pub const WALL_TYPE: &str = "IfcWall";
 
+/// The built-in wall type's name as an architect sees it in a type list. The asset is titled
+/// "Wall (class template)"; the suffix is the library's, not the type's.
+pub const WALL_TYPE_NAME: &str = "Wall";
+
 /// The built-in wall type's file, as a document keeps it.
 #[must_use]
 pub fn wall_type_file() -> &'static [u8] {
@@ -110,7 +114,7 @@ pub enum Detail {
 }
 
 impl Detail {
-    fn lod(self) -> Lod {
+    pub(crate) fn lod(self) -> Lod {
         match self {
             Detail::Low => Lod::Low,
             Detail::Medium => Lod::Medium,
@@ -327,6 +331,12 @@ pub fn build(
 /// settings the user has changed, layers and offsets among them).
 pub type Run = (Vec<Point>, WallSettings, Map<String, Value>);
 
+/// A wall as the builder and the IFC export take it: its path, the settings its values make, and
+/// the values themselves, which win over the settings where they have them.
+pub(crate) fn run_of(path: Vec<Point>, values: &Map<String, Value>) -> Run {
+    (path, WallSettings::from_values(values), values.clone())
+}
+
 /// Walls as [`build`] makes them, each run with settings of its own: walls of different heights
 /// or alignments, joined where they meet. A run's stored values go over its settings' own, so
 /// every setting OPO's wall type defines reaches the wall.
@@ -408,7 +418,7 @@ type Piece = (Value, Map<String, Value>);
 
 /// The runs cut into straight pieces: each wall's path for OPO (metres, reversed when flipped)
 /// and values, its base height (millimetres), and the pieces as doors count them.
-fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
+pub(crate) fn pieces(runs: &[Run]) -> (Vec<Piece>, Vec<f64>, Counted) {
     let mut paths = Vec::new();
     let mut bases = Vec::new();
     let mut counted = Counted::new();
