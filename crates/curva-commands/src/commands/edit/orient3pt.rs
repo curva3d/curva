@@ -3,7 +3,7 @@
 //! the first reference point, by the ratio of the first pair of target distances to the first pair
 //! of reference distances, as Rhino does, and then turns them.
 
-use super::orient::{Plan, Stretch, apply, length};
+use super::orient::{Plan, Stretch, again, apply, length, oriented};
 use crate::commands::{
     ask_objects, ask_point, flip_option, geometry_failed, ghost_bodies, ghosts, guide,
     objects_or_selection, option_on, unexpected, yes_no,
@@ -24,12 +24,20 @@ const KEYS: [&str; 6] = [
     "prompt.orient3pt.target2",
     "prompt.orient3pt.target3",
 ];
+/// The three target questions once `Copy` has placed copies, when Enter ends the command.
+const TARGETS_AGAIN: [&str; 3] = [
+    "prompt.orient3pt.target1.again",
+    "prompt.orient3pt.target2.again",
+    "prompt.orient3pt.target3.again",
+];
 
 /// The running command.
 #[derive(Default)]
 pub struct Orient3Pt {
     ids: Option<Vec<u64>>,
     points: Vec<Point>,
+    /// How many times `Copy` has placed copies in this run.
+    placed: usize,
 }
 
 /// The plan that takes the three reference points `points[..3]` onto the three targets, the last
@@ -86,8 +94,12 @@ impl Orient3Pt {
         };
         let count = self.points.len();
         match count {
+            3 if self.placed > 0 => again(with_options(TARGETS_AGAIN[0], Vec::new())),
             0 | 3 => with_options(KEYS[count], Vec::new()),
             1 | 2 => ask_point(KEYS[count], vec![self.points[0]]),
+            _ if self.placed > 0 => {
+                again(ask_point(TARGETS_AGAIN[count - 3], vec![self.points[3]]))
+            }
             _ => ask_point(KEYS[count], vec![self.points[3]]),
         }
     }
@@ -108,6 +120,7 @@ impl Command for Orient3Pt {
                 return self.ask(doc);
             }
             Some(Answer::Point(at)) => at,
+            Some(Answer::Empty) if self.placed > 0 => return oriented(&ids),
             _ => return unexpected(),
         };
         if self.points.len() == 5 {
@@ -116,15 +129,22 @@ impl Command for Orient3Pt {
             };
             let copy = option_on(doc, COPY_KEY);
             return match apply(doc, &ids, copy, &plan) {
-                Ok(()) => Step::Done(Some(Message::with(
-                    "done.orient",
-                    vec![ids.len().to_string()],
-                ))),
+                // With `Copy` the targets are asked again, for another copy of the originals.
+                Ok(()) if copy => {
+                    self.placed += 1;
+                    self.points.truncate(3);
+                    self.ask(doc)
+                }
+                Ok(()) => oriented(&ids),
                 Err(error) => geometry_failed(&error),
             };
         }
         self.points.push(at);
         self.ask(doc)
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -239,6 +259,35 @@ mod tests {
         );
         assert_eq!(doc.state().objects.len(), 2);
         assert_eq!(*doc.state().objects[0].curve().unwrap(), original);
+    }
+
+    #[test]
+    fn copy_repeats_each_three_targets_until_enter_and_escape_keeps_them() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::circle([1.0, 1.0, 0.0], 1.0).unwrap());
+        doc.select(&[id]);
+        let mut processor = run(
+            &mut doc,
+            &[
+                "orient3pt",
+                "copy",
+                "0,0",
+                "2,0",
+                "0,2",
+                "5,0,0",
+                "5,2,0",
+                "5,0,2",
+                "9,0,0",
+                "9,2,0",
+                "9,0,2",
+            ],
+        );
+        assert!(processor.is_running());
+        assert_eq!(doc.state().objects.len(), 3);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]
