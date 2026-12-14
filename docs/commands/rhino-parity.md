@@ -35,8 +35,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
 | Points | partly | Options to come: `MarkPoints` |
-| Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
-| Spiral | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
+| Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch` |
+| Spiral | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch` |
 | Conic | partly | Rho is typed; `Perpendicular`, `Tangent` and a point to pass through to come |
 | Parabola | partly | Options to come: `Vertex`, `Marks`, `FocusMarks`, `HalfParabola` |
 | Hyperbola | partly | From the centre only; `FromFocus`, `Coefficients`, `Vertices` and `Marks` to come |
