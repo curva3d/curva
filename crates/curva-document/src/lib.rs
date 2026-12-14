@@ -31,6 +31,7 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
@@ -509,17 +510,6 @@ impl Document {
         let step = self.step(before, selection);
         self.undo.push(step);
         self.trim_undo();
-    }
-
-    /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
-    /// its real size, as Rhino offers; otherwise the numbers stay as they are.
-    pub fn set_unit(&mut self, unit: Unit, scale: bool) {
-        let factor = self.state.unit.millimetres() / unit.millimetres();
-        if scale && (factor - 1.0).abs() > f64::EPSILON {
-            let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
-            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
-        }
-        self.state.unit = unit;
     }
 
     /// Sets how feet and inches are shown.

@@ -246,6 +246,20 @@ const UNITS: [(&[&str], f64); 6] = [
     (&["kilometres", "kilometers", "km"], 1_000_000.0),
 ];
 
+impl crate::Document {
+    /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
+    /// its real size, as Rhino offers; otherwise the numbers stay as they are.
+    pub fn set_unit(&mut self, unit: Unit, scale: bool) {
+        let factor = self.state.unit.millimetres() / unit.millimetres();
+        if scale && (factor - 1.0).abs() > f64::EPSILON {
+            let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
+            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
+            self.scale_levels(factor);
+        }
+        self.state.unit = unit;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
