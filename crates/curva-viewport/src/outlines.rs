@@ -374,15 +374,24 @@ impl MeshCache {
             .filter_map(|object| Some((object.id, object.shape.body()?)))
             .filter(|(id, body)| self.held.get(id).is_none_or(|(held, ..)| held != *body))
             .collect();
+        // Runs of bodies, each on an engine of its own, as drawn_at_once does: on the process's one
+        // engine the bodies' meshes wait for one another (#1190).
+        let run_len = (wanted.len() / (rayon::current_num_threads().max(1) * 2)).max(1);
         let made: Vec<_> = wanted
-            .par_iter()
-            .filter_map(|(id, body)| {
-                Some((
-                    *id,
-                    (*body).clone(),
-                    body.shared_mesh().ok()?,
-                    body.is_solid(),
-                ))
+            .par_chunks(run_len)
+            .flat_map_iter(|run| {
+                curva_kernel::parallel::on_own_engine(|| {
+                    run.iter()
+                        .filter_map(|(id, body)| {
+                            Some((
+                                *id,
+                                (*body).clone(),
+                                body.shared_mesh().ok()?,
+                                body.is_solid(),
+                            ))
+                        })
+                        .collect::<Vec<_>>()
+                })
             })
             .collect();
         for (id, body, mesh, solid) in made {
