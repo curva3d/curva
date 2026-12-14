@@ -68,7 +68,7 @@ mod rebuild;
 mod rebuild_closed;
 mod record_io;
 mod unroll_all;
-pub use record_io::{from_record_curve, to_record_curve, to_record_spline};
+pub use record_io::{from_record_curve, keeps_quick_reading, to_record_curve, to_record_spline};
 /// The engine's portable B-rep record, for reading and writing other formats.
 pub use solidcore_record::brep as record;
 mod face_surfaces;
