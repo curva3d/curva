@@ -2,8 +2,9 @@
 //! included, as Rhino 8 takes them (a face of exactly either end is taken). Each face's area is
 //! the sum of its fan triangles' areas; rectangles were measured in Rhino 8, n-gons were not.
 //!
-//! Rhino 8's option names, defaults and prompt wording for this command are not measured yet
-//! (**to confirm on screen**). This is the test only; the command's options are not wired.
+//! The command is ExtractMeshFacesByArea in curva-commands (`commands/mesh/extract_by_area.rs`),
+//! which chooses the meshes and sets the limits; its options and what Rhino 8 measured are in
+//! `docs/commands/rhino-reference.md`.
 
 use crate::{Mesh, Point};
 
