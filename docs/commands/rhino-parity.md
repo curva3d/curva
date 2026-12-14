@@ -78,7 +78,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | RemoveControlPoint | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOn | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOff | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SetPt | partly | Options to come: `Alignment`. `Copy` is in, one copy per run (Rhino repeats it) |
+| SetPt | partly | Options to come: `Alignment`. `Copy` is in and repeats until Enter |
 | Smooth | partly | Options to come: `SmoothX`, `SmoothY`, `SmoothZ`, `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
 | Fair | done |  |
 | Dir | partly | Options to come: `FlipAll`, `UReverse`, `VReverse`, `SwapUV` |
@@ -166,8 +166,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Scale2D | partly | Options to come: none; a typed number at the second reference point is not checked yet |
 | ScaleNU | partly | Options to come: none; the reference-point form for X is not accepted yet |
 | Mirror | partly | Options to come: `3Point`, `ZAxis`, `Object` |
-| Orient | partly | `Copy` and `Scale` are in; Copy makes one copy per run (Rhino repeats it until Enter) |
-| Orient3Pt | partly | `Copy` and `Scale` are in; Copy makes one copy per run (Rhino repeats it until Enter) |
+| Orient | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
+| Orient3Pt | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
 | Array | partly | Options to come: `Mode`, `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
 | ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview`, `StepAngle`, `Rotate`, `ZOffset` |
 | ArrayCrv | partly | Options to come: `Basepoint`, `Items`, `Distance`, `Orientation` |
