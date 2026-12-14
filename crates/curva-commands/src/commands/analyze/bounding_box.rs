@@ -19,7 +19,7 @@ impl Command for BoundingBox {
             .objects
             .iter()
             .filter(|o| chosen.contains(&o.id))
-            .filter_map(|o| o.shape.bounds())
+            .filter_map(|o| crate::commands::edit::support::bounds_of(doc, o))
             .collect();
         let Some((low, high)) = boxes.into_iter().reduce(|(lo, hi), (l, h)| {
             (
@@ -115,5 +115,42 @@ mod tests {
         );
         let made = doc.state().objects.last().unwrap().shape.body().unwrap();
         assert!((made.volume().unwrap() - 1000.0).abs() < 1e-6);
+    }
+
+    /// A wall is an OPO object: its extent is its built copy's, so its box is the wall's size.
+    #[test]
+    fn a_wall_is_measured() {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
+        let mut wall = curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
+            .with_input(
+                curva_document::opo::PATH,
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            );
+        wall.values = curva_architecture::walls::WallSettings::default().values();
+        let id = doc.add_opo(wall);
+        doc.refresh_history();
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["boundingbox"]);
+        assert!(
+            processor.log()[0].contains("5000.000"),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    /// A block is measured by what it draws, not skipped.
+    #[test]
+    fn a_block_is_measured() {
+        let mut doc = Document::default();
+        let cube = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap());
+        let (_, instance) = doc.define_block("Cube".to_owned(), [0.0; 3], &[cube]);
+        doc.select(&[instance]);
+        let processor = run(&mut doc, &["boundingbox"]);
+        assert!(
+            processor.log()[0].contains("10.000 x 10.000 x 10.000"),
+            "{:?}",
+            processor.log()
+        );
     }
 }

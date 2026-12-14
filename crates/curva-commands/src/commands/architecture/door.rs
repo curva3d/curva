@@ -1,28 +1,30 @@
 //! `Door` (spec `docs/specs/opo-walls-and-doors.md` §3): move over a wall and the door follows the
 //! pointer along it, already cut in, its swing showing; a click places it. A typed number places it
-//! that far from the nearer end of the wall under the pointer. Options: `Hinge` (Left, Right) and
-//! `Opens` (In: towards the side of the wall the pointer is on; Out: away from it).
+//! that far from the nearer end of the wall under the pointer. Options: `Width` and `Height` (the
+//! door's nominal size), `Hinge` (Left, Right) and `Opens` (In: towards the side of the wall the
+//! pointer is on; Out: away from it).
 //!
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
-//! it slides along its wall. Type, width and height wait for door types (spec §2).
+//! it slides along its wall. Other door types wait for a type library (spec §2).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
-use curva_architecture::doors::DOOR_TYPE;
+use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
+const WIDTH: &str = "Width";
+const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
 
+/// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
+const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
+
 /// How far from a wall's drawn line, in millimetres, the pointer still picks it.
 const REACH: f64 = 1000.0;
-
-/// How far a door's middle keeps from the ends of its wall, in millimetres: half a door's width,
-/// so it stays whole in the wall.
-const FROM_END: f64 = 500.0;
 
 /// The recipe.
 #[derive(Default)]
@@ -30,8 +32,12 @@ pub struct Door;
 
 impl Recipe for Door {
     const NAME: &'static str = "door";
-    const OPTIONS: &'static [OptionDef] =
-        &[OptionDef::name(HINGE, "Left"), OptionDef::name(OPENS, "In")];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::name(HINGE, "Left"),
+        OptionDef::name(OPENS, "In"),
+    ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
@@ -42,11 +48,12 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::point_or_number("prompt.door.place").offering(&[HINGE, OPENS])]
+        vec![StepDef::point_or_number("prompt.door.place").offering(&[WIDTH, HEIGHT, HINGE, OPENS])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let Some(host) = host(cx) else {
+        let size = size(cx);
+        let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
@@ -54,24 +61,39 @@ impl Recipe for Door {
             };
         };
         if cx.previewing {
-            let add = door_preview(cx.doc, host.wall, host)
+            let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             return Ok(Made {
                 add,
                 ..Made::default()
             });
         }
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
+        door.values = size.values();
         Ok(Made {
-            add: vec![Shape::Opo(OpoObject::new(DOOR_TYPE).hosted(host))],
+            add: vec![Shape::Opo(door)],
             message: Some(Message::new("done.door")),
             ..Made::default()
         })
     }
 }
 
+/// The size the options ask for, in millimetres: only what differs from the type's.
+fn size(cx: &Context<'_>) -> DoorSize {
+    let unit = cx.doc.state().unit.millimetres();
+    let own = |option: &str, of_type: f64| {
+        let mm = cx.number(option) * unit;
+        ((mm - of_type).abs() > 1e-6).then_some(mm)
+    };
+    DoorSize {
+        width: own(WIDTH, TYPE_SIZE[0]),
+        height: own(HEIGHT, TYPE_SIZE[1]),
+    }
+}
+
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
 /// which way it hinges and opens.
-fn host(cx: &Context<'_>) -> Option<Host> {
+fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
     let reach = REACH / unit;
     let (at, typed) = match cx.values.first() {
@@ -87,7 +109,9 @@ fn host(cx: &Context<'_>) -> Option<Host> {
         Some(n) => length - n,
         None => pick.distance,
     };
-    let margin = (FROM_END / unit).min(length / 2.0);
+    // Half its width from either end, so it stays whole in the wall.
+    let half = size.width.unwrap_or(TYPE_SIZE[0]) / 2.0 + 50.0;
+    let margin = (half / unit).min(length / 2.0);
     Some(Host {
         hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
         swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
@@ -186,5 +210,28 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+
+    #[test]
+    fn width_and_height_are_kept_with_the_door_and_keep_it_in_the_wall() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["door", "width", "1200", "height", "2400", "4900,300"],
+        );
+        let door = doc.state().objects.last().unwrap().id;
+        let object = doc.opo_object(door).unwrap();
+        assert_eq!(object.values["nominal_width"], 1.2);
+        assert_eq!(object.values["nominal_height"], 2.4);
+        // Half its width and a little from the end.
+        assert_eq!(object.host.unwrap().distance, 4350.0);
+    }
+
+    #[test]
+    fn a_door_of_the_type_size_keeps_no_values_of_its_own() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "2000,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        assert!(doc.opo_object(door).unwrap().values.is_empty());
     }
 }

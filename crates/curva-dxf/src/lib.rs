@@ -14,6 +14,7 @@ mod export;
 pub mod format;
 mod import;
 mod layouts;
+mod lost;
 mod meshes;
 mod ocs;
 mod units;
@@ -22,7 +23,8 @@ pub use export::export;
 pub(crate) use export::*;
 pub use format::Format;
 pub(crate) use import::*;
-pub use import::{import, read};
+pub use import::{Drawing, import, read, read_drawing};
+pub(crate) use lost::*;
 pub(crate) use ocs::*;
 pub(crate) use units::*;
 
@@ -44,6 +46,18 @@ pub(crate) type P = curva_kernel::Point;
 
 /// The application name Rhino keeps objects' user text under in DXF and DWG.
 pub(crate) const RHINO_APP: &str = "Rhino";
+
+/// The application name an object's name is kept under in DXF and DWG. Curva's own: Rhino's DXF
+/// does not show that it keeps names this way, so Rhino may ignore it (#1149).
+pub(crate) const NAME_APP: &str = "Curva";
+
+/// An object's name from its XDATA under `NAME_APP`: the first text value, if any.
+pub(crate) fn name_in(values: &[XDataValue]) -> Option<String> {
+    values.iter().find_map(|value| match value {
+        XDataValue::String(name) if !name.is_empty() => Some(name.clone()),
+        _ => None,
+    })
+}
 
 /// User text from Rhino's XDATA: each key and value is a pair of strings in braces.
 pub(crate) fn user_text_in(values: &[XDataValue]) -> Vec<(String, String)> {
@@ -364,6 +378,205 @@ mod tests {
     }
 
     #[test]
+    fn exact_circles_and_arcs_go_out_as_circles_and_arcs_and_come_back() {
+        // A circle or an arc held as a NURBS curve, as Rhino's are, goes out as a CIRCLE or an ARC
+        // and not as an ELLIPSE from 315 to 675 degrees (#1184). A circle or arc Curva holds as
+        // one, a true ellipse and a spline go out as they did.
+        let mut doc = Document::default();
+        doc.add(
+            Curve::circle([1.0, 2.0, 0.0], 3.0)
+                .unwrap()
+                .to_nurbs()
+                .unwrap(),
+        );
+        doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [2.0, 0.0, 0.0],
+                [0.0, 2.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap()
+            .to_nurbs()
+            .unwrap(),
+        );
+        doc.add(Curve::circle([5.0, 0.0, 0.0], 1.0).unwrap());
+        doc.add(Curve::ellipse([0.0; 3], [6.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        doc.add(
+            Curve::interpolated(
+                vec![[0.0; 3], [1.0, 2.0, 0.0], [3.0, 1.0, 0.0], [4.0, 0.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut kinds: Vec<&str> = cad
+                .entities()
+                .filter_map(|e| match e {
+                    EntityType::Circle(_) => Some("circle"),
+                    EntityType::Arc(_) => Some("arc"),
+                    EntityType::Ellipse(_) => Some("ellipse"),
+                    EntityType::Spline(_) => Some("spline"),
+                    _ => None,
+                })
+                .collect();
+            kinds.sort_unstable();
+            assert_eq!(
+                kinds,
+                ["arc", "circle", "circle", "ellipse", "spline"],
+                "{format:?}"
+            );
+            let mut radii: Vec<f64> = cad
+                .entities()
+                .filter_map(|e| match e {
+                    EntityType::Circle(c) => Some(c.radius),
+                    _ => None,
+                })
+                .collect();
+            radii.sort_by(f64::total_cmp);
+            assert_eq!(radii.len(), 2, "{format:?}");
+            assert!(
+                (radii[0] - 1.0).abs() < 1e-9 && (radii[1] - 3.0).abs() < 1e-9,
+                "{format:?}: {radii:?}"
+            );
+            let arc = cad
+                .entities()
+                .find_map(|e| match e {
+                    EntityType::Arc(a) => Some(a),
+                    _ => None,
+                })
+                .expect("the arc");
+            assert!((arc.radius - 2.0).abs() < 1e-9, "{format:?}");
+            let turn = (arc.end_angle - arc.start_angle).rem_euclid(std::f64::consts::TAU);
+            assert!(
+                (turn - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+                "{format:?}: a quarter"
+            );
+            let mut back = Document::default();
+            let report = import(&cad, &mut back);
+            assert_eq!(report.brought, vec![("curves".to_owned(), 5)], "{format:?}");
+            assert!(
+                close(&ends(&doc), &ends(&back)),
+                "{format:?}: the same ends"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_circles_and_arcs_inside_a_block_go_out_as_circles_and_arcs() {
+        // A block holds its objects moved to its base, as NURBS curves; an exact circle or arc in
+        // one goes out as a CIRCLE or an ARC in both files, as one outside a block does (#1184).
+        let mut doc = Document::default();
+        let ring = doc.add(Curve::circle([0.0; 3], 3.0).unwrap());
+        let quarter = doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [2.0, 0.0, 0.0],
+                [0.0, 2.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        doc.define_block("Ring".to_owned(), [0.0; 3], &[ring, quarter]);
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut kinds: Vec<&str> = cad
+                .entities_in_block("Ring")
+                .filter_map(|e| match e {
+                    EntityType::Circle(_) => Some("circle"),
+                    EntityType::Arc(_) => Some("arc"),
+                    EntityType::Ellipse(_) => Some("ellipse"),
+                    EntityType::Spline(_) => Some("spline"),
+                    _ => None,
+                })
+                .collect();
+            kinds.sort_unstable();
+            assert_eq!(kinds, ["arc", "circle"], "{format:?}");
+            let radius = cad
+                .entities_in_block("Ring")
+                .find_map(|e| match e {
+                    EntityType::Circle(c) => Some(c.radius),
+                    _ => None,
+                })
+                .expect("the circle");
+            assert!((radius - 3.0).abs() < 1e-9, "{format:?}: {radius}");
+            let arc = cad
+                .entities_in_block("Ring")
+                .find_map(|e| match e {
+                    EntityType::Arc(a) => Some(a),
+                    _ => None,
+                })
+                .expect("the arc");
+            assert!((arc.radius - 2.0).abs() < 1e-9, "{format:?}");
+            let turn = (arc.end_angle - arc.start_angle).rem_euclid(std::f64::consts::TAU);
+            assert!(
+                (turn - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+                "{format:?}: a quarter"
+            );
+        }
+    }
+
+    #[test]
+    fn block_contents_keep_their_layer_as_dxf_and_dwg() {
+        // Objects inside a block keep their layer, Default, in both files. Layer 0 inside a block
+        // means the layer the block is placed on, so a 0 here changes colour and visibility (#1184).
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let inside = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.define_block("Door".to_owned(), [0.0; 3], &[inside]);
+        let layer_of = |e: &EntityType| e.common().layer.clone();
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let in_block: Vec<String> = cad
+                .entities_in_block("Door")
+                .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)))
+                .map(layer_of)
+                .collect();
+            assert_eq!(in_block, ["Default"], "{format:?}: inside the block");
+            let lines: Vec<String> = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Line(_)))
+                .map(layer_of)
+                .collect();
+            assert!(
+                !lines.is_empty() && lines.iter().all(|layer| layer == "Default"),
+                "{format:?}: the lines are on {lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_block_description_goes_out_and_comes_back_as_dxf_and_dwg() {
+        // A block keeps its description in DXF and in DWG, and reads it back (#1184).
+        let mut doc = Document::default();
+        let inside = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (definition, _) = doc.define_block("Door".to_owned(), [0.0; 3], &[inside]);
+        doc.set_block_description(definition, "Hinged, 900 mm".to_owned());
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, report) = export(&doc, None, format).unwrap();
+            assert!(report.skipped.is_empty(), "{report:?}");
+            let cad = read(&bytes, format).unwrap();
+            let record = cad.block_records.get("Door").expect("the block");
+            assert_eq!(record.description, "Hinged, 900 mm", "{format:?}");
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let block = back
+                .state()
+                .blocks
+                .iter()
+                .find(|b| b.name == "Door")
+                .expect("the block comes back");
+            assert_eq!(block.description, "Hinged, 900 mm", "{format:?}");
+        }
+    }
+
+    #[test]
     fn what_cannot_go_is_reported() {
         let mut doc = Document::default();
         doc.add_shape(Shape::Body(
@@ -491,6 +704,32 @@ mod tests {
                 Some("{60} min"),
                 "{format:?}"
             );
+        }
+    }
+
+    #[test]
+    fn object_names_go_out_and_come_back_as_dxf_and_dwg() {
+        // #1149: a name survives a write and a read-back in Curva, and an unnamed object stays
+        // unnamed.
+        let mut doc = Document::default();
+        let wall = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let door = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0, 10.0, 0.0], [10.0, 10.0, 0.0]).unwrap());
+        doc.set_object_name(wall, "wall-A");
+        doc.set_object_name(door, "locked-obj");
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let mut names: Vec<String> = back
+                .state()
+                .objects
+                .iter()
+                .map(|object| object.name.clone())
+                .collect();
+            names.sort();
+            assert_eq!(names, ["", "locked-obj", "wall-A"], "{format:?}");
         }
     }
 

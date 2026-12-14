@@ -4,7 +4,7 @@
 //! Like saved views, a model's styles are kept in the file but are not part of undo: the Style
 //! panel keeps its own undo.
 
-use super::{BUILT_IN, ViewStyle};
+use super::{BUILT_IN, Part, ViewStyle};
 use crate::Document;
 use std::borrow::Cow;
 use std::fmt;
@@ -104,6 +104,29 @@ impl Document {
             Some(held) => *held = style,
             None => self.styles.push(style),
         }
+        Ok(())
+    }
+
+    /// The style the model's style `name` was copied from, if it is still there: a built-in or
+    /// the model's own.
+    #[must_use]
+    pub fn copied_from(&self, name: &str) -> Option<ViewStyle> {
+        let source = self.model_style(name)?.copied_from.clone()?;
+        self.style_named(&source).map(std::borrow::Cow::into_owned)
+    }
+
+    /// Resets one part of the model's style `name` to the style it was copied from. Errors when
+    /// the style, or the style it was copied from, is not there.
+    pub fn reset_style_part(&mut self, name: &str, part: Part) -> Result<(), StyleError> {
+        let source = self
+            .copied_from(name)
+            .ok_or_else(|| StyleError::Missing(name.to_owned()))?;
+        let style = self
+            .styles
+            .iter_mut()
+            .find(|held| same_name(&held.name, name))
+            .ok_or_else(|| StyleError::Missing(name.to_owned()))?;
+        style.reset_part(&source, part);
         Ok(())
     }
 

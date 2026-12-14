@@ -1,0 +1,22 @@
+# cargo-nextest, which CI runs the tests with (checks.yml): each test in a process of its own, every
+# test of every test program sharing the machine's cores, instead of one test program at a time.
+
+# Graphics devices are made one at a time (#899): crates/curva-viewport/src/device_turn.rs holds a
+# lock for it, but a lock holds only within one process, and nextest runs each test in its own. So
+# the tests that make a device — curva-viewport's, and curva-app's pictures for agents — run one at
+# a time here, as the lock made them under `cargo test`.
+[test-groups]
+graphics-device = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(curva-viewport) | (package(curva-app) & test(/^agent::tests::/))'
+test-group = 'graphics-device'
+
+[profile.ci]
+# Run every test even after one fails, so one failure doesn't hide another, and never retry: a
+# flaky test fails as it would under `cargo test`.
+fail-fast = false
+retries = 0
+# A test that runs past a minute is named in the log; nothing is stopped.
+slow-timeout = { period = "60s" }
+failure-output = "immediate-final"
