@@ -10,6 +10,7 @@ pub(crate) mod collapse_vertex;
 pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
+pub(crate) mod extract_by_area;
 pub(crate) mod extract_edges;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
@@ -50,6 +51,7 @@ pub(crate) use collapse_vertex::CollapseMeshVertex;
 pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
+pub(crate) use extract_by_area::ExtractMeshFacesByArea;
 pub(crate) use extract_edges::ExtractMeshEdges;
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
@@ -100,6 +102,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("TriangulateMesh", [], true, TriangulateMesh),
     recipe!("QuadrangulateMesh", [], true, QuadrangulateMesh),
     recipe!("ExtractMeshFaces", [], true, ExtractMeshFaces),
+    recipe!("ExtractMeshFacesByArea", [], true, ExtractMeshFacesByArea),
     recipe!("ExtractMeshEdges", [], true, ExtractMeshEdges),
     recipe!("MeshToNURB", [], true, MeshToNurb),
     recipe!("MeshBooleanUnion", [], true, MeshBooleanUnion),
@@ -159,6 +162,7 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "ExtractMeshFacesByArea",
     "ExtractMeshEdges",
     "SplitDisjointMesh",
     "SwapMeshEdge",

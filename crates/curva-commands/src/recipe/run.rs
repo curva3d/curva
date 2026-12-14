@@ -68,6 +68,7 @@ impl<R: Recipe> RecipeCommand<R> {
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
             flipped: &self.flipped,
+            default_number: R::default_number,
         }
     }
 
