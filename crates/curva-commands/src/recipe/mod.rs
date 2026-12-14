@@ -88,8 +88,12 @@ pub struct Made {
     pub replace: Vec<(u64, Shape)>,
     /// Objects taken away.
     pub remove: Vec<u64>,
-    /// New objects made from existing ones, which go on their source's layer.
+    /// New objects made from existing ones, which go on their source's layer unless
+    /// `output_layer` is set.
     pub derived: Vec<Derived>,
+    /// The layer every object in `derived` goes on, instead of its source's: Rhino's
+    /// `OutputLayer` set to Current. `None` keeps each source's layer.
+    pub output_layer: Option<u64>,
     /// Lines that only guide while the command runs, such as from a centre to the pointer.
     pub guides: Vec<Curve>,
     /// What to report when done.
