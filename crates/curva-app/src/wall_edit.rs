@@ -4,8 +4,9 @@
 //! during a drag leaves the model as it was.
 
 use crate::*;
+use curva_architecture::builder;
 use curva_architecture::doors::DOOR_TYPE;
-use curva_architecture::walls::{Detail, Run, WALL_TYPE, WallSettings, build_runs, move_corner};
+use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
@@ -121,12 +122,13 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     let mut lines = Vec::new();
-    let mut runs: Vec<Run> = Vec::new();
-    for wall in joined_walls(doc, drag.from) {
-        let Some(object) = doc.opo_object(wall) else {
-            continue;
-        };
-        let Some(path) = object.inputs.get(PATH).cloned() else {
+    let group = joined_walls(doc, drag.from);
+    let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
+    for &wall in &group {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|object| object.inputs.get(PATH).cloned())
+        else {
             continue;
         };
         let mut moved = vec![path];
@@ -135,12 +137,27 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         if let Ok(line) = Curve::polyline(path.clone(), false) {
             lines.push(line);
         }
-        runs.push((path, WallSettings::default(), object.values.clone()));
+        moved_paths.push((wall, path));
     }
-    let bodies = build_runs(&runs, &[], Detail::Medium)
-        .map(|built| built.solids)
-        .unwrap_or_default();
+    // The walls and their doors, built as the release will build them.
+    let bodies = builder::preview_moved(doc, &group, &moved_paths);
     (lines, bodies)
+}
+
+/// How many doors on `walls` no longer fit their walls' paths: the same check WallSetPath makes.
+pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
+    let unit = doc.state().unit.millimetres();
+    walls
+        .iter()
+        .map(|&wall| {
+            let path = doc
+                .opo_object(wall)
+                .and_then(|o| o.inputs.get(PATH))
+                .cloned()
+                .unwrap_or_default();
+            curva_architecture::doors::doors_not_fitting(doc, wall, &path, unit).len()
+        })
+        .sum()
 }
 
 /// A corner being dragged. The model is changed only when the drag is committed, so Esc (cancel)
@@ -298,7 +315,19 @@ impl Curva {
                 drag.drag_to(at);
             }
             if response.drag_stopped() {
+                let walls = joined_walls(&self.doc, drag.from);
                 drag.commit(&mut self.doc);
+                // A door the new ends leave off its wall stays where it was, and the line says so.
+                let off = doors_off_walls(&self.doc, &walls);
+                if off > 0 {
+                    let key = if off == 1 {
+                        "warn.door_off_wall.one"
+                    } else {
+                        "warn.door_off_wall"
+                    };
+                    let said = self.text.render(&Message::with(key, vec![off.to_string()]));
+                    self.processor.note(said);
+                }
             } else {
                 self.corner_drag = Some(drag);
             }
@@ -451,6 +480,60 @@ mod tests {
     }
 
     #[test]
+    fn the_preview_with_doors_is_what_the_release_builds() {
+        let (mut doc, a, b) = two_walls();
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 2000.0)));
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(b, 1500.0)));
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        let (_, preview) = drag_preview(&doc, Some(&drag));
+        let previewed: f64 = preview
+            .iter()
+            .map(|body| body.volume().expect("a volume"))
+            .sum();
+        drag.commit(&mut doc);
+        // An object whose copy is kept under a key another object built takes that copy.
+        let rebuilt = builder::rebuild(&doc, &[a, b]);
+        let volume = |shapes: &[curva_document::Shape]| -> f64 {
+            shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    curva_document::Shape::Body(body) => Some(body.volume().expect("a volume")),
+                    _ => None,
+                })
+                .sum()
+        };
+        let kept: std::collections::HashMap<String, f64> = rebuilt
+            .iter()
+            .filter_map(|r| r.shapes.as_deref().map(|s| (r.key.clone(), volume(s))))
+            .collect();
+        let released: f64 = rebuilt
+            .iter()
+            .map(|r| match &r.shapes {
+                Some(shapes) => volume(shapes),
+                None => kept.get(&r.key).copied().unwrap_or_else(|| {
+                    // Kept by the document before this rebuild: read the copy it keeps.
+                    doc.state()
+                        .blocks
+                        .iter()
+                        .find(|d| d.opo.as_deref() == Some(r.key.as_str()))
+                        .map(|d| {
+                            let shapes: Vec<curva_document::Shape> =
+                                d.objects.iter().map(|o| o.shape.clone()).collect();
+                            volume(&shapes)
+                        })
+                        .unwrap_or(0.0)
+                }),
+            })
+            .sum();
+        assert!(previewed > 0.0, "the preview has solids");
+        assert!(
+            (previewed - released).abs() <= 1e-6 * released,
+            "the preview ({previewed}) is what the release builds ({released}), doors and all"
+        );
+    }
+
+    #[test]
     fn each_door_arrow_flips_one_side_as_one_undo_step() {
         let (mut doc, a, _) = two_walls();
         let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 2500.0)));
@@ -472,5 +555,31 @@ mod tests {
     fn an_arrow_on_a_wall_is_refused() {
         let (mut doc, a, _) = two_walls();
         assert!(!flip_door(&mut doc, a, DoorSide::Hinge));
+    }
+
+    #[test]
+    fn a_drag_off_a_door_counts_it_and_keeps_the_door_where_it_was() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2000.0)));
+        // 1 m: the door at 2 m is past the new end, so it is off the wall; it is not moved.
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([1000.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "1 m");
+        let host = doc.opo_object(door).and_then(|o| o.host).expect("hosted");
+        assert_eq!(host.distance, 2000.0, "the door keeps its distance");
+        // 0.5 m: still off, still one.
+        let mut drag = CornerDrag::start([1000.0, 0.0, 0.0]);
+        drag.drag_to([500.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "0.5 m");
+        // Back to 5 m: the door fits again, and nothing is said.
+        let mut drag = CornerDrag::start([500.0, 0.0, 0.0]);
+        drag.drag_to([5000.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 0, "back to 5 m");
     }
 }

@@ -77,8 +77,8 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
         ALONG_X.to_vec(),
         &[Host::new(0, 2500.0)],
     );
-    // The library wall: 230 mm thick, 2700 high, less a door opening right through it.
-    let full = 5000.0 * 230.0 * 2700.0;
+    // The library wall: 230 mm thick, 3000 high, less a door opening right through it.
+    let full = 5000.0 * 230.0 * 3000.0;
     let v = volume(&shapes(&doc, wall));
     let opening = 900.0 * 2100.0 * 230.0;
     assert!((full - v - opening).abs() < 0.05 * opening, "{v} of {full}");
@@ -178,7 +178,7 @@ fn a_model_in_metres_gets_walls_in_metres() {
     );
     let (lo, hi) = bounds(&shapes(&doc, wall));
     assert!(
-        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 2.7).abs() < 1e-6,
+        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 3.0).abs() < 1e-6,
         "{lo:?} {hi:?}"
     );
     let (lo, hi) = bounds(&shapes(&doc, doors[0]));
@@ -479,24 +479,24 @@ fn an_edit_of_a_walls_height_rebuilds_it_and_one_undo_puts_it_back() {
         &[],
     );
     let before = volume(&shapes(&doc, wall));
-    // 3.0 m, from the 2.7 m the wall had: the values hold metres, as OPO's do.
+    // 3.5 m, from the 3.0 m the wall had: the values hold metres, as OPO's do.
     doc.edit_opo(wall, |object| {
         object
             .values
-            .insert("unconnected_height".into(), serde_json::json!(3.0));
+            .insert("unconnected_height".into(), serde_json::json!(3.5));
     });
     let after = volume(&shapes(&doc, wall));
-    let want = before * 3000.0 / 2700.0;
+    let want = before * 3500.0 / 3000.0;
     assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
     assert!(doc.undo(), "the edit is an undo step");
     let restored = volume(&shapes(&doc, wall));
     assert!((restored - before).abs() < 1e-6 * before, "{restored}");
-    // The wall keeps the 2.7 m it had: the edit is what the undo takes back.
+    // The wall keeps the 3.0 m it had: the edit is what the undo takes back.
     let height = doc
         .opo_object(wall)
         .and_then(|o| o.values.get("unconnected_height"))
         .and_then(serde_json::Value::as_f64);
-    assert_eq!(height, Some(2.7));
+    assert_eq!(height, Some(3.0));
 }
 
 #[test]
@@ -941,4 +941,203 @@ fn only_a_new_failing_group_is_logged() {
         "{line}"
     );
     assert!(!line.contains("height 0 mm"), "{line}");
+}
+
+/// The hand-computed volume of a wall of `length` mm, 230 mm thick and 3000 mm high, with a
+/// door of 900 x 2100 mm in it (mm^3).
+fn hand_volume_with_door(length: f64) -> f64 {
+    length * 230.0 * 3000.0 - 900.0 * 2100.0 * 230.0
+}
+
+#[test]
+fn a_wall_with_a_door_has_its_hand_computed_volume_at_5_m_and_50_m() {
+    for length in [5000.0, 50000.0] {
+        let path = vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]];
+        let (doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            path,
+            &[Host::new(0, 2500.0)],
+        );
+        let expected = hand_volume_with_door(length);
+        let built = volume(&shapes(&doc, wall));
+        assert!(
+            (built - expected).abs() <= 1e-9 * expected,
+            "{length} mm wall: built {built}, expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn a_base_offset_moves_the_door_and_its_opening_with_the_wall() {
+    let (mut doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let volume_before = volume(&shapes(&doc, wall));
+    let (wall_base, _) = wall_extent(&doc, wall);
+    let (door_base, _) = wall_extent(&doc, door);
+    for lift in [0.5, -0.3] {
+        doc.edit_opo(wall, |object| {
+            object
+                .values
+                .insert("base_offset".into(), serde_json::json!(lift));
+        });
+        let (wall_now, _) = wall_extent(&doc, wall);
+        let (door_now, _) = wall_extent(&doc, door);
+        let moved = lift * 1000.0;
+        assert!(
+            (wall_now[2] - wall_base[2] - moved).abs() < 0.01,
+            "wall {wall_now:?}"
+        );
+        assert!(
+            (door_now[2] - door_base[2] - moved).abs() < 0.01,
+            "door base {} did not move by {moved} with the wall (base {})",
+            door_now[2],
+            door_base[2]
+        );
+        // The opening is cut where the door is, so the wall's volume does not change.
+        let volume_now = volume(&shapes(&doc, wall));
+        assert!(
+            (volume_now - volume_before).abs() < 1e3,
+            "volume {volume_now} with base {lift} m, {volume_before} without"
+        );
+    }
+}
+
+#[test]
+fn undo_takes_back_a_base_offset_and_the_door_with_it() {
+    let (mut doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let (door_before, _) = wall_extent(&doc, door);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("base_offset".into(), serde_json::json!(-0.3));
+    });
+    let (door_lowered, _) = wall_extent(&doc, door);
+    assert!((door_lowered[2] - door_before[2] + 300.0).abs() < 0.01);
+    assert!(doc.undo(), "the edit is one undo step");
+    let (door_after, _) = wall_extent(&doc, door);
+    assert!(
+        (door_after[2] - door_before[2]).abs() < 0.01,
+        "{door_after:?} vs {door_before:?}"
+    );
+}
+
+/// Two walls of one type: one raised, the other stays on the ground.
+#[test]
+fn a_base_offset_is_each_walls_own() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mk = |doc: &mut Document, path: Vec<Point>, lift: Option<f64>| {
+        let mut w = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        w.values = WallSettings::default().values();
+        if let Some(l) = lift {
+            w.values.insert("base_offset".into(), serde_json::json!(l));
+        }
+        doc.add_opo(w)
+    };
+    let raised = mk(
+        &mut doc,
+        vec![[0.0, -3000.0, 0.0], [4000.0, -3000.0, 0.0]],
+        Some(0.5),
+    );
+    let ground = mk(
+        &mut doc,
+        vec![[0.0, -6000.0, 0.0], [4000.0, -6000.0, 0.0]],
+        None,
+    );
+    doc.refresh_history();
+    let (lo_raised, _) = bounds(&solids(&doc, raised));
+    let (lo_ground, _) = bounds(&solids(&doc, ground));
+    assert!(
+        (lo_raised[2] - 500.0).abs() < 0.01,
+        "raised {}",
+        lo_raised[2]
+    );
+    assert!(lo_ground[2].abs() < 0.01, "ground {}", lo_ground[2]);
+}
+
+/// A raised wall and a ground wall meeting at a corner: both are closed solids, each the volume
+/// of its own wall. Known limit: OPO joins walls in plan only (mitre), so under the raised wall's
+/// half of the corner, below its base, and above the ground wall's top, the corner is empty.
+#[test]
+fn a_raised_and_a_ground_wall_meet_at_a_corner_as_two_solids() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut raised =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    raised.values = WallSettings::default().values();
+    raised
+        .values
+        .insert("base_offset".into(), serde_json::json!(0.5));
+    let raised = doc.add_opo(raised);
+    let mut ground =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[4000.0, 0.0, 0.0], [4000.0, 4000.0, 0.0]]);
+    ground.values = WallSettings::default().values();
+    let ground = doc.add_opo(ground);
+    doc.refresh_history();
+    let closed = |id| {
+        solids(&doc, id)
+            .iter()
+            .filter_map(Shape::body)
+            .all(|b| b.is_solid())
+    };
+    assert!(closed(raised) && closed(ground), "both closed solids");
+    let (lo_r, hi_r) = bounds(&solids(&doc, raised));
+    let (lo_g, hi_g) = bounds(&solids(&doc, ground));
+    assert!(
+        (lo_r[2] - 500.0).abs() < 0.01 && (hi_r[2] - 3500.0).abs() < 0.01,
+        "raised {lo_r:?}..{hi_r:?}"
+    );
+    assert!(
+        lo_g[2].abs() < 0.01 && (hi_g[2] - 3000.0).abs() < 0.01,
+        "ground {lo_g:?}..{hi_g:?}"
+    );
+    // Each runs on to the other's outer face (4115 mm), less the mitre's half of the corner square
+    // (230 × 230 / 2) over the 2500 mm the two share: 2 773 225 000 mm³, with no gap at the corner.
+    let expect = 4115.0 * 230.0 * 3000.0 - 230.0 * 230.0 / 2.0 * 2500.0;
+    assert!((volume(&solids(&doc, raised)) - expect).abs() < 5e5);
+    assert!((volume(&solids(&doc, ground)) - expect).abs() < 5e5);
+}
+
+/// A door's plan symbol stays where the opening is when its wall is raised: the lift is in z only.
+#[test]
+fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
+    let (mut doc, wall, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let plan = |doc: &Document| {
+        let s = shapes(doc, door);
+        let (lo, hi) = bounds(&s);
+        ([lo[0], lo[1]], [hi[0], hi[1]])
+    };
+    let before = plan(&doc);
+    doc.edit_opo(wall, |o| {
+        o.values
+            .insert("base_offset".into(), serde_json::json!(0.5));
+    });
+    let after = plan(&doc);
+    assert!(
+        (before.0[0] - after.0[0]).abs() < 0.01
+            && (before.0[1] - after.0[1]).abs() < 0.01
+            && (before.1[0] - after.1[0]).abs() < 0.01
+            && (before.1[1] - after.1[1]).abs() < 0.01,
+        "{before:?} vs {after:?}"
+    );
 }

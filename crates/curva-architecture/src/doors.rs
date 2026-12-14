@@ -195,6 +195,7 @@ pub(crate) fn add(
     placed: &[Placed],
     doors: &[DoorPlacement],
     bases: &[f64],
+    lifts: &[f64],
     built: &mut Built,
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
@@ -217,17 +218,17 @@ pub(crate) fn add(
         built.placed.push(PlacedDoor {
             copy: Arc::clone(&copy),
             depth: depth * MM,
+            lift: lifts[p.wall],
         });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
-        let sx = if door.hinge_flipped { -1.0 } else { 1.0 };
-        let sy = if door.swing_flipped { -1.0 } else { 1.0 };
-        let place = [
-            [p.along[0] * sx, p.along[1] * sx, 0.0, 0.0],
-            [across[0] * sy, across[1] * sy, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [origin[0] * MM, origin[1] * MM, bases[p.wall], 1.0],
-        ];
+        let place = placement(
+            p.along,
+            origin,
+            door.hinge_flipped,
+            door.swing_flipped,
+            bases[p.wall] + lifts[p.wall],
+        );
         for b in &copy.solids {
             built.doors.push(b.transformed(place).map_err(failed)?);
         }
@@ -236,6 +237,29 @@ pub(crate) fn add(
         }
     }
     Ok(())
+}
+
+/// The matrix that puts a door from its own frame into the model: mirrored for the hinge (x) and
+/// the swing (y), turned to the wall's direction `along`, its origin on the wall's centre line
+/// (metres, scaled to millimetres) and `base` millimetres high (base plus lift). Curva does the
+/// mirroring until OPO does (spec decision 4, opo-format/opo#48).
+#[must_use]
+pub(crate) fn placement(
+    along: [f64; 2],
+    origin: [f64; 2],
+    hinge_flipped: bool,
+    swing_flipped: bool,
+    base: f64,
+) -> [[f64; 4]; 4] {
+    let across = [-along[1], along[0]];
+    let sx = if hinge_flipped { -1.0 } else { 1.0 };
+    let sy = if swing_flipped { -1.0 } else { 1.0 };
+    [
+        [along[0] * sx, along[1] * sx, 0.0, 0.0],
+        [across[0] * sy, across[1] * sy, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [origin[0] * MM, origin[1] * MM, base, 1.0],
+    ]
 }
 
 /// A door built once in its own frame, in millimetres.
@@ -270,6 +294,8 @@ pub(crate) struct DoorPlan {
 pub(crate) struct PlacedDoor {
     pub(crate) copy: Arc<DoorCopy>,
     pub(crate) depth: f64,
+    /// The wall's base_offset, in millimetres: the door stands with its wall.
+    pub(crate) lift: f64,
 }
 
 /// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each
@@ -483,4 +509,45 @@ fn material_of(
         .iter()
         .find(|(_, c, _)| c.as_deref() == Some(category))
         .and_then(|(_, _, material)| material.clone())
+}
+
+/// A door's nominal width when it has none, in mm: the width the fit check takes.
+pub const FIT_WIDTH_MM: f64 = 900.0;
+
+/// The tolerance the fit check allows at each end, in the model's unit.
+const FIT_TOLERANCE: f64 = 1e-6;
+
+/// The doors hosted by `wall` that do not fit `path`, the wall's path in the model's unit: a door's
+/// opening (its nominal width, or [`FIT_WIDTH_MM`]) must lie within the path's two ends. `unit` is
+/// the model's millimetres per unit. The check the WallSetPath command makes, so the two agree.
+#[must_use]
+pub fn doors_not_fitting(
+    doc: &curva_document::Document,
+    wall: u64,
+    path: &[curva_kernel::Point],
+    unit: f64,
+) -> Vec<u64> {
+    let length: f64 = path
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum();
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter(|&door| {
+            let Some(object) = doc.opo_object(door) else {
+                return false;
+            };
+            let Some(host) = object.host else {
+                return false;
+            };
+            if object.opo_type != DOOR_TYPE {
+                return false;
+            }
+            let width = DoorSize::from_values(&object.values)
+                .width
+                .unwrap_or(FIT_WIDTH_MM);
+            let half = width / unit / 2.0;
+            host.distance - half < -FIT_TOLERANCE || host.distance + half > length + FIT_TOLERANCE
+        })
+        .collect()
 }

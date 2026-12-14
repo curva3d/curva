@@ -272,6 +272,9 @@ pub(super) const ORDER: &[&str] = &[
     "TriangulateMesh",
     "QuadrangulateMesh",
     "ExtractMeshFaces",
+    "ExtractConnectedMeshFaces",
+    "ExtractMeshFacesByArea",
+    "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
     "MeshToNURB",
     "MeshBooleanUnion",
@@ -401,5 +404,6 @@ pub(super) const ORDER: &[&str] = &[
     "Wall",
     "WallRectangle",
     "WallFromCurves",
+    "WallSetPath",
     "Door",
 ];
