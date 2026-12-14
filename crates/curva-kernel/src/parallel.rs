@@ -89,4 +89,36 @@ mod tests {
         });
         assert_eq!(failing.unwrap_err().0, "item 3");
     }
+
+    /// Each item is a real engine call: a box joined to or cut by a sphere, the sphere moved a
+    /// little further each time, so no two answers match by chance. Run side by side on the
+    /// pool, every answer must equal the same call run alone, in the same place. On a machine
+    /// with one core `each_in_parallel` runs the items here, one at a time, and the test then
+    /// proves only that path.
+    #[test]
+    fn engine_booleans_side_by_side_answer_as_each_run_alone() {
+        use crate::Combine;
+        let pairs: Vec<(Body, Body)> = (0..16)
+            .map(|i| {
+                let offset = 0.25 * f64::from(i);
+                let block = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap();
+                let ball = Body::sphere([1.0 + offset, 1.0, 1.0], 1.2).unwrap();
+                (block, ball)
+            })
+            .collect();
+        let volume_of = |i: usize| -> Result<f64, KernelError> {
+            let (block, ball) = &pairs[i];
+            let how = if i % 2 == 0 {
+                Combine::Union
+            } else {
+                Combine::Difference
+            };
+            let joined = block
+                .combined(ball, how)?
+                .ok_or_else(|| KernelError("the boolean left no body".to_owned()))?;
+            joined.volume()
+        };
+        let alone: Vec<f64> = (0..pairs.len()).map(|i| volume_of(i).unwrap()).collect();
+        assert_eq!(each_in_parallel(pairs.len(), volume_of).unwrap(), alone);
+    }
 }
