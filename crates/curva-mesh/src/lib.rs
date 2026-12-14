@@ -39,6 +39,7 @@ mod mesh_patch;
 mod mesh_planar;
 mod mesh_polyline;
 mod mesh_rebuild;
+mod mesh_self_intersect;
 mod mesh_split;
 mod mesh_split_curve;
 mod mesh_split_cuts;

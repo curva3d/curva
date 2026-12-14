@@ -416,6 +416,7 @@ mod tests {
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
         "MeshIntersect",
+        "MeshSelfIntersect",
         "MeshSplit",
         // The cut is made once the curves are chosen with Enter, so there is no step at which a
         // preview could show.
