@@ -564,6 +564,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "MeshOutline",
         "MultiPipe",
         "Bevel",
         "OffsetSubD",
