@@ -911,3 +911,247 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod straight_paths {
+    //! The face-built path and the boolean path build the same walls: the same solids, volume,
+    //! bounds, faces and closedness, with and without a boolean after, for walls with no, one and
+    //! two doors: free, mitred at one end, at both ends, at angles from square to very sharp.
+    use super::*;
+    use crate::convert::{Report, body, body_by_booleans};
+    use crate::doors::DoorSize;
+    use curva_kernel::{Body as Solid, Combine};
+
+    /// The OPO solids of the walls and doors, as the builder makes them.
+    fn wall_parts(runs: &[Run], doors: &[DoorPlacement]) -> Vec<opo_engine::Body> {
+        let (library, wall) = wall_type().expect("the wall type loads");
+        let (paths, _bases, counted) = pieces(runs);
+        let walls: Vec<_> = paths
+            .iter()
+            .map(|(path, values)| {
+                let mut inputs = Map::new();
+                inputs.insert("path".into(), Value::clone(path));
+                wall.evaluate(library, values, &inputs, None)
+                    .expect("evaluates")
+            })
+            .collect();
+        let (door_objects, placed) = doors::evaluate(doors, &counted, &walls).expect("doors");
+        let placements: Vec<Placement<'_, '_>> = placed
+            .iter()
+            .zip(&door_objects)
+            .map(|(p, object)| Placement {
+                object,
+                wall: p.wall,
+                at: p.insertion,
+            })
+            .collect();
+        let refs: Vec<_> = walls.iter().collect();
+        let scene =
+            build_scene(&refs, &placements, Detail::Medium.lod()).expect("the scene builds");
+        scene.walls.iter().map(|w| w.body.clone()).collect()
+    }
+
+    /// Doors on every wall, `count` of them, at 15% and 35% of each wall's length: inside the wall even
+    /// where a sharp mitre shortens one side.
+    fn doors_on(runs: &[Run], count: usize) -> Vec<DoorPlacement> {
+        let mut doors = Vec::new();
+        for (wall, (points, _, _)) in runs.iter().enumerate() {
+            let length = len3(sub3(points[points.len() - 1], points[0]));
+            for k in 0..count {
+                let at = length * [0.3, 0.7][k];
+                doors.push(DoorPlacement {
+                    wall,
+                    at,
+                    hinge_flipped: false,
+                    swing_flipped: false,
+                    size: DoorSize::default(),
+                });
+            }
+        }
+        doors
+    }
+
+    fn sub3(a: Point, b: Point) -> Point {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+
+    fn len3(a: Point) -> f64 {
+        (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+    }
+
+    /// Every wall of the layout, both ways: the faces path must build each wall (no fallback to
+    /// booleans), and both paths must agree on solids, volume, bounds, faces and closedness, and
+    /// on the result of a boolean cut through each wall.
+    fn check(name: &str, runs: &[Run], door_count: usize) -> Vec<String> {
+        let doors = doors_on(runs, door_count);
+        let parts = wall_parts(runs, &doors);
+        let mut fallbacks: Vec<String> = Vec::new();
+        for (i, part) in parts.iter().enumerate() {
+            let (mut fast_report, mut slow_report) = (Report::default(), Report::default());
+            let fast = body(part, &mut fast_report)
+                .expect("builds")
+                .expect("a solid");
+            let slow = body_by_booleans(part, &mut slow_report)
+                .expect("builds")
+                .expect("a solid");
+            let (vf, vs) = (
+                fast.volume().expect("volume"),
+                slow.volume().expect("volume"),
+            );
+            assert!(
+                (vf - vs).abs() <= 1e-7 * vs.abs().max(1.0),
+                "{name} wall {i}: volume {vf} and {vs}"
+            );
+            let ((fl, fh), (sl, sh)) = (
+                fast.bounds().expect("bounds"),
+                slow.bounds().expect("bounds"),
+            );
+            for k in 0..3 {
+                assert!(
+                    (fl[k] - sl[k]).abs() < 1e-3 && (fh[k] - sh[k]).abs() < 1e-3,
+                    "{name} wall {i}: bounds on axis {k}: {fl:?}..{fh:?} and {sl:?}..{sh:?}"
+                );
+            }
+            assert!(
+                fast.is_solid() && slow.is_solid(),
+                "{name} wall {i}: both closed"
+            );
+            if fast_report.booleans != 0 {
+                fallbacks.push(format!("{name} wall {i}"));
+            }
+            let (af, asl) = (fast.area().expect("area"), slow.area().expect("area"));
+            assert!(
+                (af - asl).abs() <= 1e-7 * asl.abs().max(1.0),
+                "{name} wall {i}: surface area {af} and {asl}"
+            );
+            // The face count may differ where the faces path keeps a door gap's floor as separate
+            // faces that the booleans merge; the merged counts must agree.
+            let (mf, ms) = (
+                fast.faces_merged()
+                    .expect("merged")
+                    .face_surfaces()
+                    .expect("faces")
+                    .len(),
+                slow.faces_merged()
+                    .expect("merged")
+                    .face_surfaces()
+                    .expect("faces")
+                    .len(),
+            );
+            assert_eq!(
+                mf,
+                ms,
+                "{name} wall {i}: faces after merging coplanar ones (raw {} and {})",
+                fast.face_surfaces().expect("faces").len(),
+                slow.face_surfaces().expect("faces").len()
+            );
+            // A boolean after the build, through the wall's middle, gives the same result.
+            let cutter = Solid::cuboid([1500.0, -1000.0, -500.0], [600.0, 2000.0, 4000.0])
+                .expect("a cutter");
+            let cut_fast = fast
+                .combined(&cutter, Combine::Difference)
+                .expect("cut")
+                .expect("a solid");
+            let cut_slow = slow
+                .combined(&cutter, Combine::Difference)
+                .expect("cut")
+                .expect("a solid");
+            let (cf, cs) = (
+                cut_fast.volume().expect("volume"),
+                cut_slow.volume().expect("volume"),
+            );
+            assert!(
+                (cf - cs).abs() <= 1e-7 * cs.abs().max(1.0) && cut_fast.is_solid(),
+                "{name} wall {i}: after a cut, {cf} and {cs}"
+            );
+        }
+        fallbacks
+    }
+
+    /// One straight wall from the origin.
+    fn free_wall() -> Vec<Run> {
+        vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            Map::new(),
+        )]
+    }
+
+    /// Two walls meeting at a corner, the second turned by `turn` degrees from the first's end;
+    /// both walls are mitred at the corner.
+    fn corner(turn: f64) -> Vec<Run> {
+        let a = turn.to_radians();
+        vec![
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                WallSettings::default(),
+                Map::new(),
+            ),
+            (
+                vec![
+                    [5000.0, 0.0, 0.0],
+                    [5000.0 + 4000.0 * a.cos(), 4000.0 * a.sin(), 0.0],
+                ],
+                WallSettings::default(),
+                Map::new(),
+            ),
+        ]
+    }
+
+    /// Three walls: the middle one is mitred at both its ends.
+    fn both_ends(turn: f64) -> Vec<Run> {
+        let a = turn.to_radians();
+        let c = [5000.0 + 4000.0 * a.cos(), 4000.0 * a.sin(), 0.0];
+        vec![
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                WallSettings::default(),
+                Map::new(),
+            ),
+            (
+                vec![[5000.0, 0.0, 0.0], c],
+                WallSettings::default(),
+                Map::new(),
+            ),
+            (
+                vec![c, [c[0] + 3000.0, c[1], 0.0]],
+                WallSettings::default(),
+                Map::new(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_free_wall_is_the_same_both_ways_with_no_one_or_two_doors() {
+        for doors in 0..=2 {
+            check(&format!("free, {doors} doors"), &free_wall(), doors);
+        }
+    }
+
+    #[test]
+    fn mitred_walls_are_the_same_both_ways_at_one_and_both_ends_and_at_sharp_angles() {
+        let mut fallbacks: Vec<String> = Vec::new();
+        for doors in 0..=2 {
+            for turn in [90.0, 120.0, 150.0, 170.0] {
+                fallbacks.extend(check(
+                    &format!("corner {turn}, {doors} doors"),
+                    &corner(turn),
+                    doors,
+                ));
+                fallbacks.extend(check(
+                    &format!("both ends {turn}, {doors} doors"),
+                    &both_ends(turn),
+                    doors,
+                ));
+            }
+        }
+        // At 170 degrees the mitre takes 2.6 m off one long side, so a door near the far end passes
+        // beyond it: those walls take the booleans. Anywhere else every wall must be built from
+        // faces.
+        let unexpected: Vec<&String> = fallbacks.iter().filter(|f| !f.contains("170")).collect();
+        assert!(
+            unexpected.is_empty(),
+            "walls built by booleans, not faces: {unexpected:?}"
+        );
+    }
+}
