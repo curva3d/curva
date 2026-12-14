@@ -2,11 +2,13 @@
 //! of the world with `WorldCoordinates`, about a base point, as in Rhino. Enter keeps a factor at
 //! 1. Options `Copy`, `WorldCoordinates` and `Rigid`.
 
-use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
+use super::stretch::{
+    Options, moved_rigidly, put, request, stretch_point, stretched_curve, stretched_shape,
+};
 use crate::commands::{ask_objects, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, KernelError, Point, cross};
+use curva_kernel::{Curve, Point, cross};
 
 /// Smallest size change treated as real.
 const SMALLEST_FACTOR: f64 = 1e-9;
@@ -36,75 +38,6 @@ fn axes(doc: &Document, world: bool) -> [Point; 3] {
 /// Each direction paired with the factor given for it so far.
 fn along(axes: &[Point; 3], factors: &[f64]) -> Vec<(Point, f64)> {
     axes.iter().copied().zip(factors.iter().copied()).collect()
-}
-
-fn stretched_curve(
-    curve: &Curve,
-    origin: Point,
-    axes: &[Point; 3],
-    factors: &[f64],
-) -> Result<Curve, KernelError> {
-    let mut made = curve.clone();
-    for (axis, factor) in axes.iter().zip(factors) {
-        if (factor - 1.0).abs() > f64::EPSILON {
-            made = made.stretched(origin, *axis, *factor)?;
-        }
-    }
-    Ok(made)
-}
-
-fn stretched_shape(
-    shape: &Shape,
-    origin: Point,
-    axes: &[Point; 3],
-    factors: &[f64],
-) -> Result<Shape, KernelError> {
-    match shape {
-        Shape::Curve(curve) => Ok(Shape::Curve(stretched_curve(curve, origin, axes, factors)?)),
-        Shape::Body(body) => {
-            let mut made = body.clone();
-            for (axis, factor) in axes.iter().zip(factors) {
-                if (factor - 1.0).abs() > f64::EPSILON {
-                    made = made.stretched(origin, *axis, *factor)?;
-                }
-            }
-            Ok(Shape::Body(made))
-        }
-        Shape::Instance(_)
-        | Shape::Opo(_)
-        | Shape::Annotation(_)
-        | Shape::Mesh(_)
-        | Shape::SubD(_) => {
-            // The stretch as one affine map, placed on the instance, the text, the mesh or the
-            // SubD's cage.
-            let stretch = |v: Point| -> Point {
-                let mut p = v;
-                for (axis, factor) in axes.iter().zip(factors) {
-                    let along = curva_kernel::dot(p, *axis) * (factor - 1.0);
-                    p = std::array::from_fn(|k| p[k] + axis[k] * along);
-                }
-                p
-            };
-            let image = |v: Point| -> [f64; 4] {
-                let p = stretch(v);
-                [p[0], p[1], p[2], 0.0]
-            };
-            let moved = stretch(origin);
-            let map = [
-                image([1.0, 0.0, 0.0]),
-                image([0.0, 1.0, 0.0]),
-                image([0.0, 0.0, 1.0]),
-                [
-                    origin[0] - moved[0],
-                    origin[1] - moved[1],
-                    origin[2] - moved[2],
-                    1.0,
-                ],
-            ];
-            curva_document::blocks::shape_placed(shape, &map)
-                .ok_or_else(|| KernelError("could not stretch the block".to_owned()))
-        }
-    }
 }
 
 impl ScaleNu {

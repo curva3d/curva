@@ -352,7 +352,7 @@ prompt.volume.objects = Select closed solids or meshes to measure, then press En
 done.volume = Volume: {0} {1}³
 done.volumes = Volumes: {0} {2}³. Total: {1} {2}³
 prompt.setpt.objects = Select objects to line up, then press Enter
-prompt.setpt.point = Point to line up on ({0})
+prompt.setpt.point = Point to line up on ({0}  Copy={1})
 done.setpt = Lined up {0} objects.
 prompt.projecttocplane.objects = Select objects to flatten onto the construction plane, then press Enter
 done.projecttocplane = Flattened {0} objects onto the construction plane.
@@ -388,10 +388,10 @@ prompt.tweencurves.count = Number of curves ({0}; press Enter to keep it)
 done.tweencurves = Added {0} curves.
 error.tween_two = Choose exactly two curves.
 error.bad_tween_count = The number of curves must be a whole number from 1 to 1000.
-prompt.orient3pt.ref1 = First reference point
+prompt.orient3pt.ref1 = First reference point (Copy={0}  Scale={1})
 prompt.orient3pt.ref2 = Second reference point
 prompt.orient3pt.ref3 = Third reference point
-prompt.orient3pt.target1 = First target point
+prompt.orient3pt.target1 = First target point (Copy={0}  Scale={1})
 prompt.orient3pt.target2 = Second target point
 prompt.orient3pt.target3 = Third target point
 error.three_on_a_line = Three points on one line do not set a direction.
@@ -425,10 +425,11 @@ error.bad_segments = The number of segments must be a whole number of at least 1
 prompt.arraycrv.objects = Select objects to array, then press Enter
 prompt.arraycrv.path = Select the path curve
 prompt.orient.objects = Select objects to orient, then press Enter
-prompt.orient.ref1 = First reference point
+prompt.orient.ref1 = First reference point (Copy={0}  Scale={1})
 prompt.orient.ref2 = Second reference point
-prompt.orient.target1 = First target point
+prompt.orient.target1 = First target point (Copy={0}  Scale={1})
 prompt.orient.target2 = Second target point
+prompt.orient.scale = Scale <{0}> ( No  1D  3D )
 done.orient = Oriented {0} objects.
 ui.kind.point = Point
 prompt.rebuild.objects = Select smooth curves to rebuild, then press Enter
