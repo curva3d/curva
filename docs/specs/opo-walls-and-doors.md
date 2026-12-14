@@ -120,6 +120,15 @@ Also, as in `creating-walls.md`: **WallFromCurves** (each picked line or polylin
 4. Click places it. The door belongs to its wall: move the wall and the door moves with it; drag the
    door and it slides along its wall only.
 
+**Offsets.** **Offset** is a signed length: positive moves the drawn line to its left, negative to its
+right, zero leaves it. **BaseOffset** is a signed length stored as the wall's `base_offset` value in
+metres (the library's range is -10 to 10 m): the wall stands that far above or below its path, and the
+path does not move, so the wall keeps its Height. The builder lifts the wall by it; the plan is
+unchanged, since its footprint does not depend on height. Not yet: doors do not follow the wall's
+base (a door stays at the path's height), and the IFC export still takes each wall's base from its
+path, so the IFC base ignores `base_offset`. **TopOffset** is left out: walls have a fixed height until
+levels exist, and the library's `top_offset` then does nothing. Waiting for levels.
+
 ## 4. Double-click editing
 
 | You double-click | What happens |

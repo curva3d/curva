@@ -475,6 +475,20 @@ impl Body {
         Self::from_engine(&body)
     }
 
+    /// Whether `other` is this same body: the same faces (one shared part, as a copy is) and the same
+    /// placement. Quicker than `==`, which compares the native text when the faces are not shared.
+    #[must_use]
+    pub fn is_same_as(&self, other: &Self) -> bool {
+        self.placement == other.placement && std::sync::Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
+    /// Whether its drawing mesh is already made, as [`Self::shared_mesh`] makes it: a body healed in
+    /// the background has it before it is placed.
+    #[must_use]
+    pub fn has_mesh(&self) -> bool {
+        self.shared.mesh.get().is_some()
+    }
+
     /// Whether it closes in a volume, as a solid does, rather than being an open surface.
     #[must_use]
     pub fn is_solid(&self) -> bool {
@@ -993,5 +1007,21 @@ mod tests {
         // A box keeps all twelve edges.
         let block = Body::cuboid([0.0; 3], [1.0, 2.0, 3.0]).unwrap();
         assert_eq!(unmarked(&block), 12);
+    }
+}
+
+#[cfg(test)]
+mod same_body_tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_is_the_same_body_but_a_rebuild_is_not_shared() {
+        let body = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let copy = body.clone();
+        let rebuilt = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        assert!(body.is_same_as(&copy));
+        assert!(!body.is_same_as(&rebuilt));
+        // `==` still says the rebuild is equal, as before.
+        assert!(body == rebuilt);
     }
 }

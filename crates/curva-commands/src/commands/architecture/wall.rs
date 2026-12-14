@@ -9,7 +9,7 @@
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::walls::{Alignment, Detail, WALL_TYPE, WallSettings, build_walls};
+use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
@@ -20,16 +20,36 @@ pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
-pub(super) const TOP_OFFSET: &str = "TopOffset";
 
 /// The recipe.
 #[derive(Default)]
 pub struct Wall;
 
 /// The run moved sideways by `distance` (in the model's unit): to the left of its direction for
-/// a positive distance, with its corners kept sharp. A closed run stays closed. Zero is the run
-/// itself.
-pub(super) fn offset_run(run: &[Point], distance: f64) -> Vec<Point> {
+/// a positive distance and to the right for a negative one, with its corners kept sharp. A closed
+/// run stays closed. Zero is the run itself. `None` when a closed run collapses: moved inwards
+/// past its size, its outline turns inside out or shrinks to nothing, so there is no wall to make.
+pub(super) fn offset_run(run: &[Point], distance: f64) -> Option<Vec<Point>> {
+    let out = offset_points(run, distance);
+    let closed = run.len() >= 4 && curva_kernel::gap(run[0], run[run.len() - 1]) < 1e-9;
+    if distance == 0.0 || !closed {
+        return Some(out);
+    }
+    // Each side of the outline must keep its direction and have a length. Past the middle of a
+    // closed run its sides turn round, and a run that shrinks to a point has none.
+    let collapsed = run.windows(2).zip(out.windows(2)).any(|(a, b)| {
+        let (d, e) = (
+            [a[1][0] - a[0][0], a[1][1] - a[0][1]],
+            [b[1][0] - b[0][0], b[1][1] - b[0][1]],
+        );
+        let (len, new_len) = (d[0].hypot(d[1]), e[0].hypot(e[1]));
+        new_len <= 1e-9 * len || d[0] * e[0] + d[1] * e[1] <= 0.0
+    });
+    (!collapsed).then_some(out)
+}
+
+/// The run moved sideways, as [`offset_run`] without the check for a collapsed closed run.
+fn offset_points(run: &[Point], distance: f64) -> Vec<Point> {
     if distance == 0.0 || run.len() < 2 {
         return run.to_vec();
     }
@@ -95,9 +115,8 @@ impl Recipe for Wall {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
-        OptionDef::distance(OFFSET, 0.0, true),
-        OptionDef::distance(BASE_OFFSET, 0.0, true),
-        OptionDef::distance(TOP_OFFSET, 0.0, true),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
@@ -113,26 +132,9 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TOP_OFFSET],
-            1 | 2 => &[
-                HEIGHT,
-                ALIGNMENT,
-                FLIP,
-                OFFSET,
-                BASE_OFFSET,
-                TOP_OFFSET,
-                "Undo",
-            ],
-            _ => &[
-                HEIGHT,
-                ALIGNMENT,
-                FLIP,
-                OFFSET,
-                BASE_OFFSET,
-                TOP_OFFSET,
-                CLOSE,
-                "Undo",
-            ],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET],
+            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, "Undo"],
+            _ => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, CLOSE, "Undo"],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -152,31 +154,39 @@ impl Recipe for Wall {
     }
 }
 
-/// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment` and `Flip`:
-/// one wall object for each run, or for the preview the same walls built here as plain solids,
-/// before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
+/// Each run with the command's settings and the values its wall object keeps: the settings' own,
+/// and `base_offset`, the BaseOffset in metres (the wall stands that far above its path; the path
+/// does not move).
+fn with_settings(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
+    let settings = WallSettings {
+        height: cx.number(HEIGHT) * unit,
+        alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
+        flip,
+    };
+    let mut values = settings.values();
+    values.insert(
+        "base_offset".into(),
+        (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
+    );
+    runs.into_iter()
+        .map(|run| (run, settings, values.clone()))
+        .collect()
+}
+
+/// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment`, `Flip` and
+/// `BaseOffset`: one wall object for each run, or for the preview the same walls built here as
+/// plain solids, before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
 pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made, Message> {
     // OPO and the building model work in millimetres; the model may not.
     let unit = cx.doc.state().unit.millimetres();
     let flip = cx.toggle(FLIP);
     // Offset moves each drawn line before it is handed over (the model's unit).
     let offset = cx.number(OFFSET);
-    // BaseOffset raises each path, so the wall's base; TopOffset adds to the height from it.
-    let base = cx.number(BASE_OFFSET);
-    let mut runs: Vec<Vec<Point>> = runs
+    let runs: Vec<Vec<Point>> = runs
         .iter()
-        .map(|run| {
-            offset_run(run, offset)
-                .into_iter()
-                .map(|p| [p[0], p[1], p[2] + base])
-                .collect()
-        })
-        .collect();
-    let settings = WallSettings {
-        height: (cx.number(HEIGHT) + cx.number(TOP_OFFSET)) * unit,
-        alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
-        flip,
-    };
+        .map(|run| offset_run(run, offset))
+        .collect::<Option<_>>()
+        .ok_or_else(|| Message::new("error.offset_collapsed"))?;
     let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
     let key = if pieces == 1 {
         "done.wall.one"
@@ -185,17 +195,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     };
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
+    let typed = with_settings(cx, flip, unit, runs);
     if !cx.previewing {
         // Built by the document from each path and the values. A path runs the way the
         // build-up lies, so flipping is drawing the other way.
-        let add = runs
+        let add = typed
             .into_iter()
-            .map(|mut run| {
+            .map(|(mut run, _, values)| {
                 if flip {
                     run.reverse();
                 }
                 let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, run);
-                wall.values = settings.values();
+                wall.values = values;
                 Shape::Opo(wall)
             })
             .collect();
@@ -205,12 +216,14 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
             ..Made::default()
         });
     }
-    for run in &mut runs {
-        for p in run.iter_mut() {
-            *p = p.map(|c| c * unit);
-        }
-    }
-    let built = build_walls(&runs, &settings, Detail::Medium).map_err(|e| failed(&e))?;
+    let built_runs: Vec<Run> = typed
+        .into_iter()
+        .map(|(run, settings, values)| {
+            let mm: Vec<Point> = run.iter().map(|p| p.map(|c| c * unit)).collect();
+            (mm, settings, values)
+        })
+        .collect();
+    let built = build_runs(&built_runs, &[], Detail::Medium).map_err(|e| failed(&e))?;
     let back = 1.0 / unit;
     let scale = [
         [back, 0.0, 0.0, 0.0],
@@ -291,14 +304,14 @@ mod tests {
         // Left of +x is +y, left of +y is -x: the corner at (5000,0) moves to (4000,1000).
         let run = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]];
         assert_eq!(
-            offset_run(&run, 1000.0),
+            offset_run(&run, 1000.0).expect("a run"),
             vec![
                 [0.0, 1000.0, 0.0],
                 [4000.0, 1000.0, 0.0],
                 [4000.0, 4000.0, 0.0]
             ]
         );
-        assert_eq!(offset_run(&run, 0.0), run.to_vec());
+        assert_eq!(offset_run(&run, 0.0).expect("a run"), run.to_vec());
     }
 
     #[test]
@@ -312,7 +325,7 @@ mod tests {
             [0.0, 0.0, 0.0],
         ];
         assert_eq!(
-            offset_run(&square, 1000.0),
+            offset_run(&square, 1000.0).expect("a run"),
             vec![
                 [1000.0, 1000.0, 0.0],
                 [3000.0, 1000.0, 0.0],
@@ -338,20 +351,11 @@ mod tests {
     }
 
     #[test]
-    fn base_offset_raises_the_wall_and_top_offset_adds_to_its_height() {
+    fn base_offset_is_the_walls_value_and_the_path_stays() {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &[
-                "wall",
-                "baseoffset",
-                "500",
-                "topoffset",
-                "300",
-                "0,0",
-                "5000,0",
-                "",
-            ],
+            &["wall", "baseoffset", "500", "0,0", "5000,0", ""],
         );
         let wall = doc
             .state()
@@ -360,11 +364,12 @@ mod tests {
             .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
             .expect("a wall");
         let path = wall.inputs.get(PATH).cloned().expect("a path");
-        assert_eq!(path, vec![[0.0, 0.0, 500.0], [5000.0, 0.0, 500.0]]);
-        // 2700 + 300 = 3000 high, 230 thick, 5 m long.
+        assert_eq!(path, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        assert_eq!(wall.values["base_offset"], 0.5);
+        // The wall keeps its height: 2700 high, 230 thick, 5 m long.
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
-        assert!((v[0] - 5000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
+        assert!((v[0] - 5000.0 * 230.0 * 2700.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
@@ -390,5 +395,92 @@ mod tests {
         let processor = run(&mut doc, &["wall", "0,0", "5000,0"]);
         assert!(processor.is_running());
         assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn a_negative_offset_moves_the_drawn_wall_to_its_right() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "offset", "-1000", "0,0", "5000,0", ""]);
+        let path = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .and_then(|w| w.inputs.get(PATH).cloned())
+            .expect("a path");
+        assert_eq!(path, vec![[0.0, -1000.0, 0.0], [5000.0, -1000.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_negative_offset_at_a_corner_meets_at_its_mitre_on_the_right() {
+        // Right of +x is -y, right of +y is +x: the corner at (5000,0) moves to (6000,-1000).
+        let run = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]];
+        assert_eq!(
+            offset_run(&run, -1000.0).expect("a run"),
+            vec![
+                [0.0, -1000.0, 0.0],
+                [6000.0, -1000.0, 0.0],
+                [6000.0, 4000.0, 0.0]
+            ]
+        );
+    }
+
+    #[test]
+    fn a_negative_offset_of_a_closed_square_grows_it_and_stays_closed() {
+        let square = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+            [0.0, 0.0, 0.0],
+        ];
+        let grown = offset_run(&square, -1000.0).expect("grows");
+        assert_eq!(grown.first(), grown.last());
+        assert_eq!(grown[0], [-1000.0, -1000.0, 0.0]);
+        assert_eq!(grown[2], [5000.0, 5000.0, 0.0]);
+    }
+
+    #[test]
+    fn a_closed_run_that_collapses_has_no_offset() {
+        let square = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+            [0.0, 0.0, 0.0],
+        ];
+        assert!(
+            offset_run(&square, 1999.0).is_some(),
+            "just short of the middle"
+        );
+        assert!(offset_run(&square, 2000.0).is_none(), "shrunk to nothing");
+        assert!(offset_run(&square, 2500.0).is_none(), "turned inside out");
+    }
+
+    #[test]
+    fn a_collapsed_closed_run_makes_no_wall_and_says_so() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "wall",
+                "offset",
+                "2000",
+                "0,0",
+                "4000,0",
+                "4000,4000",
+                "0,4000",
+                "close",
+            ],
+        );
+        assert!(doc.state().objects.is_empty(), "no wall");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("no wall was made")),
+            "{:?}",
+            processor.log()
+        );
     }
 }

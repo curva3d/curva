@@ -32,6 +32,13 @@ pub enum OptionKind {
         /// Whether zero is allowed, as for a fillet's radius.
         zero: bool,
     },
+    /// A length of either sign, typed after choosing it: a positive one is to the left of the
+    /// drawn line and a negative one to its right, zero is the line itself; remembered between
+    /// runs. Read like [`OptionKind::Distance`] but with no sign check.
+    SignedDistance {
+        /// Its value until another is typed.
+        default: f64,
+    },
     /// Two lengths, both more than zero, typed one after the other when it is chosen, such as
     /// Chamfer's `Distances=1,2`; remembered between runs. The second is
     /// [`Context::second_number`].
@@ -153,6 +160,17 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Distance { default, zero },
+            per: None,
+        }
+    }
+
+    /// A length of either sign ([`OptionKind::SignedDistance`]): a positive one is to the left of the
+    /// drawn line, a negative one to its right.
+    #[must_use]
+    pub const fn signed_distance(name: &'static str, default: f64) -> Self {
+        Self {
+            name,
+            kind: OptionKind::SignedDistance { default },
             per: None,
         }
     }
