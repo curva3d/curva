@@ -155,6 +155,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         "extractmeshfaces"
         | "extractmeshfacesbyarea"
+        | "extractmeshfacesbyaspectratio"
         | "extractmeshfacesbyedgelength"
         | "extractduplicatemeshfaces"
         | "extractnonmanifoldmeshedges" => {

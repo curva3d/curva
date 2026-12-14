@@ -428,6 +428,7 @@ mod tests {
         "QuadrangulateMesh",
         "ExtractMeshFaces",
         "ExtractMeshFacesByArea",
+        "ExtractMeshFacesByAspectRatio",
         "ExtractMeshFacesByEdgeLength",
         "ExtractDuplicateMeshFaces",
         "ExtractMeshEdges",
