@@ -31,7 +31,7 @@ fn failed(error: impl std::fmt::Display) -> Step {
 fn done(result: Result<curva_document::formats::Done, String>) -> Step {
     match result {
         Ok(done) => Step::Done(Some(Message::with(done.key, done.args))),
-        Err(error) => failed(error),
+        Err(error) => Step::Failed(super::open::file_failed(error)),
     }
 }
 
