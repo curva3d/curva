@@ -430,6 +430,7 @@ mod tests {
         "ExtractMeshFacesByArea",
         "ExtractDuplicateMeshFaces",
         "ExtractMeshEdges",
+        "ExtractNonManifoldMeshEdges",
         "MeshToNURB",
         "Check",
         "MeshRepair",
