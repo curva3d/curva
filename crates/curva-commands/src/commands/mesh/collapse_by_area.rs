@@ -2,9 +2,10 @@
 //! collapsed. The geometry comes from `curva-mesh` (`mesh_collapse_faces_by_area.rs`, measured in
 //! Rhino 8); this command chooses the meshes and puts the results back.
 //!
-//! **The wording is provisional.** Rhino 8 asks for the limits in a window that has not been read
-//! on screen: the option names follow Rhino's help for earlier versions ("faces greater than",
-//! "faces less than"), and the starting values (0 and 0, which collapse nothing) are Curva's.
+//! Rhino 8 asks for the limits in the window "Collapse mesh faces by area" (read on screen on
+//! 14 December 2026): "Select faces larger than:" and "Select faces smaller than:", which are the
+//! option names here, as in `ExtractMeshFacesByArea`. The starting values (0 and 0, which
+//! collapse nothing) are Curva's: Rhino's window showed remembered ones.
 
 use super::check::meshes;
 use crate::Message;
@@ -12,9 +13,9 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 
 /// Faces above this area are collapsed.
-const GREATER: &str = "GreaterThan";
+const LARGER: &str = "SelectFacesLargerThan";
 /// Faces up to and including this area are collapsed.
-const LESS: &str = "LessThan";
+const SMALLER: &str = "SelectFacesSmallerThan";
 
 /// `CollapseMeshFacesByArea`: the chosen meshes with every face in the area band collapsed.
 #[derive(Default)]
@@ -23,8 +24,8 @@ pub struct CollapseMeshFacesByArea;
 impl Recipe for CollapseMeshFacesByArea {
     const NAME: &'static str = "collapsemeshfacesbyarea";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::number(GREATER, 0.0),
-        OptionDef::number(LESS, 0.0),
+        OptionDef::number(LARGER, 0.0),
+        OptionDef::number(SMALLER, 0.0),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -39,7 +40,7 @@ impl Recipe for CollapseMeshFacesByArea {
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
         }
-        let (greater, less) = (cx.number(GREATER), cx.number(LESS));
+        let (greater, less) = (cx.number(LARGER), cx.number(SMALLER));
         let mut made = Made::default();
         let mut collapsed = 0;
         for (id, mesh) in found {
@@ -105,16 +106,24 @@ mod tests {
     #[test]
     fn a_band_that_takes_every_face_removes_the_mesh() {
         let (mut doc, id) = cube();
-        collapse(&mut doc, id, &["LessThan=200"]);
+        collapse(&mut doc, id, &["SelectFacesSmallerThan=200"]);
         assert!(doc.state().objects.is_empty());
     }
 
     #[test]
     fn a_face_at_the_upper_limit_is_collapsed_and_one_at_the_lower_is_not() {
         let (mut doc, id) = cube();
-        collapse(&mut doc, id, &["GreaterThan=100", "LessThan=200"]);
+        collapse(
+            &mut doc,
+            id,
+            &["SelectFacesLargerThan=100", "SelectFacesSmallerThan=200"],
+        );
         assert_eq!(face_counts(&doc), vec![6], "100 is not above 100");
-        collapse(&mut doc, id, &["GreaterThan=0", "LessThan=100"]);
+        collapse(
+            &mut doc,
+            id,
+            &["SelectFacesLargerThan=0", "SelectFacesSmallerThan=100"],
+        );
         assert!(doc.state().objects.is_empty(), "100 is at most 100");
     }
 }
