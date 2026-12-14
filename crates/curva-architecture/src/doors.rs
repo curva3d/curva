@@ -222,19 +222,13 @@ pub(crate) fn add(
         });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
-        let sx = if door.hinge_flipped { -1.0 } else { 1.0 };
-        let sy = if door.swing_flipped { -1.0 } else { 1.0 };
-        let place = [
-            [p.along[0] * sx, p.along[1] * sx, 0.0, 0.0],
-            [across[0] * sy, across[1] * sy, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [
-                origin[0] * MM,
-                origin[1] * MM,
-                bases[p.wall] + lifts[p.wall],
-                1.0,
-            ],
-        ];
+        let place = placement(
+            p.along,
+            origin,
+            door.hinge_flipped,
+            door.swing_flipped,
+            bases[p.wall] + lifts[p.wall],
+        );
         for b in &copy.solids {
             built.doors.push(b.transformed(place).map_err(failed)?);
         }
@@ -243,6 +237,39 @@ pub(crate) fn add(
         }
     }
     Ok(())
+}
+
+/// The matrix that puts a door from its own frame into the model: mirrored for the hinge (x) and
+/// the swing (y), turned to the wall's direction `along`, its origin on the wall's centre line
+/// (metres, scaled to millimetres) and `base` millimetres high (base plus lift). Curva does the
+/// mirroring until OPO does (spec decision 4, opo-format/opo#48).
+#[must_use]
+pub(crate) fn placement(
+    along: [f64; 2],
+    origin: [f64; 2],
+    hinge_flipped: bool,
+    swing_flipped: bool,
+    base: f64,
+) -> [[f64; 4]; 4] {
+    let across = [-along[1], along[0]];
+    let sx = if hinge_flipped { -1.0 } else { 1.0 };
+    let sy = if swing_flipped { -1.0 } else { 1.0 };
+    [
+        [along[0] * sx, along[1] * sx, 0.0, 0.0],
+        [across[0] * sy, across[1] * sy, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [origin[0] * MM, origin[1] * MM, base, 1.0],
+    ]
+}
+
+/// A door's void (its opening) as a kernel body in millimetres, in the door's own frame, or `None`
+/// when the door has none. The wall cut and the openings use this solid, placed by [`placement`].
+pub fn void_body(door: &Evaluated<'_>) -> Result<Option<Body>, WallError> {
+    let Some(opo) = door.void().map_err(failed)? else {
+        return Ok(None);
+    };
+    let mut report = Report::default();
+    convert::body(&opo, &mut report).map_err(failed)
 }
 
 /// A door built once in its own frame, in millimetres.

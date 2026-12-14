@@ -6,14 +6,9 @@ use super::wall_shapes::straight_run;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::doors::doors_not_fitting;
 use curva_architecture::walls::WALL_TYPE;
 use curva_kernel::Point;
-
-/// A door's nominal width when its object gives none: the door type's 900 mm.
-const DEFAULT_DOOR_WIDTH_MM: f64 = 900.0;
-/// Slack, in the model's unit, when a door's end meets the end of the path.
-const FIT_TOLERANCE: f64 = 1e-6;
 
 /// The recipe.
 #[derive(Default)]
@@ -60,30 +55,9 @@ impl Recipe for WallSetPath {
         }
         // A door keeps its distance along the path; one whose width no longer fits within the
         // new length is taken away, and the command line says how many (never silently).
+        // The same rule as the drag warning (`doors_not_fitting`), so the two agree.
         let unit = cx.doc.state().unit.millimetres();
-        let length: f64 = run
-            .windows(2)
-            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-            .sum();
-        let mut gone = Vec::new();
-        for door in cx.doc.hosted_by(wall) {
-            let Some(object) = cx.doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE) else {
-                continue;
-            };
-            let Some(host) = object.host.as_ref() else {
-                continue;
-            };
-            let width = DoorSize::from_values(&object.values)
-                .width
-                .unwrap_or(DEFAULT_DOOR_WIDTH_MM)
-                / unit;
-            let half = width / 2.0;
-            if host.distance - half < -FIT_TOLERANCE
-                || host.distance + half > length + FIT_TOLERANCE
-            {
-                gone.push(door);
-            }
-        }
+        let gone = doors_not_fitting(cx.doc, wall, &run, unit);
         let message = (!gone.is_empty())
             .then(|| Message::with("done.wallsetpath.removed", vec![gone.len().to_string()]));
         Ok(Made {
