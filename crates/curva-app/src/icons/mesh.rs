@@ -388,7 +388,7 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.accent());
             pen.dot(11.0, 11.0);
         }
-        "collapsemeshface" => {
+        "collapsemeshface" | "collapsemeshfacesbyarea" => {
             // A mesh's faces meeting at the point a face shrank to: the face dashed, the arrow
             // from its far corner to that point.
             let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];

@@ -4,6 +4,7 @@ pub(crate) mod add_ngons;
 pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
+pub(crate) mod collapse_by_area;
 pub(crate) mod collapse_edge;
 pub(crate) mod collapse_face;
 pub(crate) mod collapse_vertex;
@@ -47,6 +48,7 @@ pub(crate) use boolean::{
 pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
+pub(crate) use collapse_by_area::CollapseMeshFacesByArea;
 pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_face::CollapseMeshFace;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
@@ -151,6 +153,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MatchMeshEdge", [], true, MatchMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
+    recipe!("CollapseMeshFacesByArea", [], true, CollapseMeshFacesByArea),
     recipe!("UnweldVertex", [], true, UnweldVertex),
 ];
 
@@ -189,6 +192,7 @@ pub(crate) const TAB: &[&str] = &[
     "MatchMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
+    "CollapseMeshFacesByArea",
     "UnweldVertex",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
