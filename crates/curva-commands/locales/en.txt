@@ -10,6 +10,7 @@ prompt.line.bisect_end = End of angle to bisect
 prompt.line.curve = Select a curve
 error.line_base = The base line needs two different points.
 error.line_sides = The two sides of the angle must not lie in one line.
+error.line_direction = The curve has no direction at that point, so no line can be made.
 prompt.polyline.start = Start of polyline
 prompt.polyline.next = Next point
 prompt.wall.start = Start of wall
