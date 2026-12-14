@@ -666,7 +666,10 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
 /// returns whether it was.
 fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "extractmeshfaces" | "extractmeshfacesbyarea" | "extractduplicatemeshfaces" => {
+        "extractmeshfaces"
+        | "extractmeshpart"
+        | "extractmeshfacesbyarea"
+        | "extractduplicatemeshfaces" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],

@@ -7,9 +7,7 @@
 //! welded case used in `mesh_extract_edges.rs`. Edges used by more than two faces also stop the
 //! part.
 //!
-//! Rhino 8's option names, defaults and prompt wording are not measured headlessly (the face
-//! pick cannot be driven from a script), so they are **to confirm on screen**. This is the rule
-//! only; the command is not wired.
+//! The command, with Rhino 8's prompt and option names, is `extract_part.rs` in `curva-commands`.
 
 use crate::Mesh;
 use std::collections::BTreeMap;
