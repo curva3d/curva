@@ -562,4 +562,12 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_distance_of_zero_is_refused() {
+        let (mut doc, mut processor) = start();
+        processor.submit(&mut doc, "0");
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 1);
+    }
 }
