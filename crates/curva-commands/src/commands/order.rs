@@ -276,6 +276,7 @@ pub(super) const ORDER: &[&str] = &[
     "ExtractMeshFacesByArea",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
+    "ExtractNonManifoldMeshEdges",
     "MeshToNURB",
     "MeshBooleanUnion",
     "MeshBooleanDifference",
