@@ -396,6 +396,9 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "CollapseMeshFacesByArea",
+        "CollapseMeshFacesByAspectRatio",
+        "CollapseMeshFacesByEdgeLength",
         "MatchMeshEdge",
         "UnweldVertex",
         "SubDLoft",
@@ -1244,6 +1247,9 @@ mod tests {
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
                 "CollapseMeshFace",
+                "CollapseMeshFacesByArea",
+                "CollapseMeshFacesByAspectRatio",
+                "CollapseMeshFacesByEdgeLength",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1264,6 +1270,9 @@ mod tests {
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
                 "CollapseMeshFace",
+                "CollapseMeshFacesByArea",
+                "CollapseMeshFacesByAspectRatio",
+                "CollapseMeshFacesByEdgeLength",
                 "CopyLayout"
             ]
         );
