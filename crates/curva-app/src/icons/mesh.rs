@@ -161,6 +161,14 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "extractmeshedges" => {
+            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
+            pen.path_in(
+                &[(14.0, 14.0), (20.0, 8.0), (20.0, 20.0)],
+                false,
+                pen.accent(),
+            );
+        }
         "meshtonurb" => {
             grid(pen, (2.0, 2.0), (10.0, 20.0), 2);
             pen.path_in(
