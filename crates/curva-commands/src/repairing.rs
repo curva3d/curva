@@ -4,7 +4,7 @@
 use curva_document::progress::Job;
 use curva_document::{Document, Repair};
 use curva_kernel::Body;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 
 /// Repairs running in the background.
@@ -13,47 +13,87 @@ pub(crate) struct Repairing {
     job: Job,
     /// Each healed solid as it comes, with the faces it replaces.
     healed: Receiver<(usize, Option<Body>)>,
+    /// The repairs no worker has taken yet.
+    queue: Arc<Mutex<Vec<(usize, Repair)>>>,
+    /// Kept until every worker has started, so the channel stays open for those that start later.
+    send: Option<Sender<(usize, Option<Body>)>>,
+    /// Workers started so far.
+    started: usize,
+    /// Workers once the model is shown: every core but one.
+    all: usize,
 }
 
 impl Repairing {
-    /// Starts `repairs` on every core but one, leaving one for the interface.
+    /// Starts `repairs` on half the cores, at least one: healing competes with the meshing the
+    /// opening waits for (#1190). The rest of the cores join once the model is shown.
     pub(crate) fn start(repairs: Vec<(usize, Repair)>) -> Self {
         let job = Job::start("job.repair", Vec::new());
         job.step("job.step.repair", Vec::new(), repairs.len());
         let queue = Arc::new(Mutex::new(repairs));
         let (send, healed) = std::sync::mpsc::channel();
-        let workers = std::thread::available_parallelism()
-            .map_or(1, usize::from)
-            .saturating_sub(1)
-            .max(1);
-        for _ in 0..workers {
-            let (queue, send, job) = (Arc::clone(&queue), send.clone(), job.clone());
-            // Each on an engine of its own: on the shared one they wait on one another (#476).
-            std::thread::spawn(move || {
-                curva_kernel::parallel::on_own_engine(|| {
-                    loop {
-                        if job.stopping() {
-                            return;
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        let mut repairing = Self {
+            job,
+            healed,
+            queue,
+            send: Some(send),
+            started: 0,
+            all: cores.saturating_sub(1).max(1),
+        };
+        repairing.spawn_to((cores / 2).max(1));
+        repairing
+    }
+
+    /// Starts workers until there are `count` in all.
+    fn spawn_to(&mut self, count: usize) {
+        if let Some(send) = &self.send {
+            for _ in self.started..count {
+                let (queue, send, job) = (Arc::clone(&self.queue), send.clone(), self.job.clone());
+                // Each on an engine of its own: on the shared one they wait on one another (#476).
+                std::thread::spawn(move || {
+                    curva_kernel::parallel::on_own_engine(|| {
+                        loop {
+                            if job.stopping() {
+                                return;
+                            }
+                            let next = queue.lock().ok().and_then(|mut q| q.pop());
+                            let Some((faces, repair)) = next else {
+                                return;
+                            };
+                            let body = repair();
+                            // Its drawing mesh is made here, before it is sent, so the placed copy has it
+                            // ready when the interface places it (#1190). An error is left to the interface.
+                            if let Some(body) = &body {
+                                let _ = body.shared_mesh();
+                                let _ = body.is_solid();
+                            }
+                            job.one_done();
+                            if send.send((faces, body)).is_err() {
+                                return;
+                            }
                         }
-                        let next = queue.lock().ok().and_then(|mut q| q.pop());
-                        let Some((faces, repair)) = next else {
-                            return;
-                        };
-                        let body = repair();
-                        job.one_done();
-                        if send.send((faces, body)).is_err() {
-                            return;
-                        }
-                    }
+                    });
                 });
-            });
+            }
         }
-        Self { job, healed }
+        self.started = self.started.max(count);
+    }
+
+    /// Once the model is shown, the rest of the cores heal too, and the channel is left to close
+    /// when the last of them is done (#1190).
+    fn top_up(&mut self) {
+        if self.send.is_some()
+            && curva_document::OPENING_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
+        {
+            self.spawn_to(self.all);
+            self.send = None;
+        }
     }
 
     /// Puts every solid healed since the last call in its place; returns whether repairs are
     /// still going.
     pub(crate) fn collect(&mut self, doc: &mut Document) -> bool {
+        self.top_up();
         loop {
             match self.healed.try_recv() {
                 Ok((faces, Some(body))) => {
@@ -93,5 +133,69 @@ mod tests {
         }
         let body = doc.state().objects[0].shape.body().unwrap();
         assert_eq!(body.faces_key(), healed_key);
+    }
+
+    #[test]
+    fn a_kept_quick_reading_is_not_healed_again() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let key = quick.faces_key();
+        let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = std::sync::Arc::clone(&runs);
+        // Healing gives nothing: the quick reading is kept (#1222).
+        doc.queue_repair(
+            &quick,
+            Box::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                None
+            }),
+        );
+        let mut repairing = Repairing::start(doc.take_repairs());
+        for _ in 0..2000 {
+            if !repairing.collect(&mut doc) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        repairing.collect(&mut doc);
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(!doc.has_repairs());
+        let body = doc.state().objects[0].shape.body().unwrap();
+        assert_eq!(body.faces_key(), key);
+    }
+
+    #[test]
+    fn a_healed_solid_is_placed_with_its_mesh_already_made() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let healed = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let kept = healed.clone();
+        doc.queue_repair(&quick, Box::new(move || Some(healed)));
+        let mut repairing = Repairing::start(doc.take_repairs());
+        for _ in 0..2000 {
+            if !repairing.collect(&mut doc) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let placed = doc.state().objects[0].shape.body().unwrap();
+        let made = kept.shared_mesh().unwrap();
+        let shared = placed.shared_mesh().unwrap();
+        assert!(Arc::ptr_eq(&made, &shared));
+    }
+
+    #[test]
+    fn half_the_cores_heal_until_the_model_is_shown() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        doc.queue_repair(&quick, Box::new(|| None));
+        let mut repairing = Repairing::start(doc.take_repairs());
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        assert_eq!(repairing.started, (cores / 2).max(1));
+        repairing.top_up();
+        assert_eq!(repairing.started, (cores / 2).max(1));
     }
 }

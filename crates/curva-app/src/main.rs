@@ -49,6 +49,7 @@ mod gumball;
 mod gumball_relocate;
 mod icons;
 mod inside_detail;
+mod keymap;
 mod layout;
 mod menus;
 mod mesh_preview;
@@ -56,6 +57,7 @@ mod mouse;
 mod named_views;
 mod navigation;
 mod notices;
+mod opo_select;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -67,6 +69,8 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod shortcut_profile;
+mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod status_bar;
@@ -80,6 +84,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
@@ -185,6 +190,8 @@ struct Curva {
     /// Whether the selection filter row shows in the status bar.
     filter_row: bool,
     outlines: Outlines,
+    /// A wall corner being dragged, until it is committed or cancelled (spec §4).
+    corner_drag: Option<wall_edit::CornerDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -277,6 +284,7 @@ impl Curva {
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
+            corner_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
@@ -527,6 +535,8 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
+    curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.

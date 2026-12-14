@@ -165,3 +165,68 @@ fn faces_of_many_corners_go_out_as_n_gons_and_come_back_whole() {
 fn an_empty_mesh_goes_out_and_back() {
     assert_eq!(round_trip(&[Mesh::default()]), vec![Mesh::default()]);
 }
+
+#[test]
+fn a_ring_goes_out_as_an_n_gon_of_its_triangles_and_comes_back_a_ring() {
+    // A square ring of side 30 with a hole of side 10, in eight triangles, grouped as one n-gon.
+    let points: Vec<Point> = vec![
+        [0.0, 0.0, 0.0],
+        [30.0, 0.0, 0.0],
+        [30.0, 30.0, 0.0],
+        [0.0, 30.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [20.0, 10.0, 0.0],
+        [20.0, 20.0, 0.0],
+        [10.0, 20.0, 0.0],
+    ];
+    let mut faces: Vec<Vec<u32>> = Vec::new();
+    for i in 0..4_u32 {
+        let j = (i + 1) % 4;
+        faces.push(vec![i, j, 4 + j]);
+        faces.push(vec![i, 4 + j, 4 + i]);
+    }
+    let ring = Mesh::new(points, &faces[..]).unwrap().with_ngons(0.001);
+    assert_eq!(ring.ngon_groups().len(), 1);
+    let back = &round_trip(std::slice::from_ref(&ring))[0];
+    // The triangles, the group, and its outer loop and hole all come back as they went out.
+    assert_eq!(back, &ring);
+    assert_eq!(back.face_count(), 8);
+    assert_eq!(
+        back.ngon_groups()[0].loops(),
+        &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]
+    );
+}
+
+#[test]
+fn a_ring_saved_by_rhino_comes_in_as_one_n_gon_and_goes_out_as_one() {
+    // `v8_ring_ngon.3dm` was saved by Rhino 8 (`File3dm.Write`, 12 December 2026): the ring above,
+    // its outline as Rhino's n-gon. The hole comes back from the triangles.
+    let ring = &meshes(&read("v8_ring_ngon.3dm"))[0];
+    assert_eq!((ring.vertex_count(), ring.face_count()), (8, 8));
+    assert_eq!(ring.ngon_groups().len(), 1);
+    assert_eq!(
+        ring.ngon_groups()[0].faces(),
+        &(0..8).collect::<Vec<usize>>()[..]
+    );
+    assert_eq!(
+        ring.ngon_groups()[0].loops(),
+        &[vec![0, 1, 2, 3], vec![4, 7, 6, 5]][..]
+    );
+    // Curva writes the ring with the same n-gon, and reads its own file back the same.
+    let model = Model {
+        objects: vec![Object {
+            geometry: Geometry::Mesh(ring.clone()),
+            attributes: Attributes::default(),
+        }],
+        ..Model::default()
+    };
+    let bytes = curva_3dm::write::write(&model);
+    // Written to the test's own folder, so Rhino can read it back and check the n-gon there.
+    let written = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("ring_ngon_curva.3dm");
+    std::fs::write(&written, &bytes).unwrap();
+    let back = curva_3dm::read::read(&bytes).unwrap();
+    assert!(back.skipped.is_empty(), "{:?}", back.skipped);
+    let back = &meshes(&back)[0];
+    assert_eq!(back, ring);
+    assert_eq!(back.ngon_groups(), ring.ngon_groups());
+}

@@ -50,10 +50,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, ask_point_or_number, bodies_of, circle_through,
-    curve_at, curves_of, cut_by, geometry_failed, ghost_bodies, ghost_results, ghosts, guide,
-    instances_of, objects_or_selection, opened, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step,
+    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
+    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
+    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
+    unexpected, unexpected_step, yes_no,
 };
 
 /// How a command is listed.
@@ -388,6 +388,7 @@ mod tests {
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
+        "WallSetPath",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -395,6 +396,7 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "MatchMeshEdge",
         "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
@@ -403,6 +405,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -414,14 +417,19 @@ mod tests {
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
         "MeshIntersect",
+        "MeshSelfIntersect",
         "MeshSplit",
         // The cut is made once the curves are chosen with Enter, so there is no step at which a
         // preview could show.
         "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
+        "ExtractMeshFacesByArea",
+        "ExtractDuplicateMeshFaces",
+        "ExtractMeshEdges",
         "MeshToNURB",
         "Check",
         "MeshRepair",
@@ -541,9 +549,10 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
-        // PlanarMesh commits the moment its outlines are chosen, so there is no step at which a
-        // preview could show. PlanarSrf is listed for the same reason.
+        // PlanarMesh and MeshPatch commit the moment their outlines are chosen, so there is no step at
+        // which a preview could show. PlanarSrf is listed for the same reason.
         "PlanarMesh",
+        "MeshPatch",
         "Loft",
         "BooleanUnion",
     ];
@@ -560,6 +569,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "MeshFromLines",
         "MultiPipe",
         "Bevel",
         "OffsetSubD",
@@ -598,6 +608,7 @@ mod tests {
         "Section",
         "Contour",
         "Intersect",
+        "IntersectTwoSets",
         "Project",
         "MoveFace",
         "PushPull",

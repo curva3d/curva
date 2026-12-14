@@ -31,9 +31,11 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
+pub mod plan;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
@@ -776,16 +778,24 @@ impl Document {
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
         let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
-        Ok(Self {
+        let mut doc = Self {
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
             styles: contents.styles,
             path: Some(path.to_owned()),
             ..Self::default()
-        })
+        };
+        // Built copies a file from before them lack (plan data, #987) are brought up to date now,
+        // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        doc.refresh_opo();
+        Ok(doc)
     }
 }
+
+/// Set once the model has been drawn for the first time (#1190): background repairs then use the
+/// cores the opening does not need.
+pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 mod tests {
