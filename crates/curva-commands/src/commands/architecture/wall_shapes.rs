@@ -3,7 +3,7 @@
 //! polyline. Both take `Wall`'s `Height`, `Alignment` and `Flip`, and their previews are the real
 //! walls.
 
-use super::wall::{ALIGNMENT, FLIP, HEIGHT, OFFSET, walls_made};
+use super::wall::{ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TOP_OFFSET, walls_made};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -28,6 +28,8 @@ impl Recipe for WallRectangle {
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::distance(OFFSET, 0.0, true),
+        OptionDef::distance(BASE_OFFSET, 0.0, true),
+        OptionDef::distance(TOP_OFFSET, 0.0, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -87,6 +89,8 @@ impl Recipe for WallFromCurves {
         OptionDef::toggle(FLIP, false),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::distance(OFFSET, 0.0, true),
+        OptionDef::distance(BASE_OFFSET, 0.0, true),
+        OptionDef::distance(TOP_OFFSET, 0.0, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -97,7 +101,15 @@ impl Recipe for WallFromCurves {
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&[HEIGHT, ALIGNMENT, FLIP, OFFSET, DELETE_INPUT]),
+                .offering(&[
+                    HEIGHT,
+                    ALIGNMENT,
+                    FLIP,
+                    OFFSET,
+                    BASE_OFFSET,
+                    TOP_OFFSET,
+                    DELETE_INPUT,
+                ]),
         ]
     }
 

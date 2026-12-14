@@ -19,6 +19,8 @@ pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
+pub(super) const BASE_OFFSET: &str = "BaseOffset";
+pub(super) const TOP_OFFSET: &str = "TopOffset";
 
 /// The recipe.
 #[derive(Default)]
@@ -94,6 +96,8 @@ impl Recipe for Wall {
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::distance(OFFSET, 0.0, true),
+        OptionDef::distance(BASE_OFFSET, 0.0, true),
+        OptionDef::distance(TOP_OFFSET, 0.0, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
@@ -109,9 +113,26 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, "Undo"],
-            _ => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, CLOSE, "Undo"],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TOP_OFFSET],
+            1 | 2 => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TOP_OFFSET,
+                "Undo",
+            ],
+            _ => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TOP_OFFSET,
+                CLOSE,
+                "Undo",
+            ],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -140,9 +161,19 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let flip = cx.toggle(FLIP);
     // Offset moves each drawn line before it is handed over (the model's unit).
     let offset = cx.number(OFFSET);
-    let mut runs: Vec<Vec<Point>> = runs.iter().map(|run| offset_run(run, offset)).collect();
+    // BaseOffset raises each path, so the wall's base; TopOffset adds to the height from it.
+    let base = cx.number(BASE_OFFSET);
+    let mut runs: Vec<Vec<Point>> = runs
+        .iter()
+        .map(|run| {
+            offset_run(run, offset)
+                .into_iter()
+                .map(|p| [p[0], p[1], p[2] + base])
+                .collect()
+        })
+        .collect();
     let settings = WallSettings {
-        height: cx.number(HEIGHT) * unit,
+        height: (cx.number(HEIGHT) + cx.number(TOP_OFFSET)) * unit,
         alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
         flip,
     };
@@ -304,6 +335,36 @@ mod tests {
             .expect("a wall");
         let path = wall.inputs.get(PATH).cloned().expect("a path");
         assert_eq!(path, vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
+    }
+
+    #[test]
+    fn base_offset_raises_the_wall_and_top_offset_adds_to_its_height() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "wall",
+                "baseoffset",
+                "500",
+                "topoffset",
+                "300",
+                "0,0",
+                "5000,0",
+                "",
+            ],
+        );
+        let wall = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .expect("a wall");
+        let path = wall.inputs.get(PATH).cloned().expect("a path");
+        assert_eq!(path, vec![[0.0, 0.0, 500.0], [5000.0, 0.0, 500.0]]);
+        // 2700 + 300 = 3000 high, 230 thick, 5 m long.
+        let v = volumes(&doc);
+        assert_eq!(v.len(), 1);
+        assert!((v[0] - 5000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
