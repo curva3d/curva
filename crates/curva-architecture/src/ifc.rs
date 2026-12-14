@@ -149,6 +149,8 @@ pub struct Export {
 /// The walls and doors the export writes, as [`building`] takes them, and what is left out.
 fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
     let mut left_out = Vec::new();
+    // The building is made in millimetres; the model may be in another unit.
+    let unit = doc.state().unit.millimetres();
     let mut runs: Vec<Run> = Vec::new();
     let mut wall_ids = Vec::new();
     for object in &doc.state().objects {
@@ -157,7 +159,8 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
             Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
                 Some(path) if path.len() >= 2 => {
                     wall_ids.push(id);
-                    runs.push(walls::run_of(path.clone(), &o.values));
+                    let path = path.iter().map(|p| p.map(|c| c * unit)).collect();
+                    runs.push(walls::run_of(path, &o.values));
                 }
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
@@ -200,7 +203,7 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
             continue;
         };
         let k = wall_ids.iter().position(|w| *w == host.wall).unwrap_or(0);
-        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance) else {
+        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance * unit) else {
             left_out.push(format!(
                 "door {id}: it lies outside its wall, so it is left out"
             ));

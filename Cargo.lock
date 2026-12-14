@@ -1902,6 +1902,7 @@ dependencies = [
  "curva-ifc",
  "curva-kernel",
  "geo",
+ "ifc-lite-core",
  "opo-engine",
  "opo-model",
  "serde_json",
@@ -1947,6 +1948,7 @@ name = "curva-formats"
 version = "0.1.8"
 dependencies = [
  "curva-3dm",
+ "curva-architecture",
  "curva-document",
  "curva-dxf",
  "curva-meshfiles",
