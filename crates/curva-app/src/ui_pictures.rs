@@ -292,7 +292,7 @@ impl Curva {
 }
 
 /// Saves `image` as a PNG file at `file`.
-fn save_picture(image: &egui::ColorImage, file: &std::path::Path) -> Result<(), String> {
+pub(crate) fn save_picture(image: &egui::ColorImage, file: &std::path::Path) -> Result<(), String> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }

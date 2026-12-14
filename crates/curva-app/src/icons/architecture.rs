@@ -52,6 +52,11 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "wallsetpath" => {
+            // A wall laid along a bent path: the dashed path it takes, its own thick wall on it.
+            pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
+            pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
+        }
         _ => return false,
     }
     true

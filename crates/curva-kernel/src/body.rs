@@ -55,7 +55,8 @@ fn is_similarity(map: &Placement) -> bool {
     let dot = |a: usize, b: usize| (0..3).map(|k| map[a][k] * map[b][k]).sum::<f64>();
     let length = dot(0, 0);
     let close = |value: f64, to: f64| (value - to).abs() <= 1e-12 * length;
-    length > 0.0
+    map.iter().flatten().all(|v| v.is_finite())
+        && length > 0.0
         && [map[0][3], map[1][3], map[2][3]] == [0.0; 3]
         && map[3][3] == 1.0
         && close(dot(1, 1), length)
@@ -472,6 +473,20 @@ impl Body {
         body.transform(&matrix)
             .map_err(|e| failed("scaling a body unevenly", e))?;
         Self::from_engine(&body)
+    }
+
+    /// Whether `other` is this same body: the same faces (one shared part, as a copy is) and the same
+    /// placement. Quicker than `==`, which compares the native text when the faces are not shared.
+    #[must_use]
+    pub fn is_same_as(&self, other: &Self) -> bool {
+        self.placement == other.placement && std::sync::Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
+    /// Whether its drawing mesh is already made, as [`Self::shared_mesh`] makes it: a body healed in
+    /// the background has it before it is placed.
+    #[must_use]
+    pub fn has_mesh(&self) -> bool {
+        self.shared.mesh.get().is_some()
     }
 
     /// Whether it closes in a volume, as a solid does, rather than being an open surface.
@@ -992,5 +1007,21 @@ mod tests {
         // A box keeps all twelve edges.
         let block = Body::cuboid([0.0; 3], [1.0, 2.0, 3.0]).unwrap();
         assert_eq!(unmarked(&block), 12);
+    }
+}
+
+#[cfg(test)]
+mod same_body_tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_is_the_same_body_but_a_rebuild_is_not_shared() {
+        let body = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let copy = body.clone();
+        let rebuilt = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        assert!(body.is_same_as(&copy));
+        assert!(!body.is_same_as(&rebuilt));
+        // `==` still says the rebuild is equal, as before.
+        assert!(body == rebuilt);
     }
 }
