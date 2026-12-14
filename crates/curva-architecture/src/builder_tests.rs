@@ -1069,7 +1069,8 @@ fn a_base_offset_is_each_walls_own() {
 }
 
 /// A raised wall and a ground wall meeting at a corner: both are closed solids, each the volume
-/// of its own wall, and the ground wall covers the corner from the ground to the raised wall's base.
+/// of its own wall. Known limit: OPO joins walls in plan only (mitre), so under the raised wall's
+/// half of the corner, below its base, and above the ground wall's top, the corner is empty.
 #[test]
 fn a_raised_and_a_ground_wall_meet_at_a_corner_as_two_solids() {
     let mut doc = Document::default();
