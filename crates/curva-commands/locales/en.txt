@@ -1463,6 +1463,7 @@ done.meshpatch_left_out = Made {0} meshes. Left out {1} of the curves chosen: on
 prompt.quadrangulatemesh.objects = Select meshes to quadrangulate, then press Enter
 done.quadrangulatemesh = Made {0} quads.
 prompt.extractmeshfaces.faces = Select mesh faces
+prompt.extractmeshedges.mesh = Select mesh
 done.extractmeshfaces = Extracted {0} faces.
 prompt.applymesh.mesh = Select polygon mesh to apply
 prompt.applymesh.surface = Select target surface
