@@ -28,6 +28,7 @@ mod mesh_disjoint;
 mod mesh_edge_runs;
 mod mesh_extract_edges;
 mod mesh_faces_by_area;
+mod mesh_faces_by_edge_length;
 mod mesh_from_lines;
 mod mesh_hole_fill;
 mod mesh_intersect;
