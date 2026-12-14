@@ -112,6 +112,7 @@ error.geometry = That could not be made: {0}
 error.wallfromcurves.straight = Only lines and polylines become walls; curved walls wait for OPO.
 error.wallsetpath.not_wall = Pick a wall: this is not one.
 error.wallsetpath.straight = A wall follows only a line or polyline; curved walls wait for OPO.
+done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed.
 error.door.no_wall = Pick a wall: there is none near that point.
 error.file = The file could not be used: {0}
 error.dwg_nothing_read = Curva could not read anything in this drawing. Your open model has not changed.
