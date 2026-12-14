@@ -13,7 +13,7 @@ mod look;
 mod objects;
 
 use crate::*;
-use curva_document::style::{BUILT_IN, EXTENSION, LibraryStyle, ViewStyle, built_in_name};
+use curva_document::style::{BUILT_IN, EXTENSION, LibraryStyle, Part, ViewStyle, built_in_name};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -117,6 +117,8 @@ enum StyleAction {
     SaveMine,
     /// Replace the model's style of this name with its My styles copy (spec §2.4).
     UpdateFromMine,
+    /// Return one layer of the active style to the style it was copied from (spec §3).
+    ResetPart(Part),
     Import,
     Export,
     Undo,
@@ -137,6 +139,21 @@ fn mine_that_differs<'a>(style: &ViewStyle, mine: &'a [LibraryStyle]) -> Option<
     mine.iter()
         .find(|kept| same_name(&kept.style.name, &style.name))
         .filter(|kept| kept.style.to_text() != style.to_text())
+}
+
+/// The words a layer's Reset button is labelled with.
+fn part_label(part: Part) -> &'static str {
+    match part {
+        Part::Background => "ui.style.part_background",
+        Part::Lighting => "ui.style.part_lighting",
+        Part::Shadows => "ui.style.part_shadows",
+        Part::Occlusion => "ui.style.part_occlusion",
+        Part::Outlines => "ui.style.part_outlines",
+        Part::HiddenLines => "ui.style.part_hidden",
+        Part::Finish => "ui.style.part_finish",
+        Part::Curves => "ui.style.part_curves",
+        Part::Drawings => "ui.style.part_drawings",
+    }
 }
 
 /// Whether two style names are the same: names ignore case and spaces around them.
@@ -265,6 +282,15 @@ impl Curva {
             button(ui, true, "ui.style.import", StyleAction::Import);
             button(ui, true, "ui.style.export", StyleAction::Export);
         });
+        if self.doc.copied_from(&current).is_some() {
+            ui.add_space(ui_kit::ROW_GAP);
+            ui.label(ui_kit::caption(self.style_say("ui.style.reset_caption")));
+            ui_kit::chip_row(ui, |ui| {
+                for part in Part::ALL {
+                    button(ui, true, part_label(part), StyleAction::ResetPart(part));
+                }
+            });
+        }
         action
     }
 
@@ -330,6 +356,7 @@ impl Curva {
     /// under a new name the view then draws with.
     fn keep_edit(&mut self, mut edited: ViewStyle, now: f64) {
         if let Some(built) = built_in_name(&edited.name) {
+            edited.copied_from = Some(built.to_owned());
             edited.name = self.free_style_name(
                 &self
                     .text
@@ -443,7 +470,12 @@ impl Curva {
                     "ui.style.copy_name",
                     vec![current.name.clone()],
                 ));
-                self.add_style(ViewStyle { name, ..current });
+                let copied_from = Some(current.name.clone());
+                self.add_style(ViewStyle {
+                    name,
+                    copied_from,
+                    ..current
+                });
             }
             StyleAction::StartRename => self.settings_ui.styles.renaming = Some(current.name),
             StyleAction::Rename(to) => self.rename_active(&current.name, &to),
@@ -454,6 +486,7 @@ impl Curva {
             StyleAction::DeleteMine => self.settings_ui.styles.deleting = Some(current.name),
             StyleAction::SaveMine => self.save_mine(&current),
             StyleAction::UpdateFromMine => self.update_from_mine(&current.name),
+            StyleAction::ResetPart(part) => self.reset_part(&current.name, part),
             StyleAction::Import => self.open_style_file(FileJob::Import),
             StyleAction::Export => self.open_style_file(FileJob::Export(Box::new(current))),
             StyleAction::Undo => self.undo_styles(),
@@ -497,6 +530,15 @@ impl Curva {
             .as_deref()
             .unwrap_or_default();
         mine_that_differs(style, mine).is_some()
+    }
+
+    /// Returns one layer of the model's style called `name` to the style it was copied from.
+    fn reset_part(&mut self, name: &str, part: Part) {
+        self.settings_ui.styles.notice = self
+            .doc
+            .reset_style_part(name, part)
+            .err()
+            .map(|error| error.to_string());
     }
 
     /// Replaces the model's style called `name` with its My styles copy.
