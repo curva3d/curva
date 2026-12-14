@@ -8,8 +8,14 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+mod guid;
+mod layers;
+mod profile;
+mod psets;
 mod step;
 
+use layers::{layer_set, layer_set_usage};
+use psets::property_set;
 use step::{Arg, Writer};
 
 /// A building to write: one site, one building, one storey.
@@ -21,6 +27,8 @@ pub struct Building {
     pub storey: String,
     /// The walls on the storey.
     pub walls: Vec<Wall>,
+    /// The file's creation time, ISO 8601, from the caller (so tests can give a fixed one).
+    pub time_stamp: String,
 }
 
 /// A straight wall, drawn as a line in plan and extruded up.
@@ -28,6 +36,9 @@ pub struct Building {
 pub struct Wall {
     /// The wall's name.
     pub name: String,
+    /// The wall type it is of, by its name as an architect sees it in a type list, such as "Wall". Walls with the same type name
+    /// share one IFCWALLTYPE named after it.
+    pub type_name: String,
     /// Its start, in plan (x, y), in millimetres.
     pub start: [f64; 2],
     /// Its end, in plan (x, y), in millimetres.
@@ -40,8 +51,54 @@ pub struct Wall {
     pub thickness: f64,
     /// The openings cut in it.
     pub openings: Vec<Opening>,
-    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same.
-    pub is_external: bool,
+    /// Whether the wall is external, for its `Pset_WallCommon`; its doors take the same. `None`
+    /// (the default for a drawn wall: Curva does not know it yet) writes no property set at all,
+    /// rather than a guessed value.
+    pub is_external: Option<bool>,
+    /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
+    /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
+    pub footprint: Option<Footprint>,
+    /// The layers of its wall type, in the order the type gives them (see [`Layer`]); empty when
+    /// the wall has none. Walls of one type have the same layers.
+    pub layers: Vec<Layer>,
+    /// Whether the wall bears load, for its `Pset_WallCommon`; `None` when its type does not say.
+    pub load_bearing: Option<bool>,
+    /// Distance in millimetres from the wall's path to its front face (the left face as drawn),
+    /// positive to the left: the layers run from there toward the right. `None` when the place of
+    /// the path among the layers is not known; the wall then has no layer set usage (its type's
+    /// layer set is still written).
+    pub layer_offset: Option<f64>,
+}
+
+/// One layer of a wall type: its material's name and its thickness in millimetres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    /// The material's name.
+    pub material: String,
+    /// The layer's thickness, in millimetres.
+    pub thickness: f64,
+}
+
+/// A wall's outline in plan, in the wall's own frame: x along the wall from its start, y across
+/// it (to the left of the drawn line), in millimetres. Its curves join end to end and close the
+/// outer boundary. Curves stay exact (NURBS, with weights for arcs): nothing is turned into points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Footprint {
+    /// The boundary's curves in order, each starting where the one before ends.
+    pub curves: Vec<Nurbs>,
+}
+
+/// One NURBS curve of a footprint, in the wall's plan frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nurbs {
+    /// The degree.
+    pub degree: usize,
+    /// The knot vector, clamped: `points.len() + degree + 1` values.
+    pub knots: Vec<f64>,
+    /// The control points, in the wall's plan frame (millimetres).
+    pub points: Vec<[f64; 2]>,
+    /// One weight per control point; all 1 for a polynomial curve, not 1 for an arc.
+    pub weights: Vec<f64>,
 }
 
 /// An opening in a wall, and the door that fills it, if any.
@@ -68,10 +125,17 @@ const VOID_OVERHANG: f64 = 10.0;
 /// The thickness of a door leaf, in millimetres.
 const DOOR_LEAF: f64 = 40.0;
 
-/// The Reference View's header: the view definition and the schema.
-const HEADER: &str = "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\n\
-FILE_NAME('curva.ifc','',(''),(''),'Curva','Curva','');\n\
-FILE_SCHEMA(('IFC4X3_ADD2'));\n";
+/// The file header. It claims no view definition: nothing here checks the shapes against one (the
+/// Reference View's rules are not in hand). The time stamp is the caller's, ISO 8601, so a file
+/// written twice from the same input is the same file.
+fn header(time_stamp: &str) -> String {
+    format!(
+        "FILE_DESCRIPTION(('IFC 4.3 file written by Curva'),'2;1');\n\
+FILE_NAME('curva.ifc','{}',(''),(''),'Curva','Curva','');\n\
+FILE_SCHEMA(('IFC4X3_ADD2'));\n",
+        time_stamp.replace('\'', "''")
+    )
+}
 
 /// The building as an IFC 4.3 Reference View file, as text.
 #[must_use]
@@ -90,58 +154,13 @@ pub fn reference_view(building: &Building) -> String {
             Arg::Nil,
         ],
     );
-    let metre = w.add(
-        "IFCSIUNIT",
-        &[
-            Arg::Derived,
-            Arg::Enum("LENGTHUNIT"),
-            Arg::Enum("MILLI"),
-            Arg::Enum("METRE"),
-        ],
-    );
-    let units = w.add("IFCUNITASSIGNMENT", &[Arg::List(vec![Arg::Ref(metre)])]);
-    let project_id = ids.next();
-    let project = w.add(
-        "IFCPROJECT",
-        &[
-            Arg::Text(project_id),
-            Arg::Nil,
-            Arg::Text(building.name.clone()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(vec![Arg::Ref(context)]),
-            Arg::Ref(units),
-        ],
-    );
-    let site_placement = local_placement(&mut w, None, world);
-    let site = spatial(&mut w, &mut ids, "IFCSITE", "Site", site_placement, &[]);
-    let building_placement = local_placement(&mut w, Some(site_placement), world);
-    let building_id = spatial(
-        &mut w,
-        &mut ids,
-        "IFCBUILDING",
-        &building.name,
-        building_placement,
-        &[],
-    );
-    let storey_placement = local_placement(&mut w, Some(building_placement), world);
-    let storey = spatial(
-        &mut w,
-        &mut ids,
-        "IFCBUILDINGSTOREY",
-        &building.storey,
-        storey_placement,
-        &[Arg::Real(0.0)],
-    );
-    relate(&mut w, &mut ids, "IFCRELAGGREGATES", project, &[site]);
-    relate(&mut w, &mut ids, "IFCRELAGGREGATES", site, &[building_id]);
-    relate(&mut w, &mut ids, "IFCRELAGGREGATES", building_id, &[storey]);
+    let units = units(&mut w);
+    let (storey_placement, storey) =
+        spatial_tree(&mut w, &mut ids, building, context, world, units);
 
     let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
     relate_contained(&mut w, &mut ids, storey, &contained);
-    w.file(HEADER)
+    w.file(&header(&building.time_stamp))
 }
 
 /// Writes each wall with its openings and doors. Returns the elements the storey contains: the
@@ -154,17 +173,58 @@ fn write_walls(
     storey_placement: u32,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
+    // One IFCWALLTYPE per wall type name, shared by every wall of that type.
+    let mut types: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    // One layer set per wall type name, given to the type.
+    let mut layer_sets: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
     for wall in &building.walls {
-        let (wall_id, wall_placement) = write_wall(w, ids, wall, context, storey_placement);
+        let wall_type = *types.entry(wall.type_name.as_str()).or_insert_with(|| {
+            type_object(
+                w,
+                ids,
+                "IFCWALLTYPE",
+                &wall.type_name,
+                &[Arg::Enum("STANDARD")],
+            )
+        });
+        if !wall.layers.is_empty() {
+            layer_sets
+                .entry(wall.type_name.as_str())
+                .or_insert_with(|| layer_set(w, ids, &wall.type_name, wall_type, &wall.layers));
+        }
+        let (wall_id, wall_placement) =
+            write_wall(w, ids, wall, wall_type, context, storey_placement);
         contained.push(wall_id);
-        property_set(w, ids, "Pset_WallCommon", wall.is_external, &[wall_id]);
+        let flags: Vec<(&str, bool)> = [
+            ("IsExternal", wall.is_external),
+            ("LoadBearing", wall.load_bearing),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|v| (name, v)))
+        .collect();
+        if !flags.is_empty() {
+            property_set(w, ids, "Pset_WallCommon", &flags, &[wall_id]);
+        }
+        if let (Some(set), Some(offset)) =
+            (layer_sets.get(wall.type_name.as_str()), wall.layer_offset)
+        {
+            layer_set_usage(w, ids, *set, offset, wall_id);
+        }
         for opening in &wall.openings {
             let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
             relate_void(w, ids, wall_id, void);
             if let Some(door) = door {
                 relate_fill(w, ids, void, door);
                 contained.push(door);
-                property_set(w, ids, "Pset_DoorCommon", wall.is_external, &[door]);
+                if let Some(external) = wall.is_external {
+                    property_set(
+                        w,
+                        ids,
+                        "Pset_DoorCommon",
+                        &[("IsExternal", external)],
+                        &[door],
+                    );
+                }
             }
         }
     }
@@ -204,17 +264,13 @@ impl Ids {
     }
 }
 
-/// An IFC GlobalId from a number: 22 characters of IFC's base-64 alphabet, the first at most 3.
+/// An IFC GlobalId from a number: the 22-character form of a 128-bit value (see `guid.rs`). The
+/// value is spread from `n` so that neighbouring numbers give unlike ids; the same `n` always
+/// gives the same id, so a file written twice is the same file.
 fn guid(n: u64) -> String {
-    const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
     let key = u128::from(n) + 1;
-    let mut value = (key << 96) ^ key.wrapping_mul(0x9E37_79B9_7F4A_7C15_u128);
-    let mut digits = [b'0'; 22];
-    for digit in digits.iter_mut().rev() {
-        *digit = ALPHABET[usize::try_from(value % 64).unwrap_or(0)];
-        value /= 64;
-    }
-    digits.iter().map(|&b| char::from(b)).collect()
+    let value = (key << 96) ^ key.wrapping_mul(0x9E37_79B9_7F4A_7C15_u128);
+    guid::encode(value)
 }
 
 fn point(w: &mut Writer, at: &[f64]) -> u32 {
@@ -310,45 +366,6 @@ fn relate(w: &mut Writer, ids: &mut Ids, entity: &str, whole: u32, parts: &[u32]
     );
 }
 
-/// A property set with one `IsExternal` flag, given to the objects (`Pset_WallCommon` for a wall,
-/// `Pset_DoorCommon` for a door).
-fn property_set(w: &mut Writer, ids: &mut Ids, name: &str, is_external: bool, objects: &[u32]) {
-    let flag = if is_external { "T" } else { "F" };
-    let value = w.add(
-        "IFCPROPERTYSINGLEVALUE",
-        &[
-            Arg::Text("IsExternal".into()),
-            Arg::Nil,
-            Arg::Typed("IFCBOOLEAN", Box::new(Arg::Enum(flag))),
-            Arg::Nil,
-        ],
-    );
-    let set_id = ids.next();
-    let set = w.add(
-        "IFCPROPERTYSET",
-        &[
-            Arg::Text(set_id),
-            Arg::Nil,
-            Arg::Text(name.to_owned()),
-            Arg::Nil,
-            Arg::List(vec![Arg::Ref(value)]),
-        ],
-    );
-    let g = ids.next();
-    let objects: Vec<Arg> = objects.iter().map(|&id| Arg::Ref(id)).collect();
-    w.add(
-        "IFCRELDEFINESBYPROPERTIES",
-        &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(objects),
-            Arg::Ref(set),
-        ],
-    );
-}
-
 /// A wall's void: the opening cut from the wall (one opening, not a list).
 fn relate_void(w: &mut Writer, ids: &mut Ids, wall: u32, opening: u32) {
     let g = ids.next();
@@ -386,18 +403,22 @@ fn write_wall(
     w: &mut Writer,
     ids: &mut Ids,
     wall: &Wall,
+    wall_type: u32,
     context: u32,
     storey_placement: u32,
 ) -> (u32, u32) {
     let (dx, dy, length) = wall_line(wall);
     let frame = axis3(w, [wall.start[0], wall.start[1], wall.base], [dx, dy, 0.0]);
     let placement = local_placement(w, Some(storey_placement), frame);
-    let body = extruded_box(
-        w,
-        [length / 2.0, 0.0],
-        [length, wall.thickness],
-        wall.height,
-    );
+    let body = match &wall.footprint {
+        Some(footprint) => profile::extruded_outline(w, footprint, wall.height),
+        None => extruded_box(
+            w,
+            [length / 2.0, 0.0],
+            [length, wall.thickness],
+            wall.height,
+        ),
+    };
     let shape = product_shape(w, context, body);
     let g = ids.next();
     let id = w.add(
@@ -414,7 +435,42 @@ fn write_wall(
             Arg::Enum("STANDARD"),
         ],
     );
+    relate_by_type(w, ids, &[id], wall_type);
     (id, placement)
+}
+
+/// A type object the occurrences of one kind refer to: a wall type, a door type. Its attributes
+/// after the name are `extra` (for a door type, its operation and the rest).
+fn type_object(w: &mut Writer, ids: &mut Ids, entity: &str, name: &str, extra: &[Arg]) -> u32 {
+    let mut args = vec![
+        Arg::Text(ids.next()),
+        Arg::Nil,
+        Arg::Text(name.to_owned()),
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+        Arg::Nil,
+    ];
+    args.extend(extra.iter().cloned());
+    w.add(entity, &args)
+}
+
+/// Relates occurrences to their type (IFCRELDEFINESBYTYPE).
+fn relate_by_type(w: &mut Writer, ids: &mut Ids, objects: &[u32], typ: u32) {
+    let g = ids.next();
+    w.add(
+        "IFCRELDEFINESBYTYPE",
+        &[
+            Arg::Text(g),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(objects.iter().map(|&o| Arg::Ref(o)).collect()),
+            Arg::Ref(typ),
+        ],
+    );
 }
 
 /// An opening's void and, when a door fills it, the door. Returns (void, door).
@@ -475,7 +531,12 @@ fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    w.add(
+    let operation = if opening.hinge_left {
+        "SINGLE_SWING_LEFT"
+    } else {
+        "SINGLE_SWING_RIGHT"
+    };
+    let door = w.add(
         "IFCDOOR",
         &[
             Arg::Text(g),
@@ -489,14 +550,20 @@ fn write_door(
             Arg::Real(opening.height),
             Arg::Real(opening.width),
             Arg::Enum("DOOR"),
-            Arg::Enum(if opening.hinge_left {
-                "SINGLE_SWING_LEFT"
-            } else {
-                "SINGLE_SWING_RIGHT"
-            }),
+            Arg::Enum(operation),
             Arg::Nil,
         ],
-    )
+    );
+    // One door type per door, named after it: the same operation and no shared type yet.
+    let door_type = type_object(
+        w,
+        ids,
+        "IFCDOORTYPE",
+        name,
+        &[Arg::Enum("DOOR"), Arg::Enum(operation), Arg::Nil, Arg::Nil],
+    );
+    relate_by_type(w, ids, &[door], door_type);
+    door
 }
 
 /// A box in the local frame: a rectangle centred at `centre` in plan, extruded `height` up.
@@ -523,6 +590,47 @@ fn extruded_box(w: &mut Writer, centre: [f64; 2], size: [f64; 2], height: f64) -
             Arg::Real(height),
         ],
     )
+}
+
+/// One NURBS curve as an IFC B-spline: rational when any weight is not 1 (an arc). Its clamped knot
+/// vector is written as distinct knots with their multiplicities, as IFC asks.
+fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
+    let points: Vec<Arg> = curve
+        .points
+        .iter()
+        .map(|p| Arg::Ref(point(w, &[p[0], p[1]])))
+        .collect();
+    let mut knots: Vec<(f64, i64)> = Vec::new();
+    for &k in &curve.knots {
+        match knots.last_mut() {
+            Some((value, count)) if (*value - k).abs() < 1e-12 => *count += 1,
+            _ => knots.push((k, 1)),
+        }
+    }
+    let rational = curve.weights.iter().any(|&wt| (wt - 1.0).abs() > 1e-12);
+    // Degree 1 with weights of 1 is a polyline through its control points (exact): write it as
+    // one, which every program reads as a plain wall edge. Only real curves stay B-splines.
+    if curve.degree == 1 && !rational {
+        return w.add("IFCPOLYLINE", &[Arg::List(points)]);
+    }
+    let mut args = vec![
+        Arg::Int(i64::try_from(curve.degree).unwrap_or(i64::MAX)),
+        Arg::List(points),
+        Arg::Enum("UNSPECIFIED"),
+        Arg::Enum("F"),
+        Arg::Enum("F"),
+        Arg::List(knots.iter().map(|(_, c)| Arg::Int(*c)).collect()),
+        Arg::List(knots.iter().map(|(k, _)| Arg::Real(*k)).collect()),
+        Arg::Enum("UNSPECIFIED"),
+    ];
+    if rational {
+        args.push(Arg::List(
+            curve.weights.iter().map(|&wt| Arg::Real(wt)).collect(),
+        ));
+        w.add("IFCRATIONALBSPLINECURVEWITHKNOTS", &args)
+    } else {
+        w.add("IFCBSPLINECURVEWITHKNOTS", &args)
+    }
 }
 
 /// The product's shape: one body item in the model's context.
@@ -553,6 +661,107 @@ fn wall_line(wall: &Wall) -> (f64, f64, f64) {
     }
 }
 
+/// The units the file's measures are in: length (millimetres), area, volume and plane angle, as
+/// the buildingSMART samples declare them.
+fn units(w: &mut Writer) -> u32 {
+    let metre = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("LENGTHUNIT"),
+            Arg::Enum("MILLI"),
+            Arg::Enum("METRE"),
+        ],
+    );
+    let square = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("AREAUNIT"),
+            Arg::Nil,
+            Arg::Enum("SQUARE_METRE"),
+        ],
+    );
+    let cubic = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("VOLUMEUNIT"),
+            Arg::Nil,
+            Arg::Enum("CUBIC_METRE"),
+        ],
+    );
+    let radian = w.add(
+        "IFCSIUNIT",
+        &[
+            Arg::Derived,
+            Arg::Enum("PLANEANGLEUNIT"),
+            Arg::Nil,
+            Arg::Enum("RADIAN"),
+        ],
+    );
+    w.add(
+        "IFCUNITASSIGNMENT",
+        &[Arg::List(vec![
+            Arg::Ref(metre),
+            Arg::Ref(square),
+            Arg::Ref(cubic),
+            Arg::Ref(radian),
+        ])],
+    )
+}
+
+/// The project, its site, building and storey, and what aggregates what. Returns the storey's
+/// placement and the storey.
+fn spatial_tree(
+    w: &mut Writer,
+    ids: &mut Ids,
+    building: &Building,
+    context: u32,
+    world: u32,
+    units: u32,
+) -> (u32, u32) {
+    let project_id = ids.next();
+    let project = w.add(
+        "IFCPROJECT",
+        &[
+            Arg::Text(project_id),
+            Arg::Nil,
+            Arg::Text(building.name.clone()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(context)]),
+            Arg::Ref(units),
+        ],
+    );
+    let site_placement = local_placement(w, None, world);
+    let site = spatial(w, ids, "IFCSITE", "Site", site_placement, &[]);
+    let building_placement = local_placement(w, Some(site_placement), world);
+    let building_id = spatial(
+        w,
+        ids,
+        "IFCBUILDING",
+        &building.name,
+        building_placement,
+        &[],
+    );
+    let storey_placement = local_placement(w, Some(building_placement), world);
+    let storey = spatial(
+        w,
+        ids,
+        "IFCBUILDINGSTOREY",
+        &building.storey,
+        storey_placement,
+        &[Arg::Real(0.0)],
+    );
+    relate(w, ids, "IFCRELAGGREGATES", project, &[site]);
+    relate(w, ids, "IFCRELAGGREGATES", site, &[building_id]);
+    relate(w, ids, "IFCRELAGGREGATES", building_id, &[storey]);
+    (storey_placement, storey)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -562,14 +771,20 @@ mod tests {
         Building {
             name: "Test building".into(),
             storey: "Ground floor".into(),
+            time_stamp: "2026-12-13T00:00:00".into(),
             walls: vec![Wall {
                 name: "Wall".into(),
+                type_name: "Wall".into(),
                 start: [0.0, 0.0],
                 end: [5000.0, 0.0],
                 base: 0.0,
                 height: 2700.0,
                 thickness: 230.0,
-                is_external: true,
+                is_external: Some(true),
+                footprint: None,
+                layers: Vec::new(),
+                load_bearing: None,
+                layer_offset: None,
                 openings: vec![Opening {
                     along: 2050.0,
                     width: 900.0,
@@ -621,6 +836,22 @@ mod tests {
         }
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT("));
+    }
+
+    #[test]
+    fn every_wall_and_door_has_its_type_and_a_relation_to_it() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1);
+        assert_eq!(text.matches("=IFCDOORTYPE(").count(), 1);
+        // One relation for the wall, one for the door.
+        assert_eq!(text.matches("=IFCRELDEFINESBYTYPE(").count(), 2);
+        assert!(text.contains(",$,$,$,(#"), "a relation lists its objects");
+        // The door type carries the door's operation.
+        let door_type = text
+            .lines()
+            .find(|l| l.contains("=IFCDOORTYPE("))
+            .expect("a door type");
+        assert!(door_type.contains(".SINGLE_SWING_LEFT."), "{door_type}");
     }
 
     #[test]
@@ -704,6 +935,81 @@ mod tests {
     }
 
     #[test]
+    fn a_footprint_wall_is_written_as_exact_curves_and_an_arc_as_rational() {
+        // A straight edge, then a quarter-circle arc of radius 100 (rational, weights 1, √2/2, 1).
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        let line = Nurbs {
+            degree: 1,
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            points: vec![[0.0, 0.0], [1000.0, 0.0]],
+            weights: vec![1.0, 1.0],
+        };
+        let arc = Nurbs {
+            degree: 2,
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            points: vec![[1000.0, 0.0], [1100.0, 100.0], [1000.0, 200.0]],
+            weights: vec![1.0, s, 1.0],
+        };
+        let mut building = sample();
+        building.walls[0].footprint = Some(Footprint {
+            curves: vec![line, arc],
+        });
+        let text = reference_view(&building);
+        assert!(text.contains("=IFCCOMPOSITECURVE("), "{text}");
+        // The straight edge is a plain polyline; only the arc is a (rational) B-spline.
+        assert!(text.contains("=IFCPOLYLINE("), "{text}");
+        assert!(!text.contains("=IFCBSPLINECURVEWITHKNOTS("), "{text}");
+        assert!(
+            text.contains("=IFCRATIONALBSPLINECURVEWITHKNOTS("),
+            "{text}"
+        );
+        assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+        assert!(references_resolve(&text), "a reference points nowhere");
+    }
+
+    #[test]
+    fn walls_of_one_type_share_one_wall_type_named_after_it() {
+        let mut building = sample();
+        let mut second = building.walls[0].clone();
+        second.name = "Wall 2".into();
+        second.start = [5000.0, 0.0];
+        second.end = [5000.0, 3000.0];
+        second.openings.clear();
+        building.walls.push(second);
+        let text = reference_view(&building);
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1, "{text}");
+        assert!(
+            text.contains("=IFCWALLTYPE('") && text.contains(",'Wall',"),
+            "{text}"
+        );
+        assert_eq!(text.matches("=IFCWALL(").count(), 2);
+        // Each wall and the door is related to its type: two walls and one door.
+        assert_eq!(text.matches("=IFCRELDEFINESBYTYPE(").count(), 3, "{text}");
+    }
+
+    #[test]
+    fn the_units_cover_length_area_volume_and_plane_angle() {
+        let text = reference_view(&sample());
+        assert_eq!(text.matches("=IFCSIUNIT(").count(), 4, "{text}");
+        for unit in ["LENGTHUNIT", "AREAUNIT", "VOLUMEUNIT", "PLANEANGLEUNIT"] {
+            assert!(text.contains(&format!(".{unit}.")), "{unit} missing");
+        }
+    }
+
+    #[test]
+    fn the_header_takes_the_callers_time_and_claims_no_view() {
+        let text = reference_view(&sample());
+        assert!(
+            text.contains("FILE_NAME('curva.ifc','2026-12-13T00:00:00'"),
+            "{text}"
+        );
+        assert!(!text.contains("ReferenceView"), "{text}");
+        let mut later = sample();
+        later.time_stamp = "2027-01-01T00:00:00".into();
+        assert!(reference_view(&later).contains("'2027-01-01T00:00:00'"));
+    }
+
+    #[test]
     fn walls_and_doors_carry_is_external() {
         let text = reference_view(&sample());
         assert_eq!(text.matches("=IFCPROPERTYSET(").count(), 2);
@@ -712,4 +1018,17 @@ mod tests {
         assert!(text.contains("'IsExternal',$,IFCBOOLEAN(.T.),$"));
         assert_eq!(text.matches("=IFCRELDEFINESBYPROPERTIES(").count(), 2);
     }
+
+    #[test]
+    fn an_unknown_external_flag_writes_no_property_set() {
+        let mut building = sample();
+        building.walls[0].is_external = None;
+        let text = reference_view(&building);
+        assert!(!text.contains("'IsExternal'"), "{text}");
+        assert!(!text.contains("'Pset_WallCommon'"), "{text}");
+        assert!(!text.contains("'Pset_DoorCommon'"), "{text}");
+    }
 }
+
+#[cfg(test)]
+mod layer_readback;

@@ -655,6 +655,44 @@ fn hatches_come_back_with_their_pattern_scale_and_holes() {
 }
 
 #[test]
+fn a_circular_hatch_loop_comes_back_as_a_circle() {
+    use curva_document::annotation::{Annotation, Hatch};
+    let mut state = State::default();
+    let hatch = Hatch {
+        loops: vec![Curve::circle([50.0, 25.0, 5.0], 10.0).unwrap()],
+        pattern: "Solid".to_owned(),
+        scale: 1.0,
+        rotation: 0.0,
+        base: [0.0, 0.0, 5.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Hatch(hatch)), 0).into());
+    state.next_id = 1;
+    let back = round_trip(&state);
+    let loops: Vec<Curve> = back
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Annotation(Annotation::Hatch(h)) => Some(h.loops.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(loops.len(), 1);
+    // Written as an arc and read back as the same circle, not as a spline through its points.
+    let Curve::Circle { centre, radius, .. } = &loops[0] else {
+        panic!("the circle came back as {:?}", loops[0]);
+    };
+    assert!((*radius - 10.0).abs() < 1e-9, "{radius}");
+    assert!((centre[0] - 50.0).abs() < 1e-9, "{centre:?}");
+    assert!((centre[1] - 25.0).abs() < 1e-9, "{centre:?}");
+    assert!((centre[2] - 5.0).abs() < 1e-9, "{centre:?}");
+}
+
+#[test]
 fn notes_come_back_with_their_words_height_alignment_and_place() {
     use curva_document::annotation::{Annotation, Text, TextAlign};
     let mut state = State::default();

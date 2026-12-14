@@ -3,10 +3,11 @@
 //! polyline. Both take `Wall`'s `Height`, `Alignment` and `Flip`, and their previews are the real
 //! walls.
 
-use super::wall::{ALIGNMENT, FLIP, HEIGHT, walls_made};
+use super::wall::{ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TYPE, type_names, walls_made};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::wall_types::DEFAULT_NAME;
 use curva_architecture::walls::Alignment;
 use curva_kernel::{Curve, Point};
 
@@ -27,10 +28,15 @@ impl Recipe for WallRectangle {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::signed_distance(BASE_OFFSET, 0.0),
+        OptionDef::name(TYPE, DEFAULT_NAME),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == ALIGNMENT).then(alignments)
+        (option == TYPE)
+            .then(type_names)
+            .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -84,18 +90,31 @@ impl Recipe for WallFromCurves {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::signed_distance(BASE_OFFSET, 0.0),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == ALIGNMENT).then(alignments)
+        (option == TYPE)
+            .then(type_names)
+            .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&[HEIGHT, ALIGNMENT, FLIP, DELETE_INPUT]),
+                .offering(&[
+                    HEIGHT,
+                    ALIGNMENT,
+                    FLIP,
+                    OFFSET,
+                    BASE_OFFSET,
+                    TYPE,
+                    DELETE_INPUT,
+                ]),
         ]
     }
 
@@ -132,7 +151,7 @@ impl Recipe for WallFromCurves {
 
 /// A line's or polyline's corners as a run, a closed one ending back at its start. Curved walls
 /// wait for OPO's (spec §3), so other curves give none.
-fn straight_run(curve: &Curve) -> Option<Vec<Point>> {
+pub(super) fn straight_run(curve: &Curve) -> Option<Vec<Point>> {
     match curve {
         Curve::Line { start, end } => Some(vec![*start, *end]),
         Curve::Polyline { points, closed } if points.len() >= 2 => {

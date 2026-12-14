@@ -130,6 +130,17 @@ impl StepDef {
         }
     }
 
+    /// Asks for changes to the recipe's options, each typed by its name, or Enter to accept them
+    /// and run the command: the options show with their values, as Rhino asks "Change option or
+    /// press Enter to accept" after the objects.
+    #[must_use]
+    pub fn accepting_options(prompt: &'static str) -> Self {
+        Self {
+            optional: true,
+            ..Self::new(prompt, Kind::Choice)
+        }
+    }
+
     /// Asks for a spot on a curve, clicked; the answer is the exact point on it.
     #[must_use]
     pub fn pick(prompt: &'static str) -> Self {

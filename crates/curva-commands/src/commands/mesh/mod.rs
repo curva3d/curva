@@ -10,8 +10,12 @@ pub(crate) mod collapse_vertex;
 pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
+pub(crate) mod extract_by_area;
+pub(crate) mod extract_duplicate_faces;
+pub(crate) mod extract_edges;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
+pub(crate) mod from_lines;
 pub(crate) mod intersect;
 pub(crate) mod match_mesh_edge;
 pub(crate) mod mesh_command;
@@ -24,6 +28,7 @@ pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
+pub(crate) mod self_intersect;
 pub(crate) mod split;
 pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
@@ -48,10 +53,14 @@ pub(crate) use collapse_vertex::CollapseMeshVertex;
 pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
+pub(crate) use extract_by_area::ExtractMeshFacesByArea;
+pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
+pub(crate) use extract_edges::ExtractMeshEdges;
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
 pub(crate) use fill_hole::FillMeshHole;
+pub(crate) use from_lines::MeshFromLines;
 pub(crate) use intersect::MeshIntersect;
 pub(crate) use match_mesh_edge::MatchMeshEdge;
 pub(crate) use mesh_command::MeshCommand;
@@ -63,6 +72,7 @@ pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
+pub(crate) use self_intersect::MeshSelfIntersect;
 pub(crate) use split::MeshSplit;
 pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
@@ -96,12 +106,21 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("TriangulateMesh", [], true, TriangulateMesh),
     recipe!("QuadrangulateMesh", [], true, QuadrangulateMesh),
     recipe!("ExtractMeshFaces", [], true, ExtractMeshFaces),
+    recipe!("ExtractMeshFacesByArea", [], true, ExtractMeshFacesByArea),
+    recipe!(
+        "ExtractDuplicateMeshFaces",
+        [],
+        true,
+        ExtractDuplicateMeshFaces
+    ),
+    recipe!("ExtractMeshEdges", [], true, ExtractMeshEdges),
     recipe!("MeshToNURB", [], true, MeshToNurb),
     recipe!("MeshBooleanUnion", [], true, MeshBooleanUnion),
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
+    recipe!("MeshSelfIntersect", [], true, MeshSelfIntersect),
     recipe!("MeshSplit", [], true, MeshSplit),
     recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("QuadRemesh", [], true, QuadRemesh),
@@ -115,6 +134,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("AddNgonsToMesh", [], true, AddNgonsToMesh),
     recipe!("DeleteMeshNgons", [], true, DeleteMeshNgons),
     recipe!("MeshPolyline", [], true, MeshPolyline),
+    recipe!("MeshFromLines", [], true, MeshFromLines),
     recipe!("PlanarMesh", [], true, PlanarMesh),
     recipe!("MeshPatch", [], true, MeshPatch),
     recipe!("DupMeshEdge", [], true, DupMeshEdge),
@@ -141,6 +161,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshTorus",
     "MeshPlane",
     "MeshPolyline",
+    "MeshFromLines",
     "PlanarMesh",
     "MeshPatch",
     "ReduceMesh",
@@ -152,6 +173,9 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "ExtractMeshFacesByArea",
+    "ExtractDuplicateMeshFaces",
+    "ExtractMeshEdges",
     "SplitDisjointMesh",
     "SwapMeshEdge",
     "CollapseMeshEdge",
@@ -165,6 +189,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
     "MeshIntersect",
+    "MeshSelfIntersect",
     "MeshSplit",
     "MeshOutline",
     "SplitMeshWithCurve",

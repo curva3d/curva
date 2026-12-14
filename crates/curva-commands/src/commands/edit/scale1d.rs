@@ -1,15 +1,19 @@
-//! `Scale1D`: stretches objects in one direction.
+//! `Scale1D`: stretches objects in one direction. Options `Copy` and `Rigid`, as in Rhino: `Copy`
+//! stretches copies and leaves the objects, and `Rigid` moves each object without stretching it.
 
+use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
 use crate::commands::{
-    ask_objects, ask_point, ask_point_or_number, bodies_of, curves_of, guide, instances_of,
-    objects_or_selection, opened, result_bodies, unexpected,
+    ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
+    result_bodies, unexpected,
 };
-use crate::{Answer, Command, Live, Message, Step};
+use crate::{Answer, Command, Kind, Live, Message, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub, unit};
 
 /// Smallest size change treated as real.
 const SMALLEST_FACTOR: f64 = 1e-9;
+/// Where this command's remembered options are kept in the document.
+const PREFIX: &str = "scale1d";
 
 /// The running command.
 #[derive(Default)]
@@ -34,10 +38,7 @@ fn parts_stretched(
     axis: Point,
     factor: f64,
 ) -> Result<Vec<(u64, Shape)>, KernelError> {
-    doc.picked_parts_reshaped(|p| {
-        let along = dot(sub(p, origin), axis) * (factor - 1.0);
-        std::array::from_fn(|i| p[i] + axis[i] * along)
-    })
+    doc.picked_parts_reshaped(|p| stretch_point(p, origin, &[(axis, factor)]))
 }
 
 fn stretched(
@@ -81,6 +82,46 @@ impl Scale1D {
         let factor = reach(origin, second) / reach(origin, first);
         Some((unit(sub(first, origin))?, factor)).filter(|(_, f)| factor_ok(*f))
     }
+
+    /// The question now due: the origin, the factor, the direction or the second point, with the
+    /// options as they stand.
+    fn ask(&self, doc: &Document) -> Step {
+        let options = Options::read(doc, PREFIX);
+        let (key, kind, preview) = match (self.origin, self.first, self.typed) {
+            (None, _, _) => ("prompt.stretch.origin", Kind::Point, Vec::new()),
+            (Some(origin), None, None) => {
+                ("prompt.stretch.factor", Kind::PointOrNumber, vec![origin])
+            }
+            (Some(origin), None, Some(_)) => {
+                ("prompt.stretch.direction", Kind::Point, vec![origin])
+            }
+            (Some(origin), Some(_), _) => ("prompt.stretch.second", Kind::Point, vec![origin]),
+        };
+        Step::Ask(request(key, kind, preview, options, false))
+    }
+
+    /// What the stretch makes of the objects `ids`: moved with `Rigid`, else stretched, as parts or
+    /// as whole objects.
+    fn made(
+        &self,
+        doc: &Document,
+        ids: &[u64],
+        origin: Point,
+        axis: Point,
+        factor: f64,
+        options: Options,
+    ) -> Result<Vec<(u64, Shape)>, KernelError> {
+        if options.rigid {
+            return Ok(moved_rigidly(doc, ids, |p| {
+                stretch_point(p, origin, &[(axis, factor)])
+            }));
+        }
+        if self.parts {
+            parts_stretched(doc, origin, axis, factor)
+        } else {
+            stretched(doc, ids, origin, axis, factor)
+        }
+    }
 }
 
 impl Command for Scale1D {
@@ -90,44 +131,42 @@ impl Command for Scale1D {
             if answer.is_none() && doc.selection().is_empty() && doc.has_picked_parts() {
                 self.ids = Some(doc.picked_part_owners());
                 self.parts = true;
-                return ask_point("prompt.scale.origin", Vec::new());
+                return self.ask(doc);
             }
             let Some(chosen) = objects_or_selection(doc, answer) else {
                 return ask_objects("prompt.scale.objects");
             };
             self.ids = Some(chosen);
-            return ask_point("prompt.scale.origin", Vec::new());
+            return self.ask(doc);
         };
+        if let Some(Answer::Option(word)) = answer {
+            Options::toggle(doc, PREFIX, word);
+            return self.ask(doc);
+        }
         let Some(origin) = self.origin else {
             let Some(Answer::Point(origin)) = answer else {
                 return unexpected();
             };
             self.origin = Some(origin);
-            return ask_point_or_number("prompt.scale.factor", vec![origin]);
+            return self.ask(doc);
         };
         match (self.first, self.typed, answer) {
             (None, None, Some(Answer::Number(factor))) => {
                 self.typed = Some(factor);
-                ask_point("prompt.scale1d.direction", vec![origin])
+                self.ask(doc)
             }
             (None, None, Some(Answer::Point(first))) => {
                 self.first = Some(first);
-                ask_point("prompt.scale.second", vec![origin])
+                self.ask(doc)
             }
             (_, _, Some(Answer::Point(second))) => {
                 let Some((axis, factor)) = self.plan(origin, second) else {
                     return Step::Failed(Message::new("error.bad_factor"));
                 };
-                let made = if self.parts {
-                    parts_stretched(doc, origin, axis, factor)
-                } else {
-                    stretched(doc, &ids, origin, axis, factor)
-                };
-                match made {
+                let options = Options::read(doc, PREFIX);
+                match self.made(doc, &ids, origin, axis, factor, options) {
                     Ok(made) => {
-                        for (id, shape) in made {
-                            doc.replace_shape(id, shape);
-                        }
+                        put(doc, made, options.copy);
                         Step::Done(Some(Message::with(
                             "done.scale",
                             vec![ids.len().to_string()],
@@ -145,12 +184,9 @@ impl Command for Scale1D {
             return Vec::new();
         };
         let mut shown = guide(origin, cursor);
+        let options = Options::read(doc, PREFIX);
         if let Some((axis, factor)) = self.plan(origin, cursor)
-            && let Ok(made) = if self.parts {
-                parts_stretched(doc, origin, axis, factor)
-            } else {
-                stretched(doc, ids, origin, axis, factor)
-            }
+            && let Ok(made) = self.made(doc, ids, origin, axis, factor, options)
         {
             let shapes: Vec<Shape> = made.into_iter().map(|(_, shape)| shape).collect();
             shown.extend(opened(doc, &shapes).iter().flat_map(Shape::outlines));
@@ -162,8 +198,9 @@ impl Command for Scale1D {
         let (Some(ids), Some(origin), Some(cursor)) = (&self.ids, self.origin, live.cursor) else {
             return Vec::new();
         };
+        let options = Options::read(doc, PREFIX);
         self.plan(origin, cursor)
-            .and_then(|(axis, factor)| stretched(doc, ids, origin, axis, factor).ok())
+            .and_then(|(axis, factor)| self.made(doc, ids, origin, axis, factor, options).ok())
             .map(|made| {
                 let shapes: Vec<Shape> = made.into_iter().map(|(_, shape)| shape).collect();
                 result_bodies(&opened(doc, &shapes))
@@ -243,5 +280,24 @@ mod tests {
         let mut doc = selected_diagonal();
         run(&mut doc, &["scale1d", "0,0", "2", "9,0", "undo"]);
         assert_eq!(ends(&doc)[0], [1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn rigid_moves_the_line_by_how_far_its_middle_goes() {
+        let mut doc = selected_diagonal();
+        run(&mut doc, &["scale1d", "0,0", "rigid", "2", "9,0"]);
+        assert_eq!(ends(&doc), [[2.5, 1.0, 0.0], [3.5, 2.0, 0.0]]);
+    }
+
+    #[test]
+    fn copy_leaves_the_original_and_stretches_the_copy() {
+        let mut doc = selected_diagonal();
+        run(&mut doc, &["scale1d", "0,0", "copy", "2", "9,0"]);
+        assert_eq!(doc.state().objects.len(), 2);
+        assert_eq!(ends(&doc), [[1.0, 1.0, 0.0], [2.0, 2.0, 0.0]]);
+        assert_eq!(
+            doc.state().objects[1].curve().unwrap().sample().unwrap(),
+            [[2.0, 1.0, 0.0], [4.0, 2.0, 0.0]]
+        );
     }
 }

@@ -23,7 +23,7 @@ pub(super) fn hatch_in(
         .iter()
         .map(|(_, c)| {
             curve(c)
-                .and_then(|flat| flat.mapped_affine(out))
+                .and_then(|flat| flat.mapped_affine_keeping_kind(out))
                 .map_err(|e| e.0)
         })
         .collect::<Result<Vec<_>, String>>()?;

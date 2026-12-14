@@ -153,11 +153,19 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 );
             }
         }
-        "extractmeshfaces" => {
+        "extractmeshfaces" | "extractmeshfacesbyarea" | "extractduplicatemeshfaces" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],
                 true,
+                pen.accent(),
+            );
+        }
+        "extractmeshedges" => {
+            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
+            pen.path_in(
+                &[(14.0, 14.0), (20.0, 8.0), (20.0, 20.0)],
+                false,
                 pen.accent(),
             );
         }
@@ -200,7 +208,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
 }
 
 /// Draws the icon `key` if it is OffsetMesh's, ApplyMesh's, SplitDisjointMesh's, RebuildMesh's,
-/// MeshPolyline's, PlanarMesh's or MeshIntersect's; returns whether it was.
+/// MeshPolyline's, MeshFromLines', PlanarMesh's or MeshIntersect's; returns whether it was.
 fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "applymesh" => {
@@ -227,6 +235,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "meshfromlines" => mesh_from_lines(pen),
         "meshpolyline" => {
             // A closed polyline and the triangles that fill it.
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
@@ -284,6 +293,13 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
         _ => return false,
     }
     true
+}
+
+/// MeshFromLines' icon: lines closing a loop, and the face they make.
+fn mesh_from_lines(pen: &Pen<'_>) {
+    let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
+    pen.path_in(&corners, true, pen.accent());
+    pen.line((2.0, 4.0), (18.0, 18.0));
 }
 
 /// Draws the icon `key` if it is MeshPatch's; returns whether it was.
@@ -747,9 +763,19 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Draws the icon `key` if it is MeshSplit's or SplitMeshWithCurve's; returns whether it was.
+/// Draws the icon `key` if it is MeshSplit's, SplitMeshWithCurve's or MeshSelfIntersect's;
+/// returns whether it was.
 fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "meshselfintersect" => {
+            // One mesh with a flap of its own standing through a flat face, the cut in accent with a
+            // point at each end.
+            pen.path(&[(2.0, 14.0), (14.0, 14.0), (20.0, 8.0), (8.0, 8.0)], true);
+            pen.path(&[(6.0, 3.0), (18.0, 3.0), (12.0, 19.0)], true);
+            pen.line_in((7.0, 11.0), (14.0, 11.0), pen.accent());
+            pen.dot(7.0, 11.0);
+            pen.dot(14.0, 11.0);
+        }
         "meshsplit" => {
             // A flat mesh seen from above, cut in two and its halves drawn apart, the cut edges
             // marked.
