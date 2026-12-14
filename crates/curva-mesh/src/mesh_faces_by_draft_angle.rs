@@ -69,7 +69,12 @@ impl Mesh {
     /// at most `max` degrees, both ends included. A degenerate face is never taken.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-draft-angle
-    pub fn faces_with_angle_from_camera_between(&self, toward_camera: Point, min: f64, max: f64) -> Vec<usize> {
+    pub fn faces_with_angle_from_camera_between(
+        &self,
+        toward_camera: Point,
+        min: f64,
+        max: f64,
+    ) -> Vec<usize> {
         self.face_angles_from_camera(toward_camera)
             .into_iter()
             .enumerate()
@@ -135,38 +140,73 @@ mod tests {
     fn both_limits_are_included_at_exactly_0_90_and_180() {
         let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
         // 0 to 90: the top and the four walls at exactly 90.
-        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 0.0, 90.0).len(), 5);
+        assert_eq!(
+            boxed
+                .faces_with_angle_from_camera_between(UP, 0.0, 90.0)
+                .len(),
+            5
+        );
         // 90 to 180: the four walls and the bottom at exactly 180.
-        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 90.0, 180.0).len(), 5);
+        assert_eq!(
+            boxed
+                .faces_with_angle_from_camera_between(UP, 90.0, 180.0)
+                .len(),
+            5
+        );
         // 90 to 90: the walls alone.
-        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 90.0, 90.0).len(), 4);
+        assert_eq!(
+            boxed
+                .faces_with_angle_from_camera_between(UP, 90.0, 90.0)
+                .len(),
+            4
+        );
     }
 
     #[test]
     fn when_every_face_is_in_range_all_are_returned() {
         // Rhino then extracts nothing and leaves the mesh as it was; the command has to do that.
         let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
-        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 0.0, 180.0).len(), 6);
+        assert_eq!(
+            boxed
+                .faces_with_angle_from_camera_between(UP, 0.0, 180.0)
+                .len(),
+            6
+        );
     }
 
     #[test]
     fn the_five_faces_of_the_rhino_test_are_taken_as_rhino_takes_them() {
         let mesh = five_faces_at([0.0, 30.0, 60.0, 100.0, 180.0]);
         // Defaults 0 to 89: the faces at 0, 30 and 60 degrees; 100 and 180 stay.
-        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 89.0), vec![0, 1, 2]);
+        assert_eq!(
+            mesh.faces_with_angle_from_camera_between(UP, 0.0, 89.0),
+            vec![0, 1, 2]
+        );
         // 20 to 70: the faces at 30 and 60.
-        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 20.0, 70.0), vec![1, 2]);
+        assert_eq!(
+            mesh.faces_with_angle_from_camera_between(UP, 20.0, 70.0),
+            vec![1, 2]
+        );
         // 0 to 150: the faces up to 100 degrees; the one at 180 stays.
-        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 150.0), vec![0, 1, 2, 3]);
+        assert_eq!(
+            mesh.faces_with_angle_from_camera_between(UP, 0.0, 150.0),
+            vec![0, 1, 2, 3]
+        );
         // 90 to 180: the faces at 100 and 180.
-        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 90.0, 180.0), vec![3, 4]);
+        assert_eq!(
+            mesh.faces_with_angle_from_camera_between(UP, 90.0, 180.0),
+            vec![3, 4]
+        );
     }
 
     #[test]
     fn a_reversed_camera_direction_takes_the_faces_on_the_other_side() {
         // From -Z the faces at 100 and 180 degrees from +Z are at 80 and 0, so 0 to 89 takes them.
         let mesh = five_faces_at([0.0, 30.0, 60.0, 100.0, 180.0]);
-        assert_eq!(mesh.faces_with_angle_from_camera_between(DOWN, 0.0, 89.0), vec![3, 4]);
+        assert_eq!(
+            mesh.faces_with_angle_from_camera_between(DOWN, 0.0, 89.0),
+            vec![3, 4]
+        );
     }
 
     #[test]
@@ -184,6 +224,9 @@ mod tests {
         // Four corners at one point: the face has no normal.
         let mesh = Mesh::new(vec![[1.0, 1.0, 1.0]; 4], &[[0u32, 1, 2, 3]]).unwrap();
         assert!(mesh.face_angles_from_camera(UP)[0].is_nan());
-        assert!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 180.0).is_empty());
+        assert!(
+            mesh.faces_with_angle_from_camera_between(UP, 0.0, 180.0)
+                .is_empty()
+        );
     }
 }
