@@ -181,10 +181,7 @@ mod tests {
         let (doc, wall, processor) = set_path_over_a_door(2000.0, 8000.0);
         let doors = doc.hosted_by(wall);
         assert_eq!(doors.len(), 1, "the door stays");
-        let host = doc
-            .opo_object(doors[0])
-            .and_then(|d| d.host)
-            .unwrap();
+        let host = doc.opo_object(doors[0]).and_then(|d| d.host).unwrap();
         assert!((host.distance - 2000.0).abs() < 1e-6, "{}", host.distance);
         assert!(!processor.log().iter().any(|l| l.contains("did not fit")));
     }
