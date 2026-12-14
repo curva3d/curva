@@ -9,6 +9,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 14 December 2026: first session in the new project
+
+- **ExtractConnectedMeshFaces** (curva3d/curva#1041) is on main. The owner kept Curva's `MakeCopy` (copies, leaves the mesh whole).
+- **MeshOutline** (curva3d/curva#1101, parallel views) and **ApplyMesh onto trimmed faces** (curva3d/curva#1099) are open for merge or queued.
+- **CollapseMeshFacesByArea** and **ByEdgeLength** (curva3d/curva#1124, then #1125) now have their commands, but stay drafts: their option names and starting values are provisional, because Rhino asks for them in a window that has to be read on screen.
+- **Waiting on the owner:** he gave permission on 14 December to read Rhino's prompts on screen, but the app's own Allow card has to be pressed and it timed out twice. If he says "skip", finish these from Rhino's help and mark the wording as unconfirmed.
+- **Then:** curva3d/curva#1126, #1131, #1110. The Extract commands for non-manifold edges, edge length, aspect ratio and draft angle moved to testing.
+- **Rhino prompts cannot be read by script** (tried twice; the script call hangs until the slot is closed).
+
 ## 14 December 2026: handover for the next session
 
 **Wind-down.** The owner is moving Curva to a new Claude project. The mesh stream starts no new issue and no new branch. Each open pull request is finished, merged, or left as a draft with a note below. The next session starts from this page.
