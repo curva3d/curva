@@ -99,7 +99,7 @@ impl Curva {
             pictures.frames = 0;
             pictures.asked = None;
             if pictures.state == STATES.len() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.close_now(ctx);
                 return;
             }
         } else if pictures.frames > SETTLE && pictures.asked.is_none() {
