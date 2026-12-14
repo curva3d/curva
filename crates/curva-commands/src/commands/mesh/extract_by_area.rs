@@ -48,8 +48,8 @@ fn mean_face_area(doc: &Document, values: &[Value]) -> Option<f64> {
 }
 
 /// `ExtractMeshFacesByArea`: the faces of the chosen meshes whose area is in the range, taken out
-/// into a mesh of their own. With `MakeCopy` the faces are copied and each mesh stays whole; a mesh
-/// left with no faces goes.
+/// into a mesh of their own. With `MakeCopy`, or when every face of a mesh is in range, the faces
+/// are copied and the mesh stays whole.
 #[derive(Default)]
 pub struct ExtractMeshFacesByArea;
 
@@ -88,6 +88,9 @@ impl Recipe for ExtractMeshFacesByArea {
             if chosen.is_empty() {
                 continue;
             }
+            // Every face in range: the original stays whole and only the copy is added, as with
+            // MakeCopy (measured in Rhino 8, 14 December).
+            let whole = copy || chosen.len() == mesh.face_count();
             let (taken, rest) = mesh.split_off(&chosen);
             faces += taken.face_count();
             made.derived.push(Derived {
@@ -95,12 +98,7 @@ impl Recipe for ExtractMeshFacesByArea {
                 from: id,
                 history: None,
             });
-            if copy {
-                continue;
-            }
-            if rest.face_count() == 0 {
-                made.remove.push(id);
-            } else {
+            if !whole {
                 made.replace.push((id, Shape::Mesh(rest)));
             }
         }
@@ -250,16 +248,17 @@ mod tests {
     }
 
     #[test]
-    fn without_typed_limits_the_mesh_default_takes_every_face_of_a_cube() {
-        // The cube's faces are 100, inside the starting 90 to 110: all six go, and the cube goes.
+    fn without_typed_limits_the_mesh_default_copies_every_face_of_a_cube() {
+        // The cube's faces are 100, inside the starting 90 to 110: all six are copied, and the cube
+        // stays whole.
         let (mut doc, id) = boxed([10.0; 3]);
         run_selected(&mut doc, &[id]);
-        assert!(!is_in_model(&doc, id), "the cube should be taken away");
-        assert_eq!(face_counts(&doc), vec![6]);
+        assert!(is_in_model(&doc, id), "the cube should stay whole");
+        assert_eq!(face_counts(&doc), vec![6, 6]);
     }
 
     #[test]
-    fn two_chosen_meshes_each_give_up_their_faces_in_range() {
+    fn two_chosen_meshes_each_copy_their_faces_in_range() {
         let mut doc = Document::default();
         let first = doc.add_shape(Shape::Mesh(Mesh::mesh_box(
             &Frame::world(),
@@ -272,15 +271,12 @@ mod tests {
             [1, 1, 1],
         )));
         run_selected(&mut doc, &[first, second]);
+        assert!(is_in_model(&doc, first), "the first cube should stay whole");
         assert!(
-            !is_in_model(&doc, first),
-            "the first cube should be taken away"
+            is_in_model(&doc, second),
+            "the second cube should stay whole"
         );
-        assert!(
-            !is_in_model(&doc, second),
-            "the second cube should be taken away"
-        );
-        assert_eq!(face_counts(&doc), vec![6, 6]);
+        assert_eq!(face_counts(&doc), vec![6, 6, 6, 6]);
     }
 
     #[test]
@@ -318,8 +314,8 @@ mod tests {
             "nothing is taken before Enter accepts"
         );
         processor.submit(&mut doc, "");
-        assert!(!is_in_model(&doc, id), "the cube should be taken away");
-        assert_eq!(face_counts(&doc), vec![6]);
+        assert!(is_in_model(&doc, id), "the cube should stay whole");
+        assert_eq!(face_counts(&doc), vec![6, 6]);
     }
 
     #[test]
@@ -343,8 +339,8 @@ mod tests {
             "nothing is taken before Enter accepts"
         );
         processor.submit(&mut doc, "");
-        assert!(!is_in_model(&doc, id), "the cube should be taken away");
-        assert_eq!(face_counts(&doc), vec![6]);
+        assert!(is_in_model(&doc, id), "the cube should stay whole");
+        assert_eq!(face_counts(&doc), vec![6, 6]);
     }
 
     #[test]
@@ -388,15 +384,16 @@ mod tests {
 
     #[test]
     fn faces_exactly_at_either_end_of_the_range_are_taken() {
-        // The same box: the ends have area 1 and the sides 2, so a range of 1 to 2 takes all six.
+        // The same box: the ends have area 1 and the sides 2, so a range of 1 to 2 copies all six,
+        // and the box stays whole.
         let (mut doc, id) = boxed([2.0, 1.0, 1.0]);
         extract_typed(
             &mut doc,
             &[id],
             &["SelectFacesLargerThan", "1", "SelectFacesSmallerThan", "2"],
         );
-        assert!(!is_in_model(&doc, id), "the box should be taken away");
-        assert_eq!(face_counts(&doc), vec![6]);
+        assert!(is_in_model(&doc, id), "the box should stay whole");
+        assert_eq!(face_counts(&doc), vec![6, 6]);
     }
 
     #[test]
@@ -404,6 +401,24 @@ mod tests {
         let (mut doc, id) = boxed([10.0; 3]);
         extract_typed(&mut doc, &[id], &["MakeCopy"]);
         assert!(is_in_model(&doc, id), "the cube should stay");
+        assert_eq!(face_counts(&doc), vec![6, 6]);
+    }
+
+    #[test]
+    fn a_cube_with_every_face_in_range_stays_whole_and_gains_a_copy() {
+        // Typed 60 to 150 takes in all six faces, of area 100, as in Rhino 8 (14 December).
+        let (mut doc, id) = boxed([10.0; 3]);
+        extract_typed(
+            &mut doc,
+            &[id],
+            &[
+                "SelectFacesLargerThan",
+                "60",
+                "SelectFacesSmallerThan",
+                "150",
+            ],
+        );
+        assert!(is_in_model(&doc, id), "the cube should stay whole");
         assert_eq!(face_counts(&doc), vec![6, 6]);
     }
 
