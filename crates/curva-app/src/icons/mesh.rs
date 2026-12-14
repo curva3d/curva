@@ -1,5 +1,6 @@
 //! Icons: mesh and SubD commands (the mesh stream's own file).
 
+use super::subd_edit::subd_edit;
 use super::*;
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
@@ -153,28 +154,6 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 );
             }
         }
-        "extractmeshfaces"
-        | "extractmeshfacesbyarea"
-        | "extractmeshfacesbyaspectratio"
-        | "extractmeshfacesbydraftangle"
-        | "extractmeshfacesbyedgelength"
-        | "extractduplicatemeshfaces"
-        | "extractnonmanifoldmeshedges" => {
-            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
-            pen.path_in(
-                &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],
-                true,
-                pen.accent(),
-            );
-        }
-        "extractmeshedges" => {
-            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
-            pen.path_in(
-                &[(14.0, 14.0), (20.0, 8.0), (20.0, 20.0)],
-                false,
-                pen.accent(),
-            );
-        }
         "meshtonurb" => {
             grid(pen, (2.0, 2.0), (10.0, 20.0), 2);
             pen.path_in(
@@ -202,7 +181,8 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
             );
         }
         _ => {
-            return offset_or_apply(pen, key)
+            return extract_tools(pen, key)
+                || offset_or_apply(pen, key)
                 || patch_tools(pen, key)
                 || ngon_tools(pen, key)
                 || edge_tools(pen, key)
@@ -551,7 +531,7 @@ fn mesh_boolean(pen: &Pen<'_>, key: &str) {
 }
 
 /// A rectangle from `a` to `b` split into `n` × `n` faces.
-fn grid(pen: &Pen<'_>, a: (f32, f32), b: (f32, f32), n: u32) {
+pub(super) fn grid(pen: &Pen<'_>, a: (f32, f32), b: (f32, f32), n: u32) {
     for k in 0..=n {
         let t = k as f32 / n as f32;
         let x = a.0 + (b.0 - a.0) * t;
@@ -559,124 +539,6 @@ fn grid(pen: &Pen<'_>, a: (f32, f32), b: (f32, f32), n: u32) {
         pen.line((x, a.1), (x, b.1));
         pen.line((a.0, y), (b.0, y));
     }
-}
-
-/// The SubD editing commands: a cage of four faces, with what each does drawn in the accent
-/// colour.
-fn subd_edit(pen: &Pen<'_>, key: &str) {
-    if subd_edit_later(pen, key) {
-        return;
-    }
-    match key {
-        "stitch" => {
-            // Two points of a cage pulled into one.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(
-                &[(2.0, 20.0), (11.0, 14.0), (20.0, 20.0)],
-                false,
-                pen.accent(),
-            );
-        }
-        "crease" => {
-            // A cage with one edge made sharp.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
-        }
-        "fill" => {
-            // A cage with its hole closed by new faces.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(
-                &[(6.0, 6.0), (16.0, 6.0), (16.0, 16.0), (6.0, 16.0)],
-                true,
-                pen.accent(),
-            );
-        }
-        "unweldedge" => {
-            // A cage cut open along its middle edge.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(10.0, 2.0), (10.0, 20.0)], false, pen.accent());
-            pen.path_in(&[(12.0, 2.0), (12.0, 20.0)], false, pen.accent());
-        }
-        "weldedge" => {
-            // Two cage halves joined along their middle edge.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
-            pen.path_in(&[(8.0, 11.0), (14.0, 11.0)], false, pen.accent());
-        }
-        "removecrease" => {
-            // A cage whose middle edge is smoothed into a curve.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(
-                &[(11.0, 2.0), (14.0, 8.0), (14.0, 14.0), (11.0, 20.0)],
-                false,
-                pen.accent(),
-            );
-        }
-        _ => {}
-    }
-}
-
-/// The later SubD editing commands' icons, drawn as `subd_edit` draws the first; whether `key` is one.
-fn subd_edit_later(pen: &Pen<'_>, key: &str) -> bool {
-    match key {
-        "multipipe" => {
-            // A pipe's cage round a bent line.
-            pen.path_in(&[(3.0, 19.0), (3.0, 7.0), (19.0, 7.0)], false, pen.accent());
-            grid(pen, (1.0, 5.0), (21.0, 9.0), 2);
-            grid(pen, (1.0, 9.0), (5.0, 21.0), 2);
-        }
-        "subdloft" => {
-            // Two curves joined by a cage between them.
-            grid(pen, (2.0, 5.0), (20.0, 17.0), 2);
-            pen.path_in(&[(2.0, 5.0), (20.0, 5.0)], false, pen.accent());
-            pen.path_in(&[(2.0, 17.0), (20.0, 17.0)], false, pen.accent());
-        }
-        "bevel" => {
-            // A cage edge split into a narrow strip.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(9.5, 2.0), (9.5, 20.0)], false, pen.accent());
-            pen.path_in(&[(12.5, 2.0), (12.5, 20.0)], false, pen.accent());
-        }
-        "offsetsubd" => {
-            // A cage and a copy moved off it.
-            grid(pen, (2.0, 8.0), (14.0, 20.0), 2);
-            pen.path_in(
-                &[(8.0, 2.0), (20.0, 2.0), (20.0, 14.0)],
-                false,
-                pen.accent(),
-            );
-        }
-        "insertpoint" => {
-            // A cage with two new points on its edges, joined across a face.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(6.5, 2.0), (6.5, 11.0)], false, pen.accent());
-            pen.dot(6.5, 2.0);
-            pen.dot(6.5, 11.0);
-        }
-        "mergefaces" => {
-            // Two cage faces drawn as one.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(
-                &[(2.0, 11.0), (20.0, 11.0), (20.0, 20.0), (2.0, 20.0)],
-                true,
-                pen.accent(),
-            );
-        }
-        "insertedge" => {
-            // A cage with a new run of edges beside its middle one.
-            grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(14.0, 2.0), (14.0, 20.0)], false, pen.accent());
-        }
-        "bridge" => {
-            // Two cage strips joined by a row of faces.
-            grid(pen, (2.0, 2.0), (20.0, 7.0), 2);
-            grid(pen, (2.0, 15.0), (20.0, 20.0), 2);
-            pen.path_in(&[(2.0, 7.0), (2.0, 15.0)], false, pen.accent());
-            pen.path_in(&[(20.0, 7.0), (20.0, 15.0)], false, pen.accent());
-        }
-        _ => return false,
-    }
-    true
 }
 
 /// Draws the icon `key` if it is Unweld's, UnweldVertex's, Weld's, WeldVertices' or
@@ -791,6 +653,55 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
             grid(pen, (2.0, 4.0), (20.0, 18.0), 2);
             pen.path_in(
                 &[(0.0, 13.0), (7.0, 9.0), (14.0, 15.0), (22.0, 10.0)],
+                false,
+                pen.accent(),
+            );
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Draws the icon `key` if it is one of the commands that extract faces or edges of a mesh;
+/// returns whether it was.
+fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "extractmeshfaces"
+        | "extractmeshfacesbyarea"
+        | "extractmeshfacesbyaspectratio"
+        | "extractmeshfacesbydraftangle"
+        | "extractmeshfacesbyedgelength"
+        | "extractduplicatemeshfaces"
+        | "extractnonmanifoldmeshedges" => {
+            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
+            pen.path_in(
+                &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],
+                true,
+                pen.accent(),
+            );
+        }
+        "extractconnectedmeshfaces" => {
+            // Three faces joined edge to edge, taken off the grid together.
+            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
+            pen.path_in(
+                &[
+                    (14.0, 8.0),
+                    (20.0, 8.0),
+                    (20.0, 20.0),
+                    (8.0, 20.0),
+                    (8.0, 14.0),
+                    (14.0, 14.0),
+                ],
+                true,
+                pen.accent(),
+            );
+            pen.line_in((14.0, 14.0), (20.0, 14.0), pen.accent());
+            pen.line_in((14.0, 14.0), (14.0, 20.0), pen.accent());
+        }
+        "extractmeshedges" => {
+            grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
+            pen.path_in(
+                &[(14.0, 14.0), (20.0, 8.0), (20.0, 20.0)],
                 false,
                 pen.accent(),
             );

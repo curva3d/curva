@@ -14,6 +14,7 @@ pub(crate) mod extract_by_area;
 pub(crate) mod extract_by_aspect_ratio;
 pub(crate) mod extract_by_draft_angle;
 pub(crate) mod extract_by_edge_length;
+pub(crate) mod extract_connected;
 pub(crate) mod extract_duplicate_faces;
 pub(crate) mod extract_edges;
 pub(crate) mod extract_non_manifold;
@@ -60,6 +61,7 @@ pub(crate) use extract_by_area::ExtractMeshFacesByArea;
 pub(crate) use extract_by_aspect_ratio::ExtractMeshFacesByAspectRatio;
 pub(crate) use extract_by_draft_angle::ExtractMeshFacesByDraftAngle;
 pub(crate) use extract_by_edge_length::ExtractMeshFacesByEdgeLength;
+pub(crate) use extract_connected::ExtractConnectedMeshFaces;
 pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
 pub(crate) use extract_edges::ExtractMeshEdges;
 pub(crate) use extract_non_manifold::ExtractNonManifoldMeshEdges;
@@ -112,6 +114,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("TriangulateMesh", [], true, TriangulateMesh),
     recipe!("QuadrangulateMesh", [], true, QuadrangulateMesh),
     recipe!("ExtractMeshFaces", [], true, ExtractMeshFaces),
+    recipe!(
+        "ExtractConnectedMeshFaces",
+        [],
+        true,
+        ExtractConnectedMeshFaces
+    ),
     recipe!("ExtractMeshFacesByArea", [], true, ExtractMeshFacesByArea),
     recipe!(
         "ExtractMeshFacesByAspectRatio",
@@ -202,6 +210,7 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "ExtractConnectedMeshFaces",
     "ExtractMeshFacesByArea",
     "ExtractMeshFacesByAspectRatio",
     "ExtractMeshFacesByDraftAngle",

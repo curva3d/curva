@@ -77,8 +77,8 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
         ALONG_X.to_vec(),
         &[Host::new(0, 2500.0)],
     );
-    // The library wall: 230 mm thick, 2700 high, less a door opening right through it.
-    let full = 5000.0 * 230.0 * 2700.0;
+    // The library wall: 230 mm thick, 3000 high, less a door opening right through it.
+    let full = 5000.0 * 230.0 * 3000.0;
     let v = volume(&shapes(&doc, wall));
     let opening = 900.0 * 2100.0 * 230.0;
     assert!((full - v - opening).abs() < 0.05 * opening, "{v} of {full}");
@@ -178,7 +178,7 @@ fn a_model_in_metres_gets_walls_in_metres() {
     );
     let (lo, hi) = bounds(&shapes(&doc, wall));
     assert!(
-        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 2.7).abs() < 1e-6,
+        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 3.0).abs() < 1e-6,
         "{lo:?} {hi:?}"
     );
     let (lo, hi) = bounds(&shapes(&doc, doors[0]));
@@ -479,24 +479,24 @@ fn an_edit_of_a_walls_height_rebuilds_it_and_one_undo_puts_it_back() {
         &[],
     );
     let before = volume(&shapes(&doc, wall));
-    // 3.0 m, from the 2.7 m the wall had: the values hold metres, as OPO's do.
+    // 3.5 m, from the 3.0 m the wall had: the values hold metres, as OPO's do.
     doc.edit_opo(wall, |object| {
         object
             .values
-            .insert("unconnected_height".into(), serde_json::json!(3.0));
+            .insert("unconnected_height".into(), serde_json::json!(3.5));
     });
     let after = volume(&shapes(&doc, wall));
-    let want = before * 3000.0 / 2700.0;
+    let want = before * 3500.0 / 3000.0;
     assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
     assert!(doc.undo(), "the edit is an undo step");
     let restored = volume(&shapes(&doc, wall));
     assert!((restored - before).abs() < 1e-6 * before, "{restored}");
-    // The wall keeps the 2.7 m it had: the edit is what the undo takes back.
+    // The wall keeps the 3.0 m it had: the edit is what the undo takes back.
     let height = doc
         .opo_object(wall)
         .and_then(|o| o.values.get("unconnected_height"))
         .and_then(serde_json::Value::as_f64);
-    assert_eq!(height, Some(2.7));
+    assert_eq!(height, Some(3.0));
 }
 
 #[test]
@@ -943,10 +943,10 @@ fn only_a_new_failing_group_is_logged() {
     assert!(!line.contains("height 0 mm"), "{line}");
 }
 
-/// The hand-computed volume of a wall of `length` mm, 230 mm thick and 2700 mm high, with a
+/// The hand-computed volume of a wall of `length` mm, 230 mm thick and 3000 mm high, with a
 /// door of 900 x 2100 mm in it (mm^3).
 fn hand_volume_with_door(length: f64) -> f64 {
-    length * 230.0 * 2700.0 - 900.0 * 2100.0 * 230.0
+    length * 230.0 * 3000.0 - 900.0 * 2100.0 * 230.0
 }
 
 #[test]
@@ -1098,15 +1098,16 @@ fn a_raised_and_a_ground_wall_meet_at_a_corner_as_two_solids() {
     let (lo_r, hi_r) = bounds(&solids(&doc, raised));
     let (lo_g, hi_g) = bounds(&solids(&doc, ground));
     assert!(
-        (lo_r[2] - 500.0).abs() < 0.01 && (hi_r[2] - 3200.0).abs() < 0.01,
+        (lo_r[2] - 500.0).abs() < 0.01 && (hi_r[2] - 3500.0).abs() < 0.01,
         "raised {lo_r:?}..{hi_r:?}"
     );
     assert!(
-        lo_g[2].abs() < 0.01 && (hi_g[2] - 2700.0).abs() < 0.01,
+        lo_g[2].abs() < 0.01 && (hi_g[2] - 3000.0).abs() < 0.01,
         "ground {lo_g:?}..{hi_g:?}"
     );
-    // Each is a 4 m wall of 230 × 2700 mm: 2484e6 mm³, and joining them does not change that.
-    let expect = 4000.0 * 230.0 * 2700.0;
+    // Each runs on to the other's outer face (4115 mm), less the mitre's half of the corner square
+    // (230 × 230 / 2) over the 2500 mm the two share: 2 773 225 000 mm³, with no gap at the corner.
+    let expect = 4115.0 * 230.0 * 3000.0 - 230.0 * 230.0 / 2.0 * 2500.0;
     assert!((volume(&solids(&doc, raised)) - expect).abs() < 5e5);
     assert!((volume(&solids(&doc, ground)) - expect).abs() < 5e5);
 }
