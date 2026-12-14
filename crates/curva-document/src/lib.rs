@@ -793,6 +793,10 @@ impl Document {
     }
 }
 
+/// Set once the model has been drawn for the first time (#1190): background repairs then use the
+/// cores the opening does not need.
+pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[cfg(test)]
 mod tests {
     use super::*;

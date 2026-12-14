@@ -301,6 +301,7 @@ impl Curva {
             .inked(ink);
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
+            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         if !model_same {
             let parts = curva_viewport::SceneParts::shared(&self.outlines);
