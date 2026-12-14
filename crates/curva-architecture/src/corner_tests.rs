@@ -16,7 +16,11 @@ fn wall(a: [f64; 2], b: [f64; 2], lift: f64) -> Run {
         values.insert("base_offset".into(), json!(lift));
     }
     let path = vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]];
-    (path, WallSettings::default(), values)
+    let settings = WallSettings {
+        height: 2700.0,
+        ..WallSettings::default()
+    };
+    (path, settings, values)
 }
 
 /// A 4000 by 3000 rectangle whose first side, along x, stands 500 mm up.
