@@ -1,6 +1,6 @@
 # Levels (the floors of a building)
 
-Status: **draft, waiting for the owner's approval.** No code until then.
+Status: **approved by the owner, 14 December 2026** (choices at the end).
 Milestone M4 (`docs/architecture.md`). Follows `opo-walls-and-doors.md`.
 
 ## What a level is
@@ -25,12 +25,14 @@ side; VisualARQ's level manager is checked before the panel is built).
 
 ## Wall height
 
-A wall has its own height, 3 m as today. A second choice, **up to the level above**, makes the top
-follow that level (plus a top offset). Raise the first floor and the ground floor walls grow.
+**A new wall reaches the level above** (the owner's choice). Its top follows that level, plus a top
+offset, so raising the first floor makes the ground floor walls grow. With no level above, it is
+3 m high, and it starts following as soon as a level is added above. In Properties you can switch
+a wall to its own height instead.
 
-The wall object (OPO) currently assumes every storey is 3 m high and cannot be told otherwise
-(point 4 of the walls spec, `opo-format/opo-rs#66`). So "up to the level above" is built once OPO
-takes the storey height. Everything else here does not wait for it.
+The wall object (OPO) assumes every storey is 3 m high (point 4 of the walls spec,
+`opo-format/opo-rs#66`). Until it can be told the real height, Curva works the height out from the
+two levels itself and hands it to the wall, so this does not wait for OPO.
 
 ## Models you already have
 
@@ -53,14 +55,12 @@ building in a model, and new walls snapping their top to a slab.
 ## Steps, each a small pull request
 
 1. Levels in the model: add, rename, set height, delete, undo, saving.
-2. Walls on a level: drawing on the current level, moving with it, Properties.
+2. Walls on a level: drawing on the current level, reaching the level above, moving with it,
+   Properties.
 3. The Levels panel.
 4. IFC storeys.
-5. Up to the level above, when OPO allows it.
 
-## Choices for the owner
+## The owner's choices (14 December 2026)
 
-1. **The first level.** Recommended: the model starts with no levels, and the panel offers
-   "Add ground floor". The other way is every new model starting with a ground floor at 0.
-2. **New walls when there is a level above.** Recommended: they keep their own 3 m height until
-   you choose "up to the level above". The other way is to reach the level above by default.
+1. **The first level:** the model starts with no levels, and the panel offers "Add ground floor".
+2. **New walls when there is a level above:** they reach it by default.
