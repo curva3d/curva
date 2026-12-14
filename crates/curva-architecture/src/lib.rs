@@ -6,6 +6,7 @@
 
 pub mod builder;
 pub mod convert;
+pub mod corner_heights;
 pub mod doors;
 mod hatch_defs;
 pub mod ifc;

@@ -1,0 +1,293 @@
+//! Corners between walls of different base or height. The plain pieces: where two walls stand
+//! together and where each stands alone, the corner points of two outlines, and the cutters that
+//! trim a lengthened wall at its corner (the mitre prism over the shared height, and the half-plane
+//! beyond the neighbour's outer face). Nothing here is hooked into the wall build yet.
+
+use curva_kernel::{Body, Curve, KernelError, Point};
+
+/// A height range in millimetres, from its bottom to its top.
+pub type Span = (f64, f64);
+
+/// A plan point (millimetres).
+pub type Plan = [f64; 2];
+
+/// Heights shorter than this are none (millimetres).
+const EPS: f64 = 1e-6;
+
+/// Where two walls stand: the range they share, and the ranges where each stands alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stand {
+    /// The shared range, when the walls overlap in height.
+    pub shared: Option<Span>,
+    /// The ranges where the first wall stands without the second.
+    pub alone_a: Vec<Span>,
+    /// The ranges where the second wall stands without the first.
+    pub alone_b: Vec<Span>,
+}
+
+/// The heights where two walls, each given as its `(base, top)`, stand.
+#[must_use]
+pub fn stand(a: Span, b: Span) -> Stand {
+    let lo = a.0.max(b.0);
+    let hi = a.1.min(b.1);
+    if hi - lo <= EPS {
+        return Stand {
+            shared: None,
+            alone_a: vec![a],
+            alone_b: vec![b],
+        };
+    }
+    Stand {
+        shared: Some((lo, hi)),
+        alone_a: minus(a, (lo, hi)),
+        alone_b: minus(b, (lo, hi)),
+    }
+}
+
+/// The parts of `span` that lie outside `cut`.
+fn minus(span: Span, cut: Span) -> Vec<Span> {
+    let mut parts = Vec::new();
+    if cut.0 - span.0 > EPS {
+        parts.push((span.0, cut.0.min(span.1)));
+    }
+    if span.1 - cut.1 > EPS {
+        parts.push((cut.1.max(span.0), span.1));
+    }
+    parts
+}
+
+/// Where the line through `p` with direction `d` meets the line through `q` with direction `e`;
+/// `None` for parallel lines.
+#[must_use]
+pub fn line_meet(p: Plan, d: Plan, q: Plan, e: Plan) -> Option<Plan> {
+    let cross = d[0] * e[1] - d[1] * e[0];
+    if cross.abs() < 1e-12 {
+        return None;
+    }
+    let qp = [q[0] - p[0], q[1] - p[1]];
+    let t = (qp[0] * e[1] - qp[1] * e[0]) / cross;
+    Some([p[0] + t * d[0], p[1] + t * d[1]])
+}
+
+/// The corner points of two wall outlines, each given as four plan corners `[a0, a1, a2, a3]`
+/// with the two long sides `a0 a1` and `a3 a2`: where each long side of the first meets each long
+/// side of the second.
+#[must_use]
+pub fn outline_corners(a: &[Plan; 4], b: &[Plan; 4]) -> Vec<Plan> {
+    let sides = |o: &[Plan; 4]| [(o[0], o[1]), (o[3], o[2])];
+    let mut corners = Vec::new();
+    for (p, q) in sides(a) {
+        for (r, s) in sides(b) {
+            let d = [q[0] - p[0], q[1] - p[1]];
+            let e = [s[0] - r[0], s[1] - r[1]];
+            if let Some(point) = line_meet(p, d, r, e) {
+                corners.push(point);
+            }
+        }
+    }
+    corners
+}
+
+/// The inner and outer corner of a joint, where the centre lines of the two walls meet at
+/// `centre`, each running from `centre` to its far end (`a_far`, `b_far`). The inner corner lies
+/// on the inside of both walls (each centre line's side where the other wall runs); the outer
+/// corner on the outside of both. `None` without such corners.
+#[must_use]
+pub fn inner_outer(
+    corners: &[Plan],
+    centre: Plan,
+    a_far: Plan,
+    b_far: Plan,
+) -> Option<(Plan, Plan)> {
+    // Which side of `far`'s centre line from `centre` a point lies on: -1, 0 or 1.
+    let side = |far: Plan, p: Plan| signed(centre, far, p).signum();
+    let a_side = side(a_far, b_far);
+    let b_side = side(b_far, a_far);
+    let inner = corners
+        .iter()
+        .copied()
+        .find(|&p| side(a_far, p) == a_side && side(b_far, p) == b_side)?;
+    let outer = corners
+        .iter()
+        .copied()
+        .find(|&p| side(a_far, p) == -a_side && side(b_far, p) == -b_side)?;
+    Some((inner, outer))
+}
+
+/// The square of side `size` centred on `centre`, cut to the half-plane of the line through `a`
+/// and `b` on the side where `side` lies. Empty when `side` is on the line.
+#[must_use]
+pub fn half_square(a: Plan, b: Plan, side: Plan, centre: Plan, size: f64) -> Vec<Plan> {
+    let h = size / 2.0;
+    let square = [
+        [centre[0] - h, centre[1] - h],
+        [centre[0] + h, centre[1] - h],
+        [centre[0] + h, centre[1] + h],
+        [centre[0] - h, centre[1] + h],
+    ];
+    let sign = signed(a, b, side);
+    if sign.abs() < EPS {
+        return Vec::new();
+    }
+    let keep = |p: Plan| signed(a, b, p) * sign >= 0.0;
+    let mut out = Vec::new();
+    for (i, &p) in square.iter().enumerate() {
+        let q = square[(i + 1) % square.len()];
+        let (kp, kq) = (keep(p), keep(q));
+        if kp {
+            out.push(p);
+        }
+        if kp != kq {
+            let (sp, sq) = (signed(a, b, p), signed(a, b, q));
+            let t = sp / (sp - sq);
+            out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+        }
+    }
+    out
+}
+
+/// The side of the line through `a` and `b` that `p` lies on, as a signed area (positive left).
+fn signed(a: Plan, b: Plan, p: Plan) -> f64 {
+    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+}
+
+/// A prism of the plan polygon `poly` from height `z0` to `z1` (millimetres), as a kernel body.
+///
+/// # Errors
+///
+/// When the polygon has fewer than three points or the kernel cannot make the solid.
+pub fn prism(poly: &[Plan], z0: f64, z1: f64) -> Result<Body, KernelError> {
+    if poly.len() < 3 {
+        return Err(KernelError("a cutter needs a polygon".to_owned()));
+    }
+    let points: Vec<Point> = poly.iter().map(|p| [p[0], p[1], z0]).collect();
+    let curve = Curve::polyline(points, true)?;
+    Body::extruded(&[curve], [0.0, 0.0, 1.0], z1 - z0, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_wall_on_the_ground_and_a_raised_one_share_the_part_they_both_stand() {
+        // Raised 500..2700 against ground 0..2700: shared 500..2700, the ground alone below 500.
+        let s = stand((500.0, 2700.0), (0.0, 2700.0));
+        assert_eq!(s.shared, Some((500.0, 2700.0)));
+        assert!(s.alone_a.is_empty());
+        assert_eq!(s.alone_b, vec![(0.0, 500.0)]);
+    }
+
+    #[test]
+    fn a_taller_wall_stands_alone_above_the_shorter() {
+        let s = stand((0.0, 3200.0), (0.0, 2700.0));
+        assert_eq!(s.shared, Some((0.0, 2700.0)));
+        assert_eq!(s.alone_a, vec![(2700.0, 3200.0)]);
+        assert!(s.alone_b.is_empty());
+    }
+
+    #[test]
+    fn both_at_once_stand_alone_at_both_ends() {
+        let s = stand((0.0, 3200.0), (500.0, 2700.0));
+        assert_eq!(s.shared, Some((500.0, 2700.0)));
+        assert_eq!(s.alone_a, vec![(0.0, 500.0), (2700.0, 3200.0)]);
+        assert!(s.alone_b.is_empty());
+    }
+
+    #[test]
+    fn walls_with_no_shared_height_have_no_shared_part() {
+        let s = stand((0.0, 1000.0), (1000.0, 2000.0));
+        assert_eq!(s.shared, None);
+        assert_eq!(s.alone_a, vec![(0.0, 1000.0)]);
+        assert_eq!(s.alone_b, vec![(1000.0, 2000.0)]);
+    }
+
+    #[test]
+    fn parallel_lines_do_not_meet() {
+        assert!(line_meet([0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0]).is_none());
+        let p = line_meet([0.0, 0.0], [1.0, 0.0], [5.0, -3.0], [0.0, 1.0]).expect("meet");
+        assert!(close(p[0], 5.0) && close(p[1], 0.0));
+    }
+
+    /// Two walls at 90 degrees: `a` along x, 230 thick, its end at x = 4000 (centre line y = 0);
+    /// `b` along y, 230 thick, centred on x = 4000, from y = 0 up.
+    fn ninety() -> ([Plan; 4], [Plan; 4]) {
+        let a = [
+            [0.0, -115.0],
+            [4000.0, -115.0],
+            [4000.0, 115.0],
+            [0.0, 115.0],
+        ];
+        let b = [
+            [3885.0, 0.0],
+            [3885.0, 2000.0],
+            [4115.0, 2000.0],
+            [4115.0, 0.0],
+        ];
+        (a, b)
+    }
+
+    #[test]
+    fn a_right_corner_has_its_inner_and_outer_points_at_the_square_corners() {
+        let (a, b) = ninety();
+        let corners = outline_corners(&a, &b);
+        let (inner, outer) =
+            inner_outer(&corners, [4000.0, 0.0], [0.0, 0.0], [4000.0, 2000.0]).expect("corners");
+        // The inner corner is the one nearest the centre point, the outer the one at the far side.
+        assert!(
+            close(inner[0], 3885.0) && close(inner[1], 115.0),
+            "{inner:?}"
+        );
+        assert!(
+            close(outer[0], 4115.0) && close(outer[1], -115.0),
+            "{outer:?}"
+        );
+    }
+
+    #[test]
+    fn the_mitre_half_square_is_half_the_square() {
+        let (a, b) = ninety();
+        let (inner, outer) = inner_outer(
+            &outline_corners(&a, &b),
+            [4000.0, 0.0],
+            [0.0, 0.0],
+            [4000.0, 2000.0],
+        )
+        .expect("corners");
+        // The side toward the second wall's inside, away from the first wall's far end.
+        let half = half_square(inner, outer, [4115.0, 115.0], [4000.0, 0.0], 1000.0);
+        let area: f64 = {
+            let n = half.len();
+            (0..n)
+                .map(|i| {
+                    let (p, q) = (half[i], half[(i + 1) % n]);
+                    p[0] * q[1] - q[0] * p[1]
+                })
+                .sum::<f64>()
+                .abs()
+                / 2.0
+        };
+        // The corner triangle of the 230 square is half of 230 x 230 = 26,450 mm2; a half of a
+        // 1000 mm square cut through the centre is 500,000 mm2.
+        assert!(close(area, 500_000.0), "area {area}");
+    }
+
+    #[test]
+    fn a_mitre_prism_has_the_volume_of_its_triangle_times_its_height() {
+        // The corner triangle of a 230 mm joint: legs 230, half the joint square.
+        let tri = [[3885.0, 115.0], [4115.0, 115.0], [4115.0, -115.0]];
+        let body = prism(&tri, 500.0, 2700.0).expect("prism");
+        let expected = 0.5 * 230.0 * 230.0 * 2200.0;
+        let v = body.volume().expect("volume");
+        assert!((v - expected).abs() < 1e3, "{v} vs {expected}");
+    }
+
+    #[test]
+    fn a_prism_needs_a_polygon() {
+        assert!(prism(&[[0.0, 0.0], [1.0, 0.0]], 0.0, 10.0).is_err());
+    }
+}
