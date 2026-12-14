@@ -1,12 +1,15 @@
 //! `Scale1D`: stretches objects in one direction. Options `Copy` and `Rigid`, as in Rhino: `Copy`
 //! stretches copies and leaves the objects, and `Rigid` moves each object without stretching it.
+//! With `Copy`, each direction or second reference point makes a copy of the objects as they were;
+//! Enter ends the copies once one is made, and Escape keeps the copies made (measured in Rhino 8,
+//! 14 December).
 
 use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
 use crate::commands::{
     ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
     result_bodies, unexpected,
 };
-use crate::{Answer, Command, Kind, Live, Message, Step};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub, unit};
 
@@ -24,11 +27,21 @@ pub struct Scale1D {
     typed: Option<f64>,
     /// Whether parts picked with Ctrl+Shift, or control points, are stretched rather than objects.
     parts: bool,
+    /// The copies placed so far with `Copy`, each from the objects as they were.
+    placed: usize,
 }
 
 fn reach(origin: Point, p: Point) -> f64 {
     let offset = sub(p, origin);
     dot(offset, offset).sqrt()
+}
+
+/// The end of the command, with the message of what was scaled.
+fn done(ids: &[u64]) -> Step {
+    Step::Done(Some(Message::with(
+        "done.scale",
+        vec![ids.len().to_string()],
+    )))
 }
 
 /// Each object with picked parts, those parts stretched along `axis` from `origin` by `factor`.
@@ -87,17 +100,28 @@ impl Scale1D {
     /// options as they stand.
     fn ask(&self, doc: &Document) -> Step {
         let options = Options::read(doc, PREFIX);
+        // With Copy, after a copy the direction or second point comes again, and Enter ends it.
+        let again = self.placed > 0;
         let (key, kind, preview) = match (self.origin, self.first, self.typed) {
             (None, _, _) => ("prompt.stretch.origin", Kind::Point, Vec::new()),
             (Some(origin), None, None) => {
                 ("prompt.stretch.factor", Kind::PointOrNumber, vec![origin])
             }
+            (Some(origin), None, Some(_)) if again => {
+                ("prompt.stretch.direction.again", Kind::Point, vec![origin])
+            }
             (Some(origin), None, Some(_)) => {
                 ("prompt.stretch.direction", Kind::Point, vec![origin])
             }
+            (Some(origin), Some(_), _) if again => {
+                ("prompt.stretch.second.again", Kind::Point, vec![origin])
+            }
             (Some(origin), Some(_), _) => ("prompt.stretch.second", Kind::Point, vec![origin]),
         };
-        Step::Ask(request(key, kind, preview, options, false))
+        Step::Ask(Request {
+            allow_empty: again,
+            ..request(key, kind, preview, options, false)
+        })
     }
 
     /// What the stretch makes of the objects `ids`: moved with `Rigid`, else stretched, as parts or
@@ -159,6 +183,7 @@ impl Command for Scale1D {
                 self.first = Some(first);
                 self.ask(doc)
             }
+            (_, _, Some(Answer::Empty)) if self.placed > 0 => done(&ids),
             (_, _, Some(Answer::Point(second))) => {
                 let Some((axis, factor)) = self.plan(origin, second) else {
                     return Step::Failed(Message::new("error.bad_factor"));
@@ -167,16 +192,21 @@ impl Command for Scale1D {
                 match self.made(doc, &ids, origin, axis, factor, options) {
                     Ok(made) => {
                         put(doc, made, options.copy);
-                        Step::Done(Some(Message::with(
-                            "done.scale",
-                            vec![ids.len().to_string()],
-                        )))
+                        if !options.copy {
+                            return done(&ids);
+                        }
+                        self.placed += 1;
+                        self.ask(doc)
                     }
                     Err(error) => crate::commands::geometry_failed(&error),
                 }
             }
             _ => unexpected(),
         }
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -240,6 +270,53 @@ mod tests {
             .unwrap();
         assert!((high[0] - low[0] - 2.0).abs() < 1e-6, "{low:?} {high:?}");
         assert!((high[1] - low[1] - 1.0).abs() < 1e-6, "{low:?} {high:?}");
+    }
+
+    /// The first and last point of each object.
+    fn spans(doc: &Document) -> Vec<(Point, Point)> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| {
+                let points = object.curve().unwrap().sample().unwrap();
+                (points[0], *points.last().unwrap())
+            })
+            .collect()
+    }
+
+    /// As Rhino 8 does (measured): with Copy, each direction makes a copy of the objects as they
+    /// were, the typed factor kept, and Enter ends the copies.
+    #[test]
+    fn copy_repeats_each_direction_from_the_original_until_enter() {
+        let mut doc = selected_diagonal();
+        run(&mut doc, &["scale1d", "0,0", "copy", "2", "9,0", "0,9", ""]);
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([2.0, 1.0, 0.0], [4.0, 2.0, 0.0]),
+            ([1.0, 2.0, 0.0], [2.0, 4.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
+    }
+
+    /// As Rhino 8 does (measured): after a pair, later second points stretch from the same first
+    /// reference point; Escape keeps the copies made, and one undo takes them all back.
+    #[test]
+    fn second_points_repeat_from_the_first_and_escape_keeps_them() {
+        let mut doc = selected_diagonal();
+        let mut processor = run(&mut doc, &["scale1d", "0,0", "copy", "1,0", "2,0", "3,0"]);
+        processor.cancel(&mut doc);
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([2.0, 1.0, 0.0], [4.0, 2.0, 0.0]),
+            ([3.0, 1.0, 0.0], [6.0, 2.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]

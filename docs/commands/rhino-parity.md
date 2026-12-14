@@ -159,12 +159,12 @@ Written on 12 November 2026 from the Rhino 8 command list.
 |---|---|---|
 | Move | partly | Options to come: `Normal` |
 | Copy | partly | Options to come: `FromLastPoint`, `UseLastDistance`, `UseLastDirection` |
-| Rotate | partly | Options to come: `UseLastCenter` |
+| Rotate | partly | Options to come: none; a typed angle at the second reference point is not accepted yet |
 | Rotate3D | partly | Options to come: `SurfaceNormal` |
-| Scale | partly | Options to come: `Rigid` |
-| Scale1D | partly | Options to come: `Copy`, `Rigid` |
-| Scale2D | partly | Options to come: `Copy`, `Rigid` |
-| ScaleNU | partly | Options to come: `Rigid`, `WorldCoordinates` |
+| Scale | partly | Options to come: none; a typed distance at the second reference point is not accepted yet |
+| Scale1D | partly | Options to come: `XAxis`, `YAxis`, `ZAxis` as direction words |
+| Scale2D | partly | Options to come: none; a typed number at the second reference point is not checked yet |
+| ScaleNU | partly | Options to come: none; the reference-point form for X is not accepted yet |
 | Mirror | partly | Options to come: `3Point`, `ZAxis`, `Object` |
 | Orient | partly | `Copy` and `Scale` are in; Copy makes one copy per run (Rhino repeats it until Enter) |
 | Orient3Pt | partly | `Copy` and `Scale` are in; Copy makes one copy per run (Rhino repeats it until Enter) |
