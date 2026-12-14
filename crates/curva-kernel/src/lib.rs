@@ -61,6 +61,7 @@ mod chamfer_corners;
 mod interp;
 mod offset;
 mod offset_crossings;
+mod offset_loops;
 mod offset_parts;
 mod parts_moved;
 mod rebuild;
