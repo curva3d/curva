@@ -1,15 +1,19 @@
-//! `Scale2D`: resizes objects evenly across the plane being drawn on, but not out of it.
+//! `Scale2D`: resizes objects evenly across the plane being drawn on, but not out of it. Options
+//! `Copy` and `Rigid`, as in Rhino.
 
+use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
 use crate::commands::{
-    ask_objects, ask_point, ask_point_or_number, bodies_of, curves_of, guide, instances_of,
-    objects_or_selection, opened, result_bodies, unexpected,
+    ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
+    result_bodies, unexpected,
 };
-use crate::{Answer, Command, Live, Message, Step};
+use crate::{Answer, Command, Kind, Live, Message, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub};
 
 /// Smallest size change treated as real.
 const SMALLEST_FACTOR: f64 = 1e-9;
+/// Where this command's remembered options are kept in the document.
+const PREFIX: &str = "scale2d";
 
 /// The running command.
 #[derive(Default)]
@@ -63,21 +67,60 @@ fn scaled(
     Ok(made)
 }
 
+/// The new shapes of the objects `ids`: moved with `Rigid`, else scaled across the plane.
+fn changed(
+    doc: &Document,
+    ids: &[u64],
+    origin: Point,
+    factor: f64,
+    options: Options,
+) -> Result<Vec<(u64, Shape)>, KernelError> {
+    if options.rigid {
+        let [x, y] = doc.work_plane();
+        return Ok(moved_rigidly(doc, ids, |p| {
+            stretch_point(p, origin, &[(x, factor), (y, factor)])
+        }));
+    }
+    scaled(doc, ids, origin, factor)
+}
+
 fn finish(doc: &mut Document, ids: &[u64], origin: Point, factor: f64) -> Step {
     if !factor.is_finite() || factor < SMALLEST_FACTOR {
         return Step::Failed(Message::new("error.bad_factor"));
     }
-    match scaled(doc, ids, origin, factor) {
+    let options = Options::read(doc, PREFIX);
+    match changed(doc, ids, origin, factor, options) {
         Ok(made) => {
-            for (id, shape) in made {
-                doc.replace_shape(id, shape);
-            }
+            put(doc, made, options.copy);
             Step::Done(Some(Message::with(
                 "done.scale",
                 vec![ids.len().to_string()],
             )))
         }
         Err(error) => crate::commands::geometry_failed(&error),
+    }
+}
+
+impl Scale2D {
+    /// The question now due: the origin, the factor, or the second reference point.
+    fn ask(&self, doc: &Document) -> Step {
+        let options = Options::read(doc, PREFIX);
+        let (key, kind, preview) = match (self.origin, self.first) {
+            (None, _) => ("prompt.stretch.origin", Kind::Point, Vec::new()),
+            (Some(origin), None) => ("prompt.stretch.factor", Kind::PointOrNumber, vec![origin]),
+            (Some(origin), Some(_)) => ("prompt.stretch.second", Kind::Point, vec![origin]),
+        };
+        Step::Ask(request(key, kind, preview, options, false))
+    }
+
+    /// The factor the cursor, or a typed number, gives so far, once the origin is known.
+    fn factor_now(&self, live: &Live) -> Option<f64> {
+        let origin = self.origin?;
+        match (self.first, live.number, live.cursor) {
+            (None, Some(typed), _) => Some(typed),
+            (Some(first), _, Some(cursor)) => Some(reach(origin, cursor) / reach(origin, first)),
+            _ => None,
+        }
     }
 }
 
@@ -88,17 +131,21 @@ impl Command for Scale2D {
                 return ask_objects("prompt.scale.objects");
             };
             self.ids = Some(chosen);
-            return ask_point("prompt.scale.origin", Vec::new());
+            return self.ask(doc);
         };
+        if let Some(Answer::Option(word)) = answer {
+            Options::toggle(doc, PREFIX, word);
+            return self.ask(doc);
+        }
         match (self.origin, self.first, answer) {
             (None, None, Some(Answer::Point(origin))) => {
                 self.origin = Some(origin);
-                ask_point_or_number("prompt.scale.factor", vec![origin])
+                self.ask(doc)
             }
             (Some(origin), None, Some(Answer::Number(factor))) => finish(doc, &ids, origin, factor),
-            (Some(origin), None, Some(Answer::Point(first))) => {
+            (Some(_), None, Some(Answer::Point(first))) => {
                 self.first = Some(first);
-                ask_point("prompt.scale.second", vec![origin])
+                self.ask(doc)
             }
             (Some(origin), Some(first), Some(Answer::Point(second))) => finish(
                 doc,
@@ -114,15 +161,12 @@ impl Command for Scale2D {
         let (Some(ids), Some(origin)) = (&self.ids, self.origin) else {
             return Vec::new();
         };
-        let factor = match (self.first, live.number, live.cursor) {
-            (None, Some(typed), _) => Some(typed),
-            (Some(first), _, Some(cursor)) => Some(reach(origin, cursor) / reach(origin, first)),
-            _ => None,
-        };
+        let options = Options::read(doc, PREFIX);
         let mut shown = live.cursor.map_or_else(Vec::new, |c| guide(origin, c));
-        if let Some(made) = factor
+        if let Some(made) = self
+            .factor_now(live)
             .filter(|f| f.is_finite() && *f >= SMALLEST_FACTOR)
-            .and_then(|f| scaled(doc, ids, origin, f).ok())
+            .and_then(|f| changed(doc, ids, origin, f, options).ok())
         {
             let shapes: Vec<Shape> = made.into_iter().map(|(_, shape)| shape).collect();
             shown.extend(opened(doc, &shapes).iter().flat_map(Shape::outlines));
@@ -134,14 +178,10 @@ impl Command for Scale2D {
         let (Some(ids), Some(origin)) = (&self.ids, self.origin) else {
             return Vec::new();
         };
-        let factor = match (self.first, live.number, live.cursor) {
-            (None, Some(typed), _) => Some(typed),
-            (Some(first), _, Some(cursor)) => Some(reach(origin, cursor) / reach(origin, first)),
-            _ => None,
-        };
-        factor
+        let options = Options::read(doc, PREFIX);
+        self.factor_now(live)
             .filter(|f| f.is_finite() && *f >= SMALLEST_FACTOR)
-            .and_then(|f| scaled(doc, ids, origin, f).ok())
+            .and_then(|f| changed(doc, ids, origin, f, options).ok())
             .map(|made| {
                 let shapes: Vec<Shape> = made.into_iter().map(|(_, shape)| shape).collect();
                 result_bodies(&opened(doc, &shapes))
@@ -202,6 +242,33 @@ mod tests {
         assert_eq!(
             doc.state().objects[0].curve().unwrap().sample().unwrap()[0],
             [1.0, 1.0, 0.0]
+        );
+    }
+
+    #[test]
+    fn rigid_moves_the_line_by_how_far_its_middle_goes() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["scale2d", "0,0", "rigid", "2"]);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert_eq!(points, [[2.5, 2.5, 0.0], [3.5, 3.5, 0.0]]);
+    }
+
+    #[test]
+    fn copy_leaves_the_original_and_scales_the_copy() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["scale2d", "0,0", "copy", "2"]);
+        assert_eq!(doc.state().objects.len(), 2);
+        assert_eq!(
+            doc.state().objects[0].curve().unwrap().sample().unwrap(),
+            [[1.0, 1.0, 0.0], [2.0, 2.0, 0.0]]
+        );
+        assert_eq!(
+            doc.state().objects[1].curve().unwrap().sample().unwrap(),
+            [[2.0, 2.0, 0.0], [4.0, 4.0, 0.0]]
         );
     }
 }
