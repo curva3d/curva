@@ -10,7 +10,7 @@
 use crate::commands::edit::support::{bounds_of, middle};
 use crate::{Kind, Message, Request};
 use curva_document::{Document, Shape};
-use curva_kernel::{Point, dot, sub};
+use curva_kernel::{Curve, KernelError, Point, dot, sub};
 
 /// The words typed at a prompt that set each option.
 pub(crate) const COPY: &str = "Copy";
@@ -84,15 +84,90 @@ pub(crate) fn moved_rigidly(
         .collect()
 }
 
-/// Puts the new shapes in place of their objects. For a copy, adds them as new objects on the
-/// objects' layers and leaves the objects as they were.
-pub(crate) fn put(doc: &mut Document, made: Vec<(u64, Shape)>, copy: bool) {
-    for (id, shape) in made {
-        if copy {
-            let layer = doc.layer_of(id);
-            doc.add_shape_on(shape, layer);
-        } else {
-            doc.replace_shape(id, shape);
+/// Puts the new shapes in place of their objects, and returns the ids that now hold them. For a
+/// copy, adds them as new objects on the objects' layers and leaves the objects as they were.
+pub(crate) fn put(doc: &mut Document, made: Vec<(u64, Shape)>, copy: bool) -> Vec<u64> {
+    made.into_iter()
+        .map(|(id, shape)| {
+            if copy {
+                let layer = doc.layer_of(id);
+                doc.add_shape_on(shape, layer)
+            } else {
+                doc.replace_shape(id, shape);
+                id
+            }
+        })
+        .collect()
+}
+
+/// The stretch of a curve by a factor along each axis in turn, about the origin.
+pub(crate) fn stretched_curve(
+    curve: &Curve,
+    origin: Point,
+    axes: &[Point; 3],
+    factors: &[f64],
+) -> Result<Curve, KernelError> {
+    let mut made = curve.clone();
+    for (axis, factor) in axes.iter().zip(factors) {
+        if (factor - 1.0).abs() > f64::EPSILON {
+            made = made.stretched(origin, *axis, *factor)?;
+        }
+    }
+    Ok(made)
+}
+
+/// The same stretch for any object: a body, a curve, or an affine map placed on an instance,
+/// text, a mesh or a SubD cage.
+pub(crate) fn stretched_shape(
+    shape: &Shape,
+    origin: Point,
+    axes: &[Point; 3],
+    factors: &[f64],
+) -> Result<Shape, KernelError> {
+    match shape {
+        Shape::Curve(curve) => Ok(Shape::Curve(stretched_curve(curve, origin, axes, factors)?)),
+        Shape::Body(body) => {
+            let mut made = body.clone();
+            for (axis, factor) in axes.iter().zip(factors) {
+                if (factor - 1.0).abs() > f64::EPSILON {
+                    made = made.stretched(origin, *axis, *factor)?;
+                }
+            }
+            Ok(Shape::Body(made))
+        }
+        Shape::Instance(_)
+        | Shape::Opo(_)
+        | Shape::Annotation(_)
+        | Shape::Mesh(_)
+        | Shape::SubD(_) => {
+            // The stretch as one affine map, placed on the instance, the text, the mesh or the
+            // SubD's cage.
+            let stretch = |v: Point| -> Point {
+                let mut p = v;
+                for (axis, factor) in axes.iter().zip(factors) {
+                    let along = dot(p, *axis) * (factor - 1.0);
+                    p = std::array::from_fn(|k| p[k] + axis[k] * along);
+                }
+                p
+            };
+            let image = |v: Point| -> [f64; 4] {
+                let p = stretch(v);
+                [p[0], p[1], p[2], 0.0]
+            };
+            let moved = stretch(origin);
+            let map = [
+                image([1.0, 0.0, 0.0]),
+                image([0.0, 1.0, 0.0]),
+                image([0.0, 0.0, 1.0]),
+                [
+                    origin[0] - moved[0],
+                    origin[1] - moved[1],
+                    origin[2] - moved[2],
+                    1.0,
+                ],
+            ];
+            curva_document::blocks::shape_placed(shape, &map)
+                .ok_or_else(|| KernelError("could not stretch the block".to_owned()))
         }
     }
 }
