@@ -169,6 +169,72 @@ pub fn prism(poly: &[Plan], z0: f64, z1: f64) -> Result<Body, KernelError> {
     Body::extruded(&[curve], [0.0, 0.0, 1.0], z1 - z0, true)
 }
 
+/// One straight wall in plan, for the corner choice: its two ends (millimetres) and its height
+/// span `(base, top)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Straight {
+    /// The first end.
+    pub a: Plan,
+    /// The second end.
+    pub b: Plan,
+    /// The height span `(base, top)`.
+    pub span: Span,
+}
+
+/// A wall that must be lengthened at one end: its index in the list and whether the end is `a`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lengthen {
+    /// The wall's index.
+    pub wall: usize,
+    /// Whether the lengthened end is the wall's first end.
+    pub at_a: bool,
+}
+
+/// The walls to lengthen at a corner: a wall whose end meets exactly one other wall at a right
+/// angle, with its other end free, and which stands alone at some height the other does not.
+/// Walls of equal height and base give none; corners that are not right angles give none yet.
+#[must_use]
+pub fn lengthened_walls(walls: &[Straight]) -> Vec<Lengthen> {
+    let same = |p: Plan, q: Plan| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6;
+    let touches = |w: &Straight, p: Plan| same(w.a, p) || same(w.b, p);
+    let mut out = Vec::new();
+    for (i, w) in walls.iter().enumerate() {
+        for at_a in [true, false] {
+            let (end, far) = if at_a { (w.a, w.b) } else { (w.b, w.a) };
+            // The other end must be free.
+            let far_joined = walls
+                .iter()
+                .enumerate()
+                .any(|(j, o)| j != i && touches(o, far));
+            if far_joined {
+                continue;
+            }
+            // Exactly one other wall at this end.
+            let others: Vec<usize> = walls
+                .iter()
+                .enumerate()
+                .filter(|(j, o)| *j != i && touches(o, end))
+                .map(|(j, _)| j)
+                .collect();
+            let [j] = others[..] else { continue };
+            let o = walls[j];
+            let other_far = if same(o.a, end) { o.b } else { o.a };
+            let dir = [far[0] - end[0], far[1] - end[1]];
+            let odir = [other_far[0] - end[0], other_far[1] - end[1]];
+            let dot = dir[0] * odir[0] + dir[1] * odir[1];
+            let scale = dir[0].hypot(dir[1]) * odir[0].hypot(odir[1]);
+            if scale < EPS || dot.abs() > 1e-6 * scale {
+                continue;
+            }
+            let s = stand(w.span, o.span);
+            if s.shared.is_some() && !s.alone_a.is_empty() {
+                out.push(Lengthen { wall: i, at_a });
+            }
+        }
+    }
+    out
+}
+
 /// One wall's solid made from a scene of its own: the wall on `path` (metres, its values as given,
 /// standing at height 0 in its own frame), with each cutter (kernel bodies, in the same frame,
 /// millimetres) taken off it. No neighbour is in the scene, so the ends are square.
@@ -339,6 +405,96 @@ mod tests {
         assert!(body.is_solid());
         let v = body.volume().expect("volume");
         assert!((v - 2_497_225_000.0).abs() < 1e3, "volume {v}");
+    }
+
+    fn straight(a: Plan, b: Plan, span: Span) -> Straight {
+        Straight { a, b, span }
+    }
+
+    #[test]
+    fn equal_walls_at_a_right_corner_lengthen_nothing() {
+        let walls = [
+            straight([0.0, 0.0], [4000.0, 0.0], (0.0, 2700.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (0.0, 2700.0)),
+        ];
+        assert!(lengthened_walls(&walls).is_empty());
+    }
+
+    #[test]
+    fn the_ground_wall_is_lengthened_beside_a_raised_one() {
+        let walls = [
+            straight([0.0, 0.0], [4000.0, 0.0], (500.0, 2700.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (0.0, 2700.0)),
+        ];
+        assert_eq!(
+            lengthened_walls(&walls),
+            vec![Lengthen {
+                wall: 1,
+                at_a: true
+            }]
+        );
+    }
+
+    #[test]
+    fn only_the_taller_wall_is_lengthened_at_a_shared_base() {
+        let walls = [
+            straight([0.0, 0.0], [4000.0, 0.0], (0.0, 3200.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (0.0, 2700.0)),
+        ];
+        assert_eq!(
+            lengthened_walls(&walls),
+            vec![Lengthen {
+                wall: 0,
+                at_a: false
+            }]
+        );
+    }
+
+    #[test]
+    fn both_walls_are_lengthened_when_each_stands_alone_somewhere() {
+        let walls = [
+            straight([0.0, 0.0], [4000.0, 0.0], (0.0, 2700.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (500.0, 3200.0)),
+        ];
+        let mut got = lengthened_walls(&walls);
+        got.sort_by_key(|l| l.wall);
+        assert_eq!(
+            got,
+            vec![
+                Lengthen {
+                    wall: 0,
+                    at_a: false
+                },
+                Lengthen {
+                    wall: 1,
+                    at_a: true
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn walls_with_no_shared_height_run_through_without_a_lengthening() {
+        let walls = [
+            straight([0.0, 0.0], [4000.0, 0.0], (0.0, 1000.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (1000.0, 2000.0)),
+        ];
+        assert!(lengthened_walls(&walls).is_empty());
+    }
+
+    #[test]
+    fn an_oblique_corner_or_a_joined_far_end_is_left_for_later() {
+        let oblique = [
+            straight([0.0, 0.0], [4000.0, 0.0], (500.0, 2700.0)),
+            straight([4000.0, 0.0], [6000.0, 2000.0], (0.0, 2700.0)),
+        ];
+        assert!(lengthened_walls(&oblique).is_empty());
+        let joined = [
+            straight([0.0, 0.0], [4000.0, 0.0], (500.0, 2700.0)),
+            straight([4000.0, 0.0], [4000.0, 2000.0], (0.0, 2700.0)),
+            straight([4000.0, 2000.0], [2000.0, 2000.0], (500.0, 2700.0)),
+        ];
+        assert!(lengthened_walls(&joined).is_empty());
     }
 
     #[test]
