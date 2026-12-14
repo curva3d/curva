@@ -9,7 +9,8 @@
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::walls::{Alignment, Detail, WALL_TYPE, WallSettings, build_walls};
+use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
+use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
@@ -18,6 +19,12 @@ const CLOSE: &str = "Close";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
+pub(super) const TYPE: &str = "Type";
+
+/// The names of the wall types the Type option offers, the default first.
+pub(super) fn type_names() -> Vec<String> {
+    wall_types().into_iter().map(|t| t.name).collect()
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -34,11 +41,15 @@ impl Recipe for Wall {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == TYPE {
+            return Some(type_names());
+        }
         (option == ALIGNMENT).then(|| Alignment::ALL.iter().map(|a| a.name().to_owned()).collect())
     }
 
@@ -49,9 +60,9 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, "Undo"],
-            _ => &[HEIGHT, ALIGNMENT, FLIP, CLOSE, "Undo"],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, TYPE],
+            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, TYPE, "Undo"],
+            _ => &[HEIGHT, ALIGNMENT, FLIP, TYPE, CLOSE, "Undo"],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -74,15 +85,39 @@ impl Recipe for Wall {
 /// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment` and `Flip`:
 /// one wall object for each run, or for the preview the same walls built here as plain solids,
 /// before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
-pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<Made, Message> {
+/// Each run with the command's settings and the values its wall object keeps: the wall type's
+/// (its layers and others) with the command's own on top. The type's location line applies
+/// unless an alignment has been typed; a typed alignment wins.
+fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
+    let mut values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
+    let mut alignment = Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default();
+    if !cx.typed(ALIGNMENT) {
+        let line = values
+            .get("location_line")
+            .and_then(|v| v.as_str())
+            .and_then(Alignment::from_opo);
+        if let Some(line) = line {
+            alignment = line;
+        }
+    }
+    let settings = WallSettings {
+        height: cx.number(HEIGHT) * unit,
+        alignment,
+        flip,
+    };
+    values.extend(settings.values());
+    runs.into_iter()
+        .map(|run| (run, settings, values.clone()))
+        .collect()
+}
+
+/// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment`, `Flip` and
+/// `Type`: one wall object for each run, or for the preview the same walls built here as plain
+/// solids, before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
+pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made, Message> {
     // OPO and the building model work in millimetres; the model may not.
     let unit = cx.doc.state().unit.millimetres();
     let flip = cx.toggle(FLIP);
-    let settings = WallSettings {
-        height: cx.number(HEIGHT) * unit,
-        alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
-        flip,
-    };
     let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
     let key = if pieces == 1 {
         "done.wall.one"
@@ -91,17 +126,18 @@ pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<
     };
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
+    let typed = with_type(cx, flip, unit, runs);
     if !cx.previewing {
         // Built by the document from each path and the values. A path runs the way the
         // build-up lies, so flipping is drawing the other way.
-        let add = runs
+        let add = typed
             .into_iter()
-            .map(|mut run| {
+            .map(|(mut run, _, values)| {
                 if flip {
                     run.reverse();
                 }
                 let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, run);
-                wall.values = settings.values();
+                wall.values = values;
                 Shape::Opo(wall)
             })
             .collect();
@@ -111,12 +147,14 @@ pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<
             ..Made::default()
         });
     }
-    for run in &mut runs {
-        for p in run.iter_mut() {
-            *p = p.map(|c| c * unit);
-        }
-    }
-    let built = build_walls(&runs, &settings, Detail::Medium).map_err(|e| failed(&e))?;
+    let built_runs: Vec<Run> = typed
+        .into_iter()
+        .map(|(run, settings, values)| {
+            let mm: Vec<Point> = run.iter().map(|p| p.map(|c| c * unit)).collect();
+            (mm, settings, values)
+        })
+        .collect();
+    let built = build_runs(&built_runs, &[], Detail::Medium).map_err(|e| failed(&e))?;
     let back = 1.0 / unit;
     let scale = [
         [back, 0.0, 0.0, 0.0],
@@ -142,7 +180,9 @@ pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::opo::OpoObject;
 
     /// The volumes of the solids the wall objects are built of.
     fn volumes(doc: &Document) -> Vec<f64> {
@@ -212,5 +252,58 @@ mod tests {
         let processor = run(&mut doc, &["wall", "0,0", "5000,0"]);
         assert!(processor.is_running());
         assert!(doc.state().objects.is_empty());
+    }
+
+    /// The values of the wall object stored in the document.
+    fn wall_object(doc: &Document) -> &OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .expect("a wall")
+    }
+
+    #[test]
+    fn a_type_sets_the_layers_of_the_wall() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "0,0", "5000,0", ""],
+        );
+        let layers = wall_object(&doc).values["layers"]
+            .as_array()
+            .expect("layers")
+            .len();
+        assert_eq!(layers, 1, "Concrete 200 is one layer");
+        // 200 mm thick, 2700 high, 5 m long: the type's layers are the wall.
+        let v = volumes(&doc);
+        assert!((v[0] - 5000.0 * 200.0 * 2700.0).abs() < 5e5, "{v:?}");
+    }
+
+    #[test]
+    fn a_type_location_line_applies_unless_an_alignment_is_typed() {
+        let ext = "External, concrete 200 + 120 insulation and render";
+        let mut untyped = Document::default();
+        run(&mut untyped, &["wall", "type", ext, "0,0", "5000,0", ""]);
+        assert_eq!(wall_object(&untyped).values["location_line"], "core_centre");
+        let mut typed = Document::default();
+        run(
+            &mut typed,
+            &[
+                "wall",
+                "alignment",
+                "Centre",
+                "type",
+                ext,
+                "0,0",
+                "5000,0",
+                "",
+            ],
+        );
+        assert_eq!(
+            wall_object(&typed).values["location_line"],
+            "wall_centre",
+            "a typed alignment wins"
+        );
     }
 }
