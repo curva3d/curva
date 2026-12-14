@@ -31,6 +31,7 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
@@ -515,6 +516,7 @@ impl Document {
         if scale && (factor - 1.0).abs() > f64::EPSILON {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
             self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
+            self.scale_levels(factor);
         }
         self.state.unit = unit;
     }
