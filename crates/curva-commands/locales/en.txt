@@ -507,6 +507,7 @@ done.planarsrf = Created {0} flat surfaces.
 prompt.revolve.objects = Select curves to revolve, then press Enter
 prompt.revolve.axis_start = Start of revolve axis
 prompt.revolve.axis_end = End of revolve axis
+prompt.revolve.start_angle = Start angle <{0}>
 prompt.revolve.angle = Revolution angle <{0}>
 done.revolve = Revolved {0} curves.
 prompt.loft.objects = Select curves to loft, in order, then press Enter
