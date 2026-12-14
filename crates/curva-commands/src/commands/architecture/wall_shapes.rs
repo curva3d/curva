@@ -40,7 +40,7 @@ impl Recipe for WallRectangle {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[HEIGHT, ALIGNMENT, FLIP];
+        let offered = &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE];
         vec![
             StepDef::point("prompt.wallrectangle.first").offering(offered),
             StepDef::point("prompt.wallrectangle.opposite").offering(offered),
