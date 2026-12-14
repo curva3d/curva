@@ -162,7 +162,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Rotate | partly | Options to come: none; a typed angle at the second reference point is not accepted yet |
 | Rotate3D | partly | Options to come: `SurfaceNormal` |
 | Scale | partly | Options to come: none; a typed distance at the second reference point is not accepted yet |
-| Scale1D | partly | Options to come: `XAxis`, `YAxis`, `ZAxis` as direction words |
+| Scale1D | done | `Copy`, `Rigid`, and `XAxis`, `YAxis`, `ZAxis` for the direction after a typed factor |
 | Scale2D | partly | Options to come: none; a typed number at the second reference point is not checked yet |
 | ScaleNU | partly | Options to come: none; the reference-point form for X is not accepted yet |
 | Mirror | partly | Options to come: `3Point`, `ZAxis`, `Object` |
