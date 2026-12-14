@@ -1,12 +1,26 @@
-//! The faces ExtractMeshFacesByDraftAngle picks: those whose draft angle, relative to a pull
-//! direction, lies within a range (inclusive). A face's draft angle is 90° minus the angle between
-//! its normal and the pull direction, so a wall parallel to the pull has draft 0°, a face
-//! turned to face the pull has 90°, and one facing away has −90°.
+//! The faces ExtractMeshFacesByDraftAngle takes, as Rhino 8 takes them: those whose angle from the
+//! camera lies within a range, both ends included. A face's angle is measured between its normal
+//! and the direction from the model toward the camera, which is the reverse of the view direction:
+//! in a top view that is +Z, so the top faces are at 0° and the bottom faces at 180°.
 //!
-//! Rhino 8's option names, defaults, prompt wording and the sign convention are not measured
-//! headlessly (**to confirm on screen**). This is the test only; the command is not wired.
+//! Measured in Rhino 8 (headless, 14 December 2026), with the options as Rhino prints them
+//! (StartAngleFromCameraDir 0, EndAngleFromCameraDir 89, BorderOnly No, MakeCopy No):
+//! - five separate quads with normals at 0, 30, 60, 100 and 180 degrees from +Z, top view: 0 to 89
+//!   took the faces at 0, 30 and 60; 20 to 70 took 30 and 60; 0 to 150 took the faces up to 100;
+//!   90 to 180 took the faces at 100 and 180;
+//! - a closed box, top view: 0 to 90 took the top and the four walls (exactly 90°), and 90 to 180
+//!   took the walls and the bottom, so both ends are included at exact values;
+//! - when every face is in range, nothing is extracted and the mesh stays as it was;
+//! - in a perspective view with the camera off to one side, the same faces were taken as in the top
+//!   view: the angle is measured from the one view direction, not from each face's line of sight.
+//!
+//! MakeCopy and BorderOnly are not in this module; the command is not wired.
 
 use crate::{Mesh, Point};
+
+/// Angles closer than this many degrees to a limit count as on it, so an exact 0, 90 or 180 is
+/// included despite rounding in the angle's arithmetic.
+const ANGLE_TOLERANCE_DEGREES: f64 = 1e-9;
 
 fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -21,13 +35,14 @@ fn cross(a: Point, b: Point) -> Point {
 }
 
 impl Mesh {
-    /// Each face's draft angle in degrees, relative to `pull` (any length, not zero): 90° minus
-    /// the angle between the face's normal and `pull`. A degenerate face has draft 0°.
+    /// Each face's angle in degrees, in 0 to 180, between its normal and `toward_camera` (the
+    /// direction from the model toward the camera; any length, not zero). A degenerate face has no
+    /// normal, so its angle is NaN.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-draft-angle
-    pub fn face_draft_angles(&self, pull: Point) -> Vec<f64> {
+    pub fn face_angles_from_camera(&self, toward_camera: Point) -> Vec<f64> {
         let points = self.vertices();
-        let len = dot(pull, pull).sqrt();
+        let len = dot(toward_camera, toward_camera).sqrt();
         self.faces()
             .map(|face| {
                 // Newell's normal: the sum of the cross products of consecutive corners.
@@ -42,23 +57,25 @@ impl Mesh {
                 }
                 let n_len = dot(n, n).sqrt();
                 if n_len == 0.0 || len == 0.0 {
-                    return 0.0;
+                    return f64::NAN;
                 }
-                let cos = (dot(n, pull) / (n_len * len)).clamp(-1.0, 1.0);
-                90.0 - cos.acos().to_degrees()
+                let cos = (dot(n, toward_camera) / (n_len * len)).clamp(-1.0, 1.0);
+                cos.acos().to_degrees()
             })
             .collect()
     }
 
-    /// The indices of the faces whose draft angle relative to `pull` is at least `min` and at
-    /// most `max` degrees, in order.
+    /// The indices, in order, of the faces whose angle from `toward_camera` is at least `min` and
+    /// at most `max` degrees, both ends included. A degenerate face is never taken.
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-draft-angle
-    pub fn faces_with_draft_angle_between(&self, pull: Point, min: f64, max: f64) -> Vec<usize> {
-        self.face_draft_angles(pull)
+    pub fn faces_with_angle_from_camera_between(&self, toward_camera: Point, min: f64, max: f64) -> Vec<usize> {
+        self.face_angles_from_camera(toward_camera)
             .into_iter()
             .enumerate()
-            .filter(|&(_, draft)| draft >= min && draft <= max)
+            .filter(|&(_, angle)| {
+                angle >= min - ANGLE_TOLERANCE_DEGREES && angle <= max + ANGLE_TOLERANCE_DEGREES
+            })
             .map(|(k, _)| k)
             .collect()
     }
@@ -68,37 +85,105 @@ impl Mesh {
 mod tests {
     use crate::{Frame, Mesh};
 
+    const UP: [f64; 3] = [0.0, 0.0, 1.0];
+    const DOWN: [f64; 3] = [0.0, 0.0, -1.0];
+
+    /// Five separate quads that share no corners. Face k has area k + 1 and its normal at
+    /// `degrees[k]` from +Z, as in the Rhino 8 measurement.
+    fn five_faces_at(degrees: [f64; 5]) -> Mesh {
+        let mut points = Vec::new();
+        let mut faces: Vec<[u32; 4]> = Vec::new();
+        for (k, deg) in degrees.iter().enumerate() {
+            let t = deg.to_radians();
+            let area = k as f64 + 1.0;
+            let y0 = 10.0 * k as f64;
+            let (ux, uz) = (area * t.cos(), -area * t.sin());
+            let base = points.len() as u32;
+            points.extend([
+                [0.0, y0, 0.0],
+                [ux, y0, uz],
+                [ux, y0 + 1.0, uz],
+                [0.0, y0 + 1.0, 0.0],
+            ]);
+            faces.push([base, base + 1, base + 2, base + 3]);
+        }
+        Mesh::new(points, faces.as_slice()).unwrap()
+    }
+
     #[test]
-    fn a_box_has_top_bottom_and_wall_drafts_for_a_vertical_pull() {
-        // Pulled along +Z: the top faces the pull (90°), the bottom faces away (−90°), the four
-        // walls are parallel to it (0°).
+    fn a_box_has_its_top_at_0_its_walls_at_90_and_its_bottom_at_180() {
         let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
-        let mut drafts = boxed.face_draft_angles([0.0, 0.0, 1.0]);
-        drafts.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        assert_eq!(drafts.len(), 6);
-        assert!((drafts[0] + 90.0).abs() < 1e-9, "{drafts:?}");
-        assert!((drafts[5] - 90.0).abs() < 1e-9, "{drafts:?}");
-        for wall in &drafts[1..5] {
-            assert!(wall.abs() < 1e-9, "{drafts:?}");
+        let mut angles = boxed.face_angles_from_camera(UP);
+        angles.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(angles.len(), 6);
+        assert!(angles[0].abs() < 1e-9, "{angles:?}");
+        assert!((angles[5] - 180.0).abs() < 1e-9, "{angles:?}");
+        for wall in &angles[1..5] {
+            assert!((wall - 90.0).abs() < 1e-9, "{angles:?}");
         }
     }
 
     #[test]
-    fn the_walls_are_picked_by_a_range_around_zero() {
+    fn the_defaults_0_to_89_take_only_the_top_of_a_box() {
         let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
-        let walls = boxed.faces_with_draft_angle_between([0.0, 0.0, 1.0], -1.0, 1.0);
-        assert_eq!(walls.len(), 4);
-        let top = boxed.faces_with_draft_angle_between([0.0, 0.0, 1.0], 89.0, 91.0);
-        assert_eq!(top.len(), 1);
+        let taken = boxed.faces_with_angle_from_camera_between(UP, 0.0, 89.0);
+        assert_eq!(taken.len(), 1);
+        assert!(boxed.face_angles_from_camera(UP)[taken[0]].abs() < 1e-9);
     }
 
     #[test]
-    fn a_pull_scaled_up_gives_the_same_drafts() {
+    fn both_limits_are_included_at_exactly_0_90_and_180() {
         let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
-        let unit = boxed.face_draft_angles([0.0, 0.0, 1.0]);
-        let long = boxed.face_draft_angles([0.0, 0.0, 7.0]);
+        // 0 to 90: the top and the four walls at exactly 90.
+        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 0.0, 90.0).len(), 5);
+        // 90 to 180: the four walls and the bottom at exactly 180.
+        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 90.0, 180.0).len(), 5);
+        // 90 to 90: the walls alone.
+        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 90.0, 90.0).len(), 4);
+    }
+
+    #[test]
+    fn when_every_face_is_in_range_all_are_returned() {
+        // Rhino then extracts nothing and leaves the mesh as it was; the command has to do that.
+        let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
+        assert_eq!(boxed.faces_with_angle_from_camera_between(UP, 0.0, 180.0).len(), 6);
+    }
+
+    #[test]
+    fn the_five_faces_of_the_rhino_test_are_taken_as_rhino_takes_them() {
+        let mesh = five_faces_at([0.0, 30.0, 60.0, 100.0, 180.0]);
+        // Defaults 0 to 89: the faces at 0, 30 and 60 degrees; 100 and 180 stay.
+        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 89.0), vec![0, 1, 2]);
+        // 20 to 70: the faces at 30 and 60.
+        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 20.0, 70.0), vec![1, 2]);
+        // 0 to 150: the faces up to 100 degrees; the one at 180 stays.
+        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 150.0), vec![0, 1, 2, 3]);
+        // 90 to 180: the faces at 100 and 180.
+        assert_eq!(mesh.faces_with_angle_from_camera_between(UP, 90.0, 180.0), vec![3, 4]);
+    }
+
+    #[test]
+    fn a_reversed_camera_direction_takes_the_faces_on_the_other_side() {
+        // From -Z the faces at 100 and 180 degrees from +Z are at 80 and 0, so 0 to 89 takes them.
+        let mesh = five_faces_at([0.0, 30.0, 60.0, 100.0, 180.0]);
+        assert_eq!(mesh.faces_with_angle_from_camera_between(DOWN, 0.0, 89.0), vec![3, 4]);
+    }
+
+    #[test]
+    fn a_camera_direction_scaled_up_gives_the_same_angles() {
+        let boxed = Mesh::mesh_box(&Frame::world(), [10.0, 10.0, 10.0], [1, 1, 1]);
+        let unit = boxed.face_angles_from_camera(UP);
+        let long = boxed.face_angles_from_camera([0.0, 0.0, 7.0]);
         for (a, b) in unit.iter().zip(&long) {
             assert!((a - b).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn a_degenerate_face_has_no_angle_and_is_never_taken() {
+        // Four corners at one point: the face has no normal.
+        let mesh = Mesh::new(vec![[1.0, 1.0, 1.0]; 4], &[[0u32, 1, 2, 3]]).unwrap();
+        assert!(mesh.face_angles_from_camera(UP)[0].is_nan());
+        assert!(mesh.faces_with_angle_from_camera_between(UP, 0.0, 180.0).is_empty());
     }
 }
