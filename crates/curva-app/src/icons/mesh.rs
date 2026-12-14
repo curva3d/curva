@@ -673,6 +673,9 @@ fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "extractmeshfaces"
         | "extractmeshfacesbyarea"
+        | "extractmeshfacesbyaspectratio"
+        | "extractmeshfacesbydraftangle"
+        | "extractmeshfacesbyedgelength"
         | "extractduplicatemeshfaces"
         | "extractnonmanifoldmeshedges" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
