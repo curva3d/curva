@@ -12,6 +12,7 @@ pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod extract_by_area;
 pub(crate) mod extract_by_aspect_ratio;
+pub(crate) mod extract_by_draft_angle;
 pub(crate) mod extract_by_edge_length;
 pub(crate) mod extract_duplicate_faces;
 pub(crate) mod extract_edges;
@@ -57,6 +58,7 @@ pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use extract_by_area::ExtractMeshFacesByArea;
 pub(crate) use extract_by_aspect_ratio::ExtractMeshFacesByAspectRatio;
+pub(crate) use extract_by_draft_angle::ExtractMeshFacesByDraftAngle;
 pub(crate) use extract_by_edge_length::ExtractMeshFacesByEdgeLength;
 pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
 pub(crate) use extract_edges::ExtractMeshEdges;
@@ -116,6 +118,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         [],
         true,
         ExtractMeshFacesByAspectRatio
+    ),
+    recipe!(
+        "ExtractMeshFacesByDraftAngle",
+        [],
+        true,
+        ExtractMeshFacesByDraftAngle
     ),
     recipe!(
         "ExtractMeshFacesByEdgeLength",
@@ -196,6 +204,7 @@ pub(crate) const TAB: &[&str] = &[
     "ExtractMeshFaces",
     "ExtractMeshFacesByArea",
     "ExtractMeshFacesByAspectRatio",
+    "ExtractMeshFacesByDraftAngle",
     "ExtractMeshFacesByEdgeLength",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",

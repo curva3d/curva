@@ -429,6 +429,7 @@ mod tests {
         "ExtractMeshFaces",
         "ExtractMeshFacesByArea",
         "ExtractMeshFacesByAspectRatio",
+        "ExtractMeshFacesByDraftAngle",
         "ExtractMeshFacesByEdgeLength",
         "ExtractDuplicateMeshFaces",
         "ExtractMeshEdges",
