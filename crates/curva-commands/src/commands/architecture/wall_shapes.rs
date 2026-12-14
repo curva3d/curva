@@ -132,7 +132,7 @@ impl Recipe for WallFromCurves {
 
 /// A line's or polyline's corners as a run, a closed one ending back at its start. Curved walls
 /// wait for OPO's (spec §3), so other curves give none.
-fn straight_run(curve: &Curve) -> Option<Vec<Point>> {
+pub(super) fn straight_run(curve: &Curve) -> Option<Vec<Point>> {
     match curve {
         Curve::Line { start, end } => Some(vec![*start, *end]),
         Curve::Polyline { points, closed } if points.len() >= 2 => {
