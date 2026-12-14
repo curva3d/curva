@@ -136,6 +136,36 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_quick_reading_is_not_healed_again() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let key = quick.faces_key();
+        let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = std::sync::Arc::clone(&runs);
+        // Healing gives nothing: the quick reading is kept (#1222).
+        doc.queue_repair(
+            &quick,
+            Box::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                None
+            }),
+        );
+        let mut repairing = Repairing::start(doc.take_repairs());
+        for _ in 0..2000 {
+            if !repairing.collect(&mut doc) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        repairing.collect(&mut doc);
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(!doc.has_repairs());
+        let body = doc.state().objects[0].shape.body().unwrap();
+        assert_eq!(body.faces_key(), key);
+    }
+
+    #[test]
     fn a_healed_solid_is_placed_with_its_mesh_already_made() {
         let mut doc = Document::default();
         let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();

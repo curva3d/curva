@@ -1,12 +1,14 @@
 //! `Scale2D`: resizes objects evenly across the plane being drawn on, but not out of it. Options
-//! `Copy` and `Rigid`, as in Rhino.
+//! `Copy` and `Rigid`, as in Rhino. With `Copy`, each factor, or each second reference point after
+//! a first, makes a copy of the objects as they were; after a pair, Enter ends the copies, and
+//! Escape keeps the copies made (measured in Rhino 8, 14 December).
 
 use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
 use crate::commands::{
     ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
     result_bodies, unexpected,
 };
-use crate::{Answer, Command, Kind, Live, Message, Step};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub};
 
@@ -21,11 +23,21 @@ pub struct Scale2D {
     ids: Option<Vec<u64>>,
     origin: Option<Point>,
     first: Option<Point>,
+    /// The copies placed so far with `Copy`, each from the objects as they were.
+    placed: usize,
 }
 
 fn reach(origin: Point, p: Point) -> f64 {
     let offset = sub(p, origin);
     dot(offset, offset).sqrt()
+}
+
+/// The end of the command, with the message of what was scaled.
+fn done(ids: &[u64]) -> Step {
+    Step::Done(Some(Message::with(
+        "done.scale",
+        vec![ids.len().to_string()],
+    )))
 }
 
 fn scaled(
@@ -84,33 +96,45 @@ fn changed(
     scaled(doc, ids, origin, factor)
 }
 
-fn finish(doc: &mut Document, ids: &[u64], origin: Point, factor: f64) -> Step {
-    if !factor.is_finite() || factor < SMALLEST_FACTOR {
-        return Step::Failed(Message::new("error.bad_factor"));
-    }
-    let options = Options::read(doc, PREFIX);
-    match changed(doc, ids, origin, factor, options) {
-        Ok(made) => {
-            put(doc, made, options.copy);
-            Step::Done(Some(Message::with(
-                "done.scale",
-                vec![ids.len().to_string()],
-            )))
-        }
-        Err(error) => crate::commands::geometry_failed(&error),
-    }
-}
-
 impl Scale2D {
-    /// The question now due: the origin, the factor, or the second reference point.
+    /// The question now due: the origin, the factor, or the second reference point. With `Copy`
+    /// after a pair, the second point comes again and Enter ends the copies; after a factor it
+    /// comes again without Enter, as Rhino asks it.
     fn ask(&self, doc: &Document) -> Step {
         let options = Options::read(doc, PREFIX);
         let (key, kind, preview) = match (self.origin, self.first) {
             (None, _) => ("prompt.stretch.origin", Kind::Point, Vec::new()),
             (Some(origin), None) => ("prompt.stretch.factor", Kind::PointOrNumber, vec![origin]),
+            (Some(origin), Some(_)) if self.placed > 0 => {
+                ("prompt.stretch.second.again", Kind::Point, vec![origin])
+            }
             (Some(origin), Some(_)) => ("prompt.stretch.second", Kind::Point, vec![origin]),
         };
-        Step::Ask(request(key, kind, preview, options, false))
+        let allow_empty = self.placed > 0 && self.first.is_some();
+        Step::Ask(Request {
+            allow_empty,
+            ..request(key, kind, preview, options, false)
+        })
+    }
+
+    /// Scales the objects by `factor` about `origin`: with `Copy` the copy is placed and the
+    /// question comes again; otherwise the command is done.
+    fn finish(&mut self, doc: &mut Document, ids: &[u64], origin: Point, factor: f64) -> Step {
+        if !factor.is_finite() || factor < SMALLEST_FACTOR {
+            return Step::Failed(Message::new("error.bad_factor"));
+        }
+        let options = Options::read(doc, PREFIX);
+        match changed(doc, ids, origin, factor, options) {
+            Ok(made) => {
+                put(doc, made, options.copy);
+                if !options.copy {
+                    return done(ids);
+                }
+                self.placed += 1;
+                self.ask(doc)
+            }
+            Err(error) => crate::commands::geometry_failed(&error),
+        }
     }
 
     /// The factor the cursor, or a typed number, gives so far, once the origin is known.
@@ -142,12 +166,15 @@ impl Command for Scale2D {
                 self.origin = Some(origin);
                 self.ask(doc)
             }
-            (Some(origin), None, Some(Answer::Number(factor))) => finish(doc, &ids, origin, factor),
+            (Some(_), Some(_), Some(Answer::Empty)) if self.placed > 0 => done(&ids),
+            (Some(origin), None, Some(Answer::Number(factor))) => {
+                self.finish(doc, &ids, origin, factor)
+            }
             (Some(_), None, Some(Answer::Point(first))) => {
                 self.first = Some(first);
                 self.ask(doc)
             }
-            (Some(origin), Some(first), Some(Answer::Point(second))) => finish(
+            (Some(origin), Some(first), Some(Answer::Point(second))) => self.finish(
                 doc,
                 &ids,
                 origin,
@@ -155,6 +182,10 @@ impl Command for Scale2D {
             ),
             _ => unexpected(),
         }
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -253,6 +284,65 @@ mod tests {
         run(&mut doc, &["scale2d", "0,0", "rigid", "2"]);
         let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
         assert_eq!(points, [[2.5, 2.5, 0.0], [3.5, 3.5, 0.0]]);
+    }
+
+    /// The line from (1, 1) to (2, 2), selected.
+    fn selected_diagonal() -> Document {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        doc
+    }
+
+    /// The first and last point of each object.
+    fn spans(doc: &Document) -> Vec<([f64; 3], [f64; 3])> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| {
+                let points = object.curve().unwrap().sample().unwrap();
+                (points[0], *points.last().unwrap())
+            })
+            .collect()
+    }
+
+    /// As Rhino 8 does (measured): with Copy, each typed factor makes a copy of the objects as they
+    /// were; Escape keeps the copies made, and one undo takes them all back.
+    #[test]
+    fn copy_repeats_each_factor_from_the_original_and_escape_keeps_them() {
+        let mut doc = selected_diagonal();
+        let mut processor = run(&mut doc, &["scale2d", "0,0", "copy", "2", "3"]);
+        processor.cancel(&mut doc);
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([1.0, 1.0, 0.0], [2.0, 2.0, 0.0]),
+            ([2.0, 2.0, 0.0], [4.0, 4.0, 0.0]),
+            ([3.0, 3.0, 0.0], [6.0, 6.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// As Rhino 8 does (measured): after a pair, later second points turn from the same first
+    /// reference point, and Enter ends the copies.
+    #[test]
+    fn second_points_repeat_from_the_first_until_enter() {
+        let mut doc = selected_diagonal();
+        run(
+            &mut doc,
+            &["scale2d", "0,0", "copy", "2,0", "4,0", "6,0", ""],
+        );
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([2.0, 2.0, 0.0], [4.0, 4.0, 0.0]),
+            ([3.0, 3.0, 0.0], [6.0, 6.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
     }
 
     #[test]

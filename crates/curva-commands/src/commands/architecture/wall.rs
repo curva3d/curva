@@ -20,6 +20,7 @@ pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
+pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
 
 /// The names of the wall types the Type option offers, the default first.
@@ -121,6 +122,7 @@ impl Recipe for Wall {
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
@@ -140,9 +142,18 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, TYPE],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, TYPE, "Undo"],
-            _ => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, TYPE, CLOSE, "Undo"],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE],
+            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, "Undo"],
+            _ => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TYPE,
+                CLOSE,
+                "Undo",
+            ],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -183,6 +194,10 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
+    values.insert(
+        "base_offset".into(),
+        (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
+    );
     runs.into_iter()
         .map(|run| (run, settings, values.clone()))
         .collect()
@@ -516,6 +531,28 @@ mod tests {
         // 200 mm thick, 2700 high, 5 m long: the type's layers are the wall.
         let v = volumes(&doc);
         assert!((v[0] - 5000.0 * 200.0 * 2700.0).abs() < 5e5, "{v:?}");
+    }
+
+    #[test]
+    fn base_offset_is_the_walls_value_and_the_path_stays() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "baseoffset", "500", "0,0", "5000,0", ""],
+        );
+        let wall = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .expect("a wall");
+        let path = wall.inputs.get(PATH).cloned().expect("a path");
+        assert_eq!(path, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        assert_eq!(wall.values["base_offset"], 0.5);
+        // The wall keeps its height: 2700 high, 230 thick, 5 m long.
+        let v = volumes(&doc);
+        assert_eq!(v.len(), 1);
+        assert!((v[0] - 5000.0 * 230.0 * 2700.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
