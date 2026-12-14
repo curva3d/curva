@@ -18,6 +18,8 @@ mod cursor_tests;
 #[cfg(test)]
 mod default_tests;
 #[cfg(test)]
+mod last_line_tests;
+#[cfg(test)]
 mod mesh_faces_tests;
 mod options;
 mod run;
@@ -357,6 +359,14 @@ fn second_key(key: &str) -> String {
 fn remembered_point(doc: &Document, key: &str) -> Option<Point> {
     let [x, y, z] = ["x", "y", "z"].map(|axis| doc.remembered(&format!("{key}.{axis}")));
     Some([x?, y?, z?])
+}
+
+/// The line remembered under `key`: the points of its two steps ([`OptionKind::LastLine`]).
+fn remembered_line(doc: &Document, key: &str) -> Option<[Point; 2]> {
+    Some([
+        remembered_point(doc, key)?,
+        remembered_point(doc, &second_key(key))?,
+    ])
 }
 
 /// Remembers `point` under `key`, for [`remembered_point`].

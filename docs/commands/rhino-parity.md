@@ -160,7 +160,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Move | partly | Options to come: `Normal` |
 | Copy | partly | Options to come: `FromLastPoint`, `UseLastDistance`, `UseLastDirection` |
 | Rotate | partly | Options to come: `UseLastCenter` |
-| Rotate3D | partly | Options to come: `SurfaceNormal`, `UseLastAxis`, `Copy` |
+| Rotate3D | partly | Options to come: `SurfaceNormal` |
 | Scale | partly | Options to come: `Rigid` |
 | Scale1D | partly | Options to come: `Copy`, `Rigid` |
 | Scale2D | partly | Options to come: `Copy`, `Rigid` |
