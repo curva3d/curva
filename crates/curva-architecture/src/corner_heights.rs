@@ -3,7 +3,11 @@
 //! trim a lengthened wall at its corner (the mitre prism over the shared height, and the half-plane
 //! beyond the neighbour's outer face). Nothing here is hooked into the wall build yet.
 
-use curva_kernel::{Body, Curve, KernelError, Point};
+use crate::convert::{self, Report};
+use crate::walls::{Detail, WallError, failed, wall_type};
+use curva_kernel::{Body, Combine, Curve, KernelError, Point};
+use opo_engine::build_scene;
+use serde_json::{Map, Value, json};
 
 /// A height range in millimetres, from its bottom to its top.
 pub type Span = (f64, f64);
@@ -165,9 +169,42 @@ pub fn prism(poly: &[Plan], z0: f64, z1: f64) -> Result<Body, KernelError> {
     Body::extruded(&[curve], [0.0, 0.0, 1.0], z1 - z0, true)
 }
 
+/// One wall's solid made from a scene of its own: the wall on `path` (metres, its values as given,
+/// standing at height 0 in its own frame), with each cutter (kernel bodies, in the same frame,
+/// millimetres) taken off it. No neighbour is in the scene, so the ends are square.
+///
+/// # Errors
+///
+/// When OPO cannot build the wall, the scene, or the cut leaves nothing.
+pub fn lengthened_solid(
+    path: [[f64; 2]; 2],
+    values: &Map<String, Value>,
+    cutters: &[Body],
+) -> Result<Body, WallError> {
+    let (library, wall) = wall_type()?;
+    let mut inputs = Map::new();
+    inputs.insert("path".into(), json!([path[0], path[1]]));
+    let evaluated = wall
+        .evaluate(library, values, &inputs, None)
+        .map_err(failed)?;
+    let scene = build_scene(&[&evaluated], &[], Detail::Medium.lod()).map_err(failed)?;
+    let mut report = Report::default();
+    let mut body = convert::body(&scene.walls[0].body, &mut report)
+        .map_err(failed)?
+        .ok_or_else(|| WallError("the lengthened wall has no solid".into()))?;
+    for cutter in cutters {
+        body = body
+            .combined(cutter, Combine::Difference)
+            .map_err(failed)?
+            .ok_or_else(|| WallError("the cut leaves no wall".into()))?;
+    }
+    Ok(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::walls::WallSettings;
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
@@ -284,6 +321,24 @@ mod tests {
         let expected = 0.5 * 230.0 * 230.0 * 2200.0;
         let v = body.volume().expect("volume");
         assert!((v - expected).abs() < 1e3, "{v} vs {expected}");
+    }
+
+    #[test]
+    fn the_lengthened_wall_cut_at_the_mitre_has_the_ninety_degree_counts() {
+        // 4115 long from the joint, 230 thick, 2700 high, in its own frame from height 0; the
+        // mitre triangle over the shared height (local 0..2200: global 500..2700 for a base of 500).
+        let values = WallSettings::default().values();
+        let tri = prism(
+            &[[3885.0, 115.0], [4115.0, 115.0], [4115.0, -115.0]],
+            0.0,
+            2200.0,
+        )
+        .expect("prism");
+        let body = lengthened_solid([[0.0, 0.0], [4.115, 0.0]], &values, &[tri]).expect("solid");
+        assert_eq!(body.counts().expect("counts"), [8, 17, 11]);
+        assert!(body.is_solid());
+        let v = body.volume().expect("volume");
+        assert!((v - 2_497_225_000.0).abs() < 1e3, "volume {v}");
     }
 
     #[test]
