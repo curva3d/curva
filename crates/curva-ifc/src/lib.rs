@@ -9,9 +9,13 @@
 //! and wall types. Those are the later steps of #1064.
 
 mod guid;
+mod layers;
 mod profile;
+mod psets;
 mod step;
 
+use layers::{layer_set, layer_set_usage};
+use psets::property_set;
 use step::{Arg, Writer};
 
 /// A building to write: one site, one building, one storey.
@@ -54,6 +58,25 @@ pub struct Wall {
     /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
     /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
     pub footprint: Option<Footprint>,
+    /// The layers of its wall type, in the order the type gives them (see [`Layer`]); empty when
+    /// the wall has none. Walls of one type have the same layers.
+    pub layers: Vec<Layer>,
+    /// Whether the wall bears load, for its `Pset_WallCommon`; `None` when its type does not say.
+    pub load_bearing: Option<bool>,
+    /// Distance in millimetres from the wall's path to its front face (the left face as drawn),
+    /// positive to the left: the layers run from there toward the right. `None` when the place of
+    /// the path among the layers is not known; the wall then has no layer set usage (its type's
+    /// layer set is still written).
+    pub layer_offset: Option<f64>,
+}
+
+/// One layer of a wall type: its material's name and its thickness in millimetres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    /// The material's name.
+    pub material: String,
+    /// The layer's thickness, in millimetres.
+    pub thickness: f64,
 }
 
 /// A wall's outline in plan, in the wall's own frame: x along the wall from its start, y across
@@ -152,6 +175,8 @@ fn write_walls(
     let mut contained = Vec::new();
     // One IFCWALLTYPE per wall type name, shared by every wall of that type.
     let mut types: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    // One layer set per wall type name, given to the type.
+    let mut layer_sets: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
     for wall in &building.walls {
         let wall_type = *types.entry(wall.type_name.as_str()).or_insert_with(|| {
             type_object(
@@ -162,11 +187,28 @@ fn write_walls(
                 &[Arg::Enum("STANDARD")],
             )
         });
+        if !wall.layers.is_empty() {
+            layer_sets
+                .entry(wall.type_name.as_str())
+                .or_insert_with(|| layer_set(w, ids, &wall.type_name, wall_type, &wall.layers));
+        }
         let (wall_id, wall_placement) =
             write_wall(w, ids, wall, wall_type, context, storey_placement);
         contained.push(wall_id);
-        if let Some(external) = wall.is_external {
-            property_set(w, ids, "Pset_WallCommon", external, &[wall_id]);
+        let flags: Vec<(&str, bool)> = [
+            ("IsExternal", wall.is_external),
+            ("LoadBearing", wall.load_bearing),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|v| (name, v)))
+        .collect();
+        if !flags.is_empty() {
+            property_set(w, ids, "Pset_WallCommon", &flags, &[wall_id]);
+        }
+        if let (Some(set), Some(offset)) =
+            (layer_sets.get(wall.type_name.as_str()), wall.layer_offset)
+        {
+            layer_set_usage(w, ids, *set, offset, wall_id);
         }
         for opening in &wall.openings {
             let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
@@ -175,7 +217,13 @@ fn write_walls(
                 relate_fill(w, ids, void, door);
                 contained.push(door);
                 if let Some(external) = wall.is_external {
-                    property_set(w, ids, "Pset_DoorCommon", external, &[door]);
+                    property_set(
+                        w,
+                        ids,
+                        "Pset_DoorCommon",
+                        &[("IsExternal", external)],
+                        &[door],
+                    );
                 }
             }
         }
@@ -314,45 +362,6 @@ fn relate(w: &mut Writer, ids: &mut Ids, entity: &str, whole: u32, parts: &[u32]
             Arg::Nil,
             Arg::Ref(whole),
             Arg::List(parts),
-        ],
-    );
-}
-
-/// A property set with one `IsExternal` flag, given to the objects (`Pset_WallCommon` for a wall,
-/// `Pset_DoorCommon` for a door).
-fn property_set(w: &mut Writer, ids: &mut Ids, name: &str, is_external: bool, objects: &[u32]) {
-    let flag = if is_external { "T" } else { "F" };
-    let value = w.add(
-        "IFCPROPERTYSINGLEVALUE",
-        &[
-            Arg::Text("IsExternal".into()),
-            Arg::Nil,
-            Arg::Typed("IFCBOOLEAN", Box::new(Arg::Enum(flag))),
-            Arg::Nil,
-        ],
-    );
-    let set_id = ids.next();
-    let set = w.add(
-        "IFCPROPERTYSET",
-        &[
-            Arg::Text(set_id),
-            Arg::Nil,
-            Arg::Text(name.to_owned()),
-            Arg::Nil,
-            Arg::List(vec![Arg::Ref(value)]),
-        ],
-    );
-    let g = ids.next();
-    let objects: Vec<Arg> = objects.iter().map(|&id| Arg::Ref(id)).collect();
-    w.add(
-        "IFCRELDEFINESBYPROPERTIES",
-        &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(objects),
-            Arg::Ref(set),
         ],
     );
 }
@@ -773,6 +782,9 @@ mod tests {
                 thickness: 230.0,
                 is_external: Some(true),
                 footprint: None,
+                layers: Vec::new(),
+                load_bearing: None,
+                layer_offset: None,
                 openings: vec![Opening {
                     along: 2050.0,
                     width: 900.0,
@@ -1017,3 +1029,6 @@ mod tests {
         assert!(!text.contains("'Pset_DoorCommon'"), "{text}");
     }
 }
+
+#[cfg(test)]
+mod layer_readback;
