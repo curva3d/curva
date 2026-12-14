@@ -3,19 +3,20 @@
 //! (`mesh_collapse_faces_by_edge_length.rs`, measured in Rhino 8); this command chooses the meshes
 //! and puts the results back.
 //!
-//! **The wording is provisional.** Rhino 8 asks for the length in a window that has not been read
-//! on screen: the option names and the starting length (0, which collapses nothing while
-//! `SelectFacesBy=LessThan`) are Curva's.
+//! Rhino 8 asks in the window "Collapse mesh faces by edge length" (read on screen on 14 December
+//! 2026): "Edge length:" and "Select edges:", "Shorter than edge length" or "Longer than edge
+//! length". The option names follow those words. The starting length (0, which collapses nothing
+//! among the shorter edges) is Curva's.
 
 use super::check::meshes;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 
-/// Whether faces with a longer or a shorter edge are collapsed.
-const SELECT_BY: &str = "SelectFacesBy";
-/// The second value of `SelectFacesBy`.
-const GREATER: &str = "GreaterThan";
+/// Whether the shorter or the longer edges are picked.
+const SELECT_EDGES: &str = "SelectEdges";
+/// The second value of `SelectEdges`.
+const LONGER: &str = "LongerThanEdgeLength";
 /// The length the edges are tested against.
 const LENGTH: &str = "EdgeLength";
 
@@ -26,7 +27,7 @@ pub struct CollapseMeshFacesByEdgeLength;
 impl Recipe for CollapseMeshFacesByEdgeLength {
     const NAME: &'static str = "collapsemeshfacesbyedgelength";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::flip(SELECT_BY, "LessThan", GREATER),
+        OptionDef::flip(SELECT_EDGES, "ShorterThanEdgeLength", LONGER),
         OptionDef::number(LENGTH, 0.0),
     ];
 
@@ -42,11 +43,11 @@ impl Recipe for CollapseMeshFacesByEdgeLength {
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
         }
-        let (greater, length) = (cx.name(SELECT_BY) == GREATER, cx.number(LENGTH));
+        let (longer, length) = (cx.name(SELECT_EDGES) == LONGER, cx.number(LENGTH));
         let mut made = Made::default();
         let mut collapsed = 0;
         for (id, mesh) in found {
-            let (result, count) = mesh.with_faces_collapsed_by_edge_length(greater, length);
+            let (result, count) = mesh.with_faces_collapsed_by_edge_length(longer, length);
             collapsed += count;
             match result {
                 // Nothing left of the mesh: the object goes.
@@ -105,12 +106,12 @@ mod tests {
     }
 
     #[test]
-    fn greater_than_takes_the_faces_with_a_long_edge() {
+    fn longer_takes_the_faces_with_a_long_edge() {
         let (mut doc, id) = cube();
         collapse(
             &mut doc,
             id,
-            &["SelectFacesBy=GreaterThan", "EdgeLength=11"],
+            &["SelectEdges=LongerThanEdgeLength", "EdgeLength=11"],
         );
         assert_eq!(doc.state().objects.len(), 1, "no edge is that long");
         collapse(&mut doc, id, &["EdgeLength=10"]);
