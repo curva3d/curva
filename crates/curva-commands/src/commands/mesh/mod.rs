@@ -25,6 +25,7 @@ pub(crate) mod polyline;
 pub(crate) mod primitives;
 pub(crate) mod quad_remesh;
 pub(crate) mod rebuild;
+pub(crate) mod self_intersect;
 pub(crate) mod split;
 pub(crate) mod split_curve;
 pub(crate) mod split_disjoint;
@@ -65,6 +66,7 @@ pub(crate) use polyline::MeshPolyline;
 pub(crate) use primitives::{MeshBox, MeshCone, MeshCylinder, MeshPlane, MeshSphere, MeshTorus};
 pub(crate) use quad_remesh::QuadRemesh;
 pub(crate) use rebuild::RebuildMesh;
+pub(crate) use self_intersect::MeshSelfIntersect;
 pub(crate) use split::MeshSplit;
 pub(crate) use split_curve::SplitMeshWithCurve;
 pub(crate) use split_disjoint::SplitDisjointMesh;
@@ -105,6 +107,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MeshBooleanIntersection", [], true, MeshBooleanIntersection),
     recipe!("MeshBooleanSplit", [], true, MeshBooleanSplit),
     recipe!("MeshIntersect", [], true, MeshIntersect),
+    recipe!("MeshSelfIntersect", [], true, MeshSelfIntersect),
     recipe!("MeshSplit", [], true, MeshSplit),
     recipe!("SplitMeshWithCurve", [], true, SplitMeshWithCurve),
     recipe!("QuadRemesh", [], true, QuadRemesh),
@@ -170,6 +173,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshBooleanIntersection",
     "MeshBooleanSplit",
     "MeshIntersect",
+    "MeshSelfIntersect",
     "MeshSplit",
     "SplitMeshWithCurve",
     "Check",
