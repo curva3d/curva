@@ -20,7 +20,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 
 | Rhino command | Status | Note |
 |---|---|---|
-| Line | partly | Options to come: `Normal`, `Angled`, `Vertical`, `FourPoint`, `Bisector`, `Perpendicular`, `Tangent`, `Extension` |
+| Line | partly | Options to come: `Normal`, `Perpendicular`, `Tangent`, `Extension` |
 | Lines | partly | Options to come: `BothSides` |
 | Polyline | partly | Options to come: `Helpers`, `Length`, `Mode`, `Direction`, `ThroughPoint`, `Center`, `PersistentClose` |
 | Curve | partly | Options to come: `AutoClose`, `PersistentClose`, `Sharp` |

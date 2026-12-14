@@ -11,14 +11,17 @@ fn main() {
     let building = Building {
         name: "Test building".into(),
         storey: "Ground floor".into(),
+        time_stamp: "2026-12-13T00:00:00".into(),
         walls: vec![Wall {
             name: "Wall".into(),
+            type_name: "Wall".into(),
             start: [0.0, 0.0],
             end: [5000.0, 0.0],
             base: 0.0,
             height: 2700.0,
             thickness: 230.0,
-            is_external: true,
+            is_external: Some(true),
+            footprint: None,
             openings: vec![Opening {
                 along: 2050.0,
                 width: 900.0,
