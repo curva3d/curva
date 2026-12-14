@@ -1496,6 +1496,7 @@ prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
 prompt.extractmeshfacesbyarea.objects = Select meshes, then press Enter
+prompt.extractmeshfacesbyarea.options = Change option or press Enter to accept
 done.extractmeshfacesbyarea = Extracted {0} faces.
 done.copymeshfacesbyarea = Copied {0} faces.
 error.extractmeshfacesbyarea_none = No mesh faces have an area in that range.

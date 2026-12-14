@@ -405,8 +405,9 @@ pub trait Recipe: Default + 'static {
 
     /// A number option's starting value, taken from the model and the answers so far, which it
     /// has until a value is typed: as Rhino starts ExtractMeshFacesByArea's limits from the mesh's
-    /// faces. A value remembered for the document still wins over it, as it does in Rhino. `None`
-    /// (the default) keeps the option's own starting value.
+    /// faces. A value remembered for the document still wins over it, as a typed value wins in
+    /// Rhino (Rhino keeps typed values for the profile, across documents). `None` (the default)
+    /// keeps the option's own starting value.
     fn default_number(_doc: &Document, _values: &[Value], _option: &str) -> Option<f64> {
         None
     }

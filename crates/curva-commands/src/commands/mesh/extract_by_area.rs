@@ -1,9 +1,11 @@
 //! `ExtractMeshFacesByArea`: the faces of each chosen mesh whose area lies within a range, taken out
 //! into a mesh of their own, as `ExtractMeshFaces` does. The range starts at 0.9 and 1.1 of the mean
-//! face area of a chosen mesh (a cube of 10 gives 90 and 110; a 10 × 20 × 30 box gives 330 and
-//! 403.333, as measured in Rhino 8). Several chosen meshes pool their faces for that mean, which was
-//! not measured. A typed range is remembered, and both ends are taken. The geometry comes from
-//! `curva-mesh` (`mesh_faces_by_area.rs`); this command chooses the meshes and puts the results back.
+//! face area of a chosen mesh (a cube of 10 gives 90 and 110, as measured in Rhino 8; the same rule
+//! gives 330 and 403.333 for a 10 × 20 × 30 box, which was not measured). Several chosen meshes pool
+//! their faces for that mean, which was not measured. A typed range is remembered for the document
+//! (Rhino keeps it for the profile, across documents), and both ends are taken. The geometry comes
+//! from `curva-mesh` (`mesh_faces_by_area.rs`); this command chooses the meshes and puts the
+//! results back.
 
 use super::check::meshes;
 use crate::Message;
@@ -17,7 +19,7 @@ const SMALLER: &str = "SelectFacesSmallerThan";
 /// `MakeCopy`: Yes copies the faces and leaves each mesh whole.
 const MAKE_COPY: &str = "MakeCopy";
 
-/// The starting limits as shares of the mean face area, as measured in Rhino 8.
+/// The starting limits as shares of the mean face area. Rhino 8 gave 90 and 110 for a cube of 10.
 const LEAST_SHARE: f64 = 0.9;
 const MOST_SHARE: f64 = 1.1;
 
@@ -60,7 +62,11 @@ impl Recipe for ExtractMeshFacesByArea {
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.extractmeshfacesbyarea.objects")]
+        vec![
+            // As Rhino asks the meshes, the options are not offered until after them.
+            StepDef::objects("prompt.extractmeshfacesbyarea.objects").offering(&[]),
+            StepDef::accepting_options("prompt.extractmeshfacesbyarea.options"),
+        ]
     }
 
     fn default_number(doc: &Document, values: &[Value], option: &str) -> Option<f64> {
@@ -128,20 +134,24 @@ mod tests {
         (doc, id)
     }
 
-    /// Runs the command on `ids` selected beforehand. A selection answers the first step at once, so
-    /// the command runs with the limits remembered for the document, or else the defaults.
+    /// Runs the command on `ids` selected beforehand: the selection answers the meshes' prompt, and
+    /// Enter accepts the options it then asks, so the command runs with the limits remembered for the
+    /// document, or else the defaults.
     fn run_selected(doc: &mut Document, ids: &[u64]) {
         doc.select(ids);
-        run(doc, &["extractmeshfacesbyarea"]);
+        let mut processor = run(doc, &["extractmeshfacesbyarea"]);
+        processor.submit(doc, "");
     }
 
-    /// Types `typed` at the command's first prompt, then selects `ids` and presses Enter, which
-    /// answers that prompt with the selection.
+    /// Selects `ids` at the meshes' prompt and presses Enter, types each of `typed` at the options
+    /// that follow, and presses Enter to accept them.
     fn extract_typed(doc: &mut Document, ids: &[u64], typed: &[&str]) {
-        let mut lines = vec!["extractmeshfacesbyarea"];
-        lines.extend_from_slice(typed);
-        let mut processor = run(doc, &lines);
+        let mut processor = run(doc, &["extractmeshfacesbyarea"]);
         doc.select(ids);
+        processor.submit(doc, "");
+        for word in typed {
+            processor.submit(doc, word);
+        }
         processor.submit(doc, "");
     }
 
@@ -183,8 +193,9 @@ mod tests {
     }
 
     #[test]
-    fn a_box_of_10_by_20_by_30_starts_at_330_and_403_333_as_rhino_8_shows() {
-        // Its faces are 200, 200, 300, 300, 600 and 600, mean 366.67: Rhino 8 shows 330 and 403.333.
+    fn a_box_of_10_by_20_by_30_starts_at_330_and_403_333() {
+        // Its faces are 200, 200, 300, 300, 600 and 600, mean 366.67: the rule gives 330 and 403.333
+        // (not measured in Rhino).
         let (doc, id) = boxed([10.0, 20.0, 30.0]);
         let values = [Value::Objects(vec![id])];
         assert_starts(
@@ -274,12 +285,87 @@ mod tests {
 
     #[test]
     fn a_remembered_limit_wins_over_the_mesh_default() {
-        // Typed 150 is remembered: the cube's faces (100) are then below the least, and nothing goes.
+        // Typed 150 is remembered, and the options show it rather than the cube's 90. The cube's
+        // faces (100) are then below the least, so nothing goes.
         let (mut doc, id) = boxed([10.0; 3]);
         doc.remember("extractmeshfacesbyarea.selectfaceslargerthan", 150.0);
-        run_selected(&mut doc, &[id]);
+        doc.select(&[id]);
+        let mut processor = run(&mut doc, &["extractmeshfacesbyarea"]);
+        assert_eq!(
+            processor.prompt().as_deref(),
+            Some(
+                "Change option or press Enter to accept ( SelectFacesLargerThan=150  SelectFacesSmallerThan=110  MakeCopy=No )"
+            ),
+        );
+        processor.submit(&mut doc, "");
         assert!(is_in_model(&doc, id), "the cube should stay");
         assert_eq!(face_counts(&doc), vec![6]);
+    }
+
+    #[test]
+    fn the_options_follow_meshes_selected_beforehand_and_enter_runs_them() {
+        let (mut doc, id) = boxed([10.0; 3]);
+        doc.select(&[id]);
+        let mut processor = run(&mut doc, &["extractmeshfacesbyarea"]);
+        assert_eq!(
+            processor.prompt().as_deref(),
+            Some(
+                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No )"
+            ),
+        );
+        assert!(
+            is_in_model(&doc, id),
+            "nothing is taken before Enter accepts"
+        );
+        processor.submit(&mut doc, "");
+        assert!(!is_in_model(&doc, id), "the cube should be taken away");
+        assert_eq!(face_counts(&doc), vec![6]);
+    }
+
+    #[test]
+    fn the_options_follow_meshes_selected_at_the_prompt_and_enter_runs_them() {
+        let (mut doc, id) = boxed([10.0; 3]);
+        let mut processor = run(&mut doc, &["extractmeshfacesbyarea"]);
+        assert_eq!(
+            processor.prompt().as_deref(),
+            Some("Select meshes, then press Enter"),
+        );
+        doc.select(&[id]);
+        processor.submit(&mut doc, "");
+        assert_eq!(
+            processor.prompt().as_deref(),
+            Some(
+                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No )"
+            ),
+        );
+        assert!(
+            is_in_model(&doc, id),
+            "nothing is taken before Enter accepts"
+        );
+        processor.submit(&mut doc, "");
+        assert!(!is_in_model(&doc, id), "the cube should be taken away");
+        assert_eq!(face_counts(&doc), vec![6]);
+    }
+
+    #[test]
+    fn typed_options_at_the_options_step_show_their_values_and_enter_runs_them() {
+        // A 2 × 1 × 1 box: the typed range 1.5 to 3 takes the four sides and leaves the two ends.
+        let (mut doc, id) = boxed([2.0, 1.0, 1.0]);
+        let mut processor = run(&mut doc, &["extractmeshfacesbyarea"]);
+        doc.select(&[id]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "SelectFacesLargerThan");
+        processor.submit(&mut doc, "1.5");
+        processor.submit(&mut doc, "SelectFacesSmallerThan");
+        processor.submit(&mut doc, "3");
+        assert_eq!(
+            processor.prompt().as_deref(),
+            Some(
+                "Change option or press Enter to accept ( SelectFacesLargerThan=1.5  SelectFacesSmallerThan=3  MakeCopy=No )"
+            ),
+        );
+        processor.submit(&mut doc, "");
+        assert_eq!(face_counts(&doc), vec![2, 4]);
     }
 
     #[test]
