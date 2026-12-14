@@ -63,9 +63,10 @@ pub struct Wall {
     pub layers: Vec<Layer>,
     /// Whether the wall bears load, for its `Pset_WallCommon`; `None` when its type does not say.
     pub load_bearing: Option<bool>,
-    /// Distance in millimetres from the wall's reference line to the start of its layers, along
-    /// the layers' direction. `None` when the reference line's place in the layers is not known;
-    /// the wall then has no layer set usage (its type's layer set is still written).
+    /// Distance in millimetres from the wall's path to its front face (the left face as drawn),
+    /// positive to the left: the layers run from there toward the right. `None` when the place of
+    /// the path among the layers is not known; the wall then has no layer set usage (its type's
+    /// layer set is still written).
     pub layer_offset: Option<f64>,
 }
 

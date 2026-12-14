@@ -72,7 +72,7 @@ fn three_layers() -> Vec<Layer> {
 
 #[test]
 fn the_layers_read_back_in_the_order_given_with_their_thicknesses() {
-    let text = reference_view(&wall_with(three_layers(), Some(-125.0), Some(true)));
+    let text = reference_view(&wall_with(three_layers(), Some(125.0), Some(true)));
     let all = bodies(&text);
     let sets = of_kind(&all, "IFCMATERIALLAYERSET");
     assert_eq!(sets.len(), 1, "{text}");
@@ -104,12 +104,12 @@ fn the_layers_read_back_in_the_order_given_with_their_thicknesses() {
 
 #[test]
 fn the_usage_runs_along_axis_two_positive_from_the_offset_and_is_given_to_the_wall() {
-    let text = reference_view(&wall_with(three_layers(), Some(-125.0), None));
+    let text = reference_view(&wall_with(three_layers(), Some(125.0), None));
     let all = bodies(&text);
     let usage = of_kind(&all, "IFCMATERIALLAYERSETUSAGE");
     assert_eq!(usage.len(), 1, "{text}");
     assert!(
-        usage[0].1.ends_with(",.AXIS2.,.POSITIVE.,-125.,$)"),
+        usage[0].1.ends_with(",.AXIS2.,.NEGATIVE.,125.,$)"),
         "{}",
         usage[0].1
     );
@@ -152,4 +152,114 @@ fn a_flag_the_type_does_not_know_is_left_out() {
     assert!(!text.contains("'LoadBearing'"), "{text}");
     assert!(!text.contains("'IsExternal'"), "{text}");
     assert!(!text.contains("Pset_WallCommon"), "{text}");
+}
+
+/// Where the first layer lies, from the STEP text alone: the wall's placement (its origin and the
+/// local X and Z axes) and its layer set usage. The local Y is Z × X; the first layer runs from the
+/// usage's offset along the sense of its direction, and must be on the left of the drawn line
+/// (the side OPO puts the front on), the last layer on the right.
+#[test]
+fn the_first_layer_is_on_the_left_of_the_drawn_line_for_any_direction() {
+    let numbers = |body: &str| -> Vec<f64> {
+        body.split(['(', ')', ','])
+            .filter_map(|s| s.trim().parse().ok())
+            .collect()
+    };
+    let cases: [([f64; 2], [f64; 2]); 5] = [
+        ([0.0, 0.0], [5000.0, 0.0]),
+        ([5000.0, 0.0], [0.0, 0.0]),
+        ([0.0, 3000.0], [0.0, 8000.0]),
+        (
+            [0.0, 6000.0],
+            [5000.0 * 0.866_025_403_784_438_6, 6000.0 + 2500.0],
+        ),
+        ([0.0, 9000.0], [5000.0, 9000.0]),
+    ];
+    let offsets = [125.0, 125.0, 125.0, 125.0, 250.0];
+    let walls: Vec<Wall> = cases
+        .iter()
+        .zip(offsets)
+        .map(|((start, end), offset)| {
+            let mut wall = wall_with(three_layers(), Some(offset), None)
+                .walls
+                .remove(0);
+            wall.start = *start;
+            wall.end = *end;
+            wall
+        })
+        .collect();
+    let building = Building {
+        name: "House".into(),
+        storey: "Ground floor".into(),
+        time_stamp: "2026-12-14T00:00:00".into(),
+        walls,
+    };
+    let text = reference_view(&building);
+    let all = bodies(&text);
+    let walls_ids: Vec<u32> = of_kind(&all, "IFCWALL")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let usages = of_kind(&all, "IFCMATERIALLAYERSETUSAGE");
+    assert_eq!(walls_ids.len(), cases.len(), "{text}");
+    assert_eq!(usages.len(), cases.len(), "{text}");
+    for (k, ((start, end), (wall_id, (_, usage)))) in cases
+        .iter()
+        .zip(walls_ids.iter().zip(usages.iter()))
+        .enumerate()
+    {
+        // The wall's placement: origin, X (the drawn direction), Z.
+        let placement = refs(&all[wall_id])[0];
+        let frame = refs(&all[&placement])[1];
+        let parts = refs(&all[&frame]);
+        let origin = numbers(&all[&parts[0]]);
+        let z_axis = numbers(&all[&parts[1]]);
+        let x_axis = numbers(&all[&parts[2]]);
+        let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+        let len = dx.hypot(dy);
+        let left = [-dy / len, dx / len];
+        // Local Y is Z × X; it must be the left of the drawn line.
+        let y_axis = [
+            z_axis[1] * x_axis[2] - z_axis[2] * x_axis[1],
+            z_axis[2] * x_axis[0] - z_axis[0] * x_axis[2],
+            z_axis[0] * x_axis[1] - z_axis[1] * x_axis[0],
+        ];
+        assert!(
+            (origin[0] - start[0]).abs() < 1e-3 && (origin[1] - start[1]).abs() < 1e-3,
+            "case {k}"
+        );
+        assert!(
+            (y_axis[0] * left[0] + y_axis[1] * left[1]).abs() > 0.999
+                && y_axis[0] * left[0] + y_axis[1] * left[1] > 0.0,
+            "case {k}: local Y {y_axis:?} is not the left {left:?}"
+        );
+        // The usage: its offset and sense; the first layer is the front layer (layer 1).
+        let fields: Vec<&str> = usage.split(',').collect();
+        let sense = if fields[2].contains("NEGATIVE") {
+            -1.0
+        } else {
+            1.0
+        };
+        let offset: f64 = fields[3].parse().expect("offset");
+        let set = refs(usage)[0];
+        let first = refs(&all[&set])[0];
+        let front_thickness = numbers(&all[&first])[0];
+        let centre = offset + sense * front_thickness / 2.0;
+        let first_side = centre * (y_axis[0] * left[0] + y_axis[1] * left[1]);
+        assert!(
+            first_side > 0.0,
+            "case {k}: the first layer lies on the right"
+        );
+        // The layers lie between the front face (at the offset, left of the path) and the back face
+        // (offset less the total, on or right of the path): the path is inside the wall, or on its
+        // right face.
+        let layers = refs(&all[&set]);
+        let total: f64 = layers.iter().map(|l| numbers(&all[l])[0]).sum();
+        let side = y_axis[0] * left[0] + y_axis[1] * left[1];
+        let back_face = offset + sense * total;
+        assert!(
+            offset * side >= 0.0 && back_face * side <= 1e-9,
+            "case {k}: front {offset}, back {back_face}"
+        );
+    }
 }

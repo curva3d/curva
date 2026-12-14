@@ -291,12 +291,32 @@ fn wall_layers(values: &Map<String, Value>) -> Vec<Layer> {
         .unwrap_or_default()
 }
 
-/// Where the layers start from the wall's reference line (the path), in millimetres, for a wall
-/// whose location line is its middle: half its thickness back. Other location lines are not
-/// placed, so `None`: the wall gets no layer set usage rather than a guessed offset.
+/// The distance in millimetres from the wall's path to its front face (the left face as drawn),
+/// positive to the left, for the wall's location line. The layers run from the front face toward
+/// the right. A core line needs the type's core layer (the first with `core`) to place it; without
+/// one, or for a line that is not known, there is no offset (`None`): the wall then gets no layer
+/// set usage rather than a guessed one.
 fn layer_offset(values: &Map<String, Value>, thickness: f64) -> Option<f64> {
-    (values.get("location_line").and_then(Value::as_str) == Some("wall_centre"))
-        .then_some(-thickness / 2.0)
+    let core = || -> Option<(f64, f64)> {
+        let mut before = 0.0;
+        for layer in values.get("layers")?.as_array()? {
+            let t = layer.get("thickness")?.as_f64()? * MM;
+            if layer.get("core").and_then(Value::as_bool) == Some(true) {
+                return Some((before, t));
+            }
+            before += t;
+        }
+        None
+    };
+    match values.get("location_line")?.as_str()? {
+        "wall_centre" => Some(thickness / 2.0),
+        "finish_left" => Some(0.0),
+        "finish_right" => Some(thickness),
+        "core_centre" => core().map(|(before, t)| before + t / 2.0),
+        "core_left" => core().map(|(before, _)| before),
+        "core_right" => core().map(|(before, t)| before + t),
+        _ => None,
+    }
 }
 
 /// The IFC wall type's name for a wall with these values: the library type whose layers the wall
@@ -693,7 +713,7 @@ mod type_layers_tests {
                 thickness: 200.0
             }]
         );
-        assert_eq!(wall.layer_offset, Some(-100.0));
+        assert_eq!(wall.layer_offset, Some(100.0));
     }
 
     #[test]
@@ -710,13 +730,39 @@ mod type_layers_tests {
         assert!((wall.layers[0].thickness - 102.5).abs() < 1e-6);
     }
 
+    /// The distance from the path to the front face: the path's place in the layers, by its
+    /// location line. The external type's core is its concrete (after 130 mm of finish and
+    /// insulation, 200 mm thick).
     #[test]
-    fn a_core_centred_type_gets_no_layer_usage() {
-        let wall = one_wall("External, concrete 200 + 120 insulation and render");
-        assert_eq!(
-            wall.layer_offset, None,
-            "the core-centre place is not placed yet"
-        );
-        assert_eq!(wall.layers.len(), 4);
+    fn the_layers_are_placed_by_the_location_line() {
+        let offset = |line: &str| {
+            let mut values = wall_type_values("External, concrete 200 + 120 insulation and render")
+                .expect("a type");
+            values.insert("location_line".into(), serde_json::json!(line));
+            let runs = [(
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                WallSettings::default(),
+                values,
+            )];
+            building(
+                "House",
+                "Ground floor",
+                "2026-12-14T00:00:00",
+                &runs,
+                &[],
+                Detail::default(),
+            )
+            .expect("the wall builds")
+            .walls[0]
+                .layer_offset
+        };
+        let total = 345.0;
+        assert!((offset("wall_centre").expect("an offset") - total / 2.0).abs() < 1e-6);
+        assert!((offset("finish_left").expect("an offset") - 0.0).abs() < 1e-6);
+        assert!((offset("finish_right").expect("an offset") - total).abs() < 1e-6);
+        assert!((offset("core_left").expect("an offset") - 130.0).abs() < 1e-6);
+        assert!((offset("core_centre").expect("an offset") - 230.0).abs() < 1e-6);
+        assert!((offset("core_right").expect("an offset") - 330.0).abs() < 1e-6);
+        assert_eq!(offset("some_other_line"), None);
     }
 }

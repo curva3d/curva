@@ -42,7 +42,9 @@ pub(crate) fn layer_set(
 }
 
 /// A wall's use of its type's layer set: the layers run along the axis 2 of the wall's placement
-/// (its layers' direction), positive, starting `offset` millimetres from its reference line. The
+/// (its layers' direction, the wall's local Y, which is its left as drawn). The layers run from `offset`
+/// toward the right, so the first layer (the front, the left face) lies on the left of the path when
+/// `offset` is its front face's distance from the path, to the left. The
 /// usage is given to the wall (IFCRELASSOCIATESMATERIAL).
 pub(crate) fn layer_set_usage(w: &mut Writer, ids: &mut Ids, set: u32, offset: f64, wall: u32) {
     let usage = w.add(
@@ -50,7 +52,7 @@ pub(crate) fn layer_set_usage(w: &mut Writer, ids: &mut Ids, set: u32, offset: f
         &[
             Arg::Ref(set),
             Arg::Enum("AXIS2"),
-            Arg::Enum("POSITIVE"),
+            Arg::Enum("NEGATIVE"),
             Arg::Real(offset),
             Arg::Nil,
         ],
