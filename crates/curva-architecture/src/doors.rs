@@ -484,3 +484,44 @@ fn material_of(
         .find(|(_, c, _)| c.as_deref() == Some(category))
         .and_then(|(_, _, material)| material.clone())
 }
+
+/// A door's nominal width when it has none, in mm: the width the fit check takes.
+pub const FIT_WIDTH_MM: f64 = 900.0;
+
+/// The tolerance the fit check allows at each end, in the model's unit.
+const FIT_TOLERANCE: f64 = 1e-6;
+
+/// The doors hosted by `wall` that do not fit `path`, the wall's path in the model's unit: a door's
+/// opening (its nominal width, or [`FIT_WIDTH_MM`]) must lie within the path's two ends. `unit` is
+/// the model's millimetres per unit. The check the WallSetPath command makes, so the two agree.
+#[must_use]
+pub fn doors_not_fitting(
+    doc: &curva_document::Document,
+    wall: u64,
+    path: &[curva_kernel::Point],
+    unit: f64,
+) -> Vec<u64> {
+    let length: f64 = path
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum();
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter(|&door| {
+            let Some(object) = doc.opo_object(door) else {
+                return false;
+            };
+            let Some(host) = object.host else {
+                return false;
+            };
+            if object.opo_type != DOOR_TYPE {
+                return false;
+            }
+            let width = DoorSize::from_values(&object.values)
+                .width
+                .unwrap_or(FIT_WIDTH_MM);
+            let half = width / unit / 2.0;
+            host.distance - half < -FIT_TOLERANCE || host.distance + half > length + FIT_TOLERANCE
+        })
+        .collect()
+}
