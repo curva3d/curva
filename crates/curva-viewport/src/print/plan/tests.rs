@@ -625,7 +625,11 @@ fn regions_without_hatches(materials: &[&str]) -> PlanData {
 }
 
 fn one_made_up_material(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
-    rebuilt(objects, Vec::new(), regions_without_hatches(&["made_up_one"]))
+    rebuilt(
+        objects,
+        Vec::new(),
+        regions_without_hatches(&["made_up_one"]),
+    )
 }
 
 fn two_made_up_materials(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
@@ -647,7 +651,11 @@ fn a_made_up_material_is_named_and_its_outline_still_prints() {
     level_plane(&mut doc, frame, 500.0);
     let drawing = drawing_of(&doc, sheet);
     assert_eq!(drawing.unhatched, vec!["made_up_one".to_owned()]);
-    assert!(lines_from(&drawing.page.marks, door) > 0, "{:?}", drawing.page.marks);
+    assert!(
+        lines_from(&drawing.page.marks, door) > 0,
+        "{:?}",
+        drawing.page.marks
+    );
     assert!(fill_colours_from(&drawing.page.marks, door).is_empty());
 }
 
@@ -664,7 +672,11 @@ fn two_made_up_materials_are_named_sorted_and_each_once() {
         drawing.unhatched,
         vec!["made_up_one".to_owned(), "made_up_two".to_owned()]
     );
-    assert!(lines_from(&drawing.page.marks, door) > 0, "{:?}", drawing.page.marks);
+    assert!(
+        lines_from(&drawing.page.marks, door) > 0,
+        "{:?}",
+        drawing.page.marks
+    );
 }
 
 #[test]
@@ -677,7 +689,11 @@ fn a_drawing_whose_materials_all_have_hatches_names_none() {
     level_plane(&mut doc, frame, 500.0);
     let drawing = drawing_of(&doc, sheet);
     assert!(drawing.unhatched.is_empty(), "{:?}", drawing.unhatched);
-    assert!(lines_from(&drawing.page.marks, door) > 2, "{:?}", drawing.page.marks);
+    assert!(
+        lines_from(&drawing.page.marks, door) > 2,
+        "{:?}",
+        drawing.page.marks
+    );
 }
 
 #[test]
