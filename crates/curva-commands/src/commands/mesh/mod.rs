@@ -11,6 +11,7 @@ pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod extract_by_area;
+pub(crate) mod extract_connected;
 pub(crate) mod extract_duplicate_faces;
 pub(crate) mod extract_edges;
 pub(crate) mod faces;
@@ -53,6 +54,7 @@ pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use extract_by_area::ExtractMeshFacesByArea;
+pub(crate) use extract_connected::ExtractConnectedMeshFaces;
 pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
 pub(crate) use extract_edges::ExtractMeshEdges;
 pub(crate) use faces::{
@@ -104,6 +106,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("TriangulateMesh", [], true, TriangulateMesh),
     recipe!("QuadrangulateMesh", [], true, QuadrangulateMesh),
     recipe!("ExtractMeshFaces", [], true, ExtractMeshFaces),
+    recipe!(
+        "ExtractConnectedMeshFaces",
+        [],
+        true,
+        ExtractConnectedMeshFaces
+    ),
     recipe!("ExtractMeshFacesByArea", [], true, ExtractMeshFacesByArea),
     recipe!(
         "ExtractDuplicateMeshFaces",
@@ -170,6 +178,7 @@ pub(crate) const TAB: &[&str] = &[
     "DupMeshEdge",
     "DupMeshHoleBoundary",
     "ExtractMeshFaces",
+    "ExtractConnectedMeshFaces",
     "ExtractMeshFacesByArea",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
