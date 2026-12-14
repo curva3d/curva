@@ -1,8 +1,9 @@
 //! The `OffsetMultiple` command, as Rhino 8: a copy of each curve at a distance, on the side
 //! clicked. `Corner` fills the outside corners as `Offset`'s does, `Loose` moves each vertex of a
 //! line or polyline along its segment, and `OffsetCount` makes that many copies, at each multiple
-//! of the distance (#514). Rhino 8 has no `BothSides` here. Each option is remembered between
-//! runs, as Rhino remembers it.
+//! of the distance (#514). Rhino 8 has no `BothSides` here, nor a `Trim`: an open curve's copy
+//! always loses the loops it crosses itself with, as Rhino's do (#514). Each option is remembered
+//! between runs, as Rhino remembers it.
 
 use super::offset::{CORNERS, corner_named};
 use crate::Message;
@@ -99,14 +100,16 @@ fn copies(
     for step in 1..=style.count {
         let amount = distance * f64::from(step);
         if style.corner == OffsetCorner::Sharp && !style.loose {
-            out.push(curve.offset(normal, amount, toward)?);
+            out.push(curve.offset(normal, amount, toward)?.without_loops()?);
             continue;
         }
         let side = curve.side_of_point(normal, toward)?;
         if style.loose {
             out.push(curve.offset_loose(normal, amount, side)?);
         } else {
-            out.extend(curve.offset_pieces(normal, amount, side, style.corner)?);
+            for piece in curve.offset_pieces(normal, amount, side, style.corner)? {
+                out.push(piece.without_loops()?);
+            }
         }
     }
     Ok(out)
@@ -254,5 +257,25 @@ mod tests {
         for (found, want) in lengths.iter().zip([8.0, 12.0, 16.0]) {
             assert!((found - want).abs() < 1e-6, "{lengths:?}");
         }
+    }
+
+    /// Rhino 8 (#514): OffsetMultiple always takes the loop out of an open curve's copy, as Rhino's
+    /// does, so the bow's copy to the right of (5, 3) is 18.1421 long, in three points.
+    #[test]
+    fn offset_multiple_always_trims_the_loop_of_an_open_curve() {
+        let mut doc = Document::default();
+        let bow = vec![
+            [0.0; 3],
+            [10.0, 10.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+        ];
+        let a = doc.add(Curve::polyline(bow, false).unwrap());
+        doc.select(&[a]);
+        run(&mut doc, &["offsetmultiple", "2", "5,3,0"]);
+        let copy = doc.state().objects[1].curve().unwrap();
+        assert_eq!(copy.sample().unwrap().len(), 3);
+        let want = 10.0 * 2f64.sqrt() + 4.0;
+        assert!((copy.length().unwrap() - want).abs() < 1e-5);
     }
 }
