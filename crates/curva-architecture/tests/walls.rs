@@ -51,7 +51,7 @@ fn area(points: &[Point]) -> f64 {
 
 #[test]
 fn every_level_of_detail_builds_the_same_wall() {
-    let full = 5000.0 * THICK * 2700.0;
+    let full = 5000.0 * THICK * 3000.0;
     for detail in [Detail::Low, Detail::Medium, Detail::High] {
         let built = build(&straight(5000.0), WallSettings::default(), detail);
         assert_eq!(built.solids.len(), 1, "{detail:?}");
@@ -94,7 +94,7 @@ fn a_wall_meeting_another_in_its_middle_makes_a_t() {
     assert_eq!(built.solids.len(), 2);
     // The second wall stops at the first one's face, not its drawn line: together they fill
     // the long wall and the short one less the half thickness it would overlap.
-    let want = (6000.0 + 4000.0 - THICK / 2.0) * THICK * 2700.0;
+    let want = (6000.0 + 4000.0 - THICK / 2.0) * THICK * 3000.0;
     let v = volume(&built);
     assert!((v - want).abs() < 1e-4 * want, "{v} vs {want}");
 }

@@ -64,6 +64,7 @@ mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod screen_lines;
 mod scrolling;
 mod selection_filter;
 mod selection_menu;

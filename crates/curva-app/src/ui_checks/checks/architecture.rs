@@ -4,8 +4,8 @@ use super::*;
 
 // ---- Wall and Door: typed points through the commands, as the architecture tests run them ----
 
-/// The wall the architecture tests make: 5000 mm long, 230 mm thick, 2700 mm high.
-pub(super) const WALL_VOLUME: f64 = 5000.0 * 230.0 * 2700.0;
+/// The wall the architecture tests make: 5000 mm long, 230 mm thick, 3000 mm high.
+pub(super) const WALL_VOLUME: f64 = 5000.0 * 230.0 * 3000.0;
 
 /// A wall from 0,0 to 5000,0 (ended by an empty line), then a door clicked 2000 along it.
 pub(super) fn architecture() -> Vec<Step> {
@@ -19,7 +19,7 @@ pub(super) fn architecture() -> Vec<Step> {
         Step::Command(""),
         Step::Wait(6),
         Step::Check(
-            "W1 wall 0,0 to 5000,0: one wall, 5000 x 230 x 2700 mm",
+            "W1 wall 0,0 to 5000,0: one wall, 5000 x 230 x 3000 mm",
             wall_made,
         ),
         Step::Do("note the object count", note_count),
@@ -108,6 +108,6 @@ pub(super) fn frame_wall(
     _ui: &egui::Ui,
     _run: &mut UiChecks,
 ) -> Result<String, String> {
-    c.frame_all([-500.0, -1000.0, 0.0], [5500.0, 1000.0, 2700.0]);
+    c.frame_all([-500.0, -1000.0, 0.0], [5500.0, 1000.0, 3000.0]);
     Ok("view framed on the wall".to_owned())
 }

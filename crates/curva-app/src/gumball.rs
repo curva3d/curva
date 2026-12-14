@@ -608,14 +608,18 @@ impl Curva {
             });
         }
         // A dotted line from the centre out to each scale square, in its axis's colour (#693).
-        let at = |p: [f64; 2]| rect.min + egui::vec2(p[0] as f32, p[1] as f32);
+        let origin = [f64::from(rect.min.x), f64::from(rect.min.y)];
+        let at = |p: [f64; 2]| [origin[0] + p[0], origin[1] + p[1]];
         for (axis, [from, to]) in gumball.square_lines(camera, size) {
-            painter.extend(egui::Shape::dashed_line(
-                &[at(from), at(to)],
-                egui::Stroke::new(1.0, GUMBALL_AXES[axis]),
-                GUMBALL_DASH,
-                GUMBALL_DASH,
-            ));
+            let stroke = egui::Stroke::new(1.0, GUMBALL_AXES[axis]);
+            if let Some(line) = screen_lines::in_view(rect, [at(from), at(to)]) {
+                painter.extend(egui::Shape::dashed_line(
+                    &line,
+                    stroke,
+                    GUMBALL_DASH,
+                    GUMBALL_DASH,
+                ));
+            }
         }
         for (handle, run) in gumball.outlines(camera, size) {
             let lit = Some(handle) == hovered || Some(handle) == dragged;
