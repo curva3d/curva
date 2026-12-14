@@ -273,6 +273,7 @@ pub(super) const ORDER: &[&str] = &[
     "QuadrangulateMesh",
     "ExtractMeshFaces",
     "ExtractMeshFacesByArea",
+    "ExtractMeshFacesByEdgeLength",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
     "ExtractNonManifoldMeshEdges",
