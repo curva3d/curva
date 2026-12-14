@@ -18,6 +18,7 @@ use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 const CLOSE: &str = "Close";
+const CHAIN: &str = "Chain";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
@@ -128,6 +129,7 @@ impl Recipe for Wall {
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::toggle(TO_ABOVE, true),
+        OptionDef::toggle(CHAIN, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
@@ -141,12 +143,14 @@ impl Recipe for Wall {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.wall.start", "prompt.wall.next", 2);
-        if closes_on_start(&run_points(cx)) {
+        // Without Chain the command is one wall: it ends at the second point.
+        let single = !cx.toggle(CHAIN) && run_points(cx).len() >= 2;
+        if single || closes_on_start(&run_points(cx)) {
             steps.pop();
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, CHAIN],
             1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, "Undo"],
             _ => &[
                 HEIGHT,
@@ -473,6 +477,14 @@ mod tests {
             .expect("a wall");
         let path = wall.inputs.get(PATH).cloned().expect("a path");
         assert_eq!(path, vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
+    }
+
+    #[test]
+    fn without_chain_the_command_ends_after_one_wall() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "chain", "0,0", "5000,0"]);
+        assert!(!processor.is_running());
+        assert_eq!(volumes(&doc).len(), 1);
     }
 
     #[test]

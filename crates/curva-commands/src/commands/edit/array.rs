@@ -1,17 +1,23 @@
 //! `Array`, as in Rhino: copies objects into rows, columns and levels: the number of places in X,
 //! Y and Z, then the spacing for each direction with more than one. Rhino's unit cell picked with
-//! the mouse, and its `Mode`, `Number`, `Spacing` and `Preview` options at the end, are still to
-//! come (`docs/commands/rhino-reference.md`).
+//! the mouse, and its `Number`, `Spacing` and `Preview` options, are still to
+//! come (`docs/commands/rhino-reference.md`). With `Mode=Fill` the lengths typed are what the
+//! whole array covers, rather than the spacing.
 
 use crate::Message;
+use crate::commands::edit::support::bounds_of;
 use crate::commands::{Change, changed};
-use crate::recipe::{Context, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::Point;
 
 /// Most copies an array may make, so that a slip of the keyboard cannot freeze Curva.
 const MOST_COPIES: usize = 10_000;
 /// Most places previewed, so that a large array does not stall the window.
 const MOST_PREVIEWED: usize = 200;
+/// The option that says what the typed lengths mean, and its two values.
+const MODE: &str = "Mode";
+const UNIT_CELL: &str = "UnitCell";
+const FILL: &str = "Fill";
 
 const COUNT_KEYS: [&str; 3] = [
     "prompt.array.count_x",
@@ -23,6 +29,47 @@ const SPACING_KEYS: [&str; 3] = [
     "prompt.array.spacing_y",
     "prompt.array.spacing_z",
 ];
+
+const LENGTH_KEYS: [&str; 3] = [
+    "prompt.array.length_x",
+    "prompt.array.length_y",
+    "prompt.array.length_z",
+];
+
+/// The space between places, one after another, when `count` of them are to cover `length` and
+/// the objects themselves reach `extent`, as Rhino 8 does (measured): the last one ends at the
+/// length, or starts there when the length is shorter than the objects.
+fn filled(length: f64, extent: f64, count: usize) -> f64 {
+    let between = (count - 1).max(1) as f64;
+    if length > 0.0 && length <= extent {
+        length / between
+    } else {
+        (length - extent) / between
+    }
+}
+
+/// How far the objects `ids` reach along each world axis.
+fn extents(cx: &Context<'_>, ids: &[u64]) -> [f64; 3] {
+    let boxes: Vec<(Point, Point)> = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+        .filter_map(|o| bounds_of(cx.doc, o))
+        .collect();
+    std::array::from_fn(|axis| {
+        let low = boxes
+            .iter()
+            .map(|b| b.0[axis])
+            .fold(f64::INFINITY, f64::min);
+        let high = boxes
+            .iter()
+            .map(|b| b.1[axis])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (high - low).max(0.0)
+    })
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -68,18 +115,28 @@ fn spaced(counts: [usize; 3]) -> Vec<usize> {
 
 impl Recipe for Array {
     const NAME: &'static str = "array";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::flip(MODE, UNIT_CELL, FILL)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.array.objects")];
+        let mut steps = vec![StepDef::objects("prompt.array.objects").offering(&[])];
         if cx.values.is_empty() {
             return steps;
         }
-        steps.extend(COUNT_KEYS.iter().map(|key| StepDef::number(key)));
+        steps.extend(
+            COUNT_KEYS
+                .iter()
+                .map(|key| StepDef::number(key).offering(&[MODE])),
+        );
+        let keys = if cx.name(MODE) == FILL {
+            LENGTH_KEYS
+        } else {
+            SPACING_KEYS
+        };
         if cx.values.len() >= 4 {
             steps.extend(
                 spaced(counts(cx))
                     .into_iter()
-                    .map(|axis| StepDef::number(SPACING_KEYS[axis])),
+                    .map(|axis| StepDef::number(keys[axis]).offering(&[])),
             );
         }
         steps
@@ -107,12 +164,16 @@ impl Recipe for Array {
         };
         let counts = counts(cx);
         let mut spacing = [0.0; 3];
+        let fill = (cx.name(MODE) == FILL).then(|| extents(cx, ids));
         for (index, axis) in spaced(counts).into_iter().enumerate() {
-            spacing[axis] = cx
-                .values
-                .get(4 + index)
-                .and_then(Value::number)
-                .unwrap_or(0.0);
+            // A spacing not typed yet leaves the places together, in either mode.
+            let Some(typed) = cx.values.get(4 + index).and_then(Value::number) else {
+                continue;
+            };
+            spacing[axis] = match fill {
+                Some(extent) => filled(typed, extent[axis], counts[axis]),
+                None => typed,
+            };
         }
         let most = if cx.previewing {
             MOST_PREVIEWED
@@ -217,6 +278,22 @@ mod tests {
         let mut doc = selected_line();
         run(&mut doc, &["array", "1000", "1000", "1", "1", "1"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// The figures Rhino 8 gave for a line from (0,0) to (1,2): lengths of -10 and -20 put three
+    /// places 5.5 and 11 apart, and a length of 0.5, shorter than the line, puts them 0.25 apart.
+    #[test]
+    fn fill_mode_spreads_the_copies_over_the_length_typed() {
+        for (typed, wanted) in [("10", 4.5), ("-10", -5.5), ("0.5", 0.25)] {
+            let mut doc = selected_line();
+            run(&mut doc, &["array", "mode", "3", "1", "1", typed]);
+            let found = starts(&doc);
+            assert!(found.contains(&[wanted, 0.0, 0.0]), "{typed}: {found:?}");
+            assert!(
+                found.contains(&[2.0 * wanted, 0.0, 0.0]),
+                "{typed}: {found:?}"
+            );
+        }
     }
 
     #[test]

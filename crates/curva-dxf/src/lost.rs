@@ -2,6 +2,7 @@
 //! read at all.
 
 use acadrust::ReadStats;
+use acadrust::entities::EntityType;
 use acadrust::io::dwg::dwg_stream_readers::object_reader::common::is_entity_type;
 
 /// The key of the message for a DWG with nothing drawable left in it (`locales/en.txt`). A read
@@ -80,6 +81,23 @@ pub(crate) fn lost_records(stats: &ReadStats) -> LostRecords {
         count,
         codes,
         all_objects: count > 0 && objects == count,
+    }
+}
+
+/// What a DXF entity Curva does not bring across is called in the report, by its kind, in the
+/// plural as the other kinds are, so a file's left-out objects read as what they are.
+pub(crate) fn left_out_kind(entity: &EntityType) -> &'static str {
+    match entity {
+        EntityType::Solid3D(_) | EntityType::Body(_) => "solids",
+        EntityType::Region(_) => "regions",
+        EntityType::Surface(_) => "surfaces",
+        EntityType::Mesh(_) => "meshes",
+        EntityType::RasterImage(_) => "images",
+        EntityType::Table(_) => "tables",
+        EntityType::Ray(_) | EntityType::XLine(_) => "rays and construction lines",
+        EntityType::Wipeout(_) => "wipeouts",
+        EntityType::Tolerance(_) => "tolerances",
+        _ => "other objects",
     }
 }
 

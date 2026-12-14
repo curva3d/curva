@@ -8,12 +8,14 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+mod contexts;
 mod guid;
 mod layers;
 mod profile;
 mod psets;
 mod step;
 
+use contexts::{Contexts, representation, sub_contexts, wall_shape};
 use layers::{layer_set, layer_set_usage};
 use psets::property_set;
 use step::{Arg, Writer};
@@ -158,7 +160,8 @@ pub fn reference_view(building: &Building) -> String {
     let (storey_placement, storey) =
         spatial_tree(&mut w, &mut ids, building, context, world, units);
 
-    let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
+    let contexts = sub_contexts(&mut w, context);
+    let contained = write_walls(&mut w, &mut ids, building, contexts, storey_placement);
     relate_contained(&mut w, &mut ids, storey, &contained);
     w.file(&header(&building.time_stamp))
 }
@@ -169,7 +172,7 @@ fn write_walls(
     w: &mut Writer,
     ids: &mut Ids,
     building: &Building,
-    context: u32,
+    contexts: Contexts,
     storey_placement: u32,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
@@ -193,7 +196,7 @@ fn write_walls(
                 .or_insert_with(|| layer_set(w, ids, &wall.type_name, wall_type, &wall.layers));
         }
         let (wall_id, wall_placement) =
-            write_wall(w, ids, wall, wall_type, context, storey_placement);
+            write_wall(w, ids, wall, wall_type, contexts, storey_placement);
         contained.push(wall_id);
         let flags: Vec<(&str, bool)> = [
             ("IsExternal", wall.is_external),
@@ -211,7 +214,7 @@ fn write_walls(
             layer_set_usage(w, ids, *set, offset, wall_id);
         }
         for opening in &wall.openings {
-            let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
+            let (void, door) = write_opening(w, ids, wall, opening, contexts.body, wall_placement);
             relate_void(w, ids, wall_id, void);
             if let Some(door) = door {
                 relate_fill(w, ids, void, door);
@@ -404,7 +407,7 @@ fn write_wall(
     ids: &mut Ids,
     wall: &Wall,
     wall_type: u32,
-    context: u32,
+    contexts: Contexts,
     storey_placement: u32,
 ) -> (u32, u32) {
     let (dx, dy, length) = wall_line(wall);
@@ -419,7 +422,7 @@ fn write_wall(
             wall.height,
         ),
     };
-    let shape = product_shape(w, context, body);
+    let shape = wall_shape(w, contexts, body, length);
     let g = ids.next();
     let id = w.add(
         "IFCWALL",
@@ -633,20 +636,18 @@ fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
     }
 }
 
-/// The product's shape: one body item in the model's context.
+/// The product's shape: one body item in the Body context.
 fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
-    let rep = w.add(
-        "IFCSHAPEREPRESENTATION",
-        &[
-            Arg::Ref(context),
-            Arg::Text("Body".into()),
-            Arg::Text("SweptSolid".into()),
-            Arg::List(vec![Arg::Ref(item)]),
-        ],
-    );
+    let rep = representation(w, context, "Body", "SweptSolid", item);
+    product_definition(w, &[rep])
+}
+
+/// A product definition shape of these representations.
+fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
+    let list = representations.iter().map(|&r| Arg::Ref(r)).collect();
     w.add(
         "IFCPRODUCTDEFINITIONSHAPE",
-        &[Arg::Nil, Arg::Nil, Arg::List(vec![Arg::Ref(rep)])],
+        &[Arg::Nil, Arg::Nil, Arg::List(list)],
     )
 }
 
@@ -857,6 +858,29 @@ mod tests {
     #[test]
     fn every_reference_points_at_an_entity_in_the_file() {
         assert!(references_resolve(&reference_view(&sample())));
+    }
+
+    #[test]
+    fn a_wall_has_its_axis_line_and_its_body_in_their_own_contexts() {
+        let text = reference_view(&sample());
+        let line = |start: &str| {
+            text.lines()
+                .find(|l| l.contains(start))
+                .unwrap_or_else(|| panic!("no {start}"))
+        };
+        let number = |l: &str| l[..l.find('=').expect("numbered")].to_owned();
+        let axis_context = number(line("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Axis'"));
+        let axis = line("'Axis','Curve2D'");
+        assert!(axis.contains(&format!("({axis_context},")), "{axis}");
+        // The line runs the wall's 5 m along its own x.
+        let item = axis.rsplit_once("(#").expect("an item").1;
+        let item = item.trim_end_matches("));");
+        assert!(text.contains(&format!("#{item}=IFCPOLYLINE(")), "{axis}");
+        assert!(text.contains("IFCCARTESIANPOINT((5000.,0.))"));
+        let body_context = number(line("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body'"));
+        for shape in text.lines().filter(|l| l.contains("'Body','SweptSolid'")) {
+            assert!(shape.contains(&format!("({body_context},")), "{shape}");
+        }
     }
 
     #[test]

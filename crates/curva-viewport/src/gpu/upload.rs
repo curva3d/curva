@@ -94,7 +94,7 @@ pub(crate) fn face_bytes(faces: &[MeshVertex]) -> Vec<u8> {
         {
             bytes.extend(value.to_le_bytes());
         }
-        bytes.extend(packed(vertex.object, vertex.kind as u32).to_le_bytes());
+        bytes.extend(packed(vertex.object, vertex.kind.style_kind() as u32).to_le_bytes());
     }
     bytes
 }
