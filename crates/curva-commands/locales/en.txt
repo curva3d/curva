@@ -764,6 +764,7 @@ prompt.torus.second = Second radius
 prompt.tube.centre = Center of base
 prompt.tube.outer = Outer radius
 prompt.tube.inner = Inner radius
+prompt.tube.wall = WallThickness
 prompt.tube.height = End of tube
 prompt.polygon.centre_circumscribed = Center of circumscribed polygon
 prompt.polygon.centre_inscribed = Center of inscribed polygon
