@@ -10,7 +10,7 @@ use crate::doors::{self, DOOR_TYPE, DoorSize};
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Nurbs, Opening, Wall};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Wall};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -66,18 +66,21 @@ pub fn building(
             .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
             * MM;
         let openings = openings_of(k, doors, &door_objects)?;
+        let values = &paths[i].1;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
-            type_name: wall_type_name(&paths[i].1, &mut own_types),
+            type_name: wall_type_name(values, &mut own_types),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
             base: bases[i],
             height: direction[2] * MM,
             thickness,
             openings,
-            // Curva does not record whether a wall is external yet, so no property set is written.
-            is_external: None,
+            is_external: values.get("is_external").and_then(Value::as_bool),
             footprint: Some(footprint),
+            layers: wall_layers(values),
+            load_bearing: values.get("load_bearing").and_then(Value::as_bool),
+            layer_offset: layer_offset(values, thickness),
         });
     }
     Ok(Building {
@@ -267,6 +270,35 @@ fn openings_of(
 
 /// A wall's plain outline in its own plan frame, and its extrusion direction (metres). Fails for
 /// a wall that is not one straight-up extrusion without holes.
+/// The layers of a wall's type, in the order the type gives them (front to back, as OPO keeps
+/// them), in millimetres. Empty when the wall has no layers, or when one is missing its material or
+/// thickness: nothing is guessed for it.
+fn wall_layers(values: &Map<String, Value>) -> Vec<Layer> {
+    let Some(layers) = values.get("layers").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    layers
+        .iter()
+        .map(|layer| {
+            let material = layer.get("material").and_then(Value::as_str)?;
+            let thickness = layer.get("thickness").and_then(Value::as_f64)?;
+            Some(Layer {
+                material: material.to_owned(),
+                thickness: thickness * MM,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+/// Where the layers start from the wall's reference line (the path), in millimetres, for a wall
+/// whose location line is its middle: half its thickness back. Other location lines are not
+/// placed, so `None`: the wall gets no layer set usage rather than a guessed offset.
+fn layer_offset(values: &Map<String, Value>, thickness: f64) -> Option<f64> {
+    (values.get("location_line").and_then(Value::as_str) == Some("wall_centre"))
+        .then_some(-thickness / 2.0)
+}
+
 /// The IFC wall type's name for a wall with these values: the library type whose layers the wall
 /// has; the default wall type's name when it has no layers; else a type of its own for its layers,
 /// numbered in the order such walls appear.
@@ -616,5 +648,75 @@ mod tests {
             "{opening:?}"
         );
         assert!(b.walls[1].openings.is_empty());
+    }
+}
+
+/// What a library wall type gives its IFC wall: layers, the offset of its layers, and its flags.
+#[cfg(test)]
+mod type_layers_tests {
+    use super::*;
+    use crate::wall_types::wall_type_values;
+    use crate::walls::WallSettings;
+
+    fn one_wall(name: &str) -> Wall {
+        let values = wall_type_values(name).expect("a type");
+        let runs = [(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            values,
+        )];
+        building(
+            "House",
+            "Ground floor",
+            "2026-12-14T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the wall builds")
+        .walls
+        .remove(0)
+    }
+
+    #[test]
+    fn a_concrete_wall_is_load_bearing_with_its_layer_centred_on_the_line() {
+        let wall = one_wall("Concrete 200");
+        assert_eq!(wall.load_bearing, Some(true));
+        assert_eq!(
+            wall.is_external, None,
+            "the type does not say, so nothing is written"
+        );
+        assert_eq!(
+            wall.layers,
+            [Layer {
+                material: "reinforced_concrete".into(),
+                thickness: 200.0
+            }]
+        );
+        assert_eq!(wall.layer_offset, Some(-100.0));
+    }
+
+    #[test]
+    fn an_external_wall_gives_its_flags_and_its_layers_in_the_types_order() {
+        let wall = one_wall("External cavity wall, brick / insulation / block");
+        assert_eq!(wall.is_external, Some(true));
+        assert_eq!(wall.load_bearing, Some(true));
+        let materials: Vec<&str> = wall.layers.iter().map(|l| l.material.as_str()).collect();
+        assert_eq!(
+            materials,
+            ["brick_masonry", "mineral_wool", "concrete_block", "plaster"],
+            "the type's order: front to back, as OPO keeps it"
+        );
+        assert!((wall.layers[0].thickness - 102.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_core_centred_type_gets_no_layer_usage() {
+        let wall = one_wall("External, concrete 200 + 120 insulation and render");
+        assert_eq!(
+            wall.layer_offset, None,
+            "the core-centre place is not placed yet"
+        );
+        assert_eq!(wall.layers.len(), 4);
     }
 }
