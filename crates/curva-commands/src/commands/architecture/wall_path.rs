@@ -7,8 +7,7 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
-use curva_architecture::walls::{Detail, WALL_TYPE, WallSettings, build_walls};
-use curva_document::Shape;
+use curva_architecture::walls::WALL_TYPE;
 use curva_kernel::Point;
 
 /// A door's nominal width when its object gives none: the door type's 900 mm.
@@ -59,9 +58,6 @@ impl Recipe for WallSetPath {
         if run.len() < 2 {
             return Err(Message::new("error.wallsetpath.short"));
         }
-        if cx.previewing {
-            return preview(cx, wall, &run);
-        }
         // A door keeps its distance along the path; one whose width no longer fits within the
         // new length is taken away, and the command line says how many (never silently).
         let unit = cx.doc.state().unit.millimetres();
@@ -108,40 +104,6 @@ fn without_repeats(run: &[Point]) -> Vec<Point> {
         }
     }
     out
-}
-
-/// While the command runs: the wall on its new path, built as plain solids as `Wall`'s preview
-/// is, with the wall's own height and alignment. The wall it replaces is still there until the
-/// command ends.
-fn preview(cx: &Context<'_>, wall: u64, run: &[Point]) -> Result<Made, Message> {
-    let unit = cx.doc.state().unit.millimetres();
-    let settings = cx
-        .doc
-        .opo_object(wall)
-        .map(|o| WallSettings::from_values(&o.values))
-        .unwrap_or_default();
-    let mm: Vec<Point> = run.iter().map(|p| p.map(|c| c * unit)).collect();
-    let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
-    let built = build_walls(&[mm], &settings, Detail::Medium).map_err(|e| failed(&e))?;
-    let back = 1.0 / unit;
-    let scale = [
-        [back, 0.0, 0.0, 0.0],
-        [0.0, back, 0.0, 0.0],
-        [0.0, 0.0, back, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ];
-    let mut add = Vec::new();
-    for body in built.solids {
-        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
-            body
-        } else {
-            body.transformed(scale).map_err(|e| failed(&e))?
-        }));
-    }
-    Ok(Made {
-        add,
-        ..Made::default()
-    })
 }
 
 #[cfg(test)]
@@ -291,11 +253,13 @@ mod tests {
     #[test]
     fn two_joined_walls_both_rebuild_when_one_is_moved_away() {
         let (mut doc, a, b) = two_joined_walls();
-        let joined_a = wall_volume(&doc, a);
-        let square_a = 5000.0 * 230.0 * 2700.0;
-        // Finding: per-wall volume does not show a join. Joined and square-ended walls differ by
-        // about 150 mm³ of 3.1e9, so the volumes below check the rebuild, not the mitre.
-        assert!((joined_a - square_a).abs() < TOL, "{joined_a}");
+        // A volume cannot show a mitre: the corner takes off as much as it adds. The bounding box
+        // can: joined, A reaches half a thickness (115 mm) past its centre-line end.
+        let joined_end = max_x(&doc, a);
+        assert!(
+            (joined_end - 5115.0).abs() < 1.0,
+            "joined A ends at {joined_end}"
+        );
         move_wall_to(
             &mut doc,
             b,
@@ -304,11 +268,9 @@ mod tests {
                 end: [7000.0, 4000.0, 0.0],
             },
         );
-        assert!(
-            (wall_volume(&doc, a) - square_a).abs() < TOL,
-            "A {}",
-            wall_volume(&doc, a)
-        );
+        // Moved away, A ends square on its centre line.
+        let square_end = max_x(&doc, a);
+        assert!((square_end - 5000.0).abs() < 1.0, "A ends at {square_end}");
         let expected_b = fresh_volume(&["7000,0", "7000,4000"]);
         assert!(
             (wall_volume(&doc, b) - expected_b).abs() < TOL,
@@ -322,7 +284,6 @@ mod tests {
         let (mut doc, a, b) = two_joined_walls();
         crate::commands::run(&mut doc, &["door", "5000,2000"]);
         assert_eq!(doc.hosted_by(b).len(), 1, "a door on B");
-        let joined_a = wall_volume(&doc, a);
         let joined_b = wall_volume(&doc, b);
         move_wall_to(
             &mut doc,
@@ -339,9 +300,11 @@ mod tests {
             .unwrap();
         assert_eq!(path, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
         assert_eq!(doc.hosted_by(b).len(), 1, "the door is back");
+        // A reaches its corner again, half a thickness past its centre-line end.
         assert!(
-            (wall_volume(&doc, a) - joined_a).abs() < TOL,
-            "neighbour A is back"
+            (max_x(&doc, a) - 5115.0).abs() < 1.0,
+            "neighbour A is joined again: {}",
+            max_x(&doc, a)
         );
         assert!((wall_volume(&doc, b) - joined_b).abs() < TOL, "B is back");
     }
@@ -392,6 +355,21 @@ mod tests {
             .and_then(|o| o.inputs.get(PATH).cloned())
             .unwrap();
         assert_eq!(path, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]);
+    }
+
+    /// The furthest x of a wall's built solids, in mm.
+    fn max_x(doc: &Document, wall: u64) -> f64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == wall)
+            .and_then(|o| o.shape.as_instance())
+            .map_or(f64::NAN, |i| {
+                doc.instance_shapes(&i)
+                    .iter()
+                    .filter_map(|(s, _)| s.body().map(|b| b.bounds().unwrap().1[0]))
+                    .fold(f64::MIN, f64::max)
+            })
     }
 
     fn walls_of(doc: &Document) -> Vec<u64> {
