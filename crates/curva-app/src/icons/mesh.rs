@@ -153,7 +153,10 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
                 );
             }
         }
-        "extractmeshfaces" | "extractmeshfacesbyarea" | "extractduplicatemeshfaces" => {
+        "extractmeshfaces"
+        | "extractmeshfacesbyarea"
+        | "extractduplicatemeshfaces"
+        | "extractnonmanifoldmeshedges" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],
