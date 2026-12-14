@@ -144,6 +144,22 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     (lines, bodies)
 }
 
+/// How many doors on `walls` no longer fit their walls' paths: the same check WallSetPath makes.
+pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
+    let unit = doc.state().unit.millimetres();
+    walls
+        .iter()
+        .map(|&wall| {
+            let path = doc
+                .opo_object(wall)
+                .and_then(|o| o.inputs.get(PATH))
+                .cloned()
+                .unwrap_or_default();
+            curva_architecture::doors::doors_not_fitting(doc, wall, &path, unit).len()
+        })
+        .sum()
+}
+
 /// A corner being dragged. The model is changed only when the drag is committed, so Esc (cancel)
 /// leaves it as it was and makes no undo step.
 #[derive(Clone, Copy, Debug)]
@@ -299,7 +315,19 @@ impl Curva {
                 drag.drag_to(at);
             }
             if response.drag_stopped() {
+                let walls = joined_walls(&self.doc, drag.from);
                 drag.commit(&mut self.doc);
+                // A door the new ends leave off its wall stays where it was, and the line says so.
+                let off = doors_off_walls(&self.doc, &walls);
+                if off > 0 {
+                    let key = if off == 1 {
+                        "warn.door_off_wall.one"
+                    } else {
+                        "warn.door_off_wall"
+                    };
+                    let said = self.text.render(&Message::with(key, vec![off.to_string()]));
+                    self.processor.note(said);
+                }
             } else {
                 self.corner_drag = Some(drag);
             }
@@ -527,5 +555,31 @@ mod tests {
     fn an_arrow_on_a_wall_is_refused() {
         let (mut doc, a, _) = two_walls();
         assert!(!flip_door(&mut doc, a, DoorSide::Hinge));
+    }
+
+    #[test]
+    fn a_drag_off_a_door_counts_it_and_keeps_the_door_where_it_was() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2000.0)));
+        // 1 m: the door at 2 m is past the new end, so it is off the wall; it is not moved.
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([1000.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "1 m");
+        let host = doc.opo_object(door).and_then(|o| o.host).expect("hosted");
+        assert_eq!(host.distance, 2000.0, "the door keeps its distance");
+        // 0.5 m: still off, still one.
+        let mut drag = CornerDrag::start([1000.0, 0.0, 0.0]);
+        drag.drag_to([500.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "0.5 m");
+        // Back to 5 m: the door fits again, and nothing is said.
+        let mut drag = CornerDrag::start([500.0, 0.0, 0.0]);
+        drag.drag_to([5000.0, 0.0, 0.0]);
+        drag.commit(&mut doc);
+        assert_eq!(doors_off_walls(&doc, &[wall]), 0, "back to 5 m");
     }
 }

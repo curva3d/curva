@@ -402,5 +402,6 @@ pub(super) const ORDER: &[&str] = &[
     "Wall",
     "WallRectangle",
     "WallFromCurves",
+    "WallSetPath",
     "Door",
 ];

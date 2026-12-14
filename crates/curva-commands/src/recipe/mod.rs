@@ -152,6 +152,8 @@ pub enum Edit {
     LayerSectionStyle(Vec<u64>, Option<curva_document::section::SectionStyle>),
     /// Takes away what nothing uses, of these kinds (Purge).
     Purge(curva_document::PurgeWhat),
+    /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
+    WallPath(u64, Vec<curva_kernel::Point>),
 }
 
 /// A new object made from an existing one, such as an offset.
