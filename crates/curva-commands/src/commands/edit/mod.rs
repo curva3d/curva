@@ -25,6 +25,7 @@ pub(crate) mod orient3pt;
 pub(crate) mod parts;
 pub(crate) mod project_to_cplane;
 pub(crate) mod redo;
+pub(crate) mod repeat;
 pub(crate) mod rotate;
 pub(crate) mod rotate3d;
 pub(crate) mod scale;
