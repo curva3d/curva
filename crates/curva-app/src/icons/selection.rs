@@ -326,9 +326,19 @@ pub(super) fn selection_6(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
-/// Surfaces by their faces: two faces joined, a closed one, an open one (#679).
+/// Surfaces by their faces: two faces joined, a closed one, an open one (#679); a mesh by its
+/// triangles (#851).
 pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
-    if !matches!(key, "selpolysrf" | "selclosedsrf" | "selopensrf") {
+    if !matches!(
+        key,
+        "selpolysrf"
+            | "selclosedsrf"
+            | "selopensrf"
+            | "selmesh"
+            | "selopenmesh"
+            | "selclosedmesh"
+            | "selsubd"
+    ) {
         return false;
     }
     pen.pointer();
@@ -343,6 +353,26 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(16.5, 12.0), (20.0, 14.0), (19.0, 20.0), (15.0, 19.0)],
                 true,
+                accent,
+            );
+        }
+        "selmesh" => {
+            pen.path_in(&[(11.0, 19.0), (11.0, 12.0), (16.0, 12.0)], true, accent);
+            pen.path_in(&[(11.0, 19.0), (16.0, 12.0), (19.0, 19.0)], true, accent);
+            pen.path_in(&[(16.0, 12.0), (20.0, 14.0), (19.0, 19.0)], true, accent);
+        }
+        "selopenmesh" => {
+            pen.path_in(&[(11.0, 19.0), (11.0, 12.0), (16.0, 12.0)], true, accent);
+            pen.path_in(&[(16.0, 12.0), (20.0, 14.0), (19.0, 19.0)], false, accent);
+        }
+        "selclosedmesh" => pen.cube(11.5, 11.0, 6.0),
+        "selsubd" => {
+            pen.cubic_in((11.0, 16.0), (11.0, 9.0), (20.0, 9.0), (20.0, 16.0), accent);
+            pen.cubic_in(
+                (20.0, 16.0),
+                (20.0, 23.0),
+                (11.0, 23.0),
+                (11.0, 16.0),
                 accent,
             );
         }

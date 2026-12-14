@@ -146,6 +146,7 @@ pub fn sample() -> State {
         )],
         linked: None,
         opo: None,
+        plan: None,
     });
     state.next_block = 1;
     for dx in [20.0, 25.0] {
@@ -247,6 +248,58 @@ fn a_curva_model_comes_back_the_same() {
     assert_eq!(after.blocks.len(), 1);
     assert_eq!(after.blocks[0].name, "Box");
     assert_eq!(after.blocks[0].objects.len(), 1);
+}
+
+#[test]
+fn circles_and_arcs_on_an_inch_sheet_are_scaled_to_millimetres_and_stay_exact() {
+    use curva_document::layouts::{Layout, PaperUnit};
+    let mut state = State::default();
+    // A circle of radius half an inch and a quarter arc of radius one inch.
+    let circle = Curve::circle([1.0, 1.0, 0.0], 0.5).unwrap();
+    let arc = Curve::arc(
+        [3.0, 1.0, 0.0],
+        [4.0, 1.0, 0.0],
+        [3.0, 2.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+    )
+    .unwrap();
+    for (id, curve) in [(0, circle), (1, arc)] {
+        let mut o = object(id, Shape::Curve(curve), 0);
+        o.space = Some(0);
+        state.objects.push(o.into());
+    }
+    state.layouts = vec![Layout {
+        id: 0,
+        name: "Notes".to_owned(),
+        size: [17.0, 11.0],
+        unit: PaperUnit::Inches,
+        details: Vec::new(),
+        user_text: Default::default(),
+        revisions: Vec::new(),
+    }];
+    state.next_layout = 1;
+    state.next_id = 2;
+    let back = round_trip(&state);
+    let on_sheet: Vec<&Curve> = back
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(0))
+        .filter_map(|o| o.curve())
+        .collect();
+    assert_eq!(on_sheet.len(), 2);
+    // Neither comes back as a NURBS curve, and both are in millimetres.
+    assert!(on_sheet.iter().all(|c| !matches!(c, Curve::Nurbs { .. })));
+    let mut lengths: Vec<f64> = on_sheet.iter().map(|c| c.length().unwrap()).collect();
+    lengths.sort_by(f64::total_cmp);
+    let mut expected = [
+        std::f64::consts::FRAC_PI_2 * 25.4,
+        std::f64::consts::TAU * 12.7,
+    ];
+    expected.sort_by(f64::total_cmp);
+    for (got, want) in lengths.iter().zip(expected) {
+        assert!((got - want).abs() < 1e-6, "{got} is not {want}");
+    }
 }
 
 #[test]
@@ -599,6 +652,44 @@ fn hatches_come_back_with_their_pattern_scale_and_holes() {
         "at its height"
     );
     assert_eq!(hatches[1].pattern, "Solid");
+}
+
+#[test]
+fn a_circular_hatch_loop_comes_back_as_a_circle() {
+    use curva_document::annotation::{Annotation, Hatch};
+    let mut state = State::default();
+    let hatch = Hatch {
+        loops: vec![Curve::circle([50.0, 25.0, 5.0], 10.0).unwrap()],
+        pattern: "Solid".to_owned(),
+        scale: 1.0,
+        rotation: 0.0,
+        base: [0.0, 0.0, 5.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Hatch(hatch)), 0).into());
+    state.next_id = 1;
+    let back = round_trip(&state);
+    let loops: Vec<Curve> = back
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Annotation(Annotation::Hatch(h)) => Some(h.loops.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(loops.len(), 1);
+    // Written as an arc and read back as the same circle, not as a spline through its points.
+    let Curve::Circle { centre, radius, .. } = &loops[0] else {
+        panic!("the circle came back as {:?}", loops[0]);
+    };
+    assert!((*radius - 10.0).abs() < 1e-9, "{radius}");
+    assert!((centre[0] - 50.0).abs() < 1e-9, "{centre:?}");
+    assert!((centre[1] - 25.0).abs() < 1e-9, "{centre:?}");
+    assert!((centre[2] - 5.0).abs() < 1e-9, "{centre:?}");
 }
 
 #[test]
