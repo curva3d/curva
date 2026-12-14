@@ -18,10 +18,69 @@ const CLOSE: &str = "Close";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
+pub(super) const OFFSET: &str = "Offset";
 
 /// The recipe.
 #[derive(Default)]
 pub struct Wall;
+
+/// The run moved sideways by `distance` (in the model's unit): to the left of its direction for
+/// a positive distance, with its corners kept sharp. A closed run stays closed. Zero is the run
+/// itself.
+pub(super) fn offset_run(run: &[Point], distance: f64) -> Vec<Point> {
+    if distance == 0.0 || run.len() < 2 {
+        return run.to_vec();
+    }
+    let closed = run.len() >= 4 && curva_kernel::gap(run[0], run[run.len() - 1]) < 1e-9;
+    let pts: &[Point] = if closed { &run[..run.len() - 1] } else { run };
+    let n = pts.len();
+    // The segments' unit directions and left normals, in plan. A segment of no length is none.
+    let segment = |a: Point, b: Point| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = dx.hypot(dy);
+        (len > f64::EPSILON).then(|| ([dx / len, dy / len], [-dy / len, dx / len]))
+    };
+    let segs: Vec<Option<([f64; 2], [f64; 2])>> = (0..if closed { n } else { n - 1 })
+        .map(|i| segment(pts[i], pts[(i + 1) % n]))
+        .collect();
+    let mut out = Vec::with_capacity(n + 1);
+    for i in 0..n {
+        let prev = if closed {
+            segs[(i + n - 1) % n]
+        } else {
+            i.checked_sub(1).and_then(|j| segs[j])
+        };
+        let next = if closed {
+            segs[i]
+        } else {
+            segs.get(i).copied().flatten()
+        };
+        let p = pts[i];
+        let moved = match (prev, next) {
+            (Some((u1, n1)), Some((u2, n2))) => {
+                let cross = u1[0] * u2[1] - u1[1] * u2[0];
+                if cross.abs() < 1e-12 {
+                    // Parallel: the shared normal is the joint's.
+                    [p[0] + distance * n1[0], p[1] + distance * n1[1]]
+                } else {
+                    // The two offset lines meet: the mitre.
+                    let a1 = [p[0] + distance * n1[0], p[1] + distance * n1[1]];
+                    let a2 = [p[0] + distance * n2[0], p[1] + distance * n2[1]];
+                    let t = ((a2[0] - a1[0]) * u2[1] - (a2[1] - a1[1]) * u2[0]) / cross;
+                    [a1[0] + t * u1[0], a1[1] + t * u1[1]]
+                }
+            }
+            (Some((_, n1)), None) => [p[0] + distance * n1[0], p[1] + distance * n1[1]],
+            (None, Some((_, n2))) => [p[0] + distance * n2[0], p[1] + distance * n2[1]],
+            (None, None) => [p[0], p[1]],
+        };
+        out.push([moved[0], moved[1], p[2]]);
+    }
+    if closed {
+        out.push(out[0]);
+    }
+    out
+}
 
 /// Whether the last point is back on the first, after at least two others.
 fn closes_on_start(points: &[Point]) -> bool {
@@ -34,6 +93,7 @@ impl Recipe for Wall {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::distance(OFFSET, 0.0, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
@@ -49,9 +109,9 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, "Undo"],
-            _ => &[HEIGHT, ALIGNMENT, FLIP, CLOSE, "Undo"],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET],
+            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, "Undo"],
+            _ => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, CLOSE, "Undo"],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -74,10 +134,13 @@ impl Recipe for Wall {
 /// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment` and `Flip`:
 /// one wall object for each run, or for the preview the same walls built here as plain solids,
 /// before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
-pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<Made, Message> {
+pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made, Message> {
     // OPO and the building model work in millimetres; the model may not.
     let unit = cx.doc.state().unit.millimetres();
     let flip = cx.toggle(FLIP);
+    // Offset moves each drawn line before it is handed over (the model's unit).
+    let offset = cx.number(OFFSET);
+    let mut runs: Vec<Vec<Point>> = runs.iter().map(|run| offset_run(run, offset)).collect();
     let settings = WallSettings {
         height: cx.number(HEIGHT) * unit,
         alignment: Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default(),
@@ -141,8 +204,11 @@ pub(super) fn walls_made(cx: &Context<'_>, mut runs: Vec<Vec<Point>>) -> Result<
 
 #[cfg(test)]
 mod tests {
+    use super::offset_run;
     use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::opo::PATH;
 
     /// The volumes of the solids the wall objects are built of.
     fn volumes(doc: &Document) -> Vec<f64> {
@@ -187,6 +253,57 @@ mod tests {
         // Mitred corners: the walls fill the centreline length once, 14 m.
         let total: f64 = v.iter().sum();
         assert!((total - 14000.0 * 230.0 * 2700.0).abs() < 2e6, "{total}");
+    }
+
+    #[test]
+    fn an_offset_open_corner_meets_at_its_mitre() {
+        // Left of +x is +y, left of +y is -x: the corner at (5000,0) moves to (4000,1000).
+        let run = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]];
+        assert_eq!(
+            offset_run(&run, 1000.0),
+            vec![
+                [0.0, 1000.0, 0.0],
+                [4000.0, 1000.0, 0.0],
+                [4000.0, 4000.0, 0.0]
+            ]
+        );
+        assert_eq!(offset_run(&run, 0.0), run.to_vec());
+    }
+
+    #[test]
+    fn an_offset_closed_square_shrinks_inwards_and_stays_closed() {
+        // Counter-clockwise, its left side is inside.
+        let square = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+            [0.0, 0.0, 0.0],
+        ];
+        assert_eq!(
+            offset_run(&square, 1000.0),
+            vec![
+                [1000.0, 1000.0, 0.0],
+                [3000.0, 1000.0, 0.0],
+                [3000.0, 3000.0, 0.0],
+                [1000.0, 3000.0, 0.0],
+                [1000.0, 1000.0, 0.0],
+            ]
+        );
+    }
+
+    #[test]
+    fn offset_moves_the_drawn_wall_to_its_left() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "offset", "1000", "0,0", "5000,0", ""]);
+        let wall = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .expect("a wall");
+        let path = wall.inputs.get(PATH).cloned().expect("a path");
+        assert_eq!(path, vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
     }
 
     #[test]
