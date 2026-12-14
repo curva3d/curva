@@ -311,3 +311,32 @@ rules") and `creating-walls.md`. To check against the real list when it turns up
 - [ ] Saves and reopens with no library installed; round trips through `.3dm`, DXF and DWG.
 - [ ] Exports to IFC with the right classes, opening and door relations, and storey.
 - [ ] Fast enough for a house (live plans: under 50 ms for one edited wall).
+
+## 11. Acceptance plan as a test (six walls, four doors)
+
+The plan from the OPO engine's acceptance check (`opo-spec` conformance, the six walls and four doors)
+is a test: `acceptance_tests.rs` in `crates/curva-commands/src/commands/architecture/`. It draws the
+plan with the commands and checks the table within 1e-6 m³ each, that every wall is a closed solid,
+and that the same numbers come out after saving and reopening.
+
+| Wall | Drawn as | Layers (thickness) | Door | Volume (m³) |
+|---|---|---|---|---|
+| Top, external | (6000,4000) → (0,4000), Height 3000 | render 10, concrete block 200, insulation 65, plasterboard 12.5 mm | none | 5.175 |
+| Left, external | (0,4000) → (0,0) | as above | none | 3.45 |
+| Bottom, external | (0,0) → (6000,0) | as above | one, at x 1500 | 4.631625 |
+| Right, external | (6000,0) → (6000,4000) | as above | one, at y 2000 | 2.906625 |
+| Internal 1 | (3000,143.75) → (3000,3856.25) | partition 125 mm | one, at y 2000 | 1.155937 |
+| Internal 2 | (3062.5,2000) → (5856.25,2000) | partition 125 mm | one, at x 4500 | 0.811406 |
+| **Total** | | | four doors 900 × 2100 | **18.130594** (six rows, exact 18.13059375) |
+
+Notes:
+- The external layers split 287.5 mm as above; only the total sets the volumes, so the split is ours.
+- Internal walls stop at the inside faces of the external walls (143.75 mm in, 62.5 mm off internal 1's
+  centre line, 143.75 mm short of the right wall).
+- Heights are 3000 mm: fixed, no levels yet.
+- The table prints the total as 18.130595. Its six rows add up to 18.13059375, so the printed total is
+  1.25 µm high. The test allows two tolerances (2e-6 m³) and does not adjust either figure.
+- Joins: separate walls meeting at a corner measure within about 150 mm³ of a wall drawn alone (out of
+  3.1e9 mm³). The volumes check the rebuild, not the mitre.
+- TopOffset: left out. Walls have a fixed height until levels exist; library's `top_offset` then does
+  nothing. Waiting for levels.
