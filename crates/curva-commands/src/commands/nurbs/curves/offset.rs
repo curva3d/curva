@@ -37,7 +37,7 @@ impl Recipe for Offset {
     const NAME: &'static str = "offset";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::distance(DISTANCE, 1.0, false),
-        OptionDef::toggle(LOOSE, false),
+        OptionDef::this_run(LOOSE, false),
         OptionDef::name(CORNER, "Sharp"),
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
@@ -569,5 +569,27 @@ mod tests {
         processor.submit(&mut doc, "0");
         assert!(!processor.is_running());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// Rhino 8 (#514): `Loose` is off again for the next Offset, as Rhino starts it; the distance
+    /// typed last is kept.
+    #[test]
+    fn loose_is_off_again_for_the_next_offset() {
+        let mut doc = Document::default();
+        let corner = vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]];
+        let id = doc.add(Curve::polyline(corner, false).unwrap());
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.submit(&mut doc, "loose");
+        processor.submit(&mut doc, "2");
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        assert_eq!(doc.state().objects.len(), 3);
+        let copy = doc.state().objects[2].curve().unwrap();
+        assert_vertices(copy, &[[0.0, 2.0, 0.0], [8.0, 2.0, 0.0], [8.0, 10.0, 0.0]]);
     }
 }
