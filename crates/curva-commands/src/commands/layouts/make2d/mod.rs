@@ -194,14 +194,18 @@ fn placed(curve: &Curve, shift: [f64; 2], place: &Placer) -> Option<Curve> {
     let o = at([0.0; 3]);
     let x: Point = std::array::from_fn(|i| at([1.0, 0.0, 0.0])[i] - o[i]);
     let y: Point = std::array::from_fn(|i| at([0.0, 1.0, 0.0])[i] - o[i]);
-    curve
-        .mapped_affine([
-            [x[0], x[1], x[2], 0.0],
-            [y[0], y[1], y[2], 0.0],
-            [0.0, 0.0, 0.0, 0.0],
-            [o[0], o[1], o[2], 1.0],
-        ])
-        .ok()
+    let map = [
+        [x[0], x[1], x[2], 0.0],
+        [y[0], y[1], y[2], 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+        [o[0], o[1], o[2], 1.0],
+    ];
+    // A polyline stays a polyline; other curves are placed as before.
+    match curve {
+        Curve::Polyline { .. } => curve.mapped_affine_keeping_kind(map),
+        _ => curve.mapped_affine(map),
+    }
+    .ok()
 }
 
 fn yes(on: bool) -> &'static str {
@@ -742,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn a_square_is_four_lines() {
+    fn a_square_is_one_closed_curve() {
         let mut doc = Document::default();
         let square = doc.add(
             curva_kernel::Curve::polyline(
@@ -760,11 +764,11 @@ mod tests {
         let _ = run(&mut doc, &["Make2D", "Projection", ""]);
         // The square itself is the first object; the drawing is the rest.
         let made: Vec<_> = drawn(&doc).into_iter().skip(1).collect();
-        assert_eq!(made.len(), 4);
-        assert!(
-            made.iter()
-                .all(|c| matches!(c, curva_kernel::Curve::Line { .. }))
-        );
+        assert_eq!(made.len(), 1);
+        assert!(matches!(
+            made[0],
+            curva_kernel::Curve::Polyline { closed: true, .. }
+        ));
     }
 
     #[test]
