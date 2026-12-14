@@ -5,6 +5,7 @@
 //! geometry (#514). `Normal`, `Perpendicular` and `Tangent` take a curve, then a start dropped onto
 //! it, then the end. Rhino's `Extension` is still to come.
 
+use super::support::leaving;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -117,26 +118,48 @@ fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
         .cloned()
 }
 
-/// The unit direction the curve bends toward at `u`, where its second derivative points, or
-/// `None` where it does not bend. Three slopes give the second derivative, one-sided at the ends.
-fn bend_at(spline: &Spline, u: f64, tangent: Point) -> Option<Point> {
+/// The unit tangent of the spline at `u`, and the unit direction it bends toward there, `None`
+/// where it is straight. Only the tangent's line is used, so its sign does not matter. Inside the
+/// curve the derivatives come from the side of `u` whose span next to it is the longer: an
+/// interior knot close to `u` would leave a tiny span on the other side, and the derivatives
+/// divide by spans. At the ends they come from the end itself.
+fn tangent_and_bend(spline: &Spline, u: f64) -> Option<(Point, Option<Point>)> {
     let (first, last) = spline.domain();
-    let step = (last - first) * 1e-5;
-    let forward = u + 2.0 * step <= last;
-    let (later, latest) = if forward {
-        (u + step, u + 2.0 * step)
+    let (_, slope, second) = if u <= first {
+        leaving(spline, false)
+    } else if u >= last {
+        leaving(spline, true)
     } else {
-        (u - step, u - 2.0 * step)
+        let before = spline
+            .knots
+            .iter()
+            .copied()
+            .filter(|k| *k < u)
+            .fold(first, f64::max);
+        let after = spline
+            .knots
+            .iter()
+            .copied()
+            .filter(|k| *k > u)
+            .fold(last, f64::min);
+        let (left, right) = spline.split(u)?;
+        if u - before >= after - u {
+            left.end_derivatives()
+        } else {
+            leaving(&right, false)
+        }
     };
-    let sign = if forward { 1.0 } else { -1.0 };
-    let slope = spline.derivative(u);
-    let slope_later = spline.derivative(later);
-    let slope_latest = spline.derivative(latest);
-    let second: Point = std::array::from_fn(|i| {
-        sign * (-3.0 * slope[i] + 4.0 * slope_later[i] - slope_latest[i]) / (2.0 * step)
-    });
+    let tangent = unit(slope)?;
     let along = dot(second, tangent);
-    unit(std::array::from_fn(|i| second[i] - along * tangent[i]))
+    let across: Point = std::array::from_fn(|i| second[i] - along * tangent[i]);
+    // Straight where the bending is noise next to the speed squared.
+    let size = dot(across, across).sqrt();
+    let bend = if size > 1e-9 * dot(slope, slope) {
+        unit(across)
+    } else {
+        None
+    };
+    Some((tangent, bend))
 }
 
 /// The start, dropped onto the picked curve, with the curve's unit tangent there and the way it
@@ -147,8 +170,8 @@ fn on_curve(cx: &Context<'_>) -> Option<(Point, Point, Option<Point>)> {
     let spline = Spline::of(&curve).ok()?;
     let (first, last) = spline.domain();
     let u = spline.closest(on).clamp(first, last);
-    let tangent = unit(spline.derivative(u))?;
-    Some((on, tangent, bend_at(&spline, u, tangent)))
+    let (tangent, bend) = tangent_and_bend(&spline, u)?;
+    Some((on, tangent, bend))
 }
 
 /// The unit direction across `tangent` in the construction plane, which Perpendicular goes along.
@@ -481,5 +504,32 @@ mod tests {
         let (first, last) = ends_of(&doc, 1);
         assert!(curva_kernel::gap(first, [2.5, -20.0, 0.0]) < 1e-6);
         assert!(curva_kernel::gap(last, [2.5, 20.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn normal_away_from_the_seam_turns_with_the_curve() {
+        // Not measured in Rhino 8: the rule measured at the seam (#514), turned a quarter round the
+        // circle. Start 0,5,0 drops to 0,2.5,0 where the normal runs along y, and the end 5,20,0
+        // drops onto that normal at 0,20,0.
+        let mut doc = selected_circle();
+        run(&mut doc, &["line", "normal", "0,5,0", "5,20,0"]);
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [0.0, 2.5, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [0.0, 20.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn normal_on_a_straight_curve_is_perpendicular_to_it() {
+        // Not measured in Rhino 8: a straight curve does not bend, so Normal falls back to the
+        // perpendicular in the construction plane (#514). Start 4,3,0 drops to 4,0,0 on the line,
+        // and the end 7,9,0 drops onto the perpendicular there at 4,9,0.
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0,0", "10,0,0"]);
+        let id = doc.state().objects[0].id;
+        doc.select(&[id]);
+        run(&mut doc, &["line", "normal", "4,3,0", "7,9,0"]);
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [4.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [4.0, 9.0, 0.0]) < 1e-9);
     }
 }
