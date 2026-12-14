@@ -24,7 +24,7 @@ fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, 
 
 /// A number edited in place: while it is dragged or typed in, its value waits in egui's memory;
 /// it is returned once, when the drag is let go or the typing ends, and only if it changed.
-fn committed_number(
+pub(crate) fn committed_number(
     ui: &mut egui::Ui,
     key: egui::Id,
     shown: f64,
