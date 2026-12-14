@@ -146,12 +146,16 @@ prompt.rotate.centre = Center of rotation
 prompt.rotate.angle = Angle or first reference point
 prompt.rotate.second = Second reference point
 prompt.scale.objects = Select objects to scale, then press Enter
-prompt.scale.origin = Origin point
 prompt.scale.base = Base point. Press Enter for automatic
 prompt.scale.factor = Scale factor or first reference point
-prompt.scalenu.x = Scale factor along X <1> (Copy={0})
-prompt.scalenu.y = Scale factor along Y <1> (Copy={0})
-prompt.scalenu.z = Scale factor along Z <1> (Copy={0})
+prompt.scalenu.origin = Origin point (Copy={0}  WorldCoordinates={1}  Rigid={2})
+prompt.scalenu.x = Scale factor along X <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
+prompt.scalenu.y = Scale factor along Y <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
+prompt.scalenu.z = Scale factor along Z <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
+prompt.stretch.origin = Origin point (Copy={0}  Rigid={1})
+prompt.stretch.factor = Scale factor or first reference point (Copy={0}  Rigid={1})
+prompt.stretch.second = Second reference point (Copy={0}  Rigid={1})
+prompt.stretch.direction = Point in the direction to scale (Copy={0}  Rigid={1})
 prompt.scale.second = Second reference point
 prompt.mirror.objects = Select objects to mirror, then press Enter
 prompt.mirror.start = Start of mirror plane
@@ -401,7 +405,6 @@ prompt.rotate3d.angle = Angle in degrees
 prompt.chamfer.first = Select first curve to chamfer
 prompt.chamfer.second = Select second curve to chamfer
 done.chamfer = Cut the corner.
-prompt.scale1d.direction = Point in the direction to scale
 prompt.point.at = Location of point
 done.point = Created a point.
 prompt.divide.objects = Select curves to divide, then press Enter

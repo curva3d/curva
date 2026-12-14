@@ -1,0 +1,148 @@
+//! What the stretching commands share for `Copy`, `Rigid` and `WorldCoordinates`, as in Rhino 8.
+//!
+//! `Copy` stretches a copy and leaves the objects. `Rigid` moves each object without stretching it:
+//! measured on 14 December, a line from (2,3) to (4,3) stretched by 2 along X about the origin goes
+//! to (5,3)-(7,3), since its middle (3,3) goes to (6,3) and the line moves by that difference. A
+//! circle of radius 1 at (2,0) stays a circle of radius 1, now at (4,0). With X 2 and Y 3 the same
+//! line goes to (5,9)-(7,9). `WorldCoordinates` takes the world's directions rather than the
+//! construction plane's.
+
+use crate::commands::edit::support::{bounds_of, middle};
+use crate::{Kind, Message, Request};
+use curva_document::{Document, Shape};
+use curva_kernel::{Point, dot, sub};
+
+/// The words typed at a prompt that set each option.
+pub(crate) const COPY: &str = "Copy";
+pub(crate) const RIGID: &str = "Rigid";
+pub(crate) const WORLD: &str = "WorldCoordinates";
+
+/// The option states a command remembers for its document, each under its own prefix.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Options {
+    /// Whether copies are stretched, leaving the objects where they were.
+    pub(crate) copy: bool,
+    /// Whether each object moves without being stretched.
+    pub(crate) rigid: bool,
+    /// Whether the directions are the world's rather than the construction plane's.
+    pub(crate) world: bool,
+}
+
+impl Options {
+    /// The states remembered under `prefix`, such as `scale1d`.
+    pub(crate) fn read(doc: &Document, prefix: &str) -> Self {
+        let set = |name: &str| {
+            doc.remembered(&format!("{prefix}.{name}"))
+                .is_some_and(|value| value != 0.0)
+        };
+        Self {
+            copy: set("copy"),
+            rigid: set("rigid"),
+            world: set("world"),
+        }
+    }
+
+    /// Flips the option `word` typed at a prompt, if it is one of these, and remembers the result.
+    pub(crate) fn toggle(doc: &mut Document, prefix: &str, word: &str) {
+        let name = match word {
+            COPY => "copy",
+            RIGID => "rigid",
+            WORLD => "world",
+            _ => return,
+        };
+        let key = format!("{prefix}.{name}");
+        let on = doc.remembered(&key).is_some_and(|value| value != 0.0);
+        doc.remember(&key, f64::from(u8::from(!on)));
+    }
+}
+
+/// The point `p` stretched about `origin` by each `(axis, factor)` in turn. The axes are at right
+/// angles, so the order does not change the result.
+pub(crate) fn stretch_point(p: Point, origin: Point, along: &[(Point, f64)]) -> Point {
+    along.iter().fold(p, |q, (axis, factor)| {
+        let reach = dot(sub(q, origin), *axis) * (factor - 1.0);
+        std::array::from_fn(|k| q[k] + axis[k] * reach)
+    })
+}
+
+/// The objects `ids` moved, not stretched, as `Rigid` does: each moves by how far its middle goes
+/// under `map`, so its size and shape stay. Objects with no extent are left out.
+pub(crate) fn moved_rigidly(
+    doc: &Document,
+    ids: &[u64],
+    map: impl Fn(Point) -> Point,
+) -> Vec<(u64, Shape)> {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+        .filter_map(|o| {
+            let centre = middle(bounds_of(doc, o)?);
+            let by = sub(map(centre), centre);
+            Some((o.id, o.shape.translated(by)))
+        })
+        .collect()
+}
+
+/// Puts the new shapes in place of their objects. For a copy, adds them as new objects on the
+/// objects' layers and leaves the objects as they were.
+pub(crate) fn put(doc: &mut Document, made: Vec<(u64, Shape)>, copy: bool) {
+    for (id, shape) in made {
+        if copy {
+            let layer = doc.layer_of(id);
+            doc.add_shape_on(shape, layer);
+        } else {
+            doc.replace_shape(id, shape);
+        }
+    }
+}
+
+/// The words that answer a stretch prompt. `WorldCoordinates` is offered only where it applies.
+fn words(world: bool) -> Vec<&'static str> {
+    if world {
+        vec![COPY, WORLD, RIGID]
+    } else {
+        vec![COPY, RIGID]
+    }
+}
+
+/// Each option's state as the prompt text shows it, in the order of [`words`].
+fn states(options: Options, world: bool) -> Vec<String> {
+    let yes_no = |on: bool| String::from(if on { "Yes" } else { "No" });
+    let mut shown = vec![yes_no(options.copy)];
+    if world {
+        shown.push(yes_no(options.world));
+    }
+    shown.push(yes_no(options.rigid));
+    shown
+}
+
+/// The question `key`, expecting `kind`, with the options it accepts and their states.
+pub(crate) fn request(
+    key: &'static str,
+    kind: Kind,
+    preview: Vec<Point>,
+    options: Options,
+    world: bool,
+) -> Request {
+    Request {
+        prompt: Message::with(key, states(options, world)),
+        options: words(world),
+        preview,
+        ..Request::new(key, kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stretch_point;
+
+    #[test]
+    fn stretches_along_each_axis_about_the_origin() {
+        let along = [([1.0, 0.0, 0.0], 2.0), ([0.0, 1.0, 0.0], 3.0)];
+        assert_eq!(
+            stretch_point([2.0, 2.0, 1.0], [1.0, 0.0, 0.0], &along),
+            [3.0, 6.0, 1.0]
+        );
+    }
+}
