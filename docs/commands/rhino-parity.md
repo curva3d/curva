@@ -45,7 +45,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | BlendCrv | partly | Joins the nearest ends; `G3`, `G4` and `Edges` to come |
 | Divide | partly | Options to come: `Length`, `EqualChordLength`, `Split`, `DeleteRemainder`, `MarkEnds`, `GroupOutput` |
 | Offset | partly | Options to come: `Trim`, `Tolerance`, `InCPlane`; `Loose` for lines and polylines only, not with a round `Cap` |
-| OffsetMultiple | partly | Options to come: `Corner`, `BothSides` |
+| OffsetMultiple | partly | Options to come: none. A self-crossing curve keeps its loop, as Offset does |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
 | Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
