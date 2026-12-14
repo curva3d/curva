@@ -5,6 +5,7 @@
 use crate::*;
 use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::settings::{Parameter, parameters};
+use curva_architecture::walls::WALL_TYPE;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
 use std::ops::RangeInclusive;
@@ -54,10 +55,59 @@ impl Curva {
             }
             self.opo_setting(ui, id, opo, &parameter);
         }
+        if opo.opo_type == WALL_TYPE {
+            self.wall_level(ui, id, opo);
+        }
         if opo.opo_type == DOOR_TYPE && opo.host.is_some() {
             let say = self.text.render(&Message::new("ui.opo.door_sides"));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+    }
+
+    /// The level a wall stands on, and whether it reaches the one above; nothing in a model with
+    /// no levels.
+    fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let levels = &self.doc.state().levels;
+        if levels.is_empty() {
+            return;
+        }
+        let none = self.text.render(&Message::new("ui.levels.none"));
+        let names: Vec<(u64, String)> = levels
+            .highest_first()
+            .iter()
+            .map(|l| (l.id, l.name.clone()))
+            .collect();
+        let was = opo.level.map(|l| l.id);
+        let mut chosen = was;
+        let shown = names
+            .iter()
+            .find(|(level, _)| Some(*level) == was)
+            .map_or_else(|| none.clone(), |(_, name)| name.clone());
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.levels.level")));
+            ui_kit::dropdown(ui, ("opo-level", id), shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, None, &none);
+                for (level, name) in &names {
+                    ui_kit::pick(ui, &mut chosen, Some(*level), name);
+                }
+            });
+        });
+        if chosen != was {
+            self.doc.put_on_level(id, chosen);
+        } else if let Some(level) = opo.level {
+            let mut reaches = level.reaches_above;
+            let say = self.text.render(&Message::new("ui.levels.reaches_above"));
+            ui.horizontal(|ui| {
+                ui.label(say);
+                if ui_kit::toggle(ui, &mut reaches, "").changed() {
+                    self.doc.edit_opo(id, |wall| {
+                        if let Some(level) = &mut wall.level {
+                            level.reaches_above = reaches;
+                        }
+                    });
+                }
+            });
         }
     }
 
