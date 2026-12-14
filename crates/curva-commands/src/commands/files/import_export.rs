@@ -357,7 +357,7 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["line", "0,0", "1,0", "open", file.to_str().unwrap()],
+            &["line", "0,0", "1,0", "open", "no", file.to_str().unwrap()],
         );
         assert_eq!(doc.state().objects.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);

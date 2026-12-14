@@ -305,6 +305,7 @@ impl Curva {
             match recovery::restore(&file) {
                 Ok(doc) => {
                     self.doc.replace_with(doc);
+                    self.doc.mark_unsaved();
                     self.drawn = None;
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);
