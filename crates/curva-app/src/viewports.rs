@@ -337,10 +337,15 @@ impl Curva {
 
     /// The surfaces and solids the running command would make, as ghosted triangles. The meshes
     /// are kept while the previewed bodies stay the same, so a still preview costs nothing.
-    pub(crate) fn ghosted_preview(&mut self, cursor: Option<Point>) -> Arc<Vec<MeshVertex>> {
-        let bodies = self
+    pub(crate) fn ghosted_preview(
+        &mut self,
+        cursor: Option<Point>,
+        extra: Vec<curva_kernel::Body>,
+    ) -> Arc<Vec<MeshVertex>> {
+        let mut bodies = self
             .processor
             .preview_bodies(&self.doc, cursor, &self.typed);
+        bodies.extend(extra);
         ghost_faces_of(&mut self.ghosted, bodies, self.drawing.origin)
     }
 
@@ -567,10 +572,14 @@ impl Curva {
         self.paint_pointer_tags(ui, hovered, cursor);
         let mut previewed = self.processor.preview(&self.doc, cursor, &self.typed);
         previewed.extend(self.gumball_preview());
+        // A wall corner being dragged shows the walls as they would be (spec §4, live preview).
+        let (drag_lines, drag_bodies) =
+            wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
+        previewed.extend(drag_lines);
         let origin = self.drawing.origin;
         let edges = self.drawing.mesh_preview.edges(origin);
         let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
-        let preview_faces = self.ghosted_preview(cursor);
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
         let (faces, shapes) = self.faces_shown(cursor);
         let frame = PaneFrame {
             overlay,
