@@ -3,10 +3,11 @@
 //! polyline. Both take `Wall`'s `Height`, `Alignment` and `Flip`, and their previews are the real
 //! walls.
 
-use super::wall::{ALIGNMENT, FLIP, HEIGHT, walls_made};
+use super::wall::{ALIGNMENT, FLIP, HEIGHT, TYPE, type_names, walls_made};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::wall_types::DEFAULT_NAME;
 use curva_architecture::walls::Alignment;
 use curva_kernel::{Curve, Point};
 
@@ -27,10 +28,13 @@ impl Recipe for WallRectangle {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(TYPE, DEFAULT_NAME),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == ALIGNMENT).then(alignments)
+        (option == TYPE)
+            .then(type_names)
+            .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -84,18 +88,21 @@ impl Recipe for WallFromCurves {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::toggle(DELETE_INPUT, false),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == ALIGNMENT).then(alignments)
+        (option == TYPE)
+            .then(type_names)
+            .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&[HEIGHT, ALIGNMENT, FLIP, DELETE_INPUT]),
+                .offering(&[HEIGHT, ALIGNMENT, FLIP, TYPE, DELETE_INPUT]),
         ]
     }
 
