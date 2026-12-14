@@ -34,6 +34,7 @@ pub(crate) mod scale_nu;
 pub(crate) mod shear;
 pub(crate) mod smooth;
 pub(crate) mod split;
+pub(crate) mod stretch;
 pub(crate) mod support;
 pub(crate) mod taper;
 pub(crate) mod trim;
@@ -67,7 +68,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Split", [], true, split::Split),
     recipe!("Trim", ["tr"], true, trim::Trim),
     listed!("Orient3Pt", [], true, true, orient3pt::Orient3Pt),
-    listed!("Rotate3D", [], true, true, rotate3d::Rotate3D),
+    recipe!("Rotate3D", [], true, rotate3d::Rotate3D),
     listed!("Scale1D", [], true, true, scale1d::Scale1D),
     listed!("Scale2D", [], true, true, scale2d::Scale2D),
     listed!("ScaleNU", [], true, true, scale_nu::ScaleNu),

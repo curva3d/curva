@@ -61,6 +61,11 @@ pub enum OptionKind {
     /// `UseLastCenter`: offered only by a step that lists it ([`StepDef::offering`]), once there
     /// is such a point, and choosing it answers that step with the point.
     Last,
+    /// The line that its two steps were answered with when the command last finished, as
+    /// Rhino's Rotate3D offers `UseLastAxis`: offered only by the first of the two steps
+    /// ([`StepDef::offering`]), once there is such a line, and choosing it answers both steps
+    /// with its ends, as [`OptionKind::Last`] answers one.
+    LastLine,
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
@@ -109,6 +114,17 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Last,
+            per: None,
+        }
+    }
+
+    /// An option giving its first step the line its two steps were answered with last time
+    /// ([`OptionKind::LastLine`]).
+    #[must_use]
+    pub const fn last_line(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::LastLine,
             per: None,
         }
     }

@@ -51,7 +51,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Move | Select objects; point to move from (Enter: bounding box centre); point to move to (a typed distance constrains) | `Normal` `Vertical` | `Vertical` | partly |
 | Copy | Select objects; point to copy from (Enter: bounding box centre); points to copy to, once per copy; Enter ends | `Vertical` `InPlace` `FromLastPoint` `UseLastDistance` `UseLastDirection` | `Vertical` `InPlace` `FromLastPoint` `UseLastDistance` `UseLastDirection` (#849: the three as Rhino 8's help says; prompts to confirm on screen) | partly |
 | Rotate | Select objects; centre (`UseLastCenter` once a rotation has finished); angle typed or two reference points (Rhino offers an angle to take with Enter, `<90>`: still to come) | `UseLastCenter` `Copy` | `UseLastCenter` `Copy` | partly |
-| Rotate3D | Select objects; axis start; axis end; angle typed or two reference points (`Copy` is offered once the axis is given; with it, angle after angle until Enter: measured in Rhino 8) | `SurfaceNormal` `UseLastAxis` `Copy` | none | partly |
+| Rotate3D | Select objects; axis start; axis end; angle typed or two reference points (`Copy` is offered once the axis is given; with it, angle after angle until Enter: measured in Rhino 8) | `SurfaceNormal` `UseLastAxis` `Copy` | `Copy` `UseLastAxis` | partly |
 | Scale | Select objects; base point (Enter: bounding box centre); factor typed or two reference points (Rhino offers a factor to take with Enter, `<1>`: still to come) | `Copy` `Rigid` | `Copy` `Rigid` | partly |
 | Scale1D | Select objects; base point; factor and direction, or two reference points (0 flattens; with `Copy`, a copy for each direction point until Enter: measured in Rhino 8) | `Copy` `Rigid` | none | partly |
 | Scale2D | Select objects; base point; factor or two reference points, in the construction plane (with `Copy`, a copy for each factor until Enter: measured in Rhino 8) | `Copy` `Rigid` | none | partly |
@@ -60,9 +60,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | none | partly |
 | ArrayPolar | Select objects; centre; number of items; angle to fill (on Rhino's Array page) | `Axis` `UseLastAxis` `Preview` `StepAngle` `Rotate` `ZOffset` | none | partly |
 | ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Items` `Distance` `Orientation` | none | partly |
-| Orient | Select objects; two reference points; two target points | `Copy` `Scale` | none | partly |
-| Orient3Pt | Select objects; three reference points; three target points | `Copy` `Scale` | none | partly |
-| SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` | partly |
+| Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; one copy per run) | partly |
+| Orient3Pt | Select objects; three reference points; three target points | `Copy` `Scale` | `Copy` `Scale` (on or off; one copy per run) | partly |
+| SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` `Copy` (one copy per run) | partly |
 | ProjectToCPlane | Select objects; keep or delete the input | none | none | partly |
 
 ## Editing
@@ -249,7 +249,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Conic | Start; end; apex; rho or a point on it | `Perpendicular` `Tangent` | none | partly |
 | Hyperbola | Centre; focus; end | `FromCoefficient` `FromFoci` `FromVertex` `BothBranches` `MarkFoci` `ShowAsymptotes` | `FromVertex` | partly |
 | BlendCrv | Two curves, near the ends to join | `Position` `Tangency` `Curvature` `G3` `G4` `Edges` | `Position` `Tangency` `Curvature` | partly |
-| OffsetMultiple | Curves; distance; side | `Corner` `BothSides` | none | partly |
+| OffsetMultiple | Curves; distance; side | `Corner` `Loose` `OffsetCount` | `Corner` `Loose` `OffsetCount` | partly |
 | DupBorder | Select surfaces | none | none | done |
 | Extend | Boundaries (Enter: by length); each curve picked near the end to extend (`Type`: Natural, Line, Arc, Smooth; `Join`: Merge, No) | `Type` `Join` | `Type` `Join` | done |
 | Fair | Curves; tolerance | none | none | done |
@@ -606,7 +606,8 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Wall | (VisualARQ `vaWall`) Start point; next points; Enter ends | (VisualARQ) `Style` `Alignment` `Height` `Close` `Undo` | `Height` (2700 mm) `Alignment` (Centre, CoreCentre, LeftFace, RightFace, LeftCore, RightCore) `Flip` `Offset` `BaseOffset`  `Close` `Undo`. One wall object for the run, a wall for each straight piece, joined at corners by OPO; the preview is the real wall. No wall types yet | partly |
-| WallRectangle | (VisualARQ `vaWall`, `Rectangle` option) First corner; opposite corner | (VisualARQ) `Style` `Alignment` `Height` | `Height` `Alignment` `Flip` `Offset` `BaseOffset` . Four walls joined all round, one object, counter-clockwise so the build-up's left side is inside; the preview is the real walls | partly |
-| WallFromCurves | (VisualARQ `vaWall`, `FromCurves` option) Select curves; Enter | (VisualARQ) `Style` `Alignment` `Height` `DeleteInput` | `Height` `Alignment` `Flip` `Offset` `BaseOffset`  `DeleteInput`. A wall object along each line or polyline, a closed one joined all round; other curves are left, as curved walls wait for OPO | partly |
+| Wall | (VisualARQ `vaWall`) Start point; next points; Enter ends | (VisualARQ) `Style` `Alignment` `Height` `Close` `Undo` | `Height` (2700 mm) `Alignment` (Centre, CoreCentre, LeftFace, RightFace, LeftCore, RightCore) `Flip` `Offset` `BaseOffset` `Type` `Close` `Undo`. One wall object for the run, a wall for each straight piece, joined at corners by OPO; the preview is the real wall. | partly |
+| WallRectangle | (VisualARQ `vaWall`, `Rectangle` option) First corner; opposite corner | (VisualARQ) `Style` `Alignment` `Height` | `Height` `Alignment` `Flip` `Offset` `BaseOffset` `Type`. Four walls joined all round, one object, counter-clockwise so the build-up's left side is inside; the preview is the real walls | partly |
+| WallFromCurves | (VisualARQ `vaWall`, `FromCurves` option) Select curves; Enter | (VisualARQ) `Style` `Alignment` `Height` `DeleteInput` | `Height` `Alignment` `Flip` `Offset` `BaseOffset` `Type` `DeleteInput`. A wall object along each line or polyline, a closed one joined all round; other curves are left, as curved walls wait for OPO | partly |
+| WallSetPath | (VisualARQ `vaWall`, `SetPath` option) Pick a wall; pick a line or polyline | (VisualARQ) | none | The wall follows the picked line or polyline, its path set from the curve; curved walls wait for OPO | partly |
 | Door | (VisualARQ `vaDoor`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Flip` | `Width` (900 mm) `Height` (2100 mm) `Hinge` (Left, Right) `Opens` (In: towards the pointer's side; Out). Follows the pointer along the nearest wall, cut in, swing showing; a typed number is the distance from the nearer end. The door belongs to its wall and slides along it. One door type so far | partly |
