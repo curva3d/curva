@@ -29,6 +29,7 @@ directions further down still hold, except where they name this setup's sessions
 | May #1097 (ask to save when the window closes) be replaced by a new pull request that credits Claude as co-author? | Yes |
 | May the next setup use the mouse in Rhino 8 while the owner is at the PC? Needed for Circle, Move, Trim, mesh face picks (#1110) and VisualARQ's IFC import. | Yes, when it suits the owner |
 | Do the audit's findings #912 to #916 join a release? They are in Backlog, #916 in M4. | Decide when 0.1.9 is planned out |
+| May the `MergeAllFaces` fault be reported publicly to solidcore (tangency-labs/solidcore)? Its merge refuses two flat faces when neither covers the other. The case and the counts are in `status/testing.md`. | Yes |
 
 ### Unfinished work saved on GitHub
 
@@ -215,10 +216,10 @@ in milestone 0.1.9.*
 | Stream | Next, in order |
 |---|---|
 | features | Repeated Copy for six commands (draft #1234), then Orient, Orient3Pt and SetPt → offsets on the current layer (`514-output-layer`) → new walls 3 m high → block descriptions (#1184, branch `1184-dxf-block-description`) → solids to DXF and DWG as meshes (#1050, branch `1148-dwg-block-objects`) → `Make2D` keeps polylines → blocks keep lines, arcs and circles (#1188, branch `1188-block-kinds`) → New and Open ask to save (#996, #1097) → more shortcuts (#1151, #489) → Scale1D's Direction, then #514's remaining groups → #1178 once display's list is there → #1129 last |
-| display | The crash with 60,000 objects (#1230) → #1109 if still open → #1171 (#1162) → plan marks and door swings (`987-plan-marks`, #987), with the list of materials without a hatch → #1190 with #1182 → #1186 |
+| display | The crash with 60,000 objects (#1230) → #1171 (#1162) → plan marks and door swings (`987-plan-marks`, #987), with the list of materials without a hatch → #1190 with #1182 → #1186 |
 | mesh | Finish the helper drafts together with their commands: #1041, #1101, #1124 to #1126, #1131 → #1110 (needs face picks) → #1099 |
 | architecture | Corners (#1228, draft #1236): walls with doors, then undo, unequal thickness, other angles → one wall per side → the OPO acceptance plan as a test → missing wall options |
-| testing | Why `MergeAllFaces` leaves flat faces apart → the mesh volume of one very small solid → `ExtractNonManifoldMeshEdges`, then by edge length, aspect ratio and draft angle → the self-checks on each new main |
+| testing | `MergeAllFaces` leaves flat faces apart: the cause is in solidcore, see `status/testing.md` → the mesh volume of one very small solid → `ExtractNonManifoldMeshEdges`, then by edge length, aspect ratio and draft angle → the self-checks on each new main |
 
 ## 14 December 2026: the first night after 0.1.8
 
