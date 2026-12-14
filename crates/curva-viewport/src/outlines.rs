@@ -246,9 +246,21 @@ pub(crate) fn shown_annotation(
     }
 }
 
+/// Turns worked out for each mesh, keyed by its address, with the mesh itself (#1190).
+type TurnsMemo = std::collections::HashMap<
+    *const curva_kernel::BodyMesh,
+    (
+        std::sync::Arc<curva_kernel::BodyMesh>,
+        Option<std::sync::Arc<Vec<[u32; 4]>>>,
+    ),
+>;
+
 /// Meshes of bodies already worked out, so a body is meshed again only when it changes.
 #[derive(Debug, Default)]
 pub struct MeshCache {
+    /// Turns worked out for meshes by [`MeshCache::turns_of_mesh`], keyed by the mesh's address;
+    /// the entry holds the mesh too, so that address cannot be reused while the entry lives.
+    pub(crate) turns: TurnsMemo,
     /// Each body as last meshed, its mesh, and whether it is a closed solid.
     pub(crate) held: std::collections::HashMap<
         u64,
@@ -277,6 +289,24 @@ pub struct MeshCache {
 }
 
 impl MeshCache {
+    /// The turns of `mesh`, worked out once per mesh while this cache lives (#1190): copies of a
+    /// block share one mesh, so each copy's faces take the same turns.
+    pub(crate) fn turns_of_mesh(
+        &mut self,
+        mesh: &std::sync::Arc<curva_kernel::BodyMesh>,
+    ) -> Option<std::sync::Arc<Vec<[u32; 4]>>> {
+        self.turns
+            .entry(std::sync::Arc::as_ptr(mesh))
+            .or_insert_with(|| {
+                (
+                    std::sync::Arc::clone(mesh),
+                    crate::turns::turns_if_small(mesh),
+                )
+            })
+            .1
+            .clone()
+    }
+
     /// The body's mesh as made, shared with its copies ([`curva_kernel::Body::shared_mesh`]),
     /// and whether it is a closed solid.
     pub(crate) fn mesh(
@@ -530,6 +560,11 @@ impl Outlines {
         if let (Some(colours), Some(faces)) = (colours, self.faces.last_mut()) {
             faces.colours = Some(std::sync::Arc::new(colours));
         }
+        if let Some(faces) = self.faces.last_mut()
+            && faces.face_kind == crate::FaceKind::Subd
+        {
+            faces.turns = cache.turns_of_mesh(&faces.mesh);
+        }
         // Its other cage edges draw in every view in its own colour, as Rhino 8 draws them (#472).
         let wires = drawing.wires.into_iter().map(|wire| (wire, None)).collect();
         let wire_look = look.drawn_as(crate::LineKind::SubdWire);
@@ -564,7 +599,13 @@ impl Outlines {
         let edges = edge_curves(&mesh, &placement);
         self.sites
             .extend(snap::body_sites(body, id, &edges, &mut self.ties));
+        let turns = cache.turns_of_mesh(&mesh);
         self.push_faces(id, look, mesh, Some(placement), kind);
+        if let Some(faces) = self.faces.last_mut()
+            && faces.face_kind == crate::FaceKind::Nurbs
+        {
+            faces.turns = turns;
+        }
         Some((edges, kind, seams))
     }
 

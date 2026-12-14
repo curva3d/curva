@@ -1,6 +1,7 @@
 use super::*;
 use crate::doors::DoorSize;
 use crate::walls::Alignment;
+use crate::walls::WallSettings;
 use curva_document::Unit;
 use curva_document::opo::{Host, OpoObject};
 
