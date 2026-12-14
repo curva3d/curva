@@ -743,6 +743,7 @@ fn blocks_in(
             description: block.description.clone(),
             linked: None,
             opo: None,
+            plan: None,
         });
     }
 }

@@ -145,6 +145,62 @@ mod tests {
     }
 
     #[test]
+    fn a_block_keeps_its_lines_polylines_arcs_and_circles_as_dxf_and_dwg() {
+        use crate::{Format, export, read};
+        use acadrust::EntityType;
+        use curva_document::Document;
+        use curva_kernel::Curve;
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let poly = doc.add(
+            Curve::polyline(
+                vec![[0.0, 5.0, 0.0], [4.0, 5.0, 0.0], [4.0, 9.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        let arc = doc.add(
+            Curve::arc(
+                [20.0, 0.0, 0.0],
+                [22.0, 0.0, 0.0],
+                [20.0, 2.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        let circle = doc.add(Curve::circle([5.0, 5.0, 0.0], 2.0).unwrap());
+        let (definition, _) =
+            doc.define_block("Kinds".to_owned(), [0.0; 3], &[line, poly, arc, circle]);
+        // A quarter turn, a scale by 2 and a move far from the origin: a similarity.
+        doc.insert_block(
+            definition,
+            [
+                [0.0, 2.0, 0.0, 0.0],
+                [-2.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 2.0, 0.0],
+                [100.0, 50.0, 0.0, 1.0],
+            ],
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut kinds: Vec<&str> = cad
+                .entities_in_block("Kinds")
+                .filter_map(|e| match e {
+                    EntityType::Line(_) => Some("line"),
+                    EntityType::Polyline(_) | EntityType::LwPolyline(_) => Some("polyline"),
+                    EntityType::Arc(_) => Some("arc"),
+                    EntityType::Circle(_) => Some("circle"),
+                    _ => None,
+                })
+                .collect();
+            kinds.sort_unstable();
+            assert_eq!(kinds, ["arc", "circle", "line", "polyline"], "{format:?}");
+        }
+    }
+
+    #[test]
     fn blocks_and_their_instances_go_out_and_come_back() {
         use crate::{Format, export, import, read};
         use curva_document::{Document, Shape};

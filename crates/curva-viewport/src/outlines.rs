@@ -5,8 +5,10 @@ use curva_kernel::{Curve, Point};
 
 use crate::{CURVE_COLOUR, PickFilter, PickKind, mesh_box, snap};
 
+mod mesh_cache;
 mod pieces;
 mod space;
+pub use mesh_cache::MeshCache;
 use pieces::{edge_curves, line_kind_of};
 
 /// Where a copy of a shape sits: a 4 × 4 matrix for points written as rows, `p' = p·A + t`
@@ -246,121 +248,6 @@ pub(crate) fn shown_annotation(
     }
 }
 
-/// Meshes of bodies already worked out, so a body is meshed again only when it changes.
-#[derive(Debug, Default)]
-pub struct MeshCache {
-    /// Each body as last meshed, its mesh, and whether it is a closed solid.
-    pub(crate) held: std::collections::HashMap<
-        u64,
-        (
-            curva_kernel::Body,
-            std::sync::Arc<curva_kernel::BodyMesh>,
-            bool,
-        ),
-    >,
-    /// What text fields read besides the model: the file and the time. The interface sets it.
-    pub fields: curva_document::fields::FieldContext,
-    /// Annotation's filled letters, with the annotation they were made for.
-    pub(crate) annotations:
-        std::collections::HashMap<u64, (Vec<Vec<Curve>>, std::sync::Arc<curva_kernel::BodyMesh>)>,
-    /// Each object as last drawn, with its layer and that layer's parents then (spec
-    /// `sublayers.md`) and what it drew as, so an object that
-    /// has not changed is not sampled again (`docs/reviews/code-health-2026-11-14.md`, fix 3).
-    pub(crate) drawn:
-        std::collections::HashMap<u64, (std::sync::Arc<Object>, Vec<Layer>, Outlines)>,
-    /// The model as last drawn, without its objects: what blocks draw from besides themselves,
-    /// so unchanged instances are not drawn again while it stays the same.
-    pub(crate) context: Option<State>,
-    /// Each smooth SubD's live surface, so dragging its cage points redraws it with no
-    /// subdivision (#334).
-    pub(crate) live: std::collections::HashMap<u64, Option<crate::subd_live::Held>>,
-}
-
-impl MeshCache {
-    /// The body's mesh as made, shared with its copies ([`curva_kernel::Body::shared_mesh`]),
-    /// and whether it is a closed solid.
-    pub(crate) fn mesh(
-        &mut self,
-        id: u64,
-        body: &curva_kernel::Body,
-    ) -> Option<(std::sync::Arc<curva_kernel::BodyMesh>, bool)> {
-        if let Some((held, mesh, solid)) = self.held.get(&id)
-            && held == body
-        {
-            return Some((std::sync::Arc::clone(mesh), *solid));
-        }
-        let mesh = body.shared_mesh().ok()?;
-        let solid = body.is_solid();
-        self.held
-            .insert(id, (body.clone(), std::sync::Arc::clone(&mesh), solid));
-        Some((mesh, solid))
-    }
-
-    /// An annotation's filled shapes (letters, arrowheads): each one's contours filled in their
-    /// plane ([`crate::fills`]), all in one mesh, made once while the shapes are unchanged.
-    pub(crate) fn annotation_mesh(
-        &mut self,
-        id: u64,
-        fills: &[Vec<Curve>],
-    ) -> Option<std::sync::Arc<curva_kernel::BodyMesh>> {
-        if let Some((held, mesh)) = self.annotations.get(&id)
-            && held == fills
-        {
-            return Some(std::sync::Arc::clone(mesh));
-        }
-        let mut all = curva_kernel::BodyMesh::default();
-        for glyph in fills {
-            crate::fills::add_filled(glyph, &mut all);
-        }
-        if all.triangles.is_empty() {
-            return None;
-        }
-        let mesh = std::sync::Arc::new(all);
-        self.annotations
-            .insert(id, (fills.to_vec(), std::sync::Arc::clone(&mesh)));
-        Some(mesh)
-    }
-
-    /// Forgets bodies that are gone, and meshes new or changed ones all at once, on every
-    /// core, so that opening a model of many solids does not mesh them one by one.
-    pub(crate) fn refresh(&mut self, state: &State) {
-        use rayon::prelude::*;
-        // Keys at or above INSTANCE_KEYS are the parts of instances, keyed by their object.
-        let present: std::collections::HashSet<u64> =
-            state.objects.iter().map(|object| object.id).collect();
-        self.held.retain(|key, _| {
-            let id = if *key >= INSTANCE_KEYS {
-                (*key - INSTANCE_KEYS) >> 12
-            } else {
-                *key
-            };
-            present.contains(&id)
-        });
-        self.live.retain(|id, _| present.contains(id));
-        let wanted: Vec<(u64, &curva_kernel::Body)> = state
-            .objects
-            .iter()
-            .filter(|object| !object.hidden)
-            .filter_map(|object| Some((object.id, object.shape.body()?)))
-            .filter(|(id, body)| self.held.get(id).is_none_or(|(held, ..)| held != *body))
-            .collect();
-        let made: Vec<_> = wanted
-            .par_iter()
-            .filter_map(|(id, body)| {
-                Some((
-                    *id,
-                    (*body).clone(),
-                    body.shared_mesh().ok()?,
-                    body.is_solid(),
-                ))
-            })
-            .collect();
-        for (id, body, mesh, solid) in made {
-            self.held.insert(id, (body, mesh, solid));
-        }
-    }
-}
-
 impl Outlines {
     /// Samples every object. An object that cannot be sampled is left out, not fatal to drawing.
     #[must_use]
@@ -530,6 +417,11 @@ impl Outlines {
         if let (Some(colours), Some(faces)) = (colours, self.faces.last_mut()) {
             faces.colours = Some(std::sync::Arc::new(colours));
         }
+        if let Some(faces) = self.faces.last_mut()
+            && faces.face_kind == crate::FaceKind::Subd
+        {
+            faces.turns = cache.turns_of_mesh(&faces.mesh);
+        }
         // Its other cage edges draw in every view in its own colour, as Rhino 8 draws them (#472).
         let wires = drawing.wires.into_iter().map(|wire| (wire, None)).collect();
         let wire_look = look.drawn_as(crate::LineKind::SubdWire);
@@ -564,7 +456,13 @@ impl Outlines {
         let edges = edge_curves(&mesh, &placement);
         self.sites
             .extend(snap::body_sites(body, id, &edges, &mut self.ties));
+        let turns = cache.turns_of_mesh(&mesh);
         self.push_faces(id, look, mesh, Some(placement), kind);
+        if let Some(faces) = self.faces.last_mut()
+            && faces.face_kind == crate::FaceKind::Nurbs
+        {
+            faces.turns = turns;
+        }
         Some((edges, kind, seams))
     }
 
