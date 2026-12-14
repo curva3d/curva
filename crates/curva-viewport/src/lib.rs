@@ -19,6 +19,7 @@ mod mesh_wires;
 mod meshes;
 mod outline;
 mod outlines;
+pub mod page_hatch;
 mod palette;
 mod patterns;
 mod pick;
@@ -863,5 +864,105 @@ mod tests {
         drawn_alike(&doc, &mut cache);
         doc.translate(&[line], [0.0, 1.0, 0.0]);
         drawn_alike(&doc, &mut cache);
+    }
+}
+
+/// Turns worked out once, when their object is sampled (#1190): the placed turns match what
+/// each call worked out before, and adding one box works out turns for that box's mesh only.
+#[cfg(test)]
+mod turns_made_once {
+    use super::*;
+    use std::sync::atomic::Ordering::Relaxed;
+
+    /// The two tests share the call counter, so they run one at a time.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn cube_cage() -> curva_mesh::Mesh {
+        let vertices = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ];
+        let faces: [[u32; 4]; 6] = [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [1, 2, 6, 5],
+            [2, 3, 7, 6],
+            [3, 0, 4, 7],
+        ];
+        curva_mesh::Mesh::new(vertices, &faces).unwrap()
+    }
+
+    /// A solid with curved faces, a SubD, and a block placed twice.
+    fn scene() -> curva_document::Document {
+        let mut doc = curva_document::Document::default();
+        let circle = Curve::circle([0.0; 3], 5.0).unwrap();
+        doc.add_body(curva_kernel::Body::extruded(&[circle], [0.0, 0.0, 1.0], 10.0, true).unwrap());
+        doc.add_shape(curva_document::Shape::SubD(curva_mesh::SubD::new(
+            cube_cage(),
+        )));
+        let part = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 4.0, 4.0]).unwrap());
+        let (definition, _) = doc.define_block("Pair".to_owned(), [0.0; 3], &[part]);
+        doc.insert_block(
+            definition,
+            curva_document::blocks::moved_by([30.0, 0.0, 0.0]),
+        );
+        doc.insert_block(
+            definition,
+            curva_document::blocks::moved_by([60.0, 0.0, 0.0]),
+        );
+        doc
+    }
+
+    /// The placed turns of `outlines`, as they are drawn.
+    fn placed(outlines: &Outlines) -> Vec<crate::turns::PlacedTurn> {
+        SceneParts::shared(outlines).turns
+    }
+
+    /// `doc` drawn with each face's stored turns dropped, so `turns_of` works them out on the
+    /// spot as it did before this change.
+    fn worked_out_each_call(doc: &curva_document::Document) -> Outlines {
+        let mut outlines = Outlines::of(doc.state());
+        for faces in &mut outlines.faces {
+            faces.turns = None;
+        }
+        outlines
+    }
+
+    #[test]
+    fn placed_turns_match_working_them_out_each_call() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut doc = scene();
+        let mut cache = MeshCache::default();
+        let kept = Outlines::of_space(doc.state(), None, &mut cache);
+        assert!(!placed(&kept).is_empty(), "the scene has turns");
+        assert_eq!(placed(&kept), placed(&worked_out_each_call(&doc)));
+        let solid = doc.state().objects[0].id;
+        doc.translate(&[solid], [0.0, 0.0, 5.0]);
+        let kept = Outlines::of_space(doc.state(), None, &mut cache);
+        assert_eq!(placed(&kept), placed(&worked_out_each_call(&doc)));
+    }
+
+    #[test]
+    fn adding_one_box_works_out_turns_for_one_mesh_only() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut doc = scene();
+        let mut cache = MeshCache::default();
+        let _ = Outlines::of_space(doc.state(), None, &mut cache);
+        let before = crate::turns::MESH_TURNS_CALLS.load(Relaxed);
+        doc.add_body(curva_kernel::Body::cuboid([50.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        let outlines = Outlines::of_space(doc.state(), None, &mut cache);
+        let _ = SceneParts::shared(&outlines);
+        assert_eq!(crate::turns::MESH_TURNS_CALLS.load(Relaxed) - before, 1);
     }
 }

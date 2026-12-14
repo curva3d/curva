@@ -48,11 +48,25 @@ pub struct PlacedTurn {
     pub kind: crate::LineKind,
 }
 
+/// The turns of `mesh` if it has no more than [`MOST_TURNED_TRIANGLES`] triangles: what
+/// [`turns_of`] works out for a body's or SubD's faces when it is made (#1190), so an unchanged
+/// object keeps them with its drawn part.
+pub(crate) fn turns_if_small(mesh: &BodyMesh) -> Option<std::sync::Arc<Vec<[u32; 4]>>> {
+    (mesh.triangles.len() <= MOST_TURNED_TRIANGLES).then(|| std::sync::Arc::new(mesh_turns(mesh)))
+}
+
+/// Calls of [`mesh_turns`], counted in tests only.
+#[cfg(test)]
+pub(crate) static MESH_TURNS_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 /// The turns of `mesh`, as indices into its positions: the shared line's two ends, then each
 /// triangle's far corner. Only triangles of the same face count, so where two faces meet (an
 /// edge, drawn already) is never a turn; corners in the same place are one, so a face's seam,
 /// where its mesh starts again, turns as anywhere else.
 pub(crate) fn mesh_turns(mesh: &BodyMesh) -> Vec<[u32; 4]> {
+    #[cfg(test)]
+    MESH_TURNS_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let face_of = |triangle: usize| mesh.triangle_faces.get(triangle).copied().unwrap_or(0);
     // Each corner stands for the first corner of its face in the same place.
     let mut first = HashMap::new();

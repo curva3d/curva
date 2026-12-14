@@ -1,6 +1,15 @@
 //! Reading DXF or DWG into a model.
 
 use crate::*;
+use acadrust::{DwgReadOptions, DxfError, ReadOutcome};
+
+/// A DXF or DWG file read, and the records a failsafe DWG read left out, if any.
+pub struct Drawing {
+    /// The model read.
+    pub cad: CadDocument,
+    /// The records left out, if any were.
+    pub lost: Option<LostRecords>,
+}
 
 /// A DXF or DWG file read.
 ///
@@ -16,6 +25,60 @@ pub fn read(bytes: &[u8], format: Format) -> Result<CadDocument, String> {
         Format::Dwg => DwgReader::from_stream(stream)
             .read()
             .map_err(|e| e.to_string()),
+    }
+}
+
+/// A DXF or DWG file read. A DWG the strict reader refuses is read again in failsafe mode: what
+/// can be read comes through, and `lost` says which records were left out. When no drawable
+/// object can be read, the failure carries the records lost, so their type codes can be logged.
+///
+/// # Errors
+///
+/// When the file is not one, or nothing drawable in a damaged one can be read.
+pub fn read_drawing(bytes: &[u8], format: Format) -> Result<Drawing, ReadFailure> {
+    let strict = match format {
+        Format::Dxf => return read(bytes, format).map(whole).map_err(ReadFailure::Other),
+        Format::Dwg => DwgReader::from_stream(Cursor::new(bytes.to_vec())).read(),
+    };
+    let error = match strict {
+        Ok(cad) => return Ok(whole(cad)),
+        Err(error) => error,
+    };
+    match DwgReader::from_stream_with_options(
+        Cursor::new(bytes.to_vec()),
+        DwgReadOptions::failsafe(),
+    )
+    .read_with_stats()
+    {
+        Ok(ReadOutcome { document, stats }) if stats.skipped_source_records > 0 => {
+            let lost = lost_records(&stats);
+            if stats.output_entities == 0 {
+                Err(ReadFailure::NothingRead(lost))
+            } else {
+                Ok(Drawing {
+                    cad: document,
+                    lost: Some(lost),
+                })
+            }
+        }
+        _ => Err(ReadFailure::Refused {
+            key: refusal_key(&error),
+            reader: error.to_string(),
+        }),
+    }
+}
+
+fn whole(cad: CadDocument) -> Drawing {
+    Drawing { cad, lost: None }
+}
+
+/// The key of the plain message for a DWG the reader refused, by the reader's error: a version it
+/// does not know, a file that ends too soon, or any other damage.
+fn refusal_key(error: &DxfError) -> &'static str {
+    match error {
+        DxfError::UnsupportedVersion(_) => NOT_A_DWG,
+        DxfError::Io(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => INCOMPLETE,
+        _ => UNREADABLE,
     }
 }
 
@@ -735,5 +798,69 @@ impl Reader<'_> {
             }
             self.entity(doc, &run, Some(layer), sheet.offset, report);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_dwg_that_reads_whole_leaves_nothing_out() {
+        let mut doc = Document::default();
+        doc.add_shape_on(
+            Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            None,
+        );
+        let (bytes, _) = export(&doc, None, Format::Dwg).unwrap();
+        let drawing = read_drawing(&bytes, Format::Dwg).unwrap();
+        assert!(drawing.lost.is_none());
+        let mut back = Document::default();
+        let report = import(&drawing.cad, &mut back);
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    #[test]
+    fn bytes_that_are_not_a_drawing_are_an_error() {
+        for bytes in [&b""[..], &b"not a drawing at all"[..]] {
+            assert!(read_drawing(bytes, Format::Dwg).is_err());
+        }
+    }
+
+    #[test]
+    fn a_dwg_the_reader_refuses_gets_its_plain_key_and_keeps_its_own_words() {
+        match read_drawing(b"not a drawing at all", Format::Dwg) {
+            Err(ReadFailure::Refused { key, reader }) => {
+                assert_eq!(key, NOT_A_DWG);
+                assert!(reader.contains("Unsupported CAD version"), "{reader}");
+            }
+            Err(other) => panic!("expected a refused DWG, got {other:?}"),
+            Ok(_) => panic!("a file that is not a DWG was read"),
+        }
+    }
+
+    #[test]
+    fn an_empty_dwg_is_incomplete_rather_than_unsupported() {
+        match read_drawing(&[], Format::Dwg) {
+            Err(ReadFailure::Refused { key, .. }) => assert_eq!(key, INCOMPLETE),
+            Err(other) => panic!("expected a refused DWG, got {other:?}"),
+            Ok(_) => panic!("an empty file was read"),
+        }
+    }
+
+    #[test]
+    fn the_key_follows_the_readers_error() {
+        let cut_off = std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "failed to fill whole buffer",
+        );
+        assert_eq!(
+            refusal_key(&DxfError::UnsupportedVersion("AC1009".to_owned())),
+            NOT_A_DWG
+        );
+        assert_eq!(refusal_key(&DxfError::Io(cut_off)), INCOMPLETE);
+        assert_eq!(
+            refusal_key(&DxfError::Parse("bad record".to_owned())),
+            UNREADABLE
+        );
     }
 }

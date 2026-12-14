@@ -16,6 +16,10 @@ mod choice_tests;
 #[cfg(test)]
 mod cursor_tests;
 #[cfg(test)]
+mod default_tests;
+#[cfg(test)]
+mod last_line_tests;
+#[cfg(test)]
 mod mesh_faces_tests;
 mod options;
 mod run;
@@ -88,8 +92,12 @@ pub struct Made {
     pub replace: Vec<(u64, Shape)>,
     /// Objects taken away.
     pub remove: Vec<u64>,
-    /// New objects made from existing ones, which go on their source's layer.
+    /// New objects made from existing ones, which go on their source's layer unless
+    /// `output_layer` is set.
     pub derived: Vec<Derived>,
+    /// The layer every object in `derived` goes on, instead of its source's: Rhino's
+    /// `OutputLayer` set to Current. `None` keeps each source's layer.
+    pub output_layer: Option<u64>,
     /// Lines that only guide while the command runs, such as from a centre to the pointer.
     pub guides: Vec<Curve>,
     /// What to report when done.
@@ -144,6 +152,8 @@ pub enum Edit {
     LayerSectionStyle(Vec<u64>, Option<curva_document::section::SectionStyle>),
     /// Takes away what nothing uses, of these kinds (Purge).
     Purge(curva_document::PurgeWhat),
+    /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
+    WallPath(u64, Vec<curva_kernel::Point>),
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -223,6 +233,9 @@ pub struct Context<'a> {
     set_aside: &'a [u64],
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
+    /// The recipe's starting value for a number option, from the model and the answers so far
+    /// ([`Recipe::default_number`]).
+    default_number: fn(&Document, &[Value], &str) -> Option<f64>,
 }
 
 impl Context<'_> {
@@ -267,6 +280,12 @@ impl Context<'_> {
         }
     }
 
+    /// Whether a name option has been typed or chosen before, so its value is not the default.
+    #[must_use]
+    pub fn typed(&self, name: &str) -> bool {
+        self.doc.remembered_text(&key(self.command, name)).is_some()
+    }
+
     /// A number option's value.
     #[must_use]
     pub fn number(&self, name: &str) -> f64 {
@@ -281,11 +300,14 @@ impl Context<'_> {
         let default = match option.kind {
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
+            | OptionKind::SignedDistance { default }
             | OptionKind::Distances(default) => default,
             OptionKind::Whole { default, .. } => f64::from(default),
             OptionKind::Tolerance => self.doc.state().unit.tolerance(),
             _ => return 0.0,
         };
+        // The recipe's starting value from the model, if it gives one, else the option's own.
+        let default = (self.default_number)(self.doc, self.values, name).unwrap_or(default);
         // Remembered for each value of another option, each with its own start, if it says so.
         let starting = option.per.map_or(default, |per| {
             let by = self.name(per.by);
@@ -348,6 +370,14 @@ fn remembered_point(doc: &Document, key: &str) -> Option<Point> {
     Some([x?, y?, z?])
 }
 
+/// The line remembered under `key`: the points of its two steps ([`OptionKind::LastLine`]).
+fn remembered_line(doc: &Document, key: &str) -> Option<[Point; 2]> {
+    Some([
+        remembered_point(doc, key)?,
+        remembered_point(doc, &second_key(key))?,
+    ])
+}
+
 /// Remembers `point` under `key`, for [`remembered_point`].
 fn remember_point(doc: &mut Document, key: &str, point: Point) {
     for (axis, value) in ["x", "y", "z"].into_iter().zip(point) {
@@ -394,6 +424,15 @@ pub trait Recipe: Default + 'static {
     /// default.
     fn accepts(&self, _cx: &Context<'_>) -> bool {
         true
+    }
+
+    /// A number option's starting value, taken from the model and the answers so far, which it
+    /// has until a value is typed: as Rhino starts ExtractMeshFacesByArea's limits from the mesh's
+    /// faces. A value remembered for the document still wins over it, as a typed value wins in
+    /// Rhino (Rhino keeps typed values for the profile, across documents). `None` (the default)
+    /// keeps the option's own starting value.
+    fn default_number(_doc: &Document, _values: &[Value], _option: &str) -> Option<f64> {
+        None
     }
 
     /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or

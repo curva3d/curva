@@ -228,6 +228,60 @@ impl Curve {
     }
 }
 
+impl Curve {
+    /// Rhino's `Loose` (#514): a line or polyline with each vertex moved `distance` along the side
+    /// of the segment that leaves it, and the last vertex along the last segment. Nothing is
+    /// filled, trimmed or joined, so a closed input gives an open copy, and a copy can cross itself.
+    /// `side` is `1.0` for the left looking along the curve, as [`Self::side_of_point`] gives.
+    /// Lines and polylines only so far.
+    pub fn offset_loose(
+        &self,
+        normal: Point,
+        distance: f64,
+        side: f64,
+    ) -> Result<Self, KernelError> {
+        if !distance.is_finite() || distance <= 0.0 {
+            return Err(KernelError(
+                "the distance must be more than zero".to_owned(),
+            ));
+        }
+        let (mut vertices, closed) = match self {
+            Self::Line { start, end } => (vec![*start, *end], false),
+            Self::Polyline { points, closed } => (points.clone(), *closed),
+            _ => {
+                return Err(KernelError(
+                    "Loose works on lines and polylines so far".to_owned(),
+                ));
+            }
+        };
+        if closed {
+            vertices.push(vertices[0]);
+        }
+        let lefts = vertices
+            .windows(2)
+            .map(|pair| {
+                unit(sub(pair[1], pair[0]))
+                    .map(|along| cross(normal, along))
+                    .ok_or_else(|| KernelError("a segment has no length".to_owned()))
+            })
+            .collect::<Result<Vec<Point>, _>>()?;
+        let last = lefts
+            .len()
+            .checked_sub(1)
+            .ok_or_else(|| KernelError("a curve needs two points to be offset".to_owned()))?;
+        let amount = side * distance;
+        let moved: Vec<Point> = vertices
+            .iter()
+            .enumerate()
+            .map(|(index, vertex)| plus(*vertex, lefts[index.min(last)], amount))
+            .collect();
+        match moved.as_slice() {
+            [start, end] => Self::line(*start, *end),
+            _ => Self::polyline(moved, false),
+        }
+    }
+}
+
 fn changed_radius(
     radius: f64,
     centre: Point,
@@ -400,6 +454,107 @@ mod tests {
 
     fn line(a: Point, b: Point) -> Curve {
         Curve::line(a, b).unwrap()
+    }
+
+    fn polyline(points: &[Point], closed: bool) -> Curve {
+        Curve::polyline(points.to_vec(), closed).unwrap()
+    }
+
+    /// The vertices of a copy, against Rhino 8's `Loose` on the same curve (to 4 decimals).
+    fn assert_loose(curve: &Curve, want: &[Point]) {
+        let got = curve.sample().unwrap();
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!(gap(*g, *w) < 1e-4, "{got:?}");
+        }
+    }
+
+    #[test]
+    fn loose_moves_each_vertex_along_the_segment_that_leaves_it() {
+        let corner = polyline(&[[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]], false);
+        let left = corner.offset_loose(Z, 2.0, 1.0).unwrap();
+        assert_loose(&left, &[[0.0, 2.0, 0.0], [8.0, 0.0, 0.0], [8.0, 10.0, 0.0]]);
+        let right = corner.offset_loose(Z, 2.0, -1.0).unwrap();
+        assert_loose(
+            &right,
+            &[[0.0, -2.0, 0.0], [12.0, 0.0, 0.0], [12.0, 10.0, 0.0]],
+        );
+    }
+
+    #[test]
+    fn loose_of_a_reversed_corner_is_on_its_right() {
+        let corner = polyline(&[[10.0, 10.0, 0.0], [10.0, 0.0, 0.0], [0.0; 3]], false);
+        let inside = corner.offset_loose(Z, 2.0, -1.0).unwrap();
+        assert_loose(
+            &inside,
+            &[[8.0, 10.0, 0.0], [10.0, 2.0, 0.0], [0.0, 2.0, 0.0]],
+        );
+    }
+
+    #[test]
+    fn loose_of_an_obtuse_corner_matches_rhino() {
+        let corner = polyline(&[[0.0; 3], [10.0, 0.0, 0.0], [14.0, 8.0, 0.0]], false);
+        let copy = corner.offset_loose(Z, 2.0, 1.0).unwrap();
+        let want = [
+            [0.0, 2.0, 0.0],
+            [8.2111, 0.8944, 0.0],
+            [12.2111, 8.8944, 0.0],
+        ];
+        assert_loose(&copy, &want);
+    }
+
+    #[test]
+    fn loose_of_a_zigzag_and_of_a_closed_square_is_open() {
+        let zigzag = polyline(
+            &[
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [20.0, 10.0, 0.0],
+            ],
+            false,
+        );
+        let copy = zigzag.offset_loose(Z, 2.0, 1.0).unwrap();
+        let want = [
+            [0.0, 2.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [10.0, 12.0, 0.0],
+            [20.0, 12.0, 0.0],
+        ];
+        assert_loose(&copy, &want);
+        let square = polyline(
+            &[
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        );
+        let copy = square.offset_loose(Z, 2.0, 1.0).unwrap();
+        assert!(!copy.is_closed().unwrap());
+        let want = [
+            [0.0, 2.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [10.0, 8.0, 0.0],
+            [2.0, 10.0, 0.0],
+            [2.0, 0.0, 0.0],
+        ];
+        assert_loose(&copy, &want);
+    }
+
+    #[test]
+    fn loose_of_a_line_is_the_plain_offset() {
+        let copy = line([0.0; 3], [10.0, 0.0, 0.0])
+            .offset_loose(Z, 2.0, 1.0)
+            .unwrap();
+        assert_eq!(copy, line([0.0, 2.0, 0.0], [10.0, 2.0, 0.0]));
+    }
+
+    #[test]
+    fn loose_is_refused_for_curves_other_than_lines_and_polylines() {
+        let circle = Curve::circle([0.0; 3], 2.0).unwrap();
+        assert!(circle.offset_loose(Z, 1.0, 1.0).is_err());
     }
 
     #[test]

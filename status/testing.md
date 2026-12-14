@@ -19,6 +19,32 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 14 December 2026 (wind-down)
+
+The owner has asked to wind down the current setup: each stream finishes only the pull request it has open, starts no new issue, and updates its status page.
+
+**Healing of large files (#1190).** Measured on the large model, 1,824 repaired bodies, two runs that agree:
+
+- **126 cured:** read quickly as invalid, healed valid.
+- **7 kept:** read quickly as valid, but healing made them invalid (a pcurve off its edge by up to 9.6 mm). The quick reading is now kept, and healing never sees them again (#1222, PR #1226).
+- **147 still faulty after healing:** 132 pcurve lifts off its edge, 7 with no reading, 5 loop turns, 1 pcurve period, 1 empty loop, 1 edge that misses its end vertex.
+- **Opening:** 44 s before #1205, 24 s on main (23.8 and 23.5 s). The later fixes were checked on the large copy and did not add time (run to run, 167 to 188 s).
+- **Self-checks:** 25 of 25 ui-checks pass on main and on the merged branch.
+- **No skipping, no sharing of heal work.** Skipping the heal for bodies that read as valid would save about 610 of 880 s, but 25 of those bodies change geometry, the largest by 1.25e-3 in volume (its healed tolerance goes above the engine's limit of 1), so validity alone is not safe. Sharing one heal per group of identical copies would save 19 %, with new risk. Both are refused for now.
+
+**Open at wind-down**
+
+- #1226 (keep a sound quick reading): queued at 54512067, waiting for the merge line.
+- #1219 (ExtractDuplicateMeshFaces, mesh stream): merged at 09:25Z.
+
+**Next work, in order (not started)**
+
+1. **`Body::faces_merged` does not merge two coplanar touching faces.** The wall-and-wedge union (wall `cuboid([0,-115,0],[4000,230,2700])`, wedge `cuboid([3800,115,0],[300,100,500])`) stays at 11 faces, 26 edges, 17 vertices; a correct merge gives 9, 21, 14. The wrapper passes an empty keep list to solidcore, so the cause is in solidcore: its cover test refuses a coplanar edge when neither face's stored domain covers the other, and this is not Curva's code. The newest solidcore's cover code matches the pinned one, but the case was not run against it. Draft issue for solidcore in `merge-repro.md` (architecture), not posted.
+2. **Mesh volume of the 1.25e-3 body.** Quick volume 8,989,003.5, healed 8,977,728.2 (a difference of 0.125 %); mesh volume at two finenesses for each, to see which the mesh tends to.
+3. **ExtractNonManifoldMeshEdges** (mesh stream, moved from mesh).
+
+**Waiting on the owner:** whether to post the solidcore issue in tangency-labs/solidcore.
+
 ## Testing stream — 7 December 2026
 
 - **Round-trip sweep (decision 0023), Curva main dce6dcd against Rhino 8.** One model went both ways in each format. Rhino 8 save → Curva open → Curva save → Rhino 8 open, and Curva save → Rhino 8 open → Rhino 8 save → Curva open. Nine gaps were filed:

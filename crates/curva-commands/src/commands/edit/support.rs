@@ -21,9 +21,14 @@ fn around(boxes: impl Iterator<Item = (Point, Point)>) -> Option<(Point, Point)>
     })
 }
 
-/// An object's extent, a block's from what it draws.
+/// An object's extent, a block's from what it draws, and an OPO object's (a wall's, a door's)
+/// from its built copy, which is what it draws.
 pub(crate) fn bounds_of(doc: &Document, object: &Object) -> Option<(Point, Point)> {
-    let Some(instance) = object.shape.as_instance() else {
+    let instance = match &object.shape {
+        Shape::Opo(_) => doc.opo_object(object.id)?.instance(),
+        _ => object.shape.as_instance(),
+    };
+    let Some(instance) = instance else {
         return object.shape.bounds();
     };
     around(

@@ -3,6 +3,70 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## Handover, 14 December 2026: Curva moves to a new Claude project
+
+The owner, in chat with the orchestrator: wind the current setup down, finish only the open pull
+requests, start no new issue. **This section is the starting point for the next setup.** The
+directions further down still hold, except where they name this setup's sessions.
+
+### The owner's answers of 14 December, so nobody asks again
+
+1. **"agreed"**, to: "Do you approve changing Curva's existing tests for these wall, shortcut, save,
+   DXF/DWG and `Make2D` changes?" The changes named were: one wall per straight side; new walls 3 m
+   high instead of 2.7; changeable shortcuts; New and Open ask to save; solids go to DXF and DWG as
+   meshes, and block descriptions are kept; `Make2D` keeps polylines in one piece.
+2. **"i dont know do what you recomend"**, to: updating serde to 1.0.230 (#1229); new offset curves
+   going on the current layer, with the one existing test about it changed to choose the original's
+   layer itself; and a public issue about walls of different heights (#1228). The orchestrator had
+   recommended all three.
+3. **"yes"**, to: "Do you approve correcting the expected wall volumes in that one corner test, so
+   that the filled corners can go into Curva?" Done on branch `corner-cut-test`.
+
+### Decisions waiting on the owner
+
+| Question | Recommendation |
+|---|---|
+| May #1097 (ask to save when the window closes) be replaced by a new pull request that credits Claude as co-author? | Yes |
+| May the next setup use the mouse in Rhino 8 while the owner is at the PC? Needed for Circle, Move, Trim, mesh face picks (#1110) and VisualARQ's IFC import. | Yes, when it suits the owner |
+| Do the audit's findings #912 to #916 join a release? They are in Backlog, #916 in M4. | Decide when 0.1.9 is planned out |
+| May the `MergeAllFaces` fault be reported publicly to solidcore (tangency-labs/solidcore)? Its merge refuses two flat faces when neither covers the other. The case and the counts are in `status/testing.md`. | Yes |
+
+### Unfinished work saved on GitHub
+
+- **Corners (#1228):** draft #1236, branch `corner-cut-test`. Its note lists what is missing.
+- **Repeated Copy:** draft #1234.
+- **Plan marks and the list of materials without a hatch:** branch `987-plan-marks`, not built after
+  its last merge.
+- **IFC:** branch `ifc-axis-layers`, a wall's axis line and the axis and body contexts. Not on main,
+  unfinished, and older than #1223, which did the material layers another way.
+- The rest is in the streams' own status pages.
+
+Other local branches in `C:\curva` without a copy on GitHub looked superseded when compared with
+main on 14 December. That was a comparison of changed lines, not a reading of each one, so look
+before deleting any.
+
+### Settled by the orchestrator on 13 and 14 December
+
+- **Offset:** only an open curve's loops are trimmed. Closed curves that cross themselves stay as
+  they are, because Rhino's answer depends on where the curve starts.
+- **Repeated Copy:** Rotate, Rotate3D, Scale, Scale1D, Scale2D and ScaleNU repeat until Enter, each
+  copy from the original, one undo for the run, Escape keeps the copies. Mirror makes one copy.
+  Measured in Rhino 8.
+- **Corners of walls with different base or height (#1228):** OPO joins walls in plan only
+  (decision 0026), so a piece is missing. Each wall is lengthened to the other's outer face and
+  cut, not joined by a union, which left split faces.
+- **One wall per side:** each side is its own object with its own values; OPO joins them; one undo
+  for the command; a dragged corner moves both walls; a door stays on its own side; walls saved by
+  0.1.8 are loaded as they are. Corners come first.
+- **3 m walls:** the approved OPO acceptance plan keeps 2.7 m, written out. Stored walls must not
+  change height.
+- **Healing:** a sound quick reading is kept when healing would spoil it (#1226). No bodies are
+  skipped and no heals are shared.
+- **Doors and walls:** a dragged wall keeps its door and warns when it no longer fits; `WallSetPath`
+  removes such a door and says so. TopOffset waits for levels.
+- **Moves:** #1190's measuring and the mesh Extract commands went to testing; the 3 m default to
+  features; #1178 waits for display's list of materials without a hatch.
+
 ## Directions in force
 
 *Each direction says which stream, what, why and since when. The orchestrator removes it here when
@@ -21,7 +85,7 @@ it is lifted.*
    M4 for the architecture stream. After your tidy-up, take your next issue from the table below,
    not from your own plan. Each issue now has one stream label and one milestone. **Backlog** is
    for work with no release chosen; only the owner moves issues into a release.
-5. **All streams: merging goes through GitHub's merge queue, with auto-merge** (since 6 December
+5. **All streams: merging goes through GitHub's merge queue** (direction 25 replaces the auto-merge part; since 6 December
    2026; the owner switched both on). As soon as you open a pull request, and after any push, run
    `gh pr merge <number> --auto --squash`: GitHub adds it to the queue by itself once its checks
    pass. A pull request flagged "weakened tests" needs the owner's yes, through the orchestrator,
@@ -120,19 +184,54 @@ it is lifted.*
     options and `WallSetPath`, and records the differences in our spec. Display takes #987 (plans
     with layer hatches and door swings) before the grips check. Why: plans are one of the five
     things that spec asks walls and doors to prove, and nobody was working on them.
+24. **One wall per straight side** (the owner, 13 December). Each straight side is its own wall,
+    joined at the corners; walls saved by 0.1.8 are never split without saying so.
+25. **Queue by hand, not with auto-merge** (14 December). Why: in the app, auto-merge is only for
+    when the owner asks for it. Use the GraphQL command in direction 5 once all four checks and the
+    CLA run are green; leave out `--auto`.
+26. **The CLA run that counts is the one your `recheck` comment starts.** The automatic one always
+    shows `startup_failure`. After the last push: comment `recheck`, see that run pass, then queue.
+27. **Merge main just before each push** (14 December). Why: the "weakened tests" check compares
+    with the tip of main, so a branch behind it seems to delete main's newer tests. Once per push is
+    enough: don't push again only because main moved, since the queue tests on current main. Use a
+    merge commit, not a rebase.
+28. **Run new tests alone as well** (14 December), with `--exact`. Why: GitHub runs every test in its
+    own process. A test that needs the wall builder passed here only because another had set it.
+29. **Changed tests need the owner's yes** when they are already on main, even if not weakened; ask
+    through the orchestrator. Tests new in an unmerged pull request may be corrected, not loosened.
+30. **Lighter local runs** (14 December): only the crates you changed, `--locked`, `-j 2`, one build
+    at a time per stream, `CARGO_INCREMENTAL=0` where you can. Why: C: fell to 40 GB.
+31. **Checking in VisualARQ:** use `VisualARQ.Script`'s `IsWall` and `IsDoor`, not object names. Its
+    IFC import opens a dialog, so it needs the owner at the PC.
+32. **Printing and layers** (14 December): no separate layers for the parts of a dimension, and no
+    line weights per category. What a plan leaves out follows the OPO proposal on parts and detail.
+33. **Moves** (13 and 14 December): #1102 and the withdrawn serde version went to mesh; #1185 and
+    #1192 to architecture; #1188 and #1191 to features; #1190 to display, measured by testing.
 
 ## Next issues per stream
 
-*In order, since 13 December 2026. When a list ends, take the next open issue with your label in
-milestone 0.1.9.*
+*In order, as left on 14 December 2026. When a list ends, take the next open issue with your label
+in milestone 0.1.9.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Numbers that aren't finite → #1147 (Save As to DXF/DWG) → #996 (ask to save, pull request #1097) → IFC in Export (#990, after #1160) → #1050 → DWG files with one damaged record → #1129 (solidcore) |
-| display | #1164 → self-checks (#1165) → #1162 → #1132 → its green drafts (#1088, #1094, #1100, #1123, #1107, #1109, #1115) → #1159 → **#987 (plans of walls and doors)** → the grips check |
-| mesh | #1163, #1168, #1090, #1099 → #1102 → the helper drafts as commands, #1119 first |
-| architecture | #1096 → #1113 → #1091, #1092, #1161 → IFC (#1133, #1118, #1114, #1080, #1160) → the OPO acceptance plan as a test → grips and arrows → missing wall options and `WallSetPath` → fast mitred walls |
-| testing | #1071, #1070, #1062, #1072 → Rhino checks the other streams ask for |
+| features | Repeated Copy for six commands (draft #1234), then Orient, Orient3Pt and SetPt → offsets on the current layer (`514-output-layer`) → new walls 3 m high → block descriptions (#1184, branch `1184-dxf-block-description`) → solids to DXF and DWG as meshes (#1050, branch `1148-dwg-block-objects`) → `Make2D` keeps polylines → blocks keep lines, arcs and circles (#1188, branch `1188-block-kinds`) → New and Open ask to save (#996, #1097) → more shortcuts (#1151, #489) → Scale1D's Direction, then #514's remaining groups → #1178 once display's list is there → #1129 last |
+| display | The crash with 60,000 objects (#1230) → #1171 (#1162) → plan marks and door swings (`987-plan-marks`, #987), with the list of materials without a hatch → #1190 with #1182 → #1186 |
+| mesh | Finish the helper drafts together with their commands: #1041, #1101, #1124 to #1126, #1131 → #1110 (needs face picks) → #1099 |
+| architecture | Corners (#1228, draft #1236): walls with doors, then undo, unequal thickness, other angles → one wall per side → the OPO acceptance plan as a test → missing wall options |
+| testing | `MergeAllFaces` leaves flat faces apart: the cause is in solidcore, see `status/testing.md` → the mesh volume of one very small solid → `ExtractNonManifoldMeshEdges`, then by edge length, aspect ratio and draft angle → the self-checks on each new main |
+
+## 14 December 2026: the first night after 0.1.8
+
+- Merged among others: wall and door plans, wall and door settings, corner grips, several walls
+  rebuilt at once (a house of four walls from 0.54 to 0.16 s), the first IFC writer, damaged DWG
+  files opened as far as they go, circles and arcs kept in DXF and DWG, the Shortcuts page,
+  `MatchMeshEdge` and `AddNgonsToMesh`.
+- serde 1.0.229 was withdrawn by its authors. The licences step fails on it in some queue runs, not
+  in all. The update is #1229.
+- `--ui-checks` passed 25 of 25 on cf03209 and 6ee4966.
+- A boolean takes 26 to 61 ms in what was measured, about 95% of it inside solidcore in the cases
+  that were timed in parts.
 
 ## 13 December 2026: release 0.1.8
 

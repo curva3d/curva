@@ -7,6 +7,38 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 14 December 2026
+
+**Done**
+- **Style panel: Reset a layer to the style it was copied from** (curva3d/curva#1107 merged 13 December; the Reset part is curva3d/curva#1109, a draft; `curva-document/src/style/reset.rs`, `curva-app/src/style_panel/mod.rs`).
+- **Measured Box's base click and height on a 60,000-line model** (curva3d/curva#1002, curva3d/curva#1190; release build of main at ba48a081). An empty model draws every frame in 41 ms or less after startup. The 60,000-line model is slow: frames of 1.6 to 3.5 s, with Bevy at 2 to 4 ms of each, so the time is in the app's own work. Numbers are on curva3d/curva#1190.
+- **Filed** curva3d/curva#1182 (snapping trees take about 0.1 s after a command in a 60,000-object model) and curva3d/curva#1230 (the crash below).
+
+**Found**
+- In that 60,000-line run, Curva exits with 0xC0000409 during an orbit, after the height check failed (no body in the preview). The cause is not found: no panic text was captured, and the run had no symbols. curva3d/curva#1230.
+
+**Drafts and branches at the wind-down**
+- curva3d/curva#1109, Reset (`226-style-reset`, head a2431e3): draft; merged the newer main; recheck posted; checks pending at the last read. Queue it once green.
+- curva3d/curva#1171, annotation fill (`annotation-wireframe-fill`, head d4d0457): draft; merge of an older main, not merged again or tested since.
+- `987-plan-marks` (head 2c72ee2e, no PR): part 2 of curva3d/curva#987. Merged main, and added `layout_drawing`, which names the materials of a drawing's plans that have no hatch (for curva3d/curva#1178). Not compiled or tested yet.
+- curva3d/curva#1186 (ui-checks has no check for plan hatches or print): not started.
+
+**Branches pushed at the wind-down (one line each)**
+- `987-plan-marks` (2c72ee2e, no PR yet): main merged in, with the plan's print and plan changes and the no-hatch names. Not built after the merge.
+- `annotation-wireframe-fill` (d4d0457e, the head of draft curva3d/curva#1171): merge of an older main. Not built after the merge.
+- `226-style-reset` (a2431e3b, the head of curva3d/curva#1109): tested at 0d4c030e; not built after the second merge (a2431e3).
+- `899-census` (82ff2c2b): counts the graphics objects the viewport tests make (curva3d/curva#899). Not merged with main; not built.
+- `226-views-items` (621508fb): views keep their own layers, sun and lock, and styles come back from a .3dm file (curva3d/curva#226 step 6, parts 1 and 2 of 3). Not merged with main; not built.
+- `1035-headless-device` is not pushed and not needed: main's picture module already shares one test device (curva3d/curva#1132, curva3d/curva#899).
+
+**Next, in order**
+1. The crash (curva3d/curva#1230): repeat runs with standard error and memory captured; a symbol build to find offset 0x7947a41; whether the height check gave up or Curva lost the click.
+2. curva3d/curva#1171: merge main, test, mark ready, queue.
+3. `987-plan-marks`: compile and test, then open part 2 of curva3d/curva#987 with the no-hatch list.
+4. curva3d/curva#1186.
+
+**Waiting on the owner:** nothing. The wind-down is the owner's decision.
+
 
 ## 13 December 2026
 
