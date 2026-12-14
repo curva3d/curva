@@ -27,7 +27,7 @@ impl Recipe for WallRectangle {
         OptionDef::distance(HEIGHT, 2700.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
-        OptionDef::distance(OFFSET, 0.0, true),
+        OptionDef::signed_distance(OFFSET, 0.0),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -86,7 +86,7 @@ impl Recipe for WallFromCurves {
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::toggle(DELETE_INPUT, false),
-        OptionDef::distance(OFFSET, 0.0, true),
+        OptionDef::signed_distance(OFFSET, 0.0),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
