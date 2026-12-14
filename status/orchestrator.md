@@ -30,6 +30,20 @@ directions further down still hold, except where they name this setup's sessions
 | May the next setup use the mouse in Rhino 8 while the owner is at the PC? Needed for Circle, Move, Trim, mesh face picks (#1110) and VisualARQ's IFC import. | Yes, when it suits the owner |
 | Do the audit's findings #912 to #916 join a release? They are in Backlog, #916 in M4. | Decide when 0.1.9 is planned out |
 
+### Unfinished work saved on GitHub
+
+- **Corners (#1228):** draft #1236, branch `corner-cut-test`. Its note lists what is missing.
+- **Repeated Copy:** draft #1234.
+- **Plan marks and the list of materials without a hatch:** branch `987-plan-marks`, not built after
+  its last merge.
+- **IFC:** branch `ifc-axis-layers`, a wall's axis line and the axis and body contexts. Not on main,
+  unfinished, and older than #1223, which did the material layers another way.
+- The rest is in the streams' own status pages.
+
+Other local branches in `C:\curva` without a copy on GitHub looked superseded when compared with
+main on 14 December. That was a comparison of changed lines, not a reading of each one, so look
+before deleting any.
+
 ### Settled by the orchestrator on 13 and 14 December
 
 - **Offset:** only an open curve's loops are trimmed. Closed curves that cross themselves stay as
@@ -200,10 +214,10 @@ in milestone 0.1.9.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Repeated Copy for six commands (branch `514-copy-repeat`), then Orient, Orient3Pt and SetPt → offsets on the current layer (`514-output-layer`) → new walls 3 m high → block descriptions (#1184) → solids to DXF and DWG as meshes (#1050) → `Make2D` keeps polylines (#1188) → New and Open ask to save (#996, #1097) → more shortcuts (#1151, #489) → Scale1D's Direction, then #514's remaining groups → #1178 once display's list is there → #1129 last |
+| features | Repeated Copy for six commands (draft #1234), then Orient, Orient3Pt and SetPt → offsets on the current layer (`514-output-layer`) → new walls 3 m high → block descriptions (#1184, branch `1184-dxf-block-description`) → solids to DXF and DWG as meshes (#1050, branch `1148-dwg-block-objects`) → `Make2D` keeps polylines → blocks keep lines, arcs and circles (#1188, branch `1188-block-kinds`) → New and Open ask to save (#996, #1097) → more shortcuts (#1151, #489) → Scale1D's Direction, then #514's remaining groups → #1178 once display's list is there → #1129 last |
 | display | The crash with 60,000 objects (#1230) → #1109 if still open → #1171 (#1162) → plan marks and door swings (`987-plan-marks`, #987), with the list of materials without a hatch → #1190 with #1182 → #1186 |
 | mesh | Finish the helper drafts together with their commands: #1041, #1101, #1124 to #1126, #1131 → #1110 (needs face picks) → #1099 |
-| architecture | Corners (#1228): walls with doors, then undo, unequal thickness, other angles; connect them with `corner-cut-test` → one wall per side → the OPO acceptance plan as a test → missing wall options |
+| architecture | Corners (#1228, draft #1236): walls with doors, then undo, unequal thickness, other angles → one wall per side → the OPO acceptance plan as a test → missing wall options |
 | testing | Why `MergeAllFaces` leaves flat faces apart → the mesh volume of one very small solid → `ExtractNonManifoldMeshEdges`, then by edge length, aspect ratio and draft angle → the self-checks on each new main |
 
 ## 14 December 2026: the first night after 0.1.8
@@ -213,7 +227,7 @@ in milestone 0.1.9.*
   files opened as far as they go, circles and arcs kept in DXF and DWG, the Shortcuts page,
   `MatchMeshEdge` and `AddNgonsToMesh`.
 - serde 1.0.229 was withdrawn by its authors. The licences step fails on it in some queue runs, not
-  in all. The update waits for the owner.
+  in all. The update is #1229.
 - `--ui-checks` passed 25 of 25 on cf03209 and 6ee4966.
 - A boolean takes 26 to 61 ms in what was measured, about 95% of it inside solidcore in the cases
   that were timed in parts.
