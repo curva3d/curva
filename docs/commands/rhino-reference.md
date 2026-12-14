@@ -249,7 +249,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Conic | Start; end; apex; rho or a point on it | `Perpendicular` `Tangent` | none | partly |
 | Hyperbola | Centre; focus; end | `FromCoefficient` `FromFoci` `FromVertex` `BothBranches` `MarkFoci` `ShowAsymptotes` | `FromVertex` | partly |
 | BlendCrv | Two curves, near the ends to join | `Position` `Tangency` `Curvature` `G3` `G4` `Edges` | `Position` `Tangency` `Curvature` | partly |
-| OffsetMultiple | Curves; distance; side | `Corner` `BothSides` | none | partly |
+| OffsetMultiple | Curves; distance; side | `Corner` `Loose` `OffsetCount` | `Corner` `Loose` `OffsetCount` | partly |
 | DupBorder | Select surfaces | none | none | done |
 | Extend | Boundaries (Enter: by length); each curve picked near the end to extend (`Type`: Natural, Line, Arc, Smooth; `Join`: Merge, No) | `Type` `Join` | `Type` `Join` | done |
 | Fair | Curves; tolerance | none | none | done |

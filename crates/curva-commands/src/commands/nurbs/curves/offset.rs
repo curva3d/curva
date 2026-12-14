@@ -21,7 +21,7 @@ const THROUGH_POINT: &str = "ThroughPoint";
 const BOTH_SIDES: &str = "BothSides";
 const CORNER: &str = "Corner";
 /// Rhino's ways of filling an outside corner.
-const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
+pub(super) const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
 /// Rhino's ways of closing the two copies of an open curve.
 const CAPS: [&str; 3] = ["None", "Flat", "Round"];
@@ -138,7 +138,7 @@ impl Recipe for Offset {
 }
 
 /// The outside corner that `Corner` names: Sharp, unless another is chosen.
-fn corner_named(name: &str) -> OffsetCorner {
+pub(super) fn corner_named(name: &str) -> OffsetCorner {
     match name {
         "Round" => OffsetCorner::Round,
         "Smooth" => OffsetCorner::Smooth,
