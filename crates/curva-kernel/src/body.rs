@@ -55,7 +55,8 @@ fn is_similarity(map: &Placement) -> bool {
     let dot = |a: usize, b: usize| (0..3).map(|k| map[a][k] * map[b][k]).sum::<f64>();
     let length = dot(0, 0);
     let close = |value: f64, to: f64| (value - to).abs() <= 1e-12 * length;
-    length > 0.0
+    map.iter().flatten().all(|v| v.is_finite())
+        && length > 0.0
         && [map[0][3], map[1][3], map[2][3]] == [0.0; 3]
         && map[3][3] == 1.0
         && close(dot(1, 1), length)

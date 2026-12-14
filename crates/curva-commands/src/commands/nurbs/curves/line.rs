@@ -1,12 +1,123 @@
-//! `Line`: a straight line between two points, as in Rhino. Option `BothSides` makes the first
-//! point the middle of the line.
+//! `Line`, as in Rhino: a straight line between two points. Option `BothSides` makes the first
+//! point the middle of the line. Options `Vertical` (along the construction plane's normal),
+//! `Angled` (the base line's direction turned by a typed angle), `Bisector` (along the bisector of
+//! an angle) and `FourPoint` (on a base line, both ends dropped onto it) follow Rhino 8's measured
+//! geometry (#514). Rhino's `Normal`, `Perpendicular`, `Tangent` and `Extension` are still to come.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point};
+use curva_kernel::{Curve, Point, cross, dot, sub, unit};
 
 const BOTH_SIDES: &str = "BothSides";
+const VERTICAL: &str = "Vertical";
+const ANGLED: &str = "Angled";
+const BISECTOR: &str = "Bisector";
+const FOUR_POINT: &str = "FourPoint";
+
+/// One question the line asks: its prompt, whether it takes a typed number, and the answer it is
+/// measured from, for the pointer's rubber band.
+struct Ask {
+    prompt: &'static str,
+    number: bool,
+    from: Option<usize>,
+}
+
+/// The questions for the way chosen, in Rhino's order.
+fn asks(mode: Option<&str>) -> Vec<Ask> {
+    let ask = |prompt: &'static str, number: bool, from: Option<usize>| Ask {
+        prompt,
+        number,
+        from,
+    };
+    match mode {
+        Some(ANGLED) => vec![
+            ask("prompt.line.base_start", false, None),
+            ask("prompt.line.base_end", false, Some(0)),
+            ask("prompt.line.pivot", true, None),
+            ask("prompt.line.end", false, Some(0)),
+        ],
+        Some(BISECTOR) => vec![
+            ask("prompt.line.bisector_start", false, None),
+            ask("prompt.line.bisect_start", false, Some(0)),
+            ask("prompt.line.bisect_end", false, Some(0)),
+            ask("prompt.line.end", false, Some(0)),
+        ],
+        Some(FOUR_POINT) => vec![
+            ask("prompt.line.base_start", false, None),
+            ask("prompt.line.base_end", false, Some(0)),
+            ask("prompt.line.start", false, None),
+            ask("prompt.line.end", false, Some(2)),
+        ],
+        _ => vec![
+            ask("prompt.line.start", false, None),
+            ask("prompt.line.end", false, Some(0)),
+        ],
+    }
+}
+
+fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
+    cx.values.get(index).and_then(Value::point)
+}
+
+/// `p` moved along the unit vector `direction` from `origin`, to the foot of its perpendicular.
+fn foot(origin: Point, direction: Point, p: Point) -> Point {
+    let along = dot(sub(p, origin), direction);
+    std::array::from_fn(|i| origin[i] + direction[i] * along)
+}
+
+/// The construction plane's normal, which Vertical and Angled go along or turn about.
+fn normal(cx: &Context<'_>) -> Option<Point> {
+    let [x, y] = cx.plane();
+    unit(cross(x, y))
+}
+
+/// The unit direction of the base line, from its start to its end; `None` if they coincide.
+fn base_direction(cx: &Context<'_>) -> Option<Point> {
+    unit(sub(point(cx, 1)?, point(cx, 0)?))
+}
+
+/// The unit direction of the bisector of the angle at the first point, between the other two.
+fn bisector(cx: &Context<'_>) -> Option<Point> {
+    let apex = point(cx, 0)?;
+    let one = unit(sub(point(cx, 1)?, apex))?;
+    let two = unit(sub(point(cx, 2)?, apex))?;
+    unit(std::array::from_fn(|i| one[i] + two[i]))
+}
+
+/// The line's middle (or start) and its end in the way chosen, from the answers so far; `None`
+/// until they make one.
+fn ends(cx: &Context<'_>) -> Option<(Point, Point)> {
+    match cx.mode {
+        Some(VERTICAL) => {
+            let start = point(cx, 0)?;
+            Some((start, foot(start, normal(cx)?, point(cx, 1)?)))
+        }
+        Some(ANGLED) => {
+            let base = point(cx, 0)?;
+            let along = base_direction(cx)?;
+            let turn = cx.values.get(2)?.number()?.to_radians();
+            let across = cross(normal(cx)?, along);
+            let direction = unit(std::array::from_fn(|i| {
+                along[i] * turn.cos() + across[i] * turn.sin()
+            }))?;
+            Some((base, foot(base, direction, point(cx, 3)?)))
+        }
+        Some(BISECTOR) => {
+            let apex = point(cx, 0)?;
+            Some((apex, foot(apex, bisector(cx)?, point(cx, 3)?)))
+        }
+        Some(FOUR_POINT) => {
+            let base = point(cx, 0)?;
+            let along = base_direction(cx)?;
+            Some((
+                foot(base, along, point(cx, 2)?),
+                foot(base, along, point(cx, 3)?),
+            ))
+        }
+        _ => Some((point(cx, 0)?, point(cx, 1)?)),
+    }
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -14,29 +125,63 @@ pub struct Line;
 
 impl Recipe for Line {
     const NAME: &'static str = "line";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(BOTH_SIDES, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(BOTH_SIDES, false),
+        OptionDef::mode(VERTICAL),
+        OptionDef::mode(ANGLED),
+        OptionDef::mode(BISECTOR),
+        OptionDef::mode(FOUR_POINT),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::point("prompt.line.start")];
-        if let Some(start) = cx.values.first().and_then(|v| v.point()) {
-            steps.push(StepDef::point("prompt.line.end").from(start).offering(&[]));
+        let list = asks(cx.mode);
+        let asked = cx.values.len().min(list.len() - 1);
+        list[..=asked]
+            .iter()
+            .enumerate()
+            .map(|(index, ask)| {
+                let step = if ask.number {
+                    StepDef::number(ask.prompt)
+                } else {
+                    StepDef::point(ask.prompt)
+                };
+                // Rhino lists the options only at the first prompt, and only while no way is chosen.
+                let step = if index > 0 || cx.mode.is_some() {
+                    step.offering(&[])
+                } else {
+                    step
+                };
+                match ask.from.and_then(|from| point(cx, from)) {
+                    Some(base) => step.from(base),
+                    None => step,
+                }
+            })
+            .collect()
+    }
+
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        match cx.mode {
+            Some(ANGLED | FOUR_POINT) if cx.values.len() >= 2 && base_direction(cx).is_none() => {
+                Err(Message::new("error.line_base"))
+            }
+            Some(BISECTOR) if cx.values.len() >= 3 && bisector(cx).is_none() => {
+                Err(Message::new("error.line_sides"))
+            }
+            _ => Ok(()),
         }
-        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (Some(first), Some(second)) = (
-            cx.values.first().and_then(|v| v.point()),
-            cx.values.get(1).and_then(|v| v.point()),
-        ) else {
+        let Some((middle, end)) = ends(cx) else {
             return Ok(Made::default());
         };
+        // BothSides: the middle is the first point, so the other end mirrors the end through it.
         let start: Point = if cx.toggle(BOTH_SIDES) {
-            std::array::from_fn(|i| 2.0 * first[i] - second[i])
+            std::array::from_fn(|i| 2.0 * middle[i] - end[i])
         } else {
-            first
+            middle
         };
-        let line = Curve::line(start, second)
+        let line = Curve::line(start, end)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         Ok(Made {
             add: vec![Shape::Curve(line)],
@@ -77,5 +222,96 @@ mod tests {
         assert_eq!(points[0], [-3.0, -4.0, 0.0]);
         let length = doc.state().objects[0].curve().unwrap().length().unwrap();
         assert!((length - 10.0).abs() < 1e-9);
+    }
+
+    /// The first and last points of the line made by the last answer.
+    fn ends_of(doc: &Document, index: usize) -> (curva_kernel::Point, curva_kernel::Point) {
+        let points = doc.state().objects[index]
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        (points[0], points[points.len() - 1])
+    }
+
+    #[test]
+    fn vertical_ends_on_the_construction_normal_as_in_rhino() {
+        // Measured in Rhino 8 (#514): start 0,0,0 and end 20,5,7 give 0,0,0 to 0,0,7.
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "vertical", "0,0,0", "20,5,7"]);
+        let (first, last) = ends_of(&doc, 0);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [0.0, 0.0, 7.0]) < 1e-9);
+    }
+
+    #[test]
+    fn angled_turns_the_base_direction_by_the_pivot_angle_as_in_rhino() {
+        // Measured in Rhino 8 (#514): base 0,0 to 10,0, pivot 30, end 20,20 give 0,0 to
+        // 23.660254, 13.660254: the end dropped onto the angled line.
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "angled", "0,0", "10,0", "30", "20,20"]);
+        let (first, last) = ends_of(&doc, 0);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [23.660254, 13.660254, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn bisector_runs_along_the_bisector_of_the_angle_as_in_rhino() {
+        // Measured in Rhino 8 (#514): vertex 0,0, sides to 10,0 and 0,10, end 20,10 give 0,0 to
+        // 15,15.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["line", "bisector", "0,0", "10,0", "0,10", "20,10"],
+        );
+        let (first, last) = ends_of(&doc, 0);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [15.0, 15.0, 0.0]) < 1e-9);
+    }
+
+    #[test]
+    fn four_point_drops_both_ends_onto_the_base_line_as_in_rhino() {
+        // Measured in Rhino 8 (#514): base 0,0 to 10,0, start 0,10, end 20,20 give 0,0 to 20,0.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["line", "fourpoint", "0,0", "10,0", "0,10", "20,20"],
+        );
+        let (first, last) = ends_of(&doc, 0);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [20.0, 0.0, 0.0]) < 1e-9);
+    }
+
+    #[test]
+    fn both_sides_mirrors_the_end_through_the_middle_of_a_vertical_line() {
+        // Measured in Rhino 8 (#514): BothSides with vertical, start 0,0,0 and end 20,5,7 give
+        // 0,0,-7 to 0,0,7, length 14.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["line", "bothsides", "vertical", "0,0,0", "20,5,7"],
+        );
+        let (first, last) = ends_of(&doc, 0);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, -7.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [0.0, 0.0, 7.0]) < 1e-9);
+    }
+
+    #[test]
+    fn a_base_with_no_length_makes_nothing() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["line", "angled", "1,1", "1,1"]);
+        assert!(doc.state().objects.is_empty());
+        assert!(!processor.is_running());
+    }
+
+    #[test]
+    fn no_way_is_remembered_for_the_next_line() {
+        // Rhino 8 showed this in a scripted run (#514), not yet checked by hand: the line after a
+        // vertical one is a plain line.
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "vertical", "0,0,0", "0,0,5"]);
+        run(&mut doc, &["line", "0,0,0", "5,0,0"]);
+        let (_, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(last, [5.0, 0.0, 0.0]) < 1e-9);
     }
 }
