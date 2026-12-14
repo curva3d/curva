@@ -271,6 +271,12 @@ impl Context<'_> {
         }
     }
 
+    /// Whether a name option has been typed or chosen before, so its value is not the default.
+    #[must_use]
+    pub fn typed(&self, name: &str) -> bool {
+        self.doc.remembered_text(&key(self.command, name)).is_some()
+    }
+
     /// A number option's value.
     #[must_use]
     pub fn number(&self, name: &str) -> f64 {
