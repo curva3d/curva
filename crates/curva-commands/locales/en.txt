@@ -1,6 +1,14 @@
 # Every piece of command wording. Each line is `key = text`; {0} and {1} are filled in.
 prompt.line.start = Start of line
 prompt.line.end = End of line
+prompt.line.base_start = Start of base line
+prompt.line.base_end = End of base line
+prompt.line.pivot = Pivot angle
+prompt.line.bisector_start = Start of bisector line
+prompt.line.bisect_start = Start of angle to bisect
+prompt.line.bisect_end = End of angle to bisect
+error.line_base = The base line needs two different points.
+error.line_sides = The two sides of the angle must not lie in one line.
 prompt.polyline.start = Start of polyline
 prompt.polyline.next = Next point
 prompt.wall.start = Start of wall
