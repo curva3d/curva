@@ -9,7 +9,7 @@
 //! "Extracted 2 faces" with the first two taken and the third kept. A face with no copy stays.
 //!
 //! Option names and prompt wording are not measured headlessly (**to confirm on screen**). The
-//! command is not wired.
+//! command is ExtractDuplicateMeshFaces (`commands/mesh/extract_duplicate_faces.rs`).
 
 use crate::Mesh;
 use std::collections::BTreeMap;
@@ -32,6 +32,28 @@ impl Mesh {
             .into_values()
             .filter(|g| g.len() > 1)
             .flat_map(|g| g[..g.len() - 1].to_vec())
+            .collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// The indices of every face that has a copy, in order: with `SelectAllDuplicates=Yes` Rhino takes
+    /// out each group whole (measured in Rhino 8: three alike gave three faces taken out, and the
+    /// original kept five of its eight).
+    #[must_use]
+    pub fn duplicate_faces_to_extract(&self) -> Vec<usize> {
+        let place = self.places();
+        let mut groups: BTreeMap<Vec<u32>, Vec<usize>> = BTreeMap::new();
+        for (k, face) in self.faces().enumerate() {
+            let mut corners: Vec<u32> = face.iter().map(|&v| place[v as usize]).collect();
+            corners.sort_unstable();
+            corners.dedup();
+            groups.entry(corners).or_default().push(k);
+        }
+        let mut out: Vec<usize> = groups
+            .into_values()
+            .filter(|g| g.len() > 1)
+            .flatten()
             .collect();
         out.sort_unstable();
         out
@@ -74,6 +96,27 @@ mod tests {
             &[vec![0, 1, 2], vec![0, 2, 1], vec![0, 1, 2], vec![3, 4, 5]],
         )
         .unwrap();
+        assert_eq!(mesh.duplicate_copies_to_extract(), vec![0, 1]);
+    }
+
+    #[test]
+    fn with_all_duplicates_every_copy_of_a_group_is_taken() {
+        // Three copies of the first face and one face with no copy: with SelectAllDuplicates=Yes all
+        // three copies go (measured in Rhino 8), where the default leaves the last one.
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [20.0, 0.0, 0.0],
+            [30.0, 0.0, 0.0],
+            [20.0, 10.0, 0.0],
+        ];
+        let mesh = Mesh::new(
+            points,
+            &[vec![0, 1, 2], vec![0, 2, 1], vec![0, 1, 2], vec![3, 4, 5]],
+        )
+        .unwrap();
+        assert_eq!(mesh.duplicate_faces_to_extract(), vec![0, 1, 2]);
         assert_eq!(mesh.duplicate_copies_to_extract(), vec![0, 1]);
     }
 
