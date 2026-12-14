@@ -67,11 +67,11 @@ pub(super) fn detail_marks(
     fields: &FieldContext,
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
-) {
+) -> Vec<String> {
     let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
     let (cut, others) = cut_model(state, detail, &cuts);
-    fill_marks(state, detail, &cuts, placing, colour_mode, marks);
+    let unhatched = fill_marks(state, detail, &cuts, placing, colour_mode, marks);
     let drawn = (detail.display != "Wireframe")
         .then(|| hidden(camera, &cut))
         .flatten();
@@ -82,6 +82,7 @@ pub(super) fn detail_marks(
     for (object, layer) in others {
         marks_of(state, object, layer, placing, fields, colour_mode, marks);
     }
+    unhatched
 }
 
 /// Splits a detail's printed objects into the solids and curves that its planes leave, and the
@@ -292,7 +293,7 @@ fn fill_marks(
     placing: &Placing<'_>,
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
-) {
+) -> Vec<String> {
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {
@@ -321,7 +322,9 @@ fn fill_marks(
         }
     }
     if plan::is_plan(cuts) {
-        plan_marks(state, detail, cuts, placing, colour_mode, marks);
+        plan_marks(state, detail, cuts, placing, colour_mode, marks)
+    } else {
+        Vec::new()
     }
 }
 
@@ -336,7 +339,8 @@ fn plan_marks(
     placing: &Placing<'_>,
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
-) {
+) -> Vec<String> {
+    let mut unhatched = Vec::new();
     let denominator = detail
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
@@ -348,6 +352,7 @@ fn plan_marks(
         let Some(plan) = plan::placed(state, object) else {
             continue;
         };
+        plan::unhatched(&plan.regions, &mut unhatched);
         let style = style_of(state, object, layer, colour_mode);
         plan::region_marks(
             &plan.regions,
@@ -366,6 +371,7 @@ fn plan_marks(
             }
         }
     }
+    unhatched
 }
 
 /// Adds each run of points as a line in the style of its object.

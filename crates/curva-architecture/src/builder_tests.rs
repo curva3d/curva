@@ -1,6 +1,7 @@
 use super::*;
 use crate::doors::DoorSize;
 use crate::walls::Alignment;
+use crate::walls::WallSettings;
 use curva_document::Unit;
 use curva_document::opo::{Host, OpoObject};
 
@@ -469,6 +470,187 @@ fn a_door_of_its_own_size_cuts_its_own_opening() {
     );
 }
 
+#[test]
+fn an_edit_of_a_walls_height_rebuilds_it_and_one_undo_puts_it_back() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    // 3.0 m, from the 2.7 m the wall had: the values hold metres, as OPO's do.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("unconnected_height".into(), serde_json::json!(3.0));
+    });
+    let after = volume(&shapes(&doc, wall));
+    let want = before * 3000.0 / 2700.0;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+    assert!(doc.undo(), "the edit is an undo step");
+    let restored = volume(&shapes(&doc, wall));
+    assert!((restored - before).abs() < 1e-6 * before, "{restored}");
+    // The wall keeps the 2.7 m it had: the edit is what the undo takes back.
+    let height = doc
+        .opo_object(wall)
+        .and_then(|o| o.values.get("unconnected_height"))
+        .and_then(serde_json::Value::as_f64);
+    assert_eq!(height, Some(2.7));
+}
+
+#[test]
+fn flipping_a_door_is_one_undo_step() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    let flipped = |doc: &Document| {
+        doc.opo_object(door)
+            .and_then(|o| o.host)
+            .is_some_and(|h| h.swing_flipped)
+    };
+    assert!(!flipped(&doc));
+    doc.edit_opo(door, |object| {
+        if let Some(host) = object.host.as_mut() {
+            host.swing_flipped = true;
+        }
+    });
+    assert!(flipped(&doc), "the door swings the other way");
+    assert!(doc.undo());
+    assert!(!flipped(&doc), "one undo puts the swing back");
+}
+
+#[test]
+fn an_edit_that_changes_nothing_is_no_undo_step() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    doc.edit_opo(wall, |_| {});
+    assert!(!doc.undo(), "nothing to undo");
+}
+
+/// A wall's default value for one OPO parameter.
+fn wall_default(name: &str) -> serde_json::Value {
+    crate::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .expect("a wall parameter")
+        .default
+}
+
+/// The lowest and highest point of a wall's solids, in the document's unit (millimetres here).
+fn wall_extent(doc: &Document, wall: u64) -> (Point, Point) {
+    bounds(&solids(doc, wall))
+}
+
+#[test]
+fn a_layers_thickness_changes_the_wall_in_3d() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let before = volume(&shapes(&doc, wall));
+    let mut layers = wall_default("layers");
+    let thicknesses = |layers: &serde_json::Value| -> Vec<f64> {
+        layers
+            .as_array()
+            .expect("layers")
+            .iter()
+            .map(|l| l["thickness"].as_f64().expect("a thickness"))
+            .collect()
+    };
+    let default_total: f64 = thicknesses(&layers).iter().sum();
+    let first = thicknesses(&layers)[0];
+    layers.as_array_mut().expect("layers")[0]["thickness"] = serde_json::json!(first * 2.0);
+    doc.edit_opo(wall, |object| {
+        object.values.insert("layers".into(), layers.clone());
+    });
+    let after = volume(&shapes(&doc, wall));
+    // The wall is as thick as its layers now: the first one doubled, so the thickness grows by it.
+    let want = before * (default_total + first) / default_total;
+    assert!((after - want).abs() < 1e-6 * want, "{after} vs {want}");
+}
+
+#[test]
+fn the_alignment_moves_the_wall_across_the_drawn_line() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (centre_lo, centre_hi) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    let (lo, hi) = wall_extent(&doc, wall);
+    // Same thickness, but it no longer straddles the line.
+    assert!(((hi[1] - lo[1]) - (centre_hi[1] - centre_lo[1])).abs() < 1e-6);
+    assert!(
+        (lo[1] - centre_lo[1]).abs() > 1.0,
+        "{lo:?} vs {centre_lo:?}"
+    );
+}
+
+#[test]
+fn a_base_offset_lifts_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let (base, _) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("base_offset".into(), serde_json::json!(0.5));
+    });
+    let (lifted, _) = wall_extent(&doc, wall);
+    assert!(
+        (lifted[2] - base[2] - 500.0).abs() < 1e-6,
+        "{lifted:?} vs {base:?}"
+    );
+}
+
+#[test]
+fn a_top_offset_raises_the_wall() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    // A top offset is for a wall topped by its storey, not by its own height.
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_mode".into(), serde_json::json!("storey"));
+    });
+    let (_, top) = wall_extent(&doc, wall);
+    doc.edit_opo(wall, |object| {
+        object
+            .values
+            .insert("top_offset".into(), serde_json::json!(0.5));
+    });
+    let (_, raised) = wall_extent(&doc, wall);
+    assert!(
+        (raised[2] - top[2] - 500.0).abs() < 1e-6,
+        "{raised:?} vs {top:?}"
+    );
+}
+
 /// The extent of shapes along each axis: their overall size.
 fn extent(shapes: &[Shape]) -> [f64; 3] {
     let (lo, hi) = bounds(shapes);
@@ -552,4 +734,236 @@ fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
         (swing_grow - 100.0).abs() < 1.0,
         "the swing grew {swing_grow}"
     );
+}
+
+#[test]
+fn one_core_and_all_cores_build_the_same_house() {
+    // Two walls and two doors, built on one thread and on two. The walls are
+    // independent, so the solids, their order, their volumes and their hatches must match.
+    let corners: [curva_kernel::Point; 4] = [
+        [0.0, 0.0, 0.0],
+        [8000.0, 0.0, 0.0],
+        [8000.0, 6000.0, 0.0],
+        [0.0, 6000.0, 0.0],
+    ];
+    let runs: Vec<crate::walls::Run> = (0..2)
+        .map(|i| {
+            (
+                vec![corners[i], corners[(i + 1) % 4]],
+                crate::walls::WallSettings::default(),
+                serde_json::Map::new(),
+            )
+        })
+        .collect();
+    let door = |wall, at| crate::doors::DoorPlacement {
+        wall,
+        at,
+        hinge_flipped: false,
+        swing_flipped: false,
+        size: DoorSize::default(),
+    };
+    let doors = [door(0, 1500.0), door(1, 3000.0)];
+    let one = crate::walls::build_runs_on(&runs, &doors, crate::walls::Detail::Medium, 1)
+        .expect("builds on one core");
+    let all = crate::walls::build_runs_on(&runs, &doors, crate::walls::Detail::Medium, 2)
+        .expect("builds on four cores");
+    assert_eq!(one.solids.len(), 2, "one solid per wall");
+    assert_eq!(one.solids.len(), all.solids.len(), "solids");
+    assert_eq!(one.doors.len(), all.doors.len(), "door bodies");
+    assert_eq!(one.symbols.len(), all.symbols.len(), "plan symbols");
+    // The report counts work, and identical pieces are reused within one thread's chunk, so its
+    // extrusion and reuse counts depend on the thread count. What was built must not: no cut
+    // failed on either, and the booleans are the same.
+    assert_eq!(one.report.failed, all.report.failed, "cuts that failed");
+    assert!(
+        one.report.failed.is_empty(),
+        "no cut failed: {:?}",
+        one.report.failed
+    );
+    assert_eq!(one.report.booleans, all.report.booleans, "booleans");
+    for (a, b) in one
+        .solids
+        .iter()
+        .zip(&all.solids)
+        .chain(one.doors.iter().zip(&all.doors))
+    {
+        let (va, vb) = (a.volume().expect("a volume"), b.volume().expect("a volume"));
+        assert!(
+            (va - vb).abs() <= 1e-9 * va.abs().max(1.0),
+            "volume {va} and {vb}"
+        );
+        assert_eq!(
+            a.bounds().expect("bounds"),
+            b.bounds().expect("bounds"),
+            "bounds"
+        );
+    }
+    assert_eq!(one.hatches.len(), all.hatches.len(), "hatches");
+    for (a, b) in one.hatches.iter().zip(&all.hatches) {
+        assert_eq!(
+            (a.layer, &a.material, a.loops.len()),
+            (b.layer, &b.material, b.loops.len())
+        );
+    }
+    // Solids built on the walls' threads, each on an engine of its own, work on this thread
+    // afterwards: a boolean with a door's solid, and meshing.
+    let cut = all.solids[0]
+        .combined(&all.doors[0], curva_kernel::Combine::Difference)
+        .expect("a boolean on a solid built on another thread");
+    assert!(cut.is_some(), "the wall with its door cut away");
+    let mesh = all.solids[1]
+        .mesh()
+        .expect("meshes a solid built on another thread");
+    assert!(!mesh.triangles.is_empty(), "the mesh has triangles");
+    // A document whose walls and doors were built on the threads saves and reopens with the same
+    // solids: the same volume and bounds for its wall, as a user sees them.
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let before = shapes(&doc, wall);
+    let folder = std::env::temp_dir().join(format!("curva-threads-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("house.curva");
+    doc.save(&path).expect("saves");
+    let reopened = Document::open(&path).expect("reopens");
+    let after = shapes(&reopened, wall);
+    std::fs::remove_dir_all(&folder).expect("removes the folder");
+    let (va, vb) = (volume(&before), volume(&after));
+    assert!(
+        (va - vb).abs() <= 1e-9 * va.abs().max(1.0),
+        "volume {va} and {vb}"
+    );
+    assert_eq!(bounds(&before), bounds(&after), "bounds after reopening");
+}
+
+/// A wall that cannot be rebuilt (height 0) is said once, however many refreshes follow while it
+/// stays so, as a drag's frames do; a rebuild that builds again ends it, and a new failure is said.
+#[test]
+fn a_wall_that_cannot_be_rebuilt_is_said_once_until_it_builds_again() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let (mut doc, wall, _) = house(Unit::Millimetres, broken, ALONG_X.to_vec(), &[]);
+    let said = || log_file::take_said();
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(said(), once, "the first failure is said");
+    for _ in 0..5 {
+        doc.refresh_history();
+    }
+    assert!(
+        said().is_empty(),
+        "later refreshes of the same failure say nothing"
+    );
+
+    doc.edit_opo(wall, |o| o.values = WallSettings::default().values());
+    doc.refresh_history();
+    assert!(said().is_empty(), "a wall that builds says nothing");
+
+    doc.edit_opo(wall, |o| o.values = broken.values());
+    doc.refresh_history();
+    assert_eq!(said(), once, "a new failure, after it built, is said again");
+}
+
+/// A second wall that cannot be rebuilt is said while the first one still fails: the first is not
+/// the only failure the user must hear about.
+#[test]
+fn a_second_wall_that_cannot_be_rebuilt_is_said_while_the_first_still_fails() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut first = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    first.values = broken.values();
+    doc.add_opo(first);
+    let mut second = OpoObject::new(WALL_TYPE)
+        .with_input(PATH, vec![[0.0, 10000.0, 0.0], [5000.0, 10000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(log_file::take_said(), once, "the first wall is said");
+    doc.edit_opo(second, |o| o.values = broken.values());
+    doc.refresh_history();
+    assert_eq!(log_file::take_said(), once, "the second wall is said too");
+}
+
+/// After the failing wall is deleted, a new failure is said again: deleting it must not quieten
+/// the walls that come after.
+#[test]
+fn a_failure_is_said_again_after_the_failing_wall_is_deleted() {
+    use curva_document::log_file;
+    let broken = WallSettings {
+        height: 0.0,
+        ..WallSettings::default()
+    };
+    let (mut doc, wall, _) = house(Unit::Millimetres, broken, ALONG_X.to_vec(), &[]);
+    let once = vec![(NOT_REBUILT, Vec::new())];
+    assert_eq!(log_file::take_said(), once, "the failure is said");
+    doc.remove(&[wall]);
+    doc.refresh_history();
+    assert!(
+        log_file::take_said().is_empty(),
+        "deleting the wall says nothing"
+    );
+    let mut next = OpoObject::new(WALL_TYPE)
+        .with_input(PATH, vec![[0.0, 10000.0, 0.0], [5000.0, 10000.0, 0.0]]);
+    next.values = broken.values();
+    doc.add_opo(next);
+    doc.refresh_history();
+    assert_eq!(
+        log_file::take_said(),
+        once,
+        "a new failure is said after the deletion"
+    );
+}
+
+/// The log names the groups that are new; a group already failing is not logged again.
+#[test]
+fn only_a_new_failing_group_is_logged() {
+    let failed = vec![(vec![7], "height 0 mm".to_string())];
+    assert_eq!(new_failures_log(&[7], &failed), None);
+    let both = vec![
+        (vec![7], "height 0 mm".to_string()),
+        (vec![9], "height -1 mm".to_string()),
+    ];
+    let line = new_failures_log(&[7], &both).expect("9 is new");
+    assert!(
+        line.contains("[9]") && line.contains("height -1 mm"),
+        "{line}"
+    );
+    assert!(!line.contains("height 0 mm"), "{line}");
+}
+
+/// The hand-computed volume of a wall of `length` mm, 230 mm thick and 2700 mm high, with a
+/// door of 900 x 2100 mm in it (mm^3).
+fn hand_volume_with_door(length: f64) -> f64 {
+    length * 230.0 * 2700.0 - 900.0 * 2100.0 * 230.0
+}
+
+#[test]
+fn a_wall_with_a_door_has_its_hand_computed_volume_at_5_m_and_50_m() {
+    for length in [5000.0, 50000.0] {
+        let path = vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]];
+        let (doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            path,
+            &[Host::new(0, 2500.0)],
+        );
+        let expected = hand_volume_with_door(length);
+        let built = volume(&shapes(&doc, wall));
+        assert!(
+            (built - expected).abs() <= 1e-9 * expected,
+            "{length} mm wall: built {built}, expected {expected}"
+        );
+    }
 }

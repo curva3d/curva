@@ -65,7 +65,7 @@ impl Recipe for PlanarMesh {
 
 /// Whether the corners of a closed outline all lie in one plane. Newell's normal gives the plane,
 /// and a corner is in it when its distance from the plane is within rounding of the outline's size.
-fn is_flat(points: &[Point]) -> bool {
+pub(super) fn is_flat(points: &[Point]) -> bool {
     let mut normal = [0.0_f64; 3];
     for (i, a) in points.iter().enumerate() {
         let b = points[(i + 1) % points.len()];

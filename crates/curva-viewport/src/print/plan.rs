@@ -147,6 +147,17 @@ pub fn solid_plan(state: &State, object: &Object) -> Option<SolidPlan> {
     Some(solids)
 }
 
+/// Adds the materials of a plan's regions that have no hatch definition to `names`, each once. Such
+/// a region has no fill, only its outline (see `region_marks`), so the drawing names the material.
+pub(super) fn unhatched(regions: &[PlanHatch], names: &mut Vec<String>) {
+    for region in regions {
+        let material = &region.hatch.material;
+        if region.hatch.spec.is_none() && !region.loops.is_empty() && !names.contains(material) {
+            names.push(material.clone());
+        }
+    }
+}
+
 /// Appends the marks of a plan's regions, at the detail's scale `denominator`: a solid fill in its
 /// colour, or a hatch of lines in its pattern, starting at the model's origin. A region whose
 /// material the object does not define has no fill, and its outline is still drawn as a line.

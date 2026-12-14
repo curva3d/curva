@@ -31,6 +31,7 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
@@ -791,6 +792,10 @@ impl Document {
         Ok(doc)
     }
 }
+
+/// Set once the model has been drawn for the first time (#1190): background repairs then use the
+/// cores the opening does not need.
+pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 mod tests {

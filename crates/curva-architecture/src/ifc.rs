@@ -1,0 +1,768 @@
+//! A drawn building as IFC (`curva-ifc`, spec `docs/specs/ifc-writer-port.md` §3). Each wall is
+//! OPO's joined outline with no door cut in it (`build_scene` with no placements), so the corners
+//! and T junctions are the ones on screen. Each door becomes an opening in the wall it is in.
+//!
+//! Written without a build (the holding rule): it is checked only when it compiles and its tests
+//! run.
+
+use crate::convert::MM;
+use crate::doors::{self, DOOR_TYPE, DoorSize};
+use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
+use curva_document::opo::PATH;
+use curva_document::{Document, Shape};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Wall};
+use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
+use serde_json::{Map, Value};
+
+/// The drawn walls and doors as an IFC building on one storey. `runs` are the walls' corners in
+/// millimetres, as [`walls::build_runs`] takes them; `doors` name their wall by the position of
+/// its straight piece in `runs` (as [`DoorPlacement::wall`] does).
+///
+/// # Errors
+/// As [`walls::build_runs`] for the walls and doors; and when a wall is not one straight
+/// extrusion or has a hole, so its outline is not one plain boundary.
+pub fn building(
+    name: &str,
+    storey: &str,
+    time_stamp: &str,
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+) -> Result<Building, WallError> {
+    let (paths, bases, counted) = walls::pieces(runs);
+    let (library, wall) = walls::wall_type()?;
+    let evaluated = paths
+        .iter()
+        .map(|(path, values)| {
+            let mut inputs = Map::new();
+            inputs.insert("path".into(), Value::clone(path));
+            wall.evaluate(library, values, &inputs, None)
+                .map_err(failed)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let refs: Vec<_> = evaluated.iter().collect();
+    // No doors cut: the walls as OPO joins them, which is what the outlines are taken from.
+    let no_doors: Vec<Placement<'_, '_>> = Vec::new();
+    let scene = build_scene(&refs, &no_doors, detail.lod()).map_err(failed)?;
+    let (door_objects, _placed) = doors::evaluate(doors, &counted, &evaluated)?;
+    let mut built = Vec::new();
+    // The layer sets of walls that have a type of their own, in the order they first appear.
+    let mut own_types: Vec<Value> = Vec::new();
+    for (k, piece) in counted.iter().enumerate() {
+        let Some((i, a, b, _flip)) = *piece else {
+            continue;
+        };
+        let object = scene
+            .walls
+            .get(i)
+            .ok_or_else(|| WallError("a wall is missing from the scene".into()))?;
+        let (footprint, direction) = footprint_of(&object.body, a, b)?;
+        // The wall type's own total (OPO's `sum(layers.thickness)`, metres), not the footprint's
+        // width: a mitred corner, a T or a curve would make that width wrong.
+        let thickness = evaluated[i]
+            .value("total_thickness")
+            .map_err(failed)?
+            .as_f64()
+            .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
+            * MM;
+        let openings = openings_of(k, doors, &door_objects)?;
+        let values = &paths[i].1;
+        built.push(Wall {
+            name: format!("Wall {}", built.len() + 1),
+            type_name: wall_type_name(values, &mut own_types),
+            start: [a[0] * MM, a[1] * MM],
+            end: [b[0] * MM, b[1] * MM],
+            base: bases[i],
+            height: direction[2] * MM,
+            thickness,
+            openings,
+            is_external: values.get("is_external").and_then(Value::as_bool),
+            footprint: Some(footprint),
+            layers: wall_layers(values),
+            load_bearing: values.get("load_bearing").and_then(Value::as_bool),
+            layer_offset: layer_offset(values, thickness),
+        });
+    }
+    Ok(Building {
+        name: name.into(),
+        storey: storey.into(),
+        walls: built,
+        time_stamp: time_stamp.into(),
+    })
+}
+
+/// One OPO curve in the wall's own plan frame, in millimetres: x along the wall from its drawn start
+/// `a` (metres) in direction `u`, y across it to the left. Degree, knots and weights are kept, so
+/// arcs stay exact.
+fn in_wall(c: &NurbsCurve, a: [f64; 2], u: [f64; 2]) -> Nurbs {
+    let points = c
+        .points
+        .iter()
+        .map(|p| {
+            let (dx, dy) = (p[0] - a[0], p[1] - a[1]);
+            [(dx * u[0] + dy * u[1]) * MM, (dy * u[0] - dx * u[1]) * MM]
+        })
+        .collect();
+    Nurbs {
+        degree: c.degree,
+        knots: c.knots.clone(),
+        points,
+        weights: c.weights.clone(),
+    }
+}
+
+/// Whether an IFC door's hinge is on the left, from Curva's hinge flag. The door object's own
+/// operation expression reads its default flip (left), because Curva mirrors the door's geometry
+/// itself (doors.rs: `sx`), so the flag is the source. Unflipped, the hinge is at the object's
+/// negative x, which is the left (`SINGLE_SWING_LEFT`, as OPO's door fixtures write it).
+fn hinge_left(hinge_flipped: bool) -> bool {
+    !hinge_flipped
+}
+
+/// The lowest and highest value of one coordinate of a set of points (zero, zero when empty).
+fn bounds(points: &[[f64; 3]], axis: usize) -> (f64, f64) {
+    let lo = points.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
+    let hi = points
+        .iter()
+        .map(|p| p[axis])
+        .fold(f64::NEG_INFINITY, f64::max);
+    if lo.is_finite() { (lo, hi) } else { (0.0, 0.0) }
+}
+
+/// What an export wrote: the IFC file, as bytes, and what the document had that the file leaves
+/// out, one line each (so the caller can tell the user without guessing).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Export {
+    /// The IFC 4.3 file, STEP text in UTF-8.
+    pub bytes: Vec<u8>,
+    /// Each thing in the document the file does not contain, and why.
+    pub left_out: Vec<String>,
+}
+
+/// The document's walls and the doors in them as an IFC file on one storey. Walls and doors are
+/// read the way the builder reads them (the same paths, settings and piece counts), so the file
+/// matches what is on screen. Anything else in the document is left out and listed. `time_stamp`
+/// is the file's creation time (ISO 8601), from the caller.
+///
+/// # Errors
+/// As [`building`] for the walls and doors.
+/// The walls and doors the export writes, as [`building`] takes them, and what is left out.
+fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
+    let mut left_out = Vec::new();
+    let mut runs: Vec<Run> = Vec::new();
+    let mut wall_ids = Vec::new();
+    for object in &doc.state().objects {
+        let id = object.id;
+        match &object.shape {
+            Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
+                Some(path) if path.len() >= 2 => {
+                    wall_ids.push(id);
+                    runs.push(walls::run_of(path.clone(), &o.values));
+                }
+                _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
+            },
+            // Doors are written inside their walls below.
+            Shape::Opo(o) if o.opo_type == DOOR_TYPE => {}
+            Shape::Opo(o) => left_out.push(format!(
+                "object {id}: OPO type \"{}\" is not a wall or door, so it is left out",
+                o.opo_type
+            )),
+            _ => left_out.push(format!(
+                "object {id}: not a wall or door (lines, bodies, text and the like), so it is left out"
+            )),
+        }
+    }
+    // Each door, in the piece of its wall it sits in. The piece numbers count as the walls'
+    // pieces do: each wall's segments in order, after the walls before it.
+    let mut doors = Vec::new();
+    let mut first_piece = 0;
+    let mut piece_of_wall: Vec<(u64, usize)> = Vec::new();
+    for (k, id) in wall_ids.iter().enumerate() {
+        piece_of_wall.push((*id, first_piece));
+        first_piece += runs[k].0.len() - 1;
+    }
+    for object in &doc.state().objects {
+        let Shape::Opo(o) = &object.shape else {
+            continue;
+        };
+        if o.opo_type != DOOR_TYPE {
+            continue;
+        }
+        let id = object.id;
+        let Some(host) = o.host else {
+            left_out.push(format!("door {id}: it is not in a wall, so it is left out"));
+            continue;
+        };
+        let Some(&(_, base)) = piece_of_wall.iter().find(|(w, _)| *w == host.wall) else {
+            left_out.push(format!(
+                "door {id}: its wall is not exported, so it is left out"
+            ));
+            continue;
+        };
+        let k = wall_ids.iter().position(|w| *w == host.wall).unwrap_or(0);
+        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance) else {
+            left_out.push(format!(
+                "door {id}: it lies outside its wall, so it is left out"
+            ));
+            continue;
+        };
+        doors.push(DoorPlacement {
+            wall: base + piece,
+            at,
+            hinge_flipped: host.hinge_flipped,
+            swing_flipped: host.swing_flipped,
+            size: DoorSize::from_values(&o.values),
+        });
+    }
+    (runs, doors, left_out)
+}
+
+/// The IFC file of the document, as the export writes it.
+///
+/// # Errors
+/// As [`building`] for the walls and doors.
+pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
+    let (runs, doors, left_out) = exported(doc);
+    let built = building(
+        "Curva model",
+        "Ground floor",
+        time_stamp,
+        &runs,
+        &doors,
+        Detail::default(),
+    )?;
+    Ok(Export {
+        bytes: curva_ifc::reference_view(&built).into_bytes(),
+        left_out,
+    })
+}
+
+/// The openings a wall gets from the doors placed in it: each door's void, in millimetres.
+fn openings_of(
+    k: usize,
+    doors: &[DoorPlacement],
+    door_objects: &[Evaluated<'static>],
+) -> Result<Vec<Opening>, WallError> {
+    let mut openings = Vec::new();
+    for (j, door) in doors.iter().enumerate() {
+        if door.wall != k {
+            continue;
+        }
+        let mut void = Vec::new();
+        if let Some(body) = door_objects[j].void().map_err(failed)? {
+            doors::body_points(&body, &mut void);
+        }
+        let (x_lo, x_hi) = bounds(&void, 0);
+        let (z_lo, z_hi) = bounds(&void, 2);
+        let width = (x_hi - x_lo) * MM;
+        openings.push(Opening {
+            // `at` is the door's middle, from the start of its piece as drawn (millimetres).
+            along: door.at - width / 2.0,
+            width,
+            sill: z_lo * MM,
+            height: (z_hi - z_lo) * MM,
+            door: Some(format!("Door {}", j + 1)),
+            hinge_left: hinge_left(door.hinge_flipped),
+        });
+    }
+    Ok(openings)
+}
+
+/// A wall's plain outline in its own plan frame, and its extrusion direction (metres). Fails for
+/// a wall that is not one straight-up extrusion without holes.
+/// The layers of a wall's type, in the order the type gives them (front to back, as OPO keeps
+/// them), in millimetres. Empty when the wall has no layers, or when one is missing its material or
+/// thickness: nothing is guessed for it.
+fn wall_layers(values: &Map<String, Value>) -> Vec<Layer> {
+    let Some(layers) = values.get("layers").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    layers
+        .iter()
+        .map(|layer| {
+            let material = layer.get("material").and_then(Value::as_str)?;
+            let thickness = layer.get("thickness").and_then(Value::as_f64)?;
+            Some(Layer {
+                material: material.to_owned(),
+                thickness: thickness * MM,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
+}
+
+/// The distance in millimetres from the wall's path to its front face (the left face as drawn),
+/// positive to the left, for the wall's location line. The layers run from the front face toward
+/// the right. A core line needs the type's core layer (the first with `core`) to place it; without
+/// one, or for a line that is not known, there is no offset (`None`): the wall then gets no layer
+/// set usage rather than a guessed one.
+fn layer_offset(values: &Map<String, Value>, thickness: f64) -> Option<f64> {
+    let core = || -> Option<(f64, f64)> {
+        let mut before = 0.0;
+        for layer in values.get("layers")?.as_array()? {
+            let t = layer.get("thickness")?.as_f64()? * MM;
+            if layer.get("core").and_then(Value::as_bool) == Some(true) {
+                return Some((before, t));
+            }
+            before += t;
+        }
+        None
+    };
+    match values.get("location_line")?.as_str()? {
+        "wall_centre" => Some(thickness / 2.0),
+        "finish_left" => Some(0.0),
+        "finish_right" => Some(thickness),
+        "core_centre" => core().map(|(before, t)| before + t / 2.0),
+        "core_left" => core().map(|(before, _)| before),
+        "core_right" => core().map(|(before, t)| before + t),
+        _ => None,
+    }
+}
+
+/// The IFC wall type's name for a wall with these values: the library type whose layers the wall
+/// has; the default wall type's name when it has no layers; else a type of its own for its layers,
+/// numbered in the order such walls appear.
+fn wall_type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
+    let Some(layers) = values.get("layers") else {
+        return walls::WALL_TYPE_NAME.into();
+    };
+    let library = crate::wall_types::wall_types()
+        .into_iter()
+        .skip(1)
+        .find(|t| t.values.get("layers") == Some(layers));
+    if let Some(library) = library {
+        return library.name;
+    }
+    let n = match own.iter().position(|l| l == layers) {
+        Some(n) => n,
+        None => {
+            own.push(layers.clone());
+            own.len() - 1
+        }
+    };
+    format!("{} (custom {})", walls::WALL_TYPE_NAME, n + 1)
+}
+
+fn footprint_of(
+    body: &OpoBody,
+    a: [f64; 2],
+    b: [f64; 2],
+) -> Result<(Footprint, [f64; 3]), WallError> {
+    let OpoBody::Extrusion {
+        outer,
+        holes,
+        direction,
+    } = body
+    else {
+        return Err(WallError(
+            "a wall is not one extrusion, so it has no plain outline".into(),
+        ));
+    };
+    if !holes.is_empty() {
+        return Err(WallError("a wall with a hole has no plain outline".into()));
+    }
+    if direction[0] != 0.0 || direction[1] != 0.0 || direction[2] <= 0.0 {
+        return Err(WallError("a wall is not extruded straight up".into()));
+    }
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let footprint = Footprint {
+        curves: outer.0.iter().map(|c| in_wall(c, a, u)).collect(),
+    };
+    Ok((footprint, *direction))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::walls::WallSettings;
+    use geo::{Area, BooleanOps, Coord, LineString, Polygon};
+
+    /// Each wall names its library type when it has that type's layers, the default wall type
+    /// when it has no layers, and its own type when its layers were changed by hand. The file
+    /// carries those names.
+    #[test]
+    fn each_wall_names_its_library_type_or_its_own() {
+        let concrete = crate::wall_types::wall_type_values("Concrete 200").expect("a type");
+        let mut changed = concrete.clone();
+        let mut layers = changed["layers"].as_array().expect("layers").clone();
+        layers[0]["thickness"] = serde_json::json!(0.4);
+        changed.insert("layers".into(), Value::Array(layers));
+        let runs = [
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                settings(),
+                concrete,
+            ),
+            (
+                vec![[0.0, 3000.0, 0.0], [5000.0, 3000.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+            (
+                vec![[0.0, 6000.0, 0.0], [5000.0, 6000.0, 0.0]],
+                settings(),
+                changed,
+            ),
+        ];
+        let built = building(
+            "House",
+            "Ground floor",
+            "2026-12-14T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the walls build");
+        let names: Vec<&str> = built.walls.iter().map(|w| w.type_name.as_str()).collect();
+        assert_eq!(names, ["Concrete 200", "Wall", "Wall (custom 1)"]);
+        let text = curva_ifc::reference_view(&built);
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 3, "{text}");
+        for name in ["'Concrete 200'", "'Wall'", "'Wall (custom 1)'"] {
+            assert!(text.contains(name), "{name} missing:\n{text}");
+        }
+    }
+
+    fn settings() -> WallSettings {
+        WallSettings {
+            height: 2700.0,
+            ..WallSettings::default()
+        }
+    }
+
+    /// The house: an L corner, a wall meeting the first at a T, and one door in the first wall, at
+    /// A wall whose own stored layers are thicker than its settings give is written as the
+    /// builder builds it on screen: the layers win, as in the builder.
+    #[test]
+    fn a_wall_with_its_own_layers_is_exported_as_it_is_built() {
+        let mut values = Map::new();
+        values.insert(
+            "layers".into(),
+            serde_json::json!([
+                {"material": "concrete_block", "thickness": 0.3, "function": "structure", "core": true}
+            ]),
+        );
+        let run = walls::run_of(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], &values);
+        let runs = std::slice::from_ref(&run);
+        let on_screen = walls::build_runs(runs, &[], Detail::default()).expect("built");
+        let (lo, hi) = on_screen.solids[0].bounds().expect("bounds");
+        let exported = building(
+            "Curva model",
+            "Ground floor",
+            "t",
+            runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("building");
+        let wall = &exported.walls[0];
+        assert!(
+            (wall.thickness - (hi[1] - lo[1])).abs() < 1e-6,
+            "exported {} mm, on screen {} mm",
+            wall.thickness,
+            hi[1] - lo[1]
+        );
+        assert!(
+            ((hi[0] - lo[0]) - (wall.end[0] - wall.start[0]).abs()).abs() < 1.0,
+            "exported length differs from the wall on screen"
+        );
+    }
+
+    /// 1 m from its start.
+    fn house() -> Building {
+        let runs = vec![
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+            (
+                vec![[2500.0, 0.0, 0.0], [2500.0, 3000.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+        ];
+        let doors = [DoorPlacement {
+            wall: 0,
+            at: 1000.0,
+            hinge_flipped: false,
+            swing_flipped: false,
+            size: DoorSize::default(),
+        }];
+        building(
+            "House",
+            "Ground floor",
+            "2026-12-13T00:00:00",
+            &runs,
+            &doors,
+            Detail::default(),
+        )
+        .expect("the house builds")
+    }
+
+    /// A wall's plan outline in millimetres, from its footprint's control points (exact for the
+    /// straight walls of this house).
+    fn plan(wall: &Wall) -> Polygon<f64> {
+        let footprint = wall.footprint.as_ref().expect("a footprint");
+        let (dx, dy) = (wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+        let len = dx.hypot(dy);
+        let (u, v) = ([dx / len, dy / len], [-dy / len, dx / len]);
+        let points: Vec<Coord<f64>> = footprint
+            .curves
+            .iter()
+            .flat_map(|c| c.points.iter())
+            .map(|p| Coord {
+                x: wall.start[0] + p[0] * u[0] + p[1] * v[0],
+                y: wall.start[1] + p[0] * u[1] + p[1] * v[1],
+            })
+            .collect();
+        Polygon::new(LineString::from(points), vec![])
+    }
+
+    #[test]
+    fn walls_meet_at_the_corner_and_the_t_without_overlapping() {
+        let plans: Vec<Polygon<f64>> = house().walls.iter().map(plan).collect();
+        assert_eq!(plans.len(), 3);
+        for i in 0..plans.len() {
+            for j in i + 1..plans.len() {
+                let overlap = plans[i].intersection(&plans[j]).unsigned_area();
+                assert!(overlap < 1.0, "walls {i} and {j} overlap by {overlap} mm²");
+            }
+        }
+    }
+
+    #[test]
+    fn the_house_writes_three_walls_and_one_door_in_one_opening() {
+        let text = curva_ifc::reference_view(&house());
+        assert_eq!(text.matches("=IFCWALL(").count(), 3);
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 1);
+        assert_eq!(text.matches("=IFCRELVOIDSELEMENT(").count(), 1);
+        assert_eq!(text.matches("=IFCRELFILLSELEMENT(").count(), 1);
+        // The house's outlines are straight: each wall's outline is one closed polyline of its
+        // corners with the first repeated, and no composite curve is written for it.
+        assert!(!text.contains("=IFCCOMPOSITECURVE("), "{text}");
+        let loops = closed_polylines(&text);
+        assert_eq!(loops.len(), 3, "{loops:?}");
+        for points in &loops {
+            assert!(points.len() >= 5, "{points:?}");
+            assert_eq!(points.first(), points.last(), "{points:?}");
+        }
+    }
+
+    /// The closed polylines in a file (each with at least five points, its first repeated last):
+    /// the points they list, as coordinates.
+    fn closed_polylines(text: &str) -> Vec<Vec<[f64; 2]>> {
+        let mut points = std::collections::HashMap::new();
+        for line in text.lines() {
+            let Some((id, rest)) = line.split_once("=IFCCARTESIANPOINT((") else {
+                continue;
+            };
+            let (Ok(id), Some(body)) = (
+                id.trim_start_matches('#').parse::<u32>(),
+                rest.split("))").next(),
+            ) else {
+                continue;
+            };
+            let mut parts = body.split(',').map(|v| v.trim().parse::<f64>());
+            if let (Some(Ok(x)), Some(Ok(y))) = (parts.next(), parts.next()) {
+                points.insert(id, [x, y]);
+            }
+        }
+        let mut loops = Vec::new();
+        for line in text.lines() {
+            let Some((_, rest)) = line.split_once("=IFCPOLYLINE((") else {
+                continue;
+            };
+            let body = rest.split("))").next().unwrap_or_default();
+            let mut loop_points = Vec::new();
+            for reference in body.split(',') {
+                let id = reference.trim().trim_start_matches('#').parse::<u32>().ok();
+                if let Some(point) = id.and_then(|id| points.get(&id)) {
+                    loop_points.push(*point);
+                }
+            }
+            if loop_points.len() >= 5 && loop_points.first() == loop_points.last() {
+                loops.push(loop_points);
+            }
+        }
+        loops
+    }
+
+    /// Truth table for the hinge (checked against OPO's door fixtures and doors.rs). The swing flag
+    /// does not change the IFC operation: `SINGLE_SWING_LEFT`/`RIGHT` give the hinge side only, and
+    /// the swing side is in the door's geometry.
+    #[test]
+    fn the_hinge_side_table_matches_the_door_object() {
+        // (hinge_flipped, swing_flipped) -> hinge_left
+        let table = [
+            (false, false, true),
+            (false, true, true),
+            (true, false, false),
+            (true, true, false),
+        ];
+        for (hinge, swing, expected) in table {
+            let _ = swing; // the swing does not reach the operation
+            assert_eq!(hinge_left(hinge), expected, "hinge {hinge}, swing {swing}");
+        }
+    }
+
+    #[test]
+    fn a_flipped_hinge_is_written_as_a_right_hand_swing() {
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            Map::new(),
+        )];
+        let doors = [DoorPlacement {
+            wall: 0,
+            at: 2500.0,
+            hinge_flipped: true,
+            swing_flipped: false,
+            size: DoorSize::default(),
+        }];
+        let b = building(
+            "Hinge",
+            "Ground floor",
+            "2026-12-13T00:00:00",
+            &runs,
+            &doors,
+            Detail::default(),
+        )
+        .expect("the wall builds");
+        let text = curva_ifc::reference_view(&b);
+        assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
+    }
+
+    #[test]
+    fn export_writes_the_wall_and_its_door_and_lists_what_it_leaves_out() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.add_opo(OpoObject::new("stair-flight"));
+        let export = export(&doc, "2026-12-13T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCWALL(").count(), 1);
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 1);
+        assert!(text.contains("FILE_NAME('curva.ifc','2026-12-13T00:00:00'"));
+        assert_eq!(export.left_out.len(), 1, "{:?}", export.left_out);
+        assert!(
+            export.left_out[0].contains("stair-flight"),
+            "{:?}",
+            export.left_out
+        );
+    }
+
+    #[test]
+    fn the_door_sits_where_it_was_drawn() {
+        let b = house();
+        let opening = &b.walls[0].openings[0];
+        assert!(opening.width > 0.0, "a door has a width");
+        // The opening's middle is the door's `at`, measured from the wall's start.
+        assert!(
+            (opening.along + opening.width / 2.0 - 1000.0).abs() < 1e-6,
+            "{opening:?}"
+        );
+        assert!(b.walls[1].openings.is_empty());
+    }
+}
+
+/// What a library wall type gives its IFC wall: layers, the offset of its layers, and its flags.
+#[cfg(test)]
+mod type_layers_tests {
+    use super::*;
+    use crate::wall_types::wall_type_values;
+    use crate::walls::WallSettings;
+
+    fn one_wall(name: &str) -> Wall {
+        let values = wall_type_values(name).expect("a type");
+        let runs = [(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            values,
+        )];
+        building(
+            "House",
+            "Ground floor",
+            "2026-12-14T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the wall builds")
+        .walls
+        .remove(0)
+    }
+
+    #[test]
+    fn a_concrete_wall_is_load_bearing_with_its_layer_centred_on_the_line() {
+        let wall = one_wall("Concrete 200");
+        assert_eq!(wall.load_bearing, Some(true));
+        assert_eq!(
+            wall.is_external, None,
+            "the type does not say, so nothing is written"
+        );
+        assert_eq!(
+            wall.layers,
+            [Layer {
+                material: "reinforced_concrete".into(),
+                thickness: 200.0
+            }]
+        );
+        assert_eq!(wall.layer_offset, Some(100.0));
+    }
+
+    #[test]
+    fn an_external_wall_gives_its_flags_and_its_layers_in_the_types_order() {
+        let wall = one_wall("External cavity wall, brick / insulation / block");
+        assert_eq!(wall.is_external, Some(true));
+        assert_eq!(wall.load_bearing, Some(true));
+        let materials: Vec<&str> = wall.layers.iter().map(|l| l.material.as_str()).collect();
+        assert_eq!(
+            materials,
+            ["brick_masonry", "mineral_wool", "concrete_block", "plaster"],
+            "the type's order: front to back, as OPO keeps it"
+        );
+        assert!((wall.layers[0].thickness - 102.5).abs() < 1e-6);
+    }
+
+    /// The distance from the path to the front face: the path's place in the layers, by its
+    /// location line. The external type's core is its concrete (after 130 mm of finish and
+    /// insulation, 200 mm thick).
+    #[test]
+    fn the_layers_are_placed_by_the_location_line() {
+        let offset = |line: &str| {
+            let mut values = wall_type_values("External, concrete 200 + 120 insulation and render")
+                .expect("a type");
+            values.insert("location_line".into(), serde_json::json!(line));
+            let runs = [(
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                WallSettings::default(),
+                values,
+            )];
+            building(
+                "House",
+                "Ground floor",
+                "2026-12-14T00:00:00",
+                &runs,
+                &[],
+                Detail::default(),
+            )
+            .expect("the wall builds")
+            .walls[0]
+                .layer_offset
+        };
+        let total = 345.0;
+        assert!((offset("wall_centre").expect("an offset") - total / 2.0).abs() < 1e-6);
+        assert!((offset("finish_left").expect("an offset") - 0.0).abs() < 1e-6);
+        assert!((offset("finish_right").expect("an offset") - total).abs() < 1e-6);
+        assert!((offset("core_left").expect("an offset") - 130.0).abs() < 1e-6);
+        assert!((offset("core_centre").expect("an offset") - 230.0).abs() < 1e-6);
+        assert!((offset("core_right").expect("an offset") - 330.0).abs() < 1e-6);
+        assert_eq!(offset("some_other_line"), None);
+    }
+}

@@ -1,4 +1,4 @@
-use super::super::layout_page;
+use super::super::{LayoutDrawing, layout_drawing, layout_page};
 use super::*;
 use curva_document::Document;
 use curva_document::blocks::moved_by;
@@ -602,6 +602,82 @@ fn a_placed_region_fills_where_it_stands() {
         xs.iter().all(|x| (110.0 - 1e-6..=120.0 + 1e-6).contains(x)),
         "{xs:?}"
     );
+}
+
+/// A plan whose regions are made-up materials with no hatch definition, each with its outline.
+fn regions_without_hatches(materials: &[&str]) -> PlanData {
+    let hatches = materials
+        .iter()
+        .map(|material| PlanHatch {
+            loops: vec![square(1000.0)],
+            layer: 0,
+            level: Level::Medium,
+            hatch: HatchDef {
+                material: (*material).to_owned(),
+                spec: None,
+            },
+        })
+        .collect();
+    PlanData {
+        hatches,
+        ..PlanData::default()
+    }
+}
+
+fn one_made_up_material(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    rebuilt(objects, Vec::new(), regions_without_hatches(&["made_up_one"]))
+}
+
+fn two_made_up_materials(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let materials = ["made_up_two", "made_up_one", "made_up_two"];
+    rebuilt(objects, Vec::new(), regions_without_hatches(&materials))
+}
+
+fn drawing_of(doc: &Document, sheet: u64) -> LayoutDrawing {
+    layout_drawing(doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap()
+}
+
+#[test]
+fn a_made_up_material_is_named_and_its_outline_still_prints() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(one_made_up_material));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert_eq!(drawing.unhatched, vec!["made_up_one".to_owned()]);
+    assert!(lines_from(&drawing.page.marks, door) > 0, "{:?}", drawing.page.marks);
+    assert!(fill_colours_from(&drawing.page.marks, door).is_empty());
+}
+
+#[test]
+fn two_made_up_materials_are_named_sorted_and_each_once() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(two_made_up_materials));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert_eq!(
+        drawing.unhatched,
+        vec!["made_up_one".to_owned(), "made_up_two".to_owned()]
+    );
+    assert!(lines_from(&drawing.page.marks, door) > 0, "{:?}", drawing.page.marks);
+}
+
+#[test]
+fn a_drawing_whose_materials_all_have_hatches_names_none() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(hatched_leaf));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert!(drawing.unhatched.is_empty(), "{:?}", drawing.unhatched);
+    assert!(lines_from(&drawing.page.marks, door) > 2, "{:?}", drawing.page.marks);
 }
 
 #[test]

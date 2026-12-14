@@ -68,6 +68,7 @@ impl<R: Recipe> RecipeCommand<R> {
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
             flipped: &self.flipped,
+            default_number: R::default_number,
         }
     }
 
@@ -88,6 +89,10 @@ impl<R: Recipe> RecipeCommand<R> {
                         listed == Some(true)
                             && remembered_point(doc, &key(R::NAME, o.name)).is_some()
                     }
+                    OptionKind::LastLine => {
+                        listed == Some(true)
+                            && remembered_line(doc, &key(R::NAME, o.name)).is_some()
+                    }
                     _ => listed != Some(false),
                 }
             })
@@ -103,6 +108,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Number(_)
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. }
+                    | OptionKind::SignedDistance { .. }
                     | OptionKind::Tolerance => {
                         format!("{}={}", o.name, cx.number(o.name))
                     }
@@ -117,7 +123,8 @@ impl<R: Recipe> RecipeCommand<R> {
                     | OptionKind::Finish
                     | OptionKind::Undo
                     | OptionKind::Act
-                    | OptionKind::Last => o.name.to_owned(),
+                    | OptionKind::Last
+                    | OptionKind::LastLine => o.name.to_owned(),
                 };
                 (o.name, label)
             })
@@ -383,7 +390,8 @@ impl<R: Recipe> RecipeCommand<R> {
         }
     }
 
-    /// Remembers the point answering each step that offers a [`OptionKind::Last`] option, for the
+    /// Remembers the point answering each step that offers a [`OptionKind::Last`] option, and the
+    /// points of each step and the next that offer a [`OptionKind::LastLine`] option, for the
     /// option to give in a later run. Only a run that finishes does this, so a cancelled one
     /// leaves the last point as it was, as in Rhino.
     fn remember_points(&self, doc: &mut Document) {
@@ -401,13 +409,35 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
             }
         }
+        for (index, step) in steps.iter().enumerate() {
+            let (Some(Value::Point(first)), Some(Value::Point(second))) =
+                (self.values.get(index), self.values.get(index + 1))
+            else {
+                continue;
+            };
+            for name in step.options.iter().flatten() {
+                if R::OPTIONS
+                    .iter()
+                    .any(|o| o.name == *name && o.kind == OptionKind::LastLine)
+                {
+                    let memory = key(R::NAME, name);
+                    remember_point(doc, &memory, *first);
+                    remember_point(doc, &second_key(&memory), *second);
+                }
+            }
+        }
     }
 
     /// Puts what was made into the model, and returns the ids of the objects added.
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let layers: Vec<Option<u64>> = made.derived.iter().map(|d| doc.layer_of(d.from)).collect();
+        let output_layer = made.output_layer;
+        let layers: Vec<Option<u64>> = made
+            .derived
+            .iter()
+            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+            .collect();
         for id in &made.remove {
             doc.remove(&[*id]);
         }
@@ -434,6 +464,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::UnlockAll => {
                     doc.unlock_all();
+                }
+                Edit::WallPath(wall, path) => {
+                    doc.edit_opo(wall, |o| {
+                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                    });
                 }
                 Edit::Group(ids) => {
                     doc.group(&ids);
@@ -573,6 +608,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 OptionKind::Number(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
                 | OptionKind::Tolerance,
             ) => {
                 self.typing_option = Some(name);
@@ -619,6 +655,12 @@ impl<R: Recipe> RecipeCommand<R> {
                 Some(point) => self.step(doc, Some(Answer::Point(point))),
                 None => self.ask(doc),
             },
+            Some(OptionKind::LastLine) => {
+                if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
+                    self.values.extend(line.map(Value::Point));
+                }
+                self.ask(doc)
+            }
             None => crate::commands::unexpected_step(),
         }
     }
