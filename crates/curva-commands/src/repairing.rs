@@ -22,10 +22,9 @@ impl Repairing {
         job.step("job.step.repair", Vec::new(), repairs.len());
         let queue = Arc::new(Mutex::new(repairs));
         let (send, healed) = std::sync::mpsc::channel();
-        let workers = std::thread::available_parallelism()
-            .map_or(1, usize::from)
-            .saturating_sub(1)
-            .max(1);
+        // Half the cores, at least one: healing competes with the meshing the opening waits for, so
+        // it leaves the other half to that (#1190).
+        let workers = (std::thread::available_parallelism().map_or(1, usize::from) / 2).max(1);
         for _ in 0..workers {
             let (queue, send, job) = (Arc::clone(&queue), send.clone(), job.clone());
             // Each on an engine of its own: on the shared one they wait on one another (#476).
