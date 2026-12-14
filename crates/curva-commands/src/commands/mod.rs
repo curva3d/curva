@@ -427,6 +427,7 @@ mod tests {
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
+        "ExtractConnectedMeshFaces",
         "ExtractMeshFacesByArea",
         "ExtractDuplicateMeshFaces",
         "ExtractMeshEdges",
