@@ -140,7 +140,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | ExtrudeSrf | partly | Straight out of the construction plane; `Direction`, `Solid=No`, `ToBoundary` and `SetBasePoint` to come |
 | Cap | done | Curva's own (`planar-capping`): solidcore leaves capped shells hollow |
 | BooleanUnion | partly | Options to come: `MergeCoplanarFaces` |
-| BooleanDifference | partly | Options to come: `DeleteCutters` |
+| BooleanDifference | done | |
 | BooleanIntersection | done | |
 | BooleanSplit | done | |
 | FilletEdge | partly | Options to come: `ShowRadius`, `NextRadius`, `ChainEdges`, `FaceEdges`, `PreviousEdgeSelection`, `TrimAndJoin`, `RailType`, `AddHandle`, `RemoveHandle`, `SetAll`, `LinkHandles` |
