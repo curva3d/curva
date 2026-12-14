@@ -169,6 +169,7 @@ prompt.rectangle.width = Width. Press Enter to use length
 prompt.rectangle.centre = Center of rectangle
 prompt.rectangle.side_end = End of first side
 prompt.rectangle.opposite = Point on the opposite side
+prompt.rectangle.radius = Radius for the rounded corners <{0}>
 done.rotate = Rotated {0} objects.
 done.scale = Scaled {0} objects.
 done.mirror = Mirrored {0} objects.
