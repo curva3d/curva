@@ -6,8 +6,9 @@
 //! joined curves are offset part by part. `OutputLayer` puts the copies on the current layer, or, by
 //! default and as before, on their input's layer (#514). `Loose` moves each vertex of a line or
 //! polyline along the segment that leaves it, as Rhino does (#514): `Corner` is not used with it,
-//! a round `Cap` is not done yet, and other curves are refused. Rhino's `Trim`, `Tolerance` and
-//! `InCPlane` are still to come (`docs/commands/rhino-reference.md`).
+//! a round `Cap` is not done yet, and other curves are refused. `Trim`, on by default as Rhino's, takes
+//! away the loops an open curve's offset crosses itself with (#514); a closed curve is not trimmed
+//! yet. Rhino's `Tolerance` and `InCPlane` are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
@@ -20,6 +21,7 @@ const LOOSE: &str = "Loose";
 const THROUGH_POINT: &str = "ThroughPoint";
 const BOTH_SIDES: &str = "BothSides";
 const CORNER: &str = "Corner";
+const TRIM: &str = "Trim";
 /// Rhino's ways of filling an outside corner.
 pub(super) const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
@@ -39,6 +41,7 @@ impl Recipe for Offset {
         OptionDef::distance(DISTANCE, 1.0, false),
         OptionDef::this_run(LOOSE, false),
         OptionDef::name(CORNER, "Sharp"),
+        OptionDef::toggle(TRIM, true),
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
@@ -73,6 +76,7 @@ impl Recipe for Offset {
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let corner = corner_named(&cx.name(CORNER));
         let loose = cx.toggle(LOOSE);
+        let trim = cx.toggle(TRIM);
         let mut derived = Vec::new();
         for (source, curve) in curves_of(cx.doc, ids) {
             let distance = if cx.mode == Some(THROUGH_POINT) {
@@ -98,17 +102,8 @@ impl Recipe for Offset {
                 continue;
             }
             for side in sides {
-                let copies = if loose {
-                    vec![
-                        curve
-                            .offset_loose(normal, distance, *side)
-                            .map_err(failed)?,
-                    ]
-                } else {
-                    curve
-                        .offset_pieces(normal, distance, *side, corner)
-                        .map_err(failed)?
-                };
+                let copies = side_copies(&curve, normal, distance, *side, corner, loose, trim)
+                    .map_err(failed)?;
                 derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
@@ -120,6 +115,7 @@ impl Recipe for Offset {
                         corner,
                         piece,
                         loose,
+                        trim,
                     }),
                 }));
             }
@@ -145,6 +141,27 @@ pub(super) fn corner_named(name: &str) -> OffsetCorner {
         "Chamfer" => OffsetCorner::Chamfer,
         _ => OffsetCorner::Sharp,
     }
+}
+
+/// The copies on one `side` of `curve`: the pieces of its offset, or the one `Loose` copy. Rhino's
+/// `Trim` (#514) takes the loops out of an open curve's pieces; a `Loose` copy keeps them.
+fn side_copies(
+    curve: &Curve,
+    normal: Point,
+    distance: f64,
+    side: f64,
+    corner: OffsetCorner,
+    loose: bool,
+    trim: bool,
+) -> Result<Vec<Curve>, KernelError> {
+    if loose {
+        return Ok(vec![curve.offset_loose(normal, distance, side)?]);
+    }
+    let pieces = curve.offset_pieces(normal, distance, side, corner)?;
+    if !trim {
+        return Ok(pieces);
+    }
+    pieces.iter().map(Curve::without_loops).collect()
 }
 
 /// The two copies of an open `curve`, one on each side, joined into one closed curve by `Cap`:
@@ -591,5 +608,81 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         let copy = doc.state().objects[2].curve().unwrap();
         assert_vertices(copy, &[[0.0, 2.0, 0.0], [8.0, 2.0, 0.0], [8.0, 10.0, 0.0]]);
+    }
+
+    /// The bow of Rhino 8's measurements (#514), selected, with `Offset` started and 2 typed. Its
+    /// offset to the right of (5, 3) crosses itself at its far corner.
+    fn bow_doc() -> (Document, Processor, u64) {
+        let mut doc = Document::default();
+        let bow = vec![
+            [0.0; 3],
+            [10.0, 10.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+        ];
+        let id = doc.add(Curve::polyline(bow, false).unwrap());
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.submit(&mut doc, "2");
+        (doc, processor, id)
+    }
+
+    /// Rhino 8 (#514): Trim is on by default, so the loop at the bow's far corner is taken away:
+    /// 18.1421 long, in three points.
+    #[test]
+    fn trim_takes_the_loop_of_an_open_curves_offset_away() {
+        let (mut doc, mut processor, _) = bow_doc();
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        assert_eq!(doc.state().objects.len(), 2);
+        let copy = doc.state().objects[1].curve().unwrap();
+        assert_eq!(copy.sample().unwrap().len(), 3);
+        let want = 10.0 * 2f64.sqrt() + 4.0;
+        assert!((copy.length().unwrap() - want).abs() < 1e-5);
+    }
+
+    /// Typed off, Trim keeps the loop, as Offset did before it (#514).
+    #[test]
+    fn typing_trim_turns_it_off_and_keeps_the_loop() {
+        let (mut doc, mut processor, _) = bow_doc();
+        processor.submit(&mut doc, "trim");
+        assert!(processor.is_running());
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        let copy = doc.state().objects[1].curve().unwrap();
+        assert_eq!(copy.sample().unwrap().len(), 4);
+    }
+
+    /// Rhino 8 (#514): Trim is remembered for the next Offset, as Rhino remembers it.
+    #[test]
+    fn trim_is_remembered_for_the_next_offset() {
+        let (mut doc, mut processor, id) = bow_doc();
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        let copy = doc.state().objects[2].curve().unwrap();
+        assert_eq!(copy.sample().unwrap().len(), 4);
+    }
+
+    /// A trimmed copy follows its source, and is trimmed again when the source changes (#514).
+    #[test]
+    fn a_trimmed_copy_follows_its_source_trimmed() {
+        let (mut doc, mut processor, id) = bow_doc();
+        doc.set_recording_history(true);
+        processor.click(&mut doc, [5.0, 3.0, 0.0]);
+        let bigger = vec![
+            [0.0; 3],
+            [20.0, 20.0, 0.0],
+            [20.0, 0.0, 0.0],
+            [0.0, 20.0, 0.0],
+        ];
+        doc.replace(id, Curve::polyline(bigger, false).unwrap());
+        doc.refresh_history();
+        let copy = doc.state().objects[1].curve().unwrap();
+        assert_eq!(copy.sample().unwrap().len(), 3);
+        let want = 20.0 * 2f64.sqrt() + 4.0;
+        assert!((copy.length().unwrap() - want).abs() < 1e-5);
     }
 }

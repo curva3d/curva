@@ -195,6 +195,7 @@ pub(crate) fn add(
     placed: &[Placed],
     doors: &[DoorPlacement],
     bases: &[f64],
+    lifts: &[f64],
     built: &mut Built,
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
@@ -217,6 +218,7 @@ pub(crate) fn add(
         built.placed.push(PlacedDoor {
             copy: Arc::clone(&copy),
             depth: depth * MM,
+            lift: lifts[p.wall],
         });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
@@ -226,7 +228,12 @@ pub(crate) fn add(
             [p.along[0] * sx, p.along[1] * sx, 0.0, 0.0],
             [across[0] * sy, across[1] * sy, 0.0, 0.0],
             [0.0, 0.0, 1.0, 0.0],
-            [origin[0] * MM, origin[1] * MM, bases[p.wall], 1.0],
+            [
+                origin[0] * MM,
+                origin[1] * MM,
+                bases[p.wall] + lifts[p.wall],
+                1.0,
+            ],
         ];
         for b in &copy.solids {
             built.doors.push(b.transformed(place).map_err(failed)?);
@@ -270,6 +277,8 @@ pub(crate) struct DoorPlan {
 pub(crate) struct PlacedDoor {
     pub(crate) copy: Arc<DoorCopy>,
     pub(crate) depth: f64,
+    /// The wall's base_offset, in millimetres: the door stands with its wall.
+    pub(crate) lift: f64,
 }
 
 /// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each
