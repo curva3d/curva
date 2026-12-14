@@ -2,7 +2,8 @@
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
-use crate::{Document, Unit};
+use crate::opo::{OpoObject, PATH};
+use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
 
 /// How far above the highest level a new one is offered, in millimetres.
@@ -17,6 +18,15 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+}
+
+/// A wall's place on a level: its path stands at the level's height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnLevel {
+    /// The level, by id.
+    pub id: u64,
+    /// Whether its top follows the next level up, rather than the wall's own height.
+    pub reaches_above: bool,
 }
 
 /// The model's levels and the one new walls are drawn on.
@@ -126,21 +136,40 @@ impl Document {
         true
     }
 
-    /// Changes a level's height. False when there is no such level or the height is not a number.
-    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
-        let level = self.state.levels.list.iter_mut().find(|l| l.id == id);
-        match level {
-            Some(level) if elevation.is_finite() => {
-                level.elevation = elevation;
-                true
-            }
-            _ => false,
-        }
+    /// The walls on a level.
+    #[must_use]
+    pub fn walls_on_level(&self, id: u64) -> Vec<u64> {
+        let on = |o: &OpoObject| o.level.is_some_and(|l| l.id == id);
+        self.state
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(x) if on(x)))
+            .map(|o| o.id)
+            .collect()
     }
 
-    /// Deletes a level. When it was the current one, the next lower level takes its place, or
-    /// else the lowest left.
+    /// Changes a level's height and moves the walls on it with it; their doors follow at the next
+    /// refresh. False when there is no such level or the height is not a number.
+    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
+        if !elevation.is_finite() {
+            return false;
+        }
+        let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
+            return false;
+        };
+        let rise = elevation - level.elevation;
+        level.elevation = elevation;
+        let walls = self.walls_on_level(id);
+        self.translate(&walls, [0.0, 0.0, rise]);
+        true
+    }
+
+    /// Deletes a level with no walls on it. When it was the current one, the next lower level takes
+    /// its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
+        if !self.walls_on_level(id).is_empty() {
+            return false;
+        }
         let levels = &mut self.state.levels;
         let Some(gone) = levels.get(id).map(|l| l.elevation) else {
             return false;
@@ -161,6 +190,52 @@ impl Document {
             self.state.levels.current = Some(id);
         }
         found
+    }
+
+    /// Puts a wall on a level, or takes it off with `None`, as one undo step. A wall already on a
+    /// level moves to the new one, keeping its base offset. A wall with no level stays where it is:
+    /// the difference becomes its base offset, and it keeps its own height. False when `id` is no
+    /// object with a path, or there is no such level.
+    pub fn put_on_level(&mut self, id: u64, level: Option<u64>) -> bool {
+        let elevation = level
+            .and_then(|l| self.state.levels.get(l))
+            .map(|l| l.elevation);
+        let has_path = self
+            .opo_object(id)
+            .is_some_and(|o| o.inputs.contains_key(PATH));
+        if !has_path || level.is_some() != elevation.is_some() {
+            return false;
+        }
+        // Offsets are stored in metres.
+        let metres = self.state.unit.millimetres() / 1000.0;
+        self.edit_opo(id, |wall| {
+            let (Some(level), Some(elevation)) = (level, elevation) else {
+                wall.level = None;
+                return;
+            };
+            let was = wall.level;
+            let Some(path) = wall.inputs.get_mut(PATH) else {
+                return;
+            };
+            let base = path.first().map_or(elevation, |p| p[2]);
+            for p in path.iter_mut() {
+                p[2] = elevation;
+            }
+            if was.is_none() {
+                let own = wall.values.get("base_offset").and_then(|v| v.as_f64());
+                let offset = own.unwrap_or(0.0) + (base - elevation) * metres;
+                if offset.abs() > 1e-9 {
+                    wall.values.insert("base_offset".into(), offset.into());
+                } else {
+                    wall.values.remove("base_offset");
+                }
+            }
+            wall.level = Some(OnLevel {
+                id: level,
+                reaches_above: was.is_some_and(|l| l.reaches_above),
+            });
+        });
+        true
     }
 
     /// Rescales every level's height, as a change of unit that keeps real sizes does.
@@ -242,6 +317,29 @@ mod tests {
             doc.state().levels.get(first).map(|l| l.elevation),
             Some(3000.0)
         );
+    }
+
+    #[test]
+    fn a_wall_joining_a_level_stays_where_it_is_and_moves_between_levels() {
+        let (mut doc, ground, first, _) = house();
+        let wall =
+            OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 200.0], [5.0, 0.0, 200.0]]);
+        let id = doc.add_opo(wall);
+        assert!(doc.put_on_level(id, Some(first)));
+        let on = doc.opo_object(id).unwrap();
+        assert_eq!(on.inputs[PATH][0][2], 3000.0);
+        assert!((on.values["base_offset"].as_f64().unwrap() + 2.8).abs() < 1e-9);
+        assert_eq!(on.level.map(|l| l.reaches_above), Some(false));
+        assert!(doc.put_on_level(id, Some(ground)));
+        let on = doc.opo_object(id).unwrap();
+        assert_eq!(on.inputs[PATH][0][2], 0.0);
+        assert!(
+            (on.values["base_offset"].as_f64().unwrap() + 2.8).abs() < 1e-9,
+            "kept"
+        );
+        assert!(!doc.put_on_level(id, Some(99)));
+        assert!(doc.undo());
+        assert_eq!(doc.opo_object(id).unwrap().inputs[PATH][0][2], 3000.0);
     }
 
     #[test]

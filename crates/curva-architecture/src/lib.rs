@@ -13,6 +13,7 @@ mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
 mod joins;
+pub mod levels;
 pub mod settings;
 pub mod wall_types;
 pub mod walls;

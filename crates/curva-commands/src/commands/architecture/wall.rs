@@ -9,9 +9,11 @@
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use curva_architecture::levels::values_on_level;
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
 use curva_document::Shape;
+use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
@@ -23,6 +25,7 @@ pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
+pub(super) const TO_ABOVE: &str = "ToLevelAbove";
 
 /// The names of the wall types the Type option offers, the default first.
 pub(super) fn type_names() -> Vec<String> {
@@ -125,6 +128,7 @@ impl Recipe for Wall {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::toggle(TO_ABOVE, true),
         OptionDef::toggle(CHAIN, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
@@ -160,7 +164,7 @@ impl Recipe for Wall {
             ],
         };
         if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(offered);
+            *last = last.clone().offering(&with_above(cx, offered));
         }
         steps
     }
@@ -207,6 +211,27 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         .collect()
 }
 
+/// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
+pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'static str> {
+    let levels = &cx.doc.state().levels;
+    let mut offered = offered.to_vec();
+    if levels
+        .current()
+        .is_some_and(|l| levels.above(l.id).is_some())
+    {
+        offered.push(TO_ABOVE);
+    }
+    offered
+}
+
+/// The runs with every point at `height`.
+fn at_height(mut runs: Vec<Vec<Point>>, height: f64) -> Vec<Vec<Point>> {
+    for p in runs.iter_mut().flatten() {
+        p[2] = height;
+    }
+    runs
+}
+
 /// The straight sides of a run (in the model's unit) that become walls: those shorter than a
 /// millimetre are none, as the builder has it.
 fn sides(run: &[Point], unit: f64) -> impl Iterator<Item = [Point; 2]> {
@@ -218,7 +243,7 @@ fn sides(run: &[Point], unit: f64) -> impl Iterator<Item = [Point; 2]> {
 /// One wall object for each straight side of each run, so each side has its own values. The
 /// document builds them from their paths and values, joining those that meet. A path runs the
 /// way the build-up lies, so flipping is drawing the other way.
-fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64) -> Vec<Shape> {
+fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64, level: Option<OnLevel>) -> Vec<Shape> {
     let mut walls = Vec::new();
     for (run, _, values) in runs {
         for mut path in sides(&run, unit) {
@@ -227,6 +252,7 @@ fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64) -> Vec<Shape> {
             }
             let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path.to_vec());
             wall.values.clone_from(&values);
+            wall.level = level;
             walls.push(Shape::Opo(wall));
         }
     }
@@ -253,11 +279,21 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     } else {
         "done.wall"
     };
+    // Walls are drawn on the current level, at its height.
+    let level = cx.doc.state().levels.current();
+    let runs = match level {
+        Some(level) => at_height(runs, level.elevation),
+        None => runs,
+    };
+    let on_level = level.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: cx.toggle(TO_ABOVE),
+    });
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs);
     if !cx.previewing {
-        let add = wall_objects(typed, flip, unit);
+        let add = wall_objects(typed, flip, unit, on_level);
         return Ok(Made {
             add,
             message,
@@ -268,6 +304,9 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .into_iter()
         .map(|(run, settings, values)| {
             let mm: Vec<Point> = run.iter().map(|p| p.map(|c| c * unit)).collect();
+            let base = mm.first().map_or(0.0, |p| p[2]);
+            let levels = &cx.doc.state().levels;
+            let values = values_on_level(levels, unit, on_level, &values, base);
             (mm, settings, values)
         })
         .collect();
