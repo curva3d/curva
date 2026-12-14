@@ -464,6 +464,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
+                Edit::WallPath(wall, path) => {
+                    doc.edit_opo(wall, |o| {
+                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                    });
+                }
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }

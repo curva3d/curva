@@ -82,13 +82,6 @@ pub(crate) fn ask_point(key: &'static str, preview: Vec<Point>) -> Step {
     })
 }
 
-pub(crate) fn ask_point_or_number(key: &'static str, preview: Vec<Point>) -> Step {
-    Step::Ask(Request {
-        preview,
-        ..Request::new(key, Kind::PointOrNumber)
-    })
-}
-
 /// The direction straight out of the plane being drawn on.
 pub(crate) fn plane_normal(doc: &curva_document::Document) -> Point {
     let [x, y] = doc.work_plane();
