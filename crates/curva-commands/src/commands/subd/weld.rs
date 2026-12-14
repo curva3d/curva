@@ -7,8 +7,11 @@
 //! On meshes UnweldEdge gives each end of each picked edge a new vertex for each side, numbered
 //! as Rhino numbers them, and with ModifyNormals (Yes, as Rhino) the plain sum of each side's
 //! face normals (measured on a mesh box the same day, and on fans of faces on 5 and 6 December
-//! 2026; see `Mesh::with_edges_unwelded`). Rhino's SharpCorners and WeldEdge on meshes are not
-//! here yet.
+//! 2026; see `Mesh::with_edges_unwelded`). Rhino's SharpCorners is not here yet.
+//!
+//! On meshes WeldEdge has the later face along each picked inner edge take the earlier face's
+//! points there, in topology order, averaging normals where the points differed (measured on 6
+//! December 2026; see `Mesh::with_edges_welded`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -56,9 +59,14 @@ impl<const WELD: bool> Recipe for Welding<WELD> {
             let Some(object) = cx.doc.state().objects.iter().find(|o| o.id == id) else {
                 continue;
             };
-            if let (false, Some(mesh)) = (WELD, object.shape.mesh()) {
-                if let Ok(cut) = mesh.with_edges_unwelded(&edges, cx.toggle(MODIFY_NORMALS)) {
-                    made.replace.push((id, Shape::Mesh(cut)));
+            if let Some(mesh) = object.shape.mesh() {
+                let changed = if WELD {
+                    mesh.with_edges_welded(&edges)
+                } else {
+                    mesh.with_edges_unwelded(&edges, cx.toggle(MODIFY_NORMALS))
+                };
+                if let Ok(changed) = changed {
+                    made.replace.push((id, Shape::Mesh(changed)));
                 }
                 continue;
             }
@@ -149,5 +157,34 @@ mod tests {
         run(&mut doc, &["unweldedge", ""]);
         let out = doc.state().objects[0].shape.mesh().unwrap();
         assert_eq!((out.vertex_count(), out.face_count()), (28, 24));
+    }
+
+    /// Two unit quads apart, folded along x = 1 (Rhino's measuring fold), and the fold's edge.
+    fn fold_apart(doc: &mut Document) -> (u64, MeshPart) {
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.0],
+        ];
+        let mesh = curva_mesh::Mesh::new(points, &[[0, 1, 2, 3], [4, 5, 6, 7]]).unwrap();
+        (doc.add_shape(Shape::Mesh(mesh)), MeshPart::edge(1, 2))
+    }
+
+    #[test]
+    fn a_mesh_edge_welds_as_in_rhino() {
+        // Rhino 8: the second face takes the first one's points along the fold: 8 become 6.
+        let mut doc = Document::default();
+        let (id, edge) = fold_apart(&mut doc);
+        doc.select_mesh_parts(&[(id, edge)]);
+        run(&mut doc, &["weldedge", ""]);
+        let out = doc.state().objects[0].shape.mesh().unwrap();
+        let faces: Vec<&[u32]> = out.faces().collect();
+        assert_eq!(faces, [&[0, 1, 2, 3][..], &[1, 4, 5, 2]]);
+        assert_eq!(out.vertex_count(), 6);
     }
 }

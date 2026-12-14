@@ -28,6 +28,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     shapes: Some(shapes),
                     placement: Some(PLACED_AS_IS),
                     opo_type: None,
+                    plan: None,
                 })
             } else {
                 let width = object
@@ -48,6 +49,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     shapes,
                     placement: None,
                     opo_type: None,
+                    plan: None,
                 })
             }
         })
