@@ -6,6 +6,7 @@
 //! object shows.
 
 use crate::convert::{self, MM, Report};
+use crate::corner_heights;
 pub use crate::doors::DoorPlacement;
 use crate::doors::{self, Counted, PlacedDoor};
 use curva_kernel::{Body, Curve, Point};
@@ -410,6 +411,7 @@ pub(crate) fn build_runs_on(
     let mut built = Built::default();
     let wall_bases: Vec<f64> = bases.iter().zip(&lifts).map(|(b, l)| b + l).collect();
     add_walls(&scene, &wall_bases, &mut built, threads)?;
+    corner_heights::apply(&paths, &walls, &placements, &wall_bases, detail, &mut built)?;
     doors::add(&scene, &placed, doors, &bases, &lifts, &mut built)?;
     Ok(built)
 }
