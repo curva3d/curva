@@ -14,6 +14,7 @@ pub(crate) mod extract_by_area;
 pub(crate) mod extract_connected;
 pub(crate) mod extract_duplicate_faces;
 pub(crate) mod extract_edges;
+pub(crate) mod extract_non_manifold;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
 pub(crate) mod from_lines;
@@ -57,6 +58,7 @@ pub(crate) use extract_by_area::ExtractMeshFacesByArea;
 pub(crate) use extract_connected::ExtractConnectedMeshFaces;
 pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
 pub(crate) use extract_edges::ExtractMeshEdges;
+pub(crate) use extract_non_manifold::ExtractNonManifoldMeshEdges;
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
@@ -120,6 +122,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         ExtractDuplicateMeshFaces
     ),
     recipe!("ExtractMeshEdges", [], true, ExtractMeshEdges),
+    recipe!(
+        "ExtractNonManifoldMeshEdges",
+        [],
+        true,
+        ExtractNonManifoldMeshEdges
+    ),
     recipe!("MeshToNURB", [], true, MeshToNurb),
     recipe!("MeshBooleanUnion", [], true, MeshBooleanUnion),
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
@@ -182,6 +190,7 @@ pub(crate) const TAB: &[&str] = &[
     "ExtractMeshFacesByArea",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
+    "ExtractNonManifoldMeshEdges",
     "SplitDisjointMesh",
     "SwapMeshEdge",
     "CollapseMeshEdge",
