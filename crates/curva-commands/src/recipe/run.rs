@@ -108,6 +108,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Number(_)
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. }
+                    | OptionKind::SignedDistance { .. }
                     | OptionKind::Tolerance => {
                         format!("{}={}", o.name, cx.number(o.name))
                     }
@@ -607,6 +608,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 OptionKind::Number(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
                 | OptionKind::Tolerance,
             ) => {
                 self.typing_option = Some(name);

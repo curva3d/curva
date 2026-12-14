@@ -300,6 +300,7 @@ impl Context<'_> {
         let default = match option.kind {
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
+            | OptionKind::SignedDistance { default }
             | OptionKind::Distances(default) => default,
             OptionKind::Whole { default, .. } => f64::from(default),
             OptionKind::Tolerance => self.doc.state().unit.tolerance(),
