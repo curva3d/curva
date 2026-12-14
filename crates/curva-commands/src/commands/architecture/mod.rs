@@ -24,3 +24,6 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
 mod acceptance_tests;
+#[cfg(test)]
+#[path = "levels_tests.rs"]
+mod levels_tests;

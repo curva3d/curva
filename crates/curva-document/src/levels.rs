@@ -2,7 +2,8 @@
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
-use crate::{Document, Unit};
+use crate::opo::OpoObject;
+use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
 
 /// How far above the highest level a new one is offered, in millimetres.
@@ -17,6 +18,15 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+}
+
+/// A wall's place on a level: its path stands at the level's height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnLevel {
+    /// The level, by id.
+    pub id: u64,
+    /// Whether its top follows the next level up, rather than the wall's own height.
+    pub reaches_above: bool,
 }
 
 /// The model's levels and the one new walls are drawn on.
@@ -126,21 +136,40 @@ impl Document {
         true
     }
 
-    /// Changes a level's height. False when there is no such level or the height is not a number.
-    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
-        let level = self.state.levels.list.iter_mut().find(|l| l.id == id);
-        match level {
-            Some(level) if elevation.is_finite() => {
-                level.elevation = elevation;
-                true
-            }
-            _ => false,
-        }
+    /// The walls on a level.
+    #[must_use]
+    pub fn walls_on_level(&self, id: u64) -> Vec<u64> {
+        let on = |o: &OpoObject| o.level.is_some_and(|l| l.id == id);
+        self.state
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(x) if on(x)))
+            .map(|o| o.id)
+            .collect()
     }
 
-    /// Deletes a level. When it was the current one, the next lower level takes its place, or
-    /// else the lowest left.
+    /// Changes a level's height and moves the walls on it with it; their doors follow at the next
+    /// refresh. False when there is no such level or the height is not a number.
+    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
+        if !elevation.is_finite() {
+            return false;
+        }
+        let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
+            return false;
+        };
+        let rise = elevation - level.elevation;
+        level.elevation = elevation;
+        let walls = self.walls_on_level(id);
+        self.translate(&walls, [0.0, 0.0, rise]);
+        true
+    }
+
+    /// Deletes a level with no walls on it. When it was the current one, the next lower level takes
+    /// its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
+        if !self.walls_on_level(id).is_empty() {
+            return false;
+        }
         let levels = &mut self.state.levels;
         let Some(gone) = levels.get(id).map(|l| l.elevation) else {
             return false;

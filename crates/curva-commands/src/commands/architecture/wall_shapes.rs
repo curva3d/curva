@@ -3,7 +3,10 @@
 //! polyline. Both take `Wall`'s `Height`, `Alignment` and `Flip`, and their previews are the real
 //! walls.
 
-use super::wall::{ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TYPE, type_names, walls_made};
+use super::wall::{
+    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TO_ABOVE, TYPE, type_names, walls_made,
+    with_above,
+};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -31,6 +34,7 @@ impl Recipe for WallRectangle {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::toggle(TO_ABOVE, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -39,8 +43,8 @@ impl Recipe for WallRectangle {
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[HEIGHT, ALIGNMENT, FLIP];
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let offered = &with_above(cx, &[HEIGHT, ALIGNMENT, FLIP]);
         vec![
             StepDef::point("prompt.wallrectangle.first").offering(offered),
             StepDef::point("prompt.wallrectangle.opposite").offering(offered),
@@ -102,19 +106,22 @@ impl Recipe for WallFromCurves {
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&[
-                    HEIGHT,
-                    ALIGNMENT,
-                    FLIP,
-                    OFFSET,
-                    BASE_OFFSET,
-                    TYPE,
-                    DELETE_INPUT,
-                ]),
+                .offering(&with_above(
+                    cx,
+                    &[
+                        HEIGHT,
+                        ALIGNMENT,
+                        FLIP,
+                        OFFSET,
+                        BASE_OFFSET,
+                        TYPE,
+                        DELETE_INPUT,
+                    ],
+                )),
         ]
     }
 
