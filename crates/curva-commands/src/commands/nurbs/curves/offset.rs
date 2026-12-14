@@ -3,8 +3,8 @@
 //! `BothSides` makes one on each side, and `Cap` closes the two copies of an open curve into one, with
 //! flat or round ends. Each copy follows its curve when that changes (`History`); a capped one does
 //! not. `Corner` fills the outside corners sharp, round, smooth or chamfered, as Rhino does (#849);
-//! joined curves are offset part by part. `OutputLayer` puts the copies on the current layer, or, by
-//! default and as before, on their input's layer (#514). `Loose` moves each vertex of a line or
+//! joined curves are offset part by part. `OutputLayer` puts the copies on the current layer, which
+//! Rhino 8 starts at, or on their input's layer (#514). `Loose` moves each vertex of a line or
 //! polyline along the segment that leaves it, as Rhino does (#514): `Corner` is not used with it,
 //! a round `Cap` is not done yet, and other curves are refused. Rhino's `Trim`, `Tolerance` and
 //! `InCPlane` are still to come (`docs/commands/rhino-reference.md`).
@@ -26,7 +26,7 @@ const CAP: &str = "Cap";
 /// Rhino's ways of closing the two copies of an open curve.
 const CAPS: [&str; 3] = ["None", "Flat", "Round"];
 const OUTPUT_LAYER: &str = "OutputLayer";
-/// Rhino's layers for the copies: the current one, or their input's (Curva's default, as before).
+/// Rhino's layers for the copies: the current one, which Rhino starts at, or their input's.
 const OUTPUT_LAYERS: [&str; 2] = ["Current", "Input"];
 
 /// The recipe.
@@ -42,7 +42,7 @@ impl Recipe for Offset {
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
-        OptionDef::name(OUTPUT_LAYER, "Input"),
+        OptionDef::name(OUTPUT_LAYER, "Current"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -561,6 +561,27 @@ mod tests {
                 "{choice}: the input stays put"
             );
         }
+    }
+
+    /// `OutputLayer` (#514): with no choice made, the copy goes on the current layer, as Rhino 8
+    /// starts at Current; the input stays where it was.
+    #[test]
+    fn output_layer_starts_at_the_current_layer_as_rhino_does() {
+        let mut doc = Document::default();
+        let walls = doc.layer_at_path("Walls");
+        let notes = doc.layer_at_path("Notes");
+        let id = doc.add_shape_on(
+            curva_document::Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            Some(walls),
+        );
+        doc.set_current_layer(notes);
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.click(&mut doc, [5.0, 1.0, 0.0]);
+        let copy = doc.state().objects[1].id;
+        assert_eq!(doc.layer_of(copy), Some(notes));
+        assert_eq!(doc.layer_of(id), Some(walls), "the input stays put");
     }
 
     #[test]
