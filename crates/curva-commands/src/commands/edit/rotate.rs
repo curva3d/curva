@@ -1,11 +1,13 @@
 //! `Rotate`, as in Rhino: turns objects about a centre on the plane being drawn on, by an angle
-//! typed or between two reference points. `Copy` turns copies instead. Once a rotation has
-//! finished, `UseLastCenter` turns about its centre again; a rotation cancelled leaves it as it
-//! was (measured in Rhino 8).
+//! typed or between two reference points. `Copy` turns copies instead, asking again until Enter:
+//! each copy turns the objects as they were, not the copy before, and Escape keeps the copies made
+//! (measured in Rhino 8, 14 December). Once a rotation has finished, `UseLastCenter` turns about
+//! its centre again; a rotation cancelled leaves it as it was (measured in Rhino 8).
 
 use crate::Message;
-use crate::commands::Change;
 use crate::commands::edit::parts::changed_or_parts;
+use crate::commands::edit::repeat::{Next, Unit, walk};
+use crate::commands::{Change, changed};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::{Curve, Point, Similarity, cross, dot, flattened, sub, unit};
 
@@ -23,22 +25,19 @@ fn turn(axis: Point, centre: Point, first: Point, second: Point) -> Option<f64> 
     Some(dot(axis, cross(from, to)).atan2(dot(from, to)))
 }
 
-/// The turn the answers give, in radians: typed in degrees, or between two reference points.
-fn angle(cx: &Context<'_>) -> Option<f64> {
-    let centre = cx.values.get(1).and_then(Value::point)?;
-    match cx.values.get(2)? {
-        Value::Number(degrees) => Some(degrees.to_radians()),
-        Value::Point(first) => {
-            let [x, y] = cx.plane();
-            turn(
-                cross(x, y),
-                centre,
-                *first,
-                cx.values.get(3).and_then(Value::point)?,
-            )
-        }
-        _ => None,
-    }
+/// The turn each copy makes, in radians, for the answers after the centre: each typed angle, and
+/// the turn between each pair of reference points. None if a pair is no turn at all.
+fn turns(cx: &Context<'_>, centre: Point, copy: bool) -> Option<Vec<f64>> {
+    let [x, y] = cx.plane();
+    let walked = walk(cx.values.get(2..).unwrap_or_default(), copy);
+    walked
+        .units
+        .into_iter()
+        .map(|answer| match answer {
+            Unit::Number(degrees) => Some(degrees.to_radians()),
+            Unit::Pair(first, second) => turn(cross(x, y), centre, first, second),
+        })
+        .collect()
 }
 
 impl Recipe for Rotate {
@@ -47,6 +46,8 @@ impl Recipe for Rotate {
         OptionDef::toggle(COPY, false),
         OptionDef::last(USE_LAST_CENTER),
     ];
+    // Each copy goes in as its angle or second point is given, as Rhino's do, so Escape keeps them.
+    const PLACES_AS_IT_GOES: bool = true;
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![
@@ -58,27 +59,46 @@ impl Recipe for Rotate {
             steps.push(StepDef::point("prompt.rotate.centre").offering(&[COPY, USE_LAST_CENTER]));
         }
         if let Some(centre) = cx.values.get(1).and_then(Value::point) {
-            steps.push(
-                StepDef::point_or_number("prompt.rotate.angle")
-                    .from(centre)
-                    .offering(&[COPY]),
-            );
-            if cx.values.get(2).and_then(Value::point).is_some() {
-                steps.push(
-                    StepDef::point("prompt.rotate.second")
+            let answers = cx.values.get(2..).unwrap_or_default();
+            // One question for each answer given, then the one due: with Copy, the angle or first
+            // point comes again after each copy, and the second points after each pair, until Enter.
+            let walked = walk(answers, cx.toggle(COPY));
+            for state in walked.asked.iter().copied().chain([walked.next]) {
+                let step = match state {
+                    Next::Anchor => {
+                        let angle = StepDef::point_or_number("prompt.rotate.angle")
+                            .from(centre)
+                            .offering(&[COPY]);
+                        if answers.is_empty() {
+                            angle
+                        } else {
+                            angle.optional()
+                        }
+                    }
+                    Next::Second => StepDef::point("prompt.rotate.second")
                         .from(centre)
                         .offering(&[COPY]),
-                );
+                    Next::Again => StepDef::point("prompt.rotate.second.again")
+                        .from(centre)
+                        .offering(&[COPY])
+                        .optional(),
+                    Next::Done => break,
+                };
+                steps.push(step);
             }
         }
         steps
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if cx.values.get(3).is_some() && angle(cx).is_none() {
-            return Err(Message::new("error.reference_point"));
+        match cx.values.get(1).and_then(Value::point) {
+            Some(centre)
+                if cx.values.get(3).is_some() && turns(cx, centre, cx.toggle(COPY)).is_none() =>
+            {
+                Err(Message::new("error.reference_point"))
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -92,15 +112,23 @@ impl Recipe for Rotate {
             .filter_map(Value::point)
             .filter_map(|p| Curve::line(centre, p).ok())
             .collect();
-        let Some(angle) = angle(cx) else {
+        let copy = cx.toggle(COPY);
+        let Some(angles) = turns(cx, centre, copy).filter(|angles| !angles.is_empty()) else {
             return Ok(Made {
                 guides,
                 ..Made::default()
             });
         };
         let [x, y] = cx.plane();
-        let change = Change::Map(Similarity::rotation(centre, cross(x, y), angle));
-        let mut made = changed_or_parts(cx, ids, change, cx.toggle(COPY), |_, _| None)?;
+        let changes: Vec<Change> = angles
+            .into_iter()
+            .map(|angle| Change::Map(Similarity::rotation(centre, cross(x, y), angle)))
+            .collect();
+        let mut made = if copy {
+            changed(cx, ids, &changes, true, |_, _| None)
+        } else {
+            changed_or_parts(cx, ids, changes[0], false, |_, _| None)?
+        };
         made.guides.append(&mut guides);
         made.message = Some(Message::with("done.rotate", vec![ids.len().to_string()]));
         Ok(made)
@@ -171,6 +199,72 @@ mod tests {
         run(&mut doc, &["rotate", "copy", "0,0", "90"]);
         assert_eq!(doc.state().objects.len(), 2);
         assert!(close(start_of_first(&doc), [1.0, 0.0, 0.0]));
+    }
+
+    fn starts(doc: &Document) -> Vec<Point> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| object.curve().unwrap().sample().unwrap()[0])
+            .collect()
+    }
+
+    /// As Rhino 8 does (measured): with Copy, each typed angle makes a copy turned from the object
+    /// as it was, and Enter ends the copies.
+    #[test]
+    fn copy_repeats_each_angle_from_the_original_until_enter() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate", "copy", "0,0", "30", "60", ""]);
+        let starts = starts(&doc);
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        let root3 = 3f64.sqrt() / 2.0;
+        for wanted in [[root3, 0.5, 0.0], [0.5, root3, 0.0]] {
+            assert!(
+                starts.iter().any(|p| close(*p, wanted)),
+                "{wanted:?} not in {starts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_and_one_undo_takes_them_back() {
+        let mut doc = selected_line();
+        let mut processor = run(&mut doc, &["rotate", "copy", "0,0", "30", "60"]);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// As Rhino 8 does (measured): after an angle copy, a point starts a pair of reference points.
+    #[test]
+    fn a_point_after_an_angle_copy_starts_a_pair() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate", "copy", "0,0", "30", "1,0", "0,1", ""]);
+        let starts = starts(&doc);
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        assert!(
+            starts.iter().any(|p| close(*p, [0.0, 1.0, 0.0])),
+            "{starts:?}"
+        );
+    }
+
+    /// As Rhino 8 does (measured): later second points turn from the same first reference point.
+    #[test]
+    fn second_points_repeat_from_the_first_as_rhino_does() {
+        let mut doc = selected_line();
+        run(
+            &mut doc,
+            &["rotate", "copy", "0,0", "1,0", "0,1", "0,-1", ""],
+        );
+        let starts = starts(&doc);
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        for wanted in [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] {
+            assert!(
+                starts.iter().any(|p| close(*p, wanted)),
+                "{wanted:?} not in {starts:?}"
+            );
+        }
     }
 
     #[test]

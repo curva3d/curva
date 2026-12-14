@@ -269,6 +269,7 @@ impl ViewStyle {
             drawings: DRAWINGS,
             behaviour: BEHAVIOUR,
             unknown: Vec::new(),
+            copied_from: None,
         }
     }
 
