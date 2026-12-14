@@ -108,3 +108,19 @@ fn a_model_in_metres_reaches_the_level_above_too() {
     let v = volumes(&doc);
     assert!((v[0] - 5.0 * 0.23 * 2.5).abs() < 1e-3, "{v:?}");
 }
+
+#[test]
+fn walls_from_curves_reach_the_level_above_unless_told_not_to() {
+    let mut doc = Document::default();
+    doc.add_level("Ground floor", 0.0).unwrap();
+    doc.add_level("First floor", 2600.0).unwrap();
+    run(&mut doc, &["line", "0,0", "5000,0"]);
+    let line = doc.state().objects[0].id;
+    let mut processor = crate::Processor::default();
+    processor.submit(&mut doc, "wallfromcurves");
+    processor.submit(&mut doc, "tolevelabove=no");
+    doc.select(&[line]);
+    processor.submit(&mut doc, "");
+    let v = volumes(&doc);
+    assert!((v[0] - wall_of(3000.0)).abs() < 5e5, "{v:?}");
+}

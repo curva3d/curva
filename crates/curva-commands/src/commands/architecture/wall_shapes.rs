@@ -98,6 +98,7 @@ impl Recipe for WallFromCurves {
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
+        OptionDef::toggle(TO_ABOVE, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
