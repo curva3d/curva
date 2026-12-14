@@ -5,8 +5,9 @@
 
 use crate::Message;
 use crate::commands::edit::parts::{changed_or_parts, of_parts};
+use crate::commands::edit::repeat::{Next, Unit, walk};
 use crate::commands::edit::support::{bounds_of, box_centre, middle};
-use crate::commands::{Change, changed_each};
+use crate::commands::{Change, changed, changed_each};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::{Curve, Point, Similarity, gap, sub};
 
@@ -29,24 +30,24 @@ fn base(cx: &Context<'_>) -> Option<Point> {
     }
 }
 
-/// The factor the answers give: typed, or how much further the second reference point is.
-fn factor(cx: &Context<'_>) -> Option<f64> {
-    let origin = base(cx)?;
-    match cx.values.get(2)? {
-        Value::Number(factor) => Some(*factor),
-        Value::Point(first) => {
-            let second = cx.values.get(3).and_then(Value::point)?;
-            Some(gap(second, origin) / gap(*first, origin))
-        }
-        _ => None,
-    }
+/// The factor each copy makes, for the answers after the base point: typed, or how much further its
+/// second reference point is from the base than its first.
+fn factors_of(cx: &Context<'_>, origin: Point) -> Vec<f64> {
+    let walked = walk(cx.values.get(2..).unwrap_or_default(), cx.toggle(COPY));
+    walked
+        .units
+        .into_iter()
+        .map(|unit| match unit {
+            Unit::Number(factor) => factor,
+            Unit::Pair(first, second) => gap(second, origin) / gap(first, origin),
+        })
+        .collect()
 }
 
-/// Each object moved as the middle of its box is resized, keeping its own shape and size, as
+/// Each object's move as the middle of its box is resized, keeping its own shape and size, as
 /// Rhino's `Rigid` moves them (measured in Rhino 8).
-fn rigidly(cx: &Context<'_>, ids: &[u64], scaling: &Similarity, copy: bool) -> Made {
-    let each: Vec<(u64, Change)> = cx
-        .doc
+fn rigid_moves(cx: &Context<'_>, ids: &[u64], scaling: &Similarity) -> Vec<(u64, Change)> {
+    cx.doc
         .state()
         .objects
         .iter()
@@ -55,8 +56,7 @@ fn rigidly(cx: &Context<'_>, ids: &[u64], scaling: &Similarity, copy: bool) -> M
             let centre = middle(bounds_of(cx.doc, o)?);
             Some((o.id, Change::Move(sub(scaling.point(centre), centre))))
         })
-        .collect();
-    changed_each(cx, &each, copy, |_, _| None)
+        .collect()
 }
 
 impl Recipe for Scale {
@@ -65,6 +65,8 @@ impl Recipe for Scale {
         OptionDef::toggle(COPY, false),
         OptionDef::toggle(RIGID, false),
     ];
+    // Each copy goes in as its factor or second point is given, so Escape keeps those made.
+    const PLACES_AS_IT_GOES: bool = true;
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![
@@ -75,18 +77,42 @@ impl Recipe for Scale {
         if !cx.values.is_empty() {
             steps.push(StepDef::point("prompt.scale.base").optional());
         }
-        if let Some(origin) = base(cx) {
-            steps.push(StepDef::point_or_number("prompt.scale.factor").from(origin));
-            if cx.values.get(2).and_then(Value::point).is_some() {
-                steps.push(StepDef::point("prompt.scale.second").from(origin));
-            }
+        let Some(origin) = base(cx) else {
+            return steps;
+        };
+        let answers = cx.values.get(2..).unwrap_or_default();
+        // With Copy, the factor or first point comes again after each copy, and the second points
+        // after each pair, until Enter, as Rhino 8 asks them.
+        // One question for each answer given, then the one due, as the framework counts them.
+        let walked = walk(answers, cx.toggle(COPY));
+        for state in walked.asked.iter().copied().chain([walked.next]) {
+            let step = match state {
+                Next::Anchor => {
+                    let factor = StepDef::point_or_number("prompt.scale.factor").from(origin);
+                    if answers.is_empty() {
+                        factor
+                    } else {
+                        factor.optional()
+                    }
+                }
+                Next::Second => StepDef::point("prompt.scale.second").from(origin),
+                Next::Again => StepDef::point("prompt.scale.second.again")
+                    .from(origin)
+                    .optional(),
+                Next::Done => break,
+            };
+            steps.push(step);
         }
         steps
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if let Some(factor) = factor(cx)
-            && !(factor.is_finite() && factor >= SMALLEST_FACTOR)
+        let Some(origin) = base(cx) else {
+            return Ok(());
+        };
+        if factors_of(cx, origin)
+            .iter()
+            .any(|factor| !(factor.is_finite() && *factor >= SMALLEST_FACTOR))
         {
             return Err(Message::new("error.bad_factor"));
         }
@@ -102,19 +128,33 @@ impl Recipe for Scale {
             .filter_map(Value::point)
             .filter_map(|p| Curve::line(origin, p).ok())
             .collect();
-        let Some(factor) = factor(cx).filter(|f| f.is_finite() && *f >= SMALLEST_FACTOR) else {
+        let factors: Vec<f64> = factors_of(cx, origin)
+            .into_iter()
+            .filter(|factor| factor.is_finite() && *factor >= SMALLEST_FACTOR)
+            .collect();
+        let Some(&first) = factors.first() else {
             return Ok(Made {
                 guides,
                 ..Made::default()
             });
         };
-        let scaling = Similarity::scaling(origin, factor);
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
         let mut made = if cx.toggle(RIGID) && (copy || !of_parts(cx, ids)) {
-            rigidly(cx, ids, &scaling, copy)
+            let each: Vec<(u64, Change)> = factors
+                .iter()
+                .flat_map(|factor| rigid_moves(cx, ids, &Similarity::scaling(origin, *factor)))
+                .collect();
+            changed_each(cx, &each, copy, |_, _| None)
+        } else if copy {
+            let changes: Vec<Change> = factors
+                .iter()
+                .map(|factor| Change::Map(Similarity::scaling(origin, *factor)))
+                .collect();
+            changed(cx, ids, &changes, true, |_, _| None)
         } else {
-            changed_or_parts(cx, ids, Change::Map(scaling), copy, |_, _| None)?
+            let change = Change::Map(Similarity::scaling(origin, first));
+            changed_or_parts(cx, ids, change, false, |_, _| None)?
         };
         made.guides.append(&mut guides);
         made.message = Some(Message::with("done.scale", vec![ids.len().to_string()]));
@@ -194,6 +234,60 @@ mod tests {
         let mut doc = selected_line();
         run(&mut doc, &["scale", "copy", "0,0", "2"]);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    /// The first and last point of each object.
+    fn spans(doc: &Document) -> Vec<(Point, Point)> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| {
+                let points = object.curve().unwrap().sample().unwrap();
+                (points[0], *points.last().unwrap())
+            })
+            .collect()
+    }
+
+    /// As Rhino 8 does (measured): with Copy, each typed factor makes a copy of the original, and
+    /// Enter ends the copies.
+    #[test]
+    fn copy_repeats_each_factor_from_the_original_until_enter() {
+        let mut doc = selected_line();
+        run(&mut doc, &["scale", "copy", "0,0", "2", "3", ""]);
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]),
+            ([2.0, 0.0, 0.0], [6.0, 0.0, 0.0]),
+            ([3.0, 0.0, 0.0], [9.0, 0.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
+    }
+
+    /// As Rhino 8 does (measured): later second points turn from the same first reference point.
+    #[test]
+    fn second_points_repeat_from_the_first_as_rhino_does() {
+        let mut doc = selected_line();
+        run(&mut doc, &["scale", "copy", "0,0", "1,0", "2,0", "3,0", ""]);
+        let spans = spans(&doc);
+        assert_eq!(spans.len(), 3, "{spans:?}");
+        for wanted in [
+            ([2.0, 0.0, 0.0], [6.0, 0.0, 0.0]),
+            ([3.0, 0.0, 0.0], [9.0, 0.0, 0.0]),
+        ] {
+            assert!(spans.contains(&wanted), "{wanted:?} not in {spans:?}");
+        }
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_and_one_undo_takes_them_back() {
+        let mut doc = selected_line();
+        let mut processor = run(&mut doc, &["scale", "copy", "0,0", "2", "3"]);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]
