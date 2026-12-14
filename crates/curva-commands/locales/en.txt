@@ -154,18 +154,23 @@ prompt.rotate.objects = Select objects to rotate, then press Enter
 prompt.rotate.centre = Center of rotation
 prompt.rotate.angle = Angle or first reference point
 prompt.rotate.second = Second reference point
+prompt.rotate.second.again = Second reference point. Press Enter when done
 prompt.scale.objects = Select objects to scale, then press Enter
 prompt.scale.base = Base point. Press Enter for automatic
 prompt.scale.factor = Scale factor or first reference point
 prompt.scalenu.origin = Origin point (Copy={0}  WorldCoordinates={1}  Rigid={2})
 prompt.scalenu.x = Scale factor along X <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
+prompt.scalenu.x.again = Scale factor along X. Press Enter when done (Copy={0}  WorldCoordinates={1}  Rigid={2})
 prompt.scalenu.y = Scale factor along Y <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
 prompt.scalenu.z = Scale factor along Z <1> (Copy={0}  WorldCoordinates={1}  Rigid={2})
 prompt.stretch.origin = Origin point (Copy={0}  Rigid={1})
 prompt.stretch.factor = Scale factor or first reference point (Copy={0}  Rigid={1})
 prompt.stretch.second = Second reference point (Copy={0}  Rigid={1})
+prompt.stretch.second.again = Second reference point. Press Enter when done (Copy={0}  Rigid={1})
 prompt.stretch.direction = Point in the direction to scale (Copy={0}  Rigid={1})
+prompt.stretch.direction.again = Point in the direction to scale. Press Enter when done (Copy={0}  Rigid={1})
 prompt.scale.second = Second reference point
+prompt.scale.second.again = Second reference point. Press Enter when done
 prompt.mirror.objects = Select objects to mirror, then press Enter
 prompt.mirror.start = Start of mirror plane
 prompt.mirror.end = End of mirror plane
@@ -1480,6 +1485,9 @@ done.quadrangulatemesh = Made {0} quads.
 prompt.extractmeshfaces.faces = Select mesh faces
 prompt.extractmeshedges.mesh = Select mesh
 done.extractmeshfaces = Extracted {0} faces.
+prompt.extractconnectedmeshfaces.face = Select face
+done.extractconnectedmeshfaces_one = Extracted 1 face.
+done.extractconnectedmeshfaces = Extracted {0} faces.
 prompt.applymesh.mesh = Select polygon mesh to apply
 prompt.applymesh.surface = Select target surface
 error.applymesh_no_texture = Cannot apply a mesh that does not have UV texture mapping coordinates.
@@ -1508,6 +1516,7 @@ error.collapsemeshface_none = Choose a mesh face that can be collapsed.
 prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
+error.extractconnectedmeshfaces_none = No mesh face was picked.
 prompt.extractmeshfacesbyarea.objects = Select meshes, then press Enter
 prompt.extractmeshfacesbyarea.options = Change option or press Enter to accept
 done.extractmeshfacesbyarea = Extracted {0} faces.

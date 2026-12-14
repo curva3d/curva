@@ -1,6 +1,9 @@
 //! `ScaleNU`: resizes objects by a different factor along each axis of the construction plane, or
 //! of the world with `WorldCoordinates`, about a base point, as in Rhino. Enter keeps a factor at
-//! 1. Options `Copy`, `WorldCoordinates` and `Rigid`.
+//! 1. Options: `Copy`, `WorldCoordinates` and `Rigid`.
+//!
+//! With `Copy`, each set of three factors makes a copy of the objects as they were; Enter at the X
+//! factor ends the copies (measured in Rhino 8, 14 December).
 
 use super::stretch::{
     Options, moved_rigidly, put, request, stretch_point, stretched_curve, stretched_shape,
@@ -23,6 +26,8 @@ pub struct ScaleNu {
     origin: Option<Point>,
     /// The factors given so far, X first.
     factors: Vec<f64>,
+    /// The copies placed so far with `Copy`, each from the objects as they were.
+    placed: usize,
 }
 
 /// The three directions the factors act along: the construction plane's X, its Y and straight out
@@ -54,22 +59,27 @@ impl ScaleNu {
                 true,
             ));
         }
-        let key = PROMPTS[self.factors.len()];
+        let key = match self.factors.len() {
+            0 if self.placed > 0 => "prompt.scalenu.x.again",
+            count => PROMPTS[count],
+        };
         Step::Ask(Request {
             allow_empty: true,
             ..request(key, Kind::Number, Vec::new(), options, true)
         })
     }
 
-    fn finish(&self, doc: &mut Document) -> Step {
-        let (Some(ids), Some(origin)) = (&self.ids, self.origin) else {
+    /// Scales the objects by the three factors: with `Copy` the copy is placed and the factors
+    /// are asked again; otherwise the command is done.
+    fn finish(&mut self, doc: &mut Document) -> Step {
+        let (Some(ids), Some(origin)) = (self.ids.clone(), self.origin) else {
             return unexpected();
         };
         let options = Options::read(doc, PREFIX);
         let axes = axes(doc, options.world);
         let made = if options.rigid {
             let pairs = along(&axes, &self.factors);
-            moved_rigidly(doc, ids, |p| stretch_point(p, origin, &pairs))
+            moved_rigidly(doc, &ids, |p| stretch_point(p, origin, &pairs))
         } else {
             let mut made = Vec::new();
             for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
@@ -81,10 +91,15 @@ impl ScaleNu {
             made
         };
         put(doc, made, options.copy);
-        Step::Done(Some(Message::with(
-            "done.scale",
-            vec![ids.len().to_string()],
-        )))
+        if !options.copy {
+            return Step::Done(Some(Message::with(
+                "done.scale",
+                vec![ids.len().to_string()],
+            )));
+        }
+        self.placed += 1;
+        self.factors.clear();
+        self.ask(doc)
     }
 }
 
@@ -108,6 +123,11 @@ impl Command for ScaleNu {
             self.origin = Some(origin);
             return self.ask(doc);
         }
+        if matches!(answer, Some(Answer::Empty)) && self.factors.is_empty() && self.placed > 0 {
+            // Enter at the X factor after copies were placed ends the command, as Rhino does.
+            let count = self.ids.as_ref().map_or(0, Vec::len);
+            return Step::Done(Some(Message::with("done.scale", vec![count.to_string()])));
+        }
         match answer {
             Some(Answer::Empty) => self.factors.push(1.0),
             Some(Answer::Number(factor)) if factor.is_finite() && factor >= SMALLEST_FACTOR => {
@@ -121,6 +141,10 @@ impl Command for ScaleNu {
         } else {
             self.finish(doc)
         }
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -191,6 +215,53 @@ mod tests {
             "{size:?}"
         );
         assert_eq!(doc.undo_mark(), before + 1);
+    }
+
+    /// As Rhino 8 does (measured): with Copy, each set of three factors makes a copy of the objects
+    /// as they were, and Enter at the X factor ends the copies.
+    #[test]
+    fn copy_repeats_each_set_of_factors_from_the_original_until_enter() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(
+            &mut doc,
+            &["scalenu", "0,0", "copy", "2", "", "", "3", "", "", ""],
+        );
+        let ends: Vec<Vec<[f64; 3]>> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|object| object.curve().unwrap().sample().unwrap())
+            .collect();
+        assert_eq!(ends.len(), 3, "{ends:?}");
+        assert!(
+            ends.contains(&vec![[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+        assert!(
+            ends.contains(&vec![[2.0, 1.0, 0.0], [4.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+        assert!(
+            ends.contains(&vec![[3.0, 1.0, 0.0], [6.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_and_one_undo_takes_them_back() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let mut processor = run(
+            &mut doc,
+            &["scalenu", "0,0", "copy", "2", "", "", "3", "", ""],
+        );
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]
