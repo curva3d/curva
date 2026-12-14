@@ -262,16 +262,6 @@ pub(crate) fn placement(
     ]
 }
 
-/// A door's void (its opening) as a kernel body in millimetres, in the door's own frame, or `None`
-/// when the door has none. The wall cut and the openings use this solid, placed by [`placement`].
-pub fn void_body(door: &Evaluated<'_>) -> Result<Option<Body>, WallError> {
-    let Some(opo) = door.void().map_err(failed)? else {
-        return Ok(None);
-    };
-    let mut report = Report::default();
-    convert::body(&opo, &mut report).map_err(failed)
-}
-
 /// A door built once in its own frame, in millimetres.
 #[derive(Debug)]
 pub(crate) struct DoorCopy {
