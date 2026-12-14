@@ -46,6 +46,8 @@ pub fn building(
     let scene = build_scene(&refs, &no_doors, detail.lod()).map_err(failed)?;
     let (door_objects, _placed) = doors::evaluate(doors, &counted, &evaluated)?;
     let mut built = Vec::new();
+    // The layer sets of walls that have a type of their own, in the order they first appear.
+    let mut own_types: Vec<Value> = Vec::new();
     for (k, piece) in counted.iter().enumerate() {
         let Some((i, a, b, _flip)) = *piece else {
             continue;
@@ -66,7 +68,7 @@ pub fn building(
         let openings = openings_of(k, doors, &door_objects)?;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
-            type_name: walls::WALL_TYPE_NAME.into(),
+            type_name: wall_type_name(&paths[i].1, &mut own_types),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
             base: bases[i],
@@ -265,6 +267,30 @@ fn openings_of(
 
 /// A wall's plain outline in its own plan frame, and its extrusion direction (metres). Fails for
 /// a wall that is not one straight-up extrusion without holes.
+/// The IFC wall type's name for a wall with these values: the library type whose layers the wall
+/// has; the default wall type's name when it has no layers; else a type of its own for its layers,
+/// numbered in the order such walls appear.
+fn wall_type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
+    let Some(layers) = values.get("layers") else {
+        return walls::WALL_TYPE_NAME.into();
+    };
+    let library = crate::wall_types::wall_types()
+        .into_iter()
+        .skip(1)
+        .find(|t| t.values.get("layers") == Some(layers));
+    if let Some(library) = library {
+        return library.name;
+    }
+    let n = match own.iter().position(|l| l == layers) {
+        Some(n) => n,
+        None => {
+            own.push(layers.clone());
+            own.len() - 1
+        }
+    };
+    format!("{} (custom {})", walls::WALL_TYPE_NAME, n + 1)
+}
+
 fn footprint_of(
     body: &OpoBody,
     a: [f64; 2],
@@ -299,6 +325,51 @@ mod tests {
     use super::*;
     use crate::walls::WallSettings;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
+
+    /// Each wall names its library type when it has that type's layers, the default wall type
+    /// when it has no layers, and its own type when its layers were changed by hand. The file
+    /// carries those names.
+    #[test]
+    fn each_wall_names_its_library_type_or_its_own() {
+        let concrete = crate::wall_types::wall_type_values("Concrete 200").expect("a type");
+        let mut changed = concrete.clone();
+        let mut layers = changed["layers"].as_array().expect("layers").clone();
+        layers[0]["thickness"] = serde_json::json!(0.4);
+        changed.insert("layers".into(), Value::Array(layers));
+        let runs = [
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                settings(),
+                concrete,
+            ),
+            (
+                vec![[0.0, 3000.0, 0.0], [5000.0, 3000.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+            (
+                vec![[0.0, 6000.0, 0.0], [5000.0, 6000.0, 0.0]],
+                settings(),
+                changed,
+            ),
+        ];
+        let built = building(
+            "House",
+            "Ground floor",
+            "2026-12-14T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the walls build");
+        let names: Vec<&str> = built.walls.iter().map(|w| w.type_name.as_str()).collect();
+        assert_eq!(names, ["Concrete 200", "Wall", "Wall (custom 1)"]);
+        let text = curva_ifc::reference_view(&built);
+        assert_eq!(text.matches("=IFCWALLTYPE(").count(), 3, "{text}");
+        for name in ["'Concrete 200'", "'Wall'", "'Wall (custom 1)'"] {
+            assert!(text.contains(name), "{name} missing:\n{text}");
+        }
+    }
 
     fn settings() -> WallSettings {
         WallSettings {
