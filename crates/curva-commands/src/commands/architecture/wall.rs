@@ -118,7 +118,7 @@ fn closes_on_start(points: &[Point]) -> bool {
 impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 2700.0, false),
+        OptionDef::distance(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
@@ -326,8 +326,8 @@ mod tests {
         assert!(doc.opo_object(objects[0].id).is_some());
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
-        // The library wall is 230 mm thick; 2.7 m high by default.
-        assert!((v[0] - 5000.0 * 230.0 * 2700.0).abs() < 5e5, "{v:?}");
+        // The library wall is 230 mm thick; 3 m high by default.
+        assert!((v[0] - 5000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(v.len(), 4);
         // Mitred corners: the walls fill the centreline length once, 14 m.
         let total: f64 = v.iter().sum();
-        assert!((total - 14000.0 * 230.0 * 2700.0).abs() < 2e6, "{total}");
+        assert!((total - 14000.0 * 230.0 * 3000.0).abs() < 2e6, "{total}");
     }
 
     /// The path of every wall object, in the order made.
@@ -450,7 +450,7 @@ mod tests {
         run(&mut doc, &["wall", "0,0", "900,900", "undo", "3000<0", ""]);
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
-        assert!((v[0] - 3000.0 * 230.0 * 2700.0).abs() < 5e5, "{v:?}");
+        assert!((v[0] - 3000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
@@ -583,9 +583,9 @@ mod tests {
             .expect("layers")
             .len();
         assert_eq!(layers, 1, "Concrete 200 is one layer");
-        // 200 mm thick, 2700 high, 5 m long: the type's layers are the wall.
+        // 200 mm thick, 3000 high, 5 m long: the type's layers are the wall.
         let v = volumes(&doc);
-        assert!((v[0] - 5000.0 * 200.0 * 2700.0).abs() < 5e5, "{v:?}");
+        assert!((v[0] - 5000.0 * 200.0 * 3000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
@@ -604,10 +604,10 @@ mod tests {
         let path = wall.inputs.get(PATH).cloned().expect("a path");
         assert_eq!(path, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
         assert_eq!(wall.values["base_offset"], 0.5);
-        // The wall keeps its height: 2700 high, 230 thick, 5 m long.
+        // The wall keeps its height: 3000 high, 230 thick, 5 m long.
         let v = volumes(&doc);
         assert_eq!(v.len(), 1);
-        assert!((v[0] - 5000.0 * 230.0 * 2700.0).abs() < 5e5, "{v:?}");
+        assert!((v[0] - 5000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]
