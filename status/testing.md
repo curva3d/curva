@@ -19,6 +19,21 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 15 December 2026
+
+**Extract commands (moved here from the mesh stream).** Four built as measured in Rhino 8: `ExtractNonManifoldMeshEdges` (#1244, merged), then `ExtractMeshFacesByEdgeLength`, `ByAspectRatio` and `ByDraftAngle` (#1269).
+
+- Rhino's face aspect ratio is not longest edge over shortest. For a triangle it is the longest edge squared over twice the area; a quad takes the larger of the two triangles about its shorter diagonal. Matched `GetFaceAspectRatio` on 900 random quads.
+- The draft angle is measured from the reverse of the view direction, in parallel and perspective views alike.
+- All four: one mesh; nothing happens, silently, when no face or every face fits; with `MakeCopy` the copy may be the whole mesh.
+- Not built: `BorderOnly`, `SelectEdge`; Rhino selects the new mesh.
+
+**The 1.25e-3 volume body** (a tapered 597 × 20 × 753 mm panel). Rhino 8 exact volume 8,978,667.5; Curva's quick reading is 0.115 % above, the healed one 0.0105 % below. Healing is closer; no issue filed.
+
+**Coplanar faces left unmerged:** reported to solidcore, https://github.com/tangency-labs/solidcore/issues/3720 (owner's yes).
+
+**Self-checks:** all 40 pass on main 53d8ee78 (release build).
+
 ## Testing stream — 14 December 2026 (wind-down)
 
 The owner has asked to wind down the current setup: each stream finishes only the pull request it has open, starts no new issue, and updates its status page.
