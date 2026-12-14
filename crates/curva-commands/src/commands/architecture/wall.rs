@@ -27,16 +27,15 @@ pub struct Wall;
 
 /// The run moved sideways by `distance` (in the model's unit): to the left of its direction for
 /// a positive distance and to the right for a negative one, with its corners kept sharp. A closed
-/// run stays closed. Zero is the run itself. `None` when a closed run collapses: moved inwards
-/// past its size, its outline turns inside out or shrinks to nothing, so there is no wall to make.
+/// run stays closed. Zero is the run itself. `None` when a side of the run reverses or vanishes, as a short side does when the offset
+/// is larger than it: the walls would cross, so there is no wall to make.
 pub(super) fn offset_run(run: &[Point], distance: f64) -> Option<Vec<Point>> {
     let out = offset_points(run, distance);
-    let closed = run.len() >= 4 && curva_kernel::gap(run[0], run[run.len() - 1]) < 1e-9;
-    if distance == 0.0 || !closed {
+    if distance == 0.0 || run.len() < 2 {
         return Some(out);
     }
-    // Each side of the outline must keep its direction and have a length. Past the middle of a
-    // closed run its sides turn round, and a run that shrinks to a point has none.
+    // Each side of the offset run must keep its direction and have a length. Past the middle of a
+    // closed run its sides turn round, and a short side turns round too whatever the run.
     let collapsed = run.windows(2).zip(out.windows(2)).any(|(a, b)| {
         let (d, e) = (
             [a[1][0] - a[0][0], a[1][1] - a[0][1]],
@@ -455,6 +454,20 @@ mod tests {
         );
         assert!(offset_run(&square, 2000.0).is_none(), "shrunk to nothing");
         assert!(offset_run(&square, 2500.0).is_none(), "turned inside out");
+    }
+
+    #[test]
+    fn an_open_run_with_a_short_middle_side_is_refused_when_the_offset_is_too_large() {
+        // Up 4000, a 100 mm step across, then back: the step's offset turns round at 150 mm,
+        // and the walls would cross.
+        let run = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 100.0, 0.0],
+            [0.0, 100.0, 0.0],
+        ];
+        assert!(offset_run(&run, 20.0).is_some(), "small enough");
+        assert!(offset_run(&run, 150.0).is_none(), "the step turns round");
     }
 
     #[test]
