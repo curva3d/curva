@@ -2,12 +2,16 @@
 
 use crate::commands::edit::project_to_cplane::flattened_onto;
 use crate::commands::{
-    ask_objects, curves_of, geometry_failed, ghost_results, objects_or_selection, unexpected,
+    ask_objects, curves_of, flip_option, geometry_failed, ghost_results, objects_or_selection,
+    option_on, unexpected, yes_no,
 };
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::{Document, Grip};
+use curva_document::{Document, Grip, Shape};
 use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
 
+/// Copies the objects and lines up the copies, leaving the originals; kept in the document.
+const COPY: &str = "Copy";
+const COPY_KEY: &str = "setpt.copy";
 const SET_X: &str = "SetX";
 const SET_Y: &str = "SetY";
 const SET_Z: &str = "SetZ";
@@ -33,7 +37,7 @@ impl Default for SetPt {
 }
 
 impl SetPt {
-    fn ask(&self) -> Step {
+    fn ask(&self, doc: &Document) -> Step {
         let named: Vec<&str> = AXIS_NAMES
             .iter()
             .zip(self.setting)
@@ -41,8 +45,14 @@ impl SetPt {
             .map(|(name, _)| *name)
             .collect();
         Step::Ask(Request {
-            prompt: Message::with("prompt.setpt.point", vec![named.join(", ")]),
-            options: vec![SET_X, SET_Y, SET_Z],
+            prompt: Message::with(
+                "prompt.setpt.point",
+                vec![
+                    named.join(", "),
+                    yes_no(option_on(doc, COPY_KEY)).to_owned(),
+                ],
+            ),
+            options: vec![SET_X, SET_Y, SET_Z, COPY],
             ..Request::new("prompt.setpt.point", Kind::Point)
         })
     }
@@ -90,15 +100,19 @@ impl Command for SetPt {
             if answer.is_none() && !grips.is_empty() {
                 self.ids = Some(grips.iter().map(|(id, _)| *id).collect());
                 self.grips = grips;
-                return self.ask();
+                return self.ask(doc);
             }
             let Some(chosen) = objects_or_selection(doc, answer) else {
                 return ask_objects("prompt.setpt.objects");
             };
             self.ids = Some(chosen);
-            return self.ask();
+            return self.ask(doc);
         };
         match answer {
+            Some(Answer::Option(COPY)) => {
+                flip_option(doc, COPY_KEY);
+                self.ask(doc)
+            }
             Some(Answer::Option(word)) => {
                 let index = [SET_X, SET_Y, SET_Z].iter().position(|w| *w == word);
                 if let Some(index) = index {
@@ -109,12 +123,18 @@ impl Command for SetPt {
                         self.setting = next;
                     }
                 }
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Point(target)) => match self.set(doc, &ids, target) {
                 Ok(made) => {
+                    let copy = option_on(doc, COPY_KEY);
                     for (id, curve) in made {
-                        doc.replace(id, curve);
+                        if copy {
+                            let layer = doc.layer_of(id);
+                            doc.add_shape_on(Shape::Curve(curve), layer);
+                        } else {
+                            doc.replace(id, curve);
+                        }
                     }
                     Step::Done(Some(Message::with(
                         "done.setpt",
@@ -182,6 +202,21 @@ mod tests {
                 .control_points()
                 .unwrap(),
             [[0.0; 3], [2.0, 0.0, 0.0], [4.0, 0.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn copy_leaves_the_original_and_lines_up_the_copy() {
+        let mut doc = selected_line();
+        run(&mut doc, &["setpt", "copy", "SetY", "SetZ", "5,9,9"]);
+        assert_eq!(doc.state().objects.len(), 2);
+        assert_eq!(
+            doc.state().objects[0].curve().unwrap().sample().unwrap(),
+            [[0.0, 0.0, 0.0], [2.0, 3.0, 1.0]]
+        );
+        assert_eq!(
+            doc.state().objects[1].curve().unwrap().sample().unwrap(),
+            [[5.0, 0.0, 0.0], [5.0, 3.0, 1.0]]
         );
     }
 
