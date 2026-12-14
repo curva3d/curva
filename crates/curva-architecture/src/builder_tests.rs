@@ -942,3 +942,28 @@ fn only_a_new_failing_group_is_logged() {
     );
     assert!(!line.contains("height 0 mm"), "{line}");
 }
+
+/// The hand-computed volume of a wall of `length` mm, 230 mm thick and 2700 mm high, with a
+/// door of 900 x 2100 mm in it (mm^3).
+fn hand_volume_with_door(length: f64) -> f64 {
+    length * 230.0 * 2700.0 - 900.0 * 2100.0 * 230.0
+}
+
+#[test]
+fn a_wall_with_a_door_has_its_hand_computed_volume_at_5_m_and_50_m() {
+    for length in [5000.0, 50000.0] {
+        let path = vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]];
+        let (doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            path,
+            &[Host::new(0, 2500.0)],
+        );
+        let expected = hand_volume_with_door(length);
+        let built = volume(&shapes(&doc, wall));
+        assert!(
+            (built - expected).abs() <= 1e-9 * expected,
+            "{length} mm wall: built {built}, expected {expected}"
+        );
+    }
+}
