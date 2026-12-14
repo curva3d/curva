@@ -4,7 +4,8 @@
 //! beyond the neighbour's outer face). Nothing here is hooked into the wall build yet.
 
 use crate::convert::{self, Report};
-use crate::walls::{Detail, WallError, failed, wall_type};
+use crate::doors::{Counted, DoorPlacement};
+use crate::walls::{Built, Detail, WallError, failed, wall_type};
 use curva_kernel::{Body, Combine, Curve, KernelError, Point};
 use opo_engine::build_scene;
 use serde_json::{Map, Value, json};
@@ -164,7 +165,24 @@ pub fn prism(poly: &[Plan], z0: f64, z1: f64) -> Result<Body, KernelError> {
     if poly.len() < 3 {
         return Err(KernelError("a cutter needs a polygon".to_owned()));
     }
-    let points: Vec<Point> = poly.iter().map(|p| [p[0], p[1], z0]).collect();
+    let mut points: Vec<Point> = Vec::with_capacity(poly.len());
+    for p in poly {
+        let q = [p[0], p[1], z0];
+        if points
+            .last()
+            .is_none_or(|l| dist(Plan::from([l[0], l[1]]), *p) > 1e-9)
+        {
+            points.push(q);
+        }
+    }
+    while points.len() > 1
+        && dist(
+            [points[0][0], points[0][1]],
+            [points[points.len() - 1][0], points[points.len() - 1][1]],
+        ) < 1e-9
+    {
+        points.pop();
+    }
     let curve = Curve::polyline(points, true)?;
     Body::extruded(&[curve], [0.0, 0.0, 1.0], z1 - z0, true)
 }
@@ -233,6 +251,242 @@ pub fn lengthened_walls(walls: &[Straight]) -> Vec<Lengthen> {
         }
     }
     out
+}
+
+/// One straight wall as the wall build holds it, for the corner hook: its OPO path (metres, as
+/// stored), its values, and its base height (millimetres).
+pub struct Joint {
+    /// The path, metres, in the order OPO builds the wall.
+    pub path: [[f64; 2]; 2],
+    /// The wall's values (height, alignment, layers).
+    pub values: Map<String, Value>,
+    /// The base height (millimetres).
+    pub base: f64,
+}
+
+/// The wall's height in millimetres, from its values.
+fn joint_height(values: &Map<String, Value>) -> Option<f64> {
+    values
+        .get("unconnected_height")
+        .and_then(Value::as_f64)
+        .map(|h| h * 1000.0)
+}
+
+/// The wall's total thickness in millimetres: OPO's `total_thickness` of the wall, as the IFC
+/// layers read it (the type's own layers, or the default type's).
+fn thickness_of(joint: &Joint) -> Result<f64, WallError> {
+    let (library, wall) = wall_type()?;
+    let path = [
+        [joint.path[0][0], joint.path[0][1]],
+        [joint.path[1][0], joint.path[1][1]],
+    ];
+    let mut inputs = Map::new();
+    inputs.insert("path".into(), json!([path[0], path[1]]));
+    let evaluated = wall
+        .evaluate(library, &joint.values, &inputs, None)
+        .map_err(failed)?;
+    let metres = evaluated
+        .value("total_thickness")
+        .map_err(failed)?
+        .as_f64()
+        .ok_or_else(|| WallError("the wall type has no total thickness".into()))?;
+    Ok(metres * 1000.0)
+}
+
+/// The four corners of a wall's outline from `c0` to `c1`, `t` thick, centred on the line:
+/// `[c0 - h, c1 - h, c1 + h, c0 + h]` with `h` the half thickness across.
+fn outline(c0: Plan, c1: Plan, t: f64) -> [Plan; 4] {
+    let d = [c1[0] - c0[0], c1[1] - c0[1]];
+    let len = d[0].hypot(d[1]);
+    let h = t / 2.0;
+    let n = [-d[1] / len * h, d[0] / len * h];
+    [
+        [c0[0] - n[0], c0[1] - n[1]],
+        [c1[0] - n[0], c1[1] - n[1]],
+        [c1[0] + n[0], c1[1] + n[1]],
+        [c0[0] + n[0], c0[1] + n[1]],
+    ]
+}
+
+fn unit(v: Plan) -> Plan {
+    let len = v[0].hypot(v[1]).max(EPS);
+    [v[0] / len, v[1] / len]
+}
+
+/// The solids of the lengthened walls at right-angle corners, each in its wall's own frame (base
+/// at height 0), as `(wall index, solid)`. Walls with doors, and walls not centred on their path,
+/// are left to the wall build as they are.
+///
+/// # Errors
+///
+/// When OPO cannot build a lengthened wall or its cut.
+pub fn corner_solids(
+    joints: &[Joint],
+    has_doors: &[bool],
+) -> Result<Vec<(usize, Body)>, WallError> {
+    let plan = |p: [f64; 2]| [p[0] * 1000.0, p[1] * 1000.0];
+    let straights: Vec<Straight> = joints
+        .iter()
+        .map(|j| {
+            let height = joint_height(&j.values).unwrap_or(0.0);
+            Straight {
+                a: plan(j.path[0]),
+                b: plan(j.path[1]),
+                span: (j.base, j.base + height),
+            }
+        })
+        .collect();
+    let mut out = Vec::new();
+    for l in lengthened_walls(&straights) {
+        let centred = |j: &Joint| {
+            j.values.get("location_line").and_then(Value::as_str) == Some("wall_centre")
+        };
+        let w = &joints[l.wall];
+        let sw = straights[l.wall];
+        if has_doors[l.wall] || !centred(w) {
+            continue;
+        }
+        let (e, f) = if l.at_a { (sw.a, sw.b) } else { (sw.b, sw.a) };
+        let Some(n_idx) = (0..joints.len()).find(|&j| {
+            j != l.wall && (dist(straights[j].a, e) < EPS || dist(straights[j].b, e) < EPS)
+        }) else {
+            continue;
+        };
+        let n = &joints[n_idx];
+        if !centred(n) {
+            continue;
+        }
+        let sn = straights[n_idx];
+        let g = if dist(sn.a, e) < EPS { sn.b } else { sn.a };
+        let tw = thickness_of(w)?;
+        let tn = thickness_of(n)?;
+        let height_w = joint_height(&w.values).unwrap_or(0.0);
+        if tw <= 0.0 || tn <= 0.0 || height_w <= 0.0 {
+            continue;
+        }
+        // The lengthened end: past the joint by both thicknesses; the outer-face cutter trims it.
+        let u = unit([e[0] - f[0], e[1] - f[1]]);
+        let ext = tw + tn;
+        let e_ext = [e[0] + u[0] * ext, e[1] + u[1] * ext];
+        let w_outline = outline(f, e_ext, tw);
+        let n_outline = outline(e, g, tn);
+        let corners = outline_corners(&w_outline, &n_outline);
+        let Some((inner, outer)) = inner_outer(&corners, e, f, g) else {
+            continue;
+        };
+        let size = 4.0 * (ext + tw + tn);
+        let s = stand(sw.span, sn.span);
+        let Some(shared) = s.shared else { continue };
+        let local = |z: f64| z - w.base;
+        // The mitre: the half of the joint square on the side away from the wall's far end.
+        let away = unit([e[0] - f[0], e[1] - f[1]]);
+        let side = [e[0] + away[0] * size, e[1] + away[1] * size];
+        let mitre = half_square(inner, outer, side, e, size);
+        let mitre = prism(&mitre, local(shared.0), local(shared.1)).map_err(failed)?;
+        // The outer face of the neighbour: the long side on the lengthened wall's side of it.
+        let v = unit([g[0] - e[0], g[1] - e[1]]);
+        let m = [-v[1], v[0]];
+        let toward = if u[0] * m[0] + u[1] * m[1] >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        let th = tn / 2.0;
+        let face = [e[0] + m[0] * th * toward, e[1] + m[1] * th * toward];
+        let beyond_side = [
+            face[0] + m[0] * toward * size,
+            face[1] + m[1] * toward * size,
+        ];
+        let beyond_half = half_square(
+            face,
+            [face[0] + v[0], face[1] + v[1]],
+            beyond_side,
+            face,
+            size,
+        );
+        let beyond = prism(&beyond_half, -1.0, height_w + 1.0).map_err(failed)?;
+        // The path, with the joined end moved out to `e_ext`.
+        let p0 = w.path[0];
+        let p1 = w.path[1];
+        let at = |p: [f64; 2]| dist(plan(p), e);
+        let path = if at(p0) < at(p1) {
+            [[e_ext[0] / 1000.0, e_ext[1] / 1000.0], p1]
+        } else {
+            [p0, [e_ext[0] / 1000.0, e_ext[1] / 1000.0]]
+        };
+        let body = lengthened_solid(path, &w.values, &[mitre, beyond])?;
+        out.push((l.wall, body));
+    }
+    Ok(out)
+}
+
+fn dist(p: Plan, q: Plan) -> f64 {
+    (p[0] - q[0]).hypot(p[1] - q[1])
+}
+
+/// The joints of the built pieces: each piece's OPO path and values, with its base height (lift
+/// included), in the order the pieces are built.
+pub fn joints(pieces: &[(Value, Map<String, Value>)], bases: &[f64]) -> Vec<Joint> {
+    pieces
+        .iter()
+        .zip(bases)
+        .map(|((path, values), base)| {
+            let p = path.as_array();
+            let end = |i: usize| -> [f64; 2] {
+                let pair = p.and_then(|a| a.get(i)).and_then(Value::as_array);
+                let x = pair
+                    .and_then(|q| q.first())
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let y = pair
+                    .and_then(|q| q.get(1))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                [x, y]
+            };
+            Joint {
+                path: [end(0), end(1)],
+                values: values.clone(),
+                base: *base,
+            }
+        })
+        .collect()
+}
+
+/// Which pieces have a door: a door names its piece through the counted pieces.
+pub fn walls_with_doors(counted: &Counted, doors: &[usize], pieces: usize) -> Vec<bool> {
+    let mut has = vec![false; pieces];
+    for &d in doors {
+        if let Some(Some((p, _, _, _))) = counted.get(d) {
+            has[*p] = true;
+        }
+    }
+    has
+}
+
+/// Puts each lengthened corner wall's solid in place of the wall's own solid in `built`. Called
+/// after the walls are added; walls with no corner change keep their solids as they are.
+///
+/// # Errors
+///
+/// When a lengthened wall cannot be built.
+pub fn apply(
+    pieces: &[(Value, Map<String, Value>)],
+    counted: &Counted,
+    doors: &[DoorPlacement],
+    bases: &[f64],
+    built: &mut Built,
+) -> Result<(), WallError> {
+    let joints = joints(pieces, bases);
+    let door_walls: Vec<usize> = doors.iter().map(|d| d.wall).collect();
+    let has_doors = walls_with_doors(counted, &door_walls, pieces.len());
+    for (wall, body) in corner_solids(&joints, &has_doors)? {
+        let Some(solid) = built.solid_walls.iter().position(|&w| w == wall) else {
+            continue;
+        };
+        built.solids[solid] = body.translated([0.0, 0.0, bases[wall]]);
+    }
+    Ok(())
 }
 
 /// One wall's solid made from a scene of its own: the wall on `path` (metres, its values as given,
@@ -495,6 +749,77 @@ mod tests {
             straight([4000.0, 2000.0], [2000.0, 2000.0], (500.0, 2700.0)),
         ];
         assert!(lengthened_walls(&joined).is_empty());
+    }
+
+    fn joint_values() -> Map<String, Value> {
+        let mut values = crate::wall_types::wall_type_values(crate::wall_types::DEFAULT_NAME)
+            .expect("the default type");
+        values.extend(WallSettings::default().values());
+        values
+    }
+
+    #[test]
+    fn a_raised_and_a_ground_wall_at_a_right_corner_both_lengthen_where_they_stand_alone() {
+        let values = joint_values();
+        let raised = Joint {
+            path: [[0.0, 0.0], [4.0, 0.0]],
+            values: values.clone(),
+            base: 500.0,
+        };
+        let ground = Joint {
+            path: [[4.0, 0.0], [4.0, 2.0]],
+            values,
+            base: 0.0,
+        };
+        let solids = corner_solids(&[raised, ground], &[false, false]).expect("solids");
+        assert_eq!(solids.len(), 2);
+        for (index, body) in &solids {
+            assert_eq!(body.counts().expect("counts"), [8, 17, 11], "wall {index}");
+        }
+        // The ground wall: 2115 long after the outer-face trim, less the mitre triangle.
+        let ground = solids
+            .iter()
+            .find(|(i, _)| *i == 1)
+            .expect("the ground wall")
+            .1
+            .volume()
+            .expect("volume");
+        assert!(
+            (ground - 1_255_225_000.0).abs() < 1e4,
+            "ground volume {ground}"
+        );
+        // The raised wall: 4115 long to the neighbour's outer face, less the same triangle.
+        let raised = solids
+            .iter()
+            .find(|(i, _)| *i == 0)
+            .expect("the raised wall")
+            .1
+            .volume()
+            .expect("volume");
+        assert!(
+            (raised - 2_497_225_000.0).abs() < 1e4,
+            "raised volume {raised}"
+        );
+    }
+
+    #[test]
+    fn equal_walls_leave_the_wall_build_as_it_is() {
+        let values = joint_values();
+        let a = Joint {
+            path: [[0.0, 0.0], [4.0, 0.0]],
+            values: values.clone(),
+            base: 0.0,
+        };
+        let b = Joint {
+            path: [[4.0, 0.0], [4.0, 2.0]],
+            values,
+            base: 0.0,
+        };
+        assert!(
+            corner_solids(&[a, b], &[false, false])
+                .expect("solids")
+                .is_empty()
+        );
     }
 
     #[test]
