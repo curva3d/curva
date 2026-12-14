@@ -2,24 +2,29 @@
 //! point the middle of the line. Options `Vertical` (along the construction plane's normal),
 //! `Angled` (the base line's direction turned by a typed angle), `Bisector` (along the bisector of
 //! an angle) and `FourPoint` (on a base line, both ends dropped onto it) follow Rhino 8's measured
-//! geometry (#514). Rhino's `Normal`, `Perpendicular`, `Tangent` and `Extension` are still to come.
+//! geometry (#514). `Normal`, `Perpendicular` and `Tangent` take a curve, then a start dropped onto
+//! it, then the end. Rhino's `Extension` is still to come.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, cross, dot, sub, unit};
+use curva_kernel::{Curve, Point, Spline, cross, dot, sub, unit};
 
 const BOTH_SIDES: &str = "BothSides";
 const VERTICAL: &str = "Vertical";
 const ANGLED: &str = "Angled";
 const BISECTOR: &str = "Bisector";
 const FOUR_POINT: &str = "FourPoint";
+const NORMAL: &str = "Normal";
+const PERPENDICULAR: &str = "Perpendicular";
+const TANGENT: &str = "Tangent";
 
-/// One question the line asks: its prompt, whether it takes a typed number, and the answer it is
-/// measured from, for the pointer's rubber band.
+/// One question the line asks: its prompt, whether it takes a typed number or a curve picked, and
+/// the answer it is measured from, for the pointer's rubber band.
 struct Ask {
     prompt: &'static str,
     number: bool,
+    curve: bool,
     from: Option<usize>,
 }
 
@@ -28,9 +33,21 @@ fn asks(mode: Option<&str>) -> Vec<Ask> {
     let ask = |prompt: &'static str, number: bool, from: Option<usize>| Ask {
         prompt,
         number,
+        curve: false,
         from,
     };
+    let pick = |prompt: &'static str| Ask {
+        prompt,
+        number: false,
+        curve: true,
+        from: None,
+    };
     match mode {
+        Some(NORMAL | PERPENDICULAR | TANGENT) => vec![
+            pick("prompt.line.curve"),
+            ask("prompt.line.start", false, None),
+            ask("prompt.line.end", false, Some(1)),
+        ],
         Some(ANGLED) => vec![
             ask("prompt.line.base_start", false, None),
             ask("prompt.line.base_end", false, Some(0)),
@@ -85,6 +102,60 @@ fn bisector(cx: &Context<'_>) -> Option<Point> {
     unit(std::array::from_fn(|i| one[i] + two[i]))
 }
 
+/// The curve the first answer picked, if it is one.
+fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
+    let id = match cx.values.first()? {
+        Value::Objects(ids) => *ids.first()?,
+        _ => return None,
+    };
+    cx.doc
+        .state()
+        .objects
+        .iter()
+        .find(|object| object.id == id)?
+        .curve()
+        .cloned()
+}
+
+/// The unit direction the curve bends toward at `u`, where its second derivative points, or
+/// `None` where it does not bend. Three slopes give the second derivative, one-sided at the ends.
+fn bend_at(spline: &Spline, u: f64, tangent: Point) -> Option<Point> {
+    let (first, last) = spline.domain();
+    let step = (last - first) * 1e-5;
+    let forward = u + 2.0 * step <= last;
+    let (later, latest) = if forward {
+        (u + step, u + 2.0 * step)
+    } else {
+        (u - step, u - 2.0 * step)
+    };
+    let sign = if forward { 1.0 } else { -1.0 };
+    let slope = spline.derivative(u);
+    let slope_later = spline.derivative(later);
+    let slope_latest = spline.derivative(latest);
+    let second: Point = std::array::from_fn(|i| {
+        sign * (-3.0 * slope[i] + 4.0 * slope_later[i] - slope_latest[i]) / (2.0 * step)
+    });
+    let along = dot(second, tangent);
+    unit(std::array::from_fn(|i| second[i] - along * tangent[i]))
+}
+
+/// The start, dropped onto the picked curve, with the curve's unit tangent there and the way it
+/// bends (`None` where it is straight).
+fn on_curve(cx: &Context<'_>) -> Option<(Point, Point, Option<Point>)> {
+    let curve = picked_curve(cx)?;
+    let on = curve.closest_point(point(cx, 1)?).ok()?;
+    let spline = Spline::of(&curve).ok()?;
+    let (first, last) = spline.domain();
+    let u = spline.closest(on).clamp(first, last);
+    let tangent = unit(spline.derivative(u))?;
+    Some((on, tangent, bend_at(&spline, u, tangent)))
+}
+
+/// The unit direction across `tangent` in the construction plane, which Perpendicular goes along.
+fn perpendicular(cx: &Context<'_>, tangent: Point) -> Option<Point> {
+    unit(cross(normal(cx)?, tangent))
+}
+
 /// The line's middle (or start) and its end in the way chosen, from the answers so far; `None`
 /// until they make one.
 fn ends(cx: &Context<'_>) -> Option<(Point, Point)> {
@@ -115,6 +186,15 @@ fn ends(cx: &Context<'_>) -> Option<(Point, Point)> {
                 foot(base, along, point(cx, 3)?),
             ))
         }
+        Some(NORMAL | PERPENDICULAR | TANGENT) => {
+            let (on, tangent, bend) = on_curve(cx)?;
+            let direction = match cx.mode {
+                Some(NORMAL) => bend.or_else(|| perpendicular(cx, tangent))?,
+                Some(PERPENDICULAR) => perpendicular(cx, tangent)?,
+                _ => tangent,
+            };
+            Some((on, foot(on, direction, point(cx, 2)?)))
+        }
         _ => Some((point(cx, 0)?, point(cx, 1)?)),
     }
 }
@@ -131,6 +211,9 @@ impl Recipe for Line {
         OptionDef::mode(ANGLED),
         OptionDef::mode(BISECTOR),
         OptionDef::mode(FOUR_POINT),
+        OptionDef::mode(NORMAL),
+        OptionDef::mode(PERPENDICULAR),
+        OptionDef::mode(TANGENT),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -140,7 +223,9 @@ impl Recipe for Line {
             .iter()
             .enumerate()
             .map(|(index, ask)| {
-                let step = if ask.number {
+                let step = if ask.curve {
+                    StepDef::objects(ask.prompt).curves().one()
+                } else if ask.number {
                     StepDef::number(ask.prompt)
                 } else {
                     StepDef::point(ask.prompt)
@@ -313,5 +398,88 @@ mod tests {
         run(&mut doc, &["line", "0,0,0", "5,0,0"]);
         let (_, last) = ends_of(&doc, 1);
         assert!(curva_kernel::gap(last, [5.0, 0.0, 0.0]) < 1e-9);
+    }
+
+    /// A circle of radius 2.5 at the origin, picked beforehand: the case Rhino gets with `_SelID`.
+    fn selected_circle() -> Document {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "0,0,0", "2.5"]);
+        let id = doc.state().objects[0].id;
+        doc.select(&[id]);
+        doc
+    }
+
+    #[test]
+    fn normal_ends_on_the_normal_of_the_dropped_start_as_in_rhino() {
+        // Measured in Rhino 8 (#514): start 5,0,0, dropped onto the circle to 2.5,0,0, and end
+        // 20,5,0 give 2.5,0,0 to 20,0,0.
+        let mut doc = selected_circle();
+        run(&mut doc, &["line", "normal", "5,0,0", "20,5,0"]);
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [2.5, 0.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [20.0, 0.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn normal_with_both_sides_has_the_dropped_start_as_its_middle_as_in_rhino() {
+        // Measured in Rhino 8 (#514): the same with BothSides give -15,0,0 to 20,0,0.
+        let mut doc = selected_circle();
+        run(
+            &mut doc,
+            &["line", "bothsides", "normal", "5,0,0", "20,5,0"],
+        );
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [-15.0, 0.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [20.0, 0.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn perpendicular_ends_across_the_curve_at_the_dropped_start_as_in_rhino() {
+        // Measured in Rhino 8 (#514): start 5,0,0, dropped to 2.5,0,0, and end 20,20,0 give
+        // 2.5,0,0 to 20,0,0.
+        let mut doc = selected_circle();
+        run(&mut doc, &["line", "perpendicular", "5,0,0", "20,20,0"]);
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [2.5, 0.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [20.0, 0.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn perpendicular_with_both_sides_mirrors_through_the_middle_as_in_rhino() {
+        // Measured in Rhino 8 (#514): BothSides, middle 2.5,0,0, end 20,20,0 give -15,0,0 to
+        // 20,0,0.
+        let mut doc = selected_circle();
+        run(
+            &mut doc,
+            &["line", "bothsides", "perpendicular", "2.5,0,0", "20,20,0"],
+        );
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [-15.0, 0.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [20.0, 0.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn tangent_ends_on_the_tangent_at_the_dropped_start_as_in_rhino() {
+        // Measured in Rhino 8 (#514): start 5,0,0, dropped to 2.5,0,0, and end 20,20,0 give
+        // 2.5,0,0 to 2.5,20,0.
+        let mut doc = selected_circle();
+        run(&mut doc, &["line", "tangent", "5,0,0", "20,20,0"]);
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [2.5, 0.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [2.5, 20.0, 0.0]) < 1e-6);
+    }
+
+    #[test]
+    fn tangent_with_both_sides_mirrors_through_the_middle_as_in_rhino() {
+        // Measured in Rhino 8 (#514): BothSides, middle 2.5,0,0, end 20,20,0 give 2.5,-20,0 to
+        // 2.5,20,0.
+        let mut doc = selected_circle();
+        run(
+            &mut doc,
+            &["line", "bothsides", "tangent", "2.5,0,0", "20,20,0"],
+        );
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [2.5, -20.0, 0.0]) < 1e-6);
+        assert!(curva_kernel::gap(last, [2.5, 20.0, 0.0]) < 1e-6);
     }
 }
