@@ -60,9 +60,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | none | partly |
 | ArrayPolar | Select objects; centre; number of items; angle to fill (on Rhino's Array page) | `Axis` `UseLastAxis` `Preview` `StepAngle` `Rotate` `ZOffset` | none | partly |
 | ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Items` `Distance` `Orientation` | none | partly |
-| Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; one copy per run) | partly |
-| Orient3Pt | Select objects; three reference points; three target points | `Copy` `Scale` | `Copy` `Scale` (on or off; one copy per run) | partly |
-| SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` `Copy` (one copy per run) | partly |
+| Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; Copy repeats until Enter) | partly |
+| Orient3Pt | Select objects; three reference points; three target points | `Copy` `Scale` | `Copy` `Scale` (on or off; Copy repeats until Enter) | partly |
+| SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` `Copy` (Copy repeats until Enter) | partly |
 | ProjectToCPlane | Select objects; keep or delete the input | none | none | partly |
 
 ## Editing
