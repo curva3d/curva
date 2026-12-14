@@ -68,6 +68,7 @@ impl<R: Recipe> RecipeCommand<R> {
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
             flipped: &self.flipped,
+            default_number: R::default_number,
         }
     }
 
@@ -407,7 +408,12 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let layers: Vec<Option<u64>> = made.derived.iter().map(|d| doc.layer_of(d.from)).collect();
+        let output_layer = made.output_layer;
+        let layers: Vec<Option<u64>> = made
+            .derived
+            .iter()
+            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+            .collect();
         for id in &made.remove {
             doc.remove(&[*id]);
         }
