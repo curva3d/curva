@@ -4,7 +4,7 @@
 //!
 //! Measured in Rhino 8 on 12 December 2026, headless, through the RhinoCommon method
 //! `Mesh.CollapseFacesByByAspectRatio(aspectRatio)` (the double "By" is in the name). The command's own
-//! prompt and defaults are **to confirm on screen**.
+//! prompt and default were read on screen on 14 December 2026 (a window "Collapse mesh faces by aspect ratio", starting at 3 to 1).
 //!
 //! - **Aspect ratio:** the longest edge over the shortest altitude, which for a triangle is `L² / |cross|`
 //!   (`L` the longest edge, `|cross|` the length of the cross product of two edges). The longest edge over

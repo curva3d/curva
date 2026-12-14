@@ -5,6 +5,7 @@ pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
 pub(crate) mod collapse_by_area;
+pub(crate) mod collapse_by_aspect_ratio;
 pub(crate) mod collapse_by_edge_length;
 pub(crate) mod collapse_edge;
 pub(crate) mod collapse_face;
@@ -50,6 +51,7 @@ pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
 pub(crate) use collapse_by_area::CollapseMeshFacesByArea;
+pub(crate) use collapse_by_aspect_ratio::CollapseMeshFacesByAspectRatio;
 pub(crate) use collapse_by_edge_length::CollapseMeshFacesByEdgeLength;
 pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_face::CollapseMeshFace;
@@ -157,6 +159,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
     recipe!("CollapseMeshFacesByArea", [], true, CollapseMeshFacesByArea),
     recipe!(
+        "CollapseMeshFacesByAspectRatio",
+        [],
+        true,
+        CollapseMeshFacesByAspectRatio
+    ),
+    recipe!(
         "CollapseMeshFacesByEdgeLength",
         [],
         true,
@@ -201,6 +209,7 @@ pub(crate) const TAB: &[&str] = &[
     "CollapseMeshVertex",
     "CollapseMeshFace",
     "CollapseMeshFacesByArea",
+    "CollapseMeshFacesByAspectRatio",
     "CollapseMeshFacesByEdgeLength",
     "UnweldVertex",
     "MeshBooleanUnion",
