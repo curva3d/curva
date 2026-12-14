@@ -168,7 +168,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Mirror | partly | Options to come: `3Point`, `ZAxis`, `Object` |
 | Orient | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
 | Orient3Pt | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
-| Array | partly | Options to come: `Mode`, `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
+| Array | partly | Options to come: `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
 | ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview`, `StepAngle`, `Rotate`, `ZOffset` |
 | ArrayCrv | partly | Options to come: `Basepoint`, `Items`, `Distance`, `Orientation` |
 | ArrayLinear | done | |

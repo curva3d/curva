@@ -57,7 +57,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Scale2D | Select objects; base point; factor or two reference points, in the construction plane (with `Copy`, a copy for each factor until Enter: measured in Rhino 8) | `Copy` `Rigid` | none | partly |
 | ScaleNU | Select objects; origin; X, Y, Z factors in turn (Enter is 1) | `Copy` `Rigid` `WorldCoordinates` | `Copy` | partly |
 | Mirror | Select objects; start of mirror plane; end of mirror plane (`3Point`: three points of the plane) | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` `Object` | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` | partly |
-| Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | none | partly |
+| Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | `Mode` | partly |
 | ArrayPolar | Select objects; centre; number of items; angle to fill (on Rhino's Array page) | `Axis` `UseLastAxis` `Preview` `StepAngle` `Rotate` `ZOffset` | none | partly |
 | ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Items` `Distance` `Orientation` | none | partly |
 | Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; Copy repeats until Enter) | partly |
