@@ -194,7 +194,8 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wallrectangle", "4000,3000", "0,0"]);
         assert!(!processor.is_running());
-        assert_eq!(walls(&doc), 1);
+        // One wall object for each side (the owner's decision 24).
+        assert_eq!(walls(&doc), 4);
         assert_eq!(solids(&doc), 4);
         // Counter-clockwise from the lowest corner, whichever corner came first.
         let id = doc.state().objects[0].id;
@@ -224,7 +225,7 @@ mod tests {
         processor.submit(&mut doc, "DeleteInput");
         doc.select(&[line, room, arc]);
         processor.submit(&mut doc, "");
-        assert_eq!(walls(&doc), 2);
+        assert_eq!(walls(&doc), 4);
         // A wall for the line, three joined for the closed triangle; the circle is left.
         assert_eq!(solids(&doc), 4);
         let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();

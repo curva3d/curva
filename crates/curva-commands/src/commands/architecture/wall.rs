@@ -3,9 +3,9 @@
 //! `Alignment` (which line of the build-up follows the clicks), `Flip` (which side the build-up
 //! lies), `Close` and `Undo`.
 //!
-//! It adds one wall object for the run (#988), which the document builds with
-//! `curva_architecture::builder`; the layer hatches wait for plans that show them (#987). Walls
-//! stand upright on the height of the first point.
+//! It adds one wall object for each straight side (#988), which the document builds with
+//! `curva_architecture::builder`, joined where they meet. Walls stand upright on the height of
+//! the first point.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
@@ -203,8 +203,34 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         .collect()
 }
 
+/// The straight sides of a run (in the model's unit) that become walls: those shorter than a
+/// millimetre are none, as the builder has it.
+fn sides(run: &[Point], unit: f64) -> impl Iterator<Item = [Point; 2]> {
+    run.windows(2)
+        .map(|pair| [pair[0], pair[1]])
+        .filter(move |[a, b]| (b[0] - a[0]).hypot(b[1] - a[1]) * unit >= 1.0)
+}
+
+/// One wall object for each straight side of each run, so each side has its own values. The
+/// document builds them from their paths and values, joining those that meet. A path runs the
+/// way the build-up lies, so flipping is drawing the other way.
+fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64) -> Vec<Shape> {
+    let mut walls = Vec::new();
+    for (run, _, values) in runs {
+        for mut path in sides(&run, unit) {
+            if flip {
+                path.reverse();
+            }
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path.to_vec());
+            wall.values.clone_from(&values);
+            walls.push(Shape::Opo(wall));
+        }
+    }
+    walls
+}
+
 /// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment`, `Flip` and
-/// `Type`: one wall object for each run, or for the preview the same walls built here as plain
+/// `Type`: one wall object for each straight side, or for the preview the same walls built here as plain
 /// solids, before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
 pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made, Message> {
     // OPO and the building model work in millimetres; the model may not.
@@ -217,7 +243,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .map(|run| offset_run(run, offset))
         .collect::<Option<_>>()
         .ok_or_else(|| Message::new("error.offset_collapsed"))?;
-    let pieces: usize = runs.iter().map(|r| r.len().saturating_sub(1)).sum();
+    let pieces: usize = runs.iter().map(|r| sides(r, unit).count()).sum();
     let key = if pieces == 1 {
         "done.wall.one"
     } else {
@@ -227,19 +253,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs);
     if !cx.previewing {
-        // Built by the document from each path and the values. A path runs the way the
-        // build-up lies, so flipping is drawing the other way.
-        let add = typed
-            .into_iter()
-            .map(|(mut run, _, values)| {
-                if flip {
-                    run.reverse();
-                }
-                let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, run);
-                wall.values = values;
-                Shape::Opo(wall)
-            })
-            .collect();
+        let add = wall_objects(typed, flip, unit);
         return Ok(Made {
             add,
             message,
@@ -306,7 +320,7 @@ mod tests {
             "{:?}",
             processor.log()
         );
-        // One wall object, kept with its path and values.
+        // A wall object, kept with its path and values.
         let objects = &doc.state().objects;
         assert_eq!(objects.len(), 1);
         assert!(doc.opo_object(objects[0].id).is_some());
@@ -328,6 +342,47 @@ mod tests {
         // Mitred corners: the walls fill the centreline length once, 14 m.
         let total: f64 = v.iter().sum();
         assert!((total - 14000.0 * 230.0 * 2700.0).abs() < 2e6, "{total}");
+    }
+
+    /// The path of every wall object, in the order made.
+    fn paths(doc: &Document) -> Vec<Vec<[f64; 3]>> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .map(|w| w.inputs[PATH].clone())
+            .collect()
+    }
+
+    #[test]
+    fn each_straight_side_is_its_own_wall_and_one_undo_takes_all() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", "4000,3000", ""]);
+        assert_eq!(
+            paths(&doc),
+            vec![
+                vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]],
+                vec![[4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]],
+            ]
+        );
+        assert!(doc.undo(), "one undo step");
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn a_flipped_run_reverses_each_side() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "flip", "0,0", "4000,0", "4000,3000", ""],
+        );
+        assert_eq!(
+            paths(&doc),
+            vec![
+                vec![[4000.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+                vec![[4000.0, 3000.0, 0.0], [4000.0, 0.0, 0.0]],
+            ]
+        );
     }
 
     #[test]
