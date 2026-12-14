@@ -167,8 +167,8 @@ prompt.stretch.origin = Origin point (Copy={0}  Rigid={1})
 prompt.stretch.factor = Scale factor or first reference point (Copy={0}  Rigid={1})
 prompt.stretch.second = Second reference point (Copy={0}  Rigid={1})
 prompt.stretch.second.again = Second reference point. Press Enter when done (Copy={0}  Rigid={1})
-prompt.stretch.direction = Point in the direction to scale (Copy={0}  Rigid={1})
-prompt.stretch.direction.again = Point in the direction to scale. Press Enter when done (Copy={0}  Rigid={1})
+prompt.stretch.direction = Point in the direction to scale (Copy={0}  Rigid={1}  XAxis  YAxis  ZAxis)
+prompt.stretch.direction.again = Point in the direction to scale. Press Enter when done (Copy={0}  Rigid={1}  XAxis  YAxis  ZAxis)
 prompt.scale.second = Second reference point
 prompt.scale.second.again = Second reference point. Press Enter when done
 prompt.mirror.objects = Select objects to mirror, then press Enter
