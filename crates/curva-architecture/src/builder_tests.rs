@@ -1105,8 +1105,9 @@ fn a_raised_and_a_ground_wall_meet_at_a_corner_as_two_solids() {
         lo_g[2].abs() < 0.01 && (hi_g[2] - 2700.0).abs() < 0.01,
         "ground {lo_g:?}..{hi_g:?}"
     );
-    // Each is a 4 m wall of 230 × 2700 mm: 2484e6 mm³, and joining them does not change that.
-    let expect = 4000.0 * 230.0 * 2700.0;
+    // Each runs on to the other's outer face (4115 mm), less the mitre's half of the corner square
+    // (230 × 230 / 2) over the 2200 mm the two share: 2 497 225 000 mm³, with no gap at the corner.
+    let expect = 4115.0 * 230.0 * 2700.0 - 230.0 * 230.0 / 2.0 * 2200.0;
     assert!((volume(&solids(&doc, raised)) - expect).abs() < 5e5);
     assert!((volume(&solids(&doc, ground)) - expect).abs() < 5e5);
 }
