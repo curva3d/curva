@@ -293,7 +293,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Contour | Objects; base point; direction; distance | `GroupOutput` `JoinCurves` | none | partly |
 | Intersect | Objects | none | none | done |
 | IntersectTwoSets | Select objects for the first set, then the second; intersections among each set's own objects are left out (#846). Measured in Rhino 8 for curves (13 December 2026): a crossing between the sets gives one point, on the Default layer, and sets that do not touch give nothing. Solids and surfaces were not measured. Prompt wording to confirm on screen | `OutputLayer` (Current, FirstSet, SecondSet) `IP` `SubCrv` | none | partly |
-| Project | Curves; surfaces | `Loose` `DeleteInput` | none | partly |
+| Project | Curves; surfaces | `Loose` `DeleteInput` | `DeleteInput` | partly |
 | MoveFace | Faces; move | `BothSides` | none | partly |
 | PushPull | Faces; distance | none | none | done |
 | Shear | Objects; origin; reference; angle (with `Copy`, angle after angle until Enter: measured in Rhino 8) | `Copy` `Rigid` | `Copy` | partly |

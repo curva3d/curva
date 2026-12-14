@@ -50,7 +50,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
-| Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
+| Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
