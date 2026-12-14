@@ -233,11 +233,15 @@ pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), Wa
 /// [`built_in`] with its cache folder under `base`. Several processes or threads may write the
 /// same file at once, so each writes its own file and renames it into place; a rename that fails
 /// (Windows, when another process holds the file) is fine when the file already has the bytes.
+/// Within this process the write and the load run under one lock, and a load that fails while
+/// another process renames over the file is tried again a few times.
 pub(crate) fn built_in_under(
     base: &std::path::Path,
     name: &str,
     bytes: &[u8],
 ) -> Result<(Library, Object), WallError> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root: PathBuf = base
         .join(format!("curva-opo-{}", env!("CARGO_PKG_VERSION")))
         .join(format!("{:016x}", fingerprint(bytes)));
@@ -248,16 +252,30 @@ pub(crate) fn built_in_under(
         put_in_place(&folder, &file, bytes)?;
     }
     let library = Library::new(&root);
-    let object = library.load(&folder).map_err(failed)?;
-    Ok((library, object))
+    let mut attempt = 0;
+    loop {
+        match library.load(&folder) {
+            Ok(object) => return Ok((library, object)),
+            Err(error) if attempt < 4 => {
+                attempt += 1;
+                let _ = error;
+                std::thread::sleep(std::time::Duration::from_millis(20 * attempt));
+            }
+            Err(error) => return Err(failed(error)),
+        }
+    }
 }
 
 /// Writes `bytes` to `file` through a file of its own in `folder`, then renames it over `file`.
+/// A file that already has the bytes is left as it is.
 fn put_in_place(
     folder: &std::path::Path,
     file: &std::path::Path,
     bytes: &[u8],
 ) -> Result<(), WallError> {
+    if std::fs::read(file).ok().as_deref() == Some(bytes) {
+        return Ok(());
+    }
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = folder.join(format!("object.{}.{n}.tmp", std::process::id()));
