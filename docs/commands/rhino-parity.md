@@ -127,7 +127,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 
 | Rhino command | Status | Note |
 |---|---|---|
-| Box | partly | Options to come: `Diagonal`, `Cube`, `3Point`, `EdgeMidpoint`, `Vertical` |
+| Box | partly | Options to come: `Diagonal`, `3Point`, `EdgeMidpoint`, `Vertical` |
 | Sphere | partly | Options to come: `3Point`, `Tangent`, `AroundCurve`, `4Point`, `FitPoints` |
 | Cylinder | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Cone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
