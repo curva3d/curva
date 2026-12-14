@@ -490,7 +490,7 @@ impl Writer<'_> {
             let (made, _) = self.entities(object);
             contents.extend(made);
         }
-        blocks::write_block(&mut self.cad, &name, contents).ok()?;
+        blocks::write_described_block(&mut self.cad, &name, contents, &held.description).ok()?;
         Some(name)
     }
 }

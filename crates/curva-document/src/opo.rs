@@ -540,6 +540,7 @@ impl Document {
             name: format!("OPO {key}"),
             objects,
             linked: None,
+            description: String::new(),
             opo: Some(key.to_owned()),
             plan,
         });
