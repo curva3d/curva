@@ -4,8 +4,9 @@
 //! during a drag leaves the model as it was.
 
 use crate::*;
+use curva_architecture::builder;
 use curva_architecture::doors::DOOR_TYPE;
-use curva_architecture::walls::{Detail, Run, WALL_TYPE, WallSettings, build_runs, move_corner};
+use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
@@ -121,12 +122,13 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     let mut lines = Vec::new();
-    let mut runs: Vec<Run> = Vec::new();
-    for wall in joined_walls(doc, drag.from) {
-        let Some(object) = doc.opo_object(wall) else {
-            continue;
-        };
-        let Some(path) = object.inputs.get(PATH).cloned() else {
+    let group = joined_walls(doc, drag.from);
+    let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
+    for &wall in &group {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|object| object.inputs.get(PATH).cloned())
+        else {
             continue;
         };
         let mut moved = vec![path];
@@ -135,11 +137,10 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         if let Ok(line) = Curve::polyline(path.clone(), false) {
             lines.push(line);
         }
-        runs.push((path, WallSettings::default(), object.values.clone()));
+        moved_paths.push((wall, path));
     }
-    let bodies = build_runs(&runs, &[], Detail::Medium)
-        .map(|built| built.solids)
-        .unwrap_or_default();
+    // The walls and their doors, built as the release will build them.
+    let bodies = builder::preview_moved(doc, &group, &moved_paths);
     (lines, bodies)
 }
 
@@ -448,6 +449,60 @@ mod tests {
             .expect("still hosted");
         assert_eq!((host.wall, host.distance), (a, 2500.0));
         assert!(doc.hosted_by(a).contains(&door));
+    }
+
+    #[test]
+    fn the_preview_with_doors_is_what_the_release_builds() {
+        let (mut doc, a, b) = two_walls();
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 2000.0)));
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(b, 1500.0)));
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        let (_, preview) = drag_preview(&doc, Some(&drag));
+        let previewed: f64 = preview
+            .iter()
+            .map(|body| body.volume().expect("a volume"))
+            .sum();
+        drag.commit(&mut doc);
+        // An object whose copy is kept under a key another object built takes that copy.
+        let rebuilt = builder::rebuild(&doc, &[a, b]);
+        let volume = |shapes: &[curva_document::Shape]| -> f64 {
+            shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    curva_document::Shape::Body(body) => Some(body.volume().expect("a volume")),
+                    _ => None,
+                })
+                .sum()
+        };
+        let kept: std::collections::HashMap<String, f64> = rebuilt
+            .iter()
+            .filter_map(|r| r.shapes.as_deref().map(|s| (r.key.clone(), volume(s))))
+            .collect();
+        let released: f64 = rebuilt
+            .iter()
+            .map(|r| match &r.shapes {
+                Some(shapes) => volume(shapes),
+                None => kept.get(&r.key).copied().unwrap_or_else(|| {
+                    // Kept by the document before this rebuild: read the copy it keeps.
+                    doc.state()
+                        .blocks
+                        .iter()
+                        .find(|d| d.opo.as_deref() == Some(r.key.as_str()))
+                        .map(|d| {
+                            let shapes: Vec<curva_document::Shape> =
+                                d.objects.iter().map(|o| o.shape.clone()).collect();
+                            volume(&shapes)
+                        })
+                        .unwrap_or(0.0)
+                }),
+            })
+            .sum();
+        assert!(previewed > 0.0, "the preview has solids");
+        assert!(
+            (previewed - released).abs() <= 1e-6 * released,
+            "the preview ({previewed}) is what the release builds ({released}), doors and all"
+        );
     }
 
     #[test]
