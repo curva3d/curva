@@ -99,6 +99,7 @@ mod tests {
     use super::*;
     use crate::doors::DOOR_TYPE;
     use crate::walls::WALL_TYPE;
+    use curva_document::Unit;
     use curva_document::opo::{Host, OpoObject, PATH};
     use ifc_lite_core::EntityScanner;
     use std::time::{Duration, UNIX_EPOCH};
@@ -151,6 +152,22 @@ mod tests {
                 "{kind} in {kinds:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_model_in_metres_exports_its_walls_at_their_real_size() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1.0)));
+        let exported = ifc::export(&doc, "2026-12-14T00:00:00").expect("exports");
+        assert!(exported.left_out.is_empty(), "{:?}", exported.left_out);
+        let text = String::from_utf8(exported.bytes).expect("text");
+        assert!(text.contains("IFCWALL("), "the wall is there");
+        assert!(text.contains("5000."), "5 m is written as 5000 mm: {text}");
+        assert!(text.contains("IFCDOOR("), "the door is there");
     }
 
     #[test]
