@@ -311,25 +311,25 @@ impl Curva {
         let camera = &self.panes[pane].camera;
         let painter = ui.painter_at(viewport);
         let on_screen = |p: Point| {
+            let origin = [f64::from(viewport.min.x), f64::from(viewport.min.y)];
             camera
                 .project(p, size)
-                .map(|at| viewport.min + egui::vec2(at[0] as f32, at[1] as f32))
+                .map(|at| [origin[0] + at[0], origin[1] + at[1]])
         };
         let faint = theme::ACCENT.gamma_multiply(0.45);
         let reach = camera.distance * 20.0;
         for (point, direction) in self.guides(pane, false).lines() {
             let end = |sign: f64| std::array::from_fn(|i| point[i] + direction[i] * reach * sign);
             if let (Some(a), Some(b)) = (on_screen(end(-1.0)), on_screen(end(1.0))) {
-                painter.extend(egui::Shape::dashed_line(
-                    &[a, b],
-                    egui::Stroke::new(1.0, faint),
-                    6.0,
-                    4.0,
-                ));
+                let stroke = egui::Stroke::new(1.0, faint);
+                if let Some(line) = screen_lines::in_view(viewport, [a, b]) {
+                    painter.extend(egui::Shape::dashed_line(&line, stroke, 6.0, 4.0));
+                }
             }
         }
         for point in &self.mouse.held {
-            if let Some(at) = on_screen(*point) {
+            if let Some([x, y]) = on_screen(*point) {
+                let at = egui::pos2(x as f32, y as f32);
                 painter.circle_filled(at, 3.5, theme::ACCENT);
             }
         }
