@@ -27,6 +27,14 @@ pub(crate) struct PrintPanel {
     preview: super::print_preview::Preview,
 }
 
+impl PrintPanel {
+    /// Ticks these layouts and no others, and previews the first: the Layouts panel's Print.
+    pub(crate) fn choose(&mut self, layouts: Vec<u64>) {
+        self.chosen = Some(layouts);
+        self.page = 0;
+    }
+}
+
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
 fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, String)]) {
     for (id, name) in layouts {
