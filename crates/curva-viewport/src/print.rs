@@ -11,6 +11,7 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
+mod plan;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -215,20 +216,31 @@ fn prints<'a>(state: &'a State, object: &Object, hidden: &[u64]) -> Option<Optio
     shown.then_some(layer)
 }
 
-/// The page a layout prints as: its details' views of the model, then its own objects over
-/// them; `None` when there is no such layout.
+/// A layout's page, and the materials its plans name that have no hatch definition: sorted, each
+/// once, empty when there are none. The screen (print preview) and the printer both draw this.
+#[derive(Debug)]
+pub struct LayoutDrawing {
+    /// The page itself.
+    pub page: Page,
+    /// The materials of the drawing's plans that have no hatch, so their regions have an outline only.
+    pub unhatched: Vec<String>,
+}
+
+/// The page a layout prints as, with the materials its plans name that have no hatch: its details'
+/// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
-pub fn layout_page(
+pub fn layout_drawing(
     doc: &Document,
     layout: u64,
     fields: &FieldContext,
     colour_mode: PrintColour,
-) -> Option<Page> {
+) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
     let state = doc.state();
     let to_mm = sheet.unit.millimetres();
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
+    let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
@@ -252,7 +264,7 @@ pub fn layout_page(
                 [high[0] * to_mm, high[1] * to_mm],
             ]),
         };
-        detail::detail_marks(
+        unhatched.extend(detail::detail_marks(
             doc,
             &detail,
             &camera,
@@ -260,7 +272,7 @@ pub fn layout_page(
             fields,
             colour_mode,
             &mut marks,
-        );
+        ));
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
@@ -280,11 +292,27 @@ pub fn layout_page(
             );
         }
     }
-    Some(Page {
-        name: sheet.name.clone(),
-        size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
-        marks,
+    unhatched.sort();
+    unhatched.dedup();
+    Some(LayoutDrawing {
+        page: Page {
+            name: sheet.name.clone(),
+            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
+            marks,
+        },
+        unhatched,
     })
+}
+
+/// The page a layout prints as; `None` when there is no such layout. See `layout_drawing`.
+#[must_use]
+pub fn layout_page(
+    doc: &Document,
+    layout: u64,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+) -> Option<Page> {
+    layout_drawing(doc, layout, fields, colour_mode).map(|drawing| drawing.page)
 }
 
 #[cfg(test)]

@@ -50,7 +50,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
-| Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
+| Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
@@ -134,13 +134,13 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | TruncatedCone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Torus | partly | Options to come: `Vertical`, `2Point`, `3Point`, `Tangent`, `AroundCurve`, `Diameter`, `FixInnerRadius` |
 | Tube | partly | Options to come: `DirectionConstraint`, `Cap` |
-| Pyramid | partly | Options to come: `Star`, `Edge`, `Vertical` |
+| Pyramid | partly | Options to come: `Edge`, `Vertical` |
 | Ellipsoid | partly | Options to come: `Corner`, `Diameter`, `FromFoci`, `AroundCurve` |
 | Paraboloid | partly | Options to come: `Vertex`, `MarkFocus`, `Solid` |
 | ExtrudeSrf | partly | Straight out of the construction plane; `Direction`, `Solid=No`, `ToBoundary` and `SetBasePoint` to come |
 | Cap | done | Curva's own (`planar-capping`): solidcore leaves capped shells hollow |
 | BooleanUnion | partly | Options to come: `MergeCoplanarFaces` |
-| BooleanDifference | partly | Options to come: `DeleteCutters` |
+| BooleanDifference | done | |
 | BooleanIntersection | done | |
 | BooleanSplit | done | |
 | FilletEdge | partly | Options to come: `ShowRadius`, `NextRadius`, `ChainEdges`, `FaceEdges`, `PreviousEdgeSelection`, `TrimAndJoin`, `RailType`, `AddHandle`, `RemoveHandle`, `SetAll`, `LinkHandles` |

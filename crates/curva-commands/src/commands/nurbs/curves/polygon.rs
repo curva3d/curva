@@ -100,7 +100,7 @@ fn on_edge(
 /// The second radius Rhino gives a star when Enter is pressed, as a share of the first: the
 /// corners of the regular star through every other corner (measured: 5 sides 0.381966, 6 sides
 /// 0.57735, 7 sides 0.69202); a quarter for 3 and 4 sides, where that star does not exist.
-fn automatic_star(sides: usize) -> f64 {
+pub(crate) fn automatic_star(sides: usize) -> f64 {
     if sides < 5 {
         0.25
     } else {

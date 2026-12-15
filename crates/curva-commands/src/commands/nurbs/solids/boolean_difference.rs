@@ -1,6 +1,6 @@
 //! `BooleanDifference`, as in Rhino: cuts solids away from others. First the solids to cut from,
 //! then the solids to cut with. With `DeleteInput` (on, as in Rhino) the originals and the cutters
-//! are used up. Rhino's `DeleteCutters` is still to come (`docs/commands/rhino-reference.md`).
+//! are used up; with `DeleteCutters` off as well, the cutters stay, as in Rhino 8 (measured).
 
 use crate::Message;
 use crate::commands::bodies_of;
@@ -9,13 +9,18 @@ use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::Combine;
 
+const DELETE_CUTTERS: &str = "DeleteCutters";
+
 /// The recipe.
 #[derive(Default)]
 pub struct BooleanDifference;
 
 impl Recipe for BooleanDifference {
     const NAME: &'static str = "booleandifference";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(DELETE_INPUT, true)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(DELETE_INPUT, true),
+        OptionDef::toggle(DELETE_CUTTERS, true),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.booleandifference.from").bodies()];
@@ -53,13 +58,15 @@ impl Recipe for BooleanDifference {
             }));
             made.remove.push(id);
         }
-        if cx.toggle(DELETE_INPUT) {
+        let delete_input = cx.toggle(DELETE_INPUT);
+        let delete_cutters = delete_input && cx.toggle(DELETE_CUTTERS);
+        if delete_cutters {
             made.remove.extend(cutters.iter().map(|(id, _)| *id));
-        } else {
+        } else if !delete_input {
             made.remove.clear();
         }
         // One solid cut: it and its cutters are kept inside the result, which follows them.
-        if cx.toggle(DELETE_INPUT) && made.derived.len() == 1 && from.len() == 1 {
+        if delete_cutters && made.derived.len() == 1 && from.len() == 1 {
             made.remove.clear();
             made.live = Some((
                 curva_document::LiveHow::Difference,
@@ -80,6 +87,23 @@ mod tests {
     use crate::Processor;
     use curva_document::Document;
     use curva_kernel::Body;
+
+    #[test]
+    fn delete_cutters_off_keeps_the_cutter_and_uses_up_the_rest() {
+        let mut doc = Document::default();
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let b = doc.add_body(Body::cuboid([1.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[a]);
+        processor.submit(&mut doc, "booleandifference");
+        processor.submit(&mut doc, "deletecutters");
+        doc.select(&[b]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        assert_eq!(left.len(), 2, "{left:?}");
+        assert!(left.contains(&b) && !left.contains(&a), "{left:?}");
+    }
 
     #[test]
     fn a_cube_cut_by_another_loses_the_overlap() {
