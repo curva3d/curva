@@ -15,14 +15,17 @@ mod profile;
 mod psets;
 mod step;
 mod storeys;
+mod window;
 
 pub use storeys::Storey;
 use storeys::spatial_tree;
+pub use window::Window;
 
 use contexts::{Contexts, representation, sub_contexts, wall_shape};
 use layers::{layer_set, layer_set_usage};
 use psets::property_set;
 use step::{Arg, Writer};
+use window::write_window;
 
 /// A building to write: one site, one building, one storey.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,7 +110,7 @@ pub struct Nurbs {
     pub weights: Vec<f64>,
 }
 
-/// An opening in a wall, and the door that fills it, if any.
+/// An opening in a wall, and the door or window that fills it, if any.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opening {
     /// Distance from the wall's start to the opening's near side, along the wall.
@@ -122,6 +125,8 @@ pub struct Opening {
     pub door: Option<String>,
     /// Whether the door's hinge is on the left (`SINGLE_SWING_LEFT`), else on the right.
     pub hinge_left: bool,
+    /// The window in it, when a window fills the opening rather than a door.
+    pub window: Option<Window>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
@@ -242,19 +247,14 @@ fn write_walls<'a>(
             layer_set_usage(w, ids, *set, offset, wall_id);
         }
         for opening in &wall.openings {
-            let (void, door) = write_opening(w, ids, wall, opening, contexts.body, wall_placement);
+            let (void, filling) =
+                write_opening(w, ids, wall, opening, contexts.body, wall_placement);
             relate_void(w, ids, wall_id, void);
-            if let Some(door) = door {
-                relate_fill(w, ids, void, door);
-                contained.push(door);
+            if let Some((filling, common)) = filling {
+                relate_fill(w, ids, void, filling);
+                contained.push(filling);
                 if let Some(external) = wall.is_external {
-                    property_set(
-                        w,
-                        ids,
-                        "Pset_DoorCommon",
-                        &[("IsExternal", external)],
-                        &[door],
-                    );
+                    property_set(w, ids, common, &[("IsExternal", external)], &[filling]);
                 }
             }
         }
@@ -504,7 +504,8 @@ fn relate_by_type(w: &mut Writer, ids: &mut Ids, objects: &[u32], typ: u32) {
     );
 }
 
-/// An opening's void and, when a door fills it, the door. Returns (void, door).
+/// An opening's void and, when a door or window fills it, that. Returns the void, and the filling
+/// with the name of its common property set.
 fn write_opening(
     w: &mut Writer,
     ids: &mut Ids,
@@ -512,7 +513,7 @@ fn write_opening(
     opening: &Opening,
     context: u32,
     wall_placement: u32,
-) -> (u32, Option<u32>) {
+) -> (u32, Option<(u32, &'static str)>) {
     let frame = axis3(w, [opening.along, 0.0, opening.sill], [1.0, 0.0, 0.0]);
     let placement = local_placement(w, Some(wall_placement), frame);
     let thickness = wall.thickness + 2.0 * VOID_OVERHANG;
@@ -538,11 +539,16 @@ fn write_opening(
             Arg::Enum("OPENING"),
         ],
     );
-    let door = opening
-        .door
-        .as_ref()
-        .map(|name| write_door(w, ids, name, opening, context, placement));
-    (void, door)
+    let filling = if let Some(window) = &opening.window {
+        let written = write_window(w, ids, window, opening, context, placement);
+        Some((written, "Pset_WindowCommon"))
+    } else {
+        opening.door.as_ref().map(|name| {
+            let written = write_door(w, ids, name, opening, context, placement);
+            (written, "Pset_DoorCommon")
+        })
+    };
+    (void, filling)
 }
 
 /// A door filling an opening: a leaf as wide and high as the opening, centred on the wall's line.
@@ -770,6 +776,7 @@ mod tests {
                     height: 2100.0,
                     door: Some("Door".into()),
                     hinge_left: true,
+                    window: None,
                 }],
             }],
         }
