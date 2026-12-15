@@ -672,6 +672,7 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
 fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "extractmeshfaces"
+        | "extractmeshpart"
         | "extractmeshfacesbyarea"
         | "extractmeshfacesbyaspectratio"
         | "extractmeshfacesbydraftangle"
