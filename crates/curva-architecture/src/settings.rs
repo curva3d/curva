@@ -4,6 +4,7 @@
 
 use crate::doors::{DOOR_TYPE, door_type};
 use crate::walls::{WALL_TYPE, wall_type};
+use crate::windows::{WINDOW_TYPE, window_type};
 
 pub use opo_engine::Parameter;
 
@@ -13,6 +14,7 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
     let loaded = match opo_type {
         WALL_TYPE => wall_type(),
         DOOR_TYPE => door_type(),
+        WINDOW_TYPE => window_type(),
         _ => return Vec::new(),
     };
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
