@@ -5,7 +5,7 @@
 
 use crate::*;
 use curva_architecture::builder;
-use curva_architecture::doors::DOOR_TYPE;
+use curva_architecture::doors::is_opening;
 use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_document::Document;
 use curva_document::opo::PATH;
@@ -216,7 +216,7 @@ impl Curva {
             let Some(object) = self.doc.opo_object(door) else {
                 continue;
             };
-            let Some(host) = object.host.filter(|_| object.opo_type == DOOR_TYPE) else {
+            let Some(host) = object.host.filter(|_| is_opening(&object.opo_type)) else {
                 continue;
             };
             let ends = corners(&self.doc, host.wall);
@@ -368,6 +368,7 @@ fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
     use curva_document::opo::{Host, OpoObject};
 
     /// Two walls meeting at (5000, 0): one from the origin, one up to (5000, 4000).
