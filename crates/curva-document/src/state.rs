@@ -72,6 +72,9 @@ pub struct State {
     /// The types of the document's OPO objects (`opo`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opo_types: Vec<crate::opo::OpoType>,
+    /// The levels (spec `levels.md`); files leave this out until there is one.
+    #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
+    pub levels: levels::Levels,
 }
 
 impl State {
@@ -308,6 +311,7 @@ impl State {
             notes,
             linetypes,
             opo_types,
+            levels,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -336,6 +340,7 @@ impl State {
             && *notes == other.notes
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
+            && *levels == other.levels
     }
 }
 
@@ -417,6 +422,7 @@ impl Default for State {
             notes: String::new(),
             linetypes: Vec::new(),
             opo_types: Vec::new(),
+            levels: levels::Levels::default(),
         }
     }
 }

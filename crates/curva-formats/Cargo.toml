@@ -18,3 +18,4 @@ curva-skp = { path = "../curva-skp" }
 curva-step = { path = "../curva-step" }
 curva-meshfiles = { path = "../curva-meshfiles" }
 curva-pdf = { path = "../curva-pdf" }
+curva-architecture = { path = "../curva-architecture" }

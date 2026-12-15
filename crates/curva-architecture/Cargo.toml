@@ -25,3 +25,6 @@ opo-model = { git = "https://github.com/opo-format/opo-rs", rev = "8de6420ce1017
 geo = "0.33"
 # The values OPO objects are evaluated with. MIT or Apache-2.0; already in the workspace.
 serde_json = "1"
+
+[dev-dependencies]
+ifc-lite-core = "32.0.0"

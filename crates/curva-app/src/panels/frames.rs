@@ -128,6 +128,7 @@ fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
                     | Piece::AnnotationStyles
                     | Piece::Notes
                     | Piece::Styles
+                    | Piece::Levels
             )
         })
 }
@@ -554,6 +555,7 @@ impl Curva {
             }
             Piece::Notes => ui_kit::scroll(ui, Scroll::Down, |ui| self.notes_panel(ui)),
             Piece::Styles => self.style_panel(ui),
+            Piece::Levels => ui_kit::scroll(ui, Scroll::Down, |ui| self.levels_panel(ui)),
             Piece::Status => self.status_piece(ui),
             Piece::Print => ui_kit::scroll(ui, Scroll::Down, |ui| self.print_panel(ui)),
         }
