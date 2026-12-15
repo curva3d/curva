@@ -107,13 +107,15 @@ fn save_bevy_view(picture: Picture, camera: &Camera, path: &std::path::Path) -> 
 
 /// Runs semicolon-separated command lines and saves a picture of the result: in `style` if given
 /// (`--style diagram`), starting from a standard scene if given (`--scene building`), and seen
-/// from a standard view if given (`--view top`; otherwise in perspective).
+/// from a standard view if given (`--view top`; otherwise in perspective). With `tight` the model
+/// fills the picture to a small margin (`--frame tight`).
 pub(crate) fn picture(
     path: &str,
     script: &str,
     style: Option<curva_viewport::PictureStyle>,
     scene: Option<BenchmarkScene>,
     view: Option<StandardView>,
+    tight: bool,
 ) -> Result<(), String> {
     let mut doc = curva_formats::new_document();
     if let Some(scene) = scene {
@@ -134,8 +136,10 @@ pub(crate) fn picture(
     let mut camera = view.map_or_else(Camera::default, StandardView::camera);
     if let Some((low, high)) = outlines.bounds() {
         camera.frame(low, high);
-        // A standard scene fills more of the picture, for judging how it looks.
-        if scene.is_some() {
+        if tight {
+            frame_tight(&mut camera, low, high, PICTURE_SIZE.map(f64::from));
+        } else if scene.is_some() {
+            // A standard scene fills more of the picture, for judging how it looks.
             camera.zoom(SCENE_PICTURE_ZOOM);
         }
     }
@@ -176,6 +180,66 @@ pub(crate) fn picture(
         println!("{line}");
     }
     Ok(())
+}
+
+/// The share of each edge of the picture that `--frame tight` leaves empty.
+const TIGHT_MARGIN: f64 = 0.05;
+
+/// Moves the camera until the box `low`..`high` fills the picture to within [`TIGHT_MARGIN`] of
+/// each edge, with its middle at the picture's middle (`--frame tight`, #991). Perspective makes
+/// the near corners look bigger, so the box's middle does not always sit where the view points.
+/// Each step slides the view onto the middle, then scales the distance by how far the box is from
+/// filling the picture, and stops once both are settled (within 0.5% and half a pixel).
+fn frame_tight(camera: &mut Camera, low: Point, high: Point, size: [f64; 2]) {
+    let corners = box_corners(low, high);
+    let room = 1.0 - 2.0 * TIGHT_MARGIN;
+    for _ in 0..12 {
+        let Some(([x0, y0], [x1, y1])) = screen_extent(camera, &corners, size) else {
+            return;
+        };
+        let fill = ((x1 - x0) / (size[0] * room)).max((y1 - y0) / (size[1] * room));
+        let (off_x, off_y) = (
+            size[0] / 2.0 - (x0 + x1) / 2.0,
+            size[1] / 2.0 - (y0 + y1) / 2.0,
+        );
+        let settled = (fill - 1.0).abs() < 0.005 && off_x.hypot(off_y) < 0.5;
+        if settled || !fill.is_finite() || fill <= 1e-6 {
+            return;
+        }
+        // `pan` slides the model by these pixels, at the distance the view is at now.
+        camera.pan(off_x, off_y, size[1]);
+        camera.zoom(fill);
+    }
+}
+
+/// The eight corners of the box `low`..`high`.
+fn box_corners(low: Point, high: Point) -> [Point; 8] {
+    std::array::from_fn(|corner| {
+        std::array::from_fn(|axis| {
+            if ((corner >> axis) & 1) == 1 {
+                high[axis]
+            } else {
+                low[axis]
+            }
+        })
+    })
+}
+
+/// The least and greatest screen positions of the box's corners, in pixels; `None` when a corner
+/// is behind the camera.
+fn screen_extent(
+    camera: &Camera,
+    corners: &[Point; 8],
+    size: [f64; 2],
+) -> Option<([f64; 2], [f64; 2])> {
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for corner in corners {
+        let [x, y] = camera.project(*corner, size)?;
+        low = [low[0].min(x), low[1].min(y)];
+        high = [high[0].max(x), high[1].max(y)];
+    }
+    Some((low, high))
 }
 
 impl Curva {
@@ -434,5 +498,30 @@ mod tests {
             .filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 6))
             .count();
         assert!(differing <= 50, "{differing} pixels differ");
+    }
+
+    #[test]
+    fn tight_framing_fills_the_picture_to_its_margin_in_perspective_and_flat_views() {
+        let size = PICTURE_SIZE.map(f64::from);
+        let (low, high) = ([0.0, 0.0, 0.0], [10.0, 4.0, 3.0]);
+        let corners = box_corners(low, high);
+        let room = 1.0 - 2.0 * TIGHT_MARGIN;
+        for mut camera in [Camera::default(), StandardView::Top.camera()] {
+            camera.frame(low, high);
+            frame_tight(&mut camera, low, high, size);
+            let ([x0, y0], [x1, y1]) =
+                screen_extent(&camera, &corners, size).expect("the box is in front of the camera");
+            let fill = ((x1 - x0) / (size[0] * room)).max((y1 - y0) / (size[1] * room));
+            assert!((fill - 1.0).abs() < 0.01, "fill {fill}");
+            let (middle_x, middle_y) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            assert!(
+                (middle_x - size[0] / 2.0).abs() < 1.0 && (middle_y - size[1] / 2.0).abs() < 1.0,
+                "middle at {middle_x}, {middle_y}"
+            );
+            assert!(
+                0.0 <= x0 && x1 <= size[0] && 0.0 <= y0 && y1 <= size[1],
+                "box at {x0}..{x1} across, {y0}..{y1} up"
+            );
+        }
     }
 }
