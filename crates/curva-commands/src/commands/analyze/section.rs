@@ -105,4 +105,31 @@ mod tests {
                 .all(|p| p[2].abs() < 1e-9)
         );
     }
+
+    #[test]
+    fn contour_can_group_the_sections_of_each_plane() {
+        // Rhino 8, -Contour GroupObjectsByContourPlane=Yes on two boxes side by side: one group
+        // for each plane, holding the sections of both.
+        let mut doc = Document::default();
+        let cuboid = |x: f64| Body::cuboid([x, 0.0, 0.0], [x + 2.0, 2.0, 2.0]).unwrap();
+        let both = [doc.add_body(cuboid(0.0)), doc.add_body(cuboid(5.0))];
+        doc.select(&both);
+        let typed = [
+            "contour",
+            "GroupObjectsByContourPlane",
+            "0,0,0",
+            "0,0,1",
+            "1",
+        ];
+        run(&mut doc, &typed);
+        let groups: Vec<_> = doc.state().objects[2..].iter().map(|o| o.group).collect();
+        assert_eq!(groups.len(), 6);
+        for plane in groups.chunks(2) {
+            assert!(plane[0].is_some() && plane[0] == plane[1], "{groups:?}");
+        }
+        assert!(
+            groups[0] != groups[2] && groups[2] != groups[4],
+            "{groups:?}"
+        );
+    }
 }
