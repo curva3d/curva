@@ -4,6 +4,9 @@ pub(crate) mod add_ngons;
 pub(crate) mod apply;
 pub(crate) mod boolean;
 pub(crate) mod check;
+pub(crate) mod collapse_by_area;
+pub(crate) mod collapse_by_aspect_ratio;
+pub(crate) mod collapse_by_edge_length;
 pub(crate) mod collapse_edge;
 pub(crate) mod collapse_face;
 pub(crate) mod collapse_vertex;
@@ -11,9 +14,13 @@ pub(crate) mod delete_ngons;
 pub(crate) mod dup_edges;
 pub(crate) mod ellipsoid;
 pub(crate) mod extract_by_area;
+pub(crate) mod extract_by_aspect_ratio;
+pub(crate) mod extract_by_draft_angle;
+pub(crate) mod extract_by_edge_length;
 pub(crate) mod extract_connected;
 pub(crate) mod extract_duplicate_faces;
 pub(crate) mod extract_edges;
+pub(crate) mod extract_non_manifold;
 pub(crate) mod faces;
 pub(crate) mod fill_hole;
 pub(crate) mod from_lines;
@@ -48,6 +55,9 @@ pub(crate) use boolean::{
 pub(crate) use check::{
     Check, CullDegenerateMeshFaces, FillMeshHoles, MeshRepair, RebuildMeshNormals, UnifyMeshNormals,
 };
+pub(crate) use collapse_by_area::CollapseMeshFacesByArea;
+pub(crate) use collapse_by_aspect_ratio::CollapseMeshFacesByAspectRatio;
+pub(crate) use collapse_by_edge_length::CollapseMeshFacesByEdgeLength;
 pub(crate) use collapse_edge::CollapseMeshEdge;
 pub(crate) use collapse_face::CollapseMeshFace;
 pub(crate) use collapse_vertex::CollapseMeshVertex;
@@ -55,9 +65,13 @@ pub(crate) use delete_ngons::DeleteMeshNgons;
 pub(crate) use dup_edges::{DupMeshEdge, DupMeshHoleBoundary};
 pub(crate) use ellipsoid::{MeshEllipsoid, MeshTruncatedCone};
 pub(crate) use extract_by_area::ExtractMeshFacesByArea;
+pub(crate) use extract_by_aspect_ratio::ExtractMeshFacesByAspectRatio;
+pub(crate) use extract_by_draft_angle::ExtractMeshFacesByDraftAngle;
+pub(crate) use extract_by_edge_length::ExtractMeshFacesByEdgeLength;
 pub(crate) use extract_connected::ExtractConnectedMeshFaces;
 pub(crate) use extract_duplicate_faces::ExtractDuplicateMeshFaces;
 pub(crate) use extract_edges::ExtractMeshEdges;
+pub(crate) use extract_non_manifold::ExtractNonManifoldMeshEdges;
 pub(crate) use faces::{
     ExtractMeshFaces, MeshToNurb, QuadrangulateMesh, ReduceMesh, TriangulateMesh,
 };
@@ -116,12 +130,36 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     recipe!("ExtractMeshFacesByArea", [], true, ExtractMeshFacesByArea),
     recipe!(
+        "ExtractMeshFacesByAspectRatio",
+        [],
+        true,
+        ExtractMeshFacesByAspectRatio
+    ),
+    recipe!(
+        "ExtractMeshFacesByDraftAngle",
+        [],
+        true,
+        ExtractMeshFacesByDraftAngle
+    ),
+    recipe!(
+        "ExtractMeshFacesByEdgeLength",
+        [],
+        true,
+        ExtractMeshFacesByEdgeLength
+    ),
+    recipe!(
         "ExtractDuplicateMeshFaces",
         [],
         true,
         ExtractDuplicateMeshFaces
     ),
     recipe!("ExtractMeshEdges", [], true, ExtractMeshEdges),
+    recipe!(
+        "ExtractNonManifoldMeshEdges",
+        [],
+        true,
+        ExtractNonManifoldMeshEdges
+    ),
     recipe!("MeshToNURB", [], true, MeshToNurb),
     recipe!("MeshBooleanUnion", [], true, MeshBooleanUnion),
     recipe!("MeshBooleanDifference", [], true, MeshBooleanDifference),
@@ -153,6 +191,19 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("MatchMeshEdge", [], true, MatchMeshEdge),
     recipe!("CollapseMeshVertex", [], true, CollapseMeshVertex),
     recipe!("CollapseMeshFace", [], true, CollapseMeshFace),
+    recipe!("CollapseMeshFacesByArea", [], true, CollapseMeshFacesByArea),
+    recipe!(
+        "CollapseMeshFacesByAspectRatio",
+        [],
+        true,
+        CollapseMeshFacesByAspectRatio
+    ),
+    recipe!(
+        "CollapseMeshFacesByEdgeLength",
+        [],
+        true,
+        CollapseMeshFacesByEdgeLength
+    ),
     recipe!("UnweldVertex", [], true, UnweldVertex),
     recipe!("MeshOutline", [], true, MeshOutline),
 ];
@@ -183,8 +234,12 @@ pub(crate) const TAB: &[&str] = &[
     "ExtractMeshFaces",
     "ExtractConnectedMeshFaces",
     "ExtractMeshFacesByArea",
+    "ExtractMeshFacesByAspectRatio",
+    "ExtractMeshFacesByDraftAngle",
+    "ExtractMeshFacesByEdgeLength",
     "ExtractDuplicateMeshFaces",
     "ExtractMeshEdges",
+    "ExtractNonManifoldMeshEdges",
     "SplitDisjointMesh",
     "SwapMeshEdge",
     "CollapseMeshEdge",
@@ -192,6 +247,9 @@ pub(crate) const TAB: &[&str] = &[
     "MatchMeshEdge",
     "CollapseMeshVertex",
     "CollapseMeshFace",
+    "CollapseMeshFacesByArea",
+    "CollapseMeshFacesByAspectRatio",
+    "CollapseMeshFacesByEdgeLength",
     "UnweldVertex",
     "MeshBooleanUnion",
     "MeshBooleanDifference",

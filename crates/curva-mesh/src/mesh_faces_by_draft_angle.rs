@@ -20,7 +20,7 @@
 //!   single-precision vertices put its angle 4.5e-7 degrees above 30, so this kernel takes it in
 //!   30 to 60 and leaves it out of 0 to 30. The tolerance is not the cause (see the tests).
 //!
-//! MakeCopy and BorderOnly are not in this module; the command is not wired.
+//! The command is `ExtractMeshFacesByDraftAngle`, in `curva-commands`; BorderOnly is not built.
 
 use crate::{Mesh, Point};
 

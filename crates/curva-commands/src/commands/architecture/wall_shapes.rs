@@ -3,7 +3,10 @@
 //! polyline. Both take `Wall`'s `Height`, `Alignment` and `Flip`, and their previews are the real
 //! walls.
 
-use super::wall::{ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TYPE, type_names, walls_made};
+use super::wall::{
+    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TO_ABOVE, TYPE, type_names, walls_made,
+    with_above,
+};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -25,12 +28,13 @@ pub struct WallRectangle;
 impl Recipe for WallRectangle {
     const NAME: &'static str = "wallrectangle";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 2700.0, false),
+        OptionDef::distance(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::toggle(TO_ABOVE, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -39,8 +43,8 @@ impl Recipe for WallRectangle {
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[HEIGHT, ALIGNMENT, FLIP];
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let offered = &with_above(cx, &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE]);
         vec![
             StepDef::point("prompt.wallrectangle.first").offering(offered),
             StepDef::point("prompt.wallrectangle.opposite").offering(offered),
@@ -87,13 +91,14 @@ pub struct WallFromCurves;
 impl Recipe for WallFromCurves {
     const NAME: &'static str = "wallfromcurves";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 2700.0, false),
+        OptionDef::distance(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(TYPE, DEFAULT_NAME),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
+        OptionDef::toggle(TO_ABOVE, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -102,19 +107,22 @@ impl Recipe for WallFromCurves {
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&[
-                    HEIGHT,
-                    ALIGNMENT,
-                    FLIP,
-                    OFFSET,
-                    BASE_OFFSET,
-                    TYPE,
-                    DELETE_INPUT,
-                ]),
+                .offering(&with_above(
+                    cx,
+                    &[
+                        HEIGHT,
+                        ALIGNMENT,
+                        FLIP,
+                        OFFSET,
+                        BASE_OFFSET,
+                        TYPE,
+                        DELETE_INPUT,
+                    ],
+                )),
         ]
     }
 
@@ -194,7 +202,8 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wallrectangle", "4000,3000", "0,0"]);
         assert!(!processor.is_running());
-        assert_eq!(walls(&doc), 1);
+        // One wall object for each side (the owner's decision 24).
+        assert_eq!(walls(&doc), 4);
         assert_eq!(solids(&doc), 4);
         // Counter-clockwise from the lowest corner, whichever corner came first.
         let id = doc.state().objects[0].id;
@@ -224,7 +233,7 @@ mod tests {
         processor.submit(&mut doc, "DeleteInput");
         doc.select(&[line, room, arc]);
         processor.submit(&mut doc, "");
-        assert_eq!(walls(&doc), 2);
+        assert_eq!(walls(&doc), 4);
         // A wall for the line, three joined for the closed triangle; the circle is left.
         assert_eq!(solids(&doc), 4);
         let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();

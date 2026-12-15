@@ -42,6 +42,9 @@ pub struct BlockDefinition {
     /// the document's own, left out of the block lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opo: Option<String>,
+    /// Its description, as a drawing or a 3dm file keeps it; empty when there is none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
     /// The plan data of a built copy of OPO objects (#987), saved with it. Older files have none
     /// and get it at their first rebuild.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,6 +235,7 @@ impl Document {
             objects,
             linked: None,
             opo: None,
+            description: String::new(),
             plan: None,
         });
         let instance = self.add_shape_on(
@@ -259,9 +263,17 @@ impl Document {
             objects,
             linked,
             opo: None,
+            description: String::new(),
             plan: None,
         });
         id
+    }
+
+    /// Sets the description a definition keeps (empty for none).
+    pub fn set_block_description(&mut self, definition: u64, description: String) {
+        if let Some(block) = self.state.blocks.iter_mut().find(|b| b.id == definition) {
+            block.description = description;
+        }
     }
 
     /// Places an instance of a definition.

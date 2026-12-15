@@ -80,6 +80,9 @@ At high detail the ten hardware parts (round handles and hinges) take 75 ms each
     `.curva` opens with no library installed (architecture §10b);
   - its own values (layers, height, width…) and, for a wall, its path;
   - for a door, which wall it is in and how far along, its hinge side and swing side.
+- **Each straight side is a wall of its own** (the owner, 13 December 2026), whether it was drawn
+  as a run, a rectangle or from a polyline. The sides join at their corners and each keeps its
+  own values. Walls saved by 0.1.8 with several sides stay as they are.
 - **What you see is rebuilt, never stored as the truth.** Solids, plan symbols and hatches come
   from OPO whenever a value changes and are kept until the next change. Identical doors (same type
   and values) are built once and placed many times, as block instances are.

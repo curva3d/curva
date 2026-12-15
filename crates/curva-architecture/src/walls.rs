@@ -138,7 +138,7 @@ pub struct WallSettings {
 impl Default for WallSettings {
     fn default() -> Self {
         Self {
-            height: 2700.0,
+            height: 3000.0,
             alignment: Alignment::Centre,
             flip: false,
         }
@@ -589,7 +589,7 @@ mod tests {
         assert!(built.report.failed.is_empty());
         // The library's default build-up (plaster, block, plaster) is 230 mm thick.
         let v = wall_volume(&built);
-        assert!((v - 5000.0 * 230.0 * 2700.0).abs() < 5e5, "{v}");
+        assert!((v - 5000.0 * 230.0 * 3000.0).abs() < 5e5, "{v}");
         assert!(built.hatches.len() >= 3, "{}", built.hatches.len());
     }
 
@@ -608,7 +608,7 @@ mod tests {
         assert_eq!(built.solids.len(), 2);
         // Mitred at the corner: the two walls fill the corner square once, no overlap or gap.
         let v = wall_volume(&built);
-        assert!((v - 9000.0 * 230.0 * 2700.0).abs() < 1e6, "{v}");
+        assert!((v - 9000.0 * 230.0 * 3000.0).abs() < 1e6, "{v}");
     }
 
     #[test]

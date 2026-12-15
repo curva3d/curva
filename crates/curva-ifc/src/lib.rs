@@ -8,12 +8,18 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+mod contexts;
 mod guid;
 mod layers;
 mod profile;
 mod psets;
 mod step;
+mod storeys;
 
+pub use storeys::Storey;
+use storeys::spatial_tree;
+
+use contexts::{Contexts, representation, sub_contexts, wall_shape};
 use layers::{layer_set, layer_set_usage};
 use psets::property_set;
 use step::{Arg, Writer};
@@ -140,6 +146,17 @@ FILE_SCHEMA(('IFC4X3_ADD2'));\n",
 /// The building as an IFC 4.3 Reference View file, as text.
 #[must_use]
 pub fn reference_view(building: &Building) -> String {
+    let storey = Storey {
+        name: &building.storey,
+        elevation: 0.0,
+        walls: &building.walls,
+    };
+    storeys_view(&building.name, &building.time_stamp, &[storey])
+}
+
+/// As [`reference_view`], for a building of several storeys, lowest first.
+#[must_use]
+pub fn storeys_view(name: &str, time_stamp: &str, storeys: &[Storey<'_>]) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -155,45 +172,58 @@ pub fn reference_view(building: &Building) -> String {
         ],
     );
     let units = units(&mut w);
-    let (storey_placement, storey) =
-        spatial_tree(&mut w, &mut ids, building, context, world, units);
+    let written = spatial_tree(&mut w, &mut ids, name, storeys, context, world, units);
+    let contexts = sub_contexts(&mut w, context);
+    let mut types = Types::default();
+    for (storey, (placement, id)) in storeys.iter().zip(written) {
+        let walls = storey.walls;
+        let contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
+        relate_contained(&mut w, &mut ids, id, &contained);
+    }
+    w.file(&header(time_stamp))
+}
 
-    let contained = write_walls(&mut w, &mut ids, building, context, storey_placement);
-    relate_contained(&mut w, &mut ids, storey, &contained);
-    w.file(&header(&building.time_stamp))
+/// The types written so far, shared by every storey.
+#[derive(Default)]
+struct Types<'a> {
+    /// One IFCWALLTYPE per wall type name.
+    walls: std::collections::BTreeMap<&'a str, u32>,
+    /// One layer set per wall type name, given to the type.
+    layer_sets: std::collections::BTreeMap<&'a str, u32>,
 }
 
 /// Writes each wall with its openings and doors. Returns the elements the storey contains: the
 /// walls and the doors.
-fn write_walls(
+fn write_walls<'a>(
     w: &mut Writer,
     ids: &mut Ids,
-    building: &Building,
-    context: u32,
+    types: &mut Types<'a>,
+    walls: &'a [Wall],
+    contexts: Contexts,
     storey_placement: u32,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
-    // One IFCWALLTYPE per wall type name, shared by every wall of that type.
-    let mut types: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
-    // One layer set per wall type name, given to the type.
-    let mut layer_sets: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
-    for wall in &building.walls {
-        let wall_type = *types.entry(wall.type_name.as_str()).or_insert_with(|| {
-            type_object(
-                w,
-                ids,
-                "IFCWALLTYPE",
-                &wall.type_name,
-                &[Arg::Enum("STANDARD")],
-            )
-        });
+    for wall in walls {
+        let wall_type = *types
+            .walls
+            .entry(wall.type_name.as_str())
+            .or_insert_with(|| {
+                type_object(
+                    w,
+                    ids,
+                    "IFCWALLTYPE",
+                    &wall.type_name,
+                    &[Arg::Enum("STANDARD")],
+                )
+            });
         if !wall.layers.is_empty() {
-            layer_sets
+            types
+                .layer_sets
                 .entry(wall.type_name.as_str())
                 .or_insert_with(|| layer_set(w, ids, &wall.type_name, wall_type, &wall.layers));
         }
         let (wall_id, wall_placement) =
-            write_wall(w, ids, wall, wall_type, context, storey_placement);
+            write_wall(w, ids, wall, wall_type, contexts, storey_placement);
         contained.push(wall_id);
         let flags: Vec<(&str, bool)> = [
             ("IsExternal", wall.is_external),
@@ -205,13 +235,14 @@ fn write_walls(
         if !flags.is_empty() {
             property_set(w, ids, "Pset_WallCommon", &flags, &[wall_id]);
         }
-        if let (Some(set), Some(offset)) =
-            (layer_sets.get(wall.type_name.as_str()), wall.layer_offset)
-        {
+        if let (Some(set), Some(offset)) = (
+            types.layer_sets.get(wall.type_name.as_str()),
+            wall.layer_offset,
+        ) {
             layer_set_usage(w, ids, *set, offset, wall_id);
         }
         for opening in &wall.openings {
-            let (void, door) = write_opening(w, ids, wall, opening, context, wall_placement);
+            let (void, door) = write_opening(w, ids, wall, opening, contexts.body, wall_placement);
             relate_void(w, ids, wall_id, void);
             if let Some(door) = door {
                 relate_fill(w, ids, void, door);
@@ -404,7 +435,7 @@ fn write_wall(
     ids: &mut Ids,
     wall: &Wall,
     wall_type: u32,
-    context: u32,
+    contexts: Contexts,
     storey_placement: u32,
 ) -> (u32, u32) {
     let (dx, dy, length) = wall_line(wall);
@@ -419,7 +450,7 @@ fn write_wall(
             wall.height,
         ),
     };
-    let shape = product_shape(w, context, body);
+    let shape = wall_shape(w, contexts, body, length);
     let g = ids.next();
     let id = w.add(
         "IFCWALL",
@@ -633,20 +664,18 @@ fn nurbs_curve(w: &mut Writer, curve: &Nurbs) -> u32 {
     }
 }
 
-/// The product's shape: one body item in the model's context.
+/// The product's shape: one body item in the Body context.
 fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
-    let rep = w.add(
-        "IFCSHAPEREPRESENTATION",
-        &[
-            Arg::Ref(context),
-            Arg::Text("Body".into()),
-            Arg::Text("SweptSolid".into()),
-            Arg::List(vec![Arg::Ref(item)]),
-        ],
-    );
+    let rep = representation(w, context, "Body", "SweptSolid", item);
+    product_definition(w, &[rep])
+}
+
+/// A product definition shape of these representations.
+fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
+    let list = representations.iter().map(|&r| Arg::Ref(r)).collect();
     w.add(
         "IFCPRODUCTDEFINITIONSHAPE",
-        &[Arg::Nil, Arg::Nil, Arg::List(vec![Arg::Ref(rep)])],
+        &[Arg::Nil, Arg::Nil, Arg::List(list)],
     )
 }
 
@@ -709,57 +738,6 @@ fn units(w: &mut Writer) -> u32 {
             Arg::Ref(radian),
         ])],
     )
-}
-
-/// The project, its site, building and storey, and what aggregates what. Returns the storey's
-/// placement and the storey.
-fn spatial_tree(
-    w: &mut Writer,
-    ids: &mut Ids,
-    building: &Building,
-    context: u32,
-    world: u32,
-    units: u32,
-) -> (u32, u32) {
-    let project_id = ids.next();
-    let project = w.add(
-        "IFCPROJECT",
-        &[
-            Arg::Text(project_id),
-            Arg::Nil,
-            Arg::Text(building.name.clone()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(vec![Arg::Ref(context)]),
-            Arg::Ref(units),
-        ],
-    );
-    let site_placement = local_placement(w, None, world);
-    let site = spatial(w, ids, "IFCSITE", "Site", site_placement, &[]);
-    let building_placement = local_placement(w, Some(site_placement), world);
-    let building_id = spatial(
-        w,
-        ids,
-        "IFCBUILDING",
-        &building.name,
-        building_placement,
-        &[],
-    );
-    let storey_placement = local_placement(w, Some(building_placement), world);
-    let storey = spatial(
-        w,
-        ids,
-        "IFCBUILDINGSTOREY",
-        &building.storey,
-        storey_placement,
-        &[Arg::Real(0.0)],
-    );
-    relate(w, ids, "IFCRELAGGREGATES", project, &[site]);
-    relate(w, ids, "IFCRELAGGREGATES", site, &[building_id]);
-    relate(w, ids, "IFCRELAGGREGATES", building_id, &[storey]);
-    (storey_placement, storey)
 }
 
 #[cfg(test)]
@@ -857,6 +835,29 @@ mod tests {
     #[test]
     fn every_reference_points_at_an_entity_in_the_file() {
         assert!(references_resolve(&reference_view(&sample())));
+    }
+
+    #[test]
+    fn a_wall_has_its_axis_line_and_its_body_in_their_own_contexts() {
+        let text = reference_view(&sample());
+        let line = |start: &str| {
+            text.lines()
+                .find(|l| l.contains(start))
+                .unwrap_or_else(|| panic!("no {start}"))
+        };
+        let number = |l: &str| l[..l.find('=').expect("numbered")].to_owned();
+        let axis_context = number(line("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Axis'"));
+        let axis = line("'Axis','Curve2D'");
+        assert!(axis.contains(&format!("({axis_context},")), "{axis}");
+        // The line runs the wall's 5 m along its own x.
+        let item = axis.rsplit_once("(#").expect("an item").1;
+        let item = item.trim_end_matches("));");
+        assert!(text.contains(&format!("#{item}=IFCPOLYLINE(")), "{axis}");
+        assert!(text.contains("IFCCARTESIANPOINT((5000.,0.))"));
+        let body_context = number(line("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body'"));
+        for shape in text.lines().filter(|l| l.contains("'Body','SweptSolid'")) {
+            assert!(shape.contains(&format!("({body_context},")), "{shape}");
+        }
     }
 
     #[test]
