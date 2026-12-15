@@ -146,77 +146,79 @@ mod tests {
         }
     }
 
+    /// Measured in Rhino 8 (`SubD.ToBrep` with `PackFaces`): boxes of 1, 2 or 3 faces a side and a
+    /// 2 × 1 × 1 box pack into 6 faces, an open 3 × 3 plane into 1, a cylinder with triangle caps
+    /// into 49, an open tube into 1, a torus into 1 closed both ways. The volumes are Rhino's for
+    /// the same boxes; elsewhere packing must leave the size as the unpacked patches give it. Each
+    /// case is a test of its own, so they run side by side.
+    fn packs_as(name: &str, subd: &SubD, faces: usize, rhino: Option<f64>) {
+        let (packed, _) = subd.to_nurbs(1, true).expect(name);
+        assert_eq!(packed.face_count().unwrap(), faces, "{name}");
+        let ours = size(&packed);
+        let (expected, within) = match rhino {
+            Some(volume) => {
+                assert!(packed.is_solid(), "{name} is solid");
+                (volume, 2e-3)
+            }
+            None => {
+                let (apart, _) = subd.to_nurbs(1, false).expect(name);
+                assert_eq!(packed.is_solid(), apart.is_solid(), "{name}");
+                (size(&apart), 1e-6)
+            }
+        };
+        assert!(
+            (ours / expected - 1.0).abs() < within,
+            "{name}: {ours} against {expected}"
+        );
+    }
+
     #[test]
-    fn faces_pack_as_rhinos_pack_faces() {
-        // Measured in Rhino 8 (`SubD.ToBrep` with `PackFaces`): boxes of 1, 2 or 3 faces a side
-        // and a 2 × 1 × 1 box pack into 6 faces, an open 3 × 3 plane into 1, a cylinder with
-        // triangle caps into 49, an open tube into 1, a torus into 1 closed both ways. The
-        // volumes are Rhino's for the same boxes; elsewhere packing must leave the size as the
-        // unpacked patches give it.
-        let world = Frame::world();
-        let cases = [
-            (
-                "cube",
-                SubD::subd_box(&world, [2.0; 3], [1, 1, 1]),
-                6,
-                Some(2.620_38),
-            ),
-            (
-                "2 a side",
-                SubD::subd_box(&world, [2.0; 3], [2, 2, 2]),
-                6,
-                Some(6.294_84),
-            ),
-            (
-                "3 a side",
-                SubD::subd_box(&world, [2.0; 3], [3, 3, 3]),
-                6,
-                Some(7.198_47),
-            ),
-            (
-                "2 x 1 x 1",
-                SubD::subd_box(&world, [4.0, 2.0, 1.0], [2, 1, 1]),
-                6,
-                Some(3.978_48),
-            ),
-            ("plane", flat_grid(), 1, None),
-            // The side packs into one face closed around; each cap triangle keeps its 3 quads.
-            (
-                "triangle caps",
-                SubD::subd_cylinder(&world, 1.0, 3.0, (4, 8), true, false),
-                49,
-                None,
-            ),
-            (
-                "open tube",
-                SubD::subd_cylinder(&world, 1.0, 3.0, (4, 8), false, false),
-                1,
-                None,
-            ),
-            // Rhino makes the torus 1 face closed both ways; Curva's kernel cannot make a solid
-            // of that, so it is cut into 2, each closed one way.
-            ("torus", torus_cage(), 2, None),
-        ];
-        for (name, subd, faces, rhino) in cases {
-            let (packed, _) = subd.to_nurbs(1, true).expect(name);
-            assert_eq!(packed.face_count().unwrap(), faces, "{name}");
-            let ours = size(&packed);
-            let (expected, within) = match rhino {
-                Some(volume) => {
-                    assert!(packed.is_solid(), "{name} is solid");
-                    (volume, 2e-3)
-                }
-                None => {
-                    let (apart, _) = subd.to_nurbs(1, false).expect(name);
-                    assert_eq!(packed.is_solid(), apart.is_solid(), "{name}");
-                    (size(&apart), 1e-6)
-                }
-            };
-            assert!(
-                (ours / expected - 1.0).abs() < within,
-                "{name}: {ours} against {expected}"
-            );
-        }
+    fn a_cube_packs_as_rhino_packs_it() {
+        let cube = SubD::subd_box(&Frame::world(), [2.0; 3], [1, 1, 1]);
+        packs_as("cube", &cube, 6, Some(2.620_38));
+    }
+
+    #[test]
+    fn a_box_of_two_a_side_packs_as_rhino_packs_it() {
+        let cube = SubD::subd_box(&Frame::world(), [2.0; 3], [2, 2, 2]);
+        packs_as("2 a side", &cube, 6, Some(6.294_84));
+    }
+
+    #[test]
+    fn a_box_of_three_a_side_packs_as_rhino_packs_it() {
+        let cube = SubD::subd_box(&Frame::world(), [2.0; 3], [3, 3, 3]);
+        packs_as("3 a side", &cube, 6, Some(7.198_47));
+    }
+
+    #[test]
+    fn a_two_by_one_by_one_box_packs_as_rhino_packs_it() {
+        let long = SubD::subd_box(&Frame::world(), [4.0, 2.0, 1.0], [2, 1, 1]);
+        packs_as("2 x 1 x 1", &long, 6, Some(3.978_48));
+    }
+
+    #[test]
+    fn an_open_plane_packs_into_one_face() {
+        packs_as("plane", &flat_grid(), 1, None);
+    }
+
+    #[test]
+    fn a_cylinder_with_triangle_caps_packs_as_rhino_packs_it() {
+        // The side packs into one face closed around; each cap triangle keeps its 3 quads.
+        let cylinder = SubD::subd_cylinder(&Frame::world(), 1.0, 3.0, (4, 8), true, false);
+        packs_as("triangle caps", &cylinder, 49, None);
+    }
+
+    #[test]
+    fn an_open_tube_packs_into_one_face() {
+        let tube = SubD::subd_cylinder(&Frame::world(), 1.0, 3.0, (4, 8), false, false);
+        packs_as("open tube", &tube, 1, None);
+    }
+
+    #[test]
+    fn a_torus_packs_into_two_faces() {
+        // Rhino makes the torus 1 face closed both ways; Curva's kernel cannot make a solid of
+        // that, so it is cut into 2, each closed one way.
+        packs_as("torus", &torus_cage(), 2, None);
     }
 }
 
