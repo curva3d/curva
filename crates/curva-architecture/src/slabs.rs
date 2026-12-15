@@ -51,6 +51,23 @@ fn ring(points: &[Point], unit: f64) -> Value {
     )
 }
 
+/// A slab's own settings.
+pub type Values = Map<String, Value>;
+
+/// The settings of a slab whose `reference` face (`top`, `core_top` or `bottom`) sits `offset`
+/// millimetres above the height it is drawn on: only what differs from the type's own.
+#[must_use]
+pub fn values(reference: &str, offset: f64) -> Values {
+    let mut values = Map::new();
+    if reference != "top" {
+        values.insert("reference".to_owned(), json!(reference));
+    }
+    if offset.abs() > 1e-6 {
+        values.insert("elevation_offset".to_owned(), json!(offset / MM));
+    }
+    values
+}
+
 /// The solids of a slab, one for each layer, in the model's unit, where they stand. `values` are
 /// the slab's own settings and `unit` the model's unit in millimetres.
 ///

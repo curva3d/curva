@@ -31,6 +31,21 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((5.0, 15.0), (5.0, 3.0));
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
+        "slab" => {
+            // A floor seen from above and to one side: its top and the edge of its thickness.
+            pen.path(&[(2.0, 9.0), (10.0, 5.0), (20.0, 10.0), (12.0, 15.0)], true);
+            pen.path(
+                &[
+                    (2.0, 9.0),
+                    (2.0, 12.0),
+                    (12.0, 18.0),
+                    (20.0, 13.0),
+                    (20.0, 10.0),
+                ],
+                false,
+            );
+            pen.line_in((12.0, 15.0), (12.0, 18.0), pen.accent());
+        }
         "wallrectangle" => {
             // A room from above: thick walls all round, its two corners marked.
             pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
