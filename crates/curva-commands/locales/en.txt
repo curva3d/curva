@@ -338,7 +338,9 @@ ui.kind.surface = Surface
 prompt.arraypolar.objects = Select objects to array, then press Enter
 prompt.arraypolar.centre = Center of polar array
 prompt.arraypolar.items = Number of items
-prompt.arraypolar.fill = Angle to fill, Enter for 360
+prompt.arraypolar.fill = Angle to fill, Enter for 360 (Rotate={0}  ZOffset={1}  StepAngle)
+prompt.arraypolar.step = Step angle, Enter to go round evenly (Rotate={0}  ZOffset={1})
+prompt.arraypolar.zoffset = Z axis offset distance
 error.bad_items = The number of items must be a whole number of at least 2.
 error.bad_fill = The angle to fill must be between -360 and 360, and not 0.
 done.select = Selected {0} objects.
