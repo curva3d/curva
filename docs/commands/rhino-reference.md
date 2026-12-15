@@ -77,7 +77,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |
 | RemoveKnot | Select a curve or surface; click knots; Enter (on Rhino's InsertControlPoint page) | `Direction` `Toggle` `Undo` | none | partly |
 | RemoveControlPoint | Select a curve or surface; click control points; Enter | none | none | partly |
-| Smooth | Select objects or points; Enter (settings in a dialog) | `SmoothX` `SmoothY` `SmoothZ` `FixBoundaries` `CoordinateSystem` `SmoothFactor` `Steps` | none | partly |
+| Smooth | Select objects or points; Enter (settings in a dialog) | `X` `Y` `Z` `FixBoundaries` `CoordinateSystem` `SmoothFactor` `Steps` | `X` `Y` `Z` | partly |
 | Flip | Select objects | none | none | partly |
 | Dir | Select objects; click to flip | `Flip` `FlipAll` (`UReverse` `VReverse` `SwapUV` for surfaces) | `Flip` | partly |
 | BoundingBox | Select objects | `CoordinateSystem` `Cumulative` `Output` | none | partly |
