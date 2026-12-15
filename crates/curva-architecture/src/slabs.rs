@@ -11,7 +11,7 @@ use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Point};
-use opo_engine::{Library, Object};
+use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 
 /// The type key of the built-in slab.
@@ -67,6 +67,34 @@ pub fn values(reference: &str, offset: f64) -> Values {
     values
 }
 
+/// OPO's slab for this outline, these holes and these settings.
+fn evaluate(
+    outline: &[Point],
+    holes: &[Vec<Point>],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
+    let (library, slab) = slab_type()?;
+    let mut inputs = Map::new();
+    inputs.insert(BOUNDARY.to_owned(), ring(outline, unit));
+    let holes = holes.iter().map(|h| ring(h, unit)).collect();
+    inputs.insert("holes".to_owned(), Value::Array(holes));
+    slab.evaluate(library, values, &inputs, None)
+        .map_err(failed)
+}
+
+/// One of the values of the slab so set, such as its layers.
+pub(crate) fn value(
+    outline: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+    name: &str,
+) -> Result<Value, WallError> {
+    evaluate(outline, &[], values, unit)?
+        .value(name)
+        .map_err(failed)
+}
+
 /// The solids of a slab, one for each layer, in the model's unit, where they stand. `values` are
 /// the slab's own settings and `unit` the model's unit in millimetres.
 ///
@@ -79,14 +107,7 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
-    let (library, slab) = slab_type()?;
-    let mut inputs = Map::new();
-    inputs.insert(BOUNDARY.to_owned(), ring(outline, unit));
-    let holes = holes.iter().map(|h| ring(h, unit)).collect();
-    inputs.insert("holes".to_owned(), Value::Array(holes));
-    let evaluated = slab
-        .evaluate(library, values, &inputs, None)
-        .map_err(failed)?;
+    let evaluated = evaluate(outline, holes, values, unit)?;
     // OPO's solids come in millimetres here, at height zero.
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
