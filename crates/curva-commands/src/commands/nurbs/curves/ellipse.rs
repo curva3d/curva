@@ -1,15 +1,18 @@
 //! `Ellipse`, as in Rhino: its centre, the end of one axis, then the end of the other. With
 //! `Diameter`, the ends of the first axis, then the end of the second; with `Corner`, two opposite
-//! corners of the rectangle around it. Rhino's `Deformable`, `Vertical`, `FromFoci`, `MarkFoci` and
+//! corners of the rectangle around it; with `FromFoci`, the two foci and a point on the ellipse,
+//! where `MarkFoci` adds a point at each focus. Rhino's `Deformable`, `Vertical` and
 //! `AroundCurve` are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
+use curva_kernel::{Curve, KernelError, Point, cross, dot, gap, sub, unit};
 
 const DIAMETER: &str = "Diameter";
 const CORNER: &str = "Corner";
+const FROM_FOCI: &str = "FromFoci";
+const MARK_FOCI: &str = "MarkFoci";
 
 /// The recipe.
 #[derive(Default)]
@@ -39,9 +42,32 @@ fn through(
     Curve::ellipse(centre, a, scaled(side, reach))
 }
 
+/// The ellipse with these foci through `on`, on the plane with normal `normal`; a circle along
+/// `along` when the foci are one point.
+fn from_foci(
+    [one, two]: [Point; 2],
+    on: Point,
+    [along, normal]: [Point; 2],
+) -> Result<Curve, KernelError> {
+    let centre = std::array::from_fn(|i| (one[i] + two[i]) / 2.0);
+    let reach = (gap(on, one) + gap(on, two)) / 2.0;
+    let half = gap(one, two) / 2.0;
+    if reach - half <= 1e-9 {
+        return Err(KernelError("the point is between the foci".to_owned()));
+    }
+    let major = unit(sub(two, one)).unwrap_or(along);
+    let minor = scaled(cross(normal, major), (reach * reach - half * half).sqrt());
+    Curve::ellipse(centre, scaled(major, reach), minor)
+}
+
 impl Recipe for Ellipse {
     const NAME: &'static str = "ellipse";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(DIAMETER), OptionDef::mode(CORNER)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::mode(DIAMETER),
+        OptionDef::mode(CORNER),
+        OptionDef::mode(FROM_FOCI),
+        OptionDef::toggle(MARK_FOCI, false),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let prompts: [&'static str; 3] = match cx.mode {
@@ -51,19 +77,30 @@ impl Recipe for Ellipse {
                 "prompt.ellipse.second",
             ],
             Some(CORNER) => ["prompt.ellipse.corner", "prompt.ellipse.other_corner", ""],
+            Some(FROM_FOCI) => [
+                "prompt.ellipse.focus",
+                "prompt.ellipse.other_focus",
+                "prompt.ellipse.on",
+            ],
             _ => [
                 "prompt.ellipse.centre",
                 "prompt.ellipse.first",
                 "prompt.ellipse.second",
             ],
         };
-        let mut steps = vec![StepDef::point(prompts[0])];
+        let first: &[&'static str] = if cx.mode == Some(FROM_FOCI) {
+            &[MARK_FOCI]
+        } else {
+            &[DIAMETER, CORNER, FROM_FOCI]
+        };
+        let mut steps = vec![StepDef::point(prompts[0]).offering(first)];
         if let Some(a) = point(cx, 0) {
             steps.push(StepDef::point(prompts[1]).from(a).offering(&[]));
             if cx.mode != Some(CORNER) {
                 // The second axis is measured from the centre.
                 let centre = match (cx.mode, point(cx, 1)) {
                     (Some(DIAMETER), Some(b)) => Some(std::array::from_fn(|i| (a[i] + b[i]) / 2.0)),
+                    (Some(FROM_FOCI), Some(b)) => Some(b),
                     (_, Some(_)) => Some(a),
                     _ => None,
                 };
@@ -89,6 +126,16 @@ impl Recipe for Ellipse {
                     Curve::ellipse(centre, scaled(x, wide), scaled(y, high)).map_err(failed)?;
                 (curve, Vec::new())
             }
+            Some(FROM_FOCI) => {
+                let Some(on) = point(cx, 2) else {
+                    return Ok(Made {
+                        guides: Curve::line(a, b).ok().into_iter().collect(),
+                        ..Made::default()
+                    });
+                };
+                let curve = from_foci([a, b], on, [x, normal]).map_err(failed)?;
+                (curve, Vec::new())
+            }
             mode => {
                 let (centre, first) = if mode == Some(DIAMETER) {
                     (std::array::from_fn(|i| (a[i] + b[i]) / 2.0), b)
@@ -108,8 +155,12 @@ impl Recipe for Ellipse {
                 (curve, Curve::line(centre, first).ok().into_iter().collect())
             }
         };
+        let mut add = vec![Shape::Curve(ellipse)];
+        if cx.mode == Some(FROM_FOCI) && cx.toggle(MARK_FOCI) {
+            add.extend([a, b].map(|at| Shape::Curve(Curve::Point { at })));
+        }
         Ok(Made {
-            add: vec![Shape::Curve(ellipse)],
+            add,
             guides,
             message: Some(Message::new("done.ellipse")),
             ..Made::default()
@@ -165,5 +216,28 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["ellipse", "corner", "-5,-3", "5,3"]);
         assert!(on_ellipse(&doc));
+    }
+
+    #[test]
+    fn from_foci_goes_through_the_point_and_marks_them_when_asked() {
+        // Rhino 8: foci at -4 and 4 through (0, 3) give half axes of 5 and 3.
+        for (lines, objects) in [
+            (vec!["ellipse", "fromfoci", "-4,0", "4,0", "0,3"], 1),
+            (
+                vec!["ellipse", "fromfoci", "markfoci", "-4,0", "4,0", "0,3"],
+                3,
+            ),
+        ] {
+            let mut doc = Document::default();
+            run(&mut doc, &lines);
+            assert_eq!(doc.state().objects.len(), objects, "{lines:?}");
+            for p in doc.state().objects[0].curve().unwrap().sample().unwrap() {
+                let value = (p[0] / 5.0).powi(2) + (p[1] / 3.0).powi(2);
+                assert!((value - 1.0).abs() < 1e-6, "{p:?}");
+            }
+        }
+        let mut doc = Document::default();
+        run(&mut doc, &["ellipse", "fromfoci", "-4,0", "4,0", "1,0"]);
+        assert!(doc.state().objects.is_empty());
     }
 }

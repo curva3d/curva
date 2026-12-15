@@ -3,8 +3,9 @@
 //! edge; a shaded one prints the lines in front, from the exact hidden lines Make2D draws, so a
 //! solid hides what is behind it. Section fills print in their colours.
 
-use super::{Placing, PrintColour, Style, marks_of, prints, shape_lines, style_of};
+use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
+use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
@@ -18,12 +19,22 @@ use curva_kernel::{Body, Curve, Point};
 type Source<'a> = (&'a Object, Option<&'a Layer>);
 
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
-/// (in the order `hidden_lines` takes its inputs: solids first).
+/// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
+/// hides what is behind it.
 #[derive(Default)]
 struct Cut<'a> {
     bodies: Vec<Body>,
     curves: Vec<Curve>,
     from: Vec<Source<'a>>,
+    /// Whether each input's own lines print, parallel to `from`.
+    drawn: Vec<bool>,
+}
+
+impl Cut<'_> {
+    /// Whether the input `source` prints its own lines.
+    fn draws(&self, source: usize) -> bool {
+        self.drawn.get(source).copied().unwrap_or(false)
+    }
 }
 
 /// The view plane `hidden_lines` draws on, as the camera sees it: its eye and axes, and the
@@ -56,11 +67,11 @@ pub(super) fn detail_marks(
     fields: &FieldContext,
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
-) {
+) -> Vec<String> {
     let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
     let (cut, others) = cut_model(state, detail, &cuts);
-    fill_marks(state, detail, &cuts, placing, colour_mode, marks);
+    let unhatched = fill_marks(state, detail, &cuts, placing, colour_mode, marks);
     let drawn = (detail.display != "Wireframe")
         .then(|| hidden(camera, &cut))
         .flatten();
@@ -71,17 +82,26 @@ pub(super) fn detail_marks(
     for (object, layer) in others {
         marks_of(state, object, layer, placing, fields, colour_mode, marks);
     }
+    unhatched
 }
 
 /// Splits a detail's printed objects into the solids and curves that its planes leave, and the
-/// others, which print as they are.
+/// others, which print as they are. On a plan, a copy's solids are cut as its plan says (#987): a
+/// part the plan leaves out is not kept, and a solid it does not draw still hides what is behind.
 fn cut_model<'a>(
     state: &'a State,
     detail: &Detail,
     cuts: &[PlaneCut],
 ) -> (Cut<'a>, Vec<Source<'a>>) {
+    let on_plan = plan::is_plan(cuts);
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+    // A clipping plane's own rectangle is not printed, as Rhino prints by default.
+    let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
+    for entry in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !is_plane(o.id))
+    {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;
@@ -90,11 +110,32 @@ fn cut_model<'a>(
             others.push((object, layer));
             continue;
         };
-        for shape in shapes {
+        // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
+        let (lines, solids) = if on_plan {
+            let lines = plan::placed(state, object)
+                .map(|plan| plan.lines)
+                .unwrap_or_default();
+            (lines, plan::solid_plan(state, object))
+        } else {
+            (Vec::new(), None)
+        };
+        for (index, shape) in shapes.into_iter().enumerate() {
             match shape {
                 Shape::Body(body) => {
-                    bodies.extend(cut_body(&body, cuts).map(|kept| (kept, (object, layer))));
+                    let (left_out, drawn) = match &solids {
+                        Some(solids) => (
+                            solids.left_out.contains(&index),
+                            solids.drawn.contains(&index),
+                        ),
+                        None => (false, true),
+                    };
+                    if !left_out {
+                        bodies.extend(
+                            cut_body(&body, cuts).map(|kept| (kept, (object, layer), drawn)),
+                        );
+                    }
                 }
+                Shape::Curve(curve) if lines.contains(&curve) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)
                         .into_iter()
@@ -104,14 +145,17 @@ fn cut_model<'a>(
             }
         }
     }
-    let (body_list, mut from): (Vec<Body>, Vec<Source<'a>>) = bodies.into_iter().unzip();
-    let (curve_list, curve_from): (Vec<Curve>, Vec<Source<'a>>) = curves.into_iter().unzip();
-    from.extend(curve_from);
-    let cut = Cut {
-        bodies: body_list,
-        curves: curve_list,
-        from,
-    };
+    let mut cut = Cut::default();
+    for (body, source, drawn) in bodies {
+        cut.bodies.push(body);
+        cut.from.push(source);
+        cut.drawn.push(drawn);
+    }
+    for (curve, source) in curves {
+        cut.curves.push(curve);
+        cut.from.push(source);
+        cut.drawn.push(true);
+    }
     (cut, others)
 }
 
@@ -180,7 +224,10 @@ fn hidden_marks(
         up,
         focus: scene_focus(&cut.bodies, &cut.curves, eye, forward),
     };
-    for line in drawn.iter().filter(|line| line.visible) {
+    for line in drawn
+        .iter()
+        .filter(|line| line.visible && cut.draws(line.source))
+    {
         let (Ok(samples), Some(&(object, layer))) =
             (line.curve.sample(), cut.from.get(line.source))
         else {
@@ -232,7 +279,10 @@ fn edge_marks(
         .iter()
         .map(|body| Shape::Body(body.clone()))
         .chain(cut.curves.iter().map(|curve| Shape::Curve(curve.clone())));
-    for (shape, &(object, layer)) in shapes.zip(&cut.from) {
+    for ((shape, &(object, layer)), &drawn) in shapes.zip(&cut.from).zip(&cut.drawn) {
+        if !drawn {
+            continue;
+        }
         let style = style_of(state, object, layer, colour_mode);
         for points in shape_lines(&shape) {
             push_lines(placing.line(&points), object.id, &style, marks);
@@ -240,7 +290,8 @@ fn edge_marks(
     }
 }
 
-/// The section fills and hatch lines of the planes that cut the detail, for the objects it shows.
+/// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
+/// and on a plan the plan's own marks.
 fn fill_marks(
     state: &State,
     detail: &Detail,
@@ -248,7 +299,7 @@ fn fill_marks(
     placing: &Placing<'_>,
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
-) {
+) -> Vec<String> {
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {
@@ -276,6 +327,57 @@ fn fill_marks(
             push_lines(placing.line(&[a, b]), section.object, &hatch, marks);
         }
     }
+    if plan::is_plan(cuts) {
+        plan_marks(state, detail, cuts, placing, colour_mode, marks)
+    } else {
+        Vec::new()
+    }
+}
+
+/// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
+/// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
+/// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
+/// model, so the sheet's denominator is its reciprocal.
+fn plan_marks(
+    state: &State,
+    detail: &Detail,
+    cuts: &[PlaneCut],
+    placing: &Placing<'_>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) -> Vec<String> {
+    let mut unhatched = Vec::new();
+    let denominator = detail
+        .scale
+        .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
+    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+        let object: &Object = entry;
+        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
+            continue;
+        };
+        let Some(plan) = plan::placed(state, object) else {
+            continue;
+        };
+        plan::unhatched(&plan.regions, &mut unhatched);
+        let style = style_of(state, object, layer, colour_mode);
+        plan::region_marks(
+            &plan.regions,
+            placing,
+            denominator,
+            colour_mode,
+            &style,
+            object.id,
+            marks,
+        );
+        for line in &plan.lines {
+            for piece in clipped_curve(line, cuts, None) {
+                for points in shape_lines(&Shape::Curve(piece)) {
+                    push_lines(placing.line(&points), object.id, &style, marks);
+                }
+            }
+        }
+    }
+    unhatched
 }
 
 /// Adds each run of points as a line in the style of its object.
@@ -417,6 +519,37 @@ mod tests {
                     .any(|mark| matches!(mark, Mark::Fill { source: Some(s), .. } if *s == block)),
                 "{display}: no section fill"
             );
+        }
+    }
+
+    #[test]
+    fn a_clipping_planes_own_rectangle_is_not_printed() {
+        let mut doc = Document::default();
+        let (sheet, frame) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let (other, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-500.0, -500.0, 100.0],
+                    [500.0, -500.0, 100.0],
+                    [500.0, 500.0, 100.0],
+                    [-500.0, 500.0, 100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        // Neither in the detail it cuts nor in one it does not.
+        for sheet in [sheet, other] {
+            let shown = line_sources(&printed(&doc, sheet));
+            assert!(!shown.contains(&plane), "{shown:?}");
         }
     }
 
