@@ -7,6 +7,26 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 15 December 2026
+
+**Done and merged**
+- **Crash with 60,000 lines** (#1230, #1239): a very long line off screen made egui ask for 64 GB of dashes. Guide lines are now clipped to the view (`curva-app/src/screen_lines.rs`).
+- **Speed on large models** (#1190, #1182): walls found in one pass (#1249), repaired solids arrive in groups (#1256, `curva-commands/src/repairing.rs`, with the orchestrator's agreement), and snapping no longer waits for its trees (#1262). On the large sample with all three, no frame over 0.3 s once open, against 6 s frames before.
+- **Annotation letters and arrowheads stay filled in Wireframe** (#1171).
+- **Plans print OPO walls and doors from their own plan data** (#987, #1245).
+- **A straight line crossing a clipping plane is cut in print and Make2D** (#1265, `curva-document/src/cutting.rs`, with the orchestrator's agreement).
+
+**Open, in or waiting for the merge queue**
+- #1267: `--ui-checks --check print`.
+- #1280: a clipping plane's own rectangle no longer prints.
+- #1290: a clipped detail cuts the lines of meshes and SubDs; `--check plan-print`.
+
+**Next**
+- #1002: a hand check of the pause between steps, on the owner's large model.
+- #1186: items 12 (the rest) and 13 of its list.
+- #987: the line-for-line comparison with OPO's drawing.
+- #227: speed figures against Rhino 8.
+
 ## 14 December 2026
 
 **Done**
