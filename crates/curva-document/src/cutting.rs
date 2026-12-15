@@ -125,7 +125,9 @@ pub fn clipped_curve(curve: &Curve, cuts: &[PlaneCut], skip: Option<u64>) -> Vec
                 let Ok(samples) = part.sample() else {
                     continue;
                 };
-                if ahead(cut, samples[samples.len() / 2]) >= 0.0 {
+                // Cut at its crossings, a part lies all on one side; a line has no sample but
+                // its ends, one of them on the plane, so they are weighed together.
+                if samples.iter().map(|p| ahead(cut, *p)).sum::<f64>() >= 0.0 {
                     kept.push(part);
                 }
             }
@@ -261,4 +263,37 @@ fn hatch_lines(
         y,
     };
     Some(drawn.pieces(&pattern, 1.0 / state.unit.millimetres()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The plane x = 500, keeping the side towards +X.
+    fn across_x() -> PlaneCut {
+        PlaneCut {
+            frame: 0,
+            origin: [500.0, 0.0, 0.0],
+            keep: [1.0, 0.0, 0.0],
+            section: SectionFill::Solid([1.0, 0.0, 0.0]),
+        }
+    }
+
+    #[test]
+    fn a_line_crossing_a_plane_keeps_only_the_part_on_the_kept_side() {
+        // Either way along the line.
+        for (from, to) in [(100.0, 900.0), (900.0, 100.0)] {
+            let line = Curve::line([from, 0.0, 0.0], [to, 0.0, 0.0]).unwrap();
+            let kept = clipped_curve(&line, &[across_x()], None);
+            let ends: Vec<[f64; 2]> = kept
+                .iter()
+                .map(|piece| {
+                    let points = piece.sample().unwrap();
+                    let (a, b) = (points[0][0], points[points.len() - 1][0]);
+                    [a.min(b).round(), a.max(b).round()]
+                })
+                .collect();
+            assert_eq!(ends, [[500.0, 900.0]], "from {from} to {to}");
+        }
+    }
 }
