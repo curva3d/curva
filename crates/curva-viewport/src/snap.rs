@@ -1,12 +1,14 @@
 //! Object snaps, ortho and grid snap: turning a cursor position into an exact point.
 
 use crate::camera::{CPlane, Projector};
-use crate::index::BoxTree;
 use crate::{Camera, Outlines};
 
 mod guides;
 mod knots;
 mod places;
+mod trees;
+
+pub(crate) use trees::SnapIndex;
 mod sites;
 mod tangent;
 pub(crate) mod ties;
@@ -402,74 +404,7 @@ pub(crate) fn box_beyond(
         || cursor[1] > bottom + reach
 }
 
-/// The objects' boxes and the snap places, each in a tree of boxes (#130), so picking and
-/// snapping look only at what is near the cursor. Each tree is made once per model: by
-/// [`Outlines::prepare_snapping`] away from the frame, or else the first time it is asked for.
-/// Picking needs only the objects' tree, much smaller than the places'. Copies of the outlines
-/// share the trees, and a question asked while a tree is being made waits for it.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct SnapIndex {
-    /// One item per entry of `Outlines::objects`, by its box.
-    objects: std::sync::Arc<std::sync::OnceLock<BoxTree>>,
-    /// The entries of `Outlines::sites`, by kind.
-    sites: std::sync::Arc<std::sync::OnceLock<places::PlaceTrees>>,
-}
-
-/// Outlines compare by what they hold; the index is only a quicker way to search it.
-impl PartialEq for SnapIndex {
-    fn eq(&self, _other: &Self) -> bool {
-        true
-    }
-}
-
 impl Outlines {
-    /// Starts making the trees picking and snapping search, on a thread of their own, so that the
-    /// first snap after a change does not hold up a frame while they are made (half a second for
-    /// a scene of 60,000 objects). Snapping before they are ready waits for them.
-    pub fn prepare_snapping(&self) {
-        let index = self.snap_index.clone();
-        let boxes = self.object_boxes();
-        let kinds = places::parted(&self.sites);
-        std::thread::spawn(move || {
-            index.objects.get_or_init(|| BoxTree::new(boxes));
-            index.sites.get_or_init(|| places::PlaceTrees::new(kinds));
-        });
-    }
-
-    /// Each object's box, in order; an object without one is never skipped.
-    fn object_boxes(&self) -> Vec<(Point, Point)> {
-        let everywhere = ([f64::NEG_INFINITY; 3], [f64::INFINITY; 3]);
-        (0..self.objects.len())
-            .map(|object| self.boxes.get(object).copied().unwrap_or(everywhere))
-            .collect()
-    }
-
-    fn object_tree(&self) -> &BoxTree {
-        self.snap_index
-            .objects
-            .get_or_init(|| BoxTree::new(self.object_boxes()))
-    }
-
-    fn place_trees(&self) -> &places::PlaceTrees {
-        self.snap_index
-            .sites
-            .get_or_init(|| places::PlaceTrees::new(places::parted(&self.sites)))
-    }
-
-    /// The entries of `objects` whose boxes come within `reach` pixels of the cursor, in their own
-    /// order; the rest cannot be picked or snapped to there.
-    pub(crate) fn objects_near(
-        &self,
-        view: &Projector,
-        (cursor, reach): ([f64; 2], f64),
-    ) -> Vec<usize> {
-        let mut near = self
-            .object_tree()
-            .query(|bounds| !box_beyond(view, bounds, (cursor, reach)));
-        near.sort_unstable();
-        near
-    }
-
     /// The segments within `reach` pixels of the cursor, of the objects and of `drawing`.
     fn segments_near(
         &self,
@@ -479,9 +414,7 @@ impl Outlines {
     ) -> Vec<NearbySegment> {
         // A box inside a box out of reach is out of reach too (`box_beyond` tests the box's
         // projected outline), so the tree skips only what testing each object would skip.
-        let near = self
-            .object_tree()
-            .query(|bounds| !box_beyond(view, bounds, (cursor, reach)));
+        let near = self.within(view, (cursor, reach));
         // On all cores, as a big mesh has thousands of wires near; in the objects' order all the same.
         let mut found: Vec<NearbySegment> = near
             .par_iter()
@@ -598,21 +531,22 @@ impl Outlines {
         drawing: &[Point],
         seen: &dyn Fn(Point) -> bool,
     ) -> Option<(f64, SnapHit)> {
-        let place = self
-            .place_trees()
-            .nearest(
+        let found = match self.place_trees() {
+            Some(trees) => trees.nearest(
                 SNAP_REACH,
                 |kind| set.has(kind),
                 |bounds| box_gap(view, bounds, cursor),
                 |at| point_gap(view, cursor, self.sites[at].point),
                 |at| seen(self.sites[at].point),
-            )
-            .map(|(at, distance)| {
-                let place = &self.sites[at];
-                let (kind, point) = (place.kind, place.point);
-                let tie = self.ties.get(place.tie as usize).copied();
-                (distance, SnapHit { kind, point, tie })
-            });
+            ),
+            None => self.nearest_site_one_by_one(view, cursor, set, seen),
+        };
+        let place = found.map(|(at, distance)| {
+            let place = &self.sites[at];
+            let (kind, point) = (place.kind, place.point);
+            let tie = self.ties.get(place.tie as usize).copied();
+            (distance, SnapHit { kind, point, tie })
+        });
         let ends = drawing[..drawing.len().saturating_sub(1)]
             .iter()
             .filter(|_| set.end)
@@ -782,6 +716,7 @@ mod tests {
     use super::*;
     use curva_document::Document;
     use curva_kernel::Curve;
+    use std::sync::atomic::Ordering;
 
     const SIZE: [f64; 2] = [800.0, 600.0];
 
@@ -961,6 +896,48 @@ mod tests {
             assert!(near > 5 && far > 5, "{near} near and {far} farther");
         }
     }
+    #[test]
+    fn snapping_while_the_trees_are_made_gives_the_same_answer_without_them() {
+        let curves: Vec<Curve> = (0..300)
+            .map(|i| {
+                let (x, y) = (f64::from(i % 20) * 3.0, f64::from(i / 20) * 2.0);
+                line([x, y, 0.0], [x + 2.5, y + 1.5, f64::from(i % 3)])
+            })
+            .collect();
+        let ready = outlines(curves);
+        let waiting = Outlines {
+            snap_index: SnapIndex::default(),
+            ..ready.clone()
+        };
+        // As while `prepare_snapping`'s thread is still at work.
+        waiting.snap_index.preparing.store(true, Ordering::Relaxed);
+        let mut camera = crate::StandardView::Perspective.camera();
+        let (low, high) = ready.bounds().unwrap();
+        camera.frame(low, high);
+        let size = [800.0, 600.0];
+        let set = SnapSet::default();
+        let mut found = 0;
+        for x in 0..40 {
+            for y in 0..30 {
+                let cursor = [f64::from(x) * 20.0, f64::from(y) * 20.0];
+                let hit = ready.snap(&camera, cursor, size, &set, Some([0.0; 3]));
+                assert_eq!(
+                    waiting.snap(&camera, cursor, size, &set, Some([0.0; 3])),
+                    hit
+                );
+                let view = camera.projector(size);
+                assert_eq!(
+                    waiting.objects_near(&view, (cursor, 12.0)),
+                    ready.objects_near(&view, (cursor, 12.0))
+                );
+                found += usize::from(hit.is_some());
+            }
+        }
+        assert!(found > 100, "{found}");
+        assert!(waiting.snap_index.objects.get().is_none());
+        assert!(waiting.snap_index.sites.get().is_none());
+    }
+
     #[test]
     fn end_finds_the_exact_end_of_a_line() {
         let shapes = outlines(vec![line([0.0; 3], [30.0, 0.0, 0.0])]);
