@@ -14,133 +14,35 @@
 //!   (0, 0), (4, 0), (2, 2) has ratio exactly 2.0: it collapsed at 2.0 and stayed at 2.1.
 //! - **Zero area:** a collinear triangle collapsed at 1e6, so its ratio is infinite here.
 //! - **Zero or negative:** every triangle collapses, and the mesh comes out empty ("Output mesh is invalid.").
-//! - **Lone faces:** a face that shares no point with another is removed with its points, as in
-//!   CollapseMeshFacesByArea.
-//! - **Every face qualifying:** Rhino empties the mesh, so Curva returns no mesh (`None`) and the object is
-//!   deleted. The last face goes with the others: CollapseMeshFace refuses it, this command does not.
-//! - **The count:** not the face count, and not matched: 2 for two lone faces, 0 when a zero-area face went,
-//!   3 for six strip faces. Curva returns the faces collapsed.
-//! - **Connected:** on a strip of six triangles, a value of 4.0 leaves 4 faces and 6 points in Rhino; at 2.0
-//!   or 1.5 Rhino empties the strip.
-//! - **Not measured:** quads and other polygons. They are never collapsed here.
+//! - **How a face goes:** see `mesh_collapse_common.rs`, as for CollapseMeshFacesByArea.
+//! - **Every face qualifying:** Rhino empties the mesh, so Curva returns no mesh (`None`) and the object
+//!   is deleted.
+//! - **Quads:** the ratio is `Mesh::rhino_face_aspect_ratios`' (curva3d/curva#1277): the quad is cut
+//!   along its shorter diagonal and the larger ratio of the two triangles taken. A square is 2.
+//! - **Order and count:** as CollapseMeshFacesByArea: from the last face, counting the faces that went.
+//! - Polygons of more than four corners are left alone.
 
-use crate::mesh::NewCorner;
-use crate::{Mesh, Point};
+use crate::Mesh;
+use crate::mesh_collapse_common::with_faces_closed;
 
 impl Mesh {
-    /// The mesh with each triangle collapsed whose aspect ratio is at least `aspect_ratio`, tried from the
-    /// first face, and the number of faces collapsed directly. `None` when no faces are left, so the object
-    /// is deleted, as Rhino does with an empty mesh. See the module notes.
+    /// The mesh with each triangle and quad collapsed whose aspect ratio is at least `aspect_ratio`,
+    /// tried from the last face, and the number of faces that went. `None` when no faces are left, so
+    /// the object is deleted, as Rhino does with an empty mesh. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-aspect-ratio
     pub fn with_faces_collapsed_by_aspect_ratio(&self, aspect_ratio: f64) -> (Option<Self>, usize) {
-        let mut mesh = self.clone();
-        let mut collapsed = 0;
-        let mut face = 0;
-        while face < mesh.face_count() {
-            let next = if !qualifies(&mesh, face, aspect_ratio) {
-                None
-            } else if mesh.face_count() == 1 {
-                // The last face goes with the others, and no mesh is left.
-                return (None, collapsed + 1);
-            } else if is_lone(&mesh, face) {
-                Some(without_face_and_points(&mesh, face))
-            } else {
-                mesh.with_face_collapsed(face).ok().map(|(next, _)| next)
-            };
-            match next {
-                // The face that moved into this place is tried next.
-                Some(next) => {
-                    mesh = next;
-                    collapsed += 1;
-                }
-                None => face += 1,
-            }
-        }
-        (Some(mesh), collapsed)
-    }
-}
-
-// The helpers below are free functions, not methods, so this module's names cannot clash with the
-// methods of other collapse modules on `Mesh`. `is_lone` and `without_face_and_points` repeat those in
-// mesh_collapse_faces_by_area.rs and mesh_collapse_faces_by_edge_length.rs; one copy should move to a
-// shared place once the three have landed.
-
-/// Whether face `face` is a triangle whose aspect ratio is at least `aspect_ratio`.
-fn qualifies(mesh: &Mesh, face: usize, aspect_ratio: f64) -> bool {
-    triangle_aspect(mesh, face).is_some_and(|ratio| ratio >= aspect_ratio)
-}
-
-/// The aspect ratio of triangle `face`: its longest edge over its shortest altitude, `L² / |cross|`.
-/// Infinite for a zero-area triangle; `None` for a face that is not a triangle.
-fn triangle_aspect(mesh: &Mesh, face: usize) -> Option<f64> {
-    let &[a, b, c] = mesh.face(face) else {
-        return None;
-    };
-    let points = mesh.vertices();
-    let (p, q, r) = (points[a as usize], points[b as usize], points[c as usize]);
-    let (pq, pr, qr) = (sub(q, p), sub(r, p), sub(r, q));
-    let longest_sq = [pq, pr, qr]
-        .into_iter()
-        .map(|edge| dot(edge, edge))
-        .fold(0.0, f64::max);
-    let normal = cross(pq, pr);
-    let twice_area = dot(normal, normal).sqrt();
-    Some(if twice_area > 0.0 {
-        longest_sq / twice_area
-    } else {
-        f64::INFINITY
-    })
-}
-
-/// Whether no other face uses a point of face `face`.
-fn is_lone(mesh: &Mesh, face: usize) -> bool {
-    let corners = mesh.face(face);
-    mesh.faces()
-        .enumerate()
-        .all(|(g, other)| g == face || other.iter().all(|v| !corners.contains(v)))
-}
-
-/// The mesh without face `face`, and without the points only it used.
-fn without_face_and_points(mesh: &Mesh, face: usize) -> Mesh {
-    let gone = mesh.face(face).to_vec();
-    let kept: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .filter(|v| !gone.contains(v))
-        .collect();
-    // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
-    let mut new_of = vec![0u32; mesh.vertex_count()];
-    for (new, &old) in kept.iter().enumerate() {
-        new_of[old as usize] = new as u32;
-    }
-    let faces: Vec<Vec<NewCorner>> = (0..mesh.face_count())
-        .filter(|&g| g != face)
-        .map(|g| {
-            mesh.face_range(g)
-                .map(|c| NewCorner {
-                    vertex: new_of[mesh.corners()[c] as usize],
-                    from: c,
-                    flip: false,
-                })
-                .collect()
+        with_faces_closed(self, |mesh, face| {
+            mesh.face(face).len() <= 4 && ratio(mesh, face) >= aspect_ratio
         })
-        .collect();
-    mesh.rebuilt(&kept, &faces)
+    }
 }
 
-fn sub(a: Point, b: Point) -> Point {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Point, b: Point) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: Point, b: Point) -> Point {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+/// The aspect ratio of face `face`; a face with no area is infinitely long, as Rhino collapses one
+/// at any value.
+fn ratio(mesh: &Mesh, face: usize) -> f64 {
+    let ratio = mesh.rhino_face_aspect_ratio(face);
+    if ratio > 0.0 { ratio } else { f64::INFINITY }
 }
 
 #[cfg(test)]
@@ -297,5 +199,31 @@ mod tests {
         // Rhino 8, at 4.0 on the strip: the two 4.25 faces went; 4 faces and 6 points left.
         let (mesh, _) = left(strip().with_faces_collapsed_by_aspect_ratio(4.0));
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (4, 6));
+    }
+
+    /// Quads on a grid of the given lines.
+    fn grid(xs: &[f64], ys: &[f64]) -> Mesh {
+        let points: Vec<Point> = ys
+            .iter()
+            .flat_map(|&y| xs.iter().map(move |&x| [x, y, 0.0]))
+            .collect();
+        let n = xs.len() as u32;
+        let faces: Vec<Vec<u32>> = (0..ys.len() as u32 - 1)
+            .flat_map(|j| (0..n - 1).map(move |i| j * n + i))
+            .map(|a| vec![a, a + 1, a + n + 1, a + n])
+            .collect();
+        Mesh::new(points, &faces[..]).unwrap()
+    }
+
+    #[test]
+    fn a_thin_quad_collapses_as_rhinos() {
+        // Rhino 8 (curva3d/curva#1277): three quads 2, 10 and 2 wide at 3 leave a triangle and a quad;
+        // at 11 nothing changes.
+        let strip = grid(&[0.0, 2.0, 12.0, 14.0], &[0.0, 1.0]);
+        let (mesh, n) = left(strip.with_faces_collapsed_by_aspect_ratio(3.0));
+        let mut sides: Vec<usize> = mesh.faces().map(<[u32]>::len).collect();
+        sides.sort_unstable();
+        assert_eq!((n, sides), (1, vec![3, 4]));
+        assert_eq!(strip.with_faces_collapsed_by_aspect_ratio(11.0).1, 0);
     }
 }

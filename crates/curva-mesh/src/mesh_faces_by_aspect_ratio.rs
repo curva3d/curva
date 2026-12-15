@@ -13,19 +13,22 @@ impl Mesh {
     #[must_use]
     // CUSTOM MESH OPERATION: mesh-faces-by-aspect-ratio
     pub fn rhino_face_aspect_ratios(&self) -> Vec<f64> {
-        let points = self.vertices();
-        self.faces()
-            .map(|face| {
-                let p = |k: usize| points[face[k] as usize];
-                if face.len() == 3 {
-                    triangle_ratio(p(0), p(1), p(2))
-                } else if squared(p(0), p(2)) <= squared(p(1), p(3)) {
-                    triangle_ratio(p(0), p(1), p(2)).max(triangle_ratio(p(0), p(2), p(3)))
-                } else {
-                    triangle_ratio(p(0), p(1), p(3)).max(triangle_ratio(p(1), p(2), p(3)))
-                }
-            })
+        (0..self.face_count())
+            .map(|face| self.rhino_face_aspect_ratio(face))
             .collect()
+    }
+
+    /// The aspect ratio of face `face` as Rhino 8 computes it.
+    pub(crate) fn rhino_face_aspect_ratio(&self, face: usize) -> f64 {
+        let (points, face) = (self.vertices(), self.face(face));
+        let p = |k: usize| points[face[k] as usize];
+        if face.len() == 3 {
+            triangle_ratio(p(0), p(1), p(2))
+        } else if squared(p(0), p(2)) <= squared(p(1), p(3)) {
+            triangle_ratio(p(0), p(1), p(2)).max(triangle_ratio(p(0), p(2), p(3)))
+        } else {
+            triangle_ratio(p(0), p(1), p(3)).max(triangle_ratio(p(1), p(2), p(3)))
+        }
     }
 
     /// The indices of the faces whose Rhino aspect ratio is at least `min`, in order.
