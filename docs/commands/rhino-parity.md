@@ -30,7 +30,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Sketch | done |  |
 | Circle | partly | Options to come: `Deformable`, `Radius`, `AroundCurve`, `FitPoints`, `Tangent`, `Vertical`, `Orientation`, `Circumference`, `Area` |
 | Arc | partly | Options to come: `Center`, `Tilted`, `Length`, `Midpoint`, `Deformable`, `Direction`, `ThroughPoint`, `Tangent`, `Extension` |
-| Ellipse | partly | Options to come: `Deformable`, `Vertical`, `FromFoci`, `MarkFoci`, `AroundCurve` |
+| Ellipse | partly | Options to come: `Deformable`, `Vertical`, `AroundCurve` |
 | Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve` |
 | Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
