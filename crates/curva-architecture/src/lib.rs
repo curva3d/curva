@@ -18,6 +18,7 @@ pub mod levels;
 pub mod settings;
 pub mod wall_types;
 pub mod walls;
+pub mod windows;
 
 #[cfg(test)]
 mod conformance;

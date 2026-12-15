@@ -11,3 +11,6 @@ the first time they are needed.
   (`layers/sizes-*.ifcx`) are not built in yet.
 - `IfcWall/layers/types-examples.ifcx`: five example wall types (the Type option of Wall, WallRectangle
   and WallFromCurves), from the same library at a97f75c. CC0-1.0. Read as values, not built as an object.
+- `window-casement/object.ifcx`: the OPO library's casement and tilt-turn window, built with
+  `opo build` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its rule
+  set layers are not built in.
