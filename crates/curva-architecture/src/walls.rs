@@ -1144,30 +1144,51 @@ mod straight_paths {
         }
     }
 
-    #[test]
-    fn mitred_walls_are_the_same_both_ways_at_one_and_both_ends_and_at_sharp_angles() {
-        let mut fallbacks: Vec<String> = Vec::new();
-        for doors in 0..=2 {
-            for turn in [90.0, 120.0, 150.0, 170.0] {
-                fallbacks.extend(check(
-                    &format!("corner {turn}, {doors} doors"),
-                    &corner(turn),
-                    doors,
-                ));
-                fallbacks.extend(check(
-                    &format!("both ends {turn}, {doors} doors"),
-                    &both_ends(turn),
-                    doors,
-                ));
-            }
-        }
-        // At 170 degrees the mitre takes 2.6 m off one long side, so a door near the far end passes
-        // beyond it: those walls take the booleans. Anywhere else every wall must be built from
-        // faces.
+    /// A corner of two walls and a run of three, with `doors` doors, turned by `turn` degrees: the same
+    /// both ways, and built from faces. At 170 degrees the mitre takes 2.6 m off one long side, so a
+    /// door near the far end passes beyond it and those walls take the booleans; anywhere else every
+    /// wall must be built from faces. Each case is a test of its own, so they run side by side.
+    fn mitred_at(doors: usize, turn: f64) {
+        let mut fallbacks = check(
+            &format!("corner {turn}, {doors} doors"),
+            &corner(turn),
+            doors,
+        );
+        fallbacks.extend(check(
+            &format!("both ends {turn}, {doors} doors"),
+            &both_ends(turn),
+            doors,
+        ));
         let unexpected: Vec<&String> = fallbacks.iter().filter(|f| !f.contains("170")).collect();
         assert!(
             unexpected.is_empty(),
             "walls built by booleans, not faces: {unexpected:?}"
         );
+    }
+
+    macro_rules! mitred_cases {
+        ($($name:ident: $doors:expr, $turn:expr;)*) => {
+            $(
+                #[test]
+                fn $name() {
+                    mitred_at($doors, $turn);
+                }
+            )*
+        };
+    }
+
+    mitred_cases! {
+        mitred_walls_at_90_degrees_with_no_doors_are_the_same_both_ways: 0, 90.0;
+        mitred_walls_at_120_degrees_with_no_doors_are_the_same_both_ways: 0, 120.0;
+        mitred_walls_at_150_degrees_with_no_doors_are_the_same_both_ways: 0, 150.0;
+        mitred_walls_at_170_degrees_with_no_doors_are_the_same_both_ways: 0, 170.0;
+        mitred_walls_at_90_degrees_with_one_door_are_the_same_both_ways: 1, 90.0;
+        mitred_walls_at_120_degrees_with_one_door_are_the_same_both_ways: 1, 120.0;
+        mitred_walls_at_150_degrees_with_one_door_are_the_same_both_ways: 1, 150.0;
+        mitred_walls_at_170_degrees_with_one_door_are_the_same_both_ways: 1, 170.0;
+        mitred_walls_at_90_degrees_with_two_doors_are_the_same_both_ways: 2, 90.0;
+        mitred_walls_at_120_degrees_with_two_doors_are_the_same_both_ways: 2, 120.0;
+        mitred_walls_at_150_degrees_with_two_doors_are_the_same_both_ways: 2, 150.0;
+        mitred_walls_at_170_degrees_with_two_doors_are_the_same_both_ways: 2, 170.0;
     }
 }
