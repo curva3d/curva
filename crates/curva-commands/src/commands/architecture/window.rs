@@ -207,6 +207,19 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_window_slides_along_its_wall_and_keeps_its_sill() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "2000,300"]);
+        let id = doc.state().objects.last().expect("the window").id;
+        doc.select(&[id]);
+        run(&mut doc, &["move", "0,0", "500,700"]);
+        let window = last(&doc);
+        assert_eq!(host(&doc).distance, 2500.0, "only along the wall");
+        assert!(!window.values.contains_key("sill_height"));
+        assert!(window.built.is_some());
+    }
+
+    #[test]
     fn away_from_walls_nothing_is_placed() {
         let mut doc = with_wall();
         run(&mut doc, &["window", "2000,3000"]);
