@@ -1,0 +1,229 @@
+//! Built walls with filled corners (#1228). Walls are 230 mm thick and 2700 mm high unless said.
+
+use crate::builder::rebuild;
+use crate::doors::DoorPlacement;
+use crate::wall_types::wall_type_values;
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallSettings, build_runs};
+use curva_document::opo::{OpoObject, PATH};
+use curva_document::{Document, Unit};
+use curva_kernel::{Body, Combine, Point};
+use serde_json::{Map, Value, json};
+
+/// A wall from `a` to `b` (millimetres) with its base `lift` metres up.
+fn wall(a: [f64; 2], b: [f64; 2], lift: f64) -> Run {
+    let mut values = Map::new();
+    if lift != 0.0 {
+        values.insert("base_offset".into(), json!(lift));
+    }
+    let path = vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]];
+    let settings = WallSettings {
+        height: 2700.0,
+        ..WallSettings::default()
+    };
+    (path, settings, values)
+}
+
+/// A 4000 by 3000 rectangle whose first side, along x, stands 500 mm up.
+fn rectangle() -> Vec<Run> {
+    vec![
+        wall([0.0, 0.0], [4000.0, 0.0], 0.5),
+        wall([4000.0, 0.0], [4000.0, 3000.0], 0.0),
+        wall([4000.0, 3000.0], [0.0, 3000.0], 0.0),
+        wall([0.0, 3000.0], [0.0, 0.0], 0.0),
+    ]
+}
+
+fn built(runs: &[Run], doors: &[DoorPlacement]) -> Built {
+    let built = build_runs(runs, doors, Detail::Medium).expect("builds");
+    assert!(built.report.failed.is_empty(), "{:?}", built.report.failed);
+    assert!(built.solids.iter().all(Body::is_solid));
+    built
+}
+
+fn assert_volumes(built: &Built, expected: &[f64]) {
+    let volumes: Vec<f64> = built
+        .solids
+        .iter()
+        .map(|b| b.volume().expect("volume"))
+        .collect();
+    assert_eq!(volumes.len(), expected.len());
+    for (i, (v, e)) in volumes.iter().zip(expected).enumerate() {
+        assert!((v - e).abs() < 5e4, "wall {i}: {v} instead of {e}");
+    }
+}
+
+/// A wall of length, thickness and height, as mitred on its centre line.
+fn mitred(length: f64, thickness: f64, height: f64) -> f64 {
+    length * thickness * height
+}
+
+#[test]
+fn a_raised_side_of_a_rectangle_fills_all_its_corners() {
+    let full = |length| mitred(length, 230.0, 2700.0);
+    // The raised side stands alone for 500 mm on top, its neighbours for 500 mm underneath: each
+    // gains half the 230 mm corner square over that height, at each shared corner.
+    let gain = 230.0 * 230.0 / 2.0 * 500.0;
+    assert_volumes(
+        &built(&rectangle(), &[]),
+        &[
+            full(4000.0) + 2.0 * gain,
+            full(3000.0) + gain,
+            full(4000.0),
+            full(3000.0) + gain,
+        ],
+    );
+}
+
+/// Whether the solid has material anywhere in the box.
+fn material_in(solid: &Body, origin: Point, size: Point) -> bool {
+    let probe = Body::cuboid(origin, size).expect("a probe");
+    solid
+        .combined(&probe, Combine::Intersection)
+        .expect("intersection")
+        .is_some()
+}
+
+/// The door's opening is where `at` says: empty just inside both jambs of its 900 mm, solid just
+/// outside them. `probe` gives the box from a distance along the wall.
+fn assert_door_at(solid: &Body, at: f64, probe: impl Fn(f64) -> (Point, Point)) {
+    for (from, open) in [
+        (-420.0, true),
+        (400.0, true),
+        (-560.0, false),
+        (540.0, false),
+    ] {
+        let (origin, size) = probe(at + from);
+        assert_eq!(material_in(solid, origin, size), !open, "at {}", at + from);
+    }
+}
+
+#[test]
+fn doors_stay_where_they_are_on_walls_that_run_on_at_their_start() {
+    let doors = [
+        DoorPlacement {
+            wall: 0,
+            at: 2000.0,
+            ..DoorPlacement::default()
+        },
+        DoorPlacement {
+            wall: 1,
+            at: 1000.0,
+            ..DoorPlacement::default()
+        },
+    ];
+    for flip in [false, true] {
+        let mut runs = rectangle();
+        for run in &mut runs {
+            run.1.flip = flip;
+        }
+        let built = built(&runs, &doors);
+        assert_door_at(&built.solids[0], 2000.0, |x| {
+            ([x, -200.0, 1000.0], [20.0, 400.0, 500.0])
+        });
+        assert_door_at(&built.solids[1], 1000.0, |y| {
+            ([3800.0, y, 500.0], [400.0, 20.0, 500.0])
+        });
+        // The corner under the raised wall is still filled, out to its outer face.
+        assert!(material_in(
+            &built.solids[1],
+            [4050.0, -110.0, 100.0],
+            [50.0, 50.0, 100.0]
+        ));
+    }
+}
+
+#[test]
+fn walls_of_different_thickness_fill_their_corner() {
+    let mut thin = wall([4000.0, 0.0], [4000.0, 2000.0], 0.0);
+    thin.2 = wall_type_values("Concrete 200").expect("a type");
+    thin.2
+        .insert("location_line".into(), Value::from("wall_centre"));
+    let runs = [wall([0.0, 0.0], [4000.0, 0.0], 0.5), thin];
+    let gain = 230.0 * 200.0 / 2.0 * 500.0;
+    assert_volumes(
+        &built(&runs, &[]),
+        &[
+            mitred(4000.0, 230.0, 2700.0) + gain,
+            mitred(2000.0, 200.0, 2700.0) + gain,
+        ],
+    );
+}
+
+#[test]
+fn sharp_and_blunt_corners_fill_too() {
+    for degrees in [60.0_f64, 120.0] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let far = [4000.0 - 2000.0 * cos, 2000.0 * sin];
+        let runs = [
+            wall([0.0, 0.0], [4000.0, 0.0], 0.5),
+            wall([4000.0, 0.0], far, 0.0),
+        ];
+        // Half the corner's parallelogram, whose area is thickness squared over the sine.
+        let gain = 230.0 * 230.0 / (2.0 * sin) * 500.0;
+        assert_volumes(
+            &built(&runs, &[]),
+            &[
+                mitred(4000.0, 230.0, 2700.0) + gain,
+                mitred(2000.0, 230.0, 2700.0) + gain,
+            ],
+        );
+    }
+}
+
+#[test]
+fn walls_stacked_at_a_corner_both_fill_it() {
+    let runs = [
+        wall([0.0, 0.0], [4000.0, 0.0], 0.0),
+        wall([4000.0, 0.0], [4000.0, 2000.0], 2.7),
+    ];
+    let gain = 230.0 * 230.0 / 2.0 * 2700.0;
+    assert_volumes(
+        &built(&runs, &[]),
+        &[
+            mitred(4000.0, 230.0, 2700.0) + gain,
+            mitred(2000.0, 230.0, 2700.0) + gain,
+        ],
+    );
+}
+
+#[test]
+fn raising_a_joined_wall_fills_the_corner_and_one_undo_takes_it_back() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let add = |doc: &mut Document, path: Vec<Point>| {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        object.values = WallSettings::default().values();
+        doc.add_opo(object)
+    };
+    let first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    let second = add(&mut doc, vec![[4000.0, 0.0, 0.0], [4000.0, 2000.0, 0.0]]);
+    doc.refresh_history();
+    let volumes = |doc: &Document| [volume_of(doc, first), volume_of(doc, second)];
+    let level = volumes(&doc);
+    doc.edit_opo(first, |o| {
+        o.values.insert("base_offset".into(), json!(0.5));
+    });
+    let gain = 230.0 * 230.0 / 2.0 * 500.0;
+    for (v, e) in volumes(&doc).iter().zip(level) {
+        assert!((v - (e + gain)).abs() < 5e4, "{v} instead of {}", e + gain);
+    }
+    assert!(doc.undo(), "the edit is one undo step");
+    for (v, e) in volumes(&doc).iter().zip(level) {
+        assert!((v - e).abs() < 5e4, "{v} instead of {e}");
+    }
+}
+
+/// The volume of a built wall object's solids.
+fn volume_of(doc: &Document, id: u64) -> f64 {
+    let instance = doc
+        .opo_object(id)
+        .expect("the wall")
+        .instance()
+        .expect("built");
+    doc.instance_shapes(&instance)
+        .iter()
+        .filter_map(|(s, _)| s.body())
+        .map(|b| b.volume().expect("volume"))
+        .sum()
+}

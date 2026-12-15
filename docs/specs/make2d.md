@@ -81,9 +81,10 @@ to the screen.
     engine's point classification, their ends snapped onto the outline's edges. Other curved
     faces' silhouettes still come from the tessellation (`surface_silhouette` is a low-level
     tracer that needs the same plumbing), tested on their exact surfaces.
-  - Cleaning: polylines are drawn as their segments; same-visibility pieces rejoin (a line stays
-    one line); lines seen end-on, hidden lines under visible ones and lines drawn twice are
-    removed. A square gives four lines; a box from above, its four outline lines.
+  - Cleaning: polylines are worked out segment by segment; same-visibility pieces rejoin (a line stays
+    one line, and a polyline one curve, as Rhino keeps it: split only where its visibility
+    changes); lines seen end-on, hidden lines under visible ones and lines drawn twice are
+    removed. A square gives one closed curve; a box from above, its four outline lines.
   - Spheres are now the engine's own primitive, with one exact spherical face.
   - Speed: 25 boxes in under half a second in a debug build, on one thread.
 

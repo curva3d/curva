@@ -7,7 +7,8 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_kernel::Curve;
 
 /// `Spiral`: the start and end of its axis, its first radius, then its second; `Turns` sets how
-/// many times round, and `Flat` lays it on the plane at the axis's start.
+/// many times round, and `Flat` lays it on the plane at the axis's start. As in Rhino 8
+/// (measured), `Diameter` takes both sizes as diameters and `ReverseTwist` winds clockwise.
 #[derive(Default)]
 pub struct Spiral;
 
@@ -16,6 +17,8 @@ impl Recipe for Spiral {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::number(TURNS, 10.0),
         OptionDef::toggle("Flat", false),
+        OptionDef::toggle("Diameter", false),
+        OptionDef::toggle("ReverseTwist", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -40,7 +43,13 @@ impl Recipe for Spiral {
         };
         let [x, _] = cx.plane();
         let turns = cx.number(TURNS).max(0.1);
-        let points = turning(a, b, x, r1, r2, turns, cx.toggle("Flat"))
+        let half = if cx.toggle("Diameter") { 0.5 } else { 1.0 };
+        let turns = if cx.toggle("ReverseTwist") {
+            -turns
+        } else {
+            turns
+        };
+        let points = turning(a, b, x, r1 * half, r2 * half, turns, cx.toggle("Flat"))
             .ok_or_else(|| Message::new("error.reference_point"))?;
         added(Curve::interpolated(points, false), "done.spiral")
     }

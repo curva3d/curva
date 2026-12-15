@@ -60,16 +60,7 @@ impl Mesh {
     /// The points joined at `angle`, and whether any were.
     fn welding(&self, angle: f64) -> (Welding, bool) {
         let faces: Vec<&[u32]> = self.faces().collect();
-        let normals: Vec<Point> = faces
-            .iter()
-            .map(|f| {
-                unit(newell_normal(
-                    &f.iter()
-                        .map(|&v| self.vertices()[v as usize])
-                        .collect::<Vec<_>>(),
-                ))
-            })
-            .collect();
+        let normals = face_normals(self);
         let mut welding = Welding::new(self, &normals);
         let limit = angle.to_radians().cos() - 1e-12;
         let mut joined = false;
@@ -145,8 +136,9 @@ struct Side {
     runs_down: bool,
 }
 
-/// Points being joined: each group's kept point, and its averaged values.
-struct Welding {
+/// Points being joined: each group's kept point, and its averaged values. Weld, WeldVertices and
+/// WeldEdge (`weld_picked.rs`) share it.
+pub(crate) struct Welding {
     parent: Vec<u32>,
     joined: Vec<bool>,
     normal: Vec<Point>,
@@ -154,8 +146,34 @@ struct Welding {
     colour: Option<Vec<[f32; 3]>>,
 }
 
+/// What a join leaves on the kept point.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mix {
+    /// The two sides' normals, texture coordinates and colours averaged.
+    Average,
+    /// The second side's values (Weld's last place).
+    Second,
+    /// The kept side's own values (where WeldVertices closes a ring of faces).
+    Kept,
+}
+
+/// Each face's unit normal.
+pub(crate) fn face_normals(mesh: &Mesh) -> Vec<Point> {
+    mesh.faces()
+        .map(|f| {
+            unit(newell_normal(
+                &f.iter()
+                    .map(|&v| mesh.vertices()[v as usize])
+                    .collect::<Vec<_>>(),
+            ))
+        })
+        .collect()
+}
+
 impl Welding {
-    fn new(mesh: &Mesh, face_normals: &[Point]) -> Self {
+    /// Nothing joined yet: each point's normal the sum of its faces' made one unit long, its
+    /// texture coordinates and colour those at its first corner.
+    pub(crate) fn new(mesh: &Mesh, face_normals: &[Point]) -> Self {
         let count = mesh.vertex_count();
         let mut normal = vec![[0.0; 3]; count];
         let mut first_corner = vec![usize::MAX; count];
@@ -185,8 +203,9 @@ impl Welding {
             (false, true) => false,
             _ => f.runs_down,
         };
-        let low = self.join(f.low, g.low, f_kept, average[0]);
-        let high = self.join(f.high, g.high, f_kept, average[1]);
+        let mix = |average| if average { Mix::Average } else { Mix::Second };
+        let low = self.join(f.low, g.low, f_kept, mix(average[0]));
+        let high = self.join(f.high, g.high, f_kept, mix(average[1]));
         low || high
     }
 
@@ -197,7 +216,10 @@ impl Welding {
             .any(|&v| self.joined[v as usize] && self.parent[v as usize] == v)
     }
 
-    fn join(&mut self, x: u32, y: u32, x_kept: bool, average: bool) -> bool {
+    /// Joins the groups of points `x` and `y`, keeping `x`'s unless only `y`'s has joined
+    /// before (a kept point stays kept), and leaving `mix` on the kept point; whether they were
+    /// apart.
+    pub(crate) fn join(&mut self, x: u32, y: u32, x_kept: bool, mix: Mix) -> bool {
         let (rx, ry) = (self.root(x) as usize, self.root(y) as usize);
         if rx == ry {
             return false;
@@ -210,24 +232,50 @@ impl Welding {
         let (keep, gone) = if x_kept { (rx, ry) } else { (ry, rx) };
         self.parent[gone] = crate::mesh::index(keep);
         self.joined[keep] = true;
-        if average {
-            self.normal[keep] = unit([0, 1, 2].map(|i| self.normal[rx][i] + self.normal[ry][i]));
-            if let Some(t) = &mut self.texture {
-                t[keep] = [0, 1].map(|i| (t[rx][i] + t[ry][i]) / 2.0);
+        match mix {
+            Mix::Average => self.average([rx, ry], &[keep]),
+            Mix::Second => {
+                self.normal[keep] = self.normal[ry];
+                if let Some(t) = &mut self.texture {
+                    t[keep] = t[ry];
+                }
+                if let Some(c) = &mut self.colour {
+                    c[keep] = c[ry];
+                }
             }
-            if let Some(c) = &mut self.colour {
-                c[keep] = [0, 1, 2].map(|i| (c[rx][i] + c[ry][i]) / 2.0);
-            }
-        } else {
-            self.normal[keep] = self.normal[ry];
-            if let Some(t) = &mut self.texture {
-                t[keep] = t[ry];
-            }
-            if let Some(c) = &mut self.colour {
-                c[keep] = c[ry];
-            }
+            Mix::Kept => {}
         }
         true
+    }
+
+    /// Points `x` and `y` both given their average, without joining them (WeldEdge).
+    pub(crate) fn share(&mut self, x: u32, y: u32) {
+        let (x, y) = (x as usize, y as usize);
+        self.average([x, y], &[x, y]);
+        self.joined[x] = true;
+        self.joined[y] = true;
+    }
+
+    /// The average of points `from` set on points `to`.
+    fn average(&mut self, [a, b]: [usize; 2], to: &[usize]) {
+        let normal = unit([0, 1, 2].map(|i| self.normal[a][i] + self.normal[b][i]));
+        let texture = self
+            .texture
+            .as_ref()
+            .map(|t| [0, 1].map(|i| (t[a][i] + t[b][i]) / 2.0));
+        let colour = self
+            .colour
+            .as_ref()
+            .map(|c| [0, 1, 2].map(|i| (c[a][i] + c[b][i]) / 2.0));
+        for &k in to {
+            self.normal[k] = normal;
+            if let (Some(t), Some(value)) = (&mut self.texture, texture) {
+                t[k] = value;
+            }
+            if let (Some(c), Some(value)) = (&mut self.colour, colour) {
+                c[k] = value;
+            }
+        }
     }
 
     fn root(&mut self, mut v: u32) -> u32 {
@@ -240,10 +288,17 @@ impl Welding {
     }
 
     /// The welded mesh: kept points in their old order, and the number taken away.
-    fn finish(mut self, mesh: &Mesh) -> Result<(Mesh, usize), MeshError> {
+    pub(crate) fn finish(mut self, mesh: &Mesh) -> Result<(Mesh, usize), MeshError> {
+        let roots: Vec<u32> = mesh.corners().iter().map(|&v| self.root(v)).collect();
+        self.finish_on(mesh, &roots)
+    }
+
+    /// The mesh with each corner on the old point `roots` names for it: those points kept, in
+    /// their old order, a joined point with its values at every corner; and the number of
+    /// points taken away.
+    pub(crate) fn finish_on(&self, mesh: &Mesh, roots: &[u32]) -> Result<(Mesh, usize), MeshError> {
         let old = mesh.corners();
-        let roots: Vec<u32> = old.iter().map(|&v| self.root(v)).collect();
-        let mut kept: Vec<u32> = roots.clone();
+        let mut kept: Vec<u32> = roots.to_vec();
         kept.sort_unstable();
         kept.dedup();
         let new_index: BTreeMap<u32, u32> = kept
@@ -260,14 +315,14 @@ impl Welding {
         }
         let points = kept.iter().map(|&v| mesh.vertices()[v as usize]).collect();
         let group = |values: &[Point], r: u32| self.joined[r as usize].then(|| values[r as usize]);
-        let normals = carried(mesh.normals(), old, &roots, &corners, kept.len(), |r| {
+        let normals = carried(mesh.normals(), old, roots, &corners, kept.len(), |r| {
             group(&self.normal, r)
         });
-        let texture = carried(mesh.texture(), old, &roots, &corners, kept.len(), |r| {
+        let texture = carried(mesh.texture(), old, roots, &corners, kept.len(), |r| {
             let t = self.texture.as_ref()?;
             self.joined[r as usize].then(|| t[r as usize])
         });
-        let colours = carried(mesh.colours(), old, &roots, &corners, kept.len(), |r| {
+        let colours = carried(mesh.colours(), old, roots, &corners, kept.len(), |r| {
             let c = self.colour.as_ref()?;
             self.joined[r as usize].then(|| c[r as usize])
         });

@@ -1,15 +1,14 @@
-//! `New`: starts an empty model, asking first if that would discard anything.
+//! `New`: starts an empty model, asking to save first if changes would be lost.
 
-use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
+use super::save_first::{Gate, SaveFirst};
+use crate::{Answer, Command, Message, Step};
 use curva_document::Document;
-
-const YES: &str = "Yes";
-const NO: &str = "No";
 
 /// The running command.
 #[derive(Default)]
-pub struct New;
+pub struct New {
+    save_first: SaveFirst,
+}
 
 /// An empty model in the same unit, shown the same way, as the one it replaces: the unit for a
 /// new model is chosen by setting it on the empty one (spec `feedback-0.4.2.md` §3).
@@ -23,15 +22,9 @@ fn start_over(doc: &mut Document) -> Step {
 
 impl Command for New {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        match answer {
-            None if doc.state().objects.is_empty() => start_over(doc),
-            None => Step::Ask(Request {
-                options: vec![YES, NO],
-                ..Request::new("prompt.new.confirm", Kind::Choice)
-            }),
-            Some(Answer::Option(YES)) => start_over(doc),
-            Some(Answer::Option(NO)) => Step::Done(Some(Message::new("note.new_kept"))),
-            Some(_) => unexpected(),
+        match self.save_first.gate(doc, answer, "note.new_kept") {
+            Gate::Go(_) => start_over(doc),
+            Gate::Wait(step) => *step,
         }
     }
 }
@@ -44,7 +37,7 @@ mod tests {
     #[test]
     fn empties_the_model() {
         let mut doc = Document::default();
-        run(&mut doc, &["line", "0,0", "1,0", "new", "yes"]);
+        run(&mut doc, &["line", "0,0", "1,0", "new", "no"]);
         assert!(doc.state().objects.is_empty());
         assert!(doc.path().is_none());
     }
@@ -58,9 +51,9 @@ mod tests {
     }
 
     #[test]
-    fn no_keeps_the_model() {
+    fn cancel_keeps_the_model() {
         let mut doc = Document::default();
-        let processor = run(&mut doc, &["line", "0,0", "1,0", "new", "no"]);
+        let processor = run(&mut doc, &["line", "0,0", "1,0", "new", "cancel"]);
         assert_eq!(doc.state().objects.len(), 1);
         assert!(!processor.is_running());
     }
@@ -78,5 +71,32 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["new"]);
         assert!(!processor.is_running());
+    }
+
+    #[test]
+    fn a_saved_model_does_not_ask() {
+        let folder = std::env::temp_dir().join(format!("curva-new-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let typed = folder.join("model.curva").display().to_string();
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["line", "0,0", "1,0", "save", &typed, "new"]);
+        assert!(!processor.is_running());
+        assert!(doc.state().objects.is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn yes_saves_to_the_file_typed_then_starts_over() {
+        let folder = std::env::temp_dir().join(format!("curva-new-yes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("model.curva");
+        let typed = path.display().to_string();
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["line", "0,0", "1,0", "new", "yes", &typed]);
+        assert!(!processor.is_running());
+        assert!(doc.state().objects.is_empty());
+        let saved = Document::open(&path).unwrap();
+        assert_eq!(saved.state().objects.len(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

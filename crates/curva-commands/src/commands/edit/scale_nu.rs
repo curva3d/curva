@@ -1,15 +1,22 @@
-//! `ScaleNU`: resizes objects by a different factor along each axis of the construction
-//! plane, about a base point, as in Rhino. Enter keeps a factor at 1. Option `Copy`.
+//! `ScaleNU`: resizes objects by a different factor along each axis of the construction plane, or
+//! of the world with `WorldCoordinates`, about a base point, as in Rhino. Enter keeps a factor at
+//! 1. Options: `Copy`, `WorldCoordinates` and `Rigid`.
+//!
+//! With `Copy`, each set of three factors makes a copy of the objects as they were; Enter at the X
+//! factor ends the copies (measured in Rhino 8, 14 December).
 
-use crate::commands::{ask_objects, ask_point, geometry_failed, objects_or_selection, unexpected};
+use super::stretch::{
+    Options, moved_rigidly, put, request, stretch_point, stretched_curve, stretched_shape,
+};
+use crate::commands::{ask_objects, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, KernelError, Point, cross};
+use curva_kernel::{Curve, Point, cross};
 
 /// Smallest size change treated as real.
 const SMALLEST_FACTOR: f64 = 1e-9;
-const COPY: &str = "scalenu.copy";
-const COPY_OPTION: &str = "Copy";
+/// Where this command's remembered options are kept in the document.
+const PREFIX: &str = "scalenu";
 const PROMPTS: [&str; 3] = ["prompt.scalenu.x", "prompt.scalenu.y", "prompt.scalenu.z"];
 
 /// The running command.
@@ -19,124 +26,80 @@ pub struct ScaleNu {
     origin: Option<Point>,
     /// The factors given so far, X first.
     factors: Vec<f64>,
+    /// The copies placed so far with `Copy`, each from the objects as they were.
+    placed: usize,
 }
 
-fn copying(doc: &Document) -> bool {
-    doc.remembered(COPY).is_some_and(|value| value != 0.0)
-}
-
-/// The construction plane's three directions: its X, its Y and straight out of it.
-fn axes(doc: &Document) -> [Point; 3] {
+/// The three directions the factors act along: the construction plane's X, its Y and straight out
+/// of it, or with `WorldCoordinates` the world's three.
+fn axes(doc: &Document, world: bool) -> [Point; 3] {
+    if world {
+        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    }
     let [x, y] = doc.work_plane();
     [x, y, cross(x, y)]
 }
 
-fn stretched_curve(
-    curve: &Curve,
-    origin: Point,
-    axes: &[Point; 3],
-    factors: &[f64],
-) -> Result<Curve, KernelError> {
-    let mut made = curve.clone();
-    for (axis, factor) in axes.iter().zip(factors) {
-        if (factor - 1.0).abs() > f64::EPSILON {
-            made = made.stretched(origin, *axis, *factor)?;
-        }
-    }
-    Ok(made)
-}
-
-fn stretched_shape(
-    shape: &Shape,
-    origin: Point,
-    axes: &[Point; 3],
-    factors: &[f64],
-) -> Result<Shape, KernelError> {
-    match shape {
-        Shape::Curve(curve) => Ok(Shape::Curve(stretched_curve(curve, origin, axes, factors)?)),
-        Shape::Body(body) => {
-            let mut made = body.clone();
-            for (axis, factor) in axes.iter().zip(factors) {
-                if (factor - 1.0).abs() > f64::EPSILON {
-                    made = made.stretched(origin, *axis, *factor)?;
-                }
-            }
-            Ok(Shape::Body(made))
-        }
-        Shape::Instance(_)
-        | Shape::Opo(_)
-        | Shape::Annotation(_)
-        | Shape::Mesh(_)
-        | Shape::SubD(_) => {
-            // The stretch as one affine map, placed on the instance, the text, the mesh or the
-            // SubD's cage.
-            let stretch = |v: Point| -> Point {
-                let mut p = v;
-                for (axis, factor) in axes.iter().zip(factors) {
-                    let along = curva_kernel::dot(p, *axis) * (factor - 1.0);
-                    p = std::array::from_fn(|k| p[k] + axis[k] * along);
-                }
-                p
-            };
-            let image = |v: Point| -> [f64; 4] {
-                let p = stretch(v);
-                [p[0], p[1], p[2], 0.0]
-            };
-            let moved = stretch(origin);
-            let map = [
-                image([1.0, 0.0, 0.0]),
-                image([0.0, 1.0, 0.0]),
-                image([0.0, 0.0, 1.0]),
-                [
-                    origin[0] - moved[0],
-                    origin[1] - moved[1],
-                    origin[2] - moved[2],
-                    1.0,
-                ],
-            ];
-            curva_document::blocks::shape_placed(shape, &map)
-                .ok_or_else(|| KernelError("could not stretch the block".to_owned()))
-        }
-    }
+/// Each direction paired with the factor given for it so far.
+fn along(axes: &[Point; 3], factors: &[f64]) -> Vec<(Point, f64)> {
+    axes.iter().copied().zip(factors.iter().copied()).collect()
 }
 
 impl ScaleNu {
-    fn ask_factor(&self, doc: &Document) -> Step {
-        let key = PROMPTS[self.factors.len()];
-        let copy = if copying(doc) { "Yes" } else { "No" };
+    /// The question now due: the origin, or the factor along the next direction, with the options
+    /// as they stand.
+    fn ask(&self, doc: &Document) -> Step {
+        let options = Options::read(doc, PREFIX);
+        if self.origin.is_none() {
+            return Step::Ask(request(
+                "prompt.scalenu.origin",
+                Kind::Point,
+                Vec::new(),
+                options,
+                true,
+            ));
+        }
+        let key = match self.factors.len() {
+            0 if self.placed > 0 => "prompt.scalenu.x.again",
+            count => PROMPTS[count],
+        };
         Step::Ask(Request {
-            prompt: Message::with(key, vec![copy.to_owned()]),
             allow_empty: true,
-            options: vec![COPY_OPTION],
-            ..Request::new(key, Kind::Number)
+            ..request(key, Kind::Number, Vec::new(), options, true)
         })
     }
 
-    fn finish(&self, doc: &mut Document) -> Step {
-        let (Some(ids), Some(origin)) = (&self.ids, self.origin) else {
+    /// Scales the objects by the three factors: with `Copy` the copy is placed and the factors
+    /// are asked again; otherwise the command is done.
+    fn finish(&mut self, doc: &mut Document) -> Step {
+        let (Some(ids), Some(origin)) = (self.ids.clone(), self.origin) else {
             return unexpected();
         };
-        let axes = axes(doc);
-        let mut made = Vec::new();
-        for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
-            match stretched_shape(&object.shape, origin, &axes, &self.factors) {
-                Ok(shape) => made.push((object.id, shape)),
-                Err(error) => return geometry_failed(&error),
+        let options = Options::read(doc, PREFIX);
+        let axes = axes(doc, options.world);
+        let made = if options.rigid {
+            let pairs = along(&axes, &self.factors);
+            moved_rigidly(doc, &ids, |p| stretch_point(p, origin, &pairs))
+        } else {
+            let mut made = Vec::new();
+            for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+                match stretched_shape(&object.shape, origin, &axes, &self.factors) {
+                    Ok(shape) => made.push((object.id, shape)),
+                    Err(error) => return geometry_failed(&error),
+                }
             }
+            made
+        };
+        put(doc, made, options.copy);
+        if !options.copy {
+            return Step::Done(Some(Message::with(
+                "done.scale",
+                vec![ids.len().to_string()],
+            )));
         }
-        let copy = copying(doc);
-        for (id, shape) in made {
-            if copy {
-                let layer = doc.layer_of(id);
-                doc.add_shape_on(shape, layer);
-            } else {
-                doc.replace_shape(id, shape);
-            }
-        }
-        Step::Done(Some(Message::with(
-            "done.scale",
-            vec![ids.len().to_string()],
-        )))
+        self.placed += 1;
+        self.factors.clear();
+        self.ask(doc)
     }
 }
 
@@ -147,21 +110,25 @@ impl Command for ScaleNu {
                 return ask_objects("prompt.scale.objects");
             };
             self.ids = Some(chosen);
-            return ask_point("prompt.scale.origin", Vec::new());
+            return self.ask(doc);
+        }
+        if let Some(Answer::Option(word)) = answer {
+            Options::toggle(doc, PREFIX, word);
+            return self.ask(doc);
         }
         if self.origin.is_none() {
             let Some(Answer::Point(origin)) = answer else {
                 return unexpected();
             };
             self.origin = Some(origin);
-            return self.ask_factor(doc);
+            return self.ask(doc);
+        }
+        if matches!(answer, Some(Answer::Empty)) && self.factors.is_empty() && self.placed > 0 {
+            // Enter at the X factor after copies were placed ends the command, as Rhino does.
+            let count = self.ids.as_ref().map_or(0, Vec::len);
+            return Step::Done(Some(Message::with("done.scale", vec![count.to_string()])));
         }
         match answer {
-            Some(Answer::Option(_)) => {
-                let flipped = !copying(doc);
-                doc.remember(COPY, f64::from(u8::from(flipped)));
-                return self.ask_factor(doc);
-            }
             Some(Answer::Empty) => self.factors.push(1.0),
             Some(Answer::Number(factor)) if factor.is_finite() && factor >= SMALLEST_FACTOR => {
                 self.factors.push(factor);
@@ -170,10 +137,14 @@ impl Command for ScaleNu {
             _ => return unexpected(),
         }
         if self.factors.len() < 3 {
-            self.ask_factor(doc)
+            self.ask(doc)
         } else {
             self.finish(doc)
         }
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -187,7 +158,17 @@ impl Command for ScaleNu {
         {
             factors.push(typed);
         }
-        let axes = axes(doc);
+        let options = Options::read(doc, PREFIX);
+        let axes = axes(doc, options.world);
+        if options.rigid {
+            let pairs = along(&axes, &factors);
+            let shapes: Vec<Shape> = moved_rigidly(doc, ids, |p| stretch_point(p, origin, &pairs))
+                .into_iter()
+                .take(crate::commands::MOST_PREVIEW_OBJECTS)
+                .map(|(_, shape)| shape)
+                .collect();
+            return shapes.iter().flat_map(Shape::outlines).collect();
+        }
         doc.state()
             .objects
             .iter()
@@ -236,6 +217,53 @@ mod tests {
         assert_eq!(doc.undo_mark(), before + 1);
     }
 
+    /// As Rhino 8 does (measured): with Copy, each set of three factors makes a copy of the objects
+    /// as they were, and Enter at the X factor ends the copies.
+    #[test]
+    fn copy_repeats_each_set_of_factors_from_the_original_until_enter() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(
+            &mut doc,
+            &["scalenu", "0,0", "copy", "2", "", "", "3", "", "", ""],
+        );
+        let ends: Vec<Vec<[f64; 3]>> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|object| object.curve().unwrap().sample().unwrap())
+            .collect();
+        assert_eq!(ends.len(), 3, "{ends:?}");
+        assert!(
+            ends.contains(&vec![[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+        assert!(
+            ends.contains(&vec![[2.0, 1.0, 0.0], [4.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+        assert!(
+            ends.contains(&vec![[3.0, 1.0, 0.0], [6.0, 1.0, 0.0]]),
+            "{ends:?}"
+        );
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_and_one_undo_takes_them_back() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let mut processor = run(
+            &mut doc,
+            &["scalenu", "0,0", "copy", "2", "", "", "3", "", ""],
+        );
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
     #[test]
     fn enter_keeps_a_factor_at_one_and_copy_keeps_the_original() {
         let mut doc = Document::default();
@@ -274,5 +302,29 @@ mod tests {
             .cage_bounds()
             .unwrap();
         assert_eq!((low, high), ([0.0; 3], [2.0, 1.0, 3.0]));
+    }
+
+    #[test]
+    fn rigid_moves_the_line_by_how_far_its_middle_goes_in_each_direction() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["scalenu", "0,0", "rigid", "2", "3", "1"]);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert_eq!(points, [[2.5, 3.0, 0.0], [3.5, 3.0, 0.0]]);
+    }
+
+    #[test]
+    fn world_coordinates_stretch_along_the_world_axes_not_the_plane() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([2.0, 3.0, 0.0], [4.0, 3.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        doc.set_work_plane([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+        run(
+            &mut doc,
+            &["scalenu", "0,0,0", "WorldCoordinates", "1", "2", "1"],
+        );
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert_eq!(points, [[2.0, 6.0, 0.0], [4.0, 6.0, 0.0]]);
     }
 }

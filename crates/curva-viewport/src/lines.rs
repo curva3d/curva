@@ -368,7 +368,7 @@ pub struct PlacedShape {
 /// shows, one colour or its own, and how opaque.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FaceKind {
-    /// Drawn as given: locked objects, and annotation's filled letters and marks.
+    /// Drawn as given: locked objects, section fills and command previews.
     #[default]
     Given,
     /// A surface, polysurface or solid.
@@ -377,11 +377,26 @@ pub enum FaceKind {
     Mesh,
     /// A SubD.
     Subd,
+    /// Annotation's filled letters and marks. A view's style gives them Given's look
+    /// ([`Self::style_kind`]); their own kind keeps them apart in the Bevy scene, where Wireframe
+    /// shows them (curva3d/curva#1162).
+    Annotation,
 }
 
 impl FaceKind {
-    /// Every kind, in order.
+    /// Every kind a view's style gives its own look, in order. Annotation's fills take Given's
+    /// look, so they are not listed.
     pub const ALL: [Self; 4] = [Self::Given, Self::Nurbs, Self::Mesh, Self::Subd];
+
+    /// The kind whose look a face of this kind takes in a view's style: annotation's fills take
+    /// Given's, and every other kind is its own.
+    #[must_use]
+    pub(crate) fn style_kind(self) -> Self {
+        match self {
+            Self::Annotation => Self::Given,
+            kind => kind,
+        }
+    }
 }
 
 impl SceneParts {

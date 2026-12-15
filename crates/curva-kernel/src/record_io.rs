@@ -230,6 +230,21 @@ impl Body {
     }
 }
 
+/// Whether a record passes the solid checks the engine applies to a body: its Brep validity, and
+/// that its pcurves stay on their edges.
+fn passes_solid_checks(record: &Record) -> bool {
+    solidcore_ops::record_check::validate(record).is_ok()
+        && solidcore_ops::record_check::agreement(record).is_ok()
+}
+
+/// Whether the quick reading of a body is kept over its healed form (#1222). When the quick
+/// reading passes the solid checks and the healed one does not, healing has spoiled a sound body:
+/// the quick one stays. Both are given as their portable records. Otherwise the healed one is
+/// kept, as it always was.
+pub fn keeps_quick_reading(quick: &Record, healed: &Record) -> bool {
+    passes_solid_checks(quick) && !passes_solid_checks(healed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{from_record_curve, to_record_curve};
@@ -266,5 +281,74 @@ mod tests {
                 assert!(gap(pa, pb) < 1e-9, "{curve:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod healing_tests {
+    use super::{Record, keeps_quick_reading, passes_solid_checks};
+    use crate::Body;
+    use solidcore_record::brep::{Curve2, Loop};
+
+    /// A box of made-up size, as its portable record: sound.
+    fn sound_box() -> Record {
+        Body::cuboid([0.0; 3], [1.0, 2.0, 3.0])
+            .unwrap()
+            .portable_record()
+            .unwrap()
+    }
+
+    /// The same box with the middle of one pcurve moved off its edge.
+    fn box_with_a_pcurve_off_its_edge() -> Record {
+        let mut record = sound_box();
+        let Loop::Edges { edges } = &mut record.faces[0].loops[0] else {
+            panic!("the first loop of a box is made of edges");
+        };
+        let pcurve = &mut edges[0].pcurve;
+        match pcurve {
+            Curve2::Spline { points, .. } => {
+                let mid = points.len() / 2;
+                points[mid][0] += 0.25;
+            }
+            Curve2::RationalSpline { homogeneous, .. } => {
+                let mid = homogeneous.len() / 2;
+                let w = homogeneous[mid][2];
+                homogeneous[mid][0] += 0.25 * w;
+            }
+        }
+        record
+    }
+
+    #[test]
+    fn the_made_up_boxes_are_sound_and_faulty_as_the_tests_say() {
+        assert!(passes_solid_checks(&sound_box()));
+        assert!(!passes_solid_checks(&box_with_a_pcurve_off_its_edge()));
+    }
+
+    #[test]
+    fn two_sound_readings_give_the_healed_one() {
+        assert!(!keeps_quick_reading(&sound_box(), &sound_box()));
+    }
+
+    #[test]
+    fn a_faulty_quick_reading_gives_the_healed_one_when_that_is_sound() {
+        assert!(!keeps_quick_reading(
+            &box_with_a_pcurve_off_its_edge(),
+            &sound_box()
+        ));
+    }
+
+    #[test]
+    fn a_sound_quick_reading_is_kept_when_healing_spoils_it() {
+        assert!(keeps_quick_reading(
+            &sound_box(),
+            &box_with_a_pcurve_off_its_edge()
+        ));
+    }
+
+    #[test]
+    fn two_faulty_readings_give_the_healed_one() {
+        let faulty = box_with_a_pcurve_off_its_edge();
+        assert!(!keeps_quick_reading(&faulty, &faulty));
     }
 }
