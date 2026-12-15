@@ -1,5 +1,5 @@
-//! `CollapseMeshFacesByEdgeLength`: the faces of each chosen mesh with an edge shorter (or longer)
-//! than a length are collapsed. The geometry comes from `curva-mesh`
+//! `CollapseMeshFacesByEdgeLength`: the edges of each chosen mesh that are shorter (or longer)
+//! than a length are collapsed, as Rhino does. The geometry comes from `curva-mesh`
 //! (`mesh_collapse_faces_by_edge_length.rs`, measured in Rhino 8); this command chooses the meshes
 //! and puts the results back.
 //!
@@ -20,7 +20,7 @@ const LONGER: &str = "LongerThanEdgeLength";
 /// The length the edges are tested against.
 const LENGTH: &str = "EdgeLength";
 
-/// `CollapseMeshFacesByEdgeLength`: the chosen meshes with the faces the length picks collapsed.
+/// `CollapseMeshFacesByEdgeLength`: the chosen meshes with the edges the length picks collapsed.
 #[derive(Default)]
 pub struct CollapseMeshFacesByEdgeLength;
 
@@ -57,7 +57,7 @@ impl Recipe for CollapseMeshFacesByEdgeLength {
             }
         }
         made.message = Some(Message::with(
-            "done.collapsemeshfaces",
+            "done.collapsemeshedges",
             vec![collapsed.to_string()],
         ));
         Ok(made)

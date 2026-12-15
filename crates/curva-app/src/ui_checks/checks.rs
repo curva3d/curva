@@ -18,6 +18,7 @@ mod clipboard;
 mod closing;
 mod dimensions;
 mod layouts;
+mod levels;
 mod panels;
 mod previews;
 mod snapping;
@@ -30,6 +31,7 @@ use clipboard::*;
 use closing::*;
 use dimensions::*;
 use layouts::*;
+use levels::*;
 use panels::*;
 use previews::*;
 use snapping::*;
@@ -53,6 +55,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "clipboard" => clipboard(),
         "closing" => closing(),
         "architecture" => architecture(),
+        "levels" => levels(),
         "dimensions" => dimensions(),
         "panels" => panels(),
         "gumball" => gumball_check(),

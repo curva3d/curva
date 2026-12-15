@@ -1,11 +1,17 @@
 //! Healing the solids a file was read with quickly (#476), on every core in the background, with
-//! the command bar showing how far along it is; each healed solid takes its place as it comes.
+//! the command bar showing how far along it is; healed solids take their places in groups.
 
 use curva_document::progress::Job;
 use curva_document::{Document, Repair};
 use curva_kernel::Body;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long healed solids are held so that they take their places together. Every change to the
+/// model draws it again, seconds of work on a large file, so placing each solid as it came kept
+/// Curva redrawing for as long as healing ran (#1190).
+const PLACE_EVERY: Duration = Duration::from_secs(15);
 
 /// Repairs running in the background.
 pub(crate) struct Repairing {
@@ -21,6 +27,14 @@ pub(crate) struct Repairing {
     started: usize,
     /// Workers once the model is shown: every core but one.
     all: usize,
+    /// Healed solids held until their group is placed.
+    ready: Vec<(usize, Body)>,
+    /// Repairs not yet heard from; at none the last group is placed at once.
+    awaited: usize,
+    /// When the last group was placed.
+    placed: Instant,
+    /// The time between groups: [`PLACE_EVERY`].
+    every: Duration,
 }
 
 impl Repairing {
@@ -29,6 +43,7 @@ impl Repairing {
     pub(crate) fn start(repairs: Vec<(usize, Repair)>) -> Self {
         let job = Job::start("job.repair", Vec::new());
         job.step("job.step.repair", Vec::new(), repairs.len());
+        let awaited = repairs.len();
         let queue = Arc::new(Mutex::new(repairs));
         let (send, healed) = std::sync::mpsc::channel();
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -39,6 +54,10 @@ impl Repairing {
             send: Some(send),
             started: 0,
             all: cores.saturating_sub(1).max(1),
+            ready: Vec::new(),
+            awaited,
+            placed: Instant::now(),
+            every: PLACE_EVERY,
         };
         repairing.spawn_to((cores / 2).max(1));
         repairing
@@ -90,20 +109,27 @@ impl Repairing {
         }
     }
 
-    /// Puts every solid healed since the last call in its place; returns whether repairs are
-    /// still going.
+    /// Takes in the solids healed since the last call, and puts them in their places when their
+    /// group is due or none is still awaited; returns whether repairs are still going.
     pub(crate) fn collect(&mut self, doc: &mut Document) -> bool {
         self.top_up();
-        loop {
+        let going = loop {
             match self.healed.try_recv() {
-                Ok((faces, Some(body))) => {
-                    doc.apply_repair(faces, &body);
+                Ok((faces, body)) => {
+                    self.awaited = self.awaited.saturating_sub(1);
+                    self.ready.extend(body.map(|body| (faces, body)));
                 }
-                Ok((_, None)) => {}
-                Err(TryRecvError::Empty) => return true,
-                Err(TryRecvError::Disconnected) => return false,
+                Err(TryRecvError::Empty) => break true,
+                Err(TryRecvError::Disconnected) => break false,
+            }
+        };
+        if !going || self.awaited == 0 || self.placed.elapsed() >= self.every {
+            self.placed = Instant::now();
+            for (faces, body) in self.ready.drain(..) {
+                doc.apply_repair(faces, &body);
             }
         }
+        going
     }
 
     /// Stops the repairs still waiting; the solids keep their quick readings.
@@ -133,6 +159,42 @@ mod tests {
         }
         let body = doc.state().objects[0].shape.body().unwrap();
         assert_eq!(body.faces_key(), healed_key);
+    }
+
+    #[test]
+    fn healed_solids_wait_for_their_group_so_the_model_is_not_drawn_for_each() {
+        let mut doc = Document::default();
+        let slow = Body::cuboid([0.0; 3], [2.0, 1.0, 1.0]).unwrap();
+        let fast = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(fast.clone());
+        doc.add_body(slow.clone());
+        let healed = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let healed_key = healed.faces_key();
+        // The last queued is taken first, so the one that waits goes in first.
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        doc.queue_repair(
+            &slow,
+            Box::new(move || {
+                let _ = held.recv();
+                None
+            }),
+        );
+        doc.queue_repair(&fast, Box::new(move || Some(healed)));
+        let mut repairing = Repairing::start(doc.take_repairs());
+        repairing.every = Duration::from_secs(3600);
+        let placed = |doc: &Document| doc.state().objects[0].shape.body().unwrap().faces_key();
+        for _ in 0..2000 {
+            assert!(repairing.collect(&mut doc));
+            if !repairing.ready.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(placed(&doc), fast.faces_key(), "held for its group");
+        repairing.every = Duration::ZERO;
+        assert!(repairing.collect(&mut doc), "one is still being healed");
+        assert_eq!(placed(&doc), healed_key, "placed when the group is due");
+        drop(release);
     }
 
     #[test]

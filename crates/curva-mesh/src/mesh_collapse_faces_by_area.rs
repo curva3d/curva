@@ -12,42 +12,21 @@
 //!   Curva keeps the bound strict; that case differs from Rhino and is flagged for the owner.
 //! - **No floor at 0:** `greaterThanArea` 0 leaves the lower side open. A band that is empty (a lower
 //!   value above the upper one) collapses nothing, and so does a `lessThanArea` of zero or less.
-//! - **Lone faces:** a face that shares no point with another face is removed with its points, as
-//!   Rhino removes it (measured on lone triangles: 15 points down to 9 for two faces).
-//! - **Connected faces:** a face in the band is merged into its last corner: its other corners join
-//!   that point, and any face that then repeats a point goes too, counted with the merged face. On a
-//!   strip of six triangles (areas 0.5, 0.5, 1, 1, 2, 2) with `lessThanArea` 0.6, Rhino collapsed both
-//!   0.5 faces and left areas 1.0, 1.5, 2.0 and 2.0 on the points this rule leaves. The rule is not
-//!   Rhino's in general: on a four-triangle fan (centre (0.2, 0.5), the unit square's corners) Rhino
-//!   with `lessThanArea` 0.2 left two faces split on the diagonal from (0, 0) to (1, 1), and this rule
-//!   leaves one face. Flagged for the owner.
-//! - **Every face qualifying:** when the band takes the last face, Rhino leaves an empty mesh and prints
-//!   "Output mesh is invalid.". On the six-triangle strip with `lessThanArea` 1e9 it returned 5 and left
-//!   no faces. Curva returns no mesh (`None`); a lone last face is counted, a connected one is not.
+//! - **How a face goes:** see `mesh_collapse_common.rs`. A face that shares no point goes with its
+//!   points; a neighbouring quad that loses one corner stays as a triangle.
+//! - **The count** is the faces that went, one fewer when nothing is left of faces that shared points
+//!   (Rhino returned 5 for the six-triangle strip).
+//! - **Every face qualifying:** Rhino leaves an empty mesh and prints "Output mesh is invalid.".
+//!   Curva returns no mesh (`None`).
 
-use crate::mesh::NewCorner;
+use crate::mesh_collapse_common::with_faces_closed;
 use crate::triangulate::newell_normal;
 use crate::{Mesh, Point};
 
-/// Whether no vertex is used by more than one face, so every face is lone.
-fn shares_no_points(mesh: &Mesh) -> bool {
-    let mut owner = vec![usize::MAX; mesh.vertex_count()];
-    for (face, corners) in mesh.faces().enumerate() {
-        for &v in corners {
-            let seen = &mut owner[v as usize];
-            if *seen != usize::MAX && *seen != face {
-                return false;
-            }
-            *seen = face;
-        }
-    }
-    true
-}
-
 impl Mesh {
     /// The mesh with each face whose area is above `greater_than` and at most `less_than` collapsed,
-    /// visiting the faces from the last to the first, and the number of faces that went. `None` when no
-    /// mesh is left: the band takes the last face. See the module notes.
+    /// visiting the faces from the last to the first, and the number of faces collapsed. `None` when
+    /// no face is left. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-area
     pub fn with_faces_collapsed_by_area(
@@ -55,35 +34,11 @@ impl Mesh {
         less_than: f64,
         greater_than: f64,
     ) -> (Option<Self>, usize) {
-        // Rhino empties the mesh when the band takes its last face, whether or not the faces share points.
-        let lone_only = shares_no_points(self);
-        let mut mesh = self.clone();
-        let mut collapsed = 0;
-        for face in (0..self.face_count()).rev() {
-            // Faces that went with an earlier merge leave their places empty: a place past the last face
-            // has nothing to visit.
-            if face >= mesh.face_count() {
-                continue;
-            }
+        with_faces_closed(self, |mesh, face| {
             let area = mesh.face_area(face);
-            if !(area > greater_than && area <= less_than) {
-                continue;
-            }
-            if mesh.face_count() == 1 {
-                // A lone face is counted with the others; a connected one is not.
-                return (None, collapsed + usize::from(lone_only));
-            }
-            let (next, gone) = merged_into_last_corner(&mesh, face);
-            if next.face_count() == 0 {
-                // The merge took every face with it; the last one is not counted.
-                return (None, collapsed + gone - 1);
-            }
-            mesh = next;
-            collapsed += gone;
-        }
-        (Some(mesh), collapsed)
+            area > greater_than && area <= less_than
+        })
     }
-
     /// The area of face `face`, measured as [`Mesh::area`] measures each face.
     fn face_area(&self, face: usize) -> f64 {
         let points: Vec<Point> = self
@@ -94,52 +49,6 @@ impl Mesh {
         let n = newell_normal(&points);
         (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
     }
-}
-
-/// The mesh with face `face` merged into its last corner: each other corner joins that point, and every
-/// face that then repeats a point goes too. Returns the mesh and the number of faces that went, the
-/// merged face among them. Points that no face uses any more go with them.
-fn merged_into_last_corner(mesh: &Mesh, face: usize) -> (Mesh, usize) {
-    let corners = mesh.face(face);
-    let target = corners[corners.len() - 1];
-    let place: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .map(|v| if corners.contains(&v) { target } else { v })
-        .collect();
-    let mut gone = 0;
-    let mut kept_faces: Vec<usize> = Vec::new();
-    let mut used = vec![false; mesh.vertex_count()];
-    for g in 0..mesh.face_count() {
-        let mapped: Vec<u32> = mesh.face(g).iter().map(|&v| place[v as usize]).collect();
-        if (1..mapped.len()).any(|i| mapped[..i].contains(&mapped[i])) {
-            gone += 1;
-        } else {
-            for &v in &mapped {
-                used[v as usize] = true;
-            }
-            kept_faces.push(g);
-        }
-    }
-    let kept: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .filter(|&v| used[v as usize])
-        .collect();
-    // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
-    let mut new_of = vec![0u32; mesh.vertex_count()];
-    for (new, &old) in kept.iter().enumerate() {
-        new_of[old as usize] = new as u32;
-    }
-    let faces: Vec<Vec<NewCorner>> = kept_faces
-        .iter()
-        .map(|&g| {
-            mesh.face_range(g)
-                .map(|c| NewCorner {
-                    vertex: new_of[place[mesh.corners()[c] as usize] as usize],
-                    from: c,
-                    flip: false,
-                })
-                .collect()
-        })
-        .collect();
-    (mesh.rebuilt(&kept, &faces), gone)
 }
 
 #[cfg(test)]
@@ -267,8 +176,8 @@ mod tests {
 
     #[test]
     fn connected_faces_in_the_band_merge_into_their_last_corner() {
-        // Rhino 8, less 0.6 on the strip: both 0.5 faces went; 4 faces and 6 points left, areas 1.0,
-        // 1.5, 2.0 and 2.0.
+        // Rhino 8, less 0.6 on the strip: both 0.5 faces went; 4 faces and 6 points left,
+        // areas are 1.0, 1.5, 2.0 and 2.0.
         let (mesh, n) = left(strip().with_faces_collapsed_by_area(0.6, 0.0));
         assert_eq!(n, 2);
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (4, 6));
@@ -289,5 +198,29 @@ mod tests {
         // mesh is invalid.": Curva returns no mesh, and all five are counted.
         let (mesh, n) = triangles(&FIVE).with_faces_collapsed_by_area(1e9, 0.0);
         assert_eq!((mesh, n), (None, 5));
+    }
+
+    /// Quads on a grid of the given lines.
+    fn grid(xs: &[f64], ys: &[f64]) -> Mesh {
+        let points: Vec<Point> = ys
+            .iter()
+            .flat_map(|&y| xs.iter().map(move |&x| [x, y, 0.0]))
+            .collect();
+        let n = xs.len() as u32;
+        let faces: Vec<Vec<u32>> = (0..ys.len() as u32 - 1)
+            .flat_map(|j| (0..n - 1).map(move |i| j * n + i))
+            .map(|a| vec![a, a + 1, a + n + 1, a + n])
+            .collect();
+        Mesh::new(points, &faces[..]).unwrap()
+    }
+
+    #[test]
+    fn a_small_quad_among_quads_leaves_its_neighbours() {
+        // Rhino 8 (curva3d/curva#1278), smaller than 1.5 on a 3 x 3 grid with a 1 x 1 middle cell: the
+        // middle cell goes and 8 faces stay, some as triangles.
+        let lines = [0.0, 4.0, 5.0, 9.0];
+        let (mesh, n) = left(grid(&lines, &lines).with_faces_collapsed_by_area(1.5, 0.0));
+        assert_eq!((n, mesh.face_count()), (1, 8));
+        assert_eq!(mesh.faces().filter(|f| f.len() == 3).count(), 2);
     }
 }
