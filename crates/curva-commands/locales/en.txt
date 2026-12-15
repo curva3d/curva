@@ -1559,6 +1559,7 @@ prompt.collapsemeshfacesbyaspectratio.options = Change option or press Enter to 
 prompt.collapsemeshfacesbyedgelength.objects = Select meshes, then press Enter
 prompt.collapsemeshfacesbyedgelength.options = Change option or press Enter to accept
 done.collapsemeshfaces = Collapsed {0} faces.
+done.collapsemeshedges = Collapsed {0} edges.
 prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
