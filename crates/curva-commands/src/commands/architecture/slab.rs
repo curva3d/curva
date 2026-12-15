@@ -9,6 +9,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
+use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
 
@@ -88,6 +89,18 @@ impl Recipe for Slab {
         if floors.is_empty() {
             return Ok(Made::default());
         }
+        // Slabs are drawn on the current level, at its height.
+        let level = cx.doc.state().levels.current();
+        let mut floors = floors;
+        if let Some(level) = level {
+            let points = floors.iter_mut().flat_map(|floor| {
+                floor
+                    .outline
+                    .iter_mut()
+                    .chain(floor.holes.iter_mut().flatten())
+            });
+            points.for_each(|p| p[2] = level.elevation);
+        }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
         let mut add = Vec::new();
@@ -103,6 +116,10 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            slab.level = level.map(|level| OnLevel {
+                id: level.id,
+                reaches_above: false,
+            });
             add.push(Shape::Opo(slab));
         }
         Ok(Made {
@@ -260,6 +277,24 @@ mod tests {
         assert_eq!(slabs.len(), 1, "one slab with a hole");
         assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
         assert!(slabs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_slab_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(&mut doc, &["slab", "0,0", "6000,0", "6000,4000", ""]);
+        let slab = slabs(&doc).remove(0);
+        assert_eq!(slab.level.map(|l| l.id), Some(first));
+        assert_eq!(slab.inputs["boundary"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(slabs(&doc)[0].inputs["boundary"][2][2], 3500.0);
+        let id = doc.state().objects.last().expect("the slab").id;
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(slabs(&doc)[0].inputs["boundary"][1][2], 0.0);
+        assert!(!slabs(&doc)[0].values.contains_key("elevation_offset"));
     }
 
     #[test]
