@@ -13,10 +13,12 @@ mod guid;
 mod layers;
 mod profile;
 mod psets;
+mod slab;
 mod step;
 mod storeys;
 mod window;
 
+pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;
@@ -162,6 +164,18 @@ pub fn reference_view(building: &Building) -> String {
 /// As [`reference_view`], for a building of several storeys, lowest first.
 #[must_use]
 pub fn storeys_view(name: &str, time_stamp: &str, storeys: &[Storey<'_>]) -> String {
+    storeys_view_with_slabs(name, time_stamp, storeys, &[])
+}
+
+/// As [`storeys_view`], with the slabs on each storey: `slabs[n]` are those of `storeys[n]`,
+/// their heights measured from it.
+#[must_use]
+pub fn storeys_view_with_slabs(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -180,9 +194,19 @@ pub fn storeys_view(name: &str, time_stamp: &str, storeys: &[Storey<'_>]) -> Str
     let written = spatial_tree(&mut w, &mut ids, name, storeys, context, world, units);
     let contexts = sub_contexts(&mut w, context);
     let mut types = Types::default();
-    for (storey, (placement, id)) in storeys.iter().zip(written) {
+    let mut slab_types = slab::SlabTypes::new();
+    for (n, (storey, (placement, id))) in storeys.iter().zip(written).enumerate() {
         let walls = storey.walls;
-        let contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
+        let mut contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
+        let on_it = slabs.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(slab::write_slabs(
+            &mut w,
+            &mut ids,
+            &mut slab_types,
+            on_it,
+            contexts,
+            placement,
+        ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }
     w.file(&header(time_stamp))

@@ -8,11 +8,12 @@
 use crate::convert::MM;
 use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
+use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -147,10 +148,12 @@ struct Exported {
     doors: Vec<DoorPlacement>,
     /// The level each run stands on.
     on: Vec<Option<u64>>,
+    /// The slabs, each with the level it is on.
+    slabs: Vec<(Option<u64>, Slab)>,
     left_out: Vec<String>,
 }
 
-/// The document's walls and the doors in them as an IFC file, one storey for each level. Walls and doors are
+/// The document's walls, slabs and the doors and windows in them as an IFC file, one storey for each level. Walls and doors are
 /// read the way the builder reads them (the same paths, settings and piece counts), so the file
 /// matches what is on screen. Anything else in the document is left out and listed. `time_stamp`
 /// is the file's creation time (ISO 8601), from the caller.
@@ -166,6 +169,9 @@ fn exported(doc: &Document) -> Exported {
     let mut wall_ids = Vec::new();
     // The level each run stands on.
     let mut on = Vec::new();
+    let mut slabs = Vec::new();
+    // The layer sets of slabs that have their own.
+    let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
         let id = object.id;
         match &object.shape {
@@ -180,14 +186,20 @@ fn exported(doc: &Document) -> Exported {
                 }
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
+            Shape::Opo(o) if o.opo_type == SLAB_TYPE => {
+                match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
+                    Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
+                    Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
+                }
+            }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
             Shape::Opo(o) => left_out.push(format!(
-                "object {id}: OPO type \"{}\" is not a wall, door or window, so it is left out",
+                "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
             )),
             _ => left_out.push(format!(
-                "object {id}: not a wall, door or window (lines, bodies, text and the like), so it is left out"
+                "object {id}: not a wall, slab, door or window (lines, bodies, text and the like), so it is left out"
             )),
         }
     }
@@ -196,6 +208,7 @@ fn exported(doc: &Document) -> Exported {
         runs,
         doors,
         on,
+        slabs,
         left_out,
     }
 }
@@ -270,6 +283,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         runs,
         doors,
         on,
+        slabs,
         left_out,
     } = exported(doc);
     let built = building(
@@ -282,7 +296,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
