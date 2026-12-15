@@ -290,7 +290,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtendSrf | Edge; distance | `Line` `Smooth` | `Smooth` `Line` | done |
 | Untrim | Trim edge | `KeepTrimObjects` `All` | none | partly |
 | Section | Objects; section line | none | none | done |
-| Contour | Objects; base point; direction; distance | `GroupObjectsByContourPlane` `JoinCurves` | `GroupObjectsByContourPlane` | partly |
+| Contour | Objects; base point; direction; distance | `GroupObjectsByContourPlane` | `GroupObjectsByContourPlane` | done |
 | Intersect | Objects | none | none | done |
 | IntersectTwoSets | Select objects for the first set, then the second; intersections among each set's own objects are left out (#846). Measured in Rhino 8 for curves (13 December 2026): a crossing between the sets gives one point, on the Default layer, and sets that do not touch give nothing. Solids and surfaces were not measured. Prompt wording to confirm on screen | `OutputLayer` (Current, FirstSet, SecondSet) `IP` `SubCrv` | none | partly |
 | Project | Curves; surfaces | `Loose` `DeleteInput` | `DeleteInput` | partly |
