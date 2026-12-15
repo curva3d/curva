@@ -1,20 +1,20 @@
-//! `CollapseMeshFacesByAspectRatio`: the thin triangles of each chosen mesh are collapsed. The
+//! `CollapseMeshFacesByAspectRatio`: the thin faces of each chosen mesh are collapsed. The
 //! geometry comes from `curva-mesh` (`mesh_collapse_faces_by_aspect_ratio.rs`, measured in
 //! Rhino 8); this command chooses the meshes and puts the results back.
 //!
 //! Rhino 8 asks in the window "Collapse mesh faces by aspect ratio" (read on screen on
 //! 14 December 2026): "Aspect ratio:" 3 "to 1", which is the option name and starting value here.
-//! Quads are left alone, which is a known difference: Rhino's window selected quad faces too.
+//! Thin triangles and thin quads are collapsed.
 
 use super::check::meshes;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 
-/// Triangles at least this many times longer than they are high are collapsed.
+/// Faces at least this many times longer than they are high are collapsed.
 const RATIO: &str = "AspectRatio";
 
-/// `CollapseMeshFacesByAspectRatio`: the chosen meshes with their thin triangles collapsed.
+/// `CollapseMeshFacesByAspectRatio`: the chosen meshes with their thin faces collapsed.
 #[derive(Default)]
 pub struct CollapseMeshFacesByAspectRatio;
 

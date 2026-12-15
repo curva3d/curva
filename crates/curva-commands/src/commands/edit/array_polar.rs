@@ -153,14 +153,19 @@ impl ArrayPolar {
             "prompt.arraypolar.fill"
         };
         let rotate = if turns_objects(doc) { "Yes" } else { "No" };
-        let shown = vec![rotate.to_owned(), rise_of(doc).to_string()];
         let mut options = vec![ROTATE, Z_OFFSET];
+        // Each value in its label, for `Name=Value` typed in one go (#1282).
+        let mut option_labels = vec![
+            format!("{ROTATE}={rotate}"),
+            format!("{Z_OFFSET}={}", rise_of(doc)),
+        ];
         if !self.by_step {
             options.insert(0, STEP_ANGLE);
+            option_labels.insert(0, STEP_ANGLE.to_owned());
         }
         Step::Ask(Request {
-            prompt: Message::with(key, shown),
             options,
+            option_labels,
             allow_empty: true,
             ..Request::new(key, Kind::Number)
         })
@@ -195,7 +200,7 @@ impl ArrayPolar {
             }
             Answer::Option(Z_OFFSET) => {
                 self.offsetting = true;
-                return Step::Ask(Request::new("prompt.arraypolar.zoffset", Kind::Number));
+                return Step::Ask(Request::new("prompt.option.zoffset", Kind::Number));
             }
             Answer::Number(angle) => Some(angle),
             Answer::Empty => None,
@@ -368,6 +373,23 @@ mod tests {
             assert!(has(&found, [0.0, side, 0.0]), "{found:?}");
             assert!(has(&found, [-5.0, 0.0, 0.0]), "{found:?}");
         }
+    }
+
+    #[test]
+    fn rotate_and_zoffset_are_set_in_one_go() {
+        // Typed as `_ArrayPolar 0,0,0 4 _Rotate=_No _ZOffset 2 360` is in Rhino 8 (#1282).
+        let made = |typed: &[&str]| {
+            let mut doc = Document::default();
+            let id = doc.add(Curve::line([5.0, 0.0, 0.0], [7.0, 0.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            run(&mut doc, typed);
+            let objects = &doc.state().objects;
+            let boxes = objects.iter().map(|o| o.shape.bounds());
+            format!("{:?}", boxes.collect::<Vec<_>>())
+        };
+        let apart = ["arraypolar", "0,0", "4", "rotate", "zoffset", "2", "360"];
+        let in_one = ["arraypolar", "0,0", "4", "_Rotate=_No", "ZOffset=2", "360"];
+        assert_eq!(made(&in_one), made(&apart));
     }
 
     /// With `Rotate=No` the copies keep their direction, moved as far as the middle of the

@@ -8,6 +8,21 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 15 December 2026: walls and levels
+
+**Merged:** corners (#1228), one wall per straight side, 3 m walls, the wall `Chain` option, the
+IFC wall Axis line, IFC export of the model (`Export` to `.ifc`, checked in VisualARQ with one
+storey), and levels (#1258, spec `docs/specs/levels.md`, all four steps).
+
+**Not yet checked by hand:** the Levels panel in the running app, and an IFC file with several
+storeys opened in another program.
+
+**Waiting on the owner:** approval of a windows spec (`docs/specs/windows.md`, on the local
+branch `windows-spec`, not pushed). Recommendation: approve. No code before that.
+
+**Next:** windows, once approved. #973 (the OPO study) and #1064 (IFC writer) look finished and
+need a check before closing.
+
 ## 14 December 2026: wind-down before the move to a new project
 
 **Done today:**

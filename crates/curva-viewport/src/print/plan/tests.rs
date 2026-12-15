@@ -1,0 +1,786 @@
+use super::super::{LayoutDrawing, layout_drawing, layout_page};
+use super::*;
+use curva_document::Document;
+use curva_document::blocks::moved_by;
+use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+use curva_document::drawing::Page;
+use curva_document::fields::FieldContext;
+use curva_document::layouts::Detail;
+use curva_document::opo::{OpoObject, Rebuilt};
+use curva_document::plan::{HatchDef, PlanCurve, PlanPart, PlanRole};
+use curva_kernel::Body;
+
+/// A sheet with one detail framed at 50 to 150 mm, showing the model from above at 1 to 100 drawn
+/// as `display`. Returns the sheet and the detail's frame.
+fn sheet_with_detail_as(doc: &mut Document, display: &str) -> (u64, u64) {
+    let paper = curva_document::layouts::paper_size("A4").unwrap();
+    let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+    doc.set_space(Some(sheet));
+    let frame = doc.add(
+        Curve::polyline(
+            vec![
+                [50.0, 50.0, 0.0],
+                [150.0, 50.0, 0.0],
+                [150.0, 150.0, 0.0],
+                [50.0, 150.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    doc.add_detail(
+        sheet,
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 4000.0,
+            scale: Some(0.01),
+            display: display.to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        },
+    );
+    doc.set_space(None);
+    (sheet, frame)
+}
+
+/// A wireframe detail, as [`sheet_with_detail_as`].
+fn sheet_with_detail(doc: &mut Document) -> (u64, u64) {
+    sheet_with_detail_as(doc, "Wireframe")
+}
+
+/// A level plane at `height` that cuts the detail with frame `frame`, so the detail is a plan.
+fn level_plane(doc: &mut Document, frame: u64, height: f64) {
+    let plane = doc.add(
+        Curve::polyline(
+            vec![
+                [-100.0, -100.0, height],
+                [1100.0, -100.0, height],
+                [1100.0, 1100.0, height],
+                [-100.0, 1100.0, height],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    doc.add_clipping_plane(ClippingPlane {
+        frame: plane,
+        flipped: false,
+        views: vec![ClipView::Detail(frame)],
+        section: SectionFill::Solid([0.0; 3]),
+        hatch: None,
+    });
+    // A plan keeps what stands below its plane: the solids and lines it draws lie there.
+    if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[2] > 0.0) {
+        doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+    }
+}
+
+fn printed(doc: &Document, sheet: u64) -> Vec<Mark> {
+    let page: Page =
+        layout_page(doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+    page.marks
+}
+
+fn lines_from(marks: &[Mark], object: u64) -> usize {
+    marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::Line { source: Some(s), .. } if *s == object))
+        .count()
+}
+
+/// The x of every point of the lines `object` prints on the sheet.
+fn line_xs(marks: &[Mark], object: u64) -> Vec<f64> {
+    marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Line {
+                points,
+                source: Some(s),
+                ..
+            } if *s == object => Some(points.iter().map(|p| p[0]).collect::<Vec<f64>>()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn fill_colours_from(marks: &[Mark], object: u64) -> Vec<[f32; 3]> {
+    marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Fill {
+                colour,
+                source: Some(s),
+                ..
+            } if *s == object => Some(*colour),
+            _ => None,
+        })
+        .collect()
+}
+
+fn square(side: f64) -> Curve {
+    Curve::polyline(
+        vec![
+            [0.0, 0.0, 0.0],
+            [side, 0.0, 0.0],
+            [side, side, 0.0],
+            [0.0, side, 0.0],
+        ],
+        true,
+    )
+    .unwrap()
+}
+
+fn plan_curve(curve: Curve, role: PlanRole) -> PlanCurve {
+    PlanCurve {
+        curve,
+        role,
+        category: "symbol".to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    }
+}
+
+fn part(name: &str, category: &str, shape: usize) -> PlanPart {
+    PlanPart {
+        name: name.to_owned(),
+        category: category.to_owned(),
+        level: Level::Medium,
+        shape,
+    }
+}
+
+/// The built copy of each object, the same shapes and plan for every one of them.
+fn rebuilt(objects: &[u64], shapes: Vec<Shape>, plan: PlanData) -> Vec<Rebuilt> {
+    objects
+        .iter()
+        .map(|&object| Rebuilt {
+            object,
+            key: "test door".to_owned(),
+            shapes: Some(shapes.clone()),
+            plan: Some(plan.clone()),
+            ..Rebuilt::default()
+        })
+        .collect()
+}
+
+/// The same built copies, placed 1 m along X as a host would place them.
+fn moved_1m(mut built: Vec<Rebuilt>) -> Vec<Rebuilt> {
+    for copy in &mut built {
+        copy.placement = Some(moved_by([1000.0, 0.0, 0.0]));
+    }
+    built
+}
+
+/// The medium-detail solid plan of object `object` in `doc`.
+fn solid_plan_of(doc: &Document, object: u64) -> Option<SolidPlan> {
+    let state = doc.state();
+    let entry = state.objects.iter().find(|o| o.id == object)?;
+    solid_plan(state, entry)
+}
+
+// The categories of OPO proposal 0005, plan column at medium detail: one test each.
+
+#[test]
+fn structure_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("structure"), Shown::Show);
+}
+
+#[test]
+fn insulation_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("insulation"), Shown::Show);
+}
+
+#[test]
+fn finish_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("finish"), Shown::Show);
+}
+
+#[test]
+fn membrane_is_hidden_in_a_medium_plan() {
+    assert_eq!(medium_plan("membrane"), Shown::Hide);
+}
+
+#[test]
+fn frame_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("frame"), Shown::Show);
+}
+
+#[test]
+fn leaf_is_a_symbol_in_a_medium_plan() {
+    assert_eq!(medium_plan("leaf"), Shown::Symbol);
+}
+
+#[test]
+fn sash_is_a_symbol_in_a_medium_plan() {
+    assert_eq!(medium_plan("sash"), Shown::Symbol);
+}
+
+#[test]
+fn glass_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("glass"), Shown::Show);
+}
+
+#[test]
+fn panel_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("panel"), Shown::Show);
+}
+
+#[test]
+fn trim_is_hidden_in_a_medium_plan() {
+    assert_eq!(medium_plan("trim"), Shown::Hide);
+}
+
+#[test]
+fn sill_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("sill"), Shown::Show);
+}
+
+#[test]
+fn lintel_is_hidden_in_a_medium_plan() {
+    assert_eq!(medium_plan("lintel"), Shown::Hide);
+}
+
+#[test]
+fn hardware_is_hidden_in_a_medium_plan() {
+    assert_eq!(medium_plan("hardware"), Shown::Hide);
+}
+
+#[test]
+fn tread_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("tread"), Shown::Show);
+}
+
+#[test]
+fn railing_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("railing"), Shown::Show);
+}
+
+#[test]
+fn other_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("other"), Shown::Show);
+}
+
+#[test]
+fn a_category_the_table_does_not_name_is_shown_in_a_medium_plan() {
+    assert_eq!(medium_plan("something new"), Shown::Show);
+}
+
+// Which solids a medium plan draws, hides and leaves out.
+
+/// A door's copy with a leaf, hardware, a wall core, a stop and a frame no part names; its jamb is
+/// a plan line, so the copy's overlay is there to draw the leaf in its place.
+fn door_with_parts(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let solids = [
+        Body::cuboid([0.0; 3], [10.0; 3]).unwrap(),
+        Body::cuboid([20.0, 0.0, 0.0], [10.0; 3]).unwrap(),
+        Body::cuboid([40.0, 0.0, 0.0], [10.0; 3]).unwrap(),
+        Body::cuboid([60.0, 0.0, 0.0], [10.0; 3]).unwrap(),
+        Body::cuboid([80.0, 0.0, 0.0], [10.0; 3]).unwrap(),
+    ];
+    let jamb = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![plan_curve(jamb, PlanRole::Cut)],
+        parts: vec![
+            part("Leaf", "leaf", 0),
+            part("Hardware", "hardware", 1),
+            part("Core", "structure", 2),
+            part("Stop", "trim", 3),
+        ],
+        ..PlanData::default()
+    };
+    rebuilt(objects, solids.map(Shape::Body).to_vec(), plan)
+}
+
+#[test]
+fn a_plan_leaves_out_what_its_table_hides_and_draws_the_rest() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(door_with_parts));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let solids = solid_plan_of(&doc, door).unwrap();
+    assert_eq!(solids.drawn, [2]);
+    // The frame (4) is in neither list: it hides, and its jambs are the plan's lines.
+    assert_eq!(solids.left_out, [0, 1, 3]);
+}
+
+/// A copy whose only part is its leaf, with no plan line or region to draw in its place.
+fn leaf_alone(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let leaf = Body::cuboid([0.0; 3], [10.0; 3]).unwrap();
+    let plan = PlanData {
+        parts: vec![part("Leaf", "leaf", 0)],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Body(leaf)], plan)
+}
+
+#[test]
+fn a_symbol_with_nothing_drawn_in_its_place_is_shown() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(leaf_alone));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let solids = solid_plan_of(&doc, door).unwrap();
+    assert_eq!(solids.drawn, [0]);
+    assert!(solids.left_out.is_empty());
+}
+
+/// A copy whose parts and lines are at high detail only, which is not built yet.
+fn high_parts_only(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let leaf = Body::cuboid([0.0; 3], [10.0; 3]).unwrap();
+    let swing = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![PlanCurve {
+            level: Level::High,
+            ..plan_curve(swing, PlanRole::Swing)
+        }],
+        parts: vec![PlanPart {
+            level: Level::High,
+            ..part("Leaf", "leaf", 0)
+        }],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Body(leaf)], plan)
+}
+
+#[test]
+fn a_copy_with_no_plan_at_medium_has_no_solid_plan() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(high_parts_only));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    assert_eq!(solid_plan_of(&doc, door), None);
+}
+
+// The door's and wall's marks on a plan.
+
+/// A door whose swing and jamb are plan lines, which the copy's shapes carry too.
+fn swing_and_jamb(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let swing = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let jamb = Curve::line([-400.0, 0.0, 0.0], [-400.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![
+            plan_curve(swing.clone(), PlanRole::Swing),
+            plan_curve(jamb.clone(), PlanRole::Cut),
+        ],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Curve(swing), Shape::Curve(jamb)], plan)
+}
+
+/// A door whose swing is a plan curve only, placed 1 m along X.
+fn placed_swing(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let swing = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![plan_curve(swing, PlanRole::Swing)],
+        ..PlanData::default()
+    };
+    moved_1m(rebuilt(objects, Vec::new(), plan))
+}
+
+/// A door whose open leaf is a region in a solid material, with no shapes of its own.
+fn solid_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let region = PlanHatch {
+        loops: vec![square(1000.0)],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: "leaf".to_owned(),
+            spec: Some(HatchSpec::Solid {
+                colour: "#ff0000".to_owned(),
+            }),
+        },
+    };
+    let plan = PlanData {
+        hatches: vec![region],
+        ..PlanData::default()
+    };
+    rebuilt(objects, Vec::new(), plan)
+}
+
+/// The same open leaf, placed 1 m along X.
+fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let region = PlanHatch {
+        loops: vec![square(1000.0)],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: "leaf".to_owned(),
+            spec: Some(HatchSpec::Solid {
+                colour: "#ff0000".to_owned(),
+            }),
+        },
+    };
+    let plan = PlanData {
+        hatches: vec![region],
+        ..PlanData::default()
+    };
+    moved_1m(rebuilt(objects, Vec::new(), plan))
+}
+
+/// A door whose open leaf is a region hatched with a family of lines 2 mm apart on the sheet.
+fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let family = LineFamily {
+        angle: 0.0,
+        origin: [0.0, 0.0],
+        offset: [0.0, 0.002],
+        dashes: Vec::new(),
+    };
+    let region = PlanHatch {
+        loops: vec![square(1000.0)],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: "leaf".to_owned(),
+            spec: Some(HatchSpec::Lines {
+                scale: ScaleMode::Paper,
+                families: vec![family],
+            }),
+        },
+    };
+    let plan = PlanData {
+        hatches: vec![region],
+        ..PlanData::default()
+    };
+    rebuilt(objects, Vec::new(), plan)
+}
+
+/// A door whose plan has its lines and regions at high detail only, which is not built yet.
+fn high_detail_only(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let swing = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![PlanCurve {
+            level: Level::High,
+            ..plan_curve(swing, PlanRole::Swing)
+        }],
+        ..PlanData::default()
+    };
+    rebuilt(objects, Vec::new(), plan)
+}
+
+/// A door whose frame is a solid no part names, and whose jamb is a plan line the copy carries.
+fn frame_and_jamb(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let frame = Body::cuboid([-450.0, -50.0, 0.0], [50.0, 500.0, 2000.0]).unwrap();
+    let jamb = Curve::line([-400.0, 0.0, 0.0], [-400.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![plan_curve(jamb.clone(), PlanRole::Cut)],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Body(frame), Shape::Curve(jamb)], plan)
+}
+
+/// A door with a casing the table hides, 1 m from its stop, and a stop, which a core part shows.
+fn casing_and_stop(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let casing = Body::cuboid([-900.0, 0.0, 0.0], [100.0, 100.0, 2000.0]).unwrap();
+    let stop = Body::cuboid([0.0, 0.0, 0.0], [100.0, 100.0, 2000.0]).unwrap();
+    let plan = PlanData {
+        parts: vec![part("Casing", "trim", 0), part("Core", "structure", 1)],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Body(casing), Shape::Body(stop)], plan)
+}
+
+/// A wall-like copy: two solid layers, 100 mm each, 3 m high, with each layer's plan region at its
+/// base, in the layer's material.
+fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let layer_a = Body::cuboid([0.0, 0.0, 0.0], [100.0, 1000.0, 3000.0]).unwrap();
+    let layer_b = Body::cuboid([100.0, 0.0, 0.0], [100.0, 1000.0, 3000.0]).unwrap();
+    let rect = |x0: f64, x1: f64| {
+        Curve::polyline(
+            vec![
+                [x0, 0.0, 0.0],
+                [x1, 0.0, 0.0],
+                [x1, 1000.0, 0.0],
+                [x0, 1000.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    };
+    let region = |loops: Curve, material: &str, colour: &str| PlanHatch {
+        loops: vec![loops],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: material.to_owned(),
+            spec: Some(HatchSpec::Solid {
+                colour: colour.to_owned(),
+            }),
+        },
+    };
+    let plan = PlanData {
+        hatches: vec![
+            region(rect(0.0, 100.0), "concrete", "#808080"),
+            region(rect(100.0, 200.0), "brick", "#ff0000"),
+        ],
+        ..PlanData::default()
+    };
+    rebuilt(
+        objects,
+        vec![Shape::Body(layer_a), Shape::Body(layer_b)],
+        plan,
+    )
+}
+
+#[test]
+fn a_plan_line_the_copy_also_carries_is_drawn_once() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(swing_and_jamb));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    // The swing and the jamb, each once: the copy's curves and the plan's are the same lines.
+    assert_eq!(lines_from(&marks, door), 2, "{marks:?}");
+}
+
+#[test]
+fn a_placed_door_prints_its_plan_where_it_stands() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(placed_swing));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    // 1 m along X is 10 mm on the sheet at 1 to 100, from the sheet's centre at 100 mm.
+    let xs = line_xs(&marks, door);
+    assert!(!xs.is_empty(), "{marks:?}");
+    assert!(xs.iter().all(|x| (x - 110.0).abs() < 1e-6), "{xs:?}");
+}
+
+#[test]
+fn a_region_of_a_plan_prints_in_its_material_on_a_plan() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(solid_leaf));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    assert_eq!(
+        fill_colours_from(&marks, door),
+        vec![[1.0, 0.0, 0.0]],
+        "{marks:?}"
+    );
+}
+
+#[test]
+fn a_placed_region_fills_where_it_stands() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(placed_leaf));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    // The leaf runs from 1 m to 2 m along X: 110 to 120 mm on the sheet.
+    let xs: Vec<f64> = marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Fill {
+                contours,
+                source: Some(s),
+                ..
+            } if *s == door => Some(
+                contours
+                    .iter()
+                    .flatten()
+                    .map(|p| p[0])
+                    .collect::<Vec<f64>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(!xs.is_empty(), "{marks:?}");
+    assert!(
+        xs.iter().all(|x| (110.0 - 1e-6..=120.0 + 1e-6).contains(x)),
+        "{xs:?}"
+    );
+}
+
+/// A plan whose regions are made-up materials with no hatch definition, each with its outline.
+fn regions_without_hatches(materials: &[&str]) -> PlanData {
+    let hatches = materials
+        .iter()
+        .map(|material| PlanHatch {
+            loops: vec![square(1000.0)],
+            layer: 0,
+            level: Level::Medium,
+            hatch: HatchDef {
+                material: (*material).to_owned(),
+                spec: None,
+            },
+        })
+        .collect();
+    PlanData {
+        hatches,
+        ..PlanData::default()
+    }
+}
+
+fn one_made_up_material(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    rebuilt(
+        objects,
+        Vec::new(),
+        regions_without_hatches(&["made_up_one"]),
+    )
+}
+
+fn two_made_up_materials(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let materials = ["made_up_two", "made_up_one", "made_up_two"];
+    rebuilt(objects, Vec::new(), regions_without_hatches(&materials))
+}
+
+fn drawing_of(doc: &Document, sheet: u64) -> LayoutDrawing {
+    layout_drawing(doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap()
+}
+
+#[test]
+fn a_made_up_material_is_named_and_its_outline_still_prints() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(one_made_up_material));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert_eq!(drawing.unhatched, vec!["made_up_one".to_owned()]);
+    assert!(
+        lines_from(&drawing.page.marks, door) > 0,
+        "{:?}",
+        drawing.page.marks
+    );
+    assert!(fill_colours_from(&drawing.page.marks, door).is_empty());
+}
+
+#[test]
+fn two_made_up_materials_are_named_sorted_and_each_once() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(two_made_up_materials));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert_eq!(
+        drawing.unhatched,
+        vec!["made_up_one".to_owned(), "made_up_two".to_owned()]
+    );
+    assert!(
+        lines_from(&drawing.page.marks, door) > 0,
+        "{:?}",
+        drawing.page.marks
+    );
+}
+
+#[test]
+fn a_drawing_whose_materials_all_have_hatches_names_none() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(hatched_leaf));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let drawing = drawing_of(&doc, sheet);
+    assert!(drawing.unhatched.is_empty(), "{:?}", drawing.unhatched);
+    assert!(
+        lines_from(&drawing.page.marks, door) > 2,
+        "{:?}",
+        drawing.page.marks
+    );
+}
+
+#[test]
+fn a_hatched_region_prints_lines_inside_its_outline_on_a_plan() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(hatched_leaf));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    // Its outline, and the lines of its hatch: more than the outline alone.
+    assert!(lines_from(&marks, door) > 2, "{marks:?}");
+}
+
+#[test]
+fn a_plan_at_a_level_not_built_yet_draws_nothing_from_it() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(high_detail_only));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    assert_eq!(lines_from(&marks, door), 0, "{marks:?}");
+    assert!(fill_colours_from(&marks, door).is_empty(), "{marks:?}");
+}
+
+#[test]
+fn a_jamb_prints_once_and_its_frame_is_not_cut_on_a_plan() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(frame_and_jamb));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    assert_eq!(lines_from(&marks, door), 1, "{marks:?}");
+}
+
+#[test]
+fn a_hidden_part_prints_nothing_and_a_shown_part_prints_its_cut() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(casing_and_stop));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let xs = line_xs(&printed(&doc, sheet), door);
+    // The core's cut, at 100 to 101 mm on the sheet; the casing, at 91 to 92 mm, is left out.
+    assert!(!xs.is_empty());
+    assert!(xs.iter().all(|x| *x > 99.0), "{xs:?}");
+}
+
+#[test]
+fn a_wall_prints_its_layers_and_their_outlines_on_a_plan_in_either_display() {
+    for display in ["Wireframe", "Shaded"] {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(wall_layers));
+        let wall = doc.add_opo(OpoObject::new("wall"));
+        doc.refresh_history();
+        let (sheet, frame) = sheet_with_detail_as(&mut doc, display);
+        level_plane(&mut doc, frame, 500.0);
+        let marks = printed(&doc, sheet);
+        // Each layer's outline once, and each layer's fill in its material.
+        assert_eq!(lines_from(&marks, wall), 2, "{display}: {marks:?}");
+        let fills = fill_colours_from(&marks, wall);
+        assert_eq!(fills.len(), 2, "{display}: {marks:?}");
+        assert_eq!(fills[1], [1.0, 0.0, 0.0], "{display}");
+    }
+}
+
+#[test]
+fn a_wall_still_hides_what_is_behind_it_on_a_shaded_plan() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(wall_layers));
+    let wall = doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    // A line under the wall, wholly hidden from above.
+    let under = doc.add(Curve::line([50.0, 500.0, -100.0], [150.0, 500.0, -100.0]).unwrap());
+    let (shaded, frame) = sheet_with_detail_as(&mut doc, "Shaded");
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, shaded);
+    assert_eq!(lines_from(&marks, under), 0, "{marks:?}");
+    assert_eq!(lines_from(&marks, wall), 2, "{marks:?}");
+    // The same line in a wireframe, which hides nothing, does print.
+    let (wire, frame) = sheet_with_detail_as(&mut doc, "Wireframe");
+    level_plane(&mut doc, frame, 500.0);
+    assert_eq!(lines_from(&printed(&doc, wire), under), 1);
+}

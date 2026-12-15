@@ -5,10 +5,12 @@
 //! upgrade or a swap touches nothing else (decision 0032).
 
 mod body_grid;
+mod body_quads;
 pub mod boolean;
 mod box_tree;
 mod check;
 mod convert;
+mod edge_loops;
 mod ellipsoid;
 mod fill;
 mod from_body;
@@ -20,6 +22,7 @@ mod mesh;
 mod mesh_add_ngons;
 mod mesh_apply;
 mod mesh_bevel;
+mod mesh_collapse_common;
 mod mesh_collapse_edge;
 mod mesh_collapse_face;
 mod mesh_collapse_faces_by_area;
@@ -45,6 +48,7 @@ mod mesh_intersect_join;
 mod mesh_match_edges;
 mod mesh_ngon_groups;
 mod mesh_offset;
+mod mesh_outline;
 mod mesh_overlap;
 mod mesh_patch;
 mod mesh_planar;
@@ -97,6 +101,7 @@ mod weld_picked;
 
 pub use check::MeshCheck;
 pub use curva_kernel::Point;
+pub use edge_loops::EdgeLoop;
 pub use from_body::density_tolerances;
 pub use insert_edge::{InsertAmount, InsertSide};
 pub use mesh::{Attribute, Mesh, MeshError};
@@ -105,6 +110,7 @@ pub use mesh_extract_edges::{EdgeChain, EdgeRule};
 pub use mesh_intersect::{CoplanarFaces, MeshIntersections, intersect_meshes};
 pub use mesh_ngon_groups::{NgonGroup, boundary_loops};
 pub use mesh_offset::OffsetDirection;
+pub use mesh_outline::OutlineLoop;
 pub use mesh_split::{SplitOptions, split_mesh};
 pub use mesh_split_curve::SplitCurveError;
 pub use mesh_split_edge::SplitRefusal;

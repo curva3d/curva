@@ -4,7 +4,7 @@
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::commands::curves_of;
-use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_kernel::Curve;
 
@@ -12,6 +12,8 @@ use curva_kernel::Curve;
 const MOST_SEGMENTS: f64 = 10_000.0;
 const LENGTH: &str = "Length";
 const SPLIT: &str = "Split";
+const MARK_ENDS: &str = "MarkEnds";
+const GROUP: &str = "GroupOutput";
 
 /// The recipe.
 #[derive(Default)]
@@ -19,8 +21,12 @@ pub struct Divide;
 
 impl Recipe for Divide {
     const NAME: &'static str = "divide";
-    const OPTIONS: &'static [OptionDef] =
-        &[OptionDef::mode(LENGTH), OptionDef::toggle(SPLIT, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::mode(LENGTH),
+        OptionDef::toggle(SPLIT, false),
+        OptionDef::toggle(MARK_ENDS, true),
+        OptionDef::toggle(GROUP, false),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![
@@ -30,7 +36,7 @@ impl Recipe for Divide {
         ];
         if !cx.values.is_empty() {
             steps.push(if cx.mode == Some(LENGTH) {
-                StepDef::number("prompt.divide.length").offering(&[SPLIT])
+                StepDef::number("prompt.divide.length").offering(&[SPLIT, MARK_ENDS, GROUP])
             } else {
                 StepDef::number("prompt.divide.segments")
             });
@@ -51,8 +57,9 @@ impl Recipe for Divide {
         }
         let split = cx.toggle(SPLIT);
         let mut made = Made::default();
+        let mut groups = Vec::new();
         for (id, curve) in curves_of(cx.doc, objects(cx, 0)) {
-            let points = if by_length {
+            let mut points = if by_length {
                 curve.divided_by_length(typed)
             } else {
                 curve.divided(typed as usize)
@@ -67,6 +74,12 @@ impl Recipe for Divide {
                 made.remove.push(id);
                 pieces
             } else {
+                if !cx.toggle(MARK_ENDS) {
+                    // One division gives the curve's ends, a closed curve's only its start.
+                    let ends = curve.divided(1).map_err(|e| failed(&e))?;
+                    points.retain(|p| ends.iter().all(|end| curva_kernel::gap(*p, *end) > 1e-6));
+                }
+                groups.push(points.len());
                 points.into_iter().map(|at| Curve::Point { at }).collect()
             };
             made.derived.extend(parts.into_iter().map(|part| Derived {
@@ -80,6 +93,10 @@ impl Recipe for Divide {
         } else {
             "done.divide"
         };
+        if cx.toggle(GROUP) && !split {
+            // One group for each curve's points, as Rhino.
+            made.edits.push(Edit::GroupNew(groups));
+        }
         made.message = Some(Message::with(done, vec![made.derived.len().to_string()]));
         Ok(made)
     }
@@ -170,6 +187,37 @@ mod tests {
         let mut doc = selected(circle());
         run(&mut doc, &["divide", "Length", "10"]);
         assert_eq!(doc.state().objects.len(), 5);
+    }
+
+    #[test]
+    fn without_mark_ends_the_curves_ends_get_no_point() {
+        // Rhino 8, -Divide MarkEnds=No: 4 segments of a 10-long line leave 2.5, 5 and 7.5; a
+        // length of 3 leaves 3, 6 and 9; a circle loses the point at its start.
+        for (curve, typed, want) in [
+            (Curve::line([0.0; 3], [10.0, 0.0, 0.0]), &["4"][..], 3),
+            (Curve::line([0.0; 3], [10.0, 0.0, 0.0]), &["Length", "3"], 3),
+            (Curve::circle([0.0; 3], 5.0), &["4"], 3),
+        ] {
+            let mut doc = selected(curve.unwrap());
+            let mut lines = vec!["divide", "MarkEnds"];
+            lines.extend(typed);
+            run(&mut doc, &lines);
+            assert_eq!(doc.state().objects.len(), 1 + want, "{typed:?}");
+        }
+    }
+
+    #[test]
+    fn group_output_groups_each_curves_points() {
+        let mut doc = selected(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let other = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        let first = doc.state().objects[0].id;
+        doc.select(&[first, other]);
+        run(&mut doc, &["divide", "GroupOutput", "2"]);
+        let groups: Vec<_> = doc.state().objects[2..].iter().map(|o| o.group).collect();
+        assert_eq!(groups.len(), 6);
+        assert!(groups[0].is_some() && groups[0] != groups[3], "{groups:?}");
+        assert!(groups[..3].iter().all(|g| *g == groups[0]), "{groups:?}");
+        assert!(groups[3..].iter().all(|g| *g == groups[3]), "{groups:?}");
     }
 
     #[test]

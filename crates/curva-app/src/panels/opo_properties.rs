@@ -7,6 +7,7 @@ use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
 use std::ops::RangeInclusive;
@@ -60,6 +61,15 @@ fn committed_drag(
     (commit && number != shown).then_some(number)
 }
 
+/// Whether a wall's setting is decided by the level above it: a wall reaching it takes its height
+/// from there, so its own top and height say nothing.
+fn set_by_level(levels: &Levels, opo: &OpoObject, parameter: &str) -> bool {
+    matches!(parameter, "top_mode" | "unconnected_height")
+        && opo
+            .level
+            .is_some_and(|l| l.reaches_above && levels.above(l.id).is_some())
+}
+
 /// The parameters with each group's together, groups and parameters otherwise in OPO's order.
 fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
     let groups: Vec<String> = parameters.iter().map(|p| p.group.clone()).collect();
@@ -93,8 +103,14 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type == WALL_TYPE {
+            self.wall_level(ui, id, opo);
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
+                continue;
+            }
             if parameter.group != group {
                 group.clone_from(&parameter.group);
                 ui_kit::section(ui, group.clone());
@@ -103,9 +119,6 @@ impl Curva {
                 continue;
             }
             self.opo_setting(ui, id, opo, &parameter);
-        }
-        if opo.opo_type == WALL_TYPE {
-            self.wall_level(ui, id, opo);
         }
         if is_opening(&opo.opo_type) && opo.host.is_some() {
             let of = if opo.opo_type == WINDOW_TYPE {
@@ -298,5 +311,40 @@ impl Curva {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::set_by_level;
+    use curva_document::Document;
+    use curva_document::levels::OnLevel;
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn a_wall_reaching_the_level_above_has_no_height_of_its_own_to_set() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let mut wall = OpoObject::new("IfcWall");
+        wall.level = Some(OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+        // With no level above, the wall's own height counts.
+        assert!(!set_by_level(
+            &doc.state().levels,
+            &wall,
+            "unconnected_height"
+        ));
+        doc.add_level("First floor", 3000.0).unwrap();
+        let levels = &doc.state().levels;
+        assert!(set_by_level(levels, &wall, "unconnected_height"));
+        assert!(set_by_level(levels, &wall, "top_mode"));
+        assert!(!set_by_level(levels, &wall, "top_offset"));
+        wall.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }
 }
