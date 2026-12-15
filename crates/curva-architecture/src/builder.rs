@@ -499,7 +499,10 @@ fn group_inputs(
         starts.push((id, first_solid..first_solid + solids));
         first_piece += path.len() - 1;
         first_solid += solids;
-        runs.push(crate::walls::run_of(path, &wall.values));
+        let base = path.first().map_or(0.0, |p| p[2]);
+        let levels = &doc.state().levels;
+        let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
+        runs.push(crate::walls::run_of(path, &values));
     }
     Ok((runs, doors, hosted, starts))
 }

@@ -77,6 +77,7 @@ impl Recipe for BoxSolid {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(CENTER),
         OptionDef::mode(box_ways::DIAGONAL),
+        OptionDef::mode(box_ways::CUBE),
         OptionDef::mode(box_ways::THREE_POINT),
         OptionDef::mode(box_ways::VERTICAL),
         OptionDef::toggle(BOTH_SIDES, false),
@@ -280,6 +281,25 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 2);
         for object in &doc.state().objects {
             assert!(close(object.shape.body().unwrap().volume().unwrap(), 24.0));
+        }
+    }
+
+    /// The figures Rhino 8 gave for `Diagonal` `Cube`: the side is a third of the sum of how far
+    /// the second point is along X, Y and Z, and the cube goes the way of that sum.
+    #[test]
+    fn a_cube_from_two_points_takes_the_side_rhino_takes() {
+        for (first, second, low, high) in [
+            ("0,0,0", "10,4,7", [0.0; 3], [7.0; 3]),
+            ("0,0,0", "-3,0,0", [-1.0; 3], [0.0; 3]),
+            ("1,1,0", "-7,-1,-2", [-3.0, -3.0, -4.0], [1.0, 1.0, 0.0]),
+        ] {
+            let mut doc = Document::default();
+            run(&mut doc, &["box", "diagonal", "cube", first, second]);
+            let found = bounds(&doc);
+            assert!(
+                (0..3).all(|i| close(found.0[i], low[i]) && close(found.1[i], high[i])),
+                "{second}: {found:?}"
+            );
         }
     }
 

@@ -2,18 +2,21 @@
 //! space), `3Point` (a corner, the end of the first edge, a point setting the width, then the
 //! height) and `Vertical` (a corner, the end of an edge on the plane, a point setting the height,
 //! then the depth, which goes the way the edge and the plane's up make: behind an edge along X).
+//! `Diagonal` has `Cube`: the second point sets the side, a third of the sum of how far it is
+//! along the plane's X, Y and up, and the cube goes the way of that sum on all three.
 //! Kept apart from `box_solid.rs` so the mesh and SubD boxes can take the same ways.
 
 use crate::recipe::{Context, StepDef, Value};
 use curva_kernel::{Point, cross, dot, sub, unit};
 
 pub(crate) const DIAGONAL: &str = "Diagonal";
+pub(crate) const CUBE: &str = "Cube";
 pub(crate) const THREE_POINT: &str = "3Point";
 pub(crate) const VERTICAL: &str = "Vertical";
 
 /// Whether `mode` is one of these ways.
 pub(crate) fn is_way(mode: Option<&str>) -> bool {
-    matches!(mode, Some(DIAGONAL | THREE_POINT | VERTICAL))
+    matches!(mode, Some(DIAGONAL | CUBE | THREE_POINT | VERTICAL))
 }
 
 fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
@@ -32,10 +35,13 @@ fn plus(p: Point, direction: Point, amount: f64) -> Point {
 /// The steps of `mode` given the answers so far.
 pub(crate) fn steps(cx: &Context<'_>, mode: &str) -> Vec<StepDef> {
     let mut steps = vec![StepDef::point("prompt.box.first")];
+    if mode == DIAGONAL {
+        steps[0] = StepDef::point("prompt.box.first").offering(&[CUBE]);
+    }
     let Some(first) = point(cx, 0) else {
         return steps;
     };
-    if mode == DIAGONAL {
+    if mode == DIAGONAL || mode == CUBE {
         steps.push(StepDef::point("prompt.box.opposite").from(first));
         return steps;
     }
@@ -107,12 +113,18 @@ fn frame(
 /// along them and the direction they make, ready for `Body::cuboid_on`; `None` until it is known.
 pub(crate) fn placed(cx: &Context<'_>, mode: &str) -> Option<(Point, Point, Point, [f64; 3])> {
     let first = point(cx, 0)?;
-    if mode == DIAGONAL {
+    if mode == DIAGONAL || mode == CUBE {
         let opposite = point(cx, 1)?;
         let [x, y] = cx.plane();
         let z = up(cx);
         let off = sub(opposite, first);
         let (dx, dy, dz) = (dot(off, x), dot(off, y), dot(off, z));
+        if mode == CUBE {
+            let side = (dx + dy + dz) / 3.0;
+            let back = side.min(0.0);
+            let corner = plus(plus(plus(first, x, back), y, back), z, back);
+            return Some((corner, x, y, [side.abs(); 3]));
+        }
         let corner = plus(
             plus(plus(first, x, dx.min(0.0)), y, dy.min(0.0)),
             z,

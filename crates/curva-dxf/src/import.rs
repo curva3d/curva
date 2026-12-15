@@ -1,5 +1,6 @@
 //! Reading DXF or DWG into a model.
 
+use crate::lost::left_out_kind;
 use crate::*;
 use acadrust::{DwgReadOptions, DxfError, ReadOutcome};
 
@@ -118,7 +119,7 @@ pub(crate) fn curve_of(entity: &EntityType) -> Result<Vec<Curve>, &'static str> 
         EntityType::Ellipse(e) => ellipse_of(e)?,
         EntityType::Leader(_) => return Err("leaders"),
         EntityType::MultiLeader(_) => return Err("multileaders"),
-        _ => return Err("other objects"),
+        _ => return Err(left_out_kind(entity)),
     };
     Ok(vec![made])
 }
@@ -505,6 +506,12 @@ impl Reader<'_> {
             }
         }
         let (definition, instance) = doc.define_block(name.to_owned(), [0.0; 3], &ids);
+        let description = cad
+            .block_records
+            .get(name)
+            .map(|record| record.description.clone())
+            .unwrap_or_default();
+        doc.set_block_description(definition, description);
         doc.remove(&[instance]);
         self.blocks.insert(name.to_owned(), Some(definition));
         Some(definition)

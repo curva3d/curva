@@ -233,6 +233,7 @@ mod tests {
         let block = BlockDefinition {
             id: 1,
             name: "OPO door".to_owned(),
+            description: String::new(),
             objects: Vec::new(),
             linked: None,
             opo: Some("door".to_owned()),
@@ -257,6 +258,7 @@ mod tests {
         let block = BlockDefinition {
             id: 2,
             name: "Plain".to_owned(),
+            description: String::new(),
             objects: Vec::new(),
             linked: None,
             opo: None,
@@ -323,6 +325,7 @@ mod level_and_file_tests {
         doc.state.blocks.push(BlockDefinition {
             id: 9,
             name: "OPO wall".to_owned(),
+            description: String::new(),
             objects: Vec::new(),
             linked: None,
             opo: Some("wall".to_owned()),

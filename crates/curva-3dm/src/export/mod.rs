@@ -102,7 +102,7 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
         out.model.blocks.push(model::Block {
             name: b.name.clone(),
             id,
-            description: String::new(),
+            description: b.description.clone(),
             objects,
             linked: None,
         });

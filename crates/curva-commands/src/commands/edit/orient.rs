@@ -25,6 +25,28 @@ const KEYS: [&str; 4] = [
     "prompt.orient.target1",
     "prompt.orient.target2",
 ];
+/// The target questions once `Copy` has placed copies, when Enter ends the command.
+const TARGET1_AGAIN: &str = "prompt.orient.target1.again";
+const TARGET2_AGAIN: &str = "prompt.orient.target2.again";
+
+/// The same question, which Enter may now answer: it ends the copies, as Rhino 8 does.
+pub(crate) fn again(step: Step) -> Step {
+    match step {
+        Step::Ask(request) => Step::Ask(Request {
+            allow_empty: true,
+            ..request
+        }),
+        other => other,
+    }
+}
+
+/// What the command says when it ends.
+pub(crate) fn oriented(ids: &[u64]) -> Step {
+    Step::Done(Some(Message::with(
+        "done.orient",
+        vec![ids.len().to_string()],
+    )))
+}
 
 /// The running command.
 #[derive(Default)]
@@ -33,6 +55,8 @@ pub struct Orient {
     points: Vec<Point>,
     /// Whether the `Scale` choice is the question now due.
     choosing_scale: bool,
+    /// How many times `Copy` has placed copies in this run.
+    placed: usize,
 }
 
 /// How `Scale` stretches the objects.
@@ -247,7 +271,9 @@ impl Orient {
         match self.points.len() {
             0 => with_options(KEYS[0], Vec::new()),
             1 => ask_point(KEYS[1], vec![self.points[0]]),
+            2 if self.placed > 0 => again(with_options(TARGET1_AGAIN, vec![self.points[0]])),
             2 => with_options(KEYS[2], vec![self.points[0]]),
+            _ if self.placed > 0 => again(ask_point(TARGET2_AGAIN, vec![self.points[2]])),
             _ => ask_point(KEYS[3], vec![self.points[2]]),
         }
     }
@@ -295,6 +321,7 @@ impl Command for Orient {
                 return self.ask(doc);
             }
             Some(Answer::Point(at)) if !self.choosing_scale => at,
+            Some(Answer::Empty) if self.placed > 0 => return oriented(&ids),
             _ => return unexpected(),
         };
         if self.points.len() == 3 {
@@ -303,15 +330,22 @@ impl Command for Orient {
             };
             let copy = option_on(doc, COPY_KEY);
             return match apply(doc, &ids, copy, &plan) {
-                Ok(()) => Step::Done(Some(Message::with(
-                    "done.orient",
-                    vec![ids.len().to_string()],
-                ))),
+                // With `Copy` the targets are asked again, for another copy of the originals.
+                Ok(()) if copy => {
+                    self.placed += 1;
+                    self.points.truncate(2);
+                    self.ask(doc)
+                }
+                Ok(()) => oriented(&ids),
                 Err(error) => geometry_failed(&error),
             };
         }
         self.points.push(at);
         self.ask(doc)
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -422,6 +456,34 @@ mod tests {
         let copy = doc.state().objects[1].curve().unwrap().sample().unwrap();
         assert!(gap(copy[0], [5.0, 5.0, 0.0]) < 1e-9, "{copy:?}");
         assert!(gap(copy[1], [5.0, 7.0, 0.0]) < 1e-9, "{copy:?}");
+    }
+
+    #[test]
+    fn copy_repeats_each_pair_of_targets_until_enter_as_rhino_does() {
+        let mut doc = selected_line();
+        let processor = run(
+            &mut doc,
+            &[
+                "orient", "copy", "0,0", "2,0", "5,5", "5,9", "8,0", "10,0", "",
+            ],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 3);
+        // The second copy comes from the original, not from the first copy.
+        let second = doc.state().objects[2].curve().unwrap().sample().unwrap();
+        assert!(gap(second[0], [8.0, 0.0, 0.0]) < 1e-9, "{second:?}");
+        assert!(gap(second[1], [10.0, 0.0, 0.0]) < 1e-9, "{second:?}");
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_orient_has_made() {
+        let mut doc = selected_line();
+        let mut processor = run(&mut doc, &["orient", "copy", "0,0", "2,0", "5,5", "5,9"]);
+        assert!(processor.is_running());
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state().objects.len(), 2);
     }
 
     #[test]

@@ -51,13 +51,15 @@ pub enum Piece {
     Notes,
     /// The view styles (`Styles`).
     Styles,
+    /// The building's levels (`Levels`).
+    Levels,
     /// Where the pointer is, the current layer and the modelling aids, as Rhino's status bar.
     Status,
 }
 
 impl Piece {
     /// Every piece, in their standard order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::CommandTabs,
         Self::Layers,
         Self::Properties,
@@ -72,6 +74,7 @@ impl Piece {
         Self::Print,
         Self::Notes,
         Self::Styles,
+        Self::Levels,
     ];
 
     /// Its name's key in the translation file.
@@ -91,6 +94,7 @@ impl Piece {
             Self::Print => "ui.piece.print",
             Self::Notes => "ui.piece.notes",
             Self::Styles => "ui.piece.styles",
+            Self::Levels => "ui.piece.levels",
             Self::Status => "ui.piece.status",
         }
     }
@@ -302,6 +306,7 @@ impl Default for Layout {
                 Piece::Print,
                 Piece::Notes,
                 Piece::Styles,
+                Piece::Levels,
             ],
             layer_columns: STANDARD_LAYER_COLUMNS,
         }

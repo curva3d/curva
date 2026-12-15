@@ -1,5 +1,6 @@
 //! `Open`: replaces the model with one from a file, Curva's own or another program's.
 
+use super::save_first::{Gate, SaveFirst};
 use crate::commands::unexpected;
 use crate::{Answer, Command, Finish, Message, Request, Step, Working};
 use curva_document::Document;
@@ -9,6 +10,7 @@ use std::path::Path;
 /// The running command.
 #[derive(Default)]
 pub struct Open {
+    save_first: SaveFirst,
     /// A file to read once its format's options are given (issue #432).
     waiting: Option<String>,
 }
@@ -74,6 +76,10 @@ pub(crate) fn options_asked(doc: &Document, text: &str) -> Option<Step> {
 
 impl Command for Open {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let answer = match self.save_first.gate(doc, answer, "note.open_kept") {
+            Gate::Go(answer) => answer,
+            Gate::Wait(step) => return *step,
+        };
         let text = match answer {
             None => {
                 return Step::Ask(Request::file_to_open(
@@ -154,7 +160,7 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(
             &mut doc,
-            &["line", "0,0", "1,0", "open", "no-such-file.curva"],
+            &["line", "0,0", "1,0", "open", "no", "no-such-file.curva"],
         );
         assert_eq!(doc.state().objects.len(), 1);
         assert!(!processor.is_running());

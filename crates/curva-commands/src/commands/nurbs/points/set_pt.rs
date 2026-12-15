@@ -24,6 +24,8 @@ pub struct SetPt {
     grips: Vec<Grip>,
     /// Which coordinates are set, along the plane's X, Y and normal.
     setting: [bool; 3],
+    /// How many times `Copy` has placed copies in this run.
+    placed: usize,
 }
 
 impl Default for SetPt {
@@ -32,6 +34,7 @@ impl Default for SetPt {
             ids: None,
             grips: Vec::new(),
             setting: [true; 3],
+            placed: 0,
         }
     }
 }
@@ -44,16 +47,23 @@ impl SetPt {
             .filter(|(_, on)| *on)
             .map(|(name, _)| *name)
             .collect();
+        // Once `Copy` has placed a copy, Enter ends the command, as in Rhino 8.
+        let key = if self.placed > 0 {
+            "prompt.setpt.point.again"
+        } else {
+            "prompt.setpt.point"
+        };
         Step::Ask(Request {
+            allow_empty: self.placed > 0,
             prompt: Message::with(
-                "prompt.setpt.point",
+                key,
                 vec![
                     named.join(", "),
                     yes_no(option_on(doc, COPY_KEY)).to_owned(),
                 ],
             ),
             options: vec![SET_X, SET_Y, SET_Z, COPY],
-            ..Request::new("prompt.setpt.point", Kind::Point)
+            ..Request::new(key, Kind::Point)
         })
     }
 
@@ -91,6 +101,14 @@ impl SetPt {
             })
             .collect()
     }
+}
+
+/// What the command says when it ends.
+fn lined_up(ids: &[u64]) -> Step {
+    Step::Done(Some(Message::with(
+        "done.setpt",
+        vec![ids.len().to_string()],
+    )))
 }
 
 impl Command for SetPt {
@@ -136,15 +154,22 @@ impl Command for SetPt {
                             doc.replace(id, curve);
                         }
                     }
-                    Step::Done(Some(Message::with(
-                        "done.setpt",
-                        vec![ids.len().to_string()],
-                    )))
+                    if copy {
+                        // The next location makes another copy of the originals.
+                        self.placed += 1;
+                        return self.ask(doc);
+                    }
+                    lined_up(&ids)
                 }
                 Err(error) => geometry_failed(&error),
             },
+            Some(Answer::Empty) if self.placed > 0 => lined_up(&ids),
             _ => unexpected(),
         }
+    }
+
+    fn keeps_on_cancel(&self) -> bool {
+        self.placed > 0
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
@@ -218,6 +243,23 @@ mod tests {
             doc.state().objects[1].curve().unwrap().sample().unwrap(),
             [[5.0, 0.0, 0.0], [5.0, 3.0, 1.0]]
         );
+    }
+
+    #[test]
+    fn copy_repeats_each_location_until_enter_as_rhino_does() {
+        let mut doc = selected_line();
+        let processor = run(
+            &mut doc,
+            &["setpt", "copy", "SetY", "SetZ", "5,9,9", "8,9,9", ""],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 3);
+        assert_eq!(
+            doc.state().objects[2].curve().unwrap().sample().unwrap(),
+            [[8.0, 0.0, 0.0], [8.0, 3.0, 1.0]]
+        );
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]
