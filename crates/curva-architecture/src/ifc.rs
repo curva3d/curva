@@ -7,6 +7,7 @@
 
 use crate::convert::MM;
 use crate::doors::{self, DOOR_TYPE, DoorSize};
+use crate::levels::values_on_level;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
@@ -139,7 +140,16 @@ pub struct Export {
     pub left_out: Vec<String>,
 }
 
-/// The document's walls and the doors in them as an IFC file on one storey. Walls and doors are
+/// The walls and doors of a document, as [`building`] takes them.
+struct Exported {
+    runs: Vec<Run>,
+    doors: Vec<DoorPlacement>,
+    /// The level each run stands on.
+    on: Vec<Option<u64>>,
+    left_out: Vec<String>,
+}
+
+/// The document's walls and the doors in them as an IFC file, one storey for each level. Walls and doors are
 /// read the way the builder reads them (the same paths, settings and piece counts), so the file
 /// matches what is on screen. Anything else in the document is left out and listed. `time_stamp`
 /// is the file's creation time (ISO 8601), from the caller.
@@ -147,17 +157,25 @@ pub struct Export {
 /// # Errors
 /// As [`building`] for the walls and doors.
 /// The walls and doors the export writes, as [`building`] takes them, and what is left out.
-fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
+fn exported(doc: &Document) -> Exported {
     let mut left_out = Vec::new();
+    // The building is made in millimetres; the model may be in another unit.
+    let unit = doc.state().unit.millimetres();
     let mut runs: Vec<Run> = Vec::new();
     let mut wall_ids = Vec::new();
+    // The level each run stands on.
+    let mut on = Vec::new();
     for object in &doc.state().objects {
         let id = object.id;
         match &object.shape {
             Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
                 Some(path) if path.len() >= 2 => {
                     wall_ids.push(id);
-                    runs.push(walls::run_of(path.clone(), &o.values));
+                    let path: Vec<[f64; 3]> = path.iter().map(|p| p.map(|c| c * unit)).collect();
+                    let levels = &doc.state().levels;
+                    let values = values_on_level(levels, unit, o.level, &o.values, path[0][2]);
+                    runs.push(walls::run_of(path, &values));
+                    on.push(o.level.map(|l| l.id));
                 }
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
@@ -172,9 +190,27 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
             )),
         }
     }
-    // Each door, in the piece of its wall it sits in. The piece numbers count as the walls'
-    // pieces do: each wall's segments in order, after the walls before it.
+    let doors = doors_of(doc, &runs, &wall_ids, &mut left_out);
+    Exported {
+        runs,
+        doors,
+        on,
+        left_out,
+    }
+}
+
+/// Each door, in the piece of its wall it sits in; `runs` and `wall_ids` are the exported walls.
+/// A door that cannot be placed goes in `left_out`.
+fn doors_of(
+    doc: &Document,
+    runs: &[Run],
+    wall_ids: &[u64],
+    left_out: &mut Vec<String>,
+) -> Vec<DoorPlacement> {
+    let unit = doc.state().unit.millimetres();
     let mut doors = Vec::new();
+    // The piece numbers count as the walls' pieces do: each wall's segments in order, after the
+    // walls before it.
     let mut first_piece = 0;
     let mut piece_of_wall: Vec<(u64, usize)> = Vec::new();
     for (k, id) in wall_ids.iter().enumerate() {
@@ -200,7 +236,7 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
             continue;
         };
         let k = wall_ids.iter().position(|w| *w == host.wall).unwrap_or(0);
-        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance) else {
+        let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance * unit) else {
             left_out.push(format!(
                 "door {id}: it lies outside its wall, so it is left out"
             ));
@@ -214,7 +250,7 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
             size: DoorSize::from_values(&o.values),
         });
     }
-    (runs, doors, left_out)
+    doors
 }
 
 /// The IFC file of the document, as the export writes it.
@@ -222,7 +258,12 @@ fn exported(doc: &Document) -> (Vec<Run>, Vec<DoorPlacement>, Vec<String>) {
 /// # Errors
 /// As [`building`] for the walls and doors.
 pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
-    let (runs, doors, left_out) = exported(doc);
+    let Exported {
+        runs,
+        doors,
+        on,
+        left_out,
+    } = exported(doc);
     let built = building(
         "Curva model",
         "Ground floor",
@@ -231,8 +272,11 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         &doors,
         Detail::default(),
     )?;
+    let state = doc.state();
+    let unit = state.unit.millimetres();
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on);
     Ok(Export {
-        bytes: curva_ifc::reference_view(&built).into_bytes(),
+        bytes: file.into_bytes(),
         left_out,
     })
 }

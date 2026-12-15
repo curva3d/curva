@@ -1,5 +1,7 @@
 //! `Scale1D`: stretches objects in one direction. Options `Copy` and `Rigid`, as in Rhino: `Copy`
 //! stretches copies and leaves the objects, and `Rigid` moves each object without stretching it.
+//! After a typed factor, `XAxis`, `YAxis` or `ZAxis` gives the direction along the construction
+//! plane's own axes (measured in Rhino 8, 14 December).
 //! With `Copy`, each direction or second reference point makes a copy of the objects as they were;
 //! Enter ends the copies once one is made, and Escape keeps the copies made (measured in Rhino 8,
 //! 14 December).
@@ -11,12 +13,15 @@ use crate::commands::{
 };
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, KernelError, Point, dot, sub, unit};
+use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
 
 /// Smallest size change treated as real.
 const SMALLEST_FACTOR: f64 = 1e-9;
 /// Where this command's remembered options are kept in the document.
 const PREFIX: &str = "scale1d";
+/// The words that give the direction after a typed factor: the construction plane's X and Y,
+/// and straight out of it.
+const AXES: [&str; 3] = ["XAxis", "YAxis", "ZAxis"];
 
 /// The running command.
 #[derive(Default)]
@@ -34,6 +39,13 @@ pub struct Scale1D {
 fn reach(origin: Point, p: Point) -> f64 {
     let offset = sub(p, origin);
     dot(offset, offset).sqrt()
+}
+
+/// A point one unit from `origin` along the axis `word` names, if it names one.
+fn along_axis(doc: &Document, origin: Point, word: &str) -> Option<Point> {
+    let [x, y] = doc.work_plane();
+    let axis = [x, y, cross(x, y)][AXES.iter().position(|a| *a == word)?];
+    Some(std::array::from_fn(|i| origin[i] + axis[i]))
 }
 
 /// The end of the command, with the message of what was scaled.
@@ -118,9 +130,13 @@ impl Scale1D {
             }
             (Some(origin), Some(_), _) => ("prompt.stretch.second", Kind::Point, vec![origin]),
         };
+        let mut request = request(key, kind, preview, options, false);
+        if self.typed.is_some() {
+            request.options.extend(AXES);
+        }
         Step::Ask(Request {
             allow_empty: again,
-            ..request(key, kind, preview, options, false)
+            ..request
         })
     }
 
@@ -162,6 +178,12 @@ impl Command for Scale1D {
             };
             self.ids = Some(chosen);
             return self.ask(doc);
+        };
+        // An axis named after a typed factor is a direction, as a point on it would be.
+        let answer = match (answer, self.origin, self.typed) {
+            (Some(Answer::Option(word)), Some(origin), Some(_)) => along_axis(doc, origin, word)
+                .map_or(Some(Answer::Option(word)), |at| Some(Answer::Point(at))),
+            (answer, ..) => answer,
         };
         if let Some(Answer::Option(word)) = answer {
             Options::toggle(doc, PREFIX, word);
@@ -324,6 +346,19 @@ mod tests {
         let mut doc = selected_diagonal();
         run(&mut doc, &["scale1d", "0,0", "2", "9,0"]);
         assert_eq!(ends(&doc), [[2.0, 1.0, 0.0], [4.0, 2.0, 0.0]]);
+    }
+
+    /// As Rhino 8 does (measured): the axes are the construction plane's.
+    #[test]
+    fn a_typed_factor_then_an_axis_stretches_along_the_construction_plane() {
+        let mut doc = selected_diagonal();
+        run(&mut doc, &["scale1d", "0,0", "2", "XAxis"]);
+        assert_eq!(ends(&doc), [[2.0, 1.0, 0.0], [4.0, 2.0, 0.0]]);
+        // On a plane turned a quarter turn, its X is the world's Y.
+        let mut doc = selected_diagonal();
+        doc.set_work_plane([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]]);
+        run(&mut doc, &["scale1d", "0,0", "2", "XAxis"]);
+        assert_eq!(ends(&doc), [[1.0, 2.0, 0.0], [2.0, 4.0, 0.0]]);
     }
 
     #[test]

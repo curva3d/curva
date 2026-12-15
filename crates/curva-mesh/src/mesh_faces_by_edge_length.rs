@@ -8,8 +8,7 @@
 //! Longer; a 5 × 5 square, every edge exactly 5, was taken as both. A two-sided range was not
 //! measured.
 //!
-//! The prompt wording and the option defaults are not measured yet (**to confirm on screen**).
-//! These are the tests only; the command is not wired.
+//! The command is `ExtractMeshFacesByEdgeLength`, in `curva-commands`.
 
 use crate::Mesh;
 

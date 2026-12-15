@@ -19,6 +19,7 @@ pub fn all() -> Arc<Formats> {
     list.add(curva_dxf::format::dwg());
     list.add(curva_skp::format::format());
     list.add(curva_step::format());
+    list.add(curva_architecture::ifc_format::ifc());
     list.add(curva_meshfiles::format::stl());
     list.add(curva_meshfiles::format::obj());
     list.add(curva_meshfiles::format::ply());
@@ -51,6 +52,7 @@ mod tests {
                 "files.dwg",
                 "files.skp",
                 "files.step",
+                "files.ifc",
                 "files.stl",
                 "files.obj",
                 "files.ply",

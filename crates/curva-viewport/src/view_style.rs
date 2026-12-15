@@ -337,7 +337,7 @@ impl Style {
     #[must_use]
     pub fn faces_of(&self, kind: FaceKind) -> KindFaces {
         match kind {
-            FaceKind::Given => KindFaces {
+            FaceKind::Given | FaceKind::Annotation => KindFaces {
                 opacity: self.faces[0].opacity,
                 ..KindFaces::GIVEN
             },
@@ -486,6 +486,28 @@ mod tests {
     use super::*;
     use crate::{INK_COLOUR, PAPER_COLOUR};
     use curva_document::style;
+
+    /// Annotation's fills look as Given's in every style, and their outline mark is Given's too.
+    #[test]
+    fn annotation_fills_look_as_given_in_every_style() {
+        for style in [
+            Style::wireframe(),
+            Style::shaded(),
+            Style::ghosted(),
+            Style::hidden(),
+            Style::technical(),
+            Style::massing(),
+        ] {
+            assert_eq!(
+                style.faces_of(FaceKind::Annotation),
+                style.faces_of(FaceKind::Given)
+            );
+        }
+        assert_eq!(
+            crate::outline::kind_mark(FaceKind::Annotation),
+            crate::outline::kind_mark(FaceKind::Given)
+        );
+    }
 
     #[test]
     fn only_wireframe_draws_no_surfaces() {
