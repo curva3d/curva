@@ -12,6 +12,7 @@ use curva_kernel::{Body, Curve, KernelError, Point, cross};
 use std::f64::consts::TAU;
 
 const DIAMETER: &str = "Diameter";
+const WALL_THICKNESS: &str = "WallThickness";
 const SOLID: &str = "Solid";
 const BOTH_SIDES: &str = "BothSides";
 
@@ -401,24 +402,42 @@ impl Recipe for Torus {
     }
 }
 
-/// `Tube`: the centre of its base, the outer radius, the inner radius, then its height.
+/// `Tube`: the base's centre, two radii and the height. `Diameter` takes the sizes as diameters.
+/// At the second radius, `WallThickness` takes the wall's thickness instead, as in Rhino 8
+/// (measured): more than zero goes outwards from the first radius, less than zero inwards.
 #[derive(Default)]
 pub struct Tube;
 
 impl Recipe for Tube {
     const NAME: &'static str = "tube";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(BOTH_SIDES, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(DIAMETER, false),
+        OptionDef::mode(WALL_THICKNESS),
+        OptionDef::toggle(BOTH_SIDES, false),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::point("prompt.tube.centre").offering(&[])];
         if let Some(c) = point(cx, 0) {
-            steps.push(StepDef::number("prompt.tube.outer").from(c).offering(&[]));
+            steps.push(
+                StepDef::number("prompt.tube.outer")
+                    .from(c)
+                    .offering(&[DIAMETER]),
+            );
             if cx.values.len() >= 2 {
-                steps.push(StepDef::number("prompt.tube.inner").from(c).offering(&[]));
+                steps.push(if cx.mode == Some(WALL_THICKNESS) {
+                    StepDef::number("prompt.tube.wall")
+                        .remembered(WALL_THICKNESS, 1.0)
+                        .offering(&[])
+                } else {
+                    StepDef::number("prompt.tube.inner")
+                        .from(c)
+                        .offering(&[WALL_THICKNESS])
+                });
             }
             if cx.values.len() >= 3 {
                 let (_, _, up) = frame(cx);
-                steps.push(StepDef::along("prompt.tube.height", c, up));
+                steps.push(StepDef::along("prompt.tube.height", c, up).offering(&[BOTH_SIDES]));
             }
         }
         steps
@@ -426,13 +445,23 @@ impl Recipe for Tube {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (x, y, up) = frame(cx);
-        let (Some(c), Some(outer)) = (point(cx, 0), number(cx, 1)) else {
+        let (Some(c), Some(first)) = (point(cx, 0), number(cx, 1)) else {
             return Ok(Made::default());
         };
-        let (Some(inner), Some(high)) = (number(cx, 2), number(cx, 3)) else {
-            return Ok(circle_guide(c, outer, x, y));
+        let first = radius(cx, first);
+        // The wall's thickness is measured along the radius, diameters or not.
+        let second = number(cx, 2).map(|typed| {
+            if cx.mode == Some(WALL_THICKNESS) {
+                first + typed
+            } else {
+                radius(cx, typed)
+            }
+        });
+        let (Some(second), Some(high)) = (second, number(cx, 3)) else {
+            return Ok(circle_guide(c, first, x, y));
         };
-        if inner <= 1e-9 || inner >= outer || high.abs() <= 1e-9 {
+        let (outer, inner) = (first.max(second), first.min(second));
+        if inner <= 1e-9 || outer - inner <= 1e-9 || high.abs() <= 1e-9 {
             return Err(Message::new("error.tube"));
         }
         let (start, length) = if cx.toggle(BOTH_SIDES) {
@@ -491,6 +520,38 @@ mod tests {
             .unwrap()
             .volume()
             .unwrap()
+    }
+
+    /// The figures Rhino 8 gave: the wall grows outwards from the first radius, or inwards when
+    /// the thickness is below zero, and it is along the radius with `Diameter` on too.
+    #[test]
+    fn a_tube_takes_a_wall_thickness_or_diameters() {
+        for (answers, expected) in [
+            (
+                vec!["0,0,0", "10", "wallthickness", "2", "6"],
+                PI * 44.0 * 6.0,
+            ),
+            (
+                vec!["0,0,0", "10", "wallthickness", "-2", "4"],
+                PI * 36.0 * 4.0,
+            ),
+            (
+                vec!["0,0,0", "diameter", "20", "wallthickness", "2", "4"],
+                PI * 44.0 * 4.0,
+            ),
+            (vec!["0,0,0", "diameter", "20", "12", "4"], PI * 64.0 * 4.0),
+            (vec!["0,0,0", "6", "10", "4"], PI * 64.0 * 4.0),
+        ] {
+            let mut doc = Document::default();
+            let mut lines = vec!["tube"];
+            lines.extend(answers);
+            run(&mut doc, &lines);
+            let made = volume(&doc);
+            assert!(
+                (made - expected).abs() < 1e-3 * expected,
+                "{lines:?}: {made}"
+            );
+        }
     }
 
     #[test]

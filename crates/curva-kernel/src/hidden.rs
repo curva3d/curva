@@ -5,7 +5,7 @@
 //!    between smoothly joined faces only when asked for), the silhouettes of curved faces
 //!    (cylinders and spheres worked out exactly and trimmed to their faces by the engine's
 //!    point classification; other curved faces from their tessellation), and the chosen
-//!    curves, polylines taken apart into their segments.
+//!    curves, polylines taken apart into their segments for the steps below.
 //! 2. **Projection** into the view plane: lines stay lines; in a parallel view every curve is
 //!    mapped exactly (its control points); in perspective, curves are followed point by point.
 //! 3. **Splitting** where the projected lines cross: lines exactly, other curves by Curva's
@@ -14,7 +14,8 @@
 //!    ([`crate::rays`]), faces' trims respected.
 //! 5. **Cleaning**: pieces with the same visibility join back into one curve (a line stays one
 //!    line), lines seen end-on are dropped, and so are hidden lines lying under visible ones and
-//!    lines drawn twice. A square comes out as four lines; a box from above as its four outline
+//!    lines drawn twice. A polyline is then put back together: a square stays one closed curve,
+//!    split only where its visibility changes. A box from above comes out as its four outline
 //!    lines.
 
 use crate::rays::{RayBodies, RayScene};
@@ -22,9 +23,11 @@ use crate::{Body, Curve, KernelError, Point};
 
 mod flat;
 mod overlaps;
+mod polylines;
 mod silhouettes;
 use flat::*;
 use overlaps::without_overlaps;
+use polylines::joined_again;
 use silhouettes::{analytic_silhouettes, mesh_silhouettes, trimmed};
 
 /// Where a view looks from (spec `make2d.md` §1).
@@ -236,7 +239,8 @@ pub fn hidden_lines(
 
     // 4. Each piece's visibility; 5. runs of the same visibility joined.
     let drawn = visible_lines(&sources, &cuts, bodies, view, &scale)?;
-    Ok(without_overlaps(drawn, options, scale.flat))
+    let drawn = without_overlaps(drawn, options, scale.flat);
+    Ok(joined_again(drawn, curves, bodies.len(), scale.flat))
 }
 
 /// Steps 4 and 5 for every line, in order: on all the processor's cores, each with a ray scene
@@ -689,7 +693,7 @@ mod tests {
     }
 
     #[test]
-    fn a_square_is_four_clean_connected_lines() {
+    fn a_square_stays_one_closed_curve() {
         let square = Curve::polyline(
             vec![
                 [0.0; 3],
@@ -700,27 +704,35 @@ mod tests {
             true,
         )
         .unwrap();
-        let lines = hidden_lines(&[], &[square], &top(), Options::default()).unwrap();
-        assert_eq!(lines.len(), 4);
-        assert!(
-            lines
-                .iter()
-                .all(|l| l.visible && matches!(l.curve, Curve::Line { .. }))
-        );
-        // Each corner is where exactly two lines end.
-        let mut corners: Vec<Point> = Vec::new();
-        for line in &lines {
-            let (a, b) = ends(&line.curve).unwrap();
-            corners.push(a);
-            corners.push(b);
-        }
-        for c in &corners {
-            let meeting = corners
-                .iter()
-                .filter(|p| length(sub(**p, *c)) < 1e-12)
-                .count();
-            assert_eq!(meeting, 2);
-        }
+        // A line across it splits nothing: the square is still one curve.
+        let across = Curve::line([5.0, -3.0, 0.0], [5.0, 3.0, 0.0]).unwrap();
+        let lines = hidden_lines(&[], &[square, across], &top(), Options::default()).unwrap();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| l.visible));
+        let of_square: Vec<&DrawnLine> = lines.iter().filter(|l| l.source == 0).collect();
+        assert_eq!(of_square.len(), 1);
+        assert!(matches!(
+            &of_square[0].curve,
+            Curve::Polyline { points, closed: true } if points.len() == 4
+        ));
+        assert!((of_square[0].curve.length().unwrap() - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_polyline_is_split_only_where_its_visibility_changes() {
+        // An L whose first side passes under a box from x 4 to 6.
+        let corner =
+            Curve::polyline(vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]], false).unwrap();
+        let over = Body::cuboid([4.0, -2.0, 5.0], [2.0, 4.0, 1.0]).unwrap();
+        let lines = hidden_lines(&[over], &[corner], &top(), Options::default()).unwrap();
+        let of_line: Vec<DrawnLine> = lines.into_iter().filter(|l| l.source == 1).collect();
+        assert_eq!(count(&of_line, true), 2);
+        assert_eq!(count(&of_line, false), 1);
+        assert!((total(&of_line, true) - 18.0).abs() < 1e-9);
+        assert!((total(&of_line, false) - 2.0).abs() < 1e-9);
+        // The visible part past the box keeps its corner, in one curve.
+        assert!(of_line.iter().any(|l| l.visible
+            && matches!(&l.curve, Curve::Polyline { points, closed: false } if points.len() == 3)));
     }
 
     #[test]

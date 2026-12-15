@@ -127,7 +127,7 @@ fn near_step(p: vec2<i32>, step: vec2<i32>, wide: i32) -> bool {
 /// opaque picture holds everywhere (Bevy's previews too), then a quarter less for each kind.
 pub(crate) fn kind_mark(kind: crate::FaceKind) -> f32 {
     match kind {
-        crate::FaceKind::Given => 1.0,
+        crate::FaceKind::Given | crate::FaceKind::Annotation => 1.0,
         crate::FaceKind::Nurbs => 0.75,
         crate::FaceKind::Mesh => 0.5,
         crate::FaceKind::Subd => 0.25,
