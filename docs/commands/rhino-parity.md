@@ -53,7 +53,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
+| Contour | partly | Options to come: `JoinCurves` |
 | Section | done |  |
 | Intersect | done |  |
 | DupEdge | done | |
