@@ -50,7 +50,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
-| Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
+| Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
@@ -127,20 +127,20 @@ Written on 12 November 2026 from the Rhino 8 command list.
 
 | Rhino command | Status | Note |
 |---|---|---|
-| Box | partly | Options to come: `Diagonal`, `Cube`, `3Point`, `EdgeMidpoint`, `Vertical` |
+| Box | partly | Options to come: `Diagonal`, `3Point`, `EdgeMidpoint`, `Vertical` |
 | Sphere | partly | Options to come: `3Point`, `Tangent`, `AroundCurve`, `4Point`, `FitPoints` |
 | Cylinder | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Cone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | TruncatedCone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Torus | partly | Options to come: `Vertical`, `2Point`, `3Point`, `Tangent`, `AroundCurve`, `Diameter`, `FixInnerRadius` |
 | Tube | partly | Options to come: `DirectionConstraint`, `Cap` |
-| Pyramid | partly | Options to come: `Star`, `Edge`, `Vertical` |
+| Pyramid | partly | Options to come: `Edge`, `Vertical` |
 | Ellipsoid | partly | Options to come: `Corner`, `Diameter`, `FromFoci`, `AroundCurve` |
 | Paraboloid | partly | Options to come: `Vertex`, `MarkFocus`, `Solid` |
 | ExtrudeSrf | partly | Straight out of the construction plane; `Direction`, `Solid=No`, `ToBoundary` and `SetBasePoint` to come |
 | Cap | done | Curva's own (`planar-capping`): solidcore leaves capped shells hollow |
 | BooleanUnion | partly | Options to come: `MergeCoplanarFaces` |
-| BooleanDifference | partly | Options to come: `DeleteCutters` |
+| BooleanDifference | done | |
 | BooleanIntersection | done | |
 | BooleanSplit | done | |
 | FilletEdge | partly | Options to come: `ShowRadius`, `NextRadius`, `ChainEdges`, `FaceEdges`, `PreviousEdgeSelection`, `TrimAndJoin`, `RailType`, `AddHandle`, `RemoveHandle`, `SetAll`, `LinkHandles` |
@@ -169,7 +169,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Orient | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
 | Orient3Pt | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
 | Array | partly | Options to come: `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
-| ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview`, `StepAngle`, `Rotate`, `ZOffset` |
+| ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview` |
 | ArrayCrv | partly | Options to come: `Basepoint`, `Items`, `Distance`, `Orientation` |
 | ArrayLinear | done | |
 | Align | partly | Options to come: `ToPoint`, `ToLine` |

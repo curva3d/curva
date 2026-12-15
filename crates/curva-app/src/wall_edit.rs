@@ -7,10 +7,11 @@ use crate::*;
 use curva_architecture::builder;
 use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::walls::{WALL_TYPE, move_corner};
-use curva_document::Document;
 use curva_document::opo::PATH;
+use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use curva_kernel::{Body, Curve};
+use std::collections::HashSet;
 
 /// Which side of a door an arrow flips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,15 +22,13 @@ pub(crate) enum DoorSide {
     Swing,
 }
 
-/// The walls in the document, by id.
+/// The walls in the document, by id. Each object is read where it stands: looking each up by its
+/// id searches all of them again, which cost about two seconds a frame on 60,000 objects (#1190).
 pub(crate) fn walls(doc: &Document) -> Vec<u64> {
     doc.state()
         .objects
         .iter()
-        .filter(|o| {
-            doc.opo_object(o.id)
-                .is_some_and(|x| x.opo_type == WALL_TYPE)
-        })
+        .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == WALL_TYPE))
         .map(|o| o.id)
         .collect()
 }
@@ -198,7 +197,11 @@ impl Curva {
     /// The corners of the selected walls, with their plan points, as screen points in the pane.
     fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Point, [f64; 2])> {
         let camera = self.panes[pane].camera;
-        let selected = self.doc.selection();
+        // Nothing selected is the usual case, and then no wall need be looked for.
+        let selected: HashSet<u64> = self.doc.selection().into_iter().collect();
+        if selected.is_empty() {
+            return Vec::new();
+        }
         walls(&self.doc)
             .into_iter()
             .filter(|wall| selected.contains(wall))
@@ -210,10 +213,13 @@ impl Curva {
     /// The arrows of the selected doors: the hinge and the swing, on screen.
     fn door_arrows(&self, pane: usize, size: [f64; 2]) -> Vec<(u64, DoorSide, [f64; 2])> {
         let camera = self.panes[pane].camera;
-        let selected = self.doc.selection();
+        let selected: HashSet<u64> = self.doc.selection().into_iter().collect();
         let mut arrows = Vec::new();
-        for door in selected {
-            let Some(object) = self.doc.opo_object(door) else {
+        // One pass over the objects, not one search of them for each selected id.
+        let objects = self.doc.state().objects.iter();
+        for entry in objects.filter(|o| selected.contains(&o.id)) {
+            let door = entry.id;
+            let Shape::Opo(object) = &entry.shape else {
                 continue;
             };
             let Some(host) = object.host.filter(|_| object.opo_type == DOOR_TYPE) else {
@@ -385,6 +391,22 @@ mod tests {
 
     fn path(doc: &Document, wall: u64) -> Vec<Point> {
         doc.opo_object(wall).expect("a wall").inputs[PATH].clone()
+    }
+
+    /// Looking each object up by its id took about two seconds a frame on this many (#1190), and
+    /// far longer in a test build; reading each where it stands takes milliseconds.
+    #[test]
+    fn the_walls_of_a_large_model_are_found_in_one_pass() {
+        let (mut doc, a, b) = two_walls();
+        for i in 0..60_000 {
+            doc.add(Curve::Point {
+                at: [f64::from(i), 0.0, 0.0],
+            });
+        }
+        let started = std::time::Instant::now();
+        assert_eq!(walls(&doc), vec![a, b]);
+        let taken = started.elapsed();
+        assert!(taken.as_secs_f64() < 2.0, "{taken:?}");
     }
 
     #[test]

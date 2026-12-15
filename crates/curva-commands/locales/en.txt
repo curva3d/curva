@@ -338,7 +338,9 @@ ui.kind.surface = Surface
 prompt.arraypolar.objects = Select objects to array, then press Enter
 prompt.arraypolar.centre = Center of polar array
 prompt.arraypolar.items = Number of items
-prompt.arraypolar.fill = Angle to fill, Enter for 360
+prompt.arraypolar.fill = Angle to fill, Enter for 360 (Rotate={0}  ZOffset={1}  StepAngle)
+prompt.arraypolar.step = Step angle, Enter to go round evenly (Rotate={0}  ZOffset={1})
+prompt.arraypolar.zoffset = Z axis offset distance
 error.bad_items = The number of items must be a whole number of at least 2.
 error.bad_fill = The angle to fill must be between -360 and 360, and not 0.
 done.select = Selected {0} objects.
@@ -1519,6 +1521,7 @@ done.meshpatch_left_out = Made {0} meshes. Left out {1} of the curves chosen: on
 prompt.quadrangulatemesh.objects = Select meshes to quadrangulate, then press Enter
 done.quadrangulatemesh = Made {0} quads.
 prompt.extractmeshfaces.faces = Select mesh faces
+prompt.extractmeshpart.faces = Select faces or change option, press Enter to accept
 prompt.extractmeshedges.mesh = Select mesh
 done.extractmeshfaces = Extracted {0} faces.
 prompt.extractconnectedmeshfaces.face = Select face
@@ -1556,6 +1559,7 @@ prompt.collapsemeshfacesbyaspectratio.options = Change option or press Enter to 
 prompt.collapsemeshfacesbyedgelength.objects = Select meshes, then press Enter
 prompt.collapsemeshfacesbyedgelength.options = Change option or press Enter to accept
 done.collapsemeshfaces = Collapsed {0} faces.
+done.collapsemeshedges = Collapsed {0} edges.
 prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.

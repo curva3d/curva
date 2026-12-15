@@ -430,6 +430,7 @@ mod tests {
         "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
+        "ExtractMeshPart",
         "ExtractConnectedMeshFaces",
         "ExtractMeshFacesByArea",
         "ExtractMeshFacesByAspectRatio",
