@@ -34,6 +34,17 @@ impl Value for f32 {
     }
 }
 
+/// Blank for none: a style copied from nothing.
+impl Value for Option<String> {
+    fn write(&self) -> String {
+        self.clone().unwrap_or_default()
+    }
+    fn read(text: &str) -> Option<Self> {
+        let text = text.trim();
+        Some((!text.is_empty()).then(|| text.to_owned()))
+    }
+}
+
 impl Value for String {
     fn write(&self) -> String {
         self.clone()

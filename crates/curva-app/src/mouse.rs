@@ -314,25 +314,25 @@ impl Curva {
         let camera = &self.panes[pane].camera;
         let painter = ui.painter_at(viewport);
         let on_screen = |p: Point| {
+            let origin = [f64::from(viewport.min.x), f64::from(viewport.min.y)];
             camera
                 .project(p, size)
-                .map(|at| viewport.min + egui::vec2(at[0] as f32, at[1] as f32))
+                .map(|at| [origin[0] + at[0], origin[1] + at[1]])
         };
         let faint = theme::ACCENT.gamma_multiply(0.45);
         let reach = camera.distance * 20.0;
         for (point, direction) in self.guides(pane, false).lines() {
             let end = |sign: f64| std::array::from_fn(|i| point[i] + direction[i] * reach * sign);
             if let (Some(a), Some(b)) = (on_screen(end(-1.0)), on_screen(end(1.0))) {
-                painter.extend(egui::Shape::dashed_line(
-                    &[a, b],
-                    egui::Stroke::new(1.0, faint),
-                    6.0,
-                    4.0,
-                ));
+                let stroke = egui::Stroke::new(1.0, faint);
+                if let Some(line) = screen_lines::in_view(viewport, [a, b]) {
+                    painter.extend(egui::Shape::dashed_line(&line, stroke, 6.0, 4.0));
+                }
             }
         }
         for point in &self.mouse.held {
-            if let Some(at) = on_screen(*point) {
+            if let Some([x, y]) = on_screen(*point) {
+                let at = egui::pos2(x as f32, y as f32);
                 painter.circle_filled(at, 3.5, theme::ACCENT);
             }
         }
@@ -454,6 +454,15 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Double-clicking a wall or door selects it, so its settings show in Properties.
+        if self.opo_double_click(pane, response, size) {
+            self.panes[pane].gestures.drop_press();
+            return;
+        }
+        // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
+        if self.wall_edit_gesture(ui, pane, response, size) {
+            return;
+        }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
         if response.secondary_clicked() {
             self.enter_requested = true;
@@ -567,54 +576,6 @@ impl Curva {
                 self.pick_objects(picking, from, to);
             }
         }
-    }
-
-    /// Moves the view: Ctrl + right-drag zooms about where the drag began (dragging up comes
-    /// closer), a middle drag or Shift + right-drag pans (a right drag too in a parallel view), a
-    /// right drag orbits, and the wheel zooms towards the mouse.
-    pub(crate) fn navigate(
-        &mut self,
-        ui: &egui::Ui,
-        pane: usize,
-        response: &egui::Response,
-        size: [f64; 2],
-    ) {
-        // Not `drag_delta`: egui holds that back for the first 6 points to tell a click from a
-        // drag, and only the left button clicks here. The view must move from the first pixel.
-        let (delta, shift, ctrl, middle, right, pressed) = ui.input(|input| {
-            (
-                input.pointer.delta(),
-                input.modifiers.shift,
-                input.modifiers.command,
-                input.pointer.middle_down(),
-                input.pointer.secondary_down(),
-                input.pointer.press_origin(),
-            )
-        });
-        let (dx, dy) = (f64::from(delta.x), f64::from(delta.y));
-        if response.is_pointer_button_down_on() {
-            self.active = pane;
-            let plane = self.panes[pane].plane;
-            let origin = response.rect.min;
-            let about = pressed.and_then(|at| {
-                let offset = at - origin;
-                let screen = [f64::from(offset.x), f64::from(offset.y)];
-                self.panes[pane].camera.plane_point(screen, size, &plane)
-            });
-            let camera = &mut self.panes[pane].camera;
-            if right && ctrl {
-                if let Some(about) = about {
-                    camera.zoom_about((dy * ZOOM_DRAG_SPEED).exp(), about);
-                } else {
-                    camera.zoom((dy * ZOOM_DRAG_SPEED).exp());
-                }
-            } else if middle || (right && (shift || camera.is_parallel())) {
-                camera.pan(dx, dy, size[1]);
-            } else if right {
-                camera.orbit(dx, dy);
-            }
-        }
-        self.scroll_navigate(ui, pane, response, size);
     }
 
     /// A command is asking for faces, so a click or a box from `from` to `to` picks faces, not

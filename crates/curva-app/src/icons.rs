@@ -20,6 +20,7 @@ mod organising;
 pub(crate) mod panels;
 mod selection;
 mod solids;
+mod subd_edit;
 mod surfaces;
 mod transforms;
 mod views;

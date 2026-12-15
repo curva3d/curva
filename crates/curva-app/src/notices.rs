@@ -10,6 +10,8 @@ pub(crate) struct Startup {
     pub(crate) left_behind: Option<std::path::PathBuf>,
     /// Pictures of the window being taken (`--ui-pictures`).
     pub(crate) ui_pictures: Option<crate::ui_pictures::UiPictures>,
+    /// The self-driven checks of the window (`--ui-checks`), while they run.
+    pub(crate) ui_checks: Option<crate::ui_checks::UiChecks>,
     /// Whether this run only takes pictures, so it keeps none of its layout or settings.
     pub(crate) pictures_run: bool,
     /// The answer of the check for updates, while it is under way.
@@ -54,7 +56,7 @@ impl Notice {
 }
 
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
-fn append_to_log(line: &str) {
+pub(crate) fn append_to_log(line: &str) {
     use std::io::Write;
     let Some(folder) = recovery::app_folder() else {
         return;
@@ -148,6 +150,7 @@ impl Curva {
     pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
         self.receive_update(ui.ctx());
         self.say_bevy_failure();
+        self.show_document_notes();
         let now = ui.input(|input| input.time);
         let mut clicked = None;
         for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
@@ -191,6 +194,15 @@ impl Curva {
 
     /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
     /// views' surfaces, if it has (#1028).
+    /// Shows the notices the document said (`log_file::say`), such as a wall that could not be
+    /// rebuilt, in the command bar, worded from the text catalogue. Their details are in the log.
+    fn show_document_notes(&mut self) {
+        for (key, values) in curva_document::log_file::take_said() {
+            let line = self.text.render(&Message::with(key, values));
+            self.notices.push(Notice::new(line, NoticeAction::None));
+        }
+    }
+
     fn say_bevy_failure(&mut self) {
         if self.startup.bevy_failure_said {
             return;
@@ -293,6 +305,7 @@ impl Curva {
             match recovery::restore(&file) {
                 Ok(doc) => {
                     self.doc.replace_with(doc);
+                    self.doc.mark_unsaved();
                     self.drawn = None;
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);

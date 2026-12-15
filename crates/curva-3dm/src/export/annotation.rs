@@ -24,7 +24,7 @@ pub(super) fn hatch(
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let flat = c.mapped_affine(into).map_err(|e| e.0)?;
+            let flat = c.mapped_affine_keeping_kind(into).map_err(|e| e.0)?;
             Ok((i == 0, flat2(curve(&flat)?)))
         })
         .collect::<Result<Vec<_>, String>>()?;

@@ -20,7 +20,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 
 | Rhino command | Status | Note |
 |---|---|---|
-| Line | partly | Options to come: `Normal`, `Angled`, `Vertical`, `FourPoint`, `Bisector`, `Perpendicular`, `Tangent`, `Extension` |
+| Line | partly | Options to come: `Extension` |
 | Lines | partly | Options to come: `BothSides` |
 | Polyline | partly | Options to come: `Helpers`, `Length`, `Mode`, `Direction`, `ThroughPoint`, `Center`, `PersistentClose` |
 | Curve | partly | Options to come: `AutoClose`, `PersistentClose`, `Sharp` |
@@ -31,12 +31,12 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Circle | partly | Options to come: `Deformable`, `Radius`, `AroundCurve`, `FitPoints`, `Tangent`, `Vertical`, `Orientation`, `Circumference`, `Area` |
 | Arc | partly | Options to come: `Center`, `Tilted`, `Length`, `Midpoint`, `Deformable`, `Direction`, `ThroughPoint`, `Tangent`, `Extension` |
 | Ellipse | partly | Options to come: `Deformable`, `Vertical`, `FromFoci`, `MarkFoci`, `AroundCurve` |
-| Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve`, `Rounded` |
+| Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve` |
 | Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
 | Points | partly | Options to come: `MarkPoints` |
-| Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
-| Spiral | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch`, `ReverseTwist`, `Diameter` |
+| Helix | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch` |
+| Spiral | partly | Options to come: `Vertical`, `AroundCurve`, `Pitch` |
 | Conic | partly | Rho is typed; `Perpendicular`, `Tangent` and a point to pass through to come |
 | Parabola | partly | Options to come: `Vertex`, `Marks`, `FocusMarks`, `HalfParabola` |
 | Hyperbola | partly | From the centre only; `FromFocus`, `Coefficients`, `Vertices` and `Marks` to come |
@@ -44,13 +44,13 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | TweenCurves | partly | Options to come: `Number`, `OutputLayer`, `MatchMethod`, `SampleNumber`, `Flip` |
 | BlendCrv | partly | Joins the nearest ends; `G3`, `G4` and `Edges` to come |
 | Divide | partly | Options to come: `Length`, `EqualChordLength`, `Split`, `DeleteRemainder`, `MarkEnds`, `GroupOutput` |
-| Offset | partly | Options to come: `Loose`, `Corner`, `Trim`, `Tolerance`, `InCPlane`, `Cap`, `OutputLayer` |
-| OffsetMultiple | partly | Options to come: `Corner`, `BothSides` |
+| Offset | partly | Options to come: `Tolerance`, `InCPlane`. `Trim` (on by default, as Rhino's) takes away the loops that an open curve's offset crosses itself with. Typed off, Curva keeps today's output, which is not Rhino's off: Rhino's keeps the loops, and the spikes on a step too. A closed curve that crosses itself is not trimmed by Curva. For two 3 m rooms joined by a 200 wide passage, offset 150 inward, Rhino and Curva both give two closed curves, one per room; other closed shapes are not measured yet. `Loose` for lines and polylines only, not with a round `Cap`; a `Loose` copy is not trimmed by Curva, and Rhino's is the same with `Trim` on or off (for the bow, both give 36.56, as Curva's does). Where an offset leaves nothing, Curva refuses with "that distance is too large for this curve"; Rhino gives nothing, with no message |
+| OffsetMultiple | partly | Options to come: none. As Rhino's does, an open curve's copy always loses the loops it crosses itself with; there is no `Trim` option here |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
 | Fillet | done | NURBS curves included, as Rhino 8 rounds them; `Dynamic` asks for the radius once both curves are picked, for that run only (#845) |
 | FilletCorners | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Chamfer | done | NURBS curves included, as Rhino 8 chamfers them (#845) |
-| Project | partly | Along the construction plane's normal; `Loose` and `DeleteInput` to come |
+| Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
@@ -78,7 +78,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | RemoveControlPoint | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOn | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOff | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| SetPt | partly | Options to come: `Copy` |
+| SetPt | partly | Options to come: `Alignment`. `Copy` is in and repeats until Enter |
 | Smooth | partly | Options to come: `SmoothX`, `SmoothY`, `SmoothZ`, `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
 | Fair | done |  |
 | Dir | partly | Options to come: `FlipAll`, `UReverse`, `VReverse`, `SwapUV` |
@@ -103,7 +103,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | ExtrudeCrvTapered | partly | Options to come: `Direction`, `DeleteInput`, `FlipAngle` |
 | ExtrudeCrvAlongCrv | partly | Options to come: `DeleteInput`, `SubCurve` |
 | ExtrudeCrvToPoint | partly | Smooth curves close to a tip a ten-thousandth of their size, not a single point; `DeleteInput` to come |
-| Revolve | partly | Options to come: `AskForStartAngle`, `Deformable`, `PointCount`, `SplitAtTangents` |
+| Revolve | partly | Options to come: `Deformable`, `PointCount`, `SplitAtTangents` |
 | RailRevolve | partly | The surface passes through the profile at 72 angles and is skinned between them; `ScaleHeight` to come |
 | Loft | partly | Options to come: `Point`, `Style`, `Closed`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit` |
 | Sweep1 | partly | Options to come: `ChainEdges`, `Point`, `FrameStyle`, `Closed`, `GlobalShapeBlending`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections` |
@@ -127,20 +127,20 @@ Written on 12 November 2026 from the Rhino 8 command list.
 
 | Rhino command | Status | Note |
 |---|---|---|
-| Box | partly | Options to come: `Diagonal`, `Cube`, `3Point`, `EdgeMidpoint`, `Vertical` |
+| Box | partly | Options to come: `Diagonal`, `3Point`, `EdgeMidpoint`, `Vertical` |
 | Sphere | partly | Options to come: `3Point`, `Tangent`, `AroundCurve`, `4Point`, `FitPoints` |
 | Cylinder | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Cone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | TruncatedCone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Torus | partly | Options to come: `Vertical`, `2Point`, `3Point`, `Tangent`, `AroundCurve`, `Diameter`, `FixInnerRadius` |
-| Tube | partly | Options to come: `DirectionConstraint`, `Diameter`, `WallThickness`, `Cap` |
-| Pyramid | partly | Options to come: `Star`, `Edge`, `Vertical` |
+| Tube | partly | Options to come: `DirectionConstraint`, `Cap` |
+| Pyramid | partly | Options to come: `Edge`, `Vertical` |
 | Ellipsoid | partly | Options to come: `Corner`, `Diameter`, `FromFoci`, `AroundCurve` |
 | Paraboloid | partly | Options to come: `Vertex`, `MarkFocus`, `Solid` |
 | ExtrudeSrf | partly | Straight out of the construction plane; `Direction`, `Solid=No`, `ToBoundary` and `SetBasePoint` to come |
 | Cap | done | Curva's own (`planar-capping`): solidcore leaves capped shells hollow |
 | BooleanUnion | partly | Options to come: `MergeCoplanarFaces` |
-| BooleanDifference | partly | Options to come: `DeleteCutters` |
+| BooleanDifference | done | |
 | BooleanIntersection | done | |
 | BooleanSplit | done | |
 | FilletEdge | partly | Options to come: `ShowRadius`, `NextRadius`, `ChainEdges`, `FaceEdges`, `PreviousEdgeSelection`, `TrimAndJoin`, `RailType`, `AddHandle`, `RemoveHandle`, `SetAll`, `LinkHandles` |
@@ -159,17 +159,17 @@ Written on 12 November 2026 from the Rhino 8 command list.
 |---|---|---|
 | Move | partly | Options to come: `Normal` |
 | Copy | partly | Options to come: `FromLastPoint`, `UseLastDistance`, `UseLastDirection` |
-| Rotate | partly | Options to come: `UseLastCenter` |
-| Rotate3D | partly | Options to come: `SurfaceNormal`, `UseLastAxis`, `Copy` |
-| Scale | partly | Options to come: `Rigid` |
-| Scale1D | partly | Options to come: `Copy`, `Rigid` |
-| Scale2D | partly | Options to come: `Copy`, `Rigid` |
-| ScaleNU | partly | Options to come: `Rigid`, `WorldCoordinates` |
+| Rotate | partly | Options to come: none; a typed angle at the second reference point is not accepted yet |
+| Rotate3D | partly | Options to come: `SurfaceNormal` |
+| Scale | partly | Options to come: none; a typed distance at the second reference point is not accepted yet |
+| Scale1D | done | `Copy`, `Rigid`, and `XAxis`, `YAxis`, `ZAxis` for the direction after a typed factor |
+| Scale2D | partly | Options to come: none; a typed number at the second reference point is not checked yet |
+| ScaleNU | partly | Options to come: none; the reference-point form for X is not accepted yet |
 | Mirror | partly | Options to come: `3Point`, `ZAxis`, `Object` |
-| Orient | partly | Options to come: `Copy`, `Scale` |
-| Orient3Pt | partly | Options to come: `Copy`, `Scale` |
-| Array | partly | Options to come: `Mode`, `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
-| ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview`, `StepAngle`, `Rotate`, `ZOffset` |
+| Orient | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
+| Orient3Pt | partly | `Copy` and `Scale` are in; Copy repeats until Enter |
+| Array | partly | Options to come: `Number`, `XNumber`, `YNumber`, `ZNumber`, `Preview`, `Spacing`, `XSpacing`, `YSpacing`, `ZSpacing` |
+| ArrayPolar | partly | Options to come: `Axis`, `UseLastAxis`, `Preview` |
 | ArrayCrv | partly | Options to come: `Basepoint`, `Items`, `Distance`, `Orientation` |
 | ArrayLinear | done | |
 | Align | partly | Options to come: `ToPoint`, `ToLine` |

@@ -6,6 +6,19 @@
 
 pub mod builder;
 pub mod convert;
+mod corner_geometry;
+mod corner_heights;
 pub mod doors;
+mod hatch_defs;
+pub mod ifc;
+pub mod ifc_format;
+mod ifc_storeys;
 mod joins;
+pub mod levels;
+pub mod settings;
+pub mod wall_types;
 pub mod walls;
+pub mod windows;
+
+#[cfg(test)]
+mod conformance;

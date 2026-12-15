@@ -32,6 +32,13 @@ pub enum OptionKind {
         /// Whether zero is allowed, as for a fillet's radius.
         zero: bool,
     },
+    /// A length of either sign, typed after choosing it: a positive one is to the left of the
+    /// drawn line and a negative one to its right, zero is the line itself; remembered between
+    /// runs. Read like [`OptionKind::Distance`] but with no sign check.
+    SignedDistance {
+        /// Its value until another is typed.
+        default: f64,
+    },
     /// Two lengths, both more than zero, typed one after the other when it is chosen, such as
     /// Chamfer's `Distances=1,2`; remembered between runs. The second is
     /// [`Context::second_number`].
@@ -54,6 +61,11 @@ pub enum OptionKind {
     /// `UseLastCenter`: offered only by a step that lists it ([`StepDef::offering`]), once there
     /// is such a point, and choosing it answers that step with the point.
     Last,
+    /// The line that its two steps were answered with when the command last finished, as
+    /// Rhino's Rotate3D offers `UseLastAxis`: offered only by the first of the two steps
+    /// ([`StepDef::offering`]), once there is such a line, and choosing it answers both steps
+    /// with its ends, as [`OptionKind::Last`] answers one.
+    LastLine,
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
@@ -106,6 +118,17 @@ impl OptionDef {
         }
     }
 
+    /// An option giving its first step the line its two steps were answered with last time
+    /// ([`OptionKind::LastLine`]).
+    #[must_use]
+    pub const fn last_line(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::LastLine,
+            per: None,
+        }
+    }
+
     /// The same number option, remembered for each value of the name option `by`, starting at
     /// the value `starting` gives for it, as Rhino's MeshSphere keeps `Subdivisions` per style
     /// (Quad 2, Triangle 1).
@@ -153,6 +176,17 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Distance { default, zero },
+            per: None,
+        }
+    }
+
+    /// A length of either sign ([`OptionKind::SignedDistance`]): a positive one is to the left of the
+    /// drawn line, a negative one to its right.
+    #[must_use]
+    pub const fn signed_distance(name: &'static str, default: f64) -> Self {
+        Self {
+            name,
+            kind: OptionKind::SignedDistance { default },
             per: None,
         }
     }

@@ -32,7 +32,8 @@ Rhino starts with every snap off. These start on so snaps can be judged straight
 
 ## 3. Also in this piece of work
 
-- `New` asks for confirmation when the model has objects, because it cannot be undone.
+- `New` and `Open` ask to save first when the model has unsaved changes (Yes, No, Cancel), as
+  Rhino 8 does, and so does closing the window (#996).
 - A script, `setup/install-shortcut.ps1`, installs Curva and makes a desktop shortcut.
 - `curva --orbit-benchmark --curves N` measures drawing and snapping on a scene of N circles.
 

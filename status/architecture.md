@@ -8,6 +8,77 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 15 December 2026: walls and levels
+
+**Merged:** corners (#1228), one wall per straight side, 3 m walls, the wall `Chain` option, the
+IFC wall Axis line, IFC export of the model (`Export` to `.ifc`, checked in VisualARQ with one
+storey), and levels (#1258, spec `docs/specs/levels.md`, all four steps).
+
+**Not yet checked by hand:** the Levels panel in the running app, and an IFC file with several
+storeys opened in another program.
+
+**Waiting on the owner:** approval of a windows spec (`docs/specs/windows.md`, on the local
+branch `windows-spec`, not pushed). Recommendation: approve. No code before that.
+
+**Next:** windows, once approved. #973 (the OPO study) and #1064 (IFC writer) look finished and
+need a check before closing.
+
+## 14 December 2026: wind-down before the move to a new project
+
+**Done today:**
+- **#1218** (base offset: the wall lifts with its doors, openings and IFC) merged to main at 10:19Z.
+- **Corners** (issue #1228, opened by the orchestrator with the owner's approval): corner pieces on
+  the branch `corner-cut` (local, not pushed yet). Done: the shared and standing-alone heights,
+  the corner points, the mitre and the outer-face cutters, the lengthened solid built from its own
+  scene, and which wall is lengthened. Also the door placement and void body extracted as plain
+  functions (pure move, no behaviour change). All 101 architecture tests pass on that branch.
+- **Hook** (`corner-cut-hook`, local): the call from `build_runs_on`. One existing builder test
+  fails on it until its expected volumes are corrected; that correction is on the orchestrator's
+  branch `corner-cut-test`, not pushed by this stream.
+
+**Figures (checked by probes, for the next session):**
+- 90° L, raised wall path 4000 (4115 mm lengthened, 230 thick, 2700 high, base 500): 8 faces,
+  17 edges, 11 vertices, volume 2,497,225,000 mm³ (4115 × 230 × 2700 − 58,190,000).
+- Ground wall path 2000 (2115 mm, base 0): 8 / 17 / 11, volume 1,255,225,000 mm³.
+- Removed by the mitre over the shared height (500 to 2700 mm): 58,190,000 mm³ (half of a
+  230 mm square, 26,450 mm², times 2200 mm).
+
+**Next, in order (when work resumes):**
+1. Doors in the corner solid: cut each door's opening (the void body, placed with
+   `doors::placement`) from the corner solid in world coordinates, with the depth from the main
+   scene's wall body. Tests: a door on the lengthened start, on the lengthened end, on a flipped
+   wall; volume = corner solid minus opening; a door near the corner that reaches into the wedge.
+2. P5: undo, height changed after joining, unequal thickness, a face line against a centre line,
+   60° and 120° corners (with the second cut on the neighbour's outer face).
+3. Merge the hook and the test correction into `corner` and open the corner PR (quote #1228).
+4. Owner's approved changes (not started, waiting on the owner's yes in chat): default height
+   3 m (one line in `walls.rs` plus tests); one wall per side (see the approach below).
+
+**Limits found today:**
+- Merging coplanar faces does nothing on the wedge union (`Body::faces_merged`, the MergeAllFaces
+  path). Repro for testing: `merge-repro.md` (not in the repo). The corner work therefore uses a
+  cut, not a union.
+- OPO joins walls in plan only (`join(walls)`, no per-end switch). A square end at a joint needs
+  the lengthened scene built by Curva.
+- The plan hatches at a height where one wall stands alone follow the main outline, not the
+  corner solid. Known limit in #1228.
+- Only walls centred on their path are handled by the corner solids. Three or more walls at a
+  point and curved walls are left as they are.
+
+**One wall per side (approach, not built):** each straight side of WallFromCurves, WallRectangle
+and a polyline becomes its own wall object, joined by OPO at the shared corners; the command makes
+all of them in one undo step; a corner is moved with the existing `move_corner`, so dragging one
+moves both; WallSetPath applies to one wall object (a multi-side wall is refused with a message,
+not split silently); a door is hosted on one side and measured along it; walls in 0.1.8 files load
+as they are; each side keeps its own values for Properties. Polyline paths in #1208 are kept.
+
+**Waiting on the owner:** the approval to change existing tests for the 3 m default and one wall
+per side (relayed by the orchestrator; the stream has not treated the relay as approval).
+
+**Notes on this PC only** (`C:\curva-scratch\architecture\`): `corner-cut-expectations.md` (the
+figures and the probes), `corner-heights.md` (the study and the cut design), `merge-repro.md` (the
+merge repro), `issue.md`.
+
 ## 7 December 2026: IFC library decided (decision 0031, #1064)
 
 **Done:**

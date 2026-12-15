@@ -1,5 +1,6 @@
 //! `Open`: replaces the model with one from a file, Curva's own or another program's.
 
+use super::save_first::{Gate, SaveFirst};
 use crate::commands::unexpected;
 use crate::{Answer, Command, Finish, Message, Request, Step, Working};
 use curva_document::Document;
@@ -9,6 +10,7 @@ use std::path::Path;
 /// The running command.
 #[derive(Default)]
 pub struct Open {
+    save_first: SaveFirst,
     /// A file to read once its format's options are given (issue #432).
     waiting: Option<String>,
 }
@@ -20,7 +22,25 @@ fn opened(doc: &mut Document, read: Result<(Document, Message), String>) -> Step
             doc.replace_with(model);
             Step::Done(Some(message))
         }
-        Err(error) => Step::Failed(Message::with("error.file", vec![error])),
+        Err(error) => Step::Failed(file_failed(error)),
+    }
+}
+
+/// The keys of the messages a DWG read gives in place of its own words (`curva_dxf`, and
+/// `locales/en.txt`): nothing read, not a DWG, cut off, or refused for another reason.
+const DWG_KEYS: [&str; 4] = [
+    "error.dwg_nothing_read",
+    "error.dwg_not_dwg",
+    "error.dwg_incomplete",
+    "error.dwg_unreadable",
+];
+
+/// The message for a file that could not be read: the key of its message when the format gives
+/// one (a DWG's, from `DWG_KEYS`), and otherwise its error, as the file error.
+pub(crate) fn file_failed(error: String) -> Message {
+    match DWG_KEYS.iter().find(|key| **key == error) {
+        Some(key) => Message::new(key),
+        None => Message::with("error.file", vec![error]),
     }
 }
 
@@ -56,6 +76,10 @@ pub(crate) fn options_asked(doc: &Document, text: &str) -> Option<Step> {
 
 impl Command for Open {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let answer = match self.save_first.gate(doc, answer, "note.open_kept") {
+            Gate::Go(answer) => answer,
+            Gate::Wait(step) => return *step,
+        };
         let text = match answer {
             None => {
                 return Step::Ask(Request::file_to_open(
@@ -90,6 +114,8 @@ impl Command for Open {
 
 #[cfg(test)]
 mod tests {
+    use super::{DWG_KEYS, file_failed};
+    use crate::Message;
     use crate::commands::run;
     use curva_document::Document;
 
@@ -134,9 +160,20 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(
             &mut doc,
-            &["line", "0,0", "1,0", "open", "no-such-file.curva"],
+            &["line", "0,0", "1,0", "open", "no", "no-such-file.curva"],
         );
         assert_eq!(doc.state().objects.len(), 1);
         assert!(!processor.is_running());
+    }
+
+    #[test]
+    fn a_dwg_message_is_shown_by_its_key_and_any_other_error_as_the_file_error() {
+        for key in DWG_KEYS {
+            assert_eq!(file_failed(key.to_owned()), Message::new(key));
+        }
+        assert_eq!(
+            file_failed("Unsupported CAD version".to_owned()),
+            Message::with("error.file", vec!["Unsupported CAD version".to_owned()])
+        );
     }
 }
