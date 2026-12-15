@@ -22,11 +22,27 @@ pub(super) fn windows() -> Vec<Step> {
         Step::Check("W1 the window is cut into the wall", |c, _, _| {
             volume(c, WALL_VOLUME - OPENING)
         }),
+        Step::Do("select the window", select_window),
+        Step::Click(Spot::Tab(layout::Piece::Properties), false),
+        Step::Wait(SETTLE),
+        Step::Picture("window-properties.png"),
         Step::Command("undo"),
         Step::Check("W2 one undo takes the window out again", |c, _, _| {
             volume(c, WALL_VOLUME)
         }),
     ]
+}
+
+fn select_window(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, String> {
+    let id = c
+        .doc
+        .state()
+        .objects
+        .last()
+        .map(|o| o.id)
+        .ok_or("no window")?;
+    c.doc.select(&[id]);
+    Ok(format!("selected object {id}"))
 }
 
 fn volume(c: &Curva, wanted: f64) -> Result<String, String> {
