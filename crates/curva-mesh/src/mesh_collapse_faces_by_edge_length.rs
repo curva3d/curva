@@ -1,42 +1,24 @@
-//! CollapseMeshFacesByEdgeLength: each face with a short enough edge, or a long enough one, is
-//! collapsed, visiting the faces from the last to the first, as CollapseMeshFacesByArea does (see
-//! mesh_collapse_faces_by_area.rs in the same stream).
+//! CollapseMeshFacesByEdgeLength: Rhino 8 collapses the edges that pass the length test, not whole
+//! faces (worked out on 15 December 2026, headless, through `Mesh.CollapseFacesByEdgeLength`).
 //!
-//! Measured in Rhino 8 on 12 December 2026, headless, through the RhinoCommon method
-//! `Mesh.CollapseFacesByEdgeLength(bGreaterThan, edgeLength)`. The command's own prompt and defaults are
-//! **to confirm on screen**.
-//!
-//! - **Less than:** a face collapses when its shortest edge is at most `edgeLength`. A triangle with
-//!   sides 1, 1 and 1.5 collapsed at 1.0 and at 1.2; one with sides 3, 4 and 5 collapsed at 3.0.
-//! - **Greater than:** a face collapses when its longest edge is at least `edgeLength`. A 3-4-5 triangle
-//!   collapsed at 5.0 (equal) and a 1-1-1.5 triangle at 1.2.
-//! - **Zero or negative:** in less mode nothing collapses. In greater mode 0 collapses every face.
-//! - **Lone faces:** a face that shares no point with another is removed with its points, as in
-//!   CollapseMeshFacesByArea: a 1-1-1.5 triangle at 1.2 beside a 3-4-5 triangle leaves the 3-4-5 with 3
-//!   points.
-//! - **Every face qualifying:** when the faces share no points (lone triangles), Rhino leaves an empty
-//!   mesh and returns -2 with "Output mesh is invalid." (measured on one and on two 1-1-1.5 triangles at
-//!   1.2). Curva returns no mesh (`None`). A connected mesh keeps a face: on the strip at less 1.2, where
-//!   every face qualifies, Rhino returned 4 and left one face and 3 points, as Curva does. The remaining
-//!   triangle differs: Rhino leaves (0,0), (3,0), (1,1); Curva leaves (0,0), (1,1), (0,1).
-//! - **The count:** Rhino's return is not the number of faces removed, and the two do not always agree.
-//!   Strip at greater 2.5: Rhino 3, Curva 3. Strip at less 1.2: Rhino 4, Curva 5. For an emptied mesh
-//!   Rhino returns -2, which is not a count. Curva returns the faces that went.
-//! - **Connected faces:** a face is merged into its last corner, from the last face to the first, as in
-//!   the area command. On the strip at greater 2.5 this matches Rhino: the two 4.12-long faces go, and
-//!   the face that then repeats a point goes too, leaving 3 faces and 5 points on the same points as
-//!   Rhino. The merge rule is not Rhino's in general: the area module records a four-triangle fan that
-//!   it does not match.
-//! - **Not measured:** quads (Rhino's edge test on them is unknown here).
+//! - **Order:** the mesh's edges by their point numbers, each tried once.
+//! - **Which point stays:** the lower numbered one, unless only the other is on the border. It does
+//!   not move.
+//! - **Shorter than:** at most the length, measured when the edge is tried. Against Rhino this gave
+//!   the same mesh on 126 of 128 jittered grids of quads and triangles.
+//! - **Longer than:** at least the length, measured before anything moves. A known difference: the
+//!   same mesh as Rhino on about 70 of 100 jittered grids.
+//! - **Faces:** a face that loses a corner stays as a triangle; with fewer than three it goes.
+//! - **The count** is the edges collapsed.
 
-use crate::mesh::NewCorner;
+use crate::mesh_collapse_common::with_points_joined;
 use crate::{Mesh, Point};
+use std::collections::BTreeSet;
 
 impl Mesh {
-    /// The mesh with each face collapsed whose shortest edge is at most `edge_length` (or, when
-    /// `greater_than`, whose longest edge is at least it), visiting the faces from the last to the first,
-    /// and the number of faces that went. `None` when no mesh is left: every face qualified and no two
-    /// faces share a point. See the module notes.
+    /// The mesh with the edges collapsed that are at most `edge_length` long (or, when
+    /// `greater_than`, at least that long), and the number of edges collapsed. `None` when no face
+    /// is left. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-edge-length
     pub fn with_faces_collapsed_by_edge_length(
@@ -44,119 +26,125 @@ impl Mesh {
         greater_than: bool,
         edge_length: f64,
     ) -> (Option<Self>, usize) {
-        // Rhino empties a mesh whose faces share no points when they all qualify. A connected mesh
-        // keeps a face, as Rhino leaves one on the strip.
-        let lone_only = shares_no_points(self);
-        let mut mesh = self.clone();
+        let mut joining = Joining::of(self);
+        // The edges in the order of their point numbers, each tried once.
+        let edges: BTreeSet<(u32, u32)> = self
+            .faces()
+            .flat_map(|f| (0..f.len()).map(move |i| pair(f[i], f[(i + 1) % f.len()])))
+            .collect();
+        let points = self.vertices();
         let mut collapsed = 0;
-        for face in (0..self.face_count()).rev() {
-            // Faces that went with an earlier merge leave their places empty: a place past the last face
-            // has nothing to visit.
-            if face >= mesh.face_count() || !qualifies(&mesh, face, greater_than, edge_length) {
+        for (first, second) in edges {
+            let (a, b) = (joining.now(first), joining.now(second));
+            if a == b || joining.uses(a, b) == 0 {
                 continue;
             }
-            if mesh.face_count() == 1 {
-                if lone_only {
-                    // The last face goes with the others, and no mesh is left.
-                    return (None, collapsed + 1);
-                }
+            // The longer edges are picked by their lengths at the start, the shorter ones by
+            // their lengths now.
+            let passes = if greater_than {
+                distance(points[first as usize], points[second as usize]) >= edge_length
+            } else {
+                distance(points[a as usize], points[b as usize]) <= edge_length
+            };
+            if !passes {
                 continue;
             }
-            let (next, gone) = merged_into_last_corner(&mesh, face);
-            // A merge that would take every face is not made: the connected mesh keeps one.
-            if next.face_count() == 0 {
-                continue;
+            let (mut stays, mut goes) = pair(a, b);
+            if joining.on_border(goes) && !joining.on_border(stays) {
+                std::mem::swap(&mut stays, &mut goes);
             }
-            mesh = next;
-            collapsed += gone;
+            joining.join(goes, stays);
+            collapsed += 1;
         }
-        (Some(mesh), collapsed)
+        let place: Vec<u32> = (0..self.vertex_count() as u32)
+            .map(|v| joining.now(v))
+            .collect();
+        let mesh = with_points_joined(self, &place);
+        ((mesh.face_count() > 0).then_some(mesh), collapsed)
     }
 }
 
-// The helpers below are free functions, not methods, so this module's names cannot clash with the
-// methods of other collapse modules on `Mesh`. `shares_no_points` and `merged_into_last_corner` repeat
-// those in mesh_collapse_faces_by_area.rs; one copy should move to a shared place once both have landed.
+/// The faces of a mesh while its points are joined one edge at a time.
+struct Joining {
+    /// Each face's points now; empty once the face has gone.
+    faces: Vec<Vec<u32>>,
+    /// The faces at each point.
+    at: Vec<Vec<usize>>,
+    /// The point each point has joined, itself while it has not.
+    joined: Vec<u32>,
+}
 
-/// Whether no vertex is used by more than one face, so every face is lone.
-fn shares_no_points(mesh: &Mesh) -> bool {
-    let mut owner = vec![usize::MAX; mesh.vertex_count()];
-    for (face, corners) in mesh.faces().enumerate() {
-        for &v in corners {
-            let seen = &mut owner[v as usize];
-            if *seen != usize::MAX && *seen != face {
-                return false;
+impl Joining {
+    fn of(mesh: &Mesh) -> Self {
+        let faces: Vec<Vec<u32>> = mesh.faces().map(<[u32]>::to_vec).collect();
+        let mut at = vec![Vec::new(); mesh.vertex_count()];
+        for (k, face) in faces.iter().enumerate() {
+            for &v in face {
+                at[v as usize].push(k);
             }
-            *seen = face;
         }
+        let joined = (0..mesh.vertex_count() as u32).collect();
+        Self { faces, at, joined }
     }
-    true
-}
 
-/// Whether face `face` passes the edge test: its shortest edge is at most `edge_length`, or, when
-/// `greater_than`, its longest edge is at least it.
-fn qualifies(mesh: &Mesh, face: usize, greater_than: bool, edge_length: f64) -> bool {
-    let (shortest, longest) = edge_lengths(mesh, face);
-    if greater_than {
-        longest >= edge_length
-    } else {
-        shortest <= edge_length
-    }
-}
-
-/// The shortest and longest edge of face `face`.
-fn edge_lengths(mesh: &Mesh, face: usize) -> (f64, f64) {
-    let corners = mesh.face(face);
-    let at = |k: usize| mesh.vertices()[corners[k % corners.len()] as usize];
-    (0..corners.len())
-        .map(|k| distance(at(k), at(k + 1)))
-        .fold((f64::INFINITY, 0.0), |(lo, hi), d| (lo.min(d), hi.max(d)))
-}
-
-/// The mesh with face `face` merged into its last corner: each other corner joins that point, and every
-/// face that then repeats a point goes too. Returns the mesh and the number of faces that went, the
-/// merged face among them. Points that no face uses any more go with them.
-fn merged_into_last_corner(mesh: &Mesh, face: usize) -> (Mesh, usize) {
-    let corners = mesh.face(face);
-    let target = corners[corners.len() - 1];
-    let place: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .map(|v| if corners.contains(&v) { target } else { v })
-        .collect();
-    let mut gone = 0;
-    let mut kept_faces: Vec<usize> = Vec::new();
-    let mut used = vec![false; mesh.vertex_count()];
-    for g in 0..mesh.face_count() {
-        let mapped: Vec<u32> = mesh.face(g).iter().map(|&v| place[v as usize]).collect();
-        if (1..mapped.len()).any(|i| mapped[..i].contains(&mapped[i])) {
-            gone += 1;
-        } else {
-            for &v in &mapped {
-                used[v as usize] = true;
-            }
-            kept_faces.push(g);
+    /// The point that stands for `v` now.
+    fn now(&self, mut v: u32) -> u32 {
+        while self.joined[v as usize] != v {
+            v = self.joined[v as usize];
         }
+        v
     }
-    let kept: Vec<u32> = (0..mesh.vertex_count() as u32)
-        .filter(|&v| used[v as usize])
-        .collect();
-    // `rebuilt` takes each corner's vertex as its number in the new mesh, so map old to new.
-    let mut new_of = vec![0u32; mesh.vertex_count()];
-    for (new, &old) in kept.iter().enumerate() {
-        new_of[old as usize] = new as u32;
+
+    /// How many faces have the edge from `a` to `b`.
+    fn uses(&self, a: u32, b: u32) -> usize {
+        self.at[a as usize]
+            .iter()
+            .filter(|&&k| {
+                let f = &self.faces[k];
+                (0..f.len()).any(|i| pair(f[i], f[(i + 1) % f.len()]) == pair(a, b))
+            })
+            .count()
     }
-    let faces: Vec<Vec<NewCorner>> = kept_faces
-        .iter()
-        .map(|&g| {
-            mesh.face_range(g)
-                .map(|c| NewCorner {
-                    vertex: new_of[place[mesh.corners()[c] as usize] as usize],
-                    from: c,
-                    flip: false,
-                })
-                .collect()
+
+    /// Whether an edge at `v` has only one face.
+    fn on_border(&self, v: u32) -> bool {
+        self.at[v as usize].iter().any(|&k| {
+            let f = &self.faces[k];
+            (0..f.len()).any(|i| {
+                let (a, b) = (f[i], f[(i + 1) % f.len()]);
+                (a == v || b == v) && self.uses(a, b) == 1
+            })
         })
-        .collect();
-    (mesh.rebuilt(&kept, &faces), gone)
+    }
+
+    /// Joins point `goes` to point `stays`.
+    fn join(&mut self, goes: u32, stays: u32) {
+        self.joined[goes as usize] = stays;
+        for k in std::mem::take(&mut self.at[goes as usize]) {
+            let mut face = std::mem::take(&mut self.faces[k]);
+            for v in &mut face {
+                if *v == goes {
+                    *v = stays;
+                }
+            }
+            face.dedup();
+            if face.len() > 1 && face.first() == face.last() {
+                face.pop();
+            }
+            let twice = (1..face.len()).any(|i| face[..i].contains(&face[i]));
+            if face.len() >= 3 && !twice {
+                if !self.at[stays as usize].contains(&k) {
+                    self.at[stays as usize].push(k);
+                }
+                self.faces[k] = face;
+            }
+        }
+    }
+}
+
+/// An edge by its two points, the lower number first.
+fn pair(a: u32, b: u32) -> (u32, u32) {
+    (a.min(b), a.max(b))
 }
 
 /// The distance between two points.
@@ -249,8 +237,7 @@ mod tests {
 
     #[test]
     fn connected_faces_on_the_strip_at_the_less_than_length() {
-        // Rhino 8, less 1.2 on the strip: 1 face and 3 points left. Rhino's triangle is (0,0), (3,0),
-        // (1,1); Curva's is (0,0), (1,1), (0,1), with the same count of faces and points.
+        // Rhino 8, less 1.2 on the strip: the triangle (0,0), (3,0), (1,1) is left.
         let (mesh, _) = left(strip().with_faces_collapsed_by_edge_length(false, 1.2));
         assert_eq!((mesh.face_count(), mesh.vertex_count()), (1, 3));
         let corners: Vec<Point> = mesh
@@ -260,7 +247,7 @@ mod tests {
             .collect();
         assert_eq!(
             corners,
-            vec![[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]
+            vec![[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [1.0, 1.0, 0.0]]
         );
     }
 
@@ -290,5 +277,43 @@ mod tests {
             assert_eq!(n, 0);
             assert_eq!(mesh.face_count(), 2);
         }
+    }
+
+    /// Quads on a grid of the given lines.
+    fn grid(xs: &[f64], ys: &[f64]) -> Mesh {
+        let points: Vec<Point> = ys
+            .iter()
+            .flat_map(|&y| xs.iter().map(move |&x| [x, y, 0.0]))
+            .collect();
+        let n = xs.len() as u32;
+        let faces: Vec<Vec<u32>> = (0..ys.len() as u32 - 1)
+            .flat_map(|j| (0..n - 1).map(move |i| j * n + i))
+            .map(|a| vec![a, a + 1, a + n + 1, a + n])
+            .collect();
+        Mesh::new(points, &faces[..]).unwrap()
+    }
+
+    #[test]
+    fn short_edges_between_quads_collapse() {
+        // Rhino 8 (curva3d/curva#1278): the 3 x 3 grid with a 1 x 1 middle cell, shorter than 1.5,
+        // leaves 4 quads on the lines 0, 4 and 9.
+        let lines = [0.0, 4.0, 5.0, 9.0];
+        let (mesh, _) = left(grid(&lines, &lines).with_faces_collapsed_by_edge_length(false, 1.5));
+        assert_eq!((mesh.face_count(), mesh.vertex_count()), (4, 9));
+        assert!(mesh.vertices().iter().all(|p| p[0] != 5.0 && p[1] != 5.0));
+    }
+
+    #[test]
+    fn long_edges_between_quads_collapse() {
+        // Rhino 8 (curva3d/curva#1278): three quads 2, 10 and 2 wide, longer than 8, leave quads from
+        // 0 to 2 and from 2 to 14; shorter than 1.5 empties the strip.
+        let strip = grid(&[0.0, 2.0, 12.0, 14.0], &[0.0, 1.0]);
+        let (mesh, _) = left(strip.with_faces_collapsed_by_edge_length(true, 8.0));
+        assert_eq!(mesh.face_count(), 2);
+        assert!(mesh.vertices().iter().all(|p| p[0] != 12.0));
+        assert_eq!(
+            strip.with_faces_collapsed_by_edge_length(false, 1.5).0,
+            None
+        );
     }
 }
