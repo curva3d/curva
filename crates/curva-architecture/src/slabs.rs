@@ -17,8 +17,7 @@ use serde_json::{Map, Value, json};
 /// The type key of the built-in slab.
 pub const SLAB_TYPE: &str = "IfcSlab";
 
-/// The input that holds a slab's outline.
-pub const BOUNDARY: &str = "boundary";
+pub use curva_document::opo::BOUNDARY;
 
 /// The input that holds a slab's hole number `n`, from 0.
 #[must_use]

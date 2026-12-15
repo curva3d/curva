@@ -16,6 +16,9 @@ use std::sync::{Arc, OnceLock};
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
 
+/// The input that holds a slab's outline.
+pub const BOUNDARY: &str = "boundary";
+
 /// An OPO type, kept once per document like a block definition, so a file opens with no library
 /// installed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
