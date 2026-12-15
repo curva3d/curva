@@ -114,9 +114,9 @@ impl MeshSettings {
 impl Mesh {
     /// A surface or solid meshed with these settings, sized by its box's diagonal. As Rhino 8's
     /// `Mesh` does, a lone untrimmed surface (a sphere, a torus, a revolved or lofted surface) is a
-    /// grid of quads (#733). Polysurfaces keep the kernel's triangles for now: Rhino splits each
-    /// edge between faces once for both, and a grid next to the kernel's triangles would not
-    /// meet them point for point, leaving the mesh open.
+    /// grid of quads (#733). A polysurface's curved untrimmed faces, such as a cylinder's side,
+    /// are quads on the kernel's own points (`from_body_with_quads`), so the mesh stays closed;
+    /// its other faces keep the kernel's triangles.
     ///
     /// # Errors
     /// When the kernel cannot measure or mesh the body.
@@ -128,9 +128,10 @@ impl Mesh {
             .sqrt();
         let (chord, angle) = settings.tolerances(size);
         let made = body.mesh_with(chord, Some(angle))?;
-        let mut grids = body.untrimmed_face_surfaces()?;
+        let grids = body.untrimmed_face_surfaces()?;
         if grids.len() > 1 {
-            grids.clear();
+            let untrimmed: Vec<bool> = grids.iter().map(Option::is_some).collect();
+            return Ok(Self::from_body_with_quads(&made, &untrimmed));
         }
         Ok(Self::from_body_with_grids(&made, &grids, chord, angle))
     }
@@ -165,8 +166,8 @@ mod tests {
         let tau = std::f64::consts::TAU;
         let body = Body::revolved(&[outline], [0.0; 3], [0.0, 0.0, 1.0], tau, true).unwrap();
         let mesh = Mesh::from_body_with(&body, &MeshSettings::default()).unwrap();
-        // A gridded side would not meet the caps' triangles point for point (#733).
-        assert!(mesh.faces().all(|f| f.len() == 3));
+        // The side is quads on the same points the caps use, so it closes; the caps are triangles.
+        assert!(mesh.faces().any(|f| f.len() == 4));
         let volume = std::f64::consts::PI * 9.0 * 8.0;
         assert!((mesh.volume().unwrap() - volume).abs() / volume < 0.02);
     }
@@ -256,5 +257,18 @@ mod tests {
         assert_eq!(wild.max_angle, None);
         assert_eq!(wild.max_distance, None);
         assert_eq!(wild.subd_level, MOST_SUBD_LEVEL);
+    }
+
+    #[test]
+    fn a_capped_extrusions_side_is_the_kernels_grid_in_quads() {
+        // Rhino 8's Mesh of a capped cylinder r5 h10 has 343 quads on its side, 7 along (#733).
+        // Curva's kernel grid is 64 round and 7 along.
+        let circle = curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap();
+        let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 10.0, true).unwrap();
+        let mesh = Mesh::from_body_with(&body, &MeshSettings::default()).unwrap();
+        let quads = mesh.faces().filter(|f| f.len() == 4).count();
+        assert_eq!((quads, mesh.face_count() - quads), (448, 224));
+        let volume = std::f64::consts::PI * 25.0 * 10.0;
+        assert!((mesh.volume().unwrap() - volume).abs() / volume < 0.01);
     }
 }
