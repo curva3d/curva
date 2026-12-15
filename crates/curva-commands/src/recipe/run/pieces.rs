@@ -1,6 +1,6 @@
 //! What the further pieces of an object keep when a command splits it into several.
 
-use super::Made;
+use super::{Derived, Made};
 use curva_document::Document;
 
 /// A name and an own colour.
@@ -24,4 +24,26 @@ pub(super) fn piece_looks(doc: &Document, made: &Made) -> Vec<Option<Look>> {
             Some((source.name.clone(), source.colour))
         })
         .collect()
+}
+
+/// Adds the derived objects, each on its layer with its look and history, and returns their ids.
+pub(super) fn add_derived(
+    doc: &mut Document,
+    derived: Vec<Derived>,
+    layers: Vec<Option<u64>>,
+    looks: Vec<Option<Look>>,
+) -> Vec<u64> {
+    let each = derived.into_iter().zip(layers).zip(looks);
+    each.map(|((derived, layer), look)| {
+        let id = doc.add_shape_on(derived.shape, layer);
+        if let Some((name, colour)) = look {
+            doc.rename(&[id], &name);
+            doc.set_colour(&[id], colour);
+        }
+        if let Some(history) = derived.history {
+            doc.record_recipe(id, history);
+        }
+        id
+    })
+    .collect()
 }
