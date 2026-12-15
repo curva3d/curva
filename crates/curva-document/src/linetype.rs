@@ -44,6 +44,13 @@ impl PrintWidth {
     pub fn clamped(mm: f64) -> f64 {
         (mm.clamp(0.0, Self::MOST) * 100.0).round() / 100.0
     }
+
+    /// Whether a width of `mm` millimetres can be set: a finite number, 0 or more. Any other
+    /// width is refused, and what was set stays.
+    #[must_use]
+    pub fn is_settable(mm: f64) -> bool {
+        mm.is_finite() && mm >= 0.0
+    }
 }
 
 /// How a line is drawn, as Rhino's linetypes.
@@ -190,4 +197,60 @@ pub fn alternating(segments: &[(f64, bool)]) -> Vec<f64> {
 /// A layer's linetype when its file names none.
 pub(crate) fn continuous() -> Linetype {
     Linetype::Continuous
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Document, Layer};
+
+    fn layer_with(print_width: Option<f64>) -> Layer {
+        let mut layer = Document::default().layers()[0].clone();
+        layer.print_width = print_width;
+        layer
+    }
+
+    #[test]
+    fn a_width_by_layer_is_the_layers_width_or_none() {
+        assert!(PrintWidth::default().is_by_layer());
+        assert!(!PrintWidth::Default.is_by_layer());
+        assert!(!PrintWidth::Millimetres(0.7).is_by_layer());
+        assert_eq!(PrintWidth::ByLayer.resolved(None), None);
+        assert_eq!(PrintWidth::ByLayer.resolved(Some(&layer_with(None))), None);
+        assert_eq!(
+            PrintWidth::ByLayer.resolved(Some(&layer_with(Some(0.35)))),
+            Some(0.35)
+        );
+    }
+
+    #[test]
+    fn a_default_or_set_width_ignores_the_layer() {
+        let layer = layer_with(Some(0.5));
+        assert_eq!(PrintWidth::Default.resolved(Some(&layer)), None);
+        assert_eq!(
+            PrintWidth::Millimetres(0.7).resolved(Some(&layer)),
+            Some(0.7)
+        );
+        assert_eq!(PrintWidth::Millimetres(0.7).resolved(None), Some(0.7));
+    }
+
+    #[test]
+    fn a_width_is_kept_to_zero_to_five_millimetres_in_two_decimals() {
+        assert_eq!(PrintWidth::MOST, 5.0);
+        assert_eq!(PrintWidth::clamped(-1.0), 0.0);
+        assert_eq!(PrintWidth::clamped(7.0), 5.0);
+        assert_eq!(PrintWidth::clamped(0.126), 0.13);
+        assert_eq!(PrintWidth::clamped(0.35), 0.35);
+    }
+
+    #[test]
+    fn only_a_finite_width_of_zero_or_more_can_be_set() {
+        assert!(PrintWidth::is_settable(0.0));
+        assert!(PrintWidth::is_settable(0.35));
+        assert!(PrintWidth::is_settable(1000.0));
+        assert!(!PrintWidth::is_settable(-0.01));
+        assert!(!PrintWidth::is_settable(f64::NAN));
+        assert!(!PrintWidth::is_settable(f64::INFINITY));
+        assert!(!PrintWidth::is_settable(f64::NEG_INFINITY));
+    }
 }

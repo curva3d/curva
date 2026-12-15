@@ -180,4 +180,38 @@ mod tests {
         let copy = doc.layout(copy).unwrap();
         assert_eq!((copy.number(), copy.folder()), (None, Some("Client")));
     }
+
+    #[test]
+    fn a_folder_a_file_names_on_a_layout_is_listed_and_a_new_folder_avoids_its_name() {
+        let (mut doc, ids) = sheets(&["a", "b"]);
+        doc.set_layout_text(ids[0], FOLDER, "From a file");
+        assert_eq!(doc.layout_folders(), ["From a file"]);
+        assert_eq!(doc.add_layout_folder("From a file"), "From a file 2");
+        assert_eq!(doc.layout_folders(), ["From a file", "From a file 2"]);
+    }
+
+    #[test]
+    fn a_folder_is_renamed_to_a_trimmed_name_and_an_unknown_folder_is_left_alone() {
+        let (mut doc, ids) = sheets(&["a", "b"]);
+        doc.add_layout_folder("Plans");
+        doc.place_layout(ids[1], Some("Plans"), None);
+        assert!(doc.rename_layout_folder("Plans", "  Sheets  "));
+        assert_eq!(doc.layout_folders(), ["Sheets"]);
+        assert_eq!(doc.layout(ids[1]).unwrap().folder(), Some("Sheets"));
+        assert!(!doc.rename_layout_folder("Missing", "Other"));
+        assert_eq!(doc.layout_folders(), ["Sheets"]);
+    }
+
+    #[test]
+    fn a_layout_placed_before_itself_is_left_alone_and_one_placed_before_a_missing_layout_goes_last()
+     {
+        let (mut doc, ids) = sheets(&["a", "b"]);
+        doc.add_layout_folder("X");
+        doc.place_layout(ids[0], Some("X"), Some(ids[0]));
+        assert_eq!(doc.layout(ids[0]).unwrap().folder(), None);
+        assert_eq!(order(&doc), ["a", "b"]);
+        doc.place_layout(ids[0], Some("X"), Some(999));
+        assert_eq!(doc.layout(ids[0]).unwrap().folder(), Some("X"));
+        assert_eq!(order(&doc), ["b", "a"]);
+    }
 }

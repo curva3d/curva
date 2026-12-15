@@ -208,4 +208,106 @@ mod tests {
         assert_eq!(file_stem("Diagram."), "Diagram");
         assert_eq!(file_stem("a€"), "a€");
     }
+
+    fn library_in(test: &str) -> (Library, PathBuf) {
+        let folder =
+            std::env::temp_dir().join(format!("curva-library-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        (Library::at(folder.clone()), folder)
+    }
+
+    fn named(name: &str) -> ViewStyle {
+        ViewStyle {
+            name: name.to_owned(),
+            ..ViewStyle::default()
+        }
+    }
+
+    #[test]
+    fn a_saved_style_is_listed_and_found_by_its_name_whatever_the_case_and_spacing() {
+        let (library, folder) = library_in("found");
+        library.save(&named("Plan")).unwrap();
+        let listed = library.list();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].style.name, "Plan");
+        assert!(listed[0].problems.is_empty());
+        assert!(library.load("  plan ").is_some());
+        assert!(library.load("Section").is_none());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn saving_a_style_again_replaces_its_file_and_takes_the_new_spelling() {
+        let (library, folder) = library_in("again");
+        let first = library.save(&named("Plan")).unwrap();
+        let second = library.save(&named("  plan  ")).unwrap();
+        assert_eq!(first, second);
+        let listed = library.list();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].style.name, "plan");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn names_that_clean_to_the_same_file_name_each_get_a_file_of_their_own() {
+        let (library, folder) = library_in("clash");
+        let slash = library.save(&named("Plan/1")).unwrap();
+        let underscore = library.save(&named("Plan_1")).unwrap();
+        assert_ne!(slash, underscore);
+        assert_eq!(library.load("Plan/1").unwrap().path, slash);
+        assert_eq!(library.load("Plan_1").unwrap().path, underscore);
+        assert_eq!(library.list().len(), 2);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_style_with_no_name_or_a_built_in_name_is_refused_and_nothing_is_written() {
+        let (library, folder) = library_in("refused");
+        assert_eq!(
+            library.save(&named("  ")),
+            Err(LibraryError::Name(StyleError::NoName))
+        );
+        assert!(matches!(
+            library.save(&named(crate::style::BUILT_IN[1])),
+            Err(LibraryError::Name(StyleError::BuiltIn(_)))
+        ));
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn delete_removes_the_style_whatever_the_case_and_says_when_there_was_none() {
+        let (library, folder) = library_in("deleted");
+        library.save(&named("Plan")).unwrap();
+        assert_eq!(library.delete("PLAN"), Ok(true));
+        assert!(library.list().is_empty());
+        assert_eq!(library.delete("PLAN"), Ok(false));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_missing_library_is_empty_and_a_folder_that_is_a_file_cannot_be_saved_to() {
+        let (missing, folder) = library_in("missing");
+        assert!(missing.list().is_empty());
+        assert!(missing.load("Plan").is_none());
+        assert_eq!(missing.delete("Plan"), Ok(false));
+        std::fs::write(&folder, "a file, not a folder").unwrap();
+        assert!(matches!(
+            Library::at(folder.clone()).save(&named("Plan")),
+            Err(LibraryError::File(_))
+        ));
+        let _ = std::fs::remove_file(&folder);
+    }
+
+    #[test]
+    fn styles_are_listed_by_name_and_a_file_that_is_not_text_is_skipped() {
+        let (library, folder) = library_in("listed");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("z.curvastyle"), named("Beta").to_text()).unwrap();
+        std::fs::write(folder.join("a.CURVASTYLE"), named("alpha").to_text()).unwrap();
+        std::fs::write(folder.join("notes.txt"), named("Not a style").to_text()).unwrap();
+        std::fs::write(folder.join("broken.curvastyle"), [0xff_u8, 0xfe, 0x00]).unwrap();
+        let names: Vec<String> = library.list().into_iter().map(|s| s.style.name).collect();
+        assert_eq!(names, ["alpha", "Beta"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }
