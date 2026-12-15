@@ -21,7 +21,7 @@ pin Rhino-measured results. Newest first.*
 
 ## Testing stream — 15 December 2026
 
-**Extract commands (moved here from the mesh stream).** Four built as measured in Rhino 8: `ExtractNonManifoldMeshEdges` (#1244, merged), then `ExtractMeshFacesByEdgeLength`, `ByAspectRatio` and `ByDraftAngle` (#1269).
+**Extract commands (moved here from the mesh stream).** Four built as measured in Rhino 8: `ExtractNonManifoldMeshEdges` (#1244, merged), then `ExtractMeshFacesByEdgeLength`, `ByAspectRatio` and `ByDraftAngle` (#1269, merged).
 
 - Rhino's face aspect ratio is not longest edge over shortest. For a triangle it is the longest edge squared over twice the area; a quad takes the larger of the two triangles about its shorter diagonal. Matched `GetFaceAspectRatio` on 900 random quads.
 - The draft angle is measured from the reverse of the view direction, in parallel and perspective views alike.
