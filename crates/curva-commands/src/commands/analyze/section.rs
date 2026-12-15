@@ -132,4 +132,39 @@ mod tests {
             "{groups:?}"
         );
     }
+
+    #[test]
+    fn a_plane_with_one_curve_is_left_out_of_any_group() {
+        // Rhino 8: boxes 0 to 2 and 1 to 4 high, one group for each plane holding several curves,
+        // and none for a plane holding one.
+        let mut doc = Document::default();
+        let low = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let high = doc.add_body(Body::cuboid([5.0, 0.0, 1.0], [2.0, 2.0, 3.0]).unwrap());
+        doc.select(&[low, high]);
+        run(
+            &mut doc,
+            &[
+                "contour",
+                "GroupObjectsByContourPlane",
+                "0,0,0",
+                "0,0,1",
+                "1",
+            ],
+        );
+        let made: Vec<_> = doc.state().objects[2..]
+            .iter()
+            .map(|o| (o.curve().unwrap().sample().unwrap()[0][2].round(), o.group))
+            .collect();
+        let mut lone = 0;
+        for (z, group) in &made {
+            let same = made.iter().filter(|(other, _)| other == z).count();
+            lone += usize::from(same == 1);
+            assert_eq!(group.is_some(), same > 1, "{made:?}");
+            assert!(
+                made.iter().filter(|(o, _)| o == z).all(|(_, g)| g == group),
+                "{made:?}"
+            );
+        }
+        assert_eq!(lone, 3, "{made:?}");
+    }
 }
