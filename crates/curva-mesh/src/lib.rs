@@ -5,6 +5,7 @@
 //! upgrade or a swap touches nothing else (decision 0032).
 
 mod body_grid;
+mod body_quads;
 pub mod boolean;
 mod box_tree;
 mod check;
