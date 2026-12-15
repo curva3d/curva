@@ -10,6 +10,7 @@ pub mod boolean;
 mod box_tree;
 mod check;
 mod convert;
+mod edge_loops;
 mod ellipsoid;
 mod fill;
 mod from_body;
@@ -99,6 +100,7 @@ mod weld_picked;
 
 pub use check::MeshCheck;
 pub use curva_kernel::Point;
+pub use edge_loops::EdgeLoop;
 pub use from_body::density_tolerances;
 pub use insert_edge::{InsertAmount, InsertSide};
 pub use mesh::{Attribute, Mesh, MeshError};
