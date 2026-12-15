@@ -388,29 +388,34 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.accent());
             pen.dot(11.0, 11.0);
         }
-        "collapsemeshface" => {
-            // A mesh's faces meeting at the point a face shrank to: the face dashed, the arrow
-            // from its far corner to that point.
-            let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
-            pen.path(&corners, true);
-            for corner in corners {
-                pen.line((8.0, 14.0), corner);
-            }
-            let face = [
-                (8.0, 14.0),
-                (8.0, 7.0),
-                (15.0, 7.0),
-                (15.0, 14.0),
-                (8.0, 14.0),
-            ];
-            pen.dashed(&face, 1.0);
-            pen.line_in((15.0, 7.0), (10.0, 12.0), pen.accent());
-            pen.arrow_head((10.0, 12.0), (15.0, 7.0), pen.accent());
-            pen.dot(8.0, 14.0);
-        }
+        "collapsemeshface"
+        | "collapsemeshfacesbyarea"
+        | "collapsemeshfacesbyedgelength"
+        | "collapsemeshfacesbyaspectratio" => collapsed_face(pen),
         _ => return false,
     }
     true
+}
+
+/// A mesh's faces meeting at the point a face shrank to: the face dashed, the arrow from its far
+/// corner to that point.
+fn collapsed_face(pen: &Pen<'_>) {
+    let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
+    pen.path(&corners, true);
+    for corner in corners {
+        pen.line((8.0, 14.0), corner);
+    }
+    let face = [
+        (8.0, 14.0),
+        (8.0, 7.0),
+        (15.0, 7.0),
+        (15.0, 14.0),
+        (8.0, 14.0),
+    ];
+    pen.dashed(&face, 1.0);
+    pen.line_in((15.0, 7.0), (10.0, 12.0), pen.accent());
+    pen.arrow_head((10.0, 12.0), (15.0, 7.0), pen.accent());
+    pen.dot(8.0, 14.0);
 }
 
 /// The SubD primitives: their smooth outline, with dots for the cage's corner points.
@@ -666,7 +671,13 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
 /// returns whether it was.
 fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "extractmeshfaces" | "extractmeshfacesbyarea" | "extractduplicatemeshfaces" => {
+        "extractmeshfaces"
+        | "extractmeshfacesbyarea"
+        | "extractmeshfacesbyaspectratio"
+        | "extractmeshfacesbydraftangle"
+        | "extractmeshfacesbyedgelength"
+        | "extractduplicatemeshfaces"
+        | "extractnonmanifoldmeshedges" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],

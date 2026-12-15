@@ -96,6 +96,7 @@ pub(crate) fn panel_icon(painter: &egui::Painter, rect: egui::Rect, piece: Piece
         | Piece::AnnotationStyles
         | Piece::Print
         | Piece::Notes
+        | Piece::Levels
         | Piece::Styles => document_icon(&ink, piece),
         _ => workspace_icon(&ink, piece),
     }
@@ -215,6 +216,12 @@ fn document_icon(ink: &Ink<'_>, piece: Piece) {
             ink.frame((3.0, 2.0), (17.0, 18.0));
             for y in [7.0, 10.5, 14.0] {
                 ink.line((6.0, y), (14.0, y));
+            }
+        }
+        // Three floors.
+        Piece::Levels => {
+            for y in [5.0, 10.0, 15.0] {
+                ink.line((3.0, y), (17.0, y));
             }
         }
         // Three swatches.
