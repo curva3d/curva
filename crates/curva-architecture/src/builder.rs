@@ -9,7 +9,7 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
-use crate::doors::{DOOR_TYPE, DoorPlacement, DoorSize, PlacedDoor};
+use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
@@ -473,8 +473,9 @@ fn group_inputs(
             .map(|p| p.map(|c| c * unit))
             .collect();
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
-            let object = doc.opo_object(door).filter(|o| o.opo_type == DOOR_TYPE)?;
-            Some((door, object.host?, DoorSize::from_values(&object.values)))
+            let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
+            let size = DoorSize::of(&object.opo_type, &object.values);
+            Some((door, object.host?, size))
         });
         let new = new_door
             .filter(|(h, _)| h.wall == id)

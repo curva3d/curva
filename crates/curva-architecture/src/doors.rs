@@ -4,6 +4,7 @@
 
 use crate::convert::{self, MM, Report};
 use crate::walls::{Built, WallError, built_in, failed, fingerprint};
+use crate::windows::{self, Kind, WINDOW_TYPE, window_type};
 use curva_document::plan::PlanRole;
 use curva_kernel::{Body, Curve};
 use opo_engine::{Body as OpoBody, Evaluated, Library, NurbsCurve, Object, Profile, Scene};
@@ -21,6 +22,12 @@ pub const DOOR_TYPE: &str = "door-single-swing";
 #[must_use]
 pub fn door_type_file() -> &'static [u8] {
     DOOR_OBJECT
+}
+
+/// Whether objects of this type stand in a wall's opening.
+#[must_use]
+pub fn is_opening(opo_type: &str) -> bool {
+    opo_type == DOOR_TYPE || opo_type == WINDOW_TYPE
 }
 
 /// The built-in door type, loaded once.
@@ -45,13 +52,15 @@ pub struct DoorPlacement {
     pub size: DoorSize,
 }
 
-/// A door's nominal size in millimetres, each the type's when `None`.
+/// A door's or window's nominal size in millimetres, each the type's when `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DoorSize {
     /// Nominal width.
     pub width: Option<f64>,
     /// Nominal height.
     pub height: Option<f64>,
+    /// A door, or a window and what else is set for it.
+    pub kind: Kind,
 }
 
 /// The names the door type gives its nominal width and height (metres).
@@ -70,12 +79,26 @@ impl DoorSize {
         Self {
             width: get(NOMINAL[0]),
             height: get(NOMINAL[1]),
+            kind: Kind::Door,
+        }
+    }
+
+    /// The size the values of an object of type `opo_type` give: a door's or a window's.
+    #[must_use]
+    pub fn of(opo_type: &str, values: &Map<String, serde_json::Value>) -> Self {
+        if opo_type == WINDOW_TYPE {
+            windows::size_from_values(values)
+        } else {
+            Self::from_values(values)
         }
     }
 
     /// The values a door object keeps for this size (metres): only those given.
     #[must_use]
     pub fn values(&self) -> Map<String, serde_json::Value> {
+        if let Kind::Window(window) = self.kind {
+            return window.values(self.width, self.height);
+        }
         let mut values = Map::new();
         for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
             if let Some(mm) = mm {
@@ -166,7 +189,10 @@ pub(crate) fn evaluate(
         let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
         let at = door.at / MM;
         let centre = [a[0] + along[0] * at, a[1] + along[1] * at];
-        let (library, object) = door_type()?;
+        let (library, object) = match door.size.kind {
+            Kind::Door => door_type()?,
+            Kind::Window(_) => window_type()?,
+        };
         let host = walls[wall].provides().map_err(failed)?;
         let d = object
             .evaluate(library, &door.values(), &Map::new(), Some(&host))
@@ -540,12 +566,13 @@ pub fn doors_not_fitting(
             let Some(host) = object.host else {
                 return false;
             };
-            if object.opo_type != DOOR_TYPE {
-                return false;
-            }
-            let width = DoorSize::from_values(&object.values)
-                .width
-                .unwrap_or(FIT_WIDTH_MM);
+            let fallback = match object.opo_type.as_str() {
+                DOOR_TYPE => FIT_WIDTH_MM,
+                WINDOW_TYPE => windows::FIT_WIDTH_MM,
+                _ => return false,
+            };
+            let size = DoorSize::of(&object.opo_type, &object.values);
+            let width = size.width.unwrap_or(fallback);
             let half = width / unit / 2.0;
             host.distance - half < -FIT_TOLERANCE || host.distance + half > length + FIT_TOLERANCE
         })

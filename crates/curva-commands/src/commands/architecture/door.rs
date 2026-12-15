@@ -88,6 +88,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
+        ..DoorSize::default()
     }
 }
 
