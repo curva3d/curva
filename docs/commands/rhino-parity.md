@@ -79,7 +79,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | PointsOn | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOff | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SetPt | partly | Options to come: `Alignment`. `Copy` is in and repeats until Enter |
-| Smooth | partly | Options to come: `SmoothX`, `SmoothY`, `SmoothZ`, `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
+| Smooth | partly | Options to come: `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
 | Fair | done |  |
 | Dir | partly | Options to come: `FlipAll`, `UReverse`, `VReverse`, `SwapUV` |
 | Flip | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
