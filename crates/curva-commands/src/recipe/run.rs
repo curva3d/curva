@@ -4,8 +4,10 @@
 use super::*;
 use std::ops::ControlFlow;
 
+mod pieces;
 mod preview;
 
+use pieces::{add_derived, piece_looks};
 use preview::shown_shapes;
 
 /// A preview made, with the answers and mode it was made from.
@@ -438,6 +440,7 @@ impl<R: Recipe> RecipeCommand<R> {
             .iter()
             .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
             .collect();
+        let looks = piece_looks(doc, &made);
         for id in &made.remove {
             doc.remove(&[*id]);
         }
@@ -447,13 +450,7 @@ impl<R: Recipe> RecipeCommand<R> {
         for shape in made.add {
             added.push(doc.add_shape(shape));
         }
-        for (derived, layer) in made.derived.into_iter().zip(layers) {
-            let id = doc.add_shape_on(derived.shape, layer);
-            if let Some(history) = derived.history {
-                doc.record_recipe(id, history);
-            }
-            added.push(id);
-        }
+        added.extend(add_derived(doc, made.derived, layers, looks));
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
         }
