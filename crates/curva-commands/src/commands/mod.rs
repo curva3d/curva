@@ -580,6 +580,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "MeshOutline",
         "MeshFromLines",
         "MultiPipe",
         "Bevel",
