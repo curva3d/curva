@@ -97,7 +97,7 @@ pub(crate) fn rebuild_each(
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, &object, unit));
+        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
