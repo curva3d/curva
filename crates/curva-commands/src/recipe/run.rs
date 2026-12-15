@@ -786,7 +786,10 @@ fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
     let mut rest = added;
     for &count in counts {
         let (group, after) = rest.split_at(count.min(rest.len()));
-        doc.group(group);
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
         rest = after;
     }
 }
