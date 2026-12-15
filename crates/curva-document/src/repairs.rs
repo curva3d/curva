@@ -2,7 +2,7 @@
 //! read without the engine's healer, which takes most of the time, and each is healed in the
 //! background and put in its place when ready. Not saved, and not part of undo.
 
-use crate::{Document, Shape};
+use crate::{Document, Shape, State};
 use curva_kernel::Body;
 use std::sync::Arc;
 
@@ -59,28 +59,8 @@ impl Document {
     /// model and in block definitions, each kept where it was placed. Returns how many were
     /// replaced; none if they were edited or deleted meanwhile, which made them other bodies.
     pub fn apply_repair(&mut self, faces: usize, healed: &Body) -> usize {
-        let mut replaced = 0;
-        for object in &mut self.state.objects {
-            if let Shape::Body(body) = &object.shape
-                && body.faces_key() == faces
-            {
-                let mut copy = (**object).clone();
-                copy.shape = Shape::Body(body.with_faces_of(healed));
-                *object = Arc::new(copy);
-                replaced += 1;
-            }
-        }
-        for block in &mut self.state.blocks {
-            for object in &mut block.objects {
-                if let Shape::Body(body) = &object.shape
-                    && body.faces_key() == faces
-                {
-                    object.shape = Shape::Body(body.with_faces_of(healed));
-                    replaced += 1;
-                }
-            }
-        }
-        replaced
+        self.repair_saved(faces, healed);
+        heal(&mut self.state, faces, healed)
     }
 
     /// Runs every waiting repair now, on every core, and puts the results in place: for scripts,
@@ -118,6 +98,32 @@ impl Document {
             }
         }
     }
+}
+
+/// `apply_repair`, on one state.
+pub(crate) fn heal(state: &mut State, faces: usize, healed: &Body) -> usize {
+    let mut replaced = 0;
+    for object in &mut state.objects {
+        if let Shape::Body(body) = &object.shape
+            && body.faces_key() == faces
+        {
+            let mut copy = (**object).clone();
+            copy.shape = Shape::Body(body.with_faces_of(healed));
+            *object = Arc::new(copy);
+            replaced += 1;
+        }
+    }
+    for block in &mut state.blocks {
+        for object in &mut block.objects {
+            if let Shape::Body(body) = &object.shape
+                && body.faces_key() == faces
+            {
+                object.shape = Shape::Body(body.with_faces_of(healed));
+                replaced += 1;
+            }
+        }
+    }
+    replaced
 }
 
 #[cfg(test)]

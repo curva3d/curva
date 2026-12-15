@@ -35,6 +35,7 @@ mod assistant_panel;
 mod benchmark;
 mod box_selections;
 mod clipping;
+mod close_prompt;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
@@ -179,6 +180,8 @@ struct Curva {
     linked_seen: std::collections::HashMap<String, std::time::SystemTime>,
     /// Whether the window had focus last frame.
     window_had_focus: bool,
+    /// Where a close with unsaved changes has got to (#996).
+    window_closing: close_prompt::Closing,
     /// Whether Alt is held this frame, which turns object snaps off for the moment.
     alt_held: bool,
     snaps: SnapSet,
@@ -277,6 +280,7 @@ impl Curva {
             agent_on: benchmark.is_none(),
             linked_seen: std::collections::HashMap::new(),
             window_had_focus: false,
+            window_closing: close_prompt::Closing::default(),
             alt_held: false,
             snaps: SnapSet::default(),
             ortho: false,
@@ -453,6 +457,13 @@ impl Curva {
         }
     }
 
+    /// The dialogs that open over the window, in the order they are shown.
+    fn dialogs(&mut self, ui: &mut egui::Ui) {
+        self.approval_window(ui);
+        self.recovery_window(ui);
+        self.close_prompt(ui);
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
@@ -482,8 +493,7 @@ impl Curva {
         let (free, reach) = self.panels(ui.ctx(), ui.max_rect());
         self.keep_agent_link(ui.ctx());
         self.serve_agents();
-        self.approval_window(ui);
-        self.recovery_window(ui);
+        self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
         self.unit_question(ui.ctx());
@@ -528,6 +538,7 @@ impl Curva {
             benchmark.select_step(&mut self.doc);
             if benchmark.record(ui, frame) {
                 benchmark.report(frame);
+                self.window_closing = close_prompt::Closing::Confirmed;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 self.benchmark = None;
             }

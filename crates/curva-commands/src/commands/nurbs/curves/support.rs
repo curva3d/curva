@@ -50,7 +50,7 @@ pub(crate) fn turning(
         .or_else(|| unit(cross(axis, [0.0, 1.0, 0.0])))?;
     let other = cross(axis, side);
     let length = gap(start, end);
-    let steps = (turns * 16.0).ceil().max(8.0) as usize;
+    let steps = (turns.abs() * 16.0).ceil().max(8.0) as usize;
     Some(
         (0..=steps)
             .map(|i| {

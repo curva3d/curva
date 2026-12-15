@@ -326,13 +326,12 @@ fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -
     }
 }
 
-/// Ends the run: its summary line, then the window closes.
-fn finish(ctx: &egui::Context, run: &mut UiChecks) {
+/// Ends the run with its summary line; the window is closed next.
+fn finish(run: &mut UiChecks) {
     run.record(&format!(
         "DONE {}: {} passed, {} failed",
         run.name, run.passed, run.failed
     ));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 }
 
 impl Curva {
@@ -650,7 +649,7 @@ impl Curva {
                 "FAIL {}: did not finish within {LIMIT} frames",
                 run.name
             ));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.close_now(&ctx);
             return;
         }
         self.watch_layouts(&ctx, &mut run);
@@ -661,7 +660,8 @@ impl Curva {
         }
         loop {
             let Some(step) = run.steps.get(run.next).copied() else {
-                finish(&ctx, &mut run);
+                finish(&mut run);
+                self.close_now(&ctx);
                 return;
             };
             run.next += 1;

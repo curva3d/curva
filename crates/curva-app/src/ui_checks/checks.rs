@@ -15,6 +15,7 @@ use curva_kernel::{Body, Curve, Point};
 use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
+mod closing;
 mod dimensions;
 mod layouts;
 mod panels;
@@ -26,6 +27,7 @@ mod walls;
 
 use architecture::*;
 use clipboard::*;
+use closing::*;
 use dimensions::*;
 use layouts::*;
 use panels::*;
@@ -49,6 +51,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "snapping" => snapping(),
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
+        "closing" => closing(),
         "architecture" => architecture(),
         "dimensions" => dimensions(),
         "panels" => panels(),

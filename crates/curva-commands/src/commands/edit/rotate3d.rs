@@ -261,7 +261,7 @@ mod tests {
     fn new_forgets_the_last_axis() {
         let mut doc = selected_line();
         run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
-        run(&mut doc, &["new", "yes"]);
+        run(&mut doc, &["new", "no"]);
         let id = doc.add(Curve::line([0.0, 1.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
         doc.select(&[id]);
         let processor = run(&mut doc, &["rotate3d"]);
@@ -279,7 +279,7 @@ mod tests {
         run(&mut selected_line(), &["save", &typed]);
         let mut doc = selected_line();
         run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
-        run(&mut doc, &["open", &typed]);
+        run(&mut doc, &["open", "no", &typed]);
         let id = doc.add(Curve::line([0.0, 1.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
         doc.select(&[id]);
         let processor = run(&mut doc, &["rotate3d"]);

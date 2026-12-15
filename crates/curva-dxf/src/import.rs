@@ -1,5 +1,6 @@
 //! Reading DXF or DWG into a model.
 
+use crate::lost::left_out_kind;
 use crate::*;
 use acadrust::{DwgReadOptions, DxfError, ReadOutcome};
 
@@ -118,7 +119,7 @@ pub(crate) fn curve_of(entity: &EntityType) -> Result<Vec<Curve>, &'static str> 
         EntityType::Ellipse(e) => ellipse_of(e)?,
         EntityType::Leader(_) => return Err("leaders"),
         EntityType::MultiLeader(_) => return Err("multileaders"),
-        _ => return Err("other objects"),
+        _ => return Err(left_out_kind(entity)),
     };
     Ok(vec![made])
 }

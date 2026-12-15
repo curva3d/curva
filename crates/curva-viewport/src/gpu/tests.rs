@@ -9,6 +9,23 @@ use std::sync::Arc;
 
 const SIZE: [u32; 2] = [64, 64];
 
+/// An annotation's fill uploads exactly as a face of Given, since the face table has no row of
+/// its own for it.
+#[test]
+fn annotation_fills_upload_as_given_faces() {
+    let corner = |kind| MeshVertex {
+        position: [0.25, -0.5, 0.75],
+        normal: [0.0, 0.0, 1.0],
+        colour: [0.3, 0.6, 0.9],
+        object: 4,
+        kind,
+    };
+    assert_eq!(
+        super::upload::face_bytes(&[corner(crate::FaceKind::Annotation)]),
+        super::upload::face_bytes(&[corner(crate::FaceKind::Given)]),
+    );
+}
+
 /// The brightest red value along the middle few rows at the centre column, or `None` when
 /// this machine has no graphics adapter to draw with.
 fn centre_brightness(ghosted: bool) -> Option<u8> {

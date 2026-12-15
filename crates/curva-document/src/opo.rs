@@ -6,6 +6,7 @@
 //! shared by objects built alike, as block instances share their definition (#988, #989).
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
+use crate::levels::OnLevel;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,9 @@ pub struct OpoObject {
     /// For a door or a window, the wall it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
+    /// For a wall, the level it stands on, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<OnLevel>,
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
@@ -95,6 +99,7 @@ impl OpoObject {
             values: serde_json::Map::new(),
             inputs: BTreeMap::new(),
             host: None,
+            level: None,
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
@@ -374,8 +379,14 @@ impl Document {
                 ]))
             })
             .collect();
-        let text = serde_json::json!([object.opo_type, object.values, object.inputs, hosted]);
-        fingerprint(&text.to_string())
+        let mut text =
+            serde_json::json!([object.opo_type, object.values, object.inputs, hosted]).to_string();
+        // A wall reaching the level above is rebuilt when that level moves.
+        if let Some(level) = object.level {
+            let above = self.state.levels.above(level.id).map(|l| l.elevation);
+            text.push_str(&format!("{level:?} {above:?}"));
+        }
+        fingerprint(&text)
     }
 
     /// Brings OPO objects up to date: doors and windows follow their walls, or slide along them
