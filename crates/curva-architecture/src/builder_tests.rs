@@ -1,5 +1,5 @@
 use super::*;
-use crate::doors::DoorSize;
+use crate::doors::{DOOR_TYPE, DoorSize};
 use crate::walls::Alignment;
 use crate::walls::WallSettings;
 use curva_document::Unit;
@@ -457,6 +457,7 @@ fn a_door_of_its_own_size_cuts_its_own_opening() {
     let (wide, wide_width) = opening(DoorSize {
         width: Some(1200.0),
         height: Some(2400.0),
+        ..DoorSize::default()
     });
     // 300 wider and 300 higher, right through the 230 wall.
     let more = (1200.0 * 2400.0 - 900.0 * 2100.0) * 230.0;
@@ -670,6 +671,7 @@ fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
         door.values = DoorSize {
             width,
             height: None,
+            ..DoorSize::default()
         }
         .values();
         let door = doc.add_opo(door);
