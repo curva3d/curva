@@ -1,17 +1,27 @@
-//! `ArrayPolar`: copies objects around a centre, on the plane being drawn on.
+//! `ArrayPolar`: copies objects around a centre, on the plane being drawn on. At the angle prompt,
+//! as in Rhino 8 (measured, 14 December): `StepAngle` takes the angle from one item to the next
+//! instead of the angle to fill; `Rotate=No` moves the copies round without turning them, by the
+//! middle of the whole selection; `ZOffset` raises each item by that much more than the last.
 
+use crate::commands::edit::support::{bounds_of, middle};
 use crate::commands::{
     ask_objects, ask_point, ghost_bodies, ghosts, objects_or_selection, plane_normal, unexpected,
 };
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
-use curva_kernel::{Curve, Point, Similarity};
+use curva_kernel::{Curve, Point, Similarity, sub};
 
 /// Most items in a polar array.
 const MOST_ITEMS: usize = 10_000;
 /// Most items previewed, so that a large array does not stall the window.
 const MOST_PREVIEWED: usize = 200;
 const FULL_TURN: f64 = 360.0;
+const ROTATE: &str = "Rotate";
+const Z_OFFSET: &str = "ZOffset";
+const STEP_ANGLE: &str = "StepAngle";
+/// Where `Rotate=No` and `ZOffset` are remembered in the document.
+const NO_ROTATE_KEY: &str = "arraypolar.no_rotate";
+const Z_OFFSET_KEY: &str = "arraypolar.zoffset";
 
 /// The running command.
 #[derive(Default)]
@@ -19,10 +29,27 @@ pub struct ArrayPolar {
     ids: Option<Vec<u64>>,
     centre: Option<Point>,
     items: Option<usize>,
+    /// Whether the angle asked for is the one from each item to the next.
+    by_step: bool,
+    /// Whether the number that comes next is the `ZOffset`.
+    offsetting: bool,
 }
 
 fn valid_items(typed: f64) -> Option<usize> {
     (typed >= 2.0 && typed.fract() == 0.0 && typed <= MOST_ITEMS as f64).then_some(typed as usize)
+}
+
+/// Whether `angle` can be filled, or stepped by.
+fn valid_angle(angle: f64) -> bool {
+    angle != 0.0 && angle.is_finite() && angle.abs() <= FULL_TURN
+}
+
+fn turns_objects(doc: &Document) -> bool {
+    doc.remembered(NO_ROTATE_KEY).is_none_or(|v| v == 0.0)
+}
+
+fn rise_of(doc: &Document) -> f64 {
+    doc.remembered(Z_OFFSET_KEY).unwrap_or(0.0)
 }
 
 /// The turn from one item to the next, in degrees. A full circle does not repeat its first item.
@@ -34,10 +61,185 @@ fn step_of(items: usize, fill: f64) -> f64 {
     }
 }
 
-fn turns(centre: Point, axis: Point, items: usize, fill: f64) -> impl Iterator<Item = Similarity> {
-    let step = step_of(items, fill);
-    (1..items)
-        .map(move |item| Similarity::rotation(centre, axis, (step * item as f64).to_radians()))
+/// Where one copy goes: turned about the centre, or only moved round with `Rotate=No`, and then
+/// raised.
+struct Place {
+    turn: Option<Similarity>,
+    by: Point,
+}
+
+impl Place {
+    fn curve(&self, curve: &Curve) -> Curve {
+        match &self.turn {
+            Some(turn) => curve.mapped(turn).translated(self.by),
+            None => curve.translated(self.by),
+        }
+    }
+
+    fn body(&self, body: &curva_kernel::Body) -> curva_kernel::Body {
+        match &self.turn {
+            Some(turn) => body.mapped(turn).translated(self.by),
+            None => body.translated(self.by),
+        }
+    }
+
+    /// Copies the objects `ids` to this place, and returns how many were made.
+    fn copy(&self, doc: &mut Document, ids: &[u64]) -> usize {
+        match &self.turn {
+            Some(turn) => {
+                let made = doc.copy_transformed(ids, turn);
+                if self.by != [0.0; 3] {
+                    doc.translate(&made, self.by);
+                }
+                made.len()
+            }
+            None => doc.copy(ids, self.by).len(),
+        }
+    }
+}
+
+/// The middle of the box round the objects `ids`.
+fn middle_of(doc: &Document, ids: &[u64]) -> Option<Point> {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+        .filter_map(|o| bounds_of(doc, o))
+        .reduce(|a, b| {
+            (
+                std::array::from_fn(|i| a.0[i].min(b.0[i])),
+                std::array::from_fn(|i| a.1[i].max(b.1[i])),
+            )
+        })
+        .map(middle)
+}
+
+/// The places of the copies of `ids`, `step` degrees apart about `centre`.
+fn places(
+    doc: &Document,
+    ids: &[u64],
+    centre: Point,
+    items: usize,
+    step: f64,
+) -> impl Iterator<Item = Place> + use<> {
+    let axis = plane_normal(doc);
+    let rise = rise_of(doc);
+    let handle = (!turns_objects(doc)).then(|| middle_of(doc, ids)).flatten();
+    (1..items).map(move |item| {
+        let turn = Similarity::rotation(centre, axis, (step * item as f64).to_radians());
+        let up: Point = std::array::from_fn(|i| axis[i] * rise * item as f64);
+        match handle {
+            Some(at) => {
+                let round = sub(turn.point(at), at);
+                Place {
+                    turn: None,
+                    by: std::array::from_fn(|i| round[i] + up[i]),
+                }
+            }
+            None => Place {
+                turn: Some(turn),
+                by: up,
+            },
+        }
+    })
+}
+
+impl ArrayPolar {
+    /// The angle question, to fill or to step by, with its options as they stand.
+    fn ask_angle(&self, doc: &Document) -> Step {
+        let key = if self.by_step {
+            "prompt.arraypolar.step"
+        } else {
+            "prompt.arraypolar.fill"
+        };
+        let rotate = if turns_objects(doc) { "Yes" } else { "No" };
+        let shown = vec![rotate.to_owned(), rise_of(doc).to_string()];
+        let mut options = vec![ROTATE, Z_OFFSET];
+        if !self.by_step {
+            options.insert(0, STEP_ANGLE);
+        }
+        Step::Ask(Request {
+            prompt: Message::with(key, shown),
+            options,
+            allow_empty: true,
+            ..Request::new(key, Kind::Number)
+        })
+    }
+
+    /// The answer to the angle question, or to one of its options.
+    fn angle(
+        &mut self,
+        doc: &mut Document,
+        ids: &[u64],
+        centre: Point,
+        items: usize,
+        answer: Answer,
+    ) -> Step {
+        if self.offsetting {
+            let Answer::Number(rise) = answer else {
+                return unexpected();
+            };
+            self.offsetting = false;
+            doc.remember(Z_OFFSET_KEY, rise);
+            return self.ask_angle(doc);
+        }
+        let typed = match answer {
+            Answer::Option(ROTATE) => {
+                let off = turns_objects(doc);
+                doc.remember(NO_ROTATE_KEY, f64::from(u8::from(off)));
+                return self.ask_angle(doc);
+            }
+            Answer::Option(STEP_ANGLE) => {
+                self.by_step = true;
+                return self.ask_angle(doc);
+            }
+            Answer::Option(Z_OFFSET) => {
+                self.offsetting = true;
+                return Step::Ask(Request::new("prompt.arraypolar.zoffset", Kind::Number));
+            }
+            Answer::Number(angle) => Some(angle),
+            Answer::Empty => None,
+            _ => return unexpected(),
+        };
+        // Enter fills the whole circle, or steps as far as that would.
+        let step = match typed {
+            Some(angle) if !valid_angle(angle) => {
+                return Step::Failed(Message::new("error.bad_fill"));
+            }
+            Some(angle) if self.by_step => angle,
+            Some(angle) => step_of(items, angle),
+            None => step_of(items, FULL_TURN),
+        };
+        let mut made = 0;
+        for place in places(doc, ids, centre, items, step) {
+            made += place.copy(doc, ids);
+        }
+        Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
+    }
+
+    /// The places the preview shows, if it shows any, with the objects arrayed.
+    fn previewed(
+        &self,
+        doc: &Document,
+        live: &Live,
+    ) -> Option<(&[u64], impl Iterator<Item = Place> + use<>)> {
+        let (Some(ids), Some(centre), false) = (&self.ids, self.centre, self.offsetting) else {
+            return None;
+        };
+        let (items, angle) = match self.items {
+            Some(items) => (Some(items), live.number),
+            None => (live.number.and_then(valid_items), None),
+        };
+        let items = items?;
+        let step = match angle {
+            Some(angle) if !valid_angle(angle) => return None,
+            Some(angle) if self.by_step => angle,
+            Some(angle) => step_of(items, angle),
+            None => step_of(items, FULL_TURN),
+        };
+        let places = places(doc, ids, centre, items.min(MOST_PREVIEWED), step);
+        Some((ids.as_slice(), places))
+    }
 }
 
 impl Command for ArrayPolar {
@@ -59,66 +261,31 @@ impl Command for ArrayPolar {
                     return Step::Failed(Message::new("error.bad_items"));
                 };
                 self.items = Some(items);
-                Step::Ask(Request {
-                    allow_empty: true,
-                    ..Request::new("prompt.arraypolar.fill", Kind::Number)
-                })
+                self.ask_angle(doc)
             }
-            (Some(centre), Some(items), Some(answer @ (Answer::Number(_) | Answer::Empty))) => {
-                let fill = if let Answer::Number(fill) = answer {
-                    fill
-                } else {
-                    FULL_TURN
-                };
-                if fill == 0.0 || !fill.is_finite() || fill.abs() > FULL_TURN {
-                    return Step::Failed(Message::new("error.bad_fill"));
-                }
-                let mut made = 0;
-                for turn in turns(centre, plane_normal(doc), items, fill) {
-                    made += doc.copy_transformed(&ids, &turn).len();
-                }
-                Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
+            (Some(centre), Some(items), Some(answer)) => {
+                self.angle(doc, &ids, centre, items, answer)
             }
             _ => unexpected(),
         }
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let Some((ids, turns)) = self.previewed(doc, live) else {
+        let Some((ids, places)) = self.previewed(doc, live) else {
             return Vec::new();
         };
-        turns
-            .flat_map(|turn| ghosts(doc, ids, |curve| curve.mapped(&turn)))
+        places
+            .flat_map(|place| ghosts(doc, ids, |curve| place.curve(curve)))
             .collect()
     }
 
     fn preview_bodies(&self, doc: &Document, live: &Live) -> Vec<curva_kernel::Body> {
-        let Some((ids, turns)) = self.previewed(doc, live) else {
+        let Some((ids, places)) = self.previewed(doc, live) else {
             return Vec::new();
         };
-        turns
-            .flat_map(|turn| ghost_bodies(doc, ids, |body| body.mapped(&turn)))
+        places
+            .flat_map(|place| ghost_bodies(doc, ids, |body| place.body(body)))
             .collect()
-    }
-}
-
-impl ArrayPolar {
-    /// The objects arrayed and the turns of the copies the preview shows, if it shows any.
-    fn previewed(
-        &self,
-        doc: &Document,
-        live: &Live,
-    ) -> Option<(&[u64], impl Iterator<Item = Similarity>)> {
-        let (Some(ids), Some(centre)) = (&self.ids, self.centre) else {
-            return None;
-        };
-        let (items, fill) = match self.items {
-            Some(items) => (Some(items), live.number.unwrap_or(FULL_TURN)),
-            None => (live.number.and_then(valid_items), FULL_TURN),
-        };
-        let items = items.filter(|_| fill != 0.0 && fill.abs() <= FULL_TURN)?;
-        let turns = turns(centre, plane_normal(doc), items.min(MOST_PREVIEWED), fill);
-        Some((ids.as_slice(), turns))
     }
 }
 
@@ -188,6 +355,35 @@ mod tests {
             run(&mut doc, &steps);
             assert_eq!(doc.state().objects.len(), 1, "{steps:?}");
         }
+    }
+
+    /// The figures Rhino 8 gave: `StepAngle` takes the angle between items, either way round.
+    #[test]
+    fn step_angle_turns_each_item_on_from_the_last() {
+        for (angle, side) in [("90", 5.0), ("-90", -5.0)] {
+            let mut doc = selected_line();
+            run(&mut doc, &["arraypolar", "0,0", "3", "stepangle", angle]);
+            let found = starts(&doc);
+            assert_eq!(found.len(), 3, "{found:?}");
+            assert!(has(&found, [0.0, side, 0.0]), "{found:?}");
+            assert!(has(&found, [-5.0, 0.0, 0.0]), "{found:?}");
+        }
+    }
+
+    /// With `Rotate=No` the copies keep their direction, moved as far as the middle of the
+    /// selection goes round; `ZOffset` raises each by that much more than the last.
+    #[test]
+    fn rotate_no_moves_without_turning_and_zoffset_raises_each_item() {
+        let mut doc = selected_line();
+        run(
+            &mut doc,
+            &["arraypolar", "0,0", "4", "rotate", "zoffset", "2", ""],
+        );
+        let found = starts(&doc);
+        // The middle, (5.5, 0), goes to (0, 5.5): the start at (5, 0) goes by (-5.5, 5.5).
+        assert!(has(&found, [-0.5, 5.5, 2.0]), "{found:?}");
+        assert!(has(&found, [-6.0, 0.0, 4.0]), "{found:?}");
+        assert!(has(&found, [-0.5, -5.5, 6.0]), "{found:?}");
     }
 
     #[test]
