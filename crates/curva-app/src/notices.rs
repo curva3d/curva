@@ -192,8 +192,12 @@ impl Curva {
         }
     }
 
-    /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
-    /// views' surfaces, if it has (#1028).
+    /// Says which materials a drawing shows as outlines only, having no hatch definition: one
+    /// line naming them all, said once however often the drawing is made.
+    pub(crate) fn notice_unhatched(&mut self, materials: &[String]) {
+        add_unhatched_notice(&self.text, &mut self.notices, materials);
+    }
+
     /// Shows the notices the document said (`log_file::say`), such as a wall that could not be
     /// rebuilt, in the command bar, worded from the text catalogue. Their details are in the log.
     fn show_document_notes(&mut self) {
@@ -203,6 +207,8 @@ impl Curva {
         }
     }
 
+    /// Says once, above the command history and in `curva.log`, why Bevy stopped drawing the
+    /// views' surfaces, if it has (#1028).
     fn say_bevy_failure(&mut self) {
         if self.startup.bevy_failure_said {
             return;
@@ -321,5 +327,49 @@ impl Curva {
             self.startup.left_behind = None;
             recovery::discard(&file);
         }
+    }
+}
+
+/// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.
+fn add_unhatched_notice(text: &Translations, notices: &mut Vec<Notice>, materials: &[String]) {
+    if materials.is_empty() {
+        return;
+    }
+    let line = text.render(&Message::with(
+        "ui.print.no_hatch",
+        vec![materials.join(", ")],
+    ));
+    if notices.iter().all(|notice| notice.text != line) {
+        notices.push(Notice::new(line, NoticeAction::None));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(materials: &[&str], times: usize) -> Vec<String> {
+        let text = Translations::english();
+        let materials: Vec<String> = materials.iter().map(|m| (*m).to_owned()).collect();
+        let mut notices = Vec::new();
+        for _ in 0..times {
+            add_unhatched_notice(&text, &mut notices, &materials);
+        }
+        notices.into_iter().map(|notice| notice.text).collect()
+    }
+
+    #[test]
+    fn a_material_with_no_hatch_is_named_once() {
+        let lines = said(&["cork"], 3);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("cork"), "{lines:?}");
+    }
+
+    #[test]
+    fn several_materials_share_one_notice_and_none_gets_none() {
+        let lines = said(&["cork", "straw"], 1);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("cork, straw"), "{lines:?}");
+        assert!(said(&[], 1).is_empty());
     }
 }
