@@ -67,6 +67,9 @@ mod tests {
         let mut doc = Document::default();
         let joined = Mesh::joined(&[&box_at(0.0), &box_at(5.0)]).unwrap();
         let id = doc.add_shape(Shape::Mesh(joined));
+        doc.rename(&[id], "Named");
+        doc.set_colour(&[id], Some([1.0, 0.0, 0.0]));
+        doc.set_user_text(&[id], "k", "v");
         doc.select(&[id]);
         run(&mut doc, &["splitdisjointmesh"]);
         let objects = &doc.state().objects;
@@ -74,6 +77,9 @@ mod tests {
         for object in objects {
             assert_ne!(object.id, id);
             assert_eq!(object.shape.mesh().unwrap().face_count(), 6);
+            assert_eq!(object.name, "Named");
+            assert_eq!(object.colour, Some([1.0, 0.0, 0.0]));
+            assert_eq!(object.user_text.get("k").map(String::as_str), Some("v"));
         }
         run(&mut doc, &["undo"]);
         assert_eq!(doc.state().objects.len(), 1);
