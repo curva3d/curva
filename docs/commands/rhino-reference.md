@@ -32,10 +32,10 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | InterpCrv | Start; next points; Enter ends (on Rhino's Curve page) | `AutoClose` `Degree` `PersistentClose` `Knots` `StartTangent` `EndTangent` `Close` `Sharp` `Undo` | `Close` `Undo` | partly |
 | Circle | Center; radius, typed or picked | `Deformable` `2Point` `3Point` `Radius` `Diameter` `AroundCurve` `FitPoints` `Tangent` `Vertical` `Orientation` `Circumference` `Area` | `2Point` `3Point` `Diameter` | partly |
 | Arc | Center; start (radius); end point or angle (`Length`). With `StartPoint`: start, end, point on arc | `Center` `Tilted` `Length` `Midpoint` `Deformable` `StartPoint` `Direction` `ThroughPoint` `Tangent` `Extension` | `StartPoint` | partly |
-| Ellipse | Center; end of first axis; end of second axis | `Deformable` `Vertical` `Corner` `Diameter` `FromFoci` `MarkFoci` `AroundCurve` | `Diameter` `Corner` | partly |
+| Ellipse | Center; end of first axis; end of second axis | `Deformable` `Vertical` `Corner` `Diameter` `FromFoci` `MarkFoci` `AroundCurve` | `Diameter` `Corner` `FromFoci` `MarkFoci` | partly |
 | Rectangle | Two opposite corners | `3Point` `EdgeMidpoint` `Vertical` `Center` `AroundCurve` `Rounded` | `Center` `3Point` `Rounded` | partly |
 | Point | Pick a location | none | none | done |
-| Divide | Select curves; number of segments, or `Length` / `EqualChordLength` and a number | `Length` `EqualChordLength` `Split` `DeleteRemainder` `MarkEnds` `GroupOutput` | `Length` `Split` | partly |
+| Divide | Select curves; number of segments, or `Length` / `EqualChordLength` and a number | `Length` `EqualChordLength` `Split` `DeleteRemainder` `MarkEnds` `GroupOutput` | `Length` `Split` `MarkEnds` `GroupOutput` | partly |
 | CloseCrv | Select open curves; Enter | `CloseWideGapsWithLine` `Tolerance` | none | partly |
 | TweenCurves | First curve; second curve; click an end to flip | `Number` `OutputLayer` `MatchMethod` `SampleNumber` `Flip` | none | partly |
 | Offset | Select a curve; click the side | `Distance` `Loose` `Corner` `Trim` `ThroughPoint` `Tolerance` `BothSides` `InCPlane` `Cap` `OutputLayer` | `Distance` `Loose` `Corner` `Trim` `ThroughPoint` `BothSides` `Cap` `OutputLayer` | partly |
@@ -77,7 +77,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |
 | RemoveKnot | Select a curve or surface; click knots; Enter (on Rhino's InsertControlPoint page) | `Direction` `Toggle` `Undo` | none | partly |
 | RemoveControlPoint | Select a curve or surface; click control points; Enter | none | none | partly |
-| Smooth | Select objects or points; Enter (settings in a dialog) | `SmoothX` `SmoothY` `SmoothZ` `FixBoundaries` `CoordinateSystem` `SmoothFactor` `Steps` | none | partly |
+| Smooth | Select objects or points; Enter (settings in a dialog) | `X` `Y` `Z` `FixBoundaries` `CoordinateSystem` `SmoothFactor` `Steps` | `X` `Y` `Z` | partly |
 | Flip | Select objects | none | none | partly |
 | Dir | Select objects; click to flip | `Flip` `FlipAll` (`UReverse` `VReverse` `SwapUV` for surfaces) | `Flip` | partly |
 | BoundingBox | Select objects | `CoordinateSystem` `Cumulative` `Output` | none | partly |
@@ -622,4 +622,5 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | WallFromCurves | (VisualARQ `vaWall`, `FromCurves` option) Select curves; Enter | (VisualARQ) `Style` `Alignment` `Height` `DeleteInput` | `Height` `Alignment` `Flip` `Offset` `BaseOffset` `Type` `ToLevelAbove` (Yes; with a level above, the wall reaches it) `DeleteInput`. A wall object along each straight side of each line or polyline, a closed one joined all round; other curves are left, as curved walls wait for OPO | partly |
 | WallSetPath | (VisualARQ `vaWall`, `SetPath` option) Pick a wall; pick a line or polyline | (VisualARQ) | none | The wall follows the picked line or polyline, its path set from the curve; curved walls wait for OPO | partly |
 | Door | (VisualARQ `vaDoor`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Flip` | `Width` (900 mm) `Height` (2100 mm) `Hinge` (Left, Right) `Opens` (In: towards the pointer's side; Out). Follows the pointer along the nearest wall, cut in, swing showing; a typed number is the distance from the nearer end. The door belongs to its wall and slides along it. One door type so far | partly |
+| Window | (VisualARQ `vaWindow`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Elevation` `Flip` | `Width` (1200 mm) `Height` (1350 mm) `Sill` (900 mm above the wall's base) `Panels` (1 to 3) `Opens` (Fixed, Side, TiltTurn) `Hinge` (Left, Right) `Flip`. Follows the pointer along the nearest wall, cut in, facing the pointer's side; a typed number is the distance from the nearer end. The window belongs to its wall. One window type so far | partly |
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |

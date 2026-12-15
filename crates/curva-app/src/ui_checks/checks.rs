@@ -26,6 +26,7 @@ mod snapping;
 mod solids;
 mod typing;
 mod walls;
+mod windows;
 
 use architecture::*;
 use clipboard::*;
@@ -40,6 +41,7 @@ use snapping::*;
 use solids::*;
 use typing::*;
 use walls::*;
+use windows::*;
 
 /// The viewport the checks drive: the perspective view, the one the starting layout shows.
 const VIEW: usize = crate::PERSPECTIVE;
@@ -58,6 +60,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "closing" => closing(),
         "architecture" => architecture(),
         "levels" => levels(),
+        "windows" => windows(),
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),

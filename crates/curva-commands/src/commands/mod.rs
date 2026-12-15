@@ -570,6 +570,8 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // Needs a wall to place the door in.
         "Door",
+        // Needs a wall to place the window in.
+        "Window",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
