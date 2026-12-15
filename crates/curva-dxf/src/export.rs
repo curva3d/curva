@@ -347,9 +347,9 @@ impl Writer<'_> {
                 (dims::leader_out(l, state, object.space), "leaders")
             }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
-            Shape::Body(_) => self.body(object),
+            Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
-            Shape::SubD(_) => (Vec::new(), "SubDs"),
+            Shape::SubD(_) => self.as_mesh(object, "SubDs written as meshes"),
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
                 let name = instance.and_then(|i| self.block(i.definition));
@@ -369,17 +369,26 @@ impl Writer<'_> {
         (made, kind)
     }
 
-    /// A surface or solid as its mesh at the mesh settings last used (issue #387), since Curva
-    /// writes no other form of one to these files; one with no mesh is left out.
-    fn body(&self, object: &curva_document::Object) -> (Vec<EntityType>, &'static str) {
+    /// A surface, solid or SubD as its mesh at the mesh settings last used (issues #387 and
+    /// #1275), since Curva writes no other form of one to these files; `written` is what the
+    /// report calls them. One with no mesh is left out.
+    fn as_mesh(
+        &self,
+        object: &curva_document::Object,
+        written: &'static str,
+    ) -> (Vec<EntityType>, &'static str) {
         let settings = remembered_settings(self.doc);
         let made: Vec<EntityType> = mesh_of(&object.shape, &settings)
             .map(|mesh| meshes::mesh_out(&mesh))
             .unwrap_or_default();
         if made.is_empty() {
-            (made, "surfaces and solids")
+            let left = match object.shape {
+                Shape::SubD(_) => "SubDs",
+                _ => "surfaces and solids",
+            };
+            (made, left)
         } else {
-            (made, "surfaces and solids written as meshes")
+            (made, written)
         }
     }
 

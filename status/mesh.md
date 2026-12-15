@@ -9,6 +9,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 15 December 2026
+
+- **Merged or in the merge queue:** ExtractMeshPart (curva3d/curva#1110), MeshOutline (curva3d/curva#1101) and the three CollapseMeshFacesBy... commands (curva3d/curva#1126, on main).
+- **Collapse on quads, as Rhino 8** (curva3d/curva#1281, merged; closed #1277 and #1278). Area and aspect ratio close a face by one rule (`mesh_collapse_common.rs`); edge length collapses edges, not faces. Known differences: a face at a grid's own corner can keep another point, and "longer than edge length" matches Rhino on about 7 jittered grids in 10.
+- **Split pieces keep their name and colour** (curva3d/curva#1285, closes #1063): a small change in the shared recipe run (`recipe/run/pieces.rs`), agreed with the orchestrator.
+- **Measuring without the screen:** RhinoCommon's `Mesh.CollapseFacesByArea`, `CollapseFacesByEdgeLength` and `CollapseFacesByByAspectRatio` can be run headless in your own slot, which needs no computer-use access.
+- **ExtrudeMesh** (curva3d/curva#1131) still needs Rhino's later prompts, read on screen. It is the one helper-only draft left.
+- **A mesh in a block round-trips through DXF and DWG** (test only, curva3d/curva#1090): still a draft; #1049 closes when it merges.
+
 ## 14 December 2026: first session in the new project
 
 - **ExtractConnectedMeshFaces** (curva3d/curva#1041) is on main. The owner kept Curva's `MakeCopy` (copies, leaves the mesh whole).

@@ -319,6 +319,7 @@ mod tests {
         doc.set_current_layer(layer);
         let sheet = doc.add_shape(Shape::Mesh(sheet(0.0)));
         doc.rename(&[sheet], "Named");
+        doc.set_colour(&[sheet], Some([1.0, 0.0, 0.0]));
         doc.set_current_layer(current);
         let cutter = doc.add_shape(Shape::Mesh(wall(1.5, -1.0, 4.0)));
         let log = split(&mut doc, &[sheet], &[], &[cutter]);
@@ -333,6 +334,8 @@ mod tests {
         assert_eq!(first.name, "Named");
         let pieces: Vec<_> = objects.iter().filter(|o| o.id != cutter).collect();
         assert!(pieces.iter().all(|o| o.layer == layer));
+        assert!(pieces.iter().all(|o| o.name == "Named"));
+        assert!(pieces.iter().all(|o| o.colour == Some([1.0, 0.0, 0.0])));
         crate::commands::run(&mut doc, &["undo"]);
         assert_eq!(counts(&doc), [(4, 1), (16, 9)]);
     }

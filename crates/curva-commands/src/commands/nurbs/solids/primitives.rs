@@ -58,6 +58,14 @@ fn spun(centre: Point, x: Point, up: Point, profile: &[(f64, f64)]) -> Result<Bo
     Body::revolved(&[outline], centre, up, TAU, true)
 }
 
+/// The sides alone of a cylinder-like solid: the straight `(out, high)` line spun about `up`,
+/// as Rhino's `Solid=No`.
+fn side(centre: Point, x: Point, up: Point, line: &[(f64, f64)]) -> Result<Body, KernelError> {
+    let at = |(out, high): &(f64, f64)| plus(plus(centre, x, *out), up, *high);
+    let line = Curve::polyline(line.iter().map(at).collect(), false)?;
+    Body::revolved(&[line], centre, up, TAU, false)
+}
+
 fn made(body: Result<Body, KernelError>, done: &'static str) -> Result<Made, Message> {
     let body = body.map_err(|e| failed(&e))?;
     Ok(Made {
@@ -268,6 +276,7 @@ impl Recipe for Cone {
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
         OptionDef::toggle(DIAMETER, false),
+        OptionDef::toggle(SOLID, true),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -276,7 +285,7 @@ impl Recipe for Cone {
             "prompt.cone.radius",
             "prompt.cone.apex",
         ];
-        round_steps(cx, prompts, &[])
+        round_steps(cx, prompts, &[SOLID])
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -291,7 +300,12 @@ impl Recipe for Cone {
             let frame = (base.x, base.y, base.up());
             return Ok(sketched(base.centre, frame, &[&profile[1..]]));
         }
-        made(spun(base.centre, base.x, base.up(), &profile), "done.cone")
+        let body = if cx.toggle(SOLID) {
+            spun(base.centre, base.x, base.up(), &profile)
+        } else {
+            side(base.centre, base.x, base.up(), &profile[1..])
+        };
+        made(body, "done.cone")
     }
 }
 
@@ -301,6 +315,7 @@ pub struct TruncatedCone;
 
 impl Recipe for TruncatedCone {
     const NAME: &'static str = "truncatedcone";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(SOLID, true)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::point("prompt.cone.centre")];
@@ -331,10 +346,13 @@ impl Recipe for TruncatedCone {
         if cx.previewing {
             return Ok(sketched(c, (x, y, up), &[&[(r, 0.0), (top, high)]]));
         }
-        made(
-            spun(c, x, up, &[(0.0, 0.0), (r, 0.0), (top, high), (0.0, high)]),
-            "done.cone",
-        )
+        let body = if cx.toggle(SOLID) {
+            let profile = [(0.0, 0.0), (r, 0.0), (top, high), (0.0, high)];
+            spun(c, x, up, &profile)
+        } else {
+            side(c, x, up, &[(r, 0.0), (top, high)])
+        };
+        made(body, "done.cone")
     }
 }
 
@@ -551,6 +569,25 @@ mod tests {
                 (made - expected).abs() < 1e-3 * expected,
                 "{lines:?}: {made}"
             );
+        }
+    }
+
+    /// Rhino 8's areas for a radius of 2, a height of 4 and a top radius of 1: the sides alone.
+    #[test]
+    fn a_cone_without_solid_is_its_side_alone() {
+        for (lines, expected) in [
+            (vec!["cone", "0,0,0", "2", "solid", "4"], 28.0993),
+            (
+                vec!["truncatedcone", "solid", "0,0,0", "2", "4", "1"],
+                38.8594,
+            ),
+        ] {
+            let mut doc = Document::default();
+            run(&mut doc, &lines);
+            let body = doc.state().objects[0].shape.body().unwrap();
+            assert!(!body.is_solid(), "{lines:?}");
+            let area = body.area().unwrap();
+            assert!((area - expected).abs() < 1e-3, "{lines:?}: {area}");
         }
     }
 

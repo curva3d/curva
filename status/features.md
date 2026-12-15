@@ -16,6 +16,20 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
+
+**Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
+
+**Open when this was written:**
+- #1129 (solidcore pin to 57878b9): all three OS checks green. The weakened-tests check is red because the patched `solidcore-ops` copy goes with its tests. **Waiting on the owner:** the owner agreed to delete the copy "and its 30 tests", but it holds about 229, so the question was asked again on 15 December. Do not merge before the answer. The cone ToSubD problem the owner asked to have fixed is fixed in it.
+- #1296 (`Contour` `GroupObjectsByContourPlane`) and #1298 (notice for materials with no hatch, #1178): checks running.
+
+**Learned:**
+- The newer solidcore lays a spun line's or arc's surface out along the axis, whichever way it was drawn. `Body::revolved` turns it back (`revolve_direction.rs`).
+- Rhino 8 has no `GroupOutput` on `Contour`; the option is `GroupObjectsByContourPlane`, one group for each plane across all objects.
+
+**Next:** more #514 options (Cylinder and Cone `DirectionConstraint`, Loft and Sweep1 toggles, `Pipe` `Multiple`, `Contour` `JoinCurves`), then the other open `features` issues of milestone 0.1.9. Not done from earlier: a typed number at Copy's second reference point, ScaleNU's reference form for X, `Array`'s preview step, `ArrayPolar`'s `Axis`.
+
 ## Features stream — 14 December 2026, wind-down (owner: move Curva to a new Claude project)
 
 Owner's order in chat, 14 December: finish only the pull request that is open now; merge it or leave it as a draft with a note; update the status page; start no new issue. Nothing on this PC may be lost, so every branch with work only here was pushed, and each is listed below.

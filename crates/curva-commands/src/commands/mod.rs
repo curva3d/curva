@@ -572,6 +572,8 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs a wall to place the window in.
+        "Window",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
@@ -580,6 +582,7 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "MeshOutline",
         "MeshFromLines",
         "MultiPipe",
         "Bevel",

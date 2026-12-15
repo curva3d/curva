@@ -289,6 +289,7 @@ pub(super) const ORDER: &[&str] = &[
     "MeshIntersect",
     "MeshSelfIntersect",
     "MeshSplit",
+    "MeshOutline",
     "SplitMeshWithCurve",
     "QuadRemesh",
     "ApplyMesh",
@@ -415,5 +416,6 @@ pub(super) const ORDER: &[&str] = &[
     "WallSetPath",
     "Door",
     "Slab",
+    "Window",
     "Levels",
 ];
