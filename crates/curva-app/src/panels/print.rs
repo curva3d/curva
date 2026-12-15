@@ -172,6 +172,8 @@ impl Curva {
         }
         if !chosen.is_empty() {
             page_preview(ui, &self.doc, panel, &chosen, &say);
+            let missing = panel.preview.unhatched().to_vec();
+            self.notice_unhatched(&missing);
         }
         if go {
             if job.to == PrintTo::Printer {

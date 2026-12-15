@@ -1,5 +1,5 @@
-//! CollapseMeshFacesByArea: each face whose area lies in a band is collapsed, visiting the faces from
-//! the last to the first, as Rhino 8 does.
+//! CollapseMeshFacesByArea: each face whose area lies in a band is collapsed. The faces are chosen
+//! once, from the mesh as it was, and taken in their order, as Rhino 8 does (curva3d/curva#1297).
 //!
 //! Measured in Rhino 8 on 12 December 2026, headless, through `Mesh.CollapseFacesByArea(lessThanArea,
 //! greaterThanArea)`, which the command's two values feed. The prompt wording is **to confirm on
@@ -25,7 +25,7 @@ use crate::{Mesh, Point};
 
 impl Mesh {
     /// The mesh with each face whose area is above `greater_than` and at most `less_than` collapsed,
-    /// visiting the faces from the last to the first, and the number of faces collapsed. `None` when
+    /// and the number of faces collapsed. `None` when
     /// no face is left. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-area
@@ -222,5 +222,27 @@ mod tests {
         let (mesh, n) = left(grid(&lines, &lines).with_faces_collapsed_by_area(1.5, 0.0));
         assert_eq!((n, mesh.face_count()), (1, 8));
         assert_eq!(mesh.faces().filter(|f| f.len() == 3).count(), 2);
+    }
+
+    #[test]
+    fn faces_that_only_become_small_on_the_way_stay() {
+        // Rhino 8 (curva3d/curva#1297): a jittered 4 x 4 grid with one face under the limit. Its
+        // collapse leaves neighbours that would pass, and they stay: 1 returned, 15 faces left.
+        #[rustfmt::skip]
+        let points: [[f64; 2]; 25] = [
+            [0.0, 0.0], [10.0, 0.0], [20.0, 0.0], [30.0, 0.0], [40.0, 0.0],
+            [0.0, 10.0], [12.755, 12.064], [19.365, 8.071], [30.09, 9.239], [40.0, 10.0],
+            [0.0, 20.0], [12.27, 18.427], [19.813, 20.667], [33.265, 20.037], [40.0, 20.0],
+            [0.0, 30.0], [8.255, 32.046], [20.947, 28.004], [33.278, 33.862], [40.0, 30.0],
+            [0.0, 40.0], [10.0, 40.0], [20.0, 40.0], [30.0, 40.0], [40.0, 40.0],
+        ];
+        let points: Vec<Point> = points.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        let faces: Vec<Vec<u32>> = (0..4)
+            .flat_map(|j| (0..4).map(move |i| j * 5 + i))
+            .map(|a| vec![a, a + 1, a + 6, a + 5])
+            .collect();
+        let mesh = Mesh::new(points, &faces[..]).unwrap();
+        let (mesh, n) = left(mesh.with_faces_collapsed_by_area(64.301, 0.0));
+        assert_eq!((n, mesh.face_count()), (1, 15));
     }
 }
