@@ -23,7 +23,8 @@ green, `main` merged in, no shared file overlaps between them):**
   plan (architecture: `curva-architecture/tests/walls.rs`).
 
 Queue them by hand with the GraphQL command in direction 5 (groups of up to 5; the status pages
-first, then the code). None is in the queue yet.
+first, then the code). None is in the queue yet. This page is pull request **#1323** (status only,
+with `STATUS.md`): queue it too once its checks pass.
 
 **Settled by the orchestrator, 18 December — #1315 and #1314 are not a weakening.** Both split one
 existing test into separate tests with every case kept: #1315 turns the mitred-wall test into 12
