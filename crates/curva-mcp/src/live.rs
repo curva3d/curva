@@ -81,13 +81,19 @@ fn serve_client(
             return Ok(());
         }
         wake();
-        match wait.recv() {
-            Ok(Some(reply)) => {
-                writeln!(writer, "{reply}")?;
-                writer.flush()?;
+        // Notices (messages with no id) go through; the answer ends the wait.
+        loop {
+            match wait.recv() {
+                Ok(Some(reply)) => {
+                    writeln!(writer, "{reply}")?;
+                    writer.flush()?;
+                    if reply.get("id").is_some() {
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(_) => return Ok(()),
             }
-            Ok(None) => {}
-            Err(_) => return Ok(()),
         }
     }
     Ok(())
@@ -202,6 +208,29 @@ mod tests {
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
         assert!(line.contains("\"id\":1"));
+    }
+
+    #[test]
+    fn a_notice_goes_out_and_the_answer_still_follows() {
+        let (listener, port, secret) = start();
+        let mut client = connect(port);
+        writeln!(client, "{secret}").unwrap();
+        writeln!(client, "{{\"id\":7,\"method\":\"ping\"}}").unwrap();
+        let request = listener
+            .requests
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        request
+            .answer
+            .send(Some(json!({ "method": "notifications/message" })))
+            .unwrap();
+        request.answer.send(Some(json!({ "id": 7 }))).unwrap();
+        let mut reader = BufReader::new(client);
+        let (mut first, mut second) = (String::new(), String::new());
+        reader.read_line(&mut first).unwrap();
+        reader.read_line(&mut second).unwrap();
+        assert!(first.contains("notifications/message"));
+        assert!(second.contains("\"id\":7"));
     }
 
     #[test]

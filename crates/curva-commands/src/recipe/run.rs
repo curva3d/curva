@@ -467,6 +467,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }
@@ -777,5 +778,18 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .iter()
             .filter_map(|shape| shape.body().cloned())
             .collect()
+    }
+}
+
+/// Puts runs of `added` in new groups, these many in each.
+fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
+    let mut rest = added;
+    for &count in counts {
+        let (group, after) = rest.split_at(count.min(rest.len()));
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
+        rest = after;
     }
 }

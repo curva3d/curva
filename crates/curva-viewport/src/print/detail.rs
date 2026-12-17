@@ -100,7 +100,13 @@ fn cut_model<'a>(
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+    // A clipping plane's own rectangle is not printed, as Rhino prints by default.
+    let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
+    for entry in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !is_plane(o.id))
+    {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;
@@ -577,6 +583,37 @@ mod tests {
             })
             .flatten()
             .collect()
+    }
+
+    #[test]
+    fn a_clipping_planes_own_rectangle_is_not_printed() {
+        let mut doc = Document::default();
+        let (sheet, frame) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let (other, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-500.0, -500.0, 100.0],
+                    [500.0, -500.0, 100.0],
+                    [500.0, 500.0, 100.0],
+                    [-500.0, 500.0, 100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        // Neither in the detail it cuts nor in one it does not.
+        for sheet in [sheet, other] {
+            let shown = line_sources(&printed(&doc, sheet));
+            assert!(!shown.contains(&plane), "{shown:?}");
+        }
     }
 
     #[test]

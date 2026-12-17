@@ -12,25 +12,35 @@
 //! and joins the others to corner 1. A triangle with all its points on the border closes its last
 //! border edge instead.
 //!
-//! **Known difference:** a triangle at a grid's own corner can keep a different point from Rhino's.
+//! **Known differences:** a triangle at a grid's own corner can keep a different point from Rhino's.
+//! When many faces are chosen at once, about one mesh in five still comes out differently
+//! (curva3d/curva#1297).
 
 use crate::Mesh;
 use crate::mesh::NewCorner;
 use std::collections::HashMap;
 
-/// The mesh with each face `picked` collapsed, and the number of faces that went. The faces are
-/// tried from the last to the first, each as the mesh is by then, as Rhino 8 does for both area and
-/// aspect ratio. `None` when no face is left; the count is then one short when the faces shared
-/// points, as Rhino's is (5 for the six-triangle strip).
+/// The mesh with each face `picked` collapsed, and the number of faces that went. As Rhino 8
+/// does for both area and aspect ratio, the faces are chosen once, from the mesh as it was, and
+/// taken in their order; one collapses if it is still there and still passes by then. `None`
+/// when no face is left; the count is then one short when the faces shared points, as Rhino's
+/// is (5 for the six-triangle strip).
 pub(crate) fn with_faces_closed(
     mesh: &Mesh,
     picked: impl Fn(&Mesh, usize) -> bool,
 ) -> (Option<Mesh>, usize) {
     let mut left = mesh.clone();
-    for face in (0..mesh.face_count()).rev() {
-        // Faces that went earlier leave their places empty at the end.
-        if face < left.face_count() && picked(&left, face) {
-            left = with_face_closed(&left, face);
+    // Each face's number in the mesh as it was.
+    let mut was: Vec<usize> = (0..mesh.face_count()).collect();
+    let chosen: Vec<usize> = was.iter().copied().filter(|&f| picked(mesh, f)).collect();
+    for face in chosen {
+        let Ok(now) = was.binary_search(&face) else {
+            continue;
+        };
+        if picked(&left, now) {
+            let (closed, kept) = with_face_closed(&left, now);
+            left = closed;
+            was = kept.into_iter().map(|f| was[f]).collect();
         }
     }
     let gone = mesh.face_count() - left.face_count();
@@ -49,6 +59,14 @@ pub(crate) fn with_faces_closed(
 /// dropped, and a face left with fewer than three corners, or with a point twice, goes. Points no
 /// face uses go too.
 pub(crate) fn with_points_joined(mesh: &Mesh, place: &[u32]) -> Mesh {
+    joined(mesh, place, false).0
+}
+
+/// [`with_points_joined`], with the numbers of the faces that are left. With `turn`, a quad
+/// that becomes a triangle starts after the joined point, as Rhino 8 keeps it (the next
+/// collapse's destination counts from there).
+fn joined(mesh: &Mesh, place: &[u32], turn: bool) -> (Mesh, Vec<usize>) {
+    let mut left = Vec::new();
     let mut faces: Vec<Vec<(u32, usize)>> = Vec::new();
     for face in 0..mesh.face_count() {
         let mut corners: Vec<(u32, usize)> = mesh
@@ -61,6 +79,16 @@ pub(crate) fn with_points_joined(mesh: &Mesh, place: &[u32]) -> Mesh {
         }
         let twice = (1..corners.len()).any(|i| corners[..i].iter().any(|c| c.0 == corners[i].0));
         if corners.len() >= 3 && !twice {
+            if turn && mesh.face(face).len() == 4 && corners.len() == 3 {
+                let joins = |v: u32| {
+                    let old = mesh.face(face).iter();
+                    old.filter(|&&o| place[o as usize] == v).count() > 1
+                };
+                if let Some(k) = (0..3).find(|&k| joins(corners[k].0)) {
+                    corners.rotate_left((k + 1) % 3);
+                }
+            }
+            left.push(face);
             faces.push(corners);
         }
     }
@@ -88,12 +116,12 @@ pub(crate) fn with_points_joined(mesh: &Mesh, place: &[u32]) -> Mesh {
                 .collect()
         })
         .collect();
-    mesh.rebuilt(&kept, &faces)
+    (mesh.rebuilt(&kept, &faces), left)
 }
 
 /// The mesh with face `face` collapsed as Rhino 8's CollapseMeshFacesBy... commands do (see the
 /// module notes).
-fn with_face_closed(mesh: &Mesh, face: usize) -> Mesh {
+fn with_face_closed(mesh: &Mesh, face: usize) -> (Mesh, Vec<usize>) {
     let corners = mesh.face(face);
     let n = corners.len();
     let key = |a: u32, b: u32| (a.min(b), a.max(b));
@@ -116,7 +144,7 @@ fn with_face_closed(mesh: &Mesh, face: usize) -> Mesh {
             place[v as usize] = corners[to];
         }
     }
-    with_points_joined(mesh, &place)
+    joined(mesh, &place, true)
 }
 
 /// The corner of an `n`-sided face that the others join, and the corner that stays where it is.

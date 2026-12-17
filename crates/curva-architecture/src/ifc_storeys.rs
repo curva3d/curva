@@ -3,10 +3,44 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Storey, Wall};
+use curva_ifc::{Building, Slab, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
+
+/// A storey being filled.
+struct Level<'a> {
+    id: Option<u64>,
+    name: &'a str,
+    elevation: f64,
+    walls: Vec<Wall>,
+    slabs: Vec<Slab>,
+}
+
+impl<'a> Level<'a> {
+    fn new(id: Option<u64>, name: &'a str, elevation: f64) -> Self {
+        Self {
+            id,
+            name,
+            elevation,
+            walls: Vec::new(),
+            slabs: Vec::new(),
+        }
+    }
+}
+
+/// Where the storey of `level` is, adding the ground floor for what stands on no level.
+fn storey_of(storeys: &mut Vec<Level<'_>>, level: Option<u64>) -> usize {
+    let found = storeys.iter().position(|s| match level {
+        Some(_) => s.id == level,
+        None => s.name == NO_LEVEL && s.elevation == 0.0,
+    });
+    found.unwrap_or_else(|| {
+        let at = storeys.partition_point(|s| s.elevation < 0.0);
+        storeys.insert(at, Level::new(None, NO_LEVEL, 0.0));
+        at
+    })
+}
 
 /// The file of `built`, whose walls came from `runs`, each standing on the level `on` names.
 /// `unit_mm` is the model's unit, in which the levels' heights are given. A model with no levels
@@ -17,9 +51,21 @@ pub(crate) fn file(
     built: Building,
     runs: &[Run],
     on: &[Option<u64>],
+    slabs: Vec<(Option<u64>, Slab)>,
 ) -> String {
     if levels.is_empty() {
-        return curva_ifc::reference_view(&built);
+        let storey = Storey {
+            name: &built.storey,
+            elevation: 0.0,
+            walls: &built.walls,
+        };
+        let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
+        return curva_ifc::storeys_view_with_slabs(
+            &built.name,
+            &built.time_stamp,
+            &[storey],
+            &[slabs],
+        );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
     let of_wall = runs.iter().zip(on).flat_map(|(run, level)| {
@@ -27,38 +73,32 @@ pub(crate) fn file(
         std::iter::repeat_n(*level, pieces.iter().flatten().count())
     });
     let lowest_first = levels.highest_first().into_iter().rev();
-    let mut storeys: Vec<(Option<u64>, &str, f64, Vec<Wall>)> = lowest_first
-        .map(|l| {
-            (
-                Some(l.id),
-                l.name.as_str(),
-                l.elevation * unit_mm,
-                Vec::new(),
-            )
-        })
+    let mut storeys: Vec<Level<'_>> = lowest_first
+        .map(|l| Level::new(Some(l.id), &l.name, l.elevation * unit_mm))
         .collect();
     for (mut wall, level) in built.walls.into_iter().zip(of_wall) {
-        let found = storeys.iter().position(|s| match level {
-            Some(_) => s.0 == level,
-            None => s.1 == NO_LEVEL && s.2 == 0.0,
-        });
-        let at = found.unwrap_or_else(|| {
-            let at = storeys.partition_point(|s| s.2 < 0.0);
-            storeys.insert(at, (None, NO_LEVEL, 0.0, Vec::new()));
-            at
-        });
-        wall.base -= storeys[at].2;
-        storeys[at].3.push(wall);
+        let at = storey_of(&mut storeys, level);
+        wall.base -= storeys[at].elevation;
+        storeys[at].walls.push(wall);
     }
+    for (level, mut slab) in slabs {
+        let at = storey_of(&mut storeys, level);
+        slab.bottom -= storeys[at].elevation;
+        storeys[at].slabs.push(slab);
+    }
+    let slabs: Vec<Vec<Slab>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.slabs))
+        .collect();
     let storeys: Vec<Storey<'_>> = storeys
         .iter()
-        .map(|(_, name, elevation, walls)| Storey {
-            name,
-            elevation: *elevation,
-            walls,
+        .map(|s| Storey {
+            name: s.name,
+            elevation: s.elevation,
+            walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view(&built.name, &built.time_stamp, &storeys)
+    curva_ifc::storeys_view_with_slabs(&built.name, &built.time_stamp, &storeys, &slabs)
 }
 
 #[cfg(test)]

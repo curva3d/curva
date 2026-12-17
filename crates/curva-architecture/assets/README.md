@@ -14,3 +14,6 @@ the first time they are needed.
 - `window-casement/object.ifcx`: the OPO library's casement and tilt-turn window, built with
   `opo build` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its rule
   set layers are not built in.
+- `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
+  generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
+  slab types are not built in.
