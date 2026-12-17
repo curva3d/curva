@@ -16,6 +16,12 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 18 December 2026
+
+- **In review: #1320, `Pipe` `Multiple`** (part of #514). Off (the default), `Pipe` asks for one curve, as Rhino's "Select a curve"; on, several curves can be selected, Enter ends the selection, and one radius (or `Diameter`, or `Thick`'s inner radius) applies to every curve, as Rhino 8's help describes. Changed: `crates/curva-commands/src/commands/nurbs/solids/pipe.rs`, the single-curve prompt in `crates/curva-commands/locales/en.txt`, and the rows in `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Not measured in Rhino 8 this session: the behaviour follows its help page. Checked locally: `curva-commands` tests (1170 passed), the two new tests alone with `--exact`, `cargo fmt --check`, `cargo clippy -p curva-commands --all-targets -- -D warnings` and the size check.
+
+**Next:** the rest of the 15 December list of #514 options: Cylinder and Cone `DirectionConstraint` (None, Vertical, AroundCurve; and TruncatedCone and Tube), Loft and Sweep1 toggles. Then the other open `features` issues of milestone 0.1.9. Not done from earlier: a typed number at Copy's second reference point, ScaleNU's reference form for X, `Array`'s preview step, `ArrayPolar`'s `Axis`.
+
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
 **Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
