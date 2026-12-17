@@ -66,15 +66,7 @@ impl Mesh {
 /// 1974, p. 15). A polygon too twisted to have an ear left is finished as a fan, so this never
 /// fails; the fan may then overlap, as Rhino's own display of such faces does.
 pub(crate) fn ear_clip(points: &[Point]) -> Vec<[usize; 3]> {
-    let normal = newell_normal(points);
-    // Drop the axis the normal leans on most; flip one axis if it points backwards, so the polygon
-    // stays counter-clockwise on the page.
-    let axis = (0..3)
-        .max_by(|&i, &j| normal[i].abs().total_cmp(&normal[j].abs()))
-        .unwrap_or(2);
-    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-    let sign = if normal[axis] < 0.0 { -1.0 } else { 1.0 };
-    let flat: Vec<[f64; 2]> = points.iter().map(|p| [p[u], p[v] * sign]).collect();
+    let flat = flatten(points);
 
     let mut left: Vec<usize> = (0..points.len()).collect();
     let mut out = Vec::with_capacity(points.len().saturating_sub(2));
@@ -95,6 +87,20 @@ pub(crate) fn ear_clip(points: &[Point]) -> Vec<[usize; 3]> {
         out.push([left[0], left[k], left[k + 1]]);
     }
     out
+}
+
+/// The polygon's points laid flat on the plane its Newell normal faces, so that it reads
+/// counter-clockwise on the page (the projection `ear_clip` triangulates in).
+pub(crate) fn flatten(points: &[Point]) -> Vec<[f64; 2]> {
+    let normal = newell_normal(points);
+    // Drop the axis the normal leans on most; flip one axis if it points backwards, so the polygon
+    // stays counter-clockwise on the page.
+    let axis = (0..3)
+        .max_by(|&i, &j| normal[i].abs().total_cmp(&normal[j].abs()))
+        .unwrap_or(2);
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let sign = if normal[axis] < 0.0 { -1.0 } else { 1.0 };
+    points.iter().map(|p| [p[u], p[v] * sign]).collect()
 }
 
 /// The direction a polygon faces, with length twice its area, robust for polygons that are not

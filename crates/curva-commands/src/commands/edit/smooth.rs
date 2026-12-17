@@ -12,15 +12,27 @@ use curva_kernel::{Curve, KernelError};
 // Rhino 8's SmoothFactor (#737).
 const DEFAULT_FACTOR: f64 = 0.2;
 
+/// Rhino's `X`, `Y` and `Z` options, all on until turned off, and the key each is remembered by.
+const AXES: [(&str, &str); 3] = [("X", "smooth.x"), ("Y", "smooth.y"), ("Z", "smooth.z")];
+
+fn axes(doc: &Document) -> [bool; 3] {
+    AXES.map(|(_, key)| doc.remembered(key) != Some(0.0))
+}
+
 /// The running command.
 #[derive(Default)]
 pub struct Smooth {
     grips: Option<Vec<Grip>>,
 }
 
-fn ask_factor() -> Step {
+fn ask_factor(doc: &Document) -> Step {
+    let on = axes(doc);
     Step::Ask(Request {
         prompt: Message::with("prompt.smooth.factor", vec![DEFAULT_FACTOR.to_string()]),
+        options: AXES.map(|(name, _)| name).to_vec(),
+        option_labels: (0..3)
+            .map(|k| format!("{}={}", AXES[k].0, if on[k] { "Yes" } else { "No" }))
+            .collect(),
         allow_empty: true,
         ..Request::new("prompt.smooth.factor", Kind::Number)
     })
@@ -28,7 +40,8 @@ fn ask_factor() -> Step {
 
 impl Smooth {
     fn smoothed(&self, doc: &Document, factor: f64) -> Result<Vec<(u64, Curve)>, KernelError> {
-        doc.grips_smoothed(self.grips.as_deref().unwrap_or_default(), factor)
+        let grips = self.grips.as_deref().unwrap_or_default();
+        doc.grips_smoothed(grips, factor, axes(doc))
     }
 }
 
@@ -38,7 +51,7 @@ impl Command for Smooth {
             let picked = doc.grip_selection();
             if answer.is_none() && !picked.is_empty() {
                 self.grips = Some(picked);
-                return ask_factor();
+                return ask_factor(doc);
             }
             let Some(chosen) = objects_or_selection(doc, answer) else {
                 return ask_objects("prompt.smooth.objects");
@@ -61,12 +74,19 @@ impl Command for Smooth {
                 return Step::Failed(Message::new("error.no_points"));
             }
             self.grips = Some(all);
-            return ask_factor();
+            return ask_factor(doc);
         };
         let factor = match answer {
             Some(Answer::Empty) => DEFAULT_FACTOR,
             Some(Answer::Number(factor)) if (0.0..=1.0).contains(&factor) => factor,
-            Some(Answer::Number(_)) => return ask_factor(),
+            Some(Answer::Number(_)) => return ask_factor(doc),
+            Some(Answer::Option(name)) => {
+                if let Some((_, key)) = AXES.iter().find(|(n, _)| *n == name) {
+                    let was_on = doc.remembered(key) != Some(0.0);
+                    doc.remember(key, if was_on { 0.0 } else { 1.0 });
+                }
+                return ask_factor(doc);
+            }
             _ => return unexpected(),
         };
         match self.smoothed(doc, factor) {
@@ -177,5 +197,24 @@ mod tests {
         doc.select(&[id]);
         let processor = run(&mut doc, &["smooth", "3"]);
         assert!(processor.is_running());
+    }
+
+    #[test]
+    fn an_axis_turned_off_stays_put_and_is_remembered() {
+        // Rhino 8, -Smooth Y=No on these points at 0.5: x and z move, y stays.
+        let mut doc = Document::default();
+        let points = vec![[0.0; 3], [1.0, 4.0, 4.0], [4.0, 0.0, 0.0]];
+        let id = doc.add(Curve::polyline(points, false).unwrap());
+        doc.select(&[id]);
+        let moved = |doc: &Document| {
+            let curve = doc.state().objects[0].curve().unwrap();
+            curve.control_points().unwrap()[1]
+        };
+        run(&mut doc, &["smooth", "Y", "0.5"]);
+        assert_eq!(moved(&doc), [1.5, 4.0, 2.0]);
+        // Still off the next time.
+        doc.select(&[id]);
+        run(&mut doc, &["smooth", "0.5"]);
+        assert_eq!(moved(&doc), [1.75, 4.0, 1.0]);
     }
 }

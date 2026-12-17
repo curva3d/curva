@@ -15,11 +15,19 @@ impl Curva {
         } else {
             curva_viewport::print::PrintColour::Display
         };
-        let pages: Vec<_> = job
+        let drawings: Vec<_> = job
             .layouts
             .iter()
-            .filter_map(|id| curva_viewport::print::layout_page(&self.doc, *id, &fields, colour))
+            .filter_map(|id| curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour))
             .collect();
+        let mut unhatched: Vec<String> = drawings
+            .iter()
+            .flat_map(|drawing| drawing.unhatched.iter().cloned())
+            .collect();
+        unhatched.sort();
+        unhatched.dedup();
+        self.notice_unhatched(&unhatched);
+        let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
         let failed = |error: String| Message::with("error.print_failed", vec![error]);

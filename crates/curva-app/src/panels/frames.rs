@@ -128,6 +128,7 @@ fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
                     | Piece::AnnotationStyles
                     | Piece::Notes
                     | Piece::Styles
+                    | Piece::Levels
             )
         })
 }
@@ -181,15 +182,7 @@ impl Curva {
                 .find(|(p, rect)| *p != drag.panel && rect.contains(at))
                 .map(|(p, _)| *p)
         });
-        let floating: Vec<egui::Rect> = placed
-            .iter()
-            .filter(|(panel, _)| {
-                self.frames
-                    .panel_drag
-                    .is_none_or(|drag| drag.panel != *panel)
-            })
-            .map(|(_, rect)| *rect)
-            .collect();
+        let floating = settle_obstacles(&placed, self.frames.panel_drag);
         let pass = PanelPass {
             window,
             edges: if self.frames.focus {
@@ -562,6 +555,7 @@ impl Curva {
             }
             Piece::Notes => ui_kit::scroll(ui, Scroll::Down, |ui| self.notes_panel(ui)),
             Piece::Styles => self.style_panel(ui),
+            Piece::Levels => ui_kit::scroll(ui, Scroll::Down, |ui| self.levels_panel(ui)),
             Piece::Status => self.status_piece(ui),
             Piece::Print => ui_kit::scroll(ui, Scroll::Down, |ui| self.print_panel(ui)),
         }
@@ -640,9 +634,24 @@ impl Curva {
     }
 }
 
+/// The rectangles a dragged panel settles clear of. A whole panel dragged is left out of its own
+/// obstacles; a tab pulled out leaves its place where it was, and that place stays one.
+fn settle_obstacles(
+    placed: &[(layout::PanelId, egui::Rect)],
+    drag: Option<PanelDrag>,
+) -> Vec<egui::Rect> {
+    placed
+        .iter()
+        .filter(|(panel, _)| drag.is_none_or(|drag| drag.piece.is_some() || drag.panel != *panel))
+        .map(|(_, rect)| *rect)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{FOCUS_TAB, clear_of_focus_tab, closes_without_asking};
+    use super::{
+        FOCUS_TAB, PanelDrag, clear_of_focus_tab, closes_without_asking, settle_obstacles,
+    };
     use crate::layout::Piece;
     use crate::{egui, layout};
 
@@ -681,5 +690,47 @@ mod tests {
         // A tab away from the centre stays where it is.
         let side = egui::Rect::from_min_size(egui::pos2(100.0, 0.0), egui::vec2(140.0, 22.0));
         assert_eq!(clear_of_focus_tab(side, full), side);
+    }
+
+    #[test]
+    fn a_tab_pulled_out_settles_clear_of_the_place_it_came_from() {
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 729.0));
+        // Layers, Properties and Layouts share one place as tabs, and Properties is pulled out.
+        let shared = layout::Layout::default().merged(Piece::Layouts, Piece::Layers);
+        let (placed, _) = shared.arrange(window);
+        let source = placed.iter().find(|(p, _)| *p == Piece::Layers).unwrap().1;
+        let size = egui::vec2(408.0, 360.0);
+        // Let go over the left edge of the place it came from.
+        let dropped = egui::Rect::from_min_size(source.min - egui::vec2(size.x - 32.0, -3.0), size);
+        assert!(dropped.intersects(source));
+        let drag = PanelDrag {
+            panel: Piece::Layers,
+            piece: Some(Piece::Properties),
+            grab: egui::Vec2::ZERO,
+            size,
+        };
+        let obstacles = settle_obstacles(&placed, Some(drag));
+        assert!(obstacles.contains(&source));
+        let settled = layout::settle(dropped, window, &obstacles);
+        assert!(
+            !settled.intersects(source),
+            "{settled:?} settles over {source:?}"
+        );
+    }
+
+    #[test]
+    fn a_panel_dragged_whole_is_left_out_of_its_own_obstacles() {
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 729.0));
+        let (placed, _) = layout::Layout::default().arrange(window);
+        let layers = placed.iter().find(|(p, _)| *p == Piece::Layers).unwrap().1;
+        let drag = PanelDrag {
+            panel: Piece::Layers,
+            piece: None,
+            grab: egui::Vec2::ZERO,
+            size: layers.size(),
+        };
+        let obstacles = settle_obstacles(&placed, Some(drag));
+        assert!(!obstacles.contains(&layers));
+        assert_eq!(obstacles.len(), placed.len() - 1);
     }
 }

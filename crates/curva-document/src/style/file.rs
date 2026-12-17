@@ -54,6 +54,7 @@ macro_rules! field {
 /// Every setting, in the order files list them.
 pub(super) static FIELDS: &[Field] = &[
     field!("name", name),
+    field!("copied from", copied_from),
     field!("engine", engine),
     field!("used for.views", used_for.views),
     field!("used for.plans", used_for.plans),

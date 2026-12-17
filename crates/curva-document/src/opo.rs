@@ -6,6 +6,7 @@
 //! shared by objects built alike, as block instances share their definition (#988, #989).
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
+use crate::levels::OnLevel;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,9 @@ use std::sync::{Arc, OnceLock};
 
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
+
+/// The input that holds a slab's outline.
+pub const BOUNDARY: &str = "boundary";
 
 /// An OPO type, kept once per document like a block definition, so a file opens with no library
 /// installed.
@@ -75,6 +79,9 @@ pub struct OpoObject {
     /// For a door or a window, the wall it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
+    /// For a wall, the level it stands on, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<OnLevel>,
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
@@ -95,6 +102,7 @@ impl OpoObject {
             values: serde_json::Map::new(),
             inputs: BTreeMap::new(),
             host: None,
+            level: None,
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
@@ -165,6 +173,9 @@ pub struct Rebuilt {
     /// saved files carry it. A type the document already holds stays as it is. `None` brings
     /// nothing.
     pub opo_type: Option<OpoType>,
+    /// The plan data of the copy, when the builder brings it (#987). With `shapes` `None` it is
+    /// not used: the copy kept under `key` keeps its own.
+    pub plan: Option<crate::plan::PlanData>,
 }
 
 /// Builds OPO objects: given the document and the objects whose built copies are out of date,
@@ -300,6 +311,22 @@ impl Document {
         self.add_shape(Shape::Opo(object))
     }
 
+    /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
+    /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
+    /// id that is no OPO object does nothing.
+    pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        let Some(mut object) = self.opo_object(id).cloned() else {
+            return;
+        };
+        let before = self.state.clone();
+        edit(&mut object);
+        self.replace_shape(id, Shape::Opo(object));
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.
     pub fn set_opo_builder(&mut self, builder: Option<Builder>) {
@@ -355,8 +382,14 @@ impl Document {
                 ]))
             })
             .collect();
-        let text = serde_json::json!([object.opo_type, object.values, object.inputs, hosted]);
-        fingerprint(&text.to_string())
+        let mut text =
+            serde_json::json!([object.opo_type, object.values, object.inputs, hosted]).to_string();
+        // A wall reaching the level above is rebuilt when that level moves.
+        if let Some(level) = object.level {
+            let above = self.state.levels.above(level.id).map(|l| l.elevation);
+            text.push_str(&format!("{level:?} {above:?}"));
+        }
+        fingerprint(&text)
     }
 
     /// Brings OPO objects up to date: doors and windows follow their walls, or slide along them
@@ -419,19 +452,26 @@ impl Document {
         let Some(builder) = self.opo_builder.or_else(|| BUILDER.get().copied()) else {
             return;
         };
-        let stale: Vec<u64> = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| match &o.shape {
-                Shape::Opo(x) => x.built.is_none() || x.built_from != self.opo_fingerprint(o.id),
-                _ => false,
-            })
-            .map(|o| o.id)
-            .collect();
-        if stale.is_empty() {
-            return;
-        }
+        // A copy kept without plan data (a file from before #987) is out of date too: the builder
+        // gives it its plan once, at the first refresh after opening.
+        let stale: Vec<u64> =
+            self.state
+                .objects
+                .iter()
+                .filter(|o| match &o.shape {
+                    Shape::Opo(x) => {
+                        x.built.is_none()
+                            || x.built_from != self.opo_fingerprint(o.id)
+                            || self.state.blocks.iter().any(|d| {
+                                Some(d.id) == x.built && d.opo.is_some() && d.plan.is_none()
+                            })
+                    }
+                    _ => false,
+                })
+                .map(|o| o.id)
+                .collect();
+        // The builder is called even with nothing stale, so that it can forget the failures of
+        // objects that are gone or fixed; with nothing stale it does no other work.
         let rebuilt = builder(self, &stale);
         self.keep_rebuilt(rebuilt);
     }
@@ -455,7 +495,7 @@ impl Document {
                 continue;
             };
             let definition = match made.shapes {
-                Some(shapes) => self.keep_built_copy(&made.key, shapes),
+                Some(shapes) => self.keep_built_copy(&made.key, shapes, made.plan),
                 None => match self.built_copy(&made.key) {
                     Some(definition) => definition,
                     None => continue,
@@ -486,7 +526,12 @@ impl Document {
 
     /// Keeps `shapes` as the built copy under `key`, in place of one kept before. Returns its
     /// definition id.
-    fn keep_built_copy(&mut self, key: &str, shapes: Vec<Shape>) -> u64 {
+    fn keep_built_copy(
+        &mut self,
+        key: &str,
+        shapes: Vec<Shape>,
+        plan: Option<crate::plan::PlanData>,
+    ) -> u64 {
         // On the first layer, as a block definition's parts drawn as their instance's are.
         let objects: Vec<Object> = (0_u64..)
             .zip(shapes)
@@ -499,6 +544,7 @@ impl Document {
             .find(|d| d.opo.as_deref() == Some(key))
         {
             kept.objects = objects;
+            kept.plan = plan;
             return kept.id;
         }
         let id = self.state.next_block;
@@ -508,7 +554,9 @@ impl Document {
             name: format!("OPO {key}"),
             objects,
             linked: None,
+            description: String::new(),
             opo: Some(key.to_owned()),
+            plan,
         });
         id
     }

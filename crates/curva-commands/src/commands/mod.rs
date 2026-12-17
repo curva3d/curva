@@ -50,10 +50,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, ask_point_or_number, bodies_of, circle_through,
-    curve_at, curves_of, cut_by, geometry_failed, ghost_bodies, ghost_results, ghosts, guide,
-    instances_of, objects_or_selection, opened, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step,
+    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
+    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
+    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
+    unexpected, unexpected_step, yes_no,
 };
 
 /// How a command is listed.
@@ -388,6 +388,7 @@ mod tests {
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
+        "WallSetPath",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -395,6 +396,11 @@ mod tests {
         "CollapseMeshEdge",
         "CollapseMeshVertex",
         "CollapseMeshFace",
+        "CollapseMeshFacesByArea",
+        "CollapseMeshFacesByAspectRatio",
+        "CollapseMeshFacesByEdgeLength",
+        "MatchMeshEdge",
+        "UnweldVertex",
         "SubDLoft",
         "ToNURBS",
         "MergeFaces",
@@ -402,6 +408,7 @@ mod tests {
         "Stitch",
         "UnweldEdge",
         "WeldEdge",
+        "WeldVertices",
         "Fill",
         "Crease",
         "RemoveCrease",
@@ -413,10 +420,25 @@ mod tests {
         "MeshBooleanIntersection",
         "MeshBooleanSplit",
         "MeshIntersect",
+        "MeshSelfIntersect",
         "MeshSplit",
+        // The cut is made once the curves are chosen with Enter, so there is no step at which a
+        // preview could show.
+        "SplitMeshWithCurve",
         "TriangulateMesh",
+        "AddNgonsToMesh",
+        "DeleteMeshNgons",
         "QuadrangulateMesh",
         "ExtractMeshFaces",
+        "ExtractMeshPart",
+        "ExtractConnectedMeshFaces",
+        "ExtractMeshFacesByArea",
+        "ExtractMeshFacesByAspectRatio",
+        "ExtractMeshFacesByDraftAngle",
+        "ExtractMeshFacesByEdgeLength",
+        "ExtractDuplicateMeshFaces",
+        "ExtractMeshEdges",
+        "ExtractNonManifoldMeshEdges",
         "MeshToNURB",
         "Check",
         "MeshRepair",
@@ -501,6 +523,10 @@ mod tests {
         "SelDupAll",
         "SelLinetype",
         "SelObjectsWithHistory",
+        "SelMesh",
+        "SelOpenMesh",
+        "SelClosedMesh",
+        "SelSubD",
         "SelID",
         "SelGroup",
         "Plan",
@@ -532,6 +558,10 @@ mod tests {
         "Isolate",
         "ProjectToCPlane",
         "PlanarSrf",
+        // PlanarMesh and MeshPatch commit the moment their outlines are chosen, so there is no step at
+        // which a preview could show. PlanarSrf is listed for the same reason.
+        "PlanarMesh",
+        "MeshPatch",
         "Loft",
         "BooleanUnion",
     ];
@@ -540,6 +570,10 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // Needs a wall to place the door in.
         "Door",
+        // Needs three corners before there is a slab, tested in its own file.
+        "Slab",
+        // Needs a wall to place the window in.
+        "Window",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
@@ -548,6 +582,8 @@ mod tests {
         "Unweld",
         "Weld",
         "MeshPolyline",
+        "MeshOutline",
+        "MeshFromLines",
         "MultiPipe",
         "Bevel",
         "OffsetSubD",
@@ -586,6 +622,7 @@ mod tests {
         "Section",
         "Contour",
         "Intersect",
+        "IntersectTwoSets",
         "Project",
         "MoveFace",
         "PushPull",
@@ -1186,7 +1223,14 @@ mod tests {
     fn completion_finds_aliases_and_puts_an_exact_match_first() {
         assert_eq!(
             completions("pl"),
-            ["Polyline", "Plane", "Plan", "PlanarSrf", "Print"]
+            [
+                "Polyline",
+                "Plane",
+                "Plan",
+                "PlanarMesh",
+                "PlanarSrf",
+                "Print"
+            ]
         );
         assert_eq!(
             completions("c"),
@@ -1212,6 +1256,9 @@ mod tests {
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
                 "CollapseMeshFace",
+                "CollapseMeshFacesByArea",
+                "CollapseMeshFacesByAspectRatio",
+                "CollapseMeshFacesByEdgeLength",
                 "CageEdit",
                 "ChamferSrf",
                 "ChamferEdge",
@@ -1232,6 +1279,9 @@ mod tests {
                 "CollapseMeshEdge",
                 "CollapseMeshVertex",
                 "CollapseMeshFace",
+                "CollapseMeshFacesByArea",
+                "CollapseMeshFacesByAspectRatio",
+                "CollapseMeshFacesByEdgeLength",
                 "CopyLayout"
             ]
         );

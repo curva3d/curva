@@ -487,6 +487,8 @@ pub enum ViewRequest {
     ShowPrint,
     /// Open the Notes panel.
     ShowNotes,
+    /// Opens the Levels panel.
+    ShowLevels,
     /// Print or export layouts; the interface makes the pages.
     Print(PrintJob),
     /// Clipping planes, by their rectangles, cut (`true`) or stop cutting the active viewport,

@@ -91,9 +91,10 @@ const PREVIEW_ALPHA: f32 = 0.5;
 type PartOf = (Entity, [u32; 3], FaceKind);
 /// A mesh's contents, as a fingerprint and a length: equal contents share one Bevy mesh.
 type MeshKey = (u64, usize);
-/// One object's faces of one colour: its number in the scene, the colour's bits, and which piece
-/// of them, as faces past [`MOST_PART_CORNERS`] go in further pieces.
-type PartKey = (u32, [u32; 3], u32);
+/// One object's faces of one colour: its number in the scene, the colour's bits, which piece of
+/// them (faces past [`MOST_PART_CORNERS`] go in further pieces), and whether they are an
+/// annotation's fills, which stay shown in Wireframe ([`ViewScene::fills`]).
+type PartKey = (u32, [u32; 3], u32, bool);
 /// The most corners one Bevy mesh holds: a million triangles, 72 MB of positions and normals,
 /// well within the 256 MB a graphics buffer may hold on every card. A larger mesh object, or a
 /// picture in which all faces are numbered alike, would otherwise ask for a buffer the card
@@ -104,17 +105,19 @@ const MOST_PART_CORNERS: usize = 3_000_000;
 /// at most `most` corners.
 fn group_faces(faces: &[MeshVertex], most: usize) -> HashMap<PartKey, Triangles> {
     let mut groups: HashMap<PartKey, Triangles> = HashMap::new();
-    let mut pieces: HashMap<(u32, [u32; 3]), u32> = HashMap::new();
+    let mut pieces: HashMap<(u32, [u32; 3], bool), u32> = HashMap::new();
     for triangle in faces.as_chunks::<3>().0 {
         let (object, colour) = (triangle[0].object, triangle[0].colour.map(f32::to_bits));
-        let piece = pieces.entry((object, colour)).or_default();
+        // An annotation's fills (kind Annotation) stay apart from the faces hidden with the bodies.
+        let fills = triangle[0].kind == FaceKind::Annotation;
+        let piece = pieces.entry((object, colour, fills)).or_default();
         if groups
-            .get(&(object, colour, *piece))
+            .get(&(object, colour, *piece, fills))
             .is_some_and(|(positions, _)| positions.len() + 3 > most)
         {
             *piece += 1;
         }
-        let (positions, normals) = groups.entry((object, colour, *piece)).or_default();
+        let (positions, normals) = groups.entry((object, colour, *piece, fills)).or_default();
         for corner in triangle {
             positions.push(corner.position);
             normals.push(corner.normal);
@@ -185,6 +188,9 @@ struct Part {
 pub(super) struct ViewScene {
     layer: RenderLayers,
     root: Entity,
+    /// The parent of annotations' fills. Unlike `root`, which holds the bodies' faces and is
+    /// hidden in Wireframe, it stays shown, as the letters' fills are in print.
+    fills: Entity,
     headlight: Entity,
     from_above: Entity,
     sun: Entity,
@@ -238,6 +244,7 @@ impl ViewScene {
     pub(super) fn new(world: &mut World, layer: usize) -> Self {
         let layer = RenderLayers::layer(layer);
         let root = world.spawn((Transform::IDENTITY, Visibility::Visible)).id();
+        let fills = world.spawn((Transform::IDENTITY, Visibility::Visible)).id();
         let mut light = |transform: Transform| {
             world
                 .spawn((DirectionalLight::default(), transform, layer.clone()))
@@ -269,6 +276,7 @@ impl ViewScene {
         Self {
             layer,
             root,
+            fills,
             headlight,
             from_above,
             sun,
@@ -317,7 +325,7 @@ impl ViewScene {
             drawing.style.surfaces.is_some() || drawing.style.faces.iter().any(|faces| faces.shown);
         if self.shaded != Some(shaded) {
             self.shaded = Some(shaded);
-            // Wireframe views show no faces.
+            // Wireframe views show no body faces; annotations' fills stay under `fills`.
             let shown = if shaded {
                 Visibility::Visible
             } else {
@@ -550,7 +558,7 @@ impl ViewScene {
                             Mesh3d(handle),
                             Transform::IDENTITY,
                             self.layer.clone(),
-                            ChildOf(self.root),
+                            ChildOf(if key.3 { self.fills } else { self.root }),
                         ))
                         .id();
                     self.parts.insert(key, Part { mesh, entity });
@@ -583,7 +591,7 @@ impl ViewScene {
         for (number, colour, entity, kind) in self
             .parts
             .iter()
-            .map(|(&(number, colour, _), part)| (number, colour, part.entity, FaceKind::Given))
+            .map(|(&(number, colour, _, _), part)| (number, colour, part.entity, FaceKind::Given))
             .chain(copies)
         {
             // Parts of no object (numbered past the list) are drawn too, never selected.
@@ -805,17 +813,42 @@ mod tests {
         let groups = group_faces(&faces, 9);
         let grey = [0.5f32; 3].map(f32::to_bits);
         let sizes: Vec<usize> = (0..3)
-            .map(|piece| groups[&(0, grey, piece)].0.len())
+            .map(|piece| groups[&(0, grey, piece, false)].0.len())
             .collect();
         assert_eq!(
             sizes,
             [9, 9, 3],
             "three triangles a piece, the rest in the last"
         );
-        assert_eq!(groups[&(1, grey, 0)].0.len(), 3);
-        assert_eq!(groups[&(0, [0.9f32; 3].map(f32::to_bits), 0)].0.len(), 3);
+        assert_eq!(groups[&(1, grey, 0, false)].0.len(), 3);
+        assert_eq!(
+            groups[&(0, [0.9f32; 3].map(f32::to_bits), 0, false)]
+                .0
+                .len(),
+            3
+        );
         assert_eq!(groups.len(), 5);
         let corners: usize = groups.values().map(|(positions, _)| positions.len()).sum();
         assert_eq!(corners, faces.len());
+    }
+
+    /// An annotation's fills (kind Annotation) stay apart from a body's faces of the same object
+    /// and colour, so Wireframe can hide the one and show the other.
+    #[test]
+    fn annotation_fills_are_kept_apart_from_a_body_s_faces_of_the_same_colour() {
+        let body = triangle(0, [0.5; 3]).map(|corner| MeshVertex {
+            kind: crate::FaceKind::Nurbs,
+            ..corner
+        });
+        let mut faces = body.to_vec();
+        faces.extend(triangle(0, [0.5; 3]).map(|corner| MeshVertex {
+            kind: crate::FaceKind::Annotation,
+            ..corner
+        }));
+        let groups = group_faces(&faces, 1_000);
+        let grey = [0.5f32; 3].map(f32::to_bits);
+        assert_eq!(groups[&(0, grey, 0, false)].0.len(), 3, "the body's faces");
+        assert_eq!(groups[&(0, grey, 0, true)].0.len(), 3, "the fills");
+        assert_eq!(groups.len(), 2);
     }
 }

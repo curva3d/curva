@@ -547,6 +547,46 @@ mod tests {
     }
 
     #[test]
+    fn a_dimensions_drawing_takes_the_dimensions_layer_as_dxf_and_dwg() {
+        // A dimension's drawing is a block, and an object inside a block keeps its own layer: a 0
+        // there means the layer the block is placed on (#1184).
+        use acadrust::entities::EntityType;
+        use curva_document::annotation::{OrdinateAxis, OrdinateDimension};
+        let mut doc = Document::default();
+        let on_dims = doc.add_layer("Dims".to_owned());
+        let ordinate = OrdinateDimension {
+            base: [10.0, 10.0, 0.0],
+            point: [40.0, 25.0, 0.0],
+            leader: [45.0, 60.0, 0.0],
+            axis: OrdinateAxis::X,
+            kinks: None,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+        };
+        doc.add_shape_on(
+            Shape::Annotation(Annotation::Ordinate(ordinate)),
+            Some(on_dims),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, report) = export(&doc, None, format).unwrap();
+            assert!(report.skipped.is_empty(), "{report:?}");
+            let cad = read(&bytes, format).unwrap();
+            let drawing: Vec<String> = cad
+                .entities_in_block("*D1")
+                .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)))
+                .map(|e| e.common().layer.clone())
+                .collect();
+            assert!(!drawing.is_empty(), "{format:?}: the drawing is written");
+            assert!(
+                drawing.iter().all(|layer| layer == "Dims"),
+                "{format:?}: {drawing:?}"
+            );
+        }
+    }
+
+    #[test]
     fn three_point_angles_and_jogged_radii_come_in() {
         use acadrust::entities::EntityType;
         use acadrust::entities::dimension::{

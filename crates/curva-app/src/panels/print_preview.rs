@@ -5,7 +5,7 @@
 use curva_document::Document;
 use curva_document::drawing::{Mark, Page};
 use curva_document::fields::FieldContext;
-use curva_viewport::print::PrintColour;
+use curva_viewport::print::{LayoutDrawing, PrintColour};
 use eframe::egui;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -51,9 +51,9 @@ impl PreviewKey {
 #[derive(Default)]
 pub(crate) struct Preview {
     /// The last page built and what it was built from.
-    built: Option<(PreviewKey, Option<Page>)>,
+    built: Option<(PreviewKey, Option<LayoutDrawing>)>,
     /// A page being built on another thread, and what it is built from.
-    building: Option<(PreviewKey, Receiver<Option<Page>>)>,
+    building: Option<(PreviewKey, Receiver<Option<LayoutDrawing>>)>,
 }
 
 impl Preview {
@@ -71,8 +71,20 @@ impl Preview {
         if !fresh && !on_its_way {
             self.start(doc, key.clone(), fields);
         }
-        let page = self.built.as_ref().and_then(|(_, page)| page.as_ref());
+        let page = self.drawing().map(|drawing| &drawing.page);
         (page, !fresh)
+    }
+
+    fn drawing(&self) -> Option<&LayoutDrawing> {
+        self.built
+            .as_ref()
+            .and_then(|(_, drawing)| drawing.as_ref())
+    }
+
+    /// The materials with no hatch definition in the page shown.
+    pub(crate) fn unhatched(&self) -> &[String] {
+        self.drawing()
+            .map_or(&[], |drawing| drawing.unhatched.as_slice())
     }
 
     /// Takes a finished page from the building thread.
@@ -103,7 +115,7 @@ impl Preview {
             } else {
                 PrintColour::Display
             };
-            let page = curva_viewport::print::layout_page(&copy, layout, &fields, colour);
+            let page = curva_viewport::print::layout_drawing(&copy, layout, &fields, colour);
             let _ = send.send(page);
         });
         self.building = Some((key, receive));
