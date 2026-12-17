@@ -30,6 +30,7 @@ pub(crate) mod match_mesh_edge;
 pub(crate) mod mesh_command;
 pub mod meshing;
 pub(crate) mod offset;
+pub(crate) mod outline;
 pub(crate) mod patch;
 pub(crate) mod planar;
 pub(crate) mod polyline;
@@ -82,6 +83,7 @@ pub(crate) use intersect::MeshIntersect;
 pub(crate) use match_mesh_edge::MatchMeshEdge;
 pub(crate) use mesh_command::MeshCommand;
 pub(crate) use offset::OffsetMesh;
+pub(crate) use outline::MeshOutline;
 pub(crate) use patch::MeshPatch;
 pub(crate) use planar::PlanarMesh;
 pub(crate) use polyline::MeshPolyline;
@@ -206,6 +208,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         CollapseMeshFacesByEdgeLength
     ),
     recipe!("UnweldVertex", [], true, UnweldVertex),
+    recipe!("MeshOutline", [], true, MeshOutline),
 ];
 
 /// The buttons of the Mesh tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -259,6 +262,7 @@ pub(crate) const TAB: &[&str] = &[
     "MeshIntersect",
     "MeshSelfIntersect",
     "MeshSplit",
+    "MeshOutline",
     "SplitMeshWithCurve",
     "Check",
     "MeshRepair",

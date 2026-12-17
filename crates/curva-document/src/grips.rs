@@ -184,11 +184,12 @@ impl Document {
         &self,
         grips: &[Grip],
         factor: f64,
+        axes: [bool; 3],
     ) -> Result<Vec<(u64, Curve)>, KernelError> {
         Self::by_owner(grips)
             .into_iter()
             .filter_map(|(id, indices)| self.curve(id).map(|curve| (id, curve, indices)))
-            .map(|(id, curve, indices)| Ok((id, curve.smoothed(&indices, factor)?)))
+            .map(|(id, curve, indices)| Ok((id, curve.smoothed_along(&indices, factor, axes)?)))
             .collect()
     }
 

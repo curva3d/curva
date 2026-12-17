@@ -6,12 +6,14 @@
 //! run.
 
 use crate::convert::MM;
-use crate::doors::{self, DOOR_TYPE, DoorSize};
+use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
+use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
+use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Wall};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -146,17 +148,19 @@ struct Exported {
     doors: Vec<DoorPlacement>,
     /// The level each run stands on.
     on: Vec<Option<u64>>,
+    /// The slabs, each with the level it is on.
+    slabs: Vec<(Option<u64>, Slab)>,
     left_out: Vec<String>,
 }
 
-/// The document's walls and the doors in them as an IFC file, one storey for each level. Walls and doors are
+/// The document's walls, slabs and the doors and windows in them as an IFC file, one storey for each level. Walls and doors are
 /// read the way the builder reads them (the same paths, settings and piece counts), so the file
 /// matches what is on screen. Anything else in the document is left out and listed. `time_stamp`
 /// is the file's creation time (ISO 8601), from the caller.
 ///
 /// # Errors
-/// As [`building`] for the walls and doors.
-/// The walls and doors the export writes, as [`building`] takes them, and what is left out.
+/// As [`building`] for the walls, doors and windows.
+/// The walls, doors and windows the export writes, as [`building`] takes them, and what is left out.
 fn exported(doc: &Document) -> Exported {
     let mut left_out = Vec::new();
     // The building is made in millimetres; the model may be in another unit.
@@ -165,6 +169,9 @@ fn exported(doc: &Document) -> Exported {
     let mut wall_ids = Vec::new();
     // The level each run stands on.
     let mut on = Vec::new();
+    let mut slabs = Vec::new();
+    // The layer sets of slabs that have their own.
+    let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
         let id = object.id;
         match &object.shape {
@@ -179,14 +186,20 @@ fn exported(doc: &Document) -> Exported {
                 }
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
-            // Doors are written inside their walls below.
-            Shape::Opo(o) if o.opo_type == DOOR_TYPE => {}
+            Shape::Opo(o) if o.opo_type == SLAB_TYPE => {
+                match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
+                    Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
+                    Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
+                }
+            }
+            // Doors and windows are written inside their walls below.
+            Shape::Opo(o) if is_opening(&o.opo_type) => {}
             Shape::Opo(o) => left_out.push(format!(
-                "object {id}: OPO type \"{}\" is not a wall or door, so it is left out",
+                "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
             )),
             _ => left_out.push(format!(
-                "object {id}: not a wall or door (lines, bodies, text and the like), so it is left out"
+                "object {id}: not a wall, slab, door or window (lines, bodies, text and the like), so it is left out"
             )),
         }
     }
@@ -195,11 +208,12 @@ fn exported(doc: &Document) -> Exported {
         runs,
         doors,
         on,
+        slabs,
         left_out,
     }
 }
 
-/// Each door, in the piece of its wall it sits in; `runs` and `wall_ids` are the exported walls.
+/// Each door and window, in the piece of its wall it sits in; `runs` and `wall_ids` are the exported walls.
 /// A door that cannot be placed goes in `left_out`.
 fn doors_of(
     doc: &Document,
@@ -221,24 +235,31 @@ fn doors_of(
         let Shape::Opo(o) = &object.shape else {
             continue;
         };
-        if o.opo_type != DOOR_TYPE {
+        if !is_opening(&o.opo_type) {
             continue;
         }
         let id = object.id;
+        let noun = if o.opo_type == WINDOW_TYPE {
+            "window"
+        } else {
+            "door"
+        };
         let Some(host) = o.host else {
-            left_out.push(format!("door {id}: it is not in a wall, so it is left out"));
+            left_out.push(format!(
+                "{noun} {id}: it is not in a wall, so it is left out"
+            ));
             continue;
         };
         let Some(&(_, base)) = piece_of_wall.iter().find(|(w, _)| *w == host.wall) else {
             left_out.push(format!(
-                "door {id}: its wall is not exported, so it is left out"
+                "{noun} {id}: its wall is not exported, so it is left out"
             ));
             continue;
         };
         let k = wall_ids.iter().position(|w| *w == host.wall).unwrap_or(0);
         let Some((piece, at)) = crate::builder::piece_at(&runs[k].0, host.distance * unit) else {
             left_out.push(format!(
-                "door {id}: it lies outside its wall, so it is left out"
+                "{noun} {id}: it lies outside its wall, so it is left out"
             ));
             continue;
         };
@@ -247,7 +268,7 @@ fn doors_of(
             at,
             hinge_flipped: host.hinge_flipped,
             swing_flipped: host.swing_flipped,
-            size: DoorSize::from_values(&o.values),
+            size: DoorSize::of(&o.opo_type, &o.values),
         });
     }
     doors
@@ -262,6 +283,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         runs,
         doors,
         on,
+        slabs,
         left_out,
     } = exported(doc);
     let built = building(
@@ -274,14 +296,23 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
     })
 }
 
-/// The openings a wall gets from the doors placed in it: each door's void, in millimetres.
+/// Whether this is a window, not a door.
+fn is_window(door: &DoorPlacement) -> bool {
+    matches!(door.size.kind, Kind::Window(_))
+}
+
+/// The number of panels of the window type, when a window keeps none of its own.
+const TYPE_PANELS: u8 = 2;
+
+/// The openings a wall gets from the doors and windows placed in it: each one's void, in
+/// millimetres. Doors and windows are each numbered in order.
 fn openings_of(
     k: usize,
     doors: &[DoorPlacement],
@@ -299,14 +330,27 @@ fn openings_of(
         let (x_lo, x_hi) = bounds(&void, 0);
         let (z_lo, z_hi) = bounds(&void, 2);
         let width = (x_hi - x_lo) * MM;
+        // Which door, or which window, this is.
+        let number = doors[..=j]
+            .iter()
+            .filter(|other| is_window(other) == is_window(door))
+            .count();
+        let window = match door.size.kind {
+            Kind::Door => None,
+            Kind::Window(window) => Some(Window {
+                name: format!("Window {number}"),
+                panels: window.panels.unwrap_or(TYPE_PANELS),
+            }),
+        };
         openings.push(Opening {
             // `at` is the door's middle, from the start of its piece as drawn (millimetres).
             along: door.at - width / 2.0,
             width,
             sill: z_lo * MM,
             height: (z_hi - z_lo) * MM,
-            door: Some(format!("Door {}", j + 1)),
+            door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
+            window,
         });
     }
     Ok(openings)
@@ -419,6 +463,7 @@ fn footprint_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doors::DOOR_TYPE;
     use crate::walls::WallSettings;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
 
@@ -751,6 +796,29 @@ mod tests {
             "{:?}",
             export.left_out
         );
+    }
+
+    #[test]
+    fn a_window_is_written_as_a_window_in_its_opening() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 3500.0)));
+        let export = export(&doc, "2026-12-15T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOW(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOWTYPE(").count(), 1);
+        assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 2);
+        assert!(text.contains("DOUBLE_PANEL_VERTICAL"));
+        assert!(
+            text.contains("'Window 1'") && text.contains("'Door 1'"),
+            "{text}"
+        );
+        assert!(export.left_out.is_empty(), "{:?}", export.left_out);
     }
 
     #[test]

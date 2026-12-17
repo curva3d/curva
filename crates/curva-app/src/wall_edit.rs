@@ -5,13 +5,17 @@
 
 use crate::*;
 use curva_architecture::builder;
-use curva_architecture::doors::DOOR_TYPE;
+use curva_architecture::doors::is_opening;
 use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use curva_kernel::{Body, Curve};
+use curva_viewport::CPlane;
 use std::collections::HashSet;
+
+/// A corner grip: the slab it belongs to (`None` for walls) and where it is.
+type Grip = (Option<u64>, Point);
 
 /// Which side of a door an arrow flips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +124,9 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     let Some(drag) = drag else {
         return (Vec::new(), Vec::new());
     };
+    if let Some(slab) = drag.slab {
+        return slab_edit::preview(doc, slab, drag.from, drag.to);
+    }
     let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
     let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
@@ -163,6 +170,8 @@ pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
 /// leaves it as it was and makes no undo step.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CornerDrag {
+    /// The slab whose corner it is; `None` for a corner of walls.
+    pub(crate) slab: Option<u64>,
     /// Where the corner was when the drag began.
     pub(crate) from: Point,
     /// Where the corner is now.
@@ -172,7 +181,11 @@ pub(crate) struct CornerDrag {
 impl CornerDrag {
     /// A drag of the corner at `from`, not yet moved.
     pub(crate) fn start(from: Point) -> Self {
-        Self { from, to: from }
+        Self {
+            slab: None,
+            from,
+            to: from,
+        }
     }
 
     /// Moves the dragged corner to `to`.
@@ -182,7 +195,10 @@ impl CornerDrag {
 
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
-        move_corner_in_doc(doc, self.from, self.to)
+        match self.slab {
+            Some(slab) => usize::from(slab_edit::move_corner(doc, slab, self.from, self.to)),
+            None => move_corner_in_doc(doc, self.from, self.to),
+        }
     }
 
     /// Esc: the drag ends and the model is left as it was.
@@ -194,8 +210,9 @@ const ARROW_OFFSET: f64 = 300.0;
 
 /// The walls' corners and the doors' arrows, on screen, with what they are.
 impl Curva {
-    /// The corners of the selected walls, with their plan points, as screen points in the pane.
-    fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Point, [f64; 2])> {
+    /// The corners of the selected walls and slabs as screen points in the pane, each with the
+    /// slab it belongs to, if it is a slab's.
+    fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Grip, [f64; 2])> {
         let camera = self.panes[pane].camera;
         // Nothing selected is the usual case, and then no wall need be looked for.
         let selected: HashSet<u64> = self.doc.selection().into_iter().collect();
@@ -206,7 +223,13 @@ impl Curva {
             .into_iter()
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
-            .filter_map(|at| camera.project(at, size).map(|s| (at, s)))
+            .map(|at| (None, at))
+            .chain(
+                slab_edit::selected_corners(&self.doc)
+                    .into_iter()
+                    .map(|(slab, at)| (Some(slab), at)),
+            )
+            .filter_map(|grip| camera.project(grip.1, size).map(|s| (grip, s)))
             .collect()
     }
 
@@ -222,7 +245,7 @@ impl Curva {
             let Shape::Opo(object) = &entry.shape else {
                 continue;
             };
-            let Some(host) = object.host.filter(|_| object.opo_type == DOOR_TYPE) else {
+            let Some(host) = object.host.filter(|_| is_opening(&object.opo_type)) else {
                 continue;
             };
             let ends = corners(&self.doc, host.wall);
@@ -273,7 +296,7 @@ impl Curva {
     }
 
     /// The selected wall corner nearest a screen point, within reach.
-    fn corner_at(&self, pane: usize, at: [f64; 2], size: [f64; 2]) -> Option<Point> {
+    fn corner_at(&self, pane: usize, at: [f64; 2], size: [f64; 2]) -> Option<Grip> {
         nearest(self.selected_corners(pane, size).into_iter(), at)
     }
 
@@ -287,19 +310,24 @@ impl Curva {
         )
     }
 
-    /// The plan point under the pointer, on the ground.
-    fn ground_under(
+    /// The plan point under the pointer, level with `height`.
+    fn point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
         pane: usize,
         size: [f64; 2],
+        height: f64,
     ) -> Option<Point> {
         let pos = ui.input(|i| i.pointer.interact_pos())?;
         let local = pos - response.rect.min;
+        let level = CPlane {
+            origin: [0.0, 0.0, height],
+            ..CPlane::WORLD_XY
+        };
         self.panes[pane]
             .camera
-            .ground_point([f64::from(local.x), f64::from(local.y)], size)
+            .plane_point([f64::from(local.x), f64::from(local.y)], size, &level)
     }
 
     /// Wall editing in a pane: a press on a corner starts a drag that ends in a commit; Esc
@@ -317,7 +345,7 @@ impl Curva {
                 drag.cancel();
                 return true;
             }
-            if let Some(at) = self.ground_under(ui, response, pane, size) {
+            if let Some(at) = self.point_under(ui, response, pane, size, drag.from[2]) {
                 drag.drag_to(at);
             }
             if response.drag_stopped() {
@@ -345,9 +373,12 @@ impl Curva {
             [f64::from(l.x), f64::from(l.y)]
         };
         if response.drag_started()
-            && let Some(corner) = press.and_then(|p| self.corner_at(pane, local(p), size))
+            && let Some((slab, corner)) = press.and_then(|p| self.corner_at(pane, local(p), size))
         {
-            self.corner_drag = Some(CornerDrag::start(corner));
+            self.corner_drag = Some(CornerDrag {
+                slab,
+                ..CornerDrag::start(corner)
+            });
             return true;
         }
         if response.clicked()
@@ -374,6 +405,7 @@ fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
     use curva_document::opo::{Host, OpoObject};
 
     /// Two walls meeting at (5000, 0): one from the origin, one up to (5000, 4000).

@@ -712,6 +712,15 @@ fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
                 pen.accent(),
             );
         }
+        "meshoutline" => {
+            // A mesh with its outline drawn round it in the accent colour.
+            grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
+            pen.path_in(
+                &[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)],
+                true,
+                pen.accent(),
+            );
+        }
         _ => return false,
     }
     true

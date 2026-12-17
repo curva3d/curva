@@ -511,3 +511,26 @@ fn surfaces_and_solids_go_out_as_meshes_with_their_bounds_and_layers() {
         }
     }
 }
+
+#[test]
+fn a_subd_goes_out_as_its_mesh() {
+    // curva3d/curva#1275: a SubD was left out of DXF and DWG files.
+    let cage = Mesh::mesh_box(&curva_mesh::Frame::world(), [2.0, 3.0, 4.0], [1, 1, 1]);
+    let mut doc = Document::default();
+    doc.add_shape(Shape::SubD(curva_mesh::SubD::new(cage)));
+    for format in [Format::Dxf, Format::Dwg] {
+        let (bytes, report) = export(&doc, None, format).unwrap();
+        assert!(report.skipped.is_empty(), "{format:?}: {report:?}");
+        assert_eq!(
+            report.brought,
+            vec![("SubDs written as meshes".to_owned(), 1)],
+            "{format:?}"
+        );
+        let mut back = Document::default();
+        import(&read(&bytes, format).unwrap(), &mut back);
+        let objects = &back.state().objects;
+        assert_eq!(objects.len(), 1, "{format:?}");
+        let mesh = objects[0].shape.mesh().unwrap();
+        assert!(mesh.face_count() > 6, "{format:?}: the smooth surface");
+    }
+}
