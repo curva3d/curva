@@ -8,6 +8,24 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 18 December 2026: windows, slabs, and the wall-joint tests
+
+**Merged since the 15 December entry below (said here now, for the record):** windows steps 1 to 4
+(#1276, #1284, #1303, #1311) and slabs steps 1 to 4 (#1291, #1313, #1317, #1318); the windows spec
+was approved on 15 December. IFC export writes walls, doors, windows and slabs on their storeys.
+
+**Done today:** the wall-joint tests (#1092, a draft since 9 December) brought up to date with
+`main`: main merged in, the volumes compared at the 3 m default wall height. Tests of
+`curva-architecture` (115 unit and 13 integration, all passing), clippy and fmt pass, and the
+"weakened tests" check is green. Marked ready and queued.
+
+**Waiting on the owner, through the orchestrator:** #1315 (the mitred-wall test split into 12
+tests, asked for on 15 December). Its checks pass but the "weakened tests" check, which flags the
+old test name removed; it needs the owner's yes before it can be queued.
+
+**Queued:** nothing new. The orchestrator's handover of 14 December says finish only the open pull
+requests and start no new issue. #973 and #1064 look finished and need a check before closing.
+
 ## 15 December 2026: walls and levels
 
 **Merged:** corners (#1228), one wall per straight side, 3 m walls, the wall `Chain` option, the
