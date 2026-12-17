@@ -29,7 +29,19 @@ display) and five High (#912 to #916, features), each an issue labelled `audit`;
 ones are in the report's table with the stream that owns each. The `audit` issues are not
 `agent-ready` until the owner says so.
 
-**Curva moved to the internal drive on 6 December 2026** (the owner's decision): repository `C:\curva`, worktrees `C:\curva-wt\<name>`, one build folder per stream `C:\curva-target\<stream>`. The USB drive `E:` froze every git command twice that day; it keeps only `E:\curva-samples` (read only) and old scratch. Details: direction 6 in [`status/orchestrator.md`](status/orchestrator.md).
+**Curva moved to the internal drive on 6 December 2026** (the owner's decision): repository `C:\curva`, worktrees `C:\curva-wt\<name>`, one build folder per stream `C:\curva-target\<stream>`. The USB drive `E:` froze every git command twice that day; it keeps only `E:\curva-samples` (read only) and old scratch. Details: direction 6 in [`status/orchestrator.md`](status/orchestrator.md). *(18 December 2026: the new setup works on `E:\curva` again, worktrees `E:\curva-wt\<name>`; the build folders stay on `C:\curva-target\<stream>`.)*
+
+**The new setup, 18 December 2026 (orchestrator):** the repository is back on `E:\curva`, with
+worktrees `E:\curva-wt\<name>` (the owner's new Claude project). The 14 December wind-down is
+lifted: streams resume their next issues, shown in the table in
+[`status/orchestrator.md`](status/orchestrator.md). **Backlog at 18 December:** 76 open issues —
+19 in **0.1.9**, 3 in **M4** (#990 IFC 4.3 export, #987 plan symbols and hatches, #916 history
+model), 45 in **Backlog**, and 9 with no milestone yet (listed in `status/orchestrator.md` for a
+tidy-up). **Eight pull requests are finished and green** and wait for the merge queue: status pages
+#1322, #1321, #1319, #1294; code #1320 (`Pipe` `Multiple`), #1290 (print cuts meshes' lines in
+clipped details), #1316 (ApplyMesh test), #1092 (wall-joint tests). Nothing merged since
+15 December (#1318). #1315 and #1314 are test splits, not weakenings, and may merge; #1129 waits on
+the owner's answer.
 
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
