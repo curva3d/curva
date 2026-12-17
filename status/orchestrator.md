@@ -3,7 +3,57 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 18 December 2026: the new setup is running; wind-down lifted
+
+The streams ran overnight on the new setup (repository `E:\curva`, worktrees `E:\curva-wt\<name>`).
+Nothing merged since 15 December's last merge (#1318); eight pull requests are finished and green
+and wait for the merge queue. **This scheduled orchestrator session cannot write to GitHub** (queue,
+comments, labels and pushes are blocked for cron runs), so the list below is for the owner's
+interactive orchestrator session to carry out by hand.
+
+**Ready to queue (checks clean on Linux, Windows, macOS and "weakened tests", CLA `recheck` run
+green, `main` merged in, no shared file overlaps between them):**
+
+- Status pages: **#1322** (testing), **#1321** (features), **#1319** (architecture), **#1294**
+  (display).
+- Code: **#1320** `Pipe` `Multiple` (#514, features: `en.txt`, `pipe.rs`, `rhino-parity.md`,
+  `rhino-reference.md`); **#1290** print cuts meshes' and SubDs' lines in clipped details (#1186,
+  display: `curva-viewport/src/print*`, `curva-app/src/ui_checks*`); **#1316** ApplyMesh test on a
+  trimmed face (#847, mesh: `commands/mesh/apply.rs`); **#1092** L, T and X wall joints in 3D and
+  plan (architecture: `curva-architecture/tests/walls.rs`).
+
+Queue them by hand with the GraphQL command in direction 5 (groups of up to 5; the status pages
+first, then the code). None is in the queue yet.
+
+**Settled by the orchestrator, 18 December — #1315 and #1314 are not a weakening.** Both split one
+existing test into separate tests with every case kept: #1315 turns the mitred-wall test into 12
+tests (3 door counts × 4 angles, same `check` calls and the same assertion; architecture,
+`walls.rs`); #1314 turns `faces_pack_as_rhinos_pack_faces` into 8 tests (same cases and limits;
+mesh, `to_nurbs.rs`). The "weakened tests" check flags only the removed old name. Under `AGENTS.md`
+these need no owner decision: each stream notes in the pull request that it is a split, not a
+weakening, then queues (#1315 architecture, #1314 mesh).
+
+**Still waiting on the owner — #1129** (solidcore pin 57878b9, drops the patched `solidcore-ops`
+copy). The owner agreed on 14 December to delete the copy "and its 30 tests"; it holds about 229
+tests. Asked again on 15 December; no answer yet. Recommendation: yes — the tests describe the
+deleted copy, not Curva's own work. Note #1146: this pin makes opening `solids.3dm` 46 % slower
+(118.7 → 172.9 s), tracked in 0.1.9. Do not merge #1129 before the answer.
+
+**Backlog tidy fixes for the owner's interactive session** (blocked here):
+- Missing stream label: #1184 (features), #1188 (features); #1186 keeps `testing` only.
+- Missing milestone and stream label (9 issues): #1297 → mesh, 0.1.9 (defect in this release's
+  CollapseMeshFaces); #1146 → features, 0.1.9; #1158, #1153, #1150, #1149, #1148, #1044, #1016 →
+  features, Backlog. #1149 still says `in-progress`: check whether a pull request exists; if not,
+  release the claim.
+
+**What the streams did overnight:** features #1320 (`Pipe` `Multiple`); architecture finished #1092
+and checked and closed #973 and #1064; display finished #1290 (both conflicting tests kept) and
+#1294; testing ran all 17 `--ui-checks` checks on `b26927e` (55 passed, 0 failed), no new issues;
+mesh nothing new (its open green PR #1316 dates from 15 December).
+
 ## Handover, 14 December 2026: Curva moves to a new Claude project
+
+*Superseded on 18 December: the new setup is running and the wind-down below is lifted.*
 
 The owner, in chat with the orchestrator: wind the current setup down, finish only the open pull
 requests, start no new issue. **This section is the starting point for the next setup.** The
@@ -207,19 +257,32 @@ it is lifted.*
     line weights per category. What a plan leaves out follows the OPO proposal on parts and detail.
 33. **Moves** (13 and 14 December): #1102 and the withdrawn serde version went to mesh; #1185 and
     #1192 to architecture; #1188 and #1191 to features; #1190 to display, measured by testing.
+34. **The wind-down is lifted; work resumes** (18 December 2026, orchestrator). Why: the move to the
+    new setup is done (E:\curva, `E:\curva-wt`), the open pull requests are finished and green
+    (they wait only for the merge queue), and the streams were sitting waiting for this. From the
+    next session: finish any open pull request first, then take your next issue from the updated
+    table below under the usual rules (tidy-up first, 0.1.9 before Backlog, claim before starting).
+35. **A scheduled session cannot write to GitHub** (18 December 2026). Why: queue, comments,
+    labels and pushes are blocked for cron runs. Do the work, say so in your status page, and leave
+    the pull request green for the owner's interactive orchestrator session to queue. Do not wait.
+36. **Streams note a test split in the pull request** (18 December 2026, settled by the
+    orchestrator): splitting an existing test into several tests with every case kept is not a
+    weakening under `AGENTS.md`. The "weakened tests" check flags the old name; say in the pull
+    request that it is a split with the same cases, then queue. #1315 (architecture) and #1314
+    (mesh) are such splits and need no owner decision.
 
 ## Next issues per stream
 
-*In order, as left on 14 December 2026. When a list ends, take the next open issue with your label
-in milestone 0.1.9.*
+*Updated 18 December 2026. In order. When a list ends, take the next open issue with your label
+in milestone 0.1.9. The 14 December table is superseded by this one.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Repeated Copy for six commands (draft #1234), then Orient, Orient3Pt and SetPt → offsets on the current layer (`514-output-layer`) → new walls 3 m high → block descriptions (#1184, branch `1184-dxf-block-description`) → solids to DXF and DWG as meshes (#1050, branch `1148-dwg-block-objects`) → `Make2D` keeps polylines → blocks keep lines, arcs and circles (#1188, branch `1188-block-kinds`) → New and Open ask to save (#996, #1097) → more shortcuts (#1151, #489) → Scale1D's Direction, then #514's remaining groups → #1178 once display's list is there → #1129 last |
-| display | The crash with 60,000 objects (#1230) → #1171 (#1162) → plan marks and door swings (`987-plan-marks`, #987), with the list of materials without a hatch → #1190 with #1182 → #1186 |
-| mesh | Finish the helper drafts together with their commands: #1041, #1101, #1124 to #1126, #1131 → #1110 (needs face picks) → #1099 |
-| architecture | Corners (#1228, draft #1236): walls with doors, then undo, unequal thickness, other angles → one wall per side → the OPO acceptance plan as a test → missing wall options |
-| testing | `MergeAllFaces` leaves flat faces apart: the cause is in solidcore, see `status/testing.md` → the mesh volume of one very small solid → `ExtractNonManifoldMeshEdges`, then by edge length, aspect ratio and draft angle → the self-checks on each new main |
+| features | `#514` remaining options (Cylinder/Cone `DirectionConstraint`, Loft/Sweep1 toggles) → #1050 solids in DXF/DWG as meshes (branch `1148-dwg-block-objects`) → #1184 block description kept in DWG (branch `1184-dxf-block-description`) → #1188 blocks keep lines, arcs and circles (branch `1188-block-kinds`) → #489 shortcut profiles (Settings tab draft) → #490 → #491 → #475 → #476 → #874 → #136 → #317 → #203 → #381 after #1129 lands. #1129 waits on the owner. |
+| display | #1002 the pause between steps → #1186 items 1–7 and 13 → #987 line-for-line with OPO's plan → #227 speed figures against Rhino 8 → #226 remaining |
+| mesh | #1297 CollapseMeshFaces neighbours (decide with testing's Rhino measurements) → #847 remaining OffsetMesh/ApplyMesh → #733 remaining (quads on curved faces) → #349 |
+| architecture | Nothing open in 0.1.9 (no `architecture`-labelled issue). Check #990's done-when (the house exports an IFC that opens in a free viewer with walls, openings and doors); if #1064 did it, close it. Hand-check the Levels panel and a multi-storey IFC. Then wait on the owner for #916 (parametric model spec). |
+| testing | #1190 clicks stall 4–7 s in a large model → #1186 remaining plan-hatch checks → re-measure #1297 and #733 in Rhino → the 14 December list (MergeAllFaces reported to solidcore; mesh volume of the 1.25e-3 body) → self-checks on each new main |
 
 ## 14 December 2026: the first night after 0.1.8
 
