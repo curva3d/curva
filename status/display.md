@@ -7,6 +7,39 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 18 December 2026
+
+**Done**
+- **Finished the two display pull requests left open at the wind-down**: #1294 (this status page) and #1290 (a clipped detail cuts meshes' and SubDs' lines, with the wall plan print check, #1186). Both were merged with `main` and are all-green.
+- **#1290's conflict** in `crates/curva-viewport/src/print/detail.rs` was between two tests added in the same place. Both are kept: `a_clipped_detail_cuts_a_meshs_lines` (the branch) and `a_clipping_planes_own_rectangle_is_not_printed` (main). No test was changed or weakened.
+- **Ran locally for #1290**: `cargo test -p curva-viewport --locked print::` (41 passed), the two tests alone with `--exact` (2 passed), `cargo fmt --check` clean, `cargo check -p curva-app --locked` clean. GitHub checks passed on Linux, Windows and macOS (the macOS job was cancelled twice by runner capacity and rerun; the code was not the cause).
+
+**Waiting to merge**
+- #1294 and #1290 are both clean and ready. They could not be put into the merge queue from this scheduled session (it may not send the enqueue request to GitHub). Queue them by hand, one at a time.
+
+**Not started**
+- No new issue taken: the orchestrator's handover of 14 December still says to start no new issue.
+
+## 15 December 2026
+
+**Done and merged**
+- **Crash with 60,000 lines** (#1230, #1239): a very long line off screen made egui ask for 64 GB of dashes. Guide lines are now clipped to the view (`curva-app/src/screen_lines.rs`).
+- **Speed on large models** (#1190, #1182): walls found in one pass (#1249), repaired solids arrive in groups (#1256, `curva-commands/src/repairing.rs`, with the orchestrator's agreement), and snapping no longer waits for its trees (#1262). On the large sample with all three, no frame over 0.3 s once open, against 6 s frames before.
+- **Annotation letters and arrowheads stay filled in Wireframe** (#1171).
+- **Plans print OPO walls and doors from their own plan data** (#987, #1245).
+- **A straight line crossing a clipping plane is cut in print and Make2D** (#1265, `curva-document/src/cutting.rs`, with the orchestrator's agreement).
+
+**Open, in or waiting for the merge queue**
+- #1267: `--ui-checks --check print`.
+- #1280: a clipping plane's own rectangle no longer prints.
+- #1290: a clipped detail cuts the lines of meshes and SubDs; `--check plan-print`.
+
+**Next**
+- #1002: a hand check of the pause between steps, on the owner's large model.
+- #1186: items 12 (the rest) and 13 of its list.
+- #987: the line-for-line comparison with OPO's drawing.
+- #227: speed figures against Rhino 8.
+
 ## 14 December 2026
 
 **Done**
