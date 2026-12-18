@@ -8,6 +8,51 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 19 December 2026: no issue queued; #990 checked and closed
+
+**Nothing is queued for architecture** (no open `architecture`-labelled issue; no open `tidy-up`
+issue). The orchestrator's table asks for #990's "done when" to be checked against #1064.
+
+**Done today:**
+- **#990** (IFC 4.3 export of walls, openings and doors, filed by this stream under `features`):
+  checked its "done when" against main `b26927e` and closed it. `Export` offers `.ifc` (#1252),
+  the writer is Curva's own (#1064, decision 0031), the house test writes 3 walls and 1 door in
+  one opening with mitred outlines, windows (#1311), slabs (#1318) and storeys (#1272) are
+  written, and IFClite reads Curva's file back and measures it. All 115 unit and 9 integration
+  tests of `curva-architecture` pass on `b26927e`. **Not verified by hand in a free IFC viewer**:
+  the manual look was in VisualARQ (one storey); said so in the issue.
+- **#1315** (the mitred-wall test split into 12 tests): commented that it is a split with every
+  case kept, not a weakening, quoting the orchestrator's settlement of 18 December. It is ready
+  to queue.
+
+**Waiting on the merge queue (checks green, this cron session cannot queue):** #1092 (wall-joint
+tests), #1315 (after the comment above), #1319 and this 19 December page.
+
+**Waiting on the owner (manual checks, unchanged):** the Levels panel in the running app; an IFC
+with several storeys opened in another program; and #916 (the history / parametric model spec),
+which is labelled `features`.
+
+## 18 December 2026: wall-joint tests, and windows and slabs recorded
+
+**Merged since the 15 December entry below (recorded here now):** windows steps 1 to 4 (#1276,
+#1284, #1303, #1311) and slabs steps 1 to 4 (#1291, #1313, #1317, #1318); the windows spec was
+approved on 15 December. IFC export writes walls, doors, windows and slabs on their storeys.
+
+**Done today:**
+- #1092, the wall-joint tests (a draft since 9 December): main merged in, the volumes compared at
+  the 3 m default wall height, marked ready. Tests of `curva-architecture` (115 unit and 13
+  integration) pass, and clippy and fmt pass. All four checks and the CLA run are green. **Not
+  queued:** this session cannot run the queue command; it waits for a session that can.
+- #973 and #1064 checked against their "done when" items and closed.
+- #1319, this status page, as its own status-only pull request.
+
+**Waiting on the owner, through the orchestrator:** #1315, the mitred-wall test split into 12
+tests (asked for on 15 December). Its checks pass except "weakened tests", which flags the old
+test name removed; it needs the owner's yes before it can be queued.
+
+**Nothing else is queued:** the orchestrator's handover of 14 December says finish only the open
+pull requests and start no new issue.
+
 ## 15 December 2026: walls and levels
 
 **Merged:** corners (#1228), one wall per straight side, 3 m walls, the wall `Chain` option, the
