@@ -5,6 +5,7 @@
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
+use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
@@ -103,7 +104,7 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type == WALL_TYPE {
+        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
         let mut group = String::new();
@@ -132,8 +133,8 @@ impl Curva {
         }
     }
 
-    /// The level a wall stands on, and whether it reaches the one above; nothing in a model with
-    /// no levels.
+    /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
+    /// with no levels.
     fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let levels = &self.doc.state().levels;
         if levels.is_empty() {
@@ -162,7 +163,7 @@ impl Curva {
         });
         if chosen != was {
             self.doc.put_on_level(id, chosen);
-        } else if let Some(level) = opo.level {
+        } else if let Some(level) = opo.level.filter(|_| opo.opo_type == WALL_TYPE) {
             let mut reaches = level.reaches_above;
             let say = self.text.render(&Message::new("ui.levels.reaches_above"));
             ui.horizontal(|ui| {
