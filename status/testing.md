@@ -19,6 +19,44 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 19 December 2026
+
+**#1190 (clicks stall in the large model), re-measured on main b26927e (15 December, the current main tip), release build.** The same 356 MB copy (6,148 objects, 23 sheets): `escape` three runs, `previews` three runs and `typing` once, with `CURVA_FRAME_LOG`; every check passed (3/3, 3/3, 2/2). Logs in `C:\curva-scratch\testing\s1190m\`; the table is posted as a comment on #1190.
+
+| Check | Opening wait | Largest post-open gap, three runs | In #1190 (14 Dec) |
+|---|---|---|---|
+| escape (Copy) | 30.4 / 25.7 / 25.8 s | 1.01, 0.81, 0.93 s | 4.6, 4.1, 4.2 s |
+| previews (Box) | 26.6 / 26.3 / 24.9 s | 7.08 s; none (0.16 s); 2.18 + 5.44 s | 6.7, 5.9, 5.9 s |
+| typing (control) | 25.5 s | none (0.09 s) | none |
+
+- Copy's stall is gone (about 1 s or less in all three runs). Box's stall remains intermittent: 2 of 3 runs, 5.4 to 7.1 s, mostly Curva's own work before drawing (Bevy 242 to 256 ms of the long frames, 0 new pipelines). For display, with #1002.
+- The opening wait is about the same as before (25 to 30 s here; 27 to 46 s in the issue).
+
+**Next here, in order:** #1186 remaining plan-hatch checks (waits on display's `987-plan-marks`) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
+## Testing stream — 18 December 2026
+
+**Self-checks on main b26927e (15 December's last daily main; release build, 18 December).** All 17 `--ui-checks` checks pass: **55 passed, 0 failed**.
+
+| Check | Passed | Check | Passed |
+|---|---|---|---|
+| layouts | 4 | architecture | 2 |
+| typing | 2 | slabs | 2 |
+| options | 6 | levels | 4 |
+| escape | 3 | windows | 2 |
+| previews | 3 | dimensions | 3 |
+| snapping | 6 | panels | 5 |
+| fillet-edge | 2 | print | 4 |
+| clipboard | 1 | gumball | 3 |
+| closing | 3 | | |
+
+- Reports: `C:\curva-scratch\testing\checks-b26927e\<check>\report.txt`; build took 22 m 42 s (4 jobs, `C:\curva-target\testing`). Run script `C:\curva-scratch\testing\run-checks-b26927e.sh`.
+- **`dimensions` needs a model with a sheet:** run with `--open details.3dm` (the copy from 15 December, now in `checks-b26927e\details.3dm`), or its first step fails ("show the first sheet: no sheet in the model") though its three checks pass. Checked both ways; the run with the opened model gives 3 passed, 0 failed.
+- **The print check** (#1267, merged 15 December; answers part of #1186) runs Pr1–Pr4 and writes `print-details.pdf` into its folder: wireframe prints the line under the box, shaded hides the line the box hides, clipped keeps its side and fills the cut, and the three sheets print to a PDF.
+- **#1186 updated** with this run: items 8–12 covered by `--check print`; items 1–7 (plan hatches) and 13 (the clipped-wireframe notice) still have no check.
+- **Open `rhino-parity` issues with testing's part done:** #1297 (collapse by area/aspect ratio: the single-face case is exact; multi-face grids still differ, mesh stream's call), #733 (Mesh from NURBS quads; fixes #1292 and #1308 merged 15 December, not re-measured in Rhino yet).
+- **No new issues filed** (the wind-down direction of 14 December still stands: start no new issue).
+
 ## Testing stream — 15 December 2026
 
 **Extract commands (moved here from the mesh stream).** Four built as measured in Rhino 8: `ExtractNonManifoldMeshEdges` (#1244, merged), then `ExtractMeshFacesByEdgeLength`, `ByAspectRatio` and `ByDraftAngle` (#1269, merged).
