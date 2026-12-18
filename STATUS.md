@@ -43,6 +43,17 @@ clipped details), #1316 (ApplyMesh test), #1092 (wall-joint tests). Nothing merg
 15 December (#1318). #1315 and #1314 are test splits, not weakenings, and may merge; #1129 waits on
 the owner's answer.
 
+**The backlog at 19 December 2026 (scheduled orchestrator):** still **nothing merged since
+15 December** (#1318); no pull request has merged in three days. **Thirteen pull requests are
+finished and green and wait to be queued by hand**: status pages #1294, #1324, #1325, #1327, #1328
+(rerun its cancelled macOS check first) and #1323; code #1290, #1316, #1092, #1320, #1326 (after
+#1320, shared files), #1314 and #1315 (test splits, not weakenings). Superseded: close #1319,
+#1321, #1322. The full queue order is at the top of
+[`status/orchestrator.md`](status/orchestrator.md), which is committed locally on branch
+`status-orchestrator-19dec` and not yet pushed (cron runs cannot write to GitHub). **Still waiting
+on the owner:** #1129 (recommendation: yes). **Architecture has no open issue left** — #916
+(recommendation: move to architecture) — and the missing labels and milestones listed there.
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
