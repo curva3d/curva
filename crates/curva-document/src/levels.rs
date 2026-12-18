@@ -2,7 +2,7 @@
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
-use crate::opo::{OpoObject, PATH};
+use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +20,7 @@ pub struct Level {
     pub elevation: f64,
 }
 
-/// A wall's place on a level: its path stands at the level's height.
+/// A wall's or slab's place on a level: its path or outline is at the level's height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OnLevel {
     /// The level, by id.
@@ -136,7 +136,7 @@ impl Document {
         true
     }
 
-    /// The walls on a level.
+    /// The walls and slabs on a level.
     #[must_use]
     pub fn walls_on_level(&self, id: u64) -> Vec<u64> {
         let on = |o: &OpoObject| o.level.is_some_and(|l| l.id == id);
@@ -148,7 +148,7 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls on it with it; their doors follow at the next
+    /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
     /// refresh. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
@@ -164,7 +164,7 @@ impl Document {
         true
     }
 
-    /// Deletes a level with no walls on it. When it was the current one, the next lower level takes
+    /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
     /// its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
         if !self.walls_on_level(id).is_empty() {
@@ -192,18 +192,18 @@ impl Document {
         found
     }
 
-    /// Puts a wall on a level, or takes it off with `None`, as one undo step. A wall already on a
-    /// level moves to the new one, keeping its base offset. A wall with no level stays where it is:
-    /// the difference becomes its base offset, and it keeps its own height. False when `id` is no
-    /// object with a path, or there is no such level.
+    /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
+    /// a level moves to the new one, keeping its offset. One with no level stays where it is: the
+    /// difference becomes its offset, and a wall keeps its own height. False when `id` is no object
+    /// with a path or an outline, or there is no such level.
     pub fn put_on_level(&mut self, id: u64, level: Option<u64>) -> bool {
         let elevation = level
             .and_then(|l| self.state.levels.get(l))
             .map(|l| l.elevation);
-        let has_path = self
+        let drawn = self
             .opo_object(id)
-            .is_some_and(|o| o.inputs.contains_key(PATH));
-        if !has_path || level.is_some() != elevation.is_some() {
+            .is_some_and(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
+        if !drawn || level.is_some() != elevation.is_some() {
             return false;
         }
         // Offsets are stored in metres.
@@ -214,20 +214,24 @@ impl Document {
                 return;
             };
             let was = wall.level;
-            let Some(path) = wall.inputs.get_mut(PATH) else {
-                return;
+            // A wall stands on its path; a slab hangs from its outline.
+            let (slot, offset_name) = if wall.inputs.contains_key(PATH) {
+                (PATH, "base_offset")
+            } else {
+                (BOUNDARY, "elevation_offset")
             };
-            let base = path.first().map_or(elevation, |p| p[2]);
-            for p in path.iter_mut() {
+            let drawn = wall.inputs.get(slot).and_then(|points| points.first());
+            let base = drawn.map_or(elevation, |p| p[2]);
+            for p in wall.inputs.values_mut().flatten() {
                 p[2] = elevation;
             }
             if was.is_none() {
-                let own = wall.values.get("base_offset").and_then(|v| v.as_f64());
+                let own = wall.values.get(offset_name).and_then(|v| v.as_f64());
                 let offset = own.unwrap_or(0.0) + (base - elevation) * metres;
                 if offset.abs() > 1e-9 {
-                    wall.values.insert("base_offset".into(), offset.into());
+                    wall.values.insert(offset_name.into(), offset.into());
                 } else {
-                    wall.values.remove("base_offset");
+                    wall.values.remove(offset_name);
                 }
             }
             wall.level = Some(OnLevel {

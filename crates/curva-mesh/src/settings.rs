@@ -271,4 +271,28 @@ mod tests {
         let volume = std::f64::consts::PI * 25.0 * 10.0;
         assert!((mesh.volume().unwrap() - volume).abs() / volume < 0.01);
     }
+
+    #[test]
+    fn a_cones_side_is_quads_with_triangles_at_its_tip() {
+        // Rhino 8's Mesh of a cone has quads on its side and triangles at the tip (#733). The
+        // kernel's triangles that have no partner stay triangles, and the mesh stays closed.
+        let profile = curva_kernel::Curve::polyline(
+            vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 0.0, 10.0]],
+            true,
+        )
+        .unwrap();
+        let body = Body::revolved(
+            &[profile],
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            std::f64::consts::TAU,
+            true,
+        )
+        .unwrap();
+        let mesh = Mesh::from_body_with(&body, &MeshSettings::default()).unwrap();
+        let quads = mesh.faces().filter(|f| f.len() == 4).count();
+        assert!(quads > 0 && quads < mesh.face_count());
+        let volume = std::f64::consts::PI * 25.0 * 10.0 / 3.0;
+        assert!((mesh.volume().unwrap() - volume).abs() / volume < 0.02);
+    }
 }

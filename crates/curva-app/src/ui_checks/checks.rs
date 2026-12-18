@@ -22,6 +22,7 @@ mod levels;
 mod panels;
 mod previews;
 mod printing;
+mod slabs;
 mod snapping;
 mod solids;
 mod typing;
@@ -37,6 +38,7 @@ use levels::*;
 use panels::*;
 use previews::*;
 use printing::*;
+use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
@@ -59,6 +61,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "clipboard" => clipboard(),
         "closing" => closing(),
         "architecture" => architecture(),
+        "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
         "dimensions" => dimensions(),

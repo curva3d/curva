@@ -315,8 +315,10 @@ impl Curva {
                 pos,
                 button: egui::PointerButton::Primary,
                 pressed: true,
+                modifiers,
                 ..
             } = event
+                && !picks_parts_instead(*modifiers)
                 && response.rect.contains(*pos)
                 && let Some(handle) = gumball.handle_at(&self.panes[pane].camera, local(*pos), size)
             {
@@ -708,6 +710,13 @@ fn paint_handle(
     }
 }
 
+/// Whether a press with these keys held is for picking mesh and SubD parts, not the gumball: the
+/// second click of a Ctrl+Shift double-click lands where the first put the gumball, and must still
+/// pick the edge loop (#1307).
+fn picks_parts_instead(keys: egui::Modifiers) -> bool {
+    keys.command && keys.shift
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,5 +827,18 @@ mod tests {
         assert!(slab.is_solid());
         assert!((slab.volume().unwrap() - 500.0).abs() < 1e-3);
         assert!(gumball_extruded(&Shape::Body(slab), up, 5.0).is_none());
+    }
+
+    #[test]
+    fn ctrl_shift_presses_go_to_the_parts_not_the_gumball() {
+        let keys = |command, shift| egui::Modifiers {
+            command,
+            shift,
+            ..egui::Modifiers::NONE
+        };
+        assert!(picks_parts_instead(keys(true, true)));
+        assert!(!picks_parts_instead(keys(false, false)));
+        assert!(!picks_parts_instead(keys(true, false)));
+        assert!(!picks_parts_instead(keys(false, true)));
     }
 }
