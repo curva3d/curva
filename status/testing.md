@@ -19,6 +19,21 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 19 December 2026
+
+**#1190 (clicks stall in the large model), re-measured on main b26927e (15 December, the current main tip), release build.** The same 356 MB copy (6,148 objects, 23 sheets): `escape` three runs, `previews` three runs and `typing` once, with `CURVA_FRAME_LOG`; every check passed (3/3, 3/3, 2/2). Logs in `C:\curva-scratch\testing\s1190m\`; the table is posted as a comment on #1190.
+
+| Check | Opening wait | Largest post-open gap, three runs | In #1190 (14 Dec) |
+|---|---|---|---|
+| escape (Copy) | 30.4 / 25.7 / 25.8 s | 1.01, 0.81, 0.93 s | 4.6, 4.1, 4.2 s |
+| previews (Box) | 26.6 / 26.3 / 24.9 s | 7.08 s; none (0.16 s); 2.18 + 5.44 s | 6.7, 5.9, 5.9 s |
+| typing (control) | 25.5 s | none (0.09 s) | none |
+
+- Copy's stall is gone (about 1 s or less in all three runs). Box's stall remains intermittent: 2 of 3 runs, 5.4 to 7.1 s, mostly Curva's own work before drawing (Bevy 242 to 256 ms of the long frames, 0 new pipelines). For display, with #1002.
+- The opening wait is about the same as before (25 to 30 s here; 27 to 46 s in the issue).
+
+**Next here, in order:** #1186 remaining plan-hatch checks (waits on display's `987-plan-marks`) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
 ## Testing stream — 18 December 2026
 
 **Self-checks on main b26927e (15 December's last daily main; release build, 18 December).** All 17 `--ui-checks` checks pass: **55 passed, 0 failed**.
