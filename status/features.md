@@ -16,6 +16,17 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 19 December 2026
+
+- **In review: #1326, `Cylinder` and `Cone` `DirectionConstraint`** (part of #514). Rhino 8's three ways, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
+  - `None`, the default: the height is a point in space, which sets the way and length of an oblique cylinder or cone; a typed number goes in the pointer's direction from the base's centre (the base's normal when there is no pointer).
+  - `Vertical`: along the construction plane's +Z, following the mouse or a typed height.
+  - `AroundCurve`: a picked point on a curve is the base's centre, the base circle lies square to the curve there and the centre line runs along its tangent; the curve's direction is the positive height's way.
+  - Changed: `crates/curva-commands/src/commands/nurbs/solids/primitives.rs`, `crates/curva-commands/locales/en.txt` (`prompt.round.curve`), and the Cylinder and Cone rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: three new tests alone with `--exact`, `curva-commands` tests (1171 passed), `cargo fmt --check`, `cargo clippy -p curva-commands --all-targets -- -D warnings`, and `curva-size-check`. Not done: `TruncatedCone` and `Tube` `DirectionConstraint`.
+- **Not in the merge queue yet:** this scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). The orchestrator's interactive session queues #1326 with #1320 once it is green.
+
+**Next:** the rest of #514's listed options (Loft and Sweep1 toggles), then the orchestrator's 18 December list.
+
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
 **Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
