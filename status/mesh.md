@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 19 December 2026
+
+- **Two open mesh pull requests brought up to date with `main` (`b26927e`, merge commit), tested locally and green on CI — ready to queue:**
+  - **#1316** ApplyMesh on a trimmed face: command-level test, header corrected (#847). All four checks green, CLA `recheck` run green.
+  - **#1314** `to_nurbs`: the eight packing cases run as separate tests. Checks green; "weakened tests" flags it, and the orchestrator settled on 18 December that this change (a split of one test into eight, every case kept) is not a weakening. Note added to the pull request.
+- **Not in the merge queue yet:** this scheduled session cannot queue (`gh api` mutations are blocked in cron runs). Both pull requests are left for the orchestrator's interactive session to queue by hand.
+- **Next issue:** #1297 CollapseMeshFaces neighbours is first on the orchestrator's 18 December mesh list, but it still has only the `mesh` and `rhino-parity` labels (no `agent-ready`, no milestone), so it was not claimed. What remains is a research question (no one-face-at-a-time rule reproduced Rhino on 31 of 38 grids) and testing is to re-measure it in Rhino; the scratch model is `C:\curva-scratch\mesh\collapse_model.py`. Nothing new started.
+
 ## 15 December 2026
 
 - **Merged or in the merge queue:** ExtractMeshPart (curva3d/curva#1110), MeshOutline (curva3d/curva#1101) and the three CollapseMeshFacesBy... commands (curva3d/curva#1126, on main).
