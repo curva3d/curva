@@ -7,6 +7,25 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 20 December 2026
+
+**Done**
+- **Previews check no longer depends on a snap** (#1002; `curva-app/src/ui_checks/checks/previews.rs`, draft PR #1329). `--check previews` now turns object snaps off before the Box: with fixed screen points on a model full of lines a point can land on a line's end, the height snaps to 0 and no body is drawn, so 4a failed (and 4c with it); the testing stream's note in #1186 recommended this. Its three assertions are unchanged. Ran on the release build here: an empty model passes 3 of 3; a 1,000-line DXF passes 3 of 3 (height 4317.5); the same model on build ba48a081 fails 4a, 0 bodies, height 0.0, aimed at [0, 4500, 0]. `cargo fmt --check` and `cargo clippy --release -p curva-app -- -D warnings` clean.
+- **Measured #1002 on main b26927e1** (release build, this machine; `processor.preview_bodies` and `preview` as the app calls them, Ellipsoid at the third axis):
+  - First third-axis preview after the second axis: bodies 104–138 ms (one `Body::revolved`, kept per ellipsoid since #1094) plus outline curves 15–155 ms (`Body::edge_curves`; 155 ms at 0.2 of the first radius, 40 ms at 0.3, 16 ms from 0.4): 0.12–0.29 s once at the step change.
+  - Every later pointer move: 2.6–3.0 ms (two `stretched`) plus 13–17 ms (`Body::edge_curves` of the fresh body, one seam edge): 16–20 ms a move; `body.mesh()` under 0.5 ms.
+  - Box: first height preview about 7 ms headless; a fresh process's longest frame 34 ms; the large-model gaps were fixed by #1249, #1256 and #1262 (15 December).
+  - So what remains of Ellipsoid's last step is almost all in the kernel's exact edge curves, not in `curva-viewport`.
+
+**Claimed**
+- #1002 is `in-progress` with draft #1329.
+
+**Waiting to merge**
+- #1294 (this page, now with the 20 December page added: its checks rerun) and #1290: clean and all green before this page was added. A scheduled session cannot add a pull request to the merge queue (the enqueue request is blocked for cron runs), so they wait for the interactive orchestrator session.
+
+**Next**
+- #1002's hand check on the owner's large model (with the mesh stream), then #1186 items 1–7 and 13 → #987 line-for-line with OPO's plan → #227 speed figures against Rhino 8 → #226 remaining.
+
 ## 18 December 2026
 
 **Done**
