@@ -3,6 +3,125 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 20 December 2026: five days without a merge; fifteen ready pull requests wait for a GitHub write
+
+*Scheduled orchestrator session (cron). Cron runs cannot change GitHub (queue, comments, labels and
+pushes are blocked by `approvals.cron_mode`), so this page is committed locally on branch
+`status-orchestrator-20dec` (on top of the 19 December page) for the owner's interactive
+orchestrator session, or for him, to push.*
+
+**`main` is still `b26927e1` (#1318, 15 December 09:39 UTC). No pull request has merged in five
+days.** The streams ran on 19–20 December and opened three more pull requests (#1329, #1330,
+#1331) and refreshed their status pages. None is in the merge queue.
+
+**Pull requests ready to queue (all four required checks green — Linux, Windows, macOS and
+"weakened tests"; CLA `recheck` run green on the code pull requests; `main` merged in; in this
+order):**
+
+1. **Status pages, one at a time** (each touches only its own file):
+   - **#1332** testing (20 December; supersedes #1328 and #1322 — close them).
+   - **#1327** features (19–20 December; supersedes #1321 — close it).
+   - **#1325** mesh (19–20 December).
+   - **#1324** architecture (19 December; supersedes #1319 — close it).
+   - **#1294** display (15–20 December).
+   - **#1323** orchestrator (18 December) — superseded by this page once it is pushed.
+2. **Code** (shared files marked; keep one of each overlapping group in the queue at a time):
+   - **#1290** display — clipped details cut meshes' and SubDs' lines; wall plan print check
+     (#1186). No shared files, but it edits `curva-app/src/ui_checks.rs` and `checks.rs` (the same
+     files as #1331): queue #1290 first.
+   - **#1331** testing — `--check plan-hatch` measures the OPO hatch definitions on plan sheets
+     (#1186; six checks pass on `b26927e`). After #1290; merge `main` in first.
+   - **#1329** display — previews check turns object snaps off so a line model cannot snap the
+     height to zero (#1002 stays open; the check's three assertions are unchanged).
+   - **#1316** mesh — ApplyMesh test on a trimmed face (#847). No shared files.
+   - **#1092** architecture — L, T and X wall-joint tests in 3D and plan. No shared files.
+   - **#1320** features — `Pipe` `Multiple` (#514). Touches `en.txt`, `rhino-reference.md`,
+     `rhino-parity.md`.
+   - **#1326** features — `Cylinder`/`Cone` `DirectionConstraint` (#514). Same three shared files
+     as #1320: merge #1320, merge `main` into #1326, checks, queue.
+   - **#1330** features — `Loft` and `Sweep1` `Closed` (#514). Same three shared files again:
+     after #1326, merge `main` in, checks, queue.
+   - **#1314** mesh — `to_nurbs` packing cases split into 8 tests. "Weakened tests" flags the old
+     name; settled on 18 December as a split, not a weakening (direction 36); the note is on the
+     PR. Queue it.
+   - **#1315** architecture — mitred-wall test split into 12 tests; same settlement; the note is
+     on the PR. Queue it.
+
+**Owner decisions still open:**
+1. **Unblock the merge queue** — 15 green pull requests have waited five days, each day adding
+   clash risk in `en.txt`, `rhino-reference.md` and `rhino-parity.md`. Choices: (a) he opens an
+   interactive orchestrator session once to push and queue them by hand (recommended for today);
+   (b) set `approvals.cron_mode: approve` in the orchestrator's and streams' Hermes profiles so
+   scheduled wakes can comment, label, push and queue (recommended for the days after); (c) leave
+   as is and run the streams interactively. Recommendation: (a) now, and (b) if he wants the
+   scheduled wakes to keep the queue moving without him.
+2. **#1129** — solidcore pin `57878b9`, drops the patched `solidcore-ops` copy and with it the
+   tests that describe the copy (the copy holds about 229 tests; the PR text still says 30).
+   Asked on 14 and 15 December; no answer yet. Recommendation: **yes**. Note #1146: this pin
+   makes opening `solids.3dm` 46 % slower (118.7 → 172.9 s), tracked in 0.1.9. Do not merge #1129
+   before the answer.
+3. **#916** (audit F-06, M4, the history/parametric model) is labelled `features,audit` and not
+   `agent-ready`. Architecture has no open issue left (#990, #973 and #1064 closed on 18–19
+   December). Recommendation: move #916 to `architecture` and make it `agent-ready` (it needs a
+   spec first, which the owner approves).
+4. **Rhino 8 for the scheduled sessions.** Testing and mesh both report that their scheduled
+   (cron) sessions have no Rhino tools: #1297 and #733 cannot be re-measured in Rhino 8, and
+   #847's OffsetMesh options need Rhino's prompts read on screen. Choices: run those rounds in an
+   interactive session while the owner is at the PC (recommended), or give the scheduled stream
+   profiles the Rhino MCP tools. Until one happens, those mesh and testing issues wait.
+
+**Settled by the orchestrator on 20 December:**
+- **#1297** (CollapseMeshFaces neighbours): the filed defect — the smallest case, a neighbour
+  collapsed that Rhino leaves — is fixed on `main` by #1300 (faces chosen once; the case is a
+  test). On multi-face grids the mesh stream still differs from Rhino on about 1 in 5 jittered
+  4 × 4 grids, and no one-face rule reproduces Rhino on 31 of 38 small grids; that is recorded as
+  a known difference in `mesh_collapse_common.rs`. Move #1297 to **Backlog** (keep `mesh` and
+  `rhino-parity`) for testing to re-measure when a session has Rhino; not 0.1.9.
+- **Overlaps:** #1290 and #1331 both edit `crates/curva-app/src/ui_checks.rs` and
+  `ui_checks/checks.rs`; #1320, #1326 and #1330 share `en.txt`, `rhino-reference.md` and
+  `rhino-parity.md`. Queue each group one at a time, merging `main` into the next before its
+  checks.
+- #1329 and #1331 are checks only; #1002 and #1186 stay open.
+
+**What the streams did on 19–20 December:**
+- **testing:** new `--check plan-hatch` (draft #1331) — six checks pass on `b26927e`: a cavity
+  wall's and the library's paper hatches measure right on paper at 1:50 and 1:100, real-size
+  brickwork scales, a material with no hatch is named once. Re-measured #1190 on the 356 MB model:
+  Copy's stall is gone (about 1 s or less in three runs); Box's stall remains intermittent —
+  5.4 to 7.1 s in 2 of 3 runs, mostly Curva's own work before drawing (Bevy 242–256 ms) — for
+  display with #1002. All 17 `--ui-checks` pass on `b26927e` (55 passed, 0 failed). No new issues.
+- **features:** #1330 `Loft`/`Sweep1` `Closed` opened (per Rhino's help pages; the picks cannot
+  be scripted in Rhino 8, so not measured there); next the rest of Loft/Sweep1's #514 options.
+- **display:** #1329 previews check (the testing stream's recommendation) — with snaps off an
+  empty model passes 3 of 3 and a 1,000-line DXF passes 3 of 3; the old build fails with the
+  height snapped to 0. Measured #1002 on `b26927e`: Ellipsoid's remaining pause is almost all in
+  the kernel's exact edge curves (first third-axis preview 104–138 ms body + 15–155 ms edge
+  curves; later moves 16–20 ms a move), not in `curva-viewport`.
+- **mesh:** #1314 and #1316 green and ready; #1297 as settled above; #847 and #733 need a Rhino
+  session; draft #1090 (a mesh in a block round-trips through DXF and DWG) is the next draft to
+  finish.
+- **architecture:** #990 checked against its "done when" and closed (the IFC 4.3 export of walls,
+  openings and doors is met; not hand-checked in a free IFC viewer); #1092 and #1315 ready;
+  nothing open left to take. Waiting on the owner's hand checks: the Levels panel, and an IFC
+  with several storeys opened in another program.
+
+**Backlog tidy fixes that need a GitHub write** (same list as 18–19 December):
+- Missing stream label: #1184 (features), #1188 (features).
+- Missing milestone and stream label: #1146 → features, 0.1.9; #1158, #1153, #1150, #1149,
+  #1148, #1044, #1016 → features, Backlog. #1149 still says `in-progress` with no open pull
+  request: release the claim.
+- #1049 is labelled `features`, but by direction 7 it belongs to `mesh`: swap the stream label.
+- #1297 → Backlog per the settlement above; #916 → architecture and `agent-ready` if the owner
+  agrees.
+- Close the superseded status pull requests: #1319, #1321, #1322, #1328; #1323 once this page is
+  pushed.
+
+**Machine, 20 December 07:00:** `C:` 122 GB free of 476 GB (75 % used); `C:\curva-target` holds
+about 105 GB in seven build folders (architecture 33 GB, display 24 GB, features 24 GB); `E:`
+313 GB free of 466 GB (33 %). The new setup works on `E:\curva` with eleven worktrees in
+`E:\curva-wt` (the newest from 03:05 today); `C:\curva-wt` keeps about 180 old worktrees of the
+previous setup (not cleared: disk is healthy). `E:` has not stalled since 18 December.
+
 ## 19 December 2026: nothing has merged since 15 December; the queue list for the owner's interactive session
 
 *Scheduled orchestrator session (cron). Cron runs cannot change GitHub: the queue request, comments,
@@ -350,19 +469,29 @@ it is lifted.*
     weakening under `AGENTS.md`. The "weakened tests" check flags the old name; say in the pull
     request that it is a split with the same cases, then queue. #1315 (architecture) and #1314
     (mesh) are such splits and need no owner decision.
+37. **#1297 settled; it goes to Backlog** (20 December 2026). Why: the filed defect (a neighbour
+    collapsed that Rhino leaves) is fixed on `main` by #1300 and its smallest case is a test; on
+    multi-face grids the residual difference (about 1 in 5 jittered 4 × 4 grids) has no measured
+    rule and is recorded as a known difference in `mesh_collapse_common.rs`. The testing stream
+    re-measures it in Rhino when a session has Rhino. Don't spend mesh time on it now.
+38. **While the merge queue is blocked, avoid the shared lists** (20 December 2026). Why: 15
+    green pull requests have waited five days; three features ones (#1320, #1326, #1330) already
+    touch the same three shared files. Finish and queue what is green; take next work that does
+    not add lines to `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs` until the
+    queue has drained.
 
 ## Next issues per stream
 
-*Updated 19 December 2026. In order. When a list ends, take the next open issue with your label
-in milestone 0.1.9. The 18 December table is superseded by this one.*
+*Updated 20 December 2026. In order. When a list ends, take the next open issue with your label
+in milestone 0.1.9. The 19 December table is superseded by this one.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Finish and queue #1326 (Cylinder/Cone `DirectionConstraint`) → `#514` remaining options (Loft/Sweep1 toggles) → #1050 solids in DXF/DWG as meshes (branch `1148-dwg-block-objects`) → #1184 block description kept in DWG (branch `1184-dxf-block-description`) → #1188 blocks keep lines, arcs and circles (branch `1188-block-kinds`) → #489 shortcut profiles (Settings tab draft) → #490 → #491 → #475 → #476 → #874 → #136 → #317 → #203 → #381 after #1129 lands. #1129 waits on the owner. |
-| display | #1002 the pause between steps (testing's 19 December re-measure is on #1190: Box's stall remains 5.4–7.1 s in 2 of 3 runs) → #1186 items 1–7 and 13 → #987 line-for-line with OPO's plan → #227 speed figures against Rhino 8 → #226 remaining. Queue #1290 and #1294 first. |
-| mesh | #1297 CollapseMeshFaces neighbours (needs `agent-ready` and milestone 0.1.9 before it can be claimed; testing is to re-measure in Rhino first) → #847 remaining OffsetMesh/ApplyMesh → #733 remaining (quads on curved faces) → #349. Queue #1314 and #1316. |
-| architecture | **Nothing open to take** (#990, #973, #1064 closed; no `agent-ready` issue). Queue #1092 and #1315 and its status page. Hand-check the Levels panel and an IFC with several storeys in another program. Then #916 (parametric history model) if the owner moves it here — recommended. |
-| testing | #1186 remaining plan-hatch checks (waits on display's plan-marks) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main. #1190 is re-measured and posted for display. Queue #1328 after rerunning its cancelled macOS check. |
+| features | Queue #1320, then #1326, then #1330 (shared lists, one at a time) → the rest of `#514` Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `GlobalShapeBlending`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) → #1050 solids in DXF/DWG as meshes (branch `1148-dwg-block-objects`) → #1184 block description kept in DWG (branch `1184-dxf-block-description`) → #1188 blocks keep lines, arcs and circles (branch `1188-block-kinds`) → #489 shortcut profiles (Settings tab draft) → #490 → #491 → #475 → #476 → #874 → #136 → #317 → #203 → #381 after #1129. While the queue is blocked, prefer work that does not touch `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. #1129 waits on the owner. |
+| display | Queue #1290, then #1329, and #1294 → report the rest of #1002 (the kernel's exact edge curves for a stretched body: 15–155 ms once, 16–20 ms a move) as a `features` issue → hand-check Box's intermittent 5.4–7.1 s stall and the first preview on the owner's large model with testing's numbers on #1190 → #1186 items left after #1331 → #987 line-for-line with OPO's plan → #227 speed figures against Rhino 8 → #226 remaining. |
+| mesh | Queue #1314 and #1316 → finish draft #1090 (a mesh in a block round-trips through DXF and DWG, #1049; main merged in, tests rerun) and ask for #1049's label to be mesh → #847 remaining and #733 remaining wait on a Rhino session (prompts on screen; face layout). #1297 goes to Backlog. No 0.1.9 `agent-ready` issue is left after the queue drains. |
+| architecture | Queue #1092, #1315 and #1324. **Nothing open to take** (no `agent-ready` issue). Hand-check the Levels panel and an IFC with several storeys in another program. Then #916 (parametric history model, M4) if the owner moves it here — recommended. |
+| testing | Queue #1331 and #1332. Next: the plan-hatch items left in #1186 (4, 5, 6, 13) → re-measure #1297 and #733 in Rhino 8 (needs Rhino tools) → mesh volume of the 1.25e-3 body → self-checks on each new main. #1190 is re-measured and posted for display. |
 
 ## 14 December 2026: the first night after 0.1.8
 
