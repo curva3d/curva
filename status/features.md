@@ -16,6 +16,16 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 20 December 2026
+
+- **In review: #1330, `Loft` and `Sweep1` `Closed`** (part of #514). Rhino 8's toggle, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
+  - `Loft` `Closed`: with three or more shape curves the skin continues past the last curve and round to the first, closing on itself (one face, closed); two curves with `Closed` is refused. `Body::lofted_closed` in `curva-kernel`.
+  - `Sweep1` `Closed`: after two or more cross sections, the first section's shape is carried along the rail's frames to the rail's end, after the last section, so the shape returns to the first one there (for a closed rail). One section with `Closed` or a rail with corners is refused for now. `Body::swept_along_closed` in `curva-kernel`.
+  - Changed: `crates/curva-kernel/src/sweep.rs` and `sweep_rail.rs`, `crates/curva-commands/src/commands/nurbs/surfaces/loft.rs` and `sweep1.rs`, `crates/curva-commands/locales/en.txt` (`error.loft.closed_three`, `error.sweep1.closed_two`), and the Loft and Sweep1 rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: new tests alone with `--exact`, `curva-commands` lib tests (1172 passed), `curva-kernel` sweep tests (16 passed), `cargo fmt --all --check`, `cargo clippy -p curva-commands -p curva-kernel --all-targets -- -D warnings`, and `curva-size-check`. Not done: the other Loft and Sweep1 options, and the Sweep1 closed seam is geometrically closed to frame rounding but not sewn into a solid face.
+- **Not in the merge queue yet:** this scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). Touches the shared lists `en.txt`, `rhino-reference.md` and `rhino-parity.md`; land after #1320 and #1326 with main merged in first.
+
+**Next:** the rest of #514's listed options for Loft and Sweep1 (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `GlobalShapeBlending`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`), then the orchestrator's 18 December list (#1050, #1184, #1188, #489…).
+
 ## Features stream — 19 December 2026
 
 - **In review: #1326, `Cylinder` and `Cone` `DirectionConstraint`** (part of #514). Rhino 8's three ways, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
