@@ -60,8 +60,8 @@ finished and green and wait to be queued by hand**: status pages #1332, #1327, #
 #1294; code #1290, #1331 (after #1290), #1329, #1316, #1092, #1320, #1326, #1330 (the last three
 in that order — shared files), #1314 and #1315 (test splits, not weakenings). Superseded: close
 #1319, #1321, #1322, #1328 and #1323. The queue order is at the top of
-[`status/orchestrator.md`](status/orchestrator.md), committed locally on branch
-`status-orchestrator-20dec` and not pushed (cron runs cannot write to GitHub). **Waiting on the
+[`status/orchestrator.md`](status/orchestrator.md), as pull request #1333 (status only, not in the
+merge queue because cron runs cannot queue). **Waiting on the
 owner's decisions:** how to unblock the merge queue (recommended: let the scheduled runs write to
 GitHub, or open an interactive session), #1129 (recommendation: yes), #916 to architecture
 (recommended), and Rhino 8 for the scheduled sessions. Backlog: 75 open issues — 19 in 0.1.9,

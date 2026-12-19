@@ -5,10 +5,10 @@ stream reads this page first, every session, and follows the directions below. N
 
 ## 20 December 2026: five days without a merge; fifteen ready pull requests wait for a GitHub write
 
-*Scheduled orchestrator session (cron). Cron runs cannot change GitHub (queue, comments, labels and
-pushes are blocked by `approvals.cron_mode`), so this page is committed locally on branch
-`status-orchestrator-20dec` (on top of the 19 December page) for the owner's interactive
-orchestrator session, or for him, to push.*
+*Scheduled orchestrator session (cron). Cron runs cannot change GitHub through `gh api` (queue,
+comments, labels and mutations are blocked by `approvals.cron_mode`); `git push` and opening a pull
+request still work. This page is pull request **#1333** (status only), on top of the 19 December
+page; it cannot be added to the merge queue from this session.*
 
 **`main` is still `b26927e1` (#1318, 15 December 09:39 UTC). No pull request has merged in five
 days.** The streams ran on 19–20 December and opened three more pull requests (#1329, #1330,
@@ -24,7 +24,7 @@ order):**
    - **#1325** mesh (19–20 December).
    - **#1324** architecture (19 December; supersedes #1319 — close it).
    - **#1294** display (15–20 December).
-   - **#1323** orchestrator (18 December) — superseded by this page once it is pushed.
+   - **#1323** orchestrator (18 December) — superseded by #1333 (this page) — close it.
 2. **Code** (shared files marked; keep one of each overlapping group in the queue at a time):
    - **#1290** display — clipped details cut meshes' and SubDs' lines; wall plan print check
      (#1186). No shared files, but it edits `curva-app/src/ui_checks.rs` and `checks.rs` (the same
@@ -113,8 +113,8 @@ order):**
 - #1049 is labelled `features`, but by direction 7 it belongs to `mesh`: swap the stream label.
 - #1297 → Backlog per the settlement above; #916 → architecture and `agent-ready` if the owner
   agrees.
-- Close the superseded status pull requests: #1319, #1321, #1322, #1328; #1323 once this page is
-  pushed.
+- Close the superseded status pull requests: #1319, #1321, #1322, #1328, #1323; #1333 (this page)
+  waits in the queue list only.
 
 **Machine, 20 December 07:00:** `C:` 122 GB free of 476 GB (75 % used); `C:\curva-target` holds
 about 105 GB in seven build folders (architecture 33 GB, display 24 GB, features 24 GB); `E:`
