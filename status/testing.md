@@ -19,6 +19,20 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 20 December 2026
+
+**Plan-hatch self-check (#1186, part of #987): new `--check plan-hatch`, draft pull request #1331.** Six checks on main b26927e (release build), 6 passed, 0 failed; report in `C:\curva-scratch\testing\plan-hatch11\report.txt`.
+
+- Ph1–Ph3: a cavity wall drawn with the `Wall` command, on plan sheets at 1:50 and 1:100. Its block hatch prints 2.8 mm apart on paper at both scales (135° family 26 lines at 1:50 and 13 at 1:100; 45° family 25 and 12). Its insulation prints at ±51.34° (50 + 50 lines at 1:50, 26 + 24 at 1:100). No material of the wall's plan is named without a hatch.
+- Ph4: the library's paper hatches of `assets/IfcWall/object.ifcx` (block 2.8 mm, insulation 1.562 mm across and 3.202 mm dashes, plaster dots 1.3 mm along and 0.9 mm between rows, plasterboard solid #d4d4d4) measure the same on paper at 1:50 and 1:100.
+- Ph5: real-size brickwork (75 mm courses, model scale) is 1.5 mm apart at 1:50 and 0.75 mm at 1:100; its 75 mm bricks turn 1.5 and 0.75 mm.
+- Ph6: a material with no hatch definition is named once (`made_up_one`), draws its outline and no hatch, and has no fill.
+- Not covered yet: item 4 (live model view with no sheet), item 5 (two walls meeting at their joint, at app level; the unit test in `page_hatch.rs` covers the rule), item 6 (screen against print), item 13 (the clipped-wireframe notice).
+- Regression: `--check print` still 4 passed, 0 failed. `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` are clean. No existing test changed.
+- Rhino 8 was not driven this session (no Rhino tools in the cron profile): #1297 and #733 re-measurements still wait for one.
+
+**Next here, in order:** the four plan-hatch items left (4, 5, 6, 13) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
 ## Testing stream — 19 December 2026
 
 **#1190 (clicks stall in the large model), re-measured on main b26927e (15 December, the current main tip), release build.** The same 356 MB copy (6,148 objects, 23 sheets): `escape` three runs, `previews` three runs and `typing` once, with `CURVA_FRAME_LOG`; every check passed (3/3, 3/3, 2/2). Logs in `C:\curva-scratch\testing\s1190m\`; the table is posted as a comment on #1190.
