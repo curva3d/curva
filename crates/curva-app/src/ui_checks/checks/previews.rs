@@ -10,6 +10,7 @@ pub(super) fn previews() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
+        Step::Do("turn object snaps off", snaps_off),
         Step::Command("Box"),
         Step::Wait(4),
         Step::Click(Spot::Pane(VIEW, 0.40, 0.55), false),
@@ -34,6 +35,15 @@ pub(super) fn previews() -> Vec<Step> {
         Step::Escape,
         Step::Wait(3),
     ]
+}
+
+/// Object snaps off for the check. Its screen points are fixed, so in a model full of lines a
+/// point can land on a line's end, and the height snaps to zero and draws no body (testing stream,
+/// #1186 note; measured on a 1,000- and a 6,000-line model). The preview itself is what the check
+/// tests, not snapping.
+fn snaps_off(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.snaps.on = false;
+    Ok("object snaps off".to_owned())
 }
 
 pub(super) fn preview_drawn(
