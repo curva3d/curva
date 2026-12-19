@@ -55,17 +55,16 @@ on the owner:** #1129 (recommendation: yes). **Architecture has no open issue le
 (recommendation: move to architecture) — and the missing labels and milestones listed there.
 
 **The backlog at 20 December 2026 (scheduled orchestrator):** `main` is still `b26927e1`
-(15 December, #1318) — **no pull request has merged in five days**. **Fifteen pull requests are
-finished and green and wait to be queued by hand**: status pages #1332, #1327, #1325, #1324,
-#1294; code #1290, #1331 (after #1290), #1329, #1316, #1092, #1320, #1326, #1330 (the last three
-in that order — shared files), #1314 and #1315 (test splits, not weakenings). Superseded: close
-#1319, #1321, #1322, #1328 and #1323. The queue order is at the top of
-[`status/orchestrator.md`](status/orchestrator.md), as pull request #1333 (status only, not in the
-merge queue because cron runs cannot queue). **Waiting on the
-owner's decisions:** how to unblock the merge queue (recommended: let the scheduled runs write to
-GitHub, or open an interactive session), #1129 (recommendation: yes), #916 to architecture
-(recommended), and Rhino 8 for the scheduled sessions. Backlog: 75 open issues — 19 in 0.1.9,
-2 in M4 (after #990 closed), 45 in Backlog, 9 with no milestone.
+(15 December, #1318) — **no pull request has merged in five days**. **Sixteen pull requests are
+finished and green and wait to be queued by hand**: status pages #1333 (this page), #1332,
+#1327, #1325, #1324, #1294; code #1290, #1331 (after #1290), #1329, #1316, #1092, #1320, #1326,
+#1330 (the last three in that order — shared files), #1314 and #1315 (test splits, not
+weakenings). The superseded status pages #1319, #1321, #1322, #1328 and #1323 are closed. The
+queue order is at the top of [`status/orchestrator.md`](status/orchestrator.md). **Waiting on the
+owner's decisions:** how to unblock the merge queue (recommended: open an interactive session, or
+let the scheduled runs queue), #1129 (recommendation: yes), #916 to architecture (recommended),
+and Rhino 8 for the scheduled sessions. Backlog: 75 open issues — 19 in 0.1.9, 2 in M4 (after
+#990 closed), 45 in Backlog, 0 with no milestone (labels fixed on 20 December).
 
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is

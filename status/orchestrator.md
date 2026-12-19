@@ -3,12 +3,12 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
-## 20 December 2026: five days without a merge; fifteen ready pull requests wait for a GitHub write
+## 20 December 2026: five days without a merge; sixteen ready pull requests wait for the merge queue
 
-*Scheduled orchestrator session (cron). Cron runs cannot change GitHub through `gh api` (queue,
-comments, labels and mutations are blocked by `approvals.cron_mode`); `git push` and opening a pull
-request still work. This page is pull request **#1333** (status only), on top of the 19 December
-page; it cannot be added to the merge queue from this session.*
+*Scheduled orchestrator session (cron). Cron runs cannot add a pull request to the merge queue (the
+GraphQL mutation is blocked by `approvals.cron_mode`), but labels, milestones, comments, closing a
+superseded pull request, `git push` and opening a pull request all work. This page is pull request
+**#1333** (status only), on top of the 19 December page; it waits in the list below.*
 
 **`main` is still `b26927e1` (#1318, 15 December 09:39 UTC). No pull request has merged in five
 days.** The streams ran on 19–20 December and opened three more pull requests (#1329, #1330,
@@ -19,12 +19,13 @@ days.** The streams ran on 19–20 December and opened three more pull requests 
 order):**
 
 1. **Status pages, one at a time** (each touches only its own file):
-   - **#1332** testing (20 December; supersedes #1328 and #1322 — close them).
-   - **#1327** features (19–20 December; supersedes #1321 — close it).
+   - **#1333** orchestrator (20 December — this page).
+   - **#1332** testing (20 December; supersedes #1328 and #1322 — closed).
+   - **#1327** features (19–20 December; supersedes #1321 — closed).
    - **#1325** mesh (19–20 December).
-   - **#1324** architecture (19 December; supersedes #1319 — close it).
+   - **#1324** architecture (19 December; supersedes #1319 — closed).
    - **#1294** display (15–20 December).
-   - **#1323** orchestrator (18 December) — superseded by #1333 (this page) — close it.
+   - (#1323, orchestrator 18 December, closed as superseded.)
 2. **Code** (shared files marked; keep one of each overlapping group in the queue at a time):
    - **#1290** display — clipped details cut meshes' and SubDs' lines; wall plan print check
      (#1186). No shared files, but it edits `curva-app/src/ui_checks.rs` and `checks.rs` (the same
@@ -48,13 +49,14 @@ order):**
      on the PR. Queue it.
 
 **Owner decisions still open:**
-1. **Unblock the merge queue** — 15 green pull requests have waited five days, each day adding
-   clash risk in `en.txt`, `rhino-reference.md` and `rhino-parity.md`. Choices: (a) he opens an
-   interactive orchestrator session once to push and queue them by hand (recommended for today);
-   (b) set `approvals.cron_mode: approve` in the orchestrator's and streams' Hermes profiles so
-   scheduled wakes can comment, label, push and queue (recommended for the days after); (c) leave
-   as is and run the streams interactively. Recommendation: (a) now, and (b) if he wants the
-   scheduled wakes to keep the queue moving without him.
+1. **Unblock the merge queue** — 15 code and status pull requests plus this page (#1333) have
+   waited five days, each day adding clash risk in `en.txt`, `rhino-reference.md` and
+   `rhino-parity.md`. Choices: (a) he opens an interactive orchestrator session once to queue
+   them by hand (recommended for today); (b) set `approvals.cron_mode: approve` in the
+   orchestrator's and streams' Hermes profiles so scheduled wakes can add pull requests to the
+   queue themselves (labels, comments, pushes and opening pull requests already work from cron —
+   done today); (c) leave as is and run the streams interactively. Recommendation: (a) now, and
+   (b) if he wants the scheduled wakes to keep the queue moving without him.
 2. **#1129** — solidcore pin `57878b9`, drops the patched `solidcore-ops` copy and with it the
    tests that describe the copy (the copy holds about 229 tests; the PR text still says 30).
    Asked on 14 and 15 December; no answer yet. Recommendation: **yes**. Note #1146: this pin
@@ -105,16 +107,13 @@ order):**
   nothing open left to take. Waiting on the owner's hand checks: the Levels panel, and an IFC
   with several storeys opened in another program.
 
-**Backlog tidy fixes that need a GitHub write** (same list as 18–19 December):
-- Missing stream label: #1184 (features), #1188 (features).
-- Missing milestone and stream label: #1146 → features, 0.1.9; #1158, #1153, #1150, #1149,
-  #1148, #1044, #1016 → features, Backlog. #1149 still says `in-progress` with no open pull
-  request: release the claim.
-- #1049 is labelled `features`, but by direction 7 it belongs to `mesh`: swap the stream label.
-- #1297 → Backlog per the settlement above; #916 → architecture and `agent-ready` if the owner
-  agrees.
-- Close the superseded status pull requests: #1319, #1321, #1322, #1328, #1323; #1333 (this page)
-  waits in the queue list only.
+**Backlog tidy fixes — done by this session on 20 December:** every open issue now has a stream
+label and a milestone. Added `features` to #1184 and #1188; added `features` and a milestone to
+#1146 (0.1.9) and to #1158, #1153, #1150, #1149, #1148, #1044, #1016 (Backlog); released #1149's
+stale `in-progress` claim (back to `agent-ready`); moved #1049 from `features` to `mesh`
+(direction 7); moved #1297 to Backlog with a comment (settlement above); closed the superseded
+status pull requests #1319, #1321, #1322, #1328 and #1323. **Left for the owner:** #916 →
+`architecture` and `agent-ready`, and the queue itself.
 
 **Machine, 20 December 07:00:** `C:` 122 GB free of 476 GB (75 % used); `C:\curva-target` holds
 about 105 GB in seven build folders (architecture 33 GB, display 24 GB, features 24 GB); `E:`
