@@ -101,7 +101,12 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
 fn choices(option: &str) -> Option<Vec<String>> {
     match option {
         PROFILE => Some(PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()),
-        JUSTIFICATION => Some(JUSTIFICATIONS.iter().map(|(n, _)| (*n).to_owned()).collect()),
+        JUSTIFICATION => Some(
+            JUSTIFICATIONS
+                .iter()
+                .map(|(n, _)| (*n).to_owned())
+                .collect(),
+        ),
         _ => None,
     }
 }
@@ -293,9 +298,11 @@ mod tests {
     #[test]
     fn a_beam_keeps_its_justification() {
         let mut doc = Document::default();
-        run(&mut doc, &["beam", "justification", "bottom", "0,0", "6000,0"]);
+        run(
+            &mut doc,
+            &["beam", "justification", "bottom", "0,0", "6000,0"],
+        );
         let beams = members(&doc, "IfcBeam");
         assert_eq!(beams[0].values["justification_v"], "bottom");
     }
 }
-
