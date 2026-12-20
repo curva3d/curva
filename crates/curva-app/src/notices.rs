@@ -10,6 +10,8 @@ pub(crate) struct Startup {
     pub(crate) left_behind: Option<std::path::PathBuf>,
     /// Pictures of the window being taken (`--ui-pictures`).
     pub(crate) ui_pictures: Option<crate::ui_pictures::UiPictures>,
+    /// The self-driven checks of the window (`--ui-checks`), while they run.
+    pub(crate) ui_checks: Option<crate::ui_checks::UiChecks>,
     /// Whether this run only takes pictures, so it keeps none of its layout or settings.
     pub(crate) pictures_run: bool,
     /// The answer of the check for updates, while it is under way.
@@ -54,7 +56,7 @@ impl Notice {
 }
 
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
-fn append_to_log(line: &str) {
+pub(crate) fn append_to_log(line: &str) {
     use std::io::Write;
     let Some(folder) = recovery::app_folder() else {
         return;
@@ -148,6 +150,7 @@ impl Curva {
     pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
         self.receive_update(ui.ctx());
         self.say_bevy_failure();
+        self.show_document_notes();
         let now = ui.input(|input| input.time);
         let mut clicked = None;
         for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
@@ -186,6 +189,21 @@ impl Curva {
                 }
                 NoticeAction::None => {}
             }
+        }
+    }
+
+    /// Says which materials a drawing shows as outlines only, having no hatch definition: one
+    /// line naming them all, said once however often the drawing is made.
+    pub(crate) fn notice_unhatched(&mut self, materials: &[String]) {
+        add_unhatched_notice(&self.text, &mut self.notices, materials);
+    }
+
+    /// Shows the notices the document said (`log_file::say`), such as a wall that could not be
+    /// rebuilt, in the command bar, worded from the text catalogue. Their details are in the log.
+    fn show_document_notes(&mut self) {
+        for (key, values) in curva_document::log_file::take_said() {
+            let line = self.text.render(&Message::with(key, values));
+            self.notices.push(Notice::new(line, NoticeAction::None));
         }
     }
 
@@ -293,6 +311,7 @@ impl Curva {
             match recovery::restore(&file) {
                 Ok(doc) => {
                     self.doc.replace_with(doc);
+                    self.doc.mark_unsaved();
                     self.drawn = None;
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);
@@ -308,5 +327,49 @@ impl Curva {
             self.startup.left_behind = None;
             recovery::discard(&file);
         }
+    }
+}
+
+/// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.
+fn add_unhatched_notice(text: &Translations, notices: &mut Vec<Notice>, materials: &[String]) {
+    if materials.is_empty() {
+        return;
+    }
+    let line = text.render(&Message::with(
+        "ui.print.no_hatch",
+        vec![materials.join(", ")],
+    ));
+    if notices.iter().all(|notice| notice.text != line) {
+        notices.push(Notice::new(line, NoticeAction::None));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(materials: &[&str], times: usize) -> Vec<String> {
+        let text = Translations::english();
+        let materials: Vec<String> = materials.iter().map(|m| (*m).to_owned()).collect();
+        let mut notices = Vec::new();
+        for _ in 0..times {
+            add_unhatched_notice(&text, &mut notices, &materials);
+        }
+        notices.into_iter().map(|notice| notice.text).collect()
+    }
+
+    #[test]
+    fn a_material_with_no_hatch_is_named_once() {
+        let lines = said(&["cork"], 3);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("cork"), "{lines:?}");
+    }
+
+    #[test]
+    fn several_materials_share_one_notice_and_none_gets_none() {
+        let lines = said(&["cork", "straw"], 1);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("cork, straw"), "{lines:?}");
+        assert!(said(&[], 1).is_empty());
     }
 }

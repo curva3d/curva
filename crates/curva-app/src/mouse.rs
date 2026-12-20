@@ -21,6 +21,9 @@ pub(crate) struct MouseState {
     /// The objects whose edges or faces are picked, each with the copy of it they were picked
     /// on: when one changes, its numbered edges and faces may no longer be the same ones.
     pub(crate) parts_on: Vec<(u64, curva_kernel::Body)>,
+    /// The mesh or SubD part the last click on parts took: a double-click takes an edge's loop
+    /// only when both its clicks took the same edge (#333).
+    pub(crate) last_part_click: Option<curva_document::MeshPick>,
 }
 
 pub(crate) use crate::gestures::LeftGestures;
@@ -311,25 +314,25 @@ impl Curva {
         let camera = &self.panes[pane].camera;
         let painter = ui.painter_at(viewport);
         let on_screen = |p: Point| {
+            let origin = [f64::from(viewport.min.x), f64::from(viewport.min.y)];
             camera
                 .project(p, size)
-                .map(|at| viewport.min + egui::vec2(at[0] as f32, at[1] as f32))
+                .map(|at| [origin[0] + at[0], origin[1] + at[1]])
         };
         let faint = theme::ACCENT.gamma_multiply(0.45);
         let reach = camera.distance * 20.0;
         for (point, direction) in self.guides(pane, false).lines() {
             let end = |sign: f64| std::array::from_fn(|i| point[i] + direction[i] * reach * sign);
             if let (Some(a), Some(b)) = (on_screen(end(-1.0)), on_screen(end(1.0))) {
-                painter.extend(egui::Shape::dashed_line(
-                    &[a, b],
-                    egui::Stroke::new(1.0, faint),
-                    6.0,
-                    4.0,
-                ));
+                let stroke = egui::Stroke::new(1.0, faint);
+                if let Some(line) = screen_lines::in_view(viewport, [a, b]) {
+                    painter.extend(egui::Shape::dashed_line(&line, stroke, 6.0, 4.0));
+                }
             }
         }
         for point in &self.mouse.held {
-            if let Some(at) = on_screen(*point) {
+            if let Some([x, y]) = on_screen(*point) {
+                let at = egui::pos2(x as f32, y as f32);
                 painter.circle_filled(at, 3.5, theme::ACCENT);
             }
         }
@@ -451,6 +454,15 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Double-clicking a wall or door selects it, so its settings show in Properties.
+        if self.opo_double_click(pane, response, size) {
+            self.panes[pane].gestures.drop_press();
+            return;
+        }
+        // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
+        if self.wall_edit_gesture(ui, pane, response, size) {
+            return;
+        }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
         if response.secondary_clicked() {
             self.enter_requested = true;
@@ -495,7 +507,11 @@ impl Curva {
         if self.takes_position() {
             self.answer_positions(ui, pane, &picking, gestures, size);
         } else {
-            self.route_picks(&picking, gestures);
+            let double = ui.input(|i| {
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+            });
+            self.route_picks(&picking, gestures, double);
         }
     }
 
@@ -531,8 +547,14 @@ impl Curva {
     }
 
     /// Each click or box to what the moment asks for: parts of objects (Ctrl+Shift, or a command
-    /// asking for mesh parts), faces or edges a command asks for, or else objects.
-    fn route_picks(&mut self, picking: &Picking, gestures: Vec<(egui::Pos2, egui::Pos2)>) {
+    /// asking for mesh parts), faces or edges a command asks for, or else objects. When the
+    /// frame's last click ends a `double` click, the parts picking is told of it (#333).
+    fn route_picks(
+        &mut self,
+        picking: &Picking,
+        gestures: Vec<(egui::Pos2, egui::Pos2)>,
+        double: bool,
+    ) {
         let wants = |kind: Kind| {
             self.processor
                 .current_request()
@@ -540,9 +562,10 @@ impl Curva {
         };
         let (wants_edges, wants_faces) = (wants(Kind::Edges), wants(Kind::Faces));
         let wants_parts = wants(Kind::MeshParts) || picking.parts;
-        for (from, to) in gestures {
+        let last = gestures.len().saturating_sub(1);
+        for (k, (from, to)) in gestures.into_iter().enumerate() {
             if wants_parts {
-                self.pick_parts(picking, from, to);
+                self.pick_parts(picking, from, to, double && k == last);
             } else if !is_box_drag(from, to) && self.pick_cage_point(picking, from) {
                 // A point of a SubD cage on show, taken with a plain click.
             } else if wants_faces {
@@ -553,54 +576,6 @@ impl Curva {
                 self.pick_objects(picking, from, to);
             }
         }
-    }
-
-    /// Moves the view: Ctrl + right-drag zooms about where the drag began (dragging up comes
-    /// closer), a middle drag or Shift + right-drag pans (a right drag too in a parallel view), a
-    /// right drag orbits, and the wheel zooms towards the mouse.
-    pub(crate) fn navigate(
-        &mut self,
-        ui: &egui::Ui,
-        pane: usize,
-        response: &egui::Response,
-        size: [f64; 2],
-    ) {
-        // Not `drag_delta`: egui holds that back for the first 6 points to tell a click from a
-        // drag, and only the left button clicks here. The view must move from the first pixel.
-        let (delta, shift, ctrl, middle, right, pressed) = ui.input(|input| {
-            (
-                input.pointer.delta(),
-                input.modifiers.shift,
-                input.modifiers.command,
-                input.pointer.middle_down(),
-                input.pointer.secondary_down(),
-                input.pointer.press_origin(),
-            )
-        });
-        let (dx, dy) = (f64::from(delta.x), f64::from(delta.y));
-        if response.is_pointer_button_down_on() {
-            self.active = pane;
-            let plane = self.panes[pane].plane;
-            let origin = response.rect.min;
-            let about = pressed.and_then(|at| {
-                let offset = at - origin;
-                let screen = [f64::from(offset.x), f64::from(offset.y)];
-                self.panes[pane].camera.plane_point(screen, size, &plane)
-            });
-            let camera = &mut self.panes[pane].camera;
-            if right && ctrl {
-                if let Some(about) = about {
-                    camera.zoom_about((dy * ZOOM_DRAG_SPEED).exp(), about);
-                } else {
-                    camera.zoom((dy * ZOOM_DRAG_SPEED).exp());
-                }
-            } else if middle || (right && (shift || camera.is_parallel())) {
-                camera.pan(dx, dy, size[1]);
-            } else if right {
-                camera.orbit(dx, dy);
-            }
-        }
-        self.scroll_navigate(ui, pane, response, size);
     }
 
     /// A command is asking for faces, so a click or a box from `from` to `to` picks faces, not
@@ -627,31 +602,6 @@ impl Curva {
         self.doc.select_edges(&[]);
         self.doc.select_faces(&[]);
         self.doc.select_mesh_parts(&[]);
-    }
-
-    /// Notes which body each picked edge and face belongs to (see [`MouseState::parts_on`]).
-    pub(crate) fn remember_parts_picked(&mut self) {
-        let ids: Vec<u64> = self
-            .doc
-            .edge_selection()
-            .iter()
-            .chain(self.doc.face_selection().iter())
-            .map(|(id, _)| *id)
-            .collect();
-        self.mouse.parts_on = self
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id))
-            .filter_map(|o| o.shape.body().map(|b| (o.id, b.clone())))
-            .collect();
-    }
-
-    /// Whether an object whose edges or faces are picked has changed since (or is gone), so the
-    /// numbers picked may now name other edges and faces.
-    pub(crate) fn picked_parts_stale(&self) -> bool {
-        crate::part_picking::changed_since(&self.mouse.parts_on, &self.doc.state().objects)
     }
 
     /// A command is asking for edges, so a click or a box from `from` to `to` picks edges, not
@@ -833,6 +783,40 @@ mod tests {
         }
         assert!(!egui_clicked, "this is the behaviour that lost the points");
         assert_eq!(found, [(start, end)], "both ends of the press are kept");
+    }
+
+    #[test]
+    fn a_double_click_is_told_in_the_frame_its_second_click_ends() {
+        // A Ctrl+Shift double-click on an edge picks its loop (#333): egui's flag must come in the
+        // frame that hands over the second click, and not with the first.
+        let context = egui::Context::default();
+        let mut clicks = LeftGestures::default();
+        let at = pos2(100.0, 100.0);
+        let frames = [
+            vec![Event::PointerMoved(at)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+            vec![button(at, true)],
+            vec![button(at, false)],
+        ];
+        let mut seen = Vec::new();
+        for events in frames {
+            let input = RawInput {
+                events,
+                ..RawInput::default()
+            };
+            let output = context.run_ui(input, |ui| {
+                let events = ui.input(|input| input.events.clone());
+                let found = clicks.take(&events, anywhere).len();
+                let double = ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary));
+                seen.push((found, double));
+            });
+            output.drop_without_applying_deltas();
+        }
+        assert_eq!(
+            seen,
+            [(0, false), (0, false), (1, false), (0, false), (1, true)]
+        );
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! The keys Curva takes before the command line can see them: undo and redo, stepping through
-//! a viewport's views, the File tab's keys and the clipboard's.
+//! a viewport's views, the File tab's keys, the clipboard's and the interface size's. Which key does what comes from the
+//! active profile (`keymap.rs`).
 
+use crate::keymap::{self, Action};
 use crate::*;
 
 impl Curva {
@@ -10,7 +12,6 @@ impl Curva {
     /// the last-used viewport's views. Also keeps each viewport's view history.
     pub(crate) fn history_keys(&mut self, ctx: &egui::Context) {
         self.alt_held = ctx.input(|input| input.modifiers.alt);
-        use egui::{Key, KeyboardShortcut, Modifiers};
         let moving = ctx.input(|input| {
             input.pointer.any_down() || input.smooth_scroll_delta != egui::Vec2::ZERO
         });
@@ -19,22 +20,25 @@ impl Curva {
         }
         // What the Edit menu asked for, done by the same code as its keys.
         let wanted = self.bar.wanted_edit.take();
-        if !self.typed.is_empty() || self.naming_layer {
+        // The Shortcuts tab takes the next key press for a command, so no shortcut may take it
+        // first. The tab takes one only while it was drawn in the last frame.
+        if !std::mem::take(&mut self.settings_ui.shortcut_drawn) {
+            self.settings_ui.capturing = None;
+        }
+        if !self.typed.is_empty() || self.naming_layer || self.settings_ui.capturing.is_some() {
             return;
         }
-        let shortcut = |modifiers, key| KeyboardShortcut::new(modifiers, key);
+        let keys = &self.settings.keys;
+        let ahead = keymap::shortcuts_for(keys, Action::ViewAhead);
+        let back = keymap::shortcuts_for(keys, Action::ViewBack);
+        let redo_keys = keymap::shortcuts_for(keys, Action::Redo);
+        let undo_keys = keymap::shortcuts_for(keys, Action::Undo);
         let (redo, undo, view_ahead, view_back) = ctx.input_mut(|input| {
             // The fuller shortcuts are taken first, as a plain one also matches them.
-            let view_ahead =
-                input.consume_shortcut(&shortcut(Modifiers::ALT | Modifiers::SHIFT, Key::Z));
-            let view_back = input.consume_shortcut(&shortcut(Modifiers::ALT, Key::Z));
-            // Rhino's own keys for them too, Home and End.
-            let view_back = view_back || input.consume_key(Modifiers::NONE, Key::Home);
-            let view_ahead = view_ahead || input.consume_key(Modifiers::NONE, Key::End);
-            let redo = input
-                .consume_shortcut(&shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z))
-                || input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::Y));
-            let undo = input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::Z));
+            let view_ahead = keymap::consume(input, &ahead);
+            let view_back = keymap::consume(input, &back);
+            let redo = keymap::consume(input, &redo_keys);
+            let undo = keymap::consume(input, &undo_keys);
             (redo, undo, view_ahead, view_back)
         });
         let redo = redo || wanted == Some(menus::EditAction::Redo);
@@ -56,24 +60,23 @@ impl Curva {
 
     /// The File tab's keys, also taken before the command line sees them.
     fn file_keys(&mut self, ctx: &egui::Context) {
-        use egui::{Key, KeyboardShortcut, Modifiers};
-        let shortcut = |modifiers, key| KeyboardShortcut::new(modifiers, key);
+        let keys = &self.settings.keys;
+        // The fuller shortcut first: Save As (Ctrl+Shift+S) before Save (Ctrl+S).
         let file_command = ctx.input_mut(|input| {
-            if input.consume_shortcut(&shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::S)) {
-                Some("SaveAs")
-            } else if input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::S)) {
-                Some("Save")
-            } else if input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::O)) {
-                Some("Open")
-            } else if input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::N)) {
-                Some("New")
-            } else {
-                None
-            }
+            [
+                ("SaveAs", Action::SaveAs),
+                ("Save", Action::Save),
+                ("Open", Action::Open),
+                ("New", Action::New),
+            ]
+            .into_iter()
+            .find(|&(_, action)| keymap::consume(input, &keymap::shortcuts_for(keys, action)))
+            .map(|(name, _)| name)
         });
         // Ctrl+, opens Settings, the standard key for an app's settings.
-        if ctx.input_mut(|input| input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::Comma)))
-        {
+        if ctx.input_mut(|input| {
+            keymap::consume(input, &keymap::shortcuts_for(keys, Action::Settings))
+        }) {
             self.open_settings(SettingsTab::General);
         }
         self.interface_size_keys(ctx);
@@ -83,25 +86,26 @@ impl Curva {
     }
 
     /// Ctrl+Plus and Ctrl+Minus make the interface larger or smaller a step at a time, and Ctrl+0
-    /// puts it back to 100%, as in a browser; Settings shows the size chosen.
+    /// puts it back to 100%, as in a browser; Settings shows the size chosen. The keys come from
+    /// the active profile.
     fn interface_size_keys(&mut self, ctx: &egui::Context) {
-        use egui::{Key, KeyboardShortcut, Modifiers};
-        let size = &mut self.settings.interface_size;
-        let before = *size;
+        let keys = &self.settings.keys;
+        let larger = keymap::shortcuts_for(keys, Action::InterfaceLarger);
+        let smaller = keymap::shortcuts_for(keys, Action::InterfaceSmaller);
+        let reset = keymap::shortcuts_for(keys, Action::InterfaceReset);
+        let before = self.settings.interface_size;
+        let mut size = before;
         ctx.input_mut(|input| {
-            if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Plus))
-                || input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Equals))
-            {
-                *size = (*size + 25).min(crate::settings::LARGEST_SIZE);
-            } else if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus))
-            {
-                *size = size.saturating_sub(25).max(crate::settings::SMALLEST_SIZE);
-            } else if input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0))
-            {
-                *size = 100;
+            if keymap::consume(input, &larger) {
+                size = (size + 25).min(crate::settings::LARGEST_SIZE);
+            } else if keymap::consume(input, &smaller) {
+                size = size.saturating_sub(25).max(crate::settings::SMALLEST_SIZE);
+            } else if keymap::consume(input, &reset) {
+                size = 100;
             }
         });
-        if *size != before {
+        if size != before {
+            self.settings.interface_size = size;
             self.save_settings();
         }
     }
@@ -111,21 +115,24 @@ impl Curva {
     /// before the command line could; a paste is the objects' only while the system clipboard
     /// still holds the mark their copy put there.
     fn clipboard_keys(&mut self, ctx: &egui::Context, wanted: Option<menus::EditAction>) {
-        use egui::{Key, KeyboardShortcut, Modifiers};
-        let shortcut = |modifiers, key| KeyboardShortcut::new(modifiers, key);
+        let keys = &self.settings.keys;
+        let copy_keys = keymap::shortcuts_for(keys, Action::Copy);
+        let cut_keys = keymap::shortcuts_for(keys, Action::Cut);
+        let paste_keys = keymap::shortcuts_for(keys, Action::Paste);
+        let all_keys = keymap::shortcuts_for(keys, Action::SelectAll);
         let anything_selected = !self.doc.selection().is_empty();
         let (copy, cut, paste, all) = ctx.input_mut(|input| {
             let (mut copy, mut cut, mut paste) = (
-                input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::C)),
-                input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::X)),
-                input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::V)),
+                keymap::consume(input, &copy_keys),
+                keymap::consume(input, &cut_keys),
+                keymap::consume(input, &paste_keys),
             );
             let (c, x, v) = clipboard_requests(&mut input.events, anything_selected);
             (copy, cut, paste) = (copy || c, cut || x, paste || v);
             copy |= wanted == Some(menus::EditAction::Copy);
             cut |= wanted == Some(menus::EditAction::Cut);
             paste |= wanted == Some(menus::EditAction::Paste);
-            let all = input.consume_shortcut(&shortcut(Modifiers::COMMAND, Key::A));
+            let all = keymap::consume(input, &all_keys);
             (copy, cut, paste, all)
         });
         if copy || cut {

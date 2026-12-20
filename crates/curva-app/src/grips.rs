@@ -307,6 +307,30 @@ impl Curva {
         }
     }
 
+    /// The wall-editing marks on screen: a wall's corners drawn as grips, the door arrows as dots.
+    pub(crate) fn paint_wall_marks(
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        corners: &[[f64; 2]],
+        arrows: &[[f64; 2]],
+    ) {
+        let painter = ui.painter_at(rect);
+        let screen = |s: &[f64; 2]| rect.min + egui::vec2(s[0] as f32, s[1] as f32);
+        for corner in corners {
+            let square = egui::Rect::from_center_size(screen(corner), egui::Vec2::splat(GRIP_SIZE));
+            painter.rect_filled(square, 0.0, GRIP_COLOUR);
+            painter.rect_stroke(
+                square,
+                0.0,
+                egui::Stroke::new(1.0, egui::Color32::BLACK),
+                egui::StrokeKind::Inside,
+            );
+        }
+        for arrow in arrows {
+            painter.circle_filled(screen(arrow), 4.0, GRIP_PICKED);
+        }
+    }
+
     /// The control points a click or box hits, nearest first for a click.
     pub(crate) fn grips_hit(
         &self,

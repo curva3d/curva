@@ -203,6 +203,17 @@ impl Curve {
     /// surface design", SIGGRAPH 1995, section 3. Every point moves from where it was before,
     /// so the order of the points does not matter.
     pub fn smoothed(&self, picked: &[usize], factor: f64) -> Result<Self, KernelError> {
+        self.smoothed_along(picked, factor, [true; 3])
+    }
+
+    /// As [`Curve::smoothed`], moving only along the world axes that `axes` allows (X, Y, Z),
+    /// as Rhino's `Smooth` options of those names.
+    pub fn smoothed_along(
+        &self,
+        picked: &[usize],
+        factor: f64,
+        axes: [bool; 3],
+    ) -> Result<Self, KernelError> {
         let points = self.control_points()?;
         let closed = match self.editable()? {
             Self::Polyline { closed, .. } | Self::Interpolated { closed, .. } => closed,
@@ -221,8 +232,10 @@ impl Curve {
                 (index - 1, index + 1)
             };
             let middle = [0, 1, 2].map(|k| (points[before][k] + points[after][k]) / 2.0);
-            made[index] =
-                [0, 1, 2].map(|k| points[index][k] + (middle[k] - points[index][k]) * factor);
+            made[index] = [0, 1, 2].map(|k| {
+                let along = if axes[k] { factor } else { 0.0 };
+                points[index][k] + (middle[k] - points[index][k]) * along
+            });
         }
         self.with_control_points(made)
     }

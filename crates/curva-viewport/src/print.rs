@@ -1,14 +1,19 @@
 //! Layouts made into pages to print or export (spec `drawing-output.md` §2): the sheet's own
-//! objects, and each detail's model drawn through its camera, clipped to its frame, all as
-//! vectors in paper millimetres. Shaded details print as their lines for now; raster details and
-//! exact hidden lines (`make2d.md`) come later.
+//! objects, and each detail's model drawn through its camera, cut by its clipping planes and
+//! clipped to its frame, all as vectors in paper millimetres. A shaded detail prints its exact
+//! visible lines (`make2d.md`) and section fills; raster details come later.
 
+use curva_document::clipping::PlaneCut;
+use curva_document::cutting::ahead;
 use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
 use crate::Camera;
 use curva_document::fields::FieldContext;
+
+mod detail;
+mod plan;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,6 +40,9 @@ impl PrintColour {
 struct Placing<'a> {
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
+    /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
+    /// that are not solids or curves (a mesh, a SubD).
+    cuts: &'a [PlaneCut],
 }
 
 impl Placing<'_> {
@@ -69,6 +77,44 @@ impl Placing<'_> {
     }
 }
 
+/// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
+fn printed_shapes(state: &State, object: &Object) -> Vec<Shape> {
+    match object.shape.as_instance() {
+        Some(instance) => state
+            .instance_shapes(&instance)
+            .into_iter()
+            .map(|(shape, _)| shape)
+            .collect(),
+        None => vec![object.shape.clone()],
+    }
+}
+
+/// How an object's lines and fills print: its colour, its width (zero for a hairline) and dashes.
+struct Style {
+    colour: Colour,
+    width: f64,
+    dashes: Vec<f64>,
+}
+
+/// The style an object prints in: its own colour, or its layer's, or else the default curve
+/// colour; its width; and its linetype, the document's own included (#170).
+fn style_of(
+    state: &State,
+    object: &Object,
+    layer: Option<&Layer>,
+    colour_mode: PrintColour,
+) -> Style {
+    Style {
+        colour: colour_mode.ink(if object.colour.is_some() || layer.is_some() {
+            state.object_colour(object)
+        } else {
+            crate::CURVE_COLOUR
+        }),
+        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        dashes: state.object_pattern(object).to_vec(),
+    }
+}
+
 /// What one object prints as, through `placing`.
 fn marks_of(
     state: &State,
@@ -79,22 +125,12 @@ fn marks_of(
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
 ) {
-    // Its own colour or its layer's, and its linetype, the document's own included (#170).
-    let colour = colour_mode.ink(if object.colour.is_some() || layer.is_some() {
-        state.object_colour(object)
-    } else {
-        crate::CURVE_COLOUR
-    });
-    let width = object.print_width.resolved(layer).unwrap_or(0.0);
-    let dashes = state.object_pattern(object).to_vec();
-    let shapes: Vec<Shape> = match object.shape.as_instance() {
-        Some(instance) => state
-            .instance_shapes(&instance)
-            .into_iter()
-            .map(|(shape, _)| shape)
-            .collect(),
-        None => vec![object.shape.clone()],
-    };
+    let Style {
+        colour,
+        width,
+        dashes,
+    } = style_of(state, object, layer, colour_mode);
+    let shapes = printed_shapes(state, object);
     let line = |points: &[Point], marks: &mut Vec<Mark>| {
         for run in placing.line(points) {
             marks.push(Mark::Line {
@@ -116,7 +152,9 @@ fn marks_of(
             | Shape::Mesh(_)
             | Shape::SubD(_) => {
                 for points in shape_lines(&shape) {
-                    line(&points, marks);
+                    for kept in kept_runs(points, placing.cuts) {
+                        line(&kept, marks);
+                    }
                 }
             }
             // Dots are drawn on the screen and do not print yet.
@@ -125,6 +163,7 @@ fn marks_of(
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
                 let drawing =
                     curva_document::shape::annotation_drawing(&shown, state, object.space);
+                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
@@ -172,6 +211,37 @@ fn shape_lines(shape: &Shape) -> Vec<Vec<Point>> {
     }
 }
 
+/// The parts of the run of points that every one of `cuts` keeps.
+fn kept_runs(points: Vec<Point>, cuts: &[PlaneCut]) -> Vec<Vec<Point>> {
+    let mut runs = vec![points];
+    for cut in cuts {
+        let mut kept = Vec::new();
+        for points in runs {
+            let mut run: Vec<Point> = Vec::new();
+            let mut last: Option<(Point, f64)> = None;
+            for p in points {
+                let side = ahead(cut, p);
+                if let Some((from, before)) = last
+                    && (before < 0.0) != (side < 0.0)
+                {
+                    let t = before / (before - side);
+                    run.push(std::array::from_fn(|i| from[i] + (p[i] - from[i]) * t));
+                }
+                if side >= 0.0 {
+                    run.push(p);
+                } else if !run.is_empty() {
+                    kept.push(std::mem::take(&mut run));
+                }
+                last = Some((p, side));
+            }
+            kept.push(run);
+        }
+        runs = kept;
+    }
+    runs.retain(|run| run.len() > 1);
+    runs
+}
+
 /// Whether an object prints: not hidden, on a shown layer (with its parents on), and not on a
 /// layer `hidden` here, or under one.
 fn prints<'a>(state: &'a State, object: &Object, hidden: &[u64]) -> Option<Option<&'a Layer>> {
@@ -184,20 +254,31 @@ fn prints<'a>(state: &'a State, object: &Object, hidden: &[u64]) -> Option<Optio
     shown.then_some(layer)
 }
 
-/// The page a layout prints as: its details' views of the model, then its own objects over
-/// them; `None` when there is no such layout.
+/// A layout's page, and the materials its plans name that have no hatch definition: sorted, each
+/// once, empty when there are none. The screen (print preview) and the printer both draw this.
+#[derive(Debug)]
+pub struct LayoutDrawing {
+    /// The page itself.
+    pub page: Page,
+    /// The materials of the drawing's plans that have no hatch, so their regions have an outline only.
+    pub unhatched: Vec<String>,
+}
+
+/// The page a layout prints as, with the materials its plans name that have no hatch: its details'
+/// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
-pub fn layout_page(
+pub fn layout_drawing(
     doc: &Document,
     layout: u64,
     fields: &FieldContext,
     colour_mode: PrintColour,
-) -> Option<Page> {
+) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
     let state = doc.state();
     let to_mm = sheet.unit.millimetres();
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
+    let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
@@ -220,25 +301,23 @@ pub fn layout_page(
                 [low[0] * to_mm, low[1] * to_mm],
                 [high[0] * to_mm, high[1] * to_mm],
             ]),
+            cuts: &[],
         };
-        for object in state.objects.iter().filter(|o| o.space.is_none()) {
-            if let Some(layer) = prints(state, object, &detail.hidden_layers) {
-                marks_of(
-                    state,
-                    object,
-                    layer,
-                    &placing,
-                    fields,
-                    colour_mode,
-                    &mut marks,
-                );
-            }
-        }
+        unhatched.extend(detail::detail_marks(
+            doc,
+            &detail,
+            &camera,
+            &placing,
+            fields,
+            colour_mode,
+            &mut marks,
+        ));
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
         project: &flat,
         frame: None,
+        cuts: &[],
     };
     for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
         if let Some(layer) = prints(state, object, &[]) {
@@ -253,11 +332,27 @@ pub fn layout_page(
             );
         }
     }
-    Some(Page {
-        name: sheet.name.clone(),
-        size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
-        marks,
+    unhatched.sort();
+    unhatched.dedup();
+    Some(LayoutDrawing {
+        page: Page {
+            name: sheet.name.clone(),
+            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
+            marks,
+        },
+        unhatched,
     })
+}
+
+/// The page a layout prints as; `None` when there is no such layout. See `layout_drawing`.
+#[must_use]
+pub fn layout_page(
+    doc: &Document,
+    layout: u64,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+) -> Option<Page> {
+    layout_drawing(doc, layout, fields, colour_mode).map(|drawing| drawing.page)
 }
 
 #[cfg(test)]

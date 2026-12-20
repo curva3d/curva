@@ -314,7 +314,7 @@ impl<'a> Session<'a> {
                     .get("protocolVersion")
                     .and_then(Value::as_str)
                     .unwrap_or(PROTOCOL_VERSION),
-                "capabilities": { "tools": {} },
+                "capabilities": { "tools": {}, "logging": {} },
                 "serverInfo": { "name": "curva", "version": env!("CARGO_PKG_VERSION") },
             }),
             "ping" => json!({}),
@@ -362,6 +362,21 @@ pub fn needs_approval(message: &Value) -> Option<String> {
         .filter_map(Value::as_str)
         .find(|line| resolve(line.trim()).is_some_and(|def| NEEDS_APPROVAL.contains(&def.name)))
         .map(str::to_owned)
+}
+
+/// What the agent is told while the user is asked about `line` in the window: a notice, not the
+/// answer, which follows when the user has chosen (#1195).
+#[must_use]
+pub fn waiting_for_approval(line: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/message",
+        "params": {
+            "level": "notice",
+            "logger": "curva",
+            "data": format!("Waiting for the user to approve \"{line}\" in the Curva window."),
+        },
+    })
 }
 
 /// The answer to a message the user declined.
@@ -589,6 +604,19 @@ mod tests {
             "params": { "name": "list_objects", "arguments": {} },
         });
         assert_eq!(needs_approval(&listing), None);
+    }
+
+    #[test]
+    fn the_wait_for_approval_is_a_notice_without_an_id() {
+        let notice = waiting_for_approval("delete");
+        assert!(notice.get("id").is_none());
+        assert_eq!(notice["method"], "notifications/message");
+        assert!(
+            notice["params"]["data"]
+                .as_str()
+                .unwrap()
+                .contains("delete")
+        );
     }
 
     #[test]

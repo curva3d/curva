@@ -79,6 +79,7 @@ impl Curva {
                 house: false,
                 meshes: 0,
                 occlusion: false,
+                shadows: false,
             };
             let _ = benchmark_scene(&mut self.doc, scene);
             self.processor.submit(&mut self.doc, "ZoomExtents");
@@ -99,7 +100,7 @@ impl Curva {
             pictures.frames = 0;
             pictures.asked = None;
             if pictures.state == STATES.len() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.close_now(ctx);
                 return;
             }
         } else if pictures.frames > SETTLE && pictures.asked.is_none() {
@@ -292,7 +293,7 @@ impl Curva {
 }
 
 /// Saves `image` as a PNG file at `file`.
-fn save_picture(image: &egui::ColorImage, file: &std::path::Path) -> Result<(), String> {
+pub(crate) fn save_picture(image: &egui::ColorImage, file: &std::path::Path) -> Result<(), String> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }

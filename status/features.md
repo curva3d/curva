@@ -16,6 +16,59 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
+
+**Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
+
+**Open when this was written:**
+- #1129 (solidcore pin to 57878b9): all three OS checks green. The weakened-tests check is red because the patched `solidcore-ops` copy goes with its tests. **Waiting on the owner:** the owner agreed to delete the copy "and its 30 tests", but it holds about 229, so the question was asked again on 15 December. Do not merge before the answer. The cone ToSubD problem the owner asked to have fixed is fixed in it.
+- #1296 (`Contour` `GroupObjectsByContourPlane`) and #1298 (notice for materials with no hatch, #1178): checks running.
+
+**Learned:**
+- The newer solidcore lays a spun line's or arc's surface out along the axis, whichever way it was drawn. `Body::revolved` turns it back (`revolve_direction.rs`).
+- Rhino 8 has no `GroupOutput` on `Contour`; the option is `GroupObjectsByContourPlane`, one group for each plane across all objects.
+
+**Next:** more #514 options (Cylinder and Cone `DirectionConstraint`, Loft and Sweep1 toggles, `Pipe` `Multiple`, `Contour` `JoinCurves`), then the other open `features` issues of milestone 0.1.9. Not done from earlier: a typed number at Copy's second reference point, ScaleNU's reference form for X, `Array`'s preview step, `ArrayPolar`'s `Axis`.
+
+## Features stream — 14 December 2026, wind-down (owner: move Curva to a new Claude project)
+
+Owner's order in chat, 14 December: finish only the pull request that is open now; merge it or leave it as a draft with a note; update the status page; start no new issue. Nothing on this PC may be lost, so every branch with work only here was pushed, and each is listed below.
+
+**Merged:** #1227 (Offset Trim, part of #514), merge commit cf48b1e8.
+
+**Draft, left open:** #1234, Copy repeats for Rotate, Rotate3D, Scale, Scale1D, Scale2D and ScaleNU (part of #514). Done: with Copy, each angle, factor or second reference point makes a copy of the original objects, and Enter ends the copies; Escape keeps the copies made and one undo takes the run back (measured in Rhino 8, 14 December). Tested: commands tests passed before the final formatting pass; clippy, size check and weakened-tests check pass after it. Missing: a typed number at the second reference point; Scale1D's XAxis, YAxis and ZAxis words; ScaleNU's reference-point form for X; Orient, Orient3Pt and SetPt repeat (planned as a second PR on top of #1234).
+
+**Branches pushed, not merged (one line each; "not built after the merge" where nothing was built since the last merge with main):**
+- `514-output-layer`: the OutputLayer change, unfinished; one uncommitted file was committed as WIP. Not built after the merge.
+- `1188-block-kinds`: block lines, polylines, arcs and circles keep their kind (#1188, first part). Not built after the merge.
+- `1184-dxf-block-description`: a block's description kept in DXF, DWG and 3dm (#1184). Not built after the merge.
+- `1148-dwg-block-objects`: DXF and DWG surfaces and solids go out as meshes (#1148). Not built after the merge.
+- `489-shortcuts-settings`: Settings Shortcuts tab (#489 step 3); two commits ahead of its remote. Not built after the merge.
+- `996-close-prompt-main`: asks to save unsaved changes when the window closes (#996, on #1097). Not built after the merge.
+- `solidcore-main-pin-local`: this PC's solidcore branch with the walls and doors commits. Pushed under a new name because the remote `solidcore-main-pin` holds another line of commits. Not built after the merge.
+- `solidcore-main-pin-tests`: an engine-boolean side-by-side test, unfinished (WIP commit). Not built after the merge.
+- `733-face-uv-nearest-local`: Body face_uv_nearest for a point's (u, v) on an untrimmed face (#733). Not built after the merge.
+
+**Next work, in this order, not started:**
+1. Orient, Orient3Pt and SetPt repeat (second PR on top of #1234). Rhino repeats each Copy after a target or location answer (group 16 figures, 14 December).
+2. OutputLayer test change. Owner's answer, 14 December: "i dont know do what you recomend". The question put to the owner: approve new offset curves going on the current layer, with the one existing test changed to choose the original's layer itself. The orchestrator recommended that and the owner's answer was taken as yes to it. Change exactly `offsets_exploded_parts_and_joins_stay_on_the_layer_of_the_original` and the stale doc comment on `output_layer_chooses_the_copys_layer`; if any other existing test fails, stop.
+3. Walls 3 m high, not 2.7 m (new walls only; stored walls keep their height). Owner's answer, 14 December, about 18:00: "agreed" to the question on changed tests, which listed "new walls start at 3 m high instead of 2.7 m". Old files keep their heights; the OPO acceptance plan sets 2.7 m explicitly.
+4. The five approved test changes, one PR each, main merged in first, in this order: (a) DXF/DWG block descriptions (#1184, branch `1184-dxf-block-description`); (b) solids to DXF/DWG as meshes (#1148, branch `1148-dwg-block-objects`); (c) Make2D keeps polylines in one piece; (d) New and Open ask to save first (#996; may need #1097 to land first); (e) shortcuts (#1151). The owner's answer for all: "agreed", 14 December, about 18:00, to the question on changed tests for these wall, shortcut, save, DXF/DWG and Make2D changes.
+5. Scale1D Direction (XAxis, YAxis, ZAxis words), then groups 17 and 18.
+
+**Waiting on the owner:** OutputLayer and the walls and test-change items above are decided; the open question is whether New and Open need #1097 first (if so, items 4a–4c and 4e go ahead without it). The held items (#1188 caller list, Rhino table, decision comment, item 14 on 4d875e6, the make2d-polyline issue) are not to be posted without the owner's go-ahead.
+
+**Measurements kept off GitHub:** the Copy-repeat and group 16 Rhino measurements are in the features scratch notes on this PC; the results that matter are in #1234 and the entries above.
+## Features stream — 12 December 2026 (orchestrator's order: the failing drafts, then #489 step 2)
+
+- **Failing drafts fixed; CI was rerunning when this was written:** #1087 (main merged in: its weakened-tests flags were tests missing from a branch six commits behind main), #1097 (an unneeded `mut` in a curva-document test), #1102 (`SelMesh` had no icon; a rustfmt-only follow-up commit), #1120 (an unused import in the intersect tests).
+- **#1073 closed** with a link to #1129: its solidcore pin move and deletion of the patched `solidcore-ops` copy are in #1129. #1129 does not carry #1073's `ATTRIBUTION.md` note about that copy, which has to go with the deletion.
+- **#489 step 2, part 1 (draft):** the drags that move a view are rules read from `navigation` in `settings.json`. Curva's own rules make the same moves as before, and a settings file without the key keeps them. Keys, selection and the Settings page come later.
+- **#489 step 2, part 2 (draft, stacked on #1139):** the command keys are read from `keys` in `settings.json`: undo, redo, view history, Save, Save As, Open, New, Settings, Copy, Cut, Paste and Select All. Curva's own keys are the keys the code had before, and a settings file without the key keeps them. Not in this part: the command line's, gumball's and selection menu's keys, the interface size keys (Ctrl+Plus, Minus and 0), typed command names, and menu labels. The Settings page and the profile picker are step 3.
+- **#1139 failed its checks:** `mouse.rs` had 801 lines of code, one over the 800 limit. `navigate()` moved to `navigation.rs`, which applies the drag rules; the fix is its own commit on #1139.
+- **#489 step 3, first slice (draft, stacked on #1144):** Settings has a Shortcuts tab. Keys lists the 13 command keys; Change takes the next key press (Escape gives up), and a key another command takes is marked. Mouse lists each drag rule to edit, with Add and Remove. Reset to Curva's puts back Curva's keys and drags; Export and Import write and read the profile as `curva-shortcuts.json`. Not in this slice: named profiles, the picker, Duplicate and Rename, the Selection rules tab, the picture of a mouse, and the command line, gumball, selection menu and interface size keys (next draft).
+- **Handoff:** `move_for` and `navigate()` in `crates/curva-app/src/navigation.rs` decide and apply each drag. The command keys are `keymap.rs`; `shortcuts.rs` takes them in the order the code always did, and takes no key while the tab was drawn in the last frame. The tab is `shortcut_settings.rs`, its file format `shortcut_profile.rs`.
+
 ## Features stream — 6 December 2026, evening (orchestrator's order: 0.1.5 first)
 
 - **Merged:** Shear's Copy option, as in Rhino 8 (#1009, part of #514).
@@ -845,3 +898,4 @@ required check, and pull requests that touch no website files merge without it.
 - Not yet checked: a Windows build and installer showing the new icon, and the website build. Small sizes (16 and 24 px) are soft; a separate small mark is possible if needed.
 - The owner has not approved merging. The pull request stays a draft until he does.
 
+- **What, as Rhino 8 describes each object** (curva3d/curva#842): the What text gives no volume, area or length, since Rhino 8 does not show them there, and a circle or an arc gives its start and end. The change is committed locally; its tests run once builds resume.

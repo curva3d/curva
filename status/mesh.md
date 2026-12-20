@@ -9,6 +9,60 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 15 December 2026
+
+- **Merged or in the merge queue:** ExtractMeshPart (curva3d/curva#1110), MeshOutline (curva3d/curva#1101) and the three CollapseMeshFacesBy... commands (curva3d/curva#1126, on main).
+- **Collapse on quads, as Rhino 8** (curva3d/curva#1281, merged; closed #1277 and #1278). Area and aspect ratio close a face by one rule (`mesh_collapse_common.rs`); edge length collapses edges, not faces. Known differences: a face at a grid's own corner can keep another point, and "longer than edge length" matches Rhino on about 7 jittered grids in 10.
+- **Split pieces keep their name and colour** (curva3d/curva#1285, closes #1063): a small change in the shared recipe run (`recipe/run/pieces.rs`), agreed with the orchestrator.
+- **Measuring without the screen:** RhinoCommon's `Mesh.CollapseFacesByArea`, `CollapseFacesByEdgeLength` and `CollapseFacesByByAspectRatio` can be run headless in your own slot, which needs no computer-use access.
+- **ExtrudeMesh** (curva3d/curva#1131) still needs Rhino's later prompts, read on screen. It is the one helper-only draft left.
+- **A mesh in a block round-trips through DXF and DWG** (test only, curva3d/curva#1090): still a draft; #1049 closes when it merges.
+
+## 14 December 2026: first session in the new project
+
+- **ExtractConnectedMeshFaces** (curva3d/curva#1041) is on main. The owner kept Curva's `MakeCopy` (copies, leaves the mesh whole).
+- **ApplyMesh onto trimmed faces** (curva3d/curva#1099) is on main. **MeshOutline** (curva3d/curva#1101, parallel views) is in the merge queue.
+- **CollapseMeshFacesByArea, ByEdgeLength and ByAspectRatio** (curva3d/curva#1124, #1125, #1126) and **ExtractMeshPart** (curva3d/curva#1110) have their commands and are ready for review. Merge them in that order for the first three.
+- **ExtrudeMesh** (curva3d/curva#1131) is still a helper-only draft. Rhino 8 asks first "Select mesh faces and edges to extrude ( EdgeLoop )"; the later prompts are not read yet.
+- **Reading Rhino's prompts:** they cannot be read by script (the call hangs). Read them on screen with background computer use on your own slot; the owner allowed this on 14 December. If the app says the owner is working in Rhino, stop and try later.
+
+## 14 December 2026: handover for the next session
+
+**Wind-down.** The owner is moving Curva to a new Claude project. The mesh stream starts no new issue and no new branch. Each open pull request is finished, merged, or left as a draft with a note below. The next session starts from this page.
+
+**Order of the remaining commands** (one pull request each; each helper lands with its command, no helper-only pull requests): ExtractNonManifoldMeshEdges, ExtractMeshFacesByEdgeLength, ExtractMeshFacesByAspectRatio, ExtractMeshFacesByDraftAngle, ExtractMeshPart (last). Done: ExtractMeshFacesByArea (curva3d/curva#1211, on main); ExtractDuplicateMeshFaces (curva3d/curva#1219, merged by testing).
+
+**Patterns for the next command.**
+- Read `crates/curva-commands/src/commands/mesh/extract_by_area.rs` first. It is the template: `OptionDef::number` and `OptionDef::toggle`, `StepDef::objects(...).offering(&[])`, then `StepDef::accepting_options(...)`, and `make` returning `Derived` outputs plus `replace` for the kept original.
+- The options step (`StepDef::accepting_options`, in `crates/curva-commands/src/recipe/steps.rs`) shows the options with their values; typed names set them, and Enter runs the command. The next commands need it too.
+- Remembered option values are kept per document (`doc.remember`), as every Curva command does. Decided by the orchestrator, 14 December. Rhino remembers them per profile; the difference is stated in the pull request and in the reference row.
+- With MakeCopy off and every face in range, the original stays whole and a copy of all its faces is added (measured in Rhino 8, 14 December).
+
+**Measurements to reuse.**
+- ExtractDuplicateMeshFaces, Rhino 8 (measured 14 December). Prompt: "Select meshes. Press Enter when done ( SelectAllDuplicates=No )". With meshes selected beforehand it runs at once, with no option step. SelectAllDuplicates=No: three alike gives a new mesh of 2 faces and the original keeps 6; two alike gives a new mesh of 1 and the original keeps 6. SelectAllDuplicates=Yes: three alike gives a new mesh of 3 and the original keeps 5. The option is remembered for the next run, including preselected meshes. No duplicates: "Extracted 0 faces from mesh 1." and nothing changes. Two meshes: one new mesh for each. The new meshes end up selected; the originals do not.
+- ExtractMeshFacesByArea, Rhino 8: the objects prompt, then the options step; Enter runs it. Three runs on a cube were measured (14 December) and are the basis of the every-face-in-range rule above.
+
+**Scripting Rhino dash commands.** Use `run_python` with RhinoCommon. Set `Rhino.RhinoApp.CommandWindowCaptureEnabled = True`, record the length of `Rhino.RhinoApp.CommandHistoryWindowText`, call `Rhino.RhinoApp.RunScript` with a macro that ends in `_Enter`, then read the text after the recorded length. Do not use `run_command` for a command that stops at an option prompt: it waits 300 seconds.
+
+**Rhino slot rules.** Spawn your own slot and record its process id. List the AutoSave folder before the spawn and after each run. SaveAs to a scratch name first. Close only your own slot. Never answer recovery dialogs, never clear a document in a slot you did not spawn, and never write Rhino's settings files.
+
+**Build and checks.** One build folder per stream; one cargo run at a time. Set `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`. After switching worktrees, touch the tracked `.rs` and `Cargo.toml` files before building. Check fmt, tests, clippy with `-D warnings`, and the file and function size limits in `AGENTS.md`.
+
+**Pull requests and their state (14 December).**
+- Merged: curva3d/curva#1211 (ExtractMeshFacesByArea), curva3d/curva#1219 (ExtractDuplicateMeshFaces, by testing), curva3d/curva#1108 (helpers for the Extract commands), curva3d/curva#1128 (MeshPatch), curva3d/curva#1130 (MeshSelfIntersect), curva3d/curva#1155 (MatchMeshEdge).
+- Closed: curva3d/curva#1105, curva3d/curva#1111, curva3d/curva#1112, each folded into curva3d/curva#1108.
+- Open drafts, helper only, not queued: curva3d/curva#1041 (ExtractConnectedMeshFaces), curva3d/curva#1099 (ApplyMesh onto trimmed faces), curva3d/curva#1101 (MeshOutline, parallel outline as a kernel function), curva3d/curva#1110 (ExtractMeshPart part rule), curva3d/curva#1124 (CollapseMeshFacesByArea helper), curva3d/curva#1125 (CollapseMeshFacesByEdgeLength helper), curva3d/curva#1126 (CollapseMeshFacesByAspectRatio helper), curva3d/curva#1131 (ExtrudeMesh for a translation). Each needs its command before it can merge; they stay as drafts with this note.
+- Serde 1.0.230: the orchestrator's update, curva3d/curva#1229, from branch `serde-1-0-230-lock`. The mesh stream does not push it.
+
+**Branches pushed for the wind-down (14 December).** Each was local only and is now on origin with its work: mesh-add-ngons, mesh-add-ngons-command, mesh-delete-ngons, mesh-delete-ngons-command, mesh-planar-mesh, mesh-selmesh-additive, mesh-split-curve, mesh-unweld-vertex, mesh-weld-picked. Their pull requests are not open; the next session decides whether any of them needs one. The local branch `serde-1-0-230` was not pushed.
+
+**Rhino measurements not yet recorded elsewhere.** The offset and cube measurements from the ExtractMeshFacesByArea round are in the mesh stream's scratch notes, which are on this machine only. The next session should re-measure before relying on any figure not written here.
+
+## 13 December 2026
+
+**SplitMeshWithCurve: cuts flat meshes along curves in their plane (as Rhino 8 measured on a 2 × 2 grid).** A new command, `SplitMeshWithCurve`, takes meshes, then curves, and splits each mesh that a curve crosses into the pieces the cut makes: `Mesh::split_with_polyline` in `curva-mesh` (custom operation `split-mesh-with-curve`). Each quad is halved along its shorter diagonal before the cut, as Rhino does, so the 2 × 2 quad grid cut at y = 3 gives Rhino's counts: 8 vertices and 6 triangles above, 11 and 10 below. An open curve's ends outside the mesh move to its outline, and a cut through a vertex splits there. Cases A, B, D, E, F and G of Rhino's raw output are checked in the tests; case C (triangles only) is not checked yet. A curve that ends inside the mesh or runs along one of its edges is refused, and so are meshes that are not flat and curves off their plane (Rhino was not probed on those). There is no preview: the cut is made once the curves are chosen with Enter, so there is no step at which a preview could show. Tests: 12 in `curva-mesh` and 3 in `curva-commands`; both crates pass in full (392 and 874 tests). Not yet: case C, and CI on Linux and macOS.
+**PlanarMesh: meshes from closed planar outlines, four cells a side on rectangles (as Rhino 8 measured).** A new command, `PlanarMesh`, makes a mesh from each closed planar outline picked: `Mesh::planar_from_polyline` in `curva-mesh` (custom operation `planar-mesh`). Rectangles and squares are cut into four cells a side, which Rhino 8 also gives on squares of 4 and 8, a 3 × 2 rectangle and strips 1 × 2, 1 × 3, 1 × 4, 1 × 6 and 1 × 8. Known difference, agreed with the orchestrator on 13 December 2026: Rhino gives 5 × 4 on 1 × 10, 7 × 3 on 1 × 20 and 8 × 2 on 1 × 40, and Curva gives 4 × 4 on all three. A triangle and a hexagon are filled with triangles from MeshPolyline's fill, so their counts may differ from Rhino's. A circle, open curves and outlines that are not flat are left out: PlanarMesh takes closed flat polylines only, and its message says how many curves it left out. Rhino made a dense, non-grid mesh of a circle in the probe, so that is a known difference; open curves and non-flat outlines were not probed in Rhino. There is no preview: PlanarMesh commits the moment its outlines are chosen, so there is no step at which a preview could show (PlanarSrf is listed for the same reason). Tests: six in `curva-mesh`, eight in `curva-commands` (including the messages for a mix of curves, for none closed, and for one or many meshes, and a bent outline left out), and one exact completion list (`completions("pl")`) now includes the new command. Not yet: the prompt's options (the probe's dash form blocks them), open curves in Rhino, and CI on Linux and macOS.
+
 ## 7 December 2026 (#1049)
 
 **Meshes in DXF and DWG (#1049).** Curva now writes a mesh as one polyface mesh, as Rhino 8 does, and reads polyface meshes, polygon meshes and runs of 3DFACEs back as meshes, unwelded at 22.5 degrees as Rhino reads them. A mesh too large for one polyface goes out in parts, split where Rhino splits (measured on five test meshes). The points Curva writes are Rhino's, from a new function in `curva-mesh` that the `.3dm` writer and the DXF writer share. Not yet: Rhino reading Curva's own sample files (they are written, not checked in Rhino 8), the AutoCAD MESH entity (not measured), and a mesh inside a block with a 3DFACE run next to it. Where Curva differs: MeshBox numbers its points in another order from Rhino's, and the DXF writer keeps no vertex colours or normals, as Rhino writes none.

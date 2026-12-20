@@ -31,7 +31,7 @@ fn failed(error: impl std::fmt::Display) -> Step {
 fn done(result: Result<curva_document::formats::Done, String>) -> Step {
     match result {
         Ok(done) => Step::Done(Some(Message::with(done.key, done.args))),
-        Err(error) => failed(error),
+        Err(error) => Step::Failed(super::open::file_failed(error)),
     }
 }
 
@@ -332,6 +332,20 @@ mod tests {
     }
 
     #[test]
+    fn ifc_is_offered_by_export_and_writes_the_model() {
+        let dir = folder("ifcfile");
+        let file = dir.join("house.ifc");
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "5,0"]);
+        run(&mut doc, &["export", file.to_str().unwrap()]);
+        let text = std::fs::read_to_string(&file).expect("house.ifc written");
+        assert!(text.contains("ISO-10303-21"), "an IFC file: {text:.60}");
+        // A line is not a wall or a door: the file holds none, and lists the line instead.
+        assert!(!text.contains("=IFCWALL("), "{text:.60}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn dxf_and_dwg_go_out_and_open_or_import() {
         let dir = folder("cadfiles");
         let mut doc = Document::default();
@@ -357,7 +371,7 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["line", "0,0", "1,0", "open", file.to_str().unwrap()],
+            &["line", "0,0", "1,0", "open", "no", file.to_str().unwrap()],
         );
         assert_eq!(doc.state().objects.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);

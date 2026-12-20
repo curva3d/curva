@@ -20,8 +20,17 @@ pub(super) fn brep_body_quickly(
 ) -> Result<(Body, Option<curva_document::Repair>), KernelError> {
     let record = brep_record(b)?;
     if let Ok(quick) = Body::from_foreign_record_unhealed(&record) {
-        let heal: curva_document::Repair =
-            Box::new(move || Body::from_foreign_record(&record).ok());
+        // Kept as it is when healing would spoil it (#1222): a repair that gives nothing keeps the
+        // quick reading, and is not run again.
+        let quick_record = quick.portable_record().ok();
+        let heal: curva_document::Repair = Box::new(move || {
+            let healed = Body::from_foreign_record(&record).ok()?;
+            let kept = match (&quick_record, healed.portable_record()) {
+                (Some(quick), Ok(healed)) => curva_kernel::keeps_quick_reading(quick, &healed),
+                _ => false,
+            };
+            (!kept).then_some(healed)
+        });
         return Ok((quick, Some(heal)));
     }
     Body::from_foreign_record(&record).map(|body| (body, None))

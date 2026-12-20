@@ -315,8 +315,10 @@ impl Curva {
                 pos,
                 button: egui::PointerButton::Primary,
                 pressed: true,
+                modifiers,
                 ..
             } = event
+                && !picks_parts_instead(*modifiers)
                 && response.rect.contains(*pos)
                 && let Some(handle) = gumball.handle_at(&self.panes[pane].camera, local(*pos), size)
             {
@@ -608,14 +610,18 @@ impl Curva {
             });
         }
         // A dotted line from the centre out to each scale square, in its axis's colour (#693).
-        let at = |p: [f64; 2]| rect.min + egui::vec2(p[0] as f32, p[1] as f32);
+        let origin = [f64::from(rect.min.x), f64::from(rect.min.y)];
+        let at = |p: [f64; 2]| [origin[0] + p[0], origin[1] + p[1]];
         for (axis, [from, to]) in gumball.square_lines(camera, size) {
-            painter.extend(egui::Shape::dashed_line(
-                &[at(from), at(to)],
-                egui::Stroke::new(1.0, GUMBALL_AXES[axis]),
-                GUMBALL_DASH,
-                GUMBALL_DASH,
-            ));
+            let stroke = egui::Stroke::new(1.0, GUMBALL_AXES[axis]);
+            if let Some(line) = screen_lines::in_view(rect, [at(from), at(to)]) {
+                painter.extend(egui::Shape::dashed_line(
+                    &line,
+                    stroke,
+                    GUMBALL_DASH,
+                    GUMBALL_DASH,
+                ));
+            }
         }
         for (handle, run) in gumball.outlines(camera, size) {
             let lit = Some(handle) == hovered || Some(handle) == dragged;
@@ -702,6 +708,13 @@ fn paint_handle(
             ));
         }
     }
+}
+
+/// Whether a press with these keys held is for picking mesh and SubD parts, not the gumball: the
+/// second click of a Ctrl+Shift double-click lands where the first put the gumball, and must still
+/// pick the edge loop (#1307).
+fn picks_parts_instead(keys: egui::Modifiers) -> bool {
+    keys.command && keys.shift
 }
 
 #[cfg(test)]
@@ -814,5 +827,18 @@ mod tests {
         assert!(slab.is_solid());
         assert!((slab.volume().unwrap() - 500.0).abs() < 1e-3);
         assert!(gumball_extruded(&Shape::Body(slab), up, 5.0).is_none());
+    }
+
+    #[test]
+    fn ctrl_shift_presses_go_to_the_parts_not_the_gumball() {
+        let keys = |command, shift| egui::Modifiers {
+            command,
+            shift,
+            ..egui::Modifiers::NONE
+        };
+        assert!(picks_parts_instead(keys(true, true)));
+        assert!(!picks_parts_instead(keys(false, false)));
+        assert!(!picks_parts_instead(keys(true, false)));
+        assert!(!picks_parts_instead(keys(false, true)));
     }
 }
