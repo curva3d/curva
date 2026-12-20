@@ -8,22 +8,44 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
-## 21 December 2026: formatting fixed on the three open architecture pull requests
+## 21 December 2026: open architecture pull requests cleaned up; two OPO-bump questions for the owner
 
 **No open architecture issue** (none labelled `architecture`, none `tidy-up`). Per the 14 December
-handover, this scheduled session only finished open pull requests.
+handover, this scheduled session (cron) only finished open pull requests.
 
 **Done today:**
-- **#1346** (OPO engine pin moved to opo-rs 4025b64), **#1347** (columns and beams, step 1 of the
-  approved spec; stacked on #1346) and **#1348** (the `Slab` command's `Thickness` and `Alignment`
-  options): CI had failed only at `cargo fmt --all --check`. Ran `cargo fmt --all` on each branch
-  (formatting only), pushed, and commented `recheck` for the CLA run. Checks were still running at
-  the time of writing.
-- This page replaces #1324 (19 December), with `main` merged in.
+- **#1348** (Slab `Thickness` and `Alignment` options): CI failed only at `cargo fmt --all --check`
+  and one `clippy::iter_overeager_cloned` in its new test helper. Fixed both; **all four checks
+  green** (Linux, Windows, macOS, weakened tests; CLA `recheck` green). Ready to queue.
+- **#1346** (OPO engine pin to opo-rs 4025b64): fixed `rustfmt`, regenerated `Cargo.lock` (it still
+  held the old opo-rs commit, so `--locked` refused) and removed a stray BOM in
+  `curva-architecture/Cargo.toml`. Formatting, clippy and the build pass. Two failures remain in the
+  tests, both from the new opo-rs join:
+  1. **Acceptance plan volumes** (the centre-line plan and its save/reopen twin; total unchanged
+     18.13059375 m³, every wall closed): top 5.17125 (was 5.175), left 3.45, bottom 4.627875 (was
+     4.631625), right 2.902875 (was 2.906625), internal 1 1.1634375 (was 1.155937), internal 2
+     0.81515625 (was 0.811406). The hand-cut plan still passes with the old table. The table is
+     part of the approved plan (`docs/specs/opo-walls-and-doors.md` §11), so the six rows need the
+     owner's yes, asked through the orchestrator. Recommendation: yes (the new join spreads the
+     same total by its layer zones; every wall is closed).
+  2. **`every_command_that_changes_geometry_shows_a_preview` — "Wall shows no preview".** With
+     opo-rs 4025b64 two walls meeting at about 180° (a run that folds back over itself) get empty
+     bodies (`Body::Union { of: [] }`); the test's chained Wall steps and shared cursor are such a
+     fold-back. The old pin returned a shape. This is an OPO point to report (not edited from
+     here); meanwhile Curva's Wall previews nothing while the cursor folds back.
+- **#1347** (columns and beams; contains step 1 and the session's step 2 — the PR title still says
+  step 1): fixed `rustfmt`, the unused `Context` in `Column::steps`, Column and Beam icons in the
+  architecture icons file (the function was split under the 80-line limit), Column in the `co`
+  completion test list, the reference rows (no backticks round `IfcColumn` and the spec path; `Undo`
+  listed), and `builder::rebuild` split under 80 lines. Reference, completion and size tests pass
+  locally; CI was running at the time of writing. It still inherits the two opo-rs-bump failures
+  above until #1346 is resolved.
+- This page merges `main` in and replaces the 19 December page on #1324.
 
-**Ready to queue (a scheduled session cannot add to the merge queue):** #1335 (columns and beams
-spec, approved), #1092 (L, T and X wall-joint tests), #1315 (mitred-wall tests split; the
-"weakened tests" flag is the settled split), #1346, #1347 (after #1346), #1348, then this page.
+**Ready to queue (a scheduled session cannot add to the merge queue):** #1348, #1335 (columns and
+beams spec, approved), #1092 (L, T and X wall-joint tests), #1315 (mitred-wall tests split; the
+"weakened tests" flag is the settled split), this page. **Waiting on the owner's answers:** #1346
+and then #1347.
 
 **Not yet checked by hand:** the Levels panel in the running app, and an IFC file with several
 storeys opened in another program.
