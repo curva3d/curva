@@ -111,9 +111,10 @@ fn page_preview(
 }
 
 /// Whether a detail prints differently from how it shows on screen: drawn as anything but
-/// wireframe, or cut by a clipping plane. The print draws every edge and applies neither (#911).
-fn prints_differently_from_screen(display: &str, clipped: bool) -> bool {
-    display != "Wireframe" || clipped
+/// wireframe. The print draws its visible edges, without shading. Clipping planes cut the print
+/// as they cut the screen (#1245, #1290), so they no longer differ (#1186).
+fn prints_differently_from_screen(display: &str) -> bool {
+    display != "Wireframe"
 }
 
 /// Whether any of the chosen layouts holds a detail that prints differently from the screen.
@@ -122,12 +123,7 @@ fn any_detail_prints_differently(doc: &Document, layouts: &[u64]) -> bool {
         .iter()
         .filter_map(|id| doc.layout(*id))
         .flat_map(|layout| layout.details.iter())
-        .any(|detail| {
-            prints_differently_from_screen(
-                &detail.display,
-                doc.clipping_plane_of(detail.frame).is_some(),
-            )
-        })
+        .any(|detail| prints_differently_from_screen(&detail.display))
 }
 
 impl Curva {
@@ -247,13 +243,18 @@ mod tests {
 
     #[test]
     fn a_wireframe_detail_prints_as_it_shows() {
-        assert!(!prints_differently_from_screen("Wireframe", false));
+        assert!(!prints_differently_from_screen("Wireframe"));
     }
 
     #[test]
-    fn a_shaded_ghosted_or_cut_detail_warns_it_prints_differently() {
-        assert!(prints_differently_from_screen("Shaded", false));
-        assert!(prints_differently_from_screen("Ghosted", false));
-        assert!(prints_differently_from_screen("Wireframe", true));
+    fn a_shaded_or_ghosted_detail_warns_it_prints_differently() {
+        assert!(prints_differently_from_screen("Shaded"));
+        assert!(prints_differently_from_screen("Ghosted"));
+    }
+
+    #[test]
+    fn a_clipped_wireframe_detail_prints_as_it_shows() {
+        // Cut by its planes in print as on screen (#1245), so it carries no warning.
+        assert!(!prints_differently_from_screen("Wireframe"));
     }
 }
