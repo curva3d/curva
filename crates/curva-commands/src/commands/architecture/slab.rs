@@ -346,8 +346,8 @@ mod thickness_tests {
             .objects
             .iter()
             .filter_map(|o| doc.opo_object(o.id))
-            .cloned()
             .next()
+            .cloned()
             .expect("a slab")
     }
 
