@@ -475,6 +475,8 @@ pub(crate) struct BenchmarkScene {
     /// Whether the orbited view's Shaded style shows its Ambient occlusion layer
     /// (`--occlusion`), to measure what the layer costs.
     pub(crate) occlusion: bool,
+    /// Whether it shows its Shadows layer (`--shadows`), to measure what the layer costs.
+    pub(crate) shadows: bool,
     /// A small two-storey building with trees, for pictures of visualisation styles.
     pub(crate) building: bool,
     /// A small house with walls, openings, a table and a stair, for cut drawings.
@@ -495,6 +497,7 @@ impl BenchmarkScene {
             select: false,
             wireframe: false,
             occlusion: false,
+            shadows: false,
             building: false,
             house: false,
         };
@@ -718,6 +721,7 @@ mod tests {
             select: false,
             wireframe: false,
             occlusion: false,
+            shadows: false,
             building: false,
             house: false,
         }
