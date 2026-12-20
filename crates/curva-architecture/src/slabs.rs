@@ -95,6 +95,56 @@ pub(crate) fn value(
         .map_err(failed)
 }
 
+/// The build-up layers a slab has by its type, before any change of its own.
+///
+/// # Errors
+///
+/// When OPO cannot evaluate the slab.
+pub fn default_layers(outline: &[Point], unit: f64) -> Result<Value, WallError> {
+    value(outline, &Map::new(), unit, "layers")
+}
+
+/// The build-up with its total thickness set to `total` millimetres. Only the structural core
+/// changes: the layer marked `core`, or the thickest layer where none is marked. The finishes keep
+/// their own thicknesses, as Revit and Archicad keep them.
+///
+/// # Errors
+///
+/// When the layers are not a list of layers with thicknesses, or the core would be thinner than
+/// the least OPO accepts (1 mm).
+pub fn with_thickness(layers: &Value, total: f64) -> Result<Value, WallError> {
+    let mut layers = layers
+        .as_array()
+        .cloned()
+        .ok_or_else(|| WallError("slab layers are not a list".to_owned()))?;
+    let thickness = |layer: &Value| layer.get("thickness").and_then(Value::as_f64);
+    let sum: f64 = layers.iter().filter_map(thickness).sum();
+    let core = layers
+        .iter()
+        .position(|l| l.get("core").and_then(Value::as_bool) == Some(true))
+        .or_else(|| {
+            layers
+                .iter()
+                .enumerate()
+                .max_by(|a, b| {
+                    thickness(a.1)
+                        .unwrap_or(0.0)
+                        .total_cmp(&thickness(b.1).unwrap_or(0.0))
+                })
+                .map(|(i, _)| i)
+        })
+        .ok_or_else(|| WallError("a slab needs at least one layer".to_owned()))?;
+    let target = thickness(&layers[core]).unwrap_or(0.0) + (total / MM - sum);
+    if target < 0.001 {
+        return Err(WallError(format!(
+            "the slab is too thin: its core would be {} mm",
+            target * MM
+        )));
+    }
+    layers[core]["thickness"] = json!(target);
+    Ok(Value::Array(layers))
+}
+
 /// The solids of a slab, one for each layer, in the model's unit, where they stand. `values` are
 /// the slab's own settings and `unit` the model's unit in millimetres.
 ///
@@ -229,5 +279,18 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    #[test]
+    fn a_thickness_changes_only_the_core() {
+        let layers = default_layers(&outline(0.0), 1.0).expect("the default layers");
+        let thick = with_thickness(&layers, 400.0).expect("a thicker slab");
+        let t = |v: &Value, i: usize| v[i]["thickness"].as_f64().expect("a thickness");
+        assert!((t(&thick, 0) - 0.06).abs() < 1e-9, "the screed keeps its 60 mm");
+        assert!((t(&thick, 1) - 0.03).abs() < 1e-9, "the insulation keeps its 30 mm");
+        assert!((t(&thick, 2) - 0.31).abs() < 1e-9, "the core takes the 110 mm");
+        let thinner = with_thickness(&layers, 200.0).expect("a thinner slab");
+        assert!((t(&thinner, 2) - 0.11).abs() < 1e-9, "{}", t(&thinner, 2));
+        assert!(with_thickness(&layers, 50.0).is_err(), "a core below 1 mm is refused");
     }
 }

@@ -14,6 +14,9 @@ use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
+/// VisualARQ's name for the same face choice as `Reference`: it sets the same value.
+const ALIGNMENT: &str = "Alignment";
+const THICKNESS: &str = "Thickness";
 const CURVES: &str = "Curves";
 
 /// The `Reference` option's names, with OPO's own for each.
@@ -38,12 +41,16 @@ impl Recipe for Slab {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
+        OptionDef::name(ALIGNMENT, "Top"),
+        // Zero means the type's own thickness, so nothing is typed unless a thickness is.
+        OptionDef::distance(THICKNESS, 0.0, true),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
+        (option == REFERENCE || option == ALIGNMENT)
+            .then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -51,14 +58,14 @@ impl Recipe for Slab {
             return vec![
                 StepDef::objects("prompt.slab.curves")
                     .curves()
-                    .offering(&[OFFSET, REFERENCE]),
+                    .offering(&[OFFSET, REFERENCE, ALIGNMENT, THICKNESS]),
             ];
         }
         let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[OFFSET, REFERENCE, CURVES]
+            &[OFFSET, REFERENCE, ALIGNMENT, THICKNESS, CURVES]
         } else {
-            &[OFFSET, REFERENCE, "Undo"]
+            &[OFFSET, REFERENCE, ALIGNMENT, THICKNESS, "Undo"]
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -102,7 +109,17 @@ impl Recipe for Slab {
             points.for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
+        let mut values = settings(cx, unit);
+        if cx.number(THICKNESS) > 0.0 {
+            // The core takes the difference; the finishes keep their own thicknesses.
+            let layers = match floors.first() {
+                Some(floor) => slabs::default_layers(&floor.outline, unit),
+                None => return Ok(Made::default()),
+            }
+            .and_then(|layers| slabs::with_thickness(&layers, cx.number(THICKNESS) * unit))
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            values.insert("layers".to_owned(), layers);
+        }
         let mut add = Vec::new();
         for floor in &floors {
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
@@ -132,7 +149,12 @@ impl Recipe for Slab {
 
 /// The settings the options ask for: only what differs from the type's own.
 fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
-    let typed = cx.name(REFERENCE);
+    // `Alignment` is VisualARQ's name for `Reference`: whichever was typed sets the face.
+    let typed = if cx.typed(ALIGNMENT) {
+        cx.name(ALIGNMENT)
+    } else {
+        cx.name(REFERENCE)
+    };
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
@@ -310,5 +332,56 @@ mod tests {
             doc.state().objects.is_empty(),
             "the preview changed the model"
         );
+    }
+}
+
+#[cfg(test)]
+mod thickness_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn slab(doc: &Document) -> OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .cloned()
+            .next()
+            .expect("a slab")
+    }
+
+    #[test]
+    fn a_thickness_sets_the_core_and_keeps_the_finishes() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slab", "thickness", "400", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let layers = slab(&doc).values["layers"].clone();
+        let t = |i: usize| layers[i]["thickness"].as_f64().expect("a thickness");
+        assert!((t(0) - 0.06).abs() < 1e-9, "screed {}", t(0));
+        assert!((t(1) - 0.03).abs() < 1e-9, "insulation {}", t(1));
+        assert!((t(2) - 0.31).abs() < 1e-9, "core {}", t(2));
+    }
+
+    #[test]
+    fn an_alignment_sets_the_reference_face() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slab", "alignment", "bottom", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(slab(&doc).values["reference"], "bottom");
+    }
+
+    #[test]
+    fn a_thickness_too_thin_for_the_core_is_refused() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slab", "thickness", "50", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(doc.state().objects.len(), 0, "no slab is made");
     }
 }
