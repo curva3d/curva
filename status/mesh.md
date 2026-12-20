@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 21 December 2026
+
+- **`main` moved on 20 December:** 0.1.9 is released (#1340, version and notes), and **#1316** (ApplyMesh trimmed-face test, #847) merged as `0f7e1049`. Five mesh pull requests are open and none is in the merge queue (a scheduled session cannot queue). **#1314** (the `to_nurbs` test split) and **#1325** (this status page) are green and ready; **#1090** (below) is ready on its new head and its checks are running.
+- **#1090 finished and marked ready (closes #1049).** A mesh inside a block goes out as DXF and DWG and comes back with the mesh in the definition (test only; the case already worked on `main`). Merged `origin/main` (`43c8de37`, merge commit), touched the tracked sources, ran the tests on the new head: `cargo test -p curva-dxf --locked` passes (65 unit tests and 10 in `reading.rs`), the new test passes alone with `--exact`, `cargo fmt --check -p curva-dxf` and `cargo clippy -p curva-dxf --all-targets -- -D warnings` are clean. The PR body now says it closes #1049; #1049 had `agent-ready` removed and `in-progress` added, with a comment. Waiting for its four checks, then for the orchestrator's interactive session to queue it.
+- **#1297** was moved to Backlog by the orchestrator on 20 December (the filed defect is fixed by #1300; the multi-face residual is a known difference, waiting for a Rhino session). Nothing to do here.
+- **#847 and #733 stay blocked:** the rest of #847 needs Rhino 8's prompts read on screen (OffsetMesh `Flip`, `SetBasePoint`, `UserSelectedDirection`, `DynamicPreview`); the rest of #733 needs the shared-edge grid design approved. No open tidy-up issue.
+- **Machine:** `C:` has **33 GB free of 476 GB (94 % used)**, below the orchestrator's 50 GB line; `C:\curva-target\mesh` holds 33 GB. The orchestrator empties build folders below that line; this session built only `curva-dxf` and its dependencies.
+
 ## 20 December 2026
 
 - **Nothing merged since 15 December:** `main` is still `b26927e1` (#1318). This scheduled session cannot queue (`gh api` mutations are blocked in cron runs), so all three mesh pull requests below wait for the orchestrator's interactive session.
