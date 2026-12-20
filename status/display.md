@@ -10,21 +10,25 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 ## 20 December 2026
 
 **Done**
-- **Previews check no longer depends on a snap** (#1002; `curva-app/src/ui_checks/checks/previews.rs`, draft PR #1329). `--check previews` now turns object snaps off before the Box: with fixed screen points on a model full of lines a point can land on a line's end, the height snaps to 0 and no body is drawn, so 4a failed (and 4c with it); the testing stream's note in #1186 recommended this. Its three assertions are unchanged. Ran on the release build here: an empty model passes 3 of 3; a 1,000-line DXF passes 3 of 3 (height 4317.5); the same model on build ba48a081 fails 4a, 0 bodies, height 0.0, aimed at [0, 4500, 0]. `cargo fmt --check` and `cargo clippy --release -p curva-app -- -D warnings` clean.
+- **Speed targets measured again on main** (display-on-Bevy step 5, #227, closed; #1337): Medium 5.8 ms and Large 21.8 ms between frames (Rhino: about 10 ms and 167 ms), Meshes 11.6 ms, Large's first picture 2.8 s from the model being ready. The benchmark's first snap now waits for the snapping trees (since #1262 snaps no longer do), so it measures a settled window.
+- **Shadows layer's cost** (#226, #1339): `--orbit-benchmark --shadows`; Medium +1.2 ms, Large +12.5 ms, Meshes +11.6 ms between frames (`docs/performance.md`).
+- **Print**: meshes' and SubDs' lines are cut in clipped details, clipping-plane outlines are no longer printed (#1290, #1280), the Print panel no longer warns that clipped details print differently (#1341, one test changed with the owner's yes of 20 December), and `--check plan-print` covers a wall, its hatches and a door's open leaf and swing on 1:50 and 1:100 plans (#1290, #1338). The corner plan with a door in the Architectural top view has OPO's open leaf, swing, handle and jambs (#987); a line-for-line comparison with OPO's own SVG needs the architecture stream's `opo` build, which is not on this PC.
+- **Previews check keeps object snaps on** (#1002, #1343; #1329 closed): in a model full of lines the pointer can snap the Box height flat, which check 4a now accepts when the preview still draws its curves.
 - **Measured #1002 on main b26927e1** (release build, this machine; `processor.preview_bodies` and `preview` as the app calls them, Ellipsoid at the third axis):
   - First third-axis preview after the second axis: bodies 104–138 ms (one `Body::revolved`, kept per ellipsoid since #1094) plus outline curves 15–155 ms (`Body::edge_curves`; 155 ms at 0.2 of the first radius, 40 ms at 0.3, 16 ms from 0.4): 0.12–0.29 s once at the step change.
   - Every later pointer move: 2.6–3.0 ms (two `stretched`) plus 13–17 ms (`Body::edge_curves` of the fresh body, one seam edge): 16–20 ms a move; `body.mesh()` under 0.5 ms.
   - Box: first height preview about 7 ms headless; a fresh process's longest frame 34 ms; the large-model gaps were fixed by #1249, #1256 and #1262 (15 December).
   - So what remains of Ellipsoid's last step is almost all in the kernel's exact edge curves, not in `curva-viewport`.
 
+
 **Claimed**
-- #1002 is `in-progress` with draft #1329.
+- #1002 is `in-progress` with the testing and mesh streams' hand check pending.
 
 **Waiting to merge**
-- #1294 (this page, now with the 20 December page added: its checks rerun) and #1290: clean and all green before this page was added. A scheduled session cannot add a pull request to the merge queue (the enqueue request is blocked for cron runs), so they wait for the interactive orchestrator session.
+- Nothing.
 
 **Next**
-- #1002's hand check on the owner's large model (with the mesh stream), then #1186 items 1–7 and 13 → #987 line-for-line with OPO's plan → #227 speed figures against Rhino 8 → #226 remaining.
+- #1186 item 12 leftovers (hatch lines print as hairlines; a perspective section loop with a point behind the camera drops its fill), #1002's hand check on the owner's large model, #987 line-for-line with OPO's SVG once an `opo` build is at hand, then #226 remaining.
 
 ## 18 December 2026
 
