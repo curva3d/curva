@@ -286,11 +286,23 @@ mod tests {
         let layers = default_layers(&outline(0.0), 1.0).expect("the default layers");
         let thick = with_thickness(&layers, 400.0).expect("a thicker slab");
         let t = |v: &Value, i: usize| v[i]["thickness"].as_f64().expect("a thickness");
-        assert!((t(&thick, 0) - 0.06).abs() < 1e-9, "the screed keeps its 60 mm");
-        assert!((t(&thick, 1) - 0.03).abs() < 1e-9, "the insulation keeps its 30 mm");
-        assert!((t(&thick, 2) - 0.31).abs() < 1e-9, "the core takes the 110 mm");
+        assert!(
+            (t(&thick, 0) - 0.06).abs() < 1e-9,
+            "the screed keeps its 60 mm"
+        );
+        assert!(
+            (t(&thick, 1) - 0.03).abs() < 1e-9,
+            "the insulation keeps its 30 mm"
+        );
+        assert!(
+            (t(&thick, 2) - 0.31).abs() < 1e-9,
+            "the core takes the 110 mm"
+        );
         let thinner = with_thickness(&layers, 200.0).expect("a thinner slab");
         assert!((t(&thinner, 2) - 0.11).abs() < 1e-9, "{}", t(&thinner, 2));
-        assert!(with_thickness(&layers, 50.0).is_err(), "a core below 1 mm is refused");
+        assert!(
+            with_thickness(&layers, 50.0).is_err(),
+            "a core below 1 mm is refused"
+        );
     }
 }

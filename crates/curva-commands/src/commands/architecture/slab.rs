@@ -356,7 +356,16 @@ mod thickness_tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["slab", "thickness", "400", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+            &[
+                "slab",
+                "thickness",
+                "400",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
         );
         let layers = slab(&doc).values["layers"].clone();
         let t = |i: usize| layers[i]["thickness"].as_f64().expect("a thickness");
@@ -370,7 +379,16 @@ mod thickness_tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["slab", "alignment", "bottom", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+            &[
+                "slab",
+                "alignment",
+                "bottom",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
         );
         assert_eq!(slab(&doc).values["reference"], "bottom");
     }
@@ -380,7 +398,16 @@ mod thickness_tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["slab", "thickness", "50", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+            &[
+                "slab",
+                "thickness",
+                "50",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
         );
         assert_eq!(doc.state().objects.len(), 0, "no slab is made");
     }
