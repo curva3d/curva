@@ -19,6 +19,19 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 21 December 2026
+
+**Plan-hatch self-check (#1186): #1331 now has eight checks.** Its branch was merged with main (43c8de37; the two conflicts in `ui_checks.rs` and `checks.rs` kept both `plan-hatch` and the new `plan-print`), and two checks were added. Release build (on `E:` because `C:` had 9.3 GB free), `C:\curva-scratch\testing\plan-hatch12\report.txt`: **8 passed, 0 failed**.
+
+- **Ph7 (item 5):** a second wall of the same type, drawn by the `Wall` command, turns a corner at the first wall's end. On a 1:50 plan sheet centred on the corner, each wall's 45° and 135° block lines near the joint lie on one 2.8 mm paper lattice (45°: 6 lines each; 135°: 4 and 3): aligned true. Every plan hatch starts at the model origin, so the lines carry through the joint.
+- **Ph8 (item 13):** the Print panel's notice is due only for shaded or ghosted details (after #1341). A clipped wireframe plan sheet gives no notice; a ghosted detail gives `ui.print.differs` ("Some details print differently from the screen: the print draws their visible edges, without shading."). The rule is one function, `panels::print::print_notice`, used by the panel and the check.
+- Regressions: `--check print` 4/4, `--check plan-print` 4/4. `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` clean. No existing test changed.
+- **Items 4 and 6 wait on the screen drawing plans:** only the print path (`layout_drawing`, used by the PDF and the Print panel's preview) draws OPO plan hatches and plan symbols. A sheet detail on screen (`sheets.rs` → `Outlines::of_space`) draws the model's solids and curves only, and a model view has no plan marks; `page_hatch::model_view_scale` is called only from its own unit test. So there is no live model view with paper hatches at 1:50 to check (#987), and the screen cannot be compared with the print yet (#911) — both display's. Noted on #1186.
+- **Queue:** cron cannot add pull requests to the merge queue. #1331's checks were running when this was written; #1332 (this page) is clean.
+- Build folder this session: `E:\curva-scratch\testing\target-release` (fresh release build, 55 min; `C:` was at 9.3 GB free). `C:\curva-target\testing` holds a 17 GB debug folder from 20 December.
+
+**Next here, in order:** re-measure #1297 and #733 in Rhino 8 (needs a session with the Rhino tools) → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
 ## Testing stream — 20 December 2026
 
 **Plan-hatch self-check (#1186, part of #987): new `--check plan-hatch`, draft pull request #1331.** Six checks on main b26927e (release build), 6 passed, 0 failed; report in `C:\curva-scratch\testing\plan-hatch11\report.txt`.
