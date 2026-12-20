@@ -8,6 +8,20 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 20 December 2026: windows and slabs
+
+**Merged (all approved by the owner):** windows, all four steps (`docs/specs/windows.md`: the
+window built from OPO, the `Window` command, its Properties, `IfcWindow` in the IFC file, #1276,
+#1284, #1303, #1311), and slabs, all four steps (`docs/specs/slabs.md`: OPO's 290 mm slab built in,
+the `Slab` command drawn or from closed polylines with holes, slabs on levels with Properties and
+corner grips, `IfcSlab` with material layers on the level's storey, #1291, #1313, #1317, #1318).
+`--ui-checks` has a `windows` and a `slabs` check.
+
+**Not yet checked by hand:** the IFC file with slabs and windows opened in another program (testing
+has the two-storey file with windows, `C:\curva-scratch\architecture\two-storeys.ifc`).
+
+**Next:** the OPO acceptance plan as a test, then the missing wall options.
+
 ## 15 December 2026: walls and levels
 
 **Merged:** corners (#1228), one wall per straight side, 3 m walls, the wall `Chain` option, the
