@@ -45,6 +45,39 @@ impl Kind {
     }
 }
 
+/// A member's section and placement, as its command's options set them. Sizes are in
+/// millimetres; `justification` is OPO's pair (horizontal, vertical) and `roll` in degrees.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    /// OPO's profile name: `rectangle`, `circle`, `i_section`, `rect_hollow` or `circ_hollow`.
+    pub profile: &'static str,
+    /// Width, or diameter for a circle, in millimetres.
+    pub width: f64,
+    /// Depth in millimetres (ignored for a circle).
+    pub depth: f64,
+    /// Horizontal justification: `left`, `centre` or `right`.
+    pub justification_h: &'static str,
+    /// Vertical justification: `top`, `centre` or `bottom`.
+    pub justification_v: &'static str,
+    /// Rotation about the member's axis, in degrees.
+    pub roll: f64,
+}
+
+impl Section {
+    /// The values OPO takes for this section.
+    #[must_use]
+    pub fn values(&self) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("profile_kind".into(), json!(self.profile));
+        values.insert("width".into(), json!(self.width / MM));
+        values.insert("depth".into(), json!(self.depth / MM));
+        values.insert("justification_h".into(), json!(self.justification_h));
+        values.insert("justification_v".into(), json!(self.justification_v));
+        values.insert("roll".into(), json!(self.roll));
+        values
+    }
+}
+
 /// The built-in beam type, loaded once.
 pub(crate) fn beam_type() -> Result<&'static (Library, Object), WallError> {
     static BEAM: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
@@ -115,6 +148,55 @@ pub fn solids(
         }
     }
     Ok(solids)
+}
+
+/// Rebuilds each column or beam of `ids`, adding its copy to `out`, or its id and the reason to
+/// `failed`.
+pub(crate) fn rebuild_each(
+    doc: &curva_document::Document,
+    ids: &[u64],
+    unit: f64,
+    out: &mut Vec<curva_document::opo::Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    for &id in ids {
+        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        match made {
+            Some(Ok(made)) => out.push(made),
+            Some(Err(error)) => failed.push((vec![id], error.to_string())),
+            None => {}
+        }
+    }
+}
+
+/// A column's or beam's copy, as the document keeps it.
+fn rebuild(
+    id: u64,
+    object: &curva_document::opo::OpoObject,
+    unit: f64,
+) -> Result<curva_document::opo::Rebuilt, WallError> {
+    let kind = if object.opo_type == COLUMN_TYPE {
+        Kind::Column
+    } else {
+        Kind::Beam
+    };
+    let path = object
+        .inputs
+        .get(PATH)
+        .filter(|path| path.len() == 2)
+        .ok_or_else(|| WallError(format!("member {id} has no path")))?;
+    let shapes = solids(kind, [path[0], path[1]], &object.values, unit)?
+        .into_iter()
+        .map(curva_document::Shape::Body)
+        .collect();
+    Ok(curva_document::opo::Rebuilt {
+        object: id,
+        key: format!("member {id}"),
+        shapes: Some(shapes),
+        placement: Some(curva_document::blocks::PLACED_AS_IS),
+        opo_type: None,
+        plan: None,
+    })
 }
 
 #[cfg(test)]
@@ -219,3 +301,5 @@ mod tests {
         assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
     }
 }
+
+
