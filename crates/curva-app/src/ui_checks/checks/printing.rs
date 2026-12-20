@@ -206,6 +206,11 @@ pub(super) fn plan_print_check() -> Vec<Step> {
             all_hatched,
         ),
         Step::Check("Pl3 the two plans print to a PDF", print_plans_to_pdf),
+        // A door on the wall, on the room's side: its open leaf and swing are the plan's marks (#987).
+        Step::Command("door"),
+        Step::Command("1500,300"),
+        Step::Wait(6),
+        Step::Check("Pl4 the door's open leaf and swing print", door_on_the_plan),
     ]
 }
 
@@ -299,6 +304,18 @@ fn wall_on_both_plans(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resu
         format!(
             "1:50: {near_lines} lines and {near_fills} fills; 1:100: {far_lines} lines and {far_fills} fills"
         ),
+    )
+}
+
+/// The door is the last object. Its plan must print an open leaf and a swing, which are lines
+/// the wall's cut does not have, and print them again to the PDF.
+fn door_on_the_plan(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let door = c.doc.state().objects.last().ok_or("no door was made")?.id;
+    let (lines, fills) = wall_marks(&plan_drawing(c, run, 0)?, Some(&door));
+    let (far, _) = wall_marks(&plan_drawing(c, run, 1)?, Some(&door));
+    verdict(
+        lines >= 3 && far >= 3,
+        format!("door {door}: 1:50 {lines} lines and {fills} fills; 1:100 {far} lines"),
     )
 }
 
