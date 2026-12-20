@@ -16,6 +16,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 21 December 2026
+
+- **In review: #1352, `Sweep1` `GlobalShapeBlending`** (part of #514). Rhino 8's toggle, from its help page (picks cannot be scripted in Rhino 8, so not measured there):
+  - With `GlobalShapeBlending` on, the sweep's shape goes straight from one cross-section curve to the next, so two cross sections make an even taper; off, it changes along an S, slow by each section and quickest halfway, as before. One section is unchanged either way. The blend runs in the rail's parameter between sections.
+  - Changed: `crates/curva-kernel/src/sweep_rail.rs` (`Body::swept_along_globally`), `crates/curva-commands/src/commands/nurbs/surfaces/sweep1.rs`, and the Sweep1 rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: the new tests alone with `--exact`, `curva-commands` lib tests (1172 passed), `curva-kernel` `sweep_rail` tests (5 passed), `cargo fmt --all --check`, `cargo clippy --locked --all-targets -p curva-commands -p curva-kernel -- -D warnings`, and `curva-size-check`. Not done: the rest of Loft's and Sweep1's options.
+- **Waiting on the merge queue:** #1320, #1326 and #1330 (the 19–20 December slices) are green and CLEAN; #1352 joins them. This scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). All four touch the shared lists `rhino-reference.md` and `rhino-parity.md`: land them one at a time, merging main in first (#1320, then #1326, then #1330, then #1352).
+
+**Next:** the rest of #514's listed options for Loft and Sweep1 (`Point`, `Style`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit`; `ChainEdges`, `FrameStyle`, `Closed`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`), then the orchestrator's 18 December list (#1050, #1184, #1188, #489…).
+
 ## Features stream — 20 December 2026
 
 - **In review: #1330, `Loft` and `Sweep1` `Closed`** (part of #514). Rhino 8's toggle, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
