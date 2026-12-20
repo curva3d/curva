@@ -66,6 +66,19 @@ let the scheduled runs queue), #1129 (recommendation: yes), #916 to architecture
 and Rhino 8 for the scheduled sessions. Backlog: 75 open issues — 19 in 0.1.9, 2 in M4 (after
 #990 closed), 45 in Backlog, 0 with no milestone (labels fixed on 20 December).
 
+**The backlog at 21 December 2026 (scheduled orchestrator):** **0.1.9 was published on 20 December
+at 06:00 UTC** (tag `v0.1.9`, notes `docs/releases/v0.1.9.md`) after the owner's interactive
+session merged fifteen pull requests on 19–20 December (#1129, #1290, #1294, #1316, #1334–#1345
+among them); `main` is `43c8de37` (#1336). Overnight the streams opened or finished **sixteen
+pull requests, all green and ready to queue**: status pages #1324, #1325, #1327, #1332, #1351;
+code #1335, #1092, #1315, #1348, #1320, #1326, #1330, #1352, #1314, #1090, #1331 (order at the
+top of [`status/orchestrator.md`](status/orchestrator.md)). **Cron still cannot queue them**, so
+the owner's interactive session is needed again. **Waiting on the owner:** the queue; #1346
+(opo-rs 4025b64: six acceptance-plan volumes, recommendation yes; and an OPO point: two walls
+folding back at 180° get empty bodies, so `Wall` previews nothing); #916 to architecture;
+Rhino 8 tools for scheduled sessions. `C:` had fallen to 9 GB free and was cleared to 60 GB.
+New issues #1349 and #1350 were given milestone 0.1.9.
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
@@ -76,6 +89,11 @@ GitHub's merge queue: merging adds a pull request to the queue, which checks it 
 everything ahead of it before it reaches `main`.
 
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
+
+**0.1.9 was published on 20 December 2026 at 14:00 Singapore time** (tag `v0.1.9`; notes:
+[`docs/releases/v0.1.9.md`](docs/releases/v0.1.9.md)): windows and slabs, levels, the IFC export
+of walls, doors, windows and slabs, plan print of walls, doors, windows and hatches, and many
+more commands as Rhino 8 has them. Its remaining open issues stay in milestone **0.1.9**.
 
 **0.1.8 was published on 13 December 2026 at 21:17 Singapore time** (tag `v0.1.8` on `49981ae`;
 notes: [`docs/releases/v0.1.8.md`](docs/releases/v0.1.8.md)): the first walls and doors, and many more
