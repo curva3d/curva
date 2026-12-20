@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "curva-architecture"
 description = "Curva's building model: walls, doors and other OPO objects, and the one place that calls the OPO crates."
 version.workspace = true
