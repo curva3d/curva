@@ -1,0 +1,121 @@
+use super::*;
+use curva_document::Document;
+
+fn size() -> Size {
+    Size {
+        rise: 3000.0,
+        width: 1000.0,
+        going: None,
+    }
+}
+
+fn bounds(solids: &[Body]) -> ([f64; 3], [f64; 3]) {
+    solids
+        .iter()
+        .filter_map(|b| Shape::Body(b.clone()).bounds())
+        .reduce(|(lo, hi), (a, b)| {
+            (
+                std::array::from_fn(|k| lo[k].min(a[k])),
+                std::array::from_fn(|k| hi[k].max(b[k])),
+            )
+        })
+        .expect("a solid")
+}
+
+#[test]
+fn a_straight_stair_climbs_its_rise_along_its_path() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let mut v = values(size(), Style::Default, None);
+    v.insert("railing_left".to_owned(), json!(false));
+    let solids = solids(STRAIGHT, &path, &v, 1.0).expect("builds");
+    assert!(!solids.is_empty());
+    let (lo, hi) = bounds(&solids);
+    assert!((hi[2] - lo[2] - 3000.0).abs() < 1.0, "{lo:?} {hi:?}");
+    assert!(
+        (hi[1] - lo[1] - 1000.0).abs() < 1.0,
+        "1 m wide: {lo:?} {hi:?}"
+    );
+    assert!(hi[0] > 3000.0, "a run of metres: {hi:?}");
+}
+
+#[test]
+fn a_stair_is_turned_and_lifted_to_where_it_is_drawn() {
+    let mut v = values(size(), Style::Default, None);
+    v.insert("railing_left".to_owned(), json!(false));
+    let path = [[1000.0, 1000.0, 500.0], [1000.0, 5000.0, 500.0]];
+    let solids = solids(STRAIGHT, &path, &v, 1.0).expect("builds");
+    let (lo, hi) = bounds(&solids);
+    assert!(
+        (lo[2] - 500.0).abs() < 1.0 && (hi[2] - 3500.0).abs() < 1.0,
+        "{lo:?} {hi:?}"
+    );
+    // Along y, centred on x = 1000.
+    assert!(hi[1] - lo[1] > 3000.0, "{lo:?} {hi:?}");
+    assert!(
+        (lo[0] - 500.0).abs() < 1.0 && (hi[0] - 1500.0).abs() < 1.0,
+        "{lo:?} {hi:?}"
+    );
+}
+
+#[test]
+fn the_going_typed_sets_the_run() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let mut v = values(
+        Size {
+            going: Some(250.0),
+            ..size()
+        },
+        Style::Default,
+        None,
+    );
+    v.insert("railing_left".to_owned(), json!(false));
+    let treads = value(STRAIGHT, &path, &v, 1.0, "treads").expect("treads");
+    let run = value(STRAIGHT, &path, &v, 1.0, "run")
+        .expect("run")
+        .as_f64()
+        .expect("a number");
+    let n = treads.as_f64().expect("a number");
+    assert!((run - n * 0.25).abs() < 1e-6, "{run} {n}");
+}
+
+#[test]
+fn an_l_shaped_stair_turns_a_quarter() {
+    let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]];
+    let mut v = values(size(), Style::Default, Some(true));
+    v.insert("railing_outer".to_owned(), json!(false));
+    let solids = solids(L_SHAPED, &path, &v, 1.0).expect("builds");
+    let (lo, hi) = bounds(&solids);
+    assert!((hi[2] - lo[2] - 3000.0).abs() < 1.0, "{lo:?} {hi:?}");
+    assert!(hi[1] - lo[1] > 1500.0, "it turns left: {lo:?} {hi:?}");
+}
+
+#[test]
+#[ignore = "blocked on opo-format/library#209: OPO has no exact geometry for winders on a walkline stair yet"]
+fn a_walkline_stair_follows_its_walkline() {
+    let path = [
+        [0.0, 0.0, 0.0],
+        [2400.0, 0.0, 0.0],
+        [2400.0, 1800.0, 0.0],
+        [1200.0, 1800.0, 0.0],
+    ];
+    let mut v = values(size(), Style::Balanced, None);
+    v.insert("railing_left".to_owned(), json!(false));
+    v.insert("railing_right".to_owned(), json!(false));
+    let solids = solids(WALKLINE, &path, &v, 1.0).expect("builds");
+    let (lo, hi) = bounds(&solids);
+    assert!((hi[2] - lo[2]).abs() > 2000.0, "{lo:?} {hi:?}");
+    assert!(hi[1] > 1800.0 && hi[0] > 2400.0, "{lo:?} {hi:?}");
+}
+
+#[test]
+#[ignore = "blocked on opo-format/library#208: OPO has no exact geometry for the default railing step yet"]
+fn a_stair_object_in_a_document_is_built() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(crate::builder::rebuild));
+    let mut object =
+        OpoObject::new(STRAIGHT).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    object.values = values(size(), Style::Default, None);
+    let id = doc.add_opo(object);
+    doc.refresh_history();
+    assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+}
