@@ -61,7 +61,7 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         distance,
         axes,
         parallel: v.parallel,
-        lens: None,
+        lens: lens_of(v),
         style: None,
         hidden_layers: None,
         sun: None,
@@ -222,4 +222,51 @@ pub(super) fn opened_views(model: &Model, unit: Unit) -> Vec<SavedView> {
         .iter()
         .filter_map(|v| saved_view(v, scale))
         .collect()
+}
+
+#[cfg(test)]
+mod lens_tests {
+    use super::*;
+
+    /// Measured in Rhino 8 (#1020): the Perspective of a file saved with a 35 mm lens, and of one
+    /// with the standard 50 mm, as their frustums were written.
+    fn perspective(frustum: [f64; 6], parallel: bool) -> model::View {
+        model::View {
+            name: "Perspective".to_owned(),
+            location: [150.0, 40.0, 40.0],
+            direction: [-45.0, 65.0, -35.0],
+            up: [0.0, 0.0, 1.0],
+            target: [105.0, 105.0, 5.0],
+            parallel,
+            frustum,
+        }
+    }
+
+    #[test]
+    fn a_views_lens_comes_in_with_it() {
+        let wide = [
+            -23.959_159,
+            23.959_159,
+            -13.041_936,
+            13.041_936,
+            38.038_98,
+            50.648_67,
+        ];
+        let standard = [
+            -16.771_411,
+            16.771_411,
+            -9.129_355,
+            9.129_355,
+            38.038_98,
+            50.648_67,
+        ];
+        let lens = |frustum, parallel| {
+            saved_view(&perspective(frustum, parallel), 1.0)
+                .unwrap()
+                .lens
+        };
+        assert!((lens(wide, false).unwrap() - 35.0).abs() < 1e-3);
+        assert!((lens(standard, false).unwrap() - 50.0).abs() < 1e-3);
+        assert_eq!(lens(standard, true), None, "a flat view has no lens");
+    }
 }
