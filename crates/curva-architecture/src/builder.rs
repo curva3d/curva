@@ -68,18 +68,15 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
     })
 }
 
-/// What the objects out of date, and the walls and doors they change, now look like. A wall that
-/// cannot be built, or one of a type the builder does not know, keeps its copy.
-#[must_use]
-pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
-    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
-        FAILING.with(|failing| failing.borrow_mut().clear());
-        return Vec::new();
-    }
-    let mut walls = BTreeSet::new();
-    let mut floors = Vec::new();
-    let mut column_beams = Vec::new();
+/// Sorts the objects out of date: the walls to join (a stale door puts its wall here), the
+/// slabs and the column and beam members to rebuild on their own.
+fn stale_kinds(
+    doc: &Document,
+    stale: &[u64],
+    walls: &mut BTreeSet<u64>,
+    floors: &mut Vec<u64>,
+    column_beams: &mut Vec<u64>,
+) {
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -101,6 +98,21 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None => {}
         }
     }
+}
+
+/// What the objects out of date, and the walls and doors they change, now look like. A wall that
+/// cannot be built, or one of a type the builder does not know, keeps its copy.
+#[must_use]
+pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        return Vec::new();
+    }
+    let mut walls = BTreeSet::new();
+    let mut floors = Vec::new();
+    let mut column_beams = Vec::new();
+    stale_kinds(doc, stale, &mut walls, &mut floors, &mut column_beams);
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls

@@ -76,6 +76,25 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 17.0), (20.0, 17.0));
             pen.dot(2.0, 11.0);
         }
+        "column" => {
+            // A column seen from the front: its shaft between a base and a capital.
+            pen.path(&[(8.0, 4.0), (14.0, 4.0), (14.0, 18.0), (8.0, 18.0)], true);
+            pen.path(&[(5.0, 2.0), (17.0, 2.0), (17.0, 4.0), (5.0, 4.0)], true);
+            pen.path(
+                &[(5.0, 18.0), (17.0, 18.0), (17.0, 20.0), (5.0, 20.0)],
+                true,
+            );
+            pen.line_in((11.0, 4.0), (11.0, 18.0), pen.accent());
+        }
+        "beam" => {
+            // A beam's I-section seen end on: top and bottom flanges joined by the web.
+            pen.path(&[(4.0, 4.0), (18.0, 4.0), (18.0, 6.0), (4.0, 6.0)], true);
+            pen.path(&[(9.0, 6.0), (13.0, 6.0), (13.0, 16.0), (9.0, 16.0)], true);
+            pen.path(
+                &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
+                true,
+            );
+        }
         _ => return false,
     }
     true
