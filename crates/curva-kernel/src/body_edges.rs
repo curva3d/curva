@@ -229,11 +229,26 @@ mod tests {
     /// one copy, they are there for every copy of the shape.
     #[test]
     fn copies_place_their_shape_s_exact_edges_made_once_for_them_all() {
-        // A box with rounded edges: lines, arcs and the rounds' splines.
-        let edges: Vec<usize> = (0..12).collect();
-        let shape = Body::cuboid([0.0; 3], [4.0, 3.0, 2.0])
+        // A block with a straight front and side, a round back and a smoothly bowed side:
+        // lines and splines.
+        let back = Curve::Arc {
+            centre: [2.0, 3.0, 0.0],
+            radius: 2.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::PI,
+        };
+        let outline = crate::join_all(&[
+            Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap(),
+            Curve::line([4.0, 0.0, 0.0], [4.0, 3.0, 0.0]).unwrap(),
+            back,
+            Curve::interpolated(vec![[0.0, 3.0, 0.0], [-1.0, 1.5, 0.0], [0.0; 3]], false).unwrap(),
+        ])
+        .unwrap();
+        // One edge is rounded, for arcs beside the bowed side's splines.
+        let shape = Body::extruded(&outline, [0.0, 0.0, 1.0], 2.0, true)
             .unwrap()
-            .blended(&edges, 0.5, false)
+            .blended(&[3], 0.5, false)
             .unwrap();
         let alike = Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap();
         let copies = [
