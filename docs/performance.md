@@ -971,6 +971,24 @@ processor's work per frame barely moves (*Large* 15.7 to 16.1 ms off, 16.4 to 16
 time is the graphics card's, in Bevy's passes: its depth and normal prepasses, the occlusion and
 its denoising, and SMAA, all at full size. On a card without the five storage textures the layer
 needs, views draw as without it, at no cost.
+
+### Shadows' cost (20 December 2026, display-on-Bevy step 6, #226)
+
+What a style's Shadows layer costs: `--orbit-benchmark --shadows` draws the perspective view in Shaded
+with the layer on (the sun's shadows, #1001, #1078); the other views stay as they were. The same
+machine (RTX 3060, Vulkan), one release build, each scene run four times, layer off, on, on, off, no
+other stream building.
+
+| Scene | Time between frames (median), off | on | First picture from the model ready, off | on |
+|---|---|---|---|---|
+| *Medium* | 5.5, 5.5 ms | **6.7, 6.7 ms** | 0.8, 0.8 s | 0.9, 0.9 s |
+| *Large* | 21.7, 21.8 ms | **34.2, 34.2 ms** | 3.0, 2.8 s | 2.8, 3.0 s |
+| *Meshes* | 10.8, 10.8 ms | **22.4, 22.4 ms** | 11.8, 12.1 s | 11.9, 12.2 s |
+
+The layer adds 1.2 ms between frames on *Medium*, 12.5 ms on *Large* (46 to 29 frames a second) and
+11.6 ms on *Meshes*, which with it leaves the 16 ms target for *Meshes*; the first picture does not
+change. It is on only in a style that asks for it (the white study model), and the issue asks for it off on a baseline device. Edge smoothing's cost is in the
+Ambient occlusion table above (SMAA in place of four samples per pixel).
 ### Bevy readied while Curva opens (6 December 2026)
 
 Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts

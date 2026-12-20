@@ -10,7 +10,7 @@
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
 //! `--splines` and `--trees` change its counts of spline curves and tree instances, and
 //! `--wireframe` spins it in Wireframe rather than Shaded, and `--occlusion` in Shaded with the
-//! Ambient occlusion layer on.
+//! Ambient occlusion layer on, `--shadows` with the Shadows layer on.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -375,10 +375,11 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
     // Shaded with the Ambient occlusion layer on, kept in the model as a style of its own.
-    if benchmark.is_some_and(|scene| scene.occlusion) {
+    if let Some(scene) = benchmark.filter(|scene| scene.occlusion || scene.shadows) {
         let mut style = curva_document::style::ViewStyle::shaded();
-        style.name = "Shaded with ambient occlusion".to_owned();
-        style.occlusion.shown = true;
+        style.name = "Shaded with extra layers".to_owned();
+        style.occlusion.shown = scene.occlusion;
+        style.shadows.shown = scene.shadows;
         let name = style.name.clone();
         if doc.save_style(style).is_ok() {
             panes[PERSPECTIVE].set_style(&name);
@@ -688,6 +689,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 select: arguments.iter().any(|argument| argument == "--select"),
                 wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
                 occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
+                shadows: arguments.iter().any(|argument| argument == "--shadows"),
                 ..scene
             }
         })
