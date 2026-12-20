@@ -526,6 +526,7 @@ impl Curva {
                 ..self.snaps
             };
             let started = std::time::Instant::now();
+            benchmark.settle_snapping(&self.outlines);
             let _ = self.outlines.snap(
                 &self.panes[PERSPECTIVE].camera,
                 [400.0, 300.0],
@@ -533,9 +534,7 @@ impl Curva {
                 &every_snap,
                 Some([0.0; 3]),
             );
-            benchmark
-                .snapping
-                .push(started.elapsed().as_secs_f64() * 1000.0);
+            benchmark.note_snap(started);
             benchmark.select_step(&mut self.doc);
             if benchmark.record(ui, frame) {
                 benchmark.report(frame);
