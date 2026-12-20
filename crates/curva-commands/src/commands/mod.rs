@@ -1285,7 +1285,8 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout"
+                "CopyLayout",
+                "Column"
             ]
         );
     }
