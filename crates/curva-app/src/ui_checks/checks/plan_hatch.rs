@@ -54,71 +54,150 @@ pub(super) fn plan_hatch_check() -> Vec<Step> {
             "Ph6 a material with no hatch definition is named and draws its outline only",
             unhatched_material_named,
         ),
+        // A second wall of the same type, turning a corner at the first wall's end (item 5),
+        // and the Print panel's notice for a clipped wireframe detail (item 13).
+        Step::Command("wall"),
+        Step::Command("type"),
+        Step::Command("External cavity wall, brick / insulation / block"),
+        Step::Command("5000,0"),
+        Step::Command("5000,3000"),
+        Step::Command(""),
+        Step::Wait(6),
+        Step::Do("add a plan sheet at the joint", add_joint_sheet),
+        Step::Check(
+            "Ph7 two walls of one material keep their hatch lines through their joint",
+            walls_meet_at_joint,
+        ),
+        Step::Check(
+            "Ph8 the Print panel's notice is due only for shaded or ghosted details",
+            print_notice_rule,
+        ),
     ]
+}
+
+/// Adds an A4 sheet whose Top detail shows `target` at 1 to `denominator`, framed on the sheet
+/// by `frame` (`[x0, y0, x1, y1]`), cut at the height of `level[2]` by a clipping plane that
+/// keeps what stands below it (a plan). `level` is `[x0, y0, z, x1, y1]`. Returns the sheet id.
+fn add_plan_sheet(
+    c: &mut Curva,
+    name: &str,
+    target: [f64; 3],
+    denominator: f64,
+    frame: [f64; 4],
+    level: [f64; 5],
+) -> Result<u64, String> {
+    let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
+    let sheet = c.doc.add_layout(name.to_owned(), paper, true);
+    c.doc.set_space(Some(sheet));
+    let corners = vec![
+        [frame[0], frame[1], 0.0],
+        [frame[2], frame[1], 0.0],
+        [frame[2], frame[3], 0.0],
+        [frame[0], frame[3], 0.0],
+    ];
+    let frame = c
+        .doc
+        .add(Curve::polyline(corners, true).map_err(debug_text)?);
+    c.doc.add_detail(
+        sheet,
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target,
+            distance: 8000.0,
+            scale: Some(1.0 / denominator),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        },
+    );
+    c.doc.set_space(None);
+    let outline = vec![
+        [level[0], level[1], level[2]],
+        [level[3], level[1], level[2]],
+        [level[3], level[4], level[2]],
+        [level[0], level[4], level[2]],
+    ];
+    let plane = c
+        .doc
+        .add(Curve::polyline(outline, true).map_err(debug_text)?);
+    c.doc.add_clipping_plane(ClippingPlane {
+        frame: plane,
+        flipped: false,
+        views: vec![ClipView::Detail(frame)],
+        section: SectionFill::Solid([0.0; 3]),
+        hatch: None,
+    });
+    // A plan keeps what stands below its plane.
+    if c.doc
+        .plane_cut_of(plane)
+        .is_some_and(|cut| cut.keep[2] > 0.0)
+    {
+        c.doc
+            .change_clipping_plane(plane, |clip| clip.flipped = true);
+    }
+    Ok(sheet)
 }
 
 /// The wall's id and the two plan sheets' go in `run.ids`: the wall is the last object added.
 fn add_wall_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let wall = c.doc.state().objects.last().ok_or("no wall was made")?.id;
-    let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
     run.ids = vec![wall];
-    for (name, scale) in [("Plan 50", 0.02), ("Plan 100", 0.01)] {
-        let sheet = c.doc.add_layout(name.to_owned(), paper, true);
-        c.doc.set_space(Some(sheet));
-        let corners = vec![
-            [20.0, 20.0, 0.0],
-            [180.0, 20.0, 0.0],
-            [180.0, 180.0, 0.0],
-            [20.0, 180.0, 0.0],
-        ];
-        let frame = c
-            .doc
-            .add(Curve::polyline(corners, true).map_err(debug_text)?);
-        c.doc.add_detail(
-            sheet,
-            Detail {
-                frame,
-                projection: "Top".to_owned(),
-                target: [2500.0, 0.0, 0.0],
-                distance: 8000.0,
-                scale: Some(scale),
-                display: "Wireframe".to_owned(),
-                locked: false,
-                hidden_layers: Vec::new(),
-                look: None,
-            },
-        );
-        c.doc.set_space(None);
-        let level = vec![
-            [-1000.0, -2000.0, 1200.0],
-            [6000.0, -2000.0, 1200.0],
-            [6000.0, 2000.0, 1200.0],
-            [-1000.0, 2000.0, 1200.0],
-        ];
-        let plane = c.doc.add(Curve::polyline(level, true).map_err(debug_text)?);
-        c.doc.add_clipping_plane(ClippingPlane {
-            frame: plane,
-            flipped: false,
-            views: vec![ClipView::Detail(frame)],
-            section: SectionFill::Solid([0.0; 3]),
-            hatch: None,
-        });
-        // A plan keeps what stands below its plane.
-        if c.doc
-            .plane_cut_of(plane)
-            .is_some_and(|cut| cut.keep[2] > 0.0)
-        {
-            c.doc
-                .change_clipping_plane(plane, |clip| clip.flipped = true);
-        }
+    for (name, denominator) in [("Plan 50", 50.0), ("Plan 100", 100.0)] {
+        let sheet = add_plan_sheet(
+            c,
+            name,
+            [2500.0, 0.0, 0.0],
+            denominator,
+            [20.0, 20.0, 180.0, 180.0],
+            [-1000.0, -2000.0, 1200.0, 6000.0, 2000.0],
+        )?;
         run.ids.push(sheet);
     }
     Ok(format!("wall {wall}, two plan sheets"))
 }
 
+/// The second wall's id and the joint sheet's go in `run.ids` after the first three: the wall at
+/// index 3, the sheet at index 4.
+fn add_joint_sheet(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let wall = c
+        .doc
+        .state()
+        .objects
+        .last()
+        .ok_or("no second wall was made")?
+        .id;
+    if Some(&wall) == run.ids.first() {
+        return Err("the second wall was not made".to_owned());
+    }
+    let sheet = add_plan_sheet(
+        c,
+        "Plan joint",
+        JOINT_TARGET,
+        JOINT_DENOMINATOR,
+        [20.0, 20.0, 180.0, 180.0],
+        [-1000.0, -3000.0, 1200.0, 7000.0, 4000.0],
+    )?;
+    run.ids.push(wall);
+    run.ids.push(sheet);
+    Ok(format!("wall {wall} and the joint sheet {sheet}"))
+}
+
+/// The joint sheet's detail: the middle of the 20–180 mm frame is paper (100, 100); the detail
+/// shows the model at 1:50 centred on `JOINT_TARGET`, so the corner `JOINT_MODEL` lands beside it.
+const JOINT_TARGET: [f64; 3] = [4600.0, 400.0, 0.0];
+const JOINT_DENOMINATOR: f64 = 50.0;
+const JOINT_MODEL: [f64; 2] = [5000.0, 0.0];
+
 /// Plan sheet `number` (0 for 1:50, 1 for 1:100) of the wall as it prints.
 fn wall_drawing(c: &Curva, run: &UiChecks, number: usize) -> Result<LayoutDrawing, String> {
     let sheet = *run.ids.get(1 + number).ok_or("the sheets were not added")?;
+    sheet_drawing(c, sheet)
+}
+
+/// The sheet `sheet` as it prints.
+fn sheet_drawing(c: &Curva, sheet: u64) -> Result<LayoutDrawing, String> {
     let fields = FieldContext::default();
     layout_drawing(&c.doc, sheet, &fields, PrintColour::Display)
         .ok_or_else(|| "the sheet has no page".to_owned())
@@ -568,6 +647,124 @@ fn unhatched_material_named(
     )
 }
 
+/// The paper position of a model point on the joint sheet.
+fn joint_paper(p: [f64; 2]) -> [f64; 2] {
+    [
+        100.0 + (p[0] - JOINT_TARGET[0]) / JOINT_DENOMINATOR,
+        100.0 + (p[1] - JOINT_TARGET[1]) / JOINT_DENOMINATOR,
+    ]
+}
+
+/// Ph7: the second wall, of the same type, turns a corner where the first wall ends. Each wall's
+/// block hatch starts its pattern at the model origin, so the lines of both walls near the
+/// corner lie on one set of lines: every 45° and 135° line of the second wall lies a whole
+/// number of 2.8 mm paper steps from a line of the first.
+fn walls_meet_at_joint(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    let first = *run.ids.first().ok_or("no first wall")?;
+    let second = *run.ids.get(3).ok_or("no second wall")?;
+    let sheet = *run.ids.get(4).ok_or("no joint sheet")?;
+    let drawing = sheet_drawing(c, sheet)?;
+    let parts = parts_of(&drawing, &[first, second]);
+    let joint = joint_paper(JOINT_MODEL);
+    // Lines that pass within this many paper millimetres of the corner: every layer's band of
+    // both walls (each a few millimetres wide on paper) reaches this close to their joint.
+    let near_joint = |s: &Segment| distance_to_segment(joint, s) <= 8.0;
+    let mut said = Vec::new();
+    let mut ok = true;
+    for deg in [45.0_f64, 135.0] {
+        let t = deg.to_radians();
+        let (sin, cos) = t.sin_cos();
+        let offset = |s: &Segment| -s.a[0] * sin + s.a[1] * cos;
+        let lines: Vec<&Segment> = parts
+            .segs
+            .iter()
+            .filter(|s| near(angle(s), deg, 0.5) && near_joint(s))
+            .collect();
+        let offsets = |wall: u64| {
+            let mut values: Vec<f64> = lines
+                .iter()
+                .filter(|s| s.source == wall)
+                .map(|s| offset(s))
+                .collect();
+            values.sort_by(f64::total_cmp);
+            values.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+            values
+        };
+        let one = offsets(first);
+        let two = offsets(second);
+        let aligned = !one.is_empty()
+            && !two.is_empty()
+            && two.iter().all(|o| {
+                one.iter().any(|p| {
+                    let steps = ((o - p) / 2.8).round();
+                    (o - p - 2.8 * steps).abs() < 0.05
+                })
+            });
+        ok &= aligned;
+        said.push(format!(
+            "{deg:.0}°: first wall {} lines, second {} lines near the joint, aligned {aligned}",
+            one.len(),
+            two.len()
+        ));
+    }
+    verdict(ok, said.join("; "))
+}
+
+/// Ph8: the Print panel's notice is due only when a chosen detail prints differently from the
+/// screen. A clipped wireframe detail prints as it shows, so the two wall plans give no notice
+/// (#1245, #1341); a ghosted detail gives the notice text.
+fn print_notice_rule(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let wire = *run.ids.get(1).ok_or("the 1:50 plan sheet is missing")?;
+    let quiet = crate::panels::print::print_notice(&c.doc, &[wire]);
+    let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
+    let ghost = c.doc.add_layout("Ghosted plan".to_owned(), paper, true);
+    c.doc.set_space(Some(ghost));
+    let corners = vec![
+        [20.0, 20.0, 0.0],
+        [180.0, 20.0, 0.0],
+        [180.0, 180.0, 0.0],
+        [20.0, 180.0, 0.0],
+    ];
+    let frame = c
+        .doc
+        .add(Curve::polyline(corners, true).map_err(debug_text)?);
+    c.doc.add_detail(
+        ghost,
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [2500.0, 0.0, 0.0],
+            distance: 8000.0,
+            scale: Some(0.02),
+            display: "Ghosted".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        },
+    );
+    c.doc.set_space(None);
+    let shown = crate::panels::print::print_notice(&c.doc, &[ghost]);
+    let both = crate::panels::print::print_notice(&c.doc, &[wire, ghost]);
+    let text = shown.map(|key| c.text.render(&Message::new(key)));
+    let ok = quiet.is_none()
+        && shown == Some("ui.print.differs")
+        && both == Some("ui.print.differs")
+        && text
+            .as_deref()
+            .is_some_and(|t| t.to_lowercase().contains("print differently"));
+    verdict(
+        ok,
+        format!(
+            "clipped wireframe notice {quiet:?}; ghosted notice {shown:?} (\"{}\"); both {both:?}",
+            text.unwrap_or_default()
+        ),
+    )
+}
+
 // ---- Reading a sheet's marks ----
 
 /// The straight lines, dots and fills (a point of each, and its colour) a sheet draws for one
@@ -583,16 +780,24 @@ struct Parts {
 struct Segment {
     a: [f64; 2],
     b: [f64; 2],
+    /// The object the mark came from.
+    source: u64,
 }
 
-/// What a sheet draws, by source object.
+/// What a sheet draws for one source object.
 fn parts(drawing: &LayoutDrawing, source: u64) -> Parts {
+    parts_of(drawing, &[source])
+}
+
+/// What a sheet draws for the source objects in `sources`.
+fn parts_of(drawing: &LayoutDrawing, sources: &[u64]) -> Parts {
     let mut parts = Parts::default();
     for mark in &drawing.page.marks {
         match mark {
             Mark::Line {
                 points, source: s, ..
-            } if *s == Some(source) => {
+            } if s.is_some_and(|id| sources.contains(&id)) => {
+                let source = s.unwrap_or_default();
                 // A dot is a mark of one point (or two equal ones); a longer mark, closed or
                 // open, is a run of straight pieces.
                 if points.len() <= 2 {
@@ -600,12 +805,20 @@ fn parts(drawing: &LayoutDrawing, source: u64) -> Parts {
                         if (b[0] - a[0]).hypot(b[1] - a[1]) < 1e-6 {
                             parts.dots.push(*a);
                         } else {
-                            parts.segs.push(Segment { a: *a, b: *b });
+                            parts.segs.push(Segment {
+                                a: *a,
+                                b: *b,
+                                source,
+                            });
                         }
                     }
                 } else {
                     for w in points.windows(2) {
-                        parts.segs.push(Segment { a: w[0], b: w[1] });
+                        parts.segs.push(Segment {
+                            a: w[0],
+                            b: w[1],
+                            source,
+                        });
                     }
                 }
             }
@@ -613,7 +826,7 @@ fn parts(drawing: &LayoutDrawing, source: u64) -> Parts {
                 contours,
                 colour,
                 source: s,
-            } if *s == Some(source) => {
+            } if s.is_some_and(|id| sources.contains(&id)) => {
                 if let Some(p) = contours.first().and_then(|c| c.first()) {
                     parts.fills.push((*p, *colour));
                 }
@@ -642,6 +855,20 @@ fn angle(s: &Segment) -> f64 {
 
 fn midpoint(s: &Segment) -> [f64; 2] {
     [(s.a[0] + s.b[0]) / 2.0, (s.a[1] + s.b[1]) / 2.0]
+}
+
+/// The shortest distance from `p` to the segment.
+fn distance_to_segment(p: [f64; 2], s: &Segment) -> f64 {
+    let (dx, dy) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    let length2 = dx * dx + dy * dy;
+    let along = if length2 <= 0.0 {
+        0.0
+    } else {
+        (((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / length2).clamp(0.0, 1.0)
+    };
+    let x = s.a[0] + along * dx;
+    let y = s.a[1] + along * dy;
+    (p[0] - x).hypot(p[1] - y)
 }
 
 fn near(a: f64, b: f64, tolerance: f64) -> bool {
