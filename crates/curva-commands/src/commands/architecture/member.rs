@@ -124,7 +124,7 @@ impl Recipe for Column {
         choices(option)
     }
 
-    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
