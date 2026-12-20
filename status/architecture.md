@@ -36,10 +36,11 @@ handover, this scheduled session (cron) only finished open pull requests.
 - **#1347** (columns and beams; contains step 1 and the session's step 2 — the PR title still says
   step 1): fixed `rustfmt`, the unused `Context` in `Column::steps`, Column and Beam icons in the
   architecture icons file (the function was split under the 80-line limit), Column in the `co`
-  completion test list, the reference rows (no backticks round `IfcColumn` and the spec path; `Undo`
-  listed), and `builder::rebuild` split under 80 lines. Reference, completion and size tests pass
-  locally; CI was running at the time of writing. It still inherits the two opo-rs-bump failures
-  above until #1346 is resolved.
+  completion test list, the reference rows (every option listed under In Curva, no backticks round
+  `IfcColumn` and the spec path), and `builder::rebuild` split under 80 lines. A run of CI showed
+  only the Beam row left wrong (fixed now) and the two opo-rs-bump failures below; CI was running
+  again at the time of writing. It still inherits the two opo-rs-bump failures above until #1346
+  is resolved.
 - This page merges `main` in and replaces the 19 December page on #1324.
 
 **Ready to queue (a scheduled session cannot add to the merge queue):** #1348, #1335 (columns and
