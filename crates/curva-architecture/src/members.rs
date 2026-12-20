@@ -1,0 +1,221 @@
+//! Columns and beams (spec `docs/specs/columns-and-beams.md`, step 1): OPO's `IfcColumn` and
+//! `IfcBeam` class templates, the `linear` archetype, a profile swept along a path of two 3D
+//! points. Built into Curva as the wall and the slab are; Curva does not change OPO.
+//!
+//! The path is the member's axis: a beam runs from its first point to its second, a column
+//! stands on its first point and reaches up to its second. Lengths in the values are metres in
+//! OPO, as elsewhere; here they come in the model's unit and are converted.
+
+use crate::convert::{self, MM, Report};
+use crate::walls::{Detail, WallError, built_in, cached, failed};
+use curva_kernel::{Body, Point};
+use opo_engine::{Evaluated, Library, Object};
+use serde_json::{Map, Value, json};
+
+/// The type key of the built-in beam.
+pub const BEAM_TYPE: &str = "IfcBeam";
+/// The type key of the built-in column.
+pub const COLUMN_TYPE: &str = "IfcColumn";
+
+/// The name of the input that holds the member's path.
+pub const PATH: &str = "path";
+
+/// The OPO library's beam (class template `IfcBeam`, CC0-1.0).
+const BEAM_OBJECT: &[u8] = include_bytes!("../assets/IfcBeam/object.ifcx");
+/// The OPO library's column (class template `IfcColumn`, CC0-1.0).
+const COLUMN_OBJECT: &[u8] = include_bytes!("../assets/IfcColumn/object.ifcx");
+
+/// Which of the two members.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A column, standing on its first point.
+    Column,
+    /// A beam, from its first point to its second.
+    Beam,
+}
+
+impl Kind {
+    /// The type key of this member's OPO object.
+    #[must_use]
+    pub fn type_key(self) -> &'static str {
+        match self {
+            Kind::Column => COLUMN_TYPE,
+            Kind::Beam => BEAM_TYPE,
+        }
+    }
+}
+
+/// The built-in beam type, loaded once.
+pub(crate) fn beam_type() -> Result<&'static (Library, Object), WallError> {
+    static BEAM: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&BEAM, || built_in(BEAM_TYPE, BEAM_OBJECT))
+}
+
+/// The built-in column type, loaded once.
+pub(crate) fn column_type() -> Result<&'static (Library, Object), WallError> {
+    static COLUMN: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&COLUMN, || built_in(COLUMN_TYPE, COLUMN_OBJECT))
+}
+
+/// A member's path as OPO takes it: its two points in metres, in the model's unit converted.
+fn path(points: [Point; 2], unit: f64) -> Value {
+    let metres = |v: f64| v * unit / MM;
+    Value::Array(
+        points
+            .iter()
+            .map(|p| json!([metres(p[0]), metres(p[1]), metres(p[2])]))
+            .collect(),
+    )
+}
+
+/// OPO's evaluation of a member along `points` with its own `values`.
+fn evaluate(
+    kind: Kind,
+    points: [Point; 2],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
+    let (library, object) = match kind {
+        Kind::Column => column_type()?,
+        Kind::Beam => beam_type()?,
+    };
+    let mut inputs = Map::new();
+    inputs.insert(PATH.to_owned(), path(points, unit));
+    object
+        .evaluate(library, values, &inputs, None)
+        .map_err(failed)
+}
+
+/// The solids of a member along `points`, in the model's unit, where they stand. `values` are
+/// the member's own settings (its profile, sizes, justification, roll and extensions) and `unit`
+/// the model's unit in millimetres.
+///
+/// # Errors
+///
+/// When the path is not one OPO accepts (two distinct points), or a solid cannot be made.
+pub fn solids(
+    kind: Kind,
+    points: [Point; 2],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    let evaluated = evaluate(kind, points, values, unit)?;
+    // OPO's solids come in millimetres, in the model's frame: scale them to the model's unit.
+    let mut to_model = [[0.0; 4]; 4];
+    for (i, row) in to_model.iter_mut().enumerate().take(3) {
+        row[i] = 1.0 / unit;
+    }
+    to_model[3] = [0.0, 0.0, 0.0, 1.0];
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
+        let body = convert::body(&part.body, &mut report).map_err(failed)?;
+        if let Some(body) = body {
+            solids.push(body.transformed(to_model).map_err(failed)?);
+        }
+    }
+    Ok(solids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::Shape;
+
+    fn measured(solids: &[Body]) -> (f64, [f64; 3], [f64; 3]) {
+        let volume: f64 = solids.iter().map(|b| b.volume().expect("a solid")).sum();
+        let bounds: Vec<_> = solids
+            .iter()
+            .filter_map(|b| Shape::Body(b.clone()).bounds())
+            .collect();
+        let mut low = [f64::MAX; 3];
+        let mut high = [f64::MIN; 3];
+        for (l, h) in &bounds {
+            for i in 0..3 {
+                low[i] = low[i].min(l[i]);
+                high[i] = high[i].max(h[i]);
+            }
+        }
+        (volume, low, high)
+    }
+
+    fn near(a: f64, b: f64, tol: f64) -> bool {
+        (a - b).abs() <= tol
+    }
+
+    #[test]
+    fn a_default_column_is_300_square_and_3_m_high_on_its_base() {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.3));
+        values.insert("depth".into(), json!(0.3));
+        let solids = solids(
+            Kind::Column,
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]],
+            &values,
+            1.0,
+        )
+        .expect("builds");
+        let (volume, low, high) = measured(&solids);
+        assert!(near(volume, 300.0 * 300.0 * 3000.0, 1e3), "{volume}");
+        assert!(
+            near(low[2], 0.0, 1e-3) && near(high[2], 3000.0, 1e-3),
+            "{low:?} {high:?}"
+        );
+    }
+
+    #[test]
+    fn a_beam_runs_from_its_first_point_to_its_second() {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.3));
+        values.insert("depth".into(), json!(0.3));
+        let solids = solids(
+            Kind::Beam,
+            [[0.0, 0.0, 3000.0], [6000.0, 0.0, 3000.0]],
+            &values,
+            1.0,
+        )
+        .expect("builds");
+        let (volume, low, high) = measured(&solids);
+        assert!(near(volume, 300.0 * 300.0 * 6000.0, 1e3), "{volume}");
+        assert!(
+            near(low[0], 0.0, 1e-3) && near(high[0], 6000.0, 1e-3),
+            "{low:?} {high:?}"
+        );
+        // By default the section hangs under its line: its top is on the axis, so it runs
+        // from 2700 to 3000 mm, and it is centred across the line in plan.
+        assert!(
+            near(low[2], 2700.0, 1.0) && near(high[2], 3000.0, 1.0),
+            "{low:?} {high:?}"
+        );
+        assert!(
+            near(low[1], -150.0, 1.0) && near(high[1], 150.0, 1.0),
+            "{low:?} {high:?}"
+        );
+    }
+
+    #[test]
+    fn a_circular_column_is_a_cylinder() {
+        let mut values = Map::new();
+        values.insert("profile_kind".into(), json!("circle"));
+        values.insert("width".into(), json!(0.3));
+        let solids = solids(
+            Kind::Column,
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]],
+            &values,
+            1.0,
+        )
+        .expect("builds");
+        let (volume, _, _) = measured(&solids);
+        let expected = std::f64::consts::PI * 150.0 * 150.0 * 3000.0;
+        assert!(
+            near(volume, expected, expected * 0.02),
+            "{volume} vs {expected}"
+        );
+    }
+
+    #[test]
+    fn a_path_of_one_point_is_refused() {
+        let values = Map::new();
+        assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
+    }
+}
