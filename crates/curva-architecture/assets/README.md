@@ -17,3 +17,8 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `stairs/library/objects/{stair-straight,stair-l-shaped,stair-walkline,railing-guard}/object.ifcx`: the
+  OPO library's three stairs and the railing they nest, built with `opo build` from
+  `opo-format/library` at 03b50de (the `IfcStair` and `IfcStairFlight` class templates made first with `opo generate`)
+  with `opo-rs` at 8de6420. CC0-1.0. They share one library folder, since a stair names its railing by
+  its place in the library. Their rule set layers (`layers/`) are not built in.
