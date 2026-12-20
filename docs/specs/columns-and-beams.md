@@ -1,6 +1,6 @@
 # Columns and beams
 
-Status: **proposed, waiting for the owner's approval**.
+Status: **approved by the owner, 20 December 2026**.
 Milestone M4 (`docs/architecture.md`). Follows `opo-walls-and-doors.md`, `levels.md`,
 `windows.md` and `slabs.md`.
 
