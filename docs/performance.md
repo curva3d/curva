@@ -923,6 +923,31 @@ frame (0.7 to 2 s; #1014 makes Bevy's share of it 135 ms from 470 by readying it
 Curva opens). With #963 it should be well under 5 s. A stricter clock, from the window opening,
 would make it a target for opening speed, under #476.
 
+### Scorecard again on main (20 December 2026, display-on-Bevy step 5, #227)
+
+The same scenes and the same machine as the scorecard above (RTX 3060, Vulkan; a release build with
+line tables only), on main with the speed fixes of #1182, #1190 and #1262. One run each, other
+streams not building. Rhino's figures are those measured on 16 November, not measured again.
+
+| Scene | Target | Measured now | Rhino 8 | Met |
+|---|---|---|---|---|
+| *Medium* | Faster than Rhino (about 10 ms) | 5.8 ms between frames (99th percentile 7.2 ms) | about 10 ms | Yes |
+| *Large*, speed | Faster than Rhino (about 167 ms) | 21.8 ms between frames (99th percentile 24.0 ms) | about 167 ms | Yes |
+| *Large*, graphics card | At or below before Bevy | Curva's lines 17.4 ms (16.4 ms on 7 December) | | Within a run's noise, to watch |
+| *Large*, **first picture** | Under 5 s | **2.8 s** from the model being ready, 5.6 s from the window opening | | **Yes** (was 4.8 to 5.1 s) |
+| *Meshes*, speed | Under 16 ms per frame | 11.6 ms between frames (99th percentile 15.6 ms) | | Yes |
+
+Not measured this time: graphics memory (nothing uploaded has changed), *Far*, selecting and lines,
+which their own tests keep.
+
+**The benchmark waits for the snapping trees on its first snap.** Since #1262 a snap no longer waits
+for the trees but tries every place in turn while they are made, which on *Meshes* (1.4 million
+places) takes about 20 ms a snap for the six seconds the trees need. The benchmark measures a
+settled window, so its first snap now waits as every snap used to (`Outlines::wait_for_snapping`);
+*Meshes*' first snap reports 6.1 s. Without that wait the benchmark read 27 ms between frames on
+*Meshes*, which was the six seconds of building, not the steady state. A person gets 20 ms frames
+for six seconds where they used to get one frozen frame of six seconds.
+
 ## Ambient occlusion's cost (6 December 2026, display-on-Bevy step 6, #226)
 
 What a style's Ambient occlusion layer costs on the views Bevy draws (#1027): Bevy's
