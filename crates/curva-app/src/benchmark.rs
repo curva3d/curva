@@ -475,6 +475,8 @@ pub(crate) struct BenchmarkScene {
     /// Whether the orbited view's Shaded style shows its Ambient occlusion layer
     /// (`--occlusion`), to measure what the layer costs.
     pub(crate) occlusion: bool,
+    /// Whether it shows its Shadows layer (`--shadows`), to measure what the layer costs.
+    pub(crate) shadows: bool,
     /// A small two-storey building with trees, for pictures of visualisation styles.
     pub(crate) building: bool,
     /// A small house with walls, openings, a table and a stair, for cut drawings.
@@ -495,6 +497,7 @@ impl BenchmarkScene {
             select: false,
             wireframe: false,
             occlusion: false,
+            shadows: false,
             building: false,
             house: false,
         };
@@ -565,6 +568,19 @@ impl Benchmark {
             model_ready: Some(std::time::Instant::now()),
             ..Self::default()
         }
+    }
+
+    /// Before the first snap, waits for the trees snapping searches, so that the frames after it
+    /// are a settled window's: a person's snap does not wait for them (#1182).
+    pub(crate) fn settle_snapping(&self, outlines: &Outlines) {
+        if self.snapping.is_empty() {
+            outlines.wait_for_snapping();
+        }
+    }
+
+    /// Notes how long a snap, started at `started`, took.
+    pub(crate) fn note_snap(&mut self, started: std::time::Instant) {
+        self.snapping.push(started.elapsed().as_secs_f64() * 1000.0);
     }
 
     /// Notes one frame. Returns whether enough have been seen.
@@ -705,6 +721,7 @@ mod tests {
             select: false,
             wireframe: false,
             occlusion: false,
+            shadows: false,
             building: false,
             house: false,
         }

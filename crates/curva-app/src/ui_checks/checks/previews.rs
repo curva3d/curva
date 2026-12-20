@@ -48,11 +48,26 @@ pub(super) fn preview_drawn(
         .iter()
         .find_map(|body| body.bounds().ok())
         .map_or(0.0, |(low, high)| high[2] - low[2]);
+    // In a model full of lines the pointer can snap to the end of one at the base's own level
+    // (object snaps stay on: they are part of what a preview costs, #1002). The height is then
+    // flat, and the preview is its curves with no body.
+    let flat =
+        c.last_aim.is_some_and(|aim| aim[2].abs() < 1e-6) && !c.doc.state().objects.is_empty();
+    let drawn = if flat {
+        curves > 0
+    } else {
+        bodies.len() == 1 && height > 1.0
+    };
     verdict(
-        bodies.len() == 1 && height > 1.0,
+        drawn,
         format!(
-            "{curves} curves and {} bodies; the body is {height:.1} high; aimed at {:?}",
+            "{curves} curves and {} bodies; the body is {height:.1} high{}; aimed at {:?}",
             bodies.len(),
+            if flat {
+                " (the pointer snapped to a point at the base's level)"
+            } else {
+                ""
+            },
             c.last_aim
         ),
     )
