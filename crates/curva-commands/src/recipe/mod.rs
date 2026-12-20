@@ -129,6 +129,8 @@ pub enum Edit {
     UnlockAll,
     /// Puts these objects in one new group.
     Group(Vec<u64>),
+    /// Puts the objects just made in new groups: these many in each, in the order made.
+    GroupNew(Vec<usize>),
     /// Breaks up the groups of these objects.
     Ungroup(Vec<u64>),
     /// Makes the groups of these objects one group with this name; a group already called that

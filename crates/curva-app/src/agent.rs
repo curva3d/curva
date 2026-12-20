@@ -222,6 +222,10 @@ impl Curva {
             };
             self.agents.agent_seen = Some(std::time::Instant::now());
             if let Some(line) = curva_mcp::needs_approval(&request.message) {
+                // So the agent knows why there is no answer yet.
+                let _ = request
+                    .answer
+                    .send(Some(curva_mcp::waiting_for_approval(&line)));
                 self.agents.waiting_approval = Some((request, line));
             } else {
                 self.answer_agent(&request);

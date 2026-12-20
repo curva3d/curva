@@ -105,4 +105,66 @@ mod tests {
                 .all(|p| p[2].abs() < 1e-9)
         );
     }
+
+    #[test]
+    fn contour_can_group_the_sections_of_each_plane() {
+        // Rhino 8, -Contour GroupObjectsByContourPlane=Yes on two boxes side by side: one group
+        // for each plane, holding the sections of both.
+        let mut doc = Document::default();
+        let cuboid = |x: f64| Body::cuboid([x, 0.0, 0.0], [x + 2.0, 2.0, 2.0]).unwrap();
+        let both = [doc.add_body(cuboid(0.0)), doc.add_body(cuboid(5.0))];
+        doc.select(&both);
+        let typed = [
+            "contour",
+            "GroupObjectsByContourPlane",
+            "0,0,0",
+            "0,0,1",
+            "1",
+        ];
+        run(&mut doc, &typed);
+        let groups: Vec<_> = doc.state().objects[2..].iter().map(|o| o.group).collect();
+        assert_eq!(groups.len(), 6);
+        for plane in groups.chunks(2) {
+            assert!(plane[0].is_some() && plane[0] == plane[1], "{groups:?}");
+        }
+        assert!(
+            groups[0] != groups[2] && groups[2] != groups[4],
+            "{groups:?}"
+        );
+    }
+
+    #[test]
+    fn a_plane_with_one_curve_is_left_out_of_any_group() {
+        // Rhino 8: boxes 0 to 2 and 1 to 4 high, one group for each plane holding several curves,
+        // and none for a plane holding one.
+        let mut doc = Document::default();
+        let low = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let high = doc.add_body(Body::cuboid([5.0, 0.0, 1.0], [2.0, 2.0, 3.0]).unwrap());
+        doc.select(&[low, high]);
+        run(
+            &mut doc,
+            &[
+                "contour",
+                "GroupObjectsByContourPlane",
+                "0,0,0",
+                "0,0,1",
+                "1",
+            ],
+        );
+        let made: Vec<_> = doc.state().objects[2..]
+            .iter()
+            .map(|o| (o.curve().unwrap().sample().unwrap()[0][2].round(), o.group))
+            .collect();
+        let mut lone = 0;
+        for (z, group) in &made {
+            let same = made.iter().filter(|(other, _)| other == z).count();
+            lone += usize::from(same == 1);
+            assert_eq!(group.is_some(), same > 1, "{made:?}");
+            assert!(
+                made.iter().filter(|(o, _)| o == z).all(|(_, g)| g == group),
+                "{made:?}"
+            );
+        }
+        assert_eq!(lone, 3, "{made:?}");
+    }
 }

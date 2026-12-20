@@ -19,7 +19,8 @@
 //!   is deleted.
 //! - **Quads:** the ratio is `Mesh::rhino_face_aspect_ratios`' (curva3d/curva#1277): the quad is cut
 //!   along its shorter diagonal and the larger ratio of the two triangles taken. A square is 2.
-//! - **Order and count:** as CollapseMeshFacesByArea: from the last face, counting the faces that went.
+//! - **Order and count:** as CollapseMeshFacesByArea: chosen once, taken in order, counting the faces
+//!   that went.
 //! - Polygons of more than four corners are left alone.
 
 use crate::Mesh;
@@ -27,7 +28,7 @@ use crate::mesh_collapse_common::with_faces_closed;
 
 impl Mesh {
     /// The mesh with each triangle and quad collapsed whose aspect ratio is at least `aspect_ratio`,
-    /// tried from the last face, and the number of faces that went. `None` when no faces are left, so
+    /// chosen once, and the number of faces that went. `None` when no faces are left, so
     /// the object is deleted, as Rhino does with an empty mesh. See the module notes.
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-aspect-ratio

@@ -30,7 +30,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Sketch | done |  |
 | Circle | partly | Options to come: `Deformable`, `Radius`, `AroundCurve`, `FitPoints`, `Tangent`, `Vertical`, `Orientation`, `Circumference`, `Area` |
 | Arc | partly | Options to come: `Center`, `Tilted`, `Length`, `Midpoint`, `Deformable`, `Direction`, `ThroughPoint`, `Tangent`, `Extension` |
-| Ellipse | partly | Options to come: `Deformable`, `Vertical`, `FromFoci`, `MarkFoci`, `AroundCurve` |
+| Ellipse | partly | Options to come: `Deformable`, `Vertical`, `AroundCurve` |
 | Rectangle | partly | Options to come: `EdgeMidpoint`, `Vertical`, `AroundCurve` |
 | Polygon | partly | `Mode`, `Edge` (with `Flip`) and `Star` as Rhino 8 measured (#931). Options to come: `Vertical`, `AroundCurve` |
 | Point | done | |
@@ -43,7 +43,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Slot | partly | Options to come: `Vertical` |
 | TweenCurves | partly | Options to come: `Number`, `OutputLayer`, `MatchMethod`, `SampleNumber`, `Flip` |
 | BlendCrv | partly | Joins the nearest ends; `G3`, `G4` and `Edges` to come |
-| Divide | partly | Options to come: `Length`, `EqualChordLength`, `Split`, `DeleteRemainder`, `MarkEnds`, `GroupOutput` |
+| Divide | partly | Options to come: `EqualChordLength`, `DeleteRemainder` |
 | Offset | partly | Options to come: `Tolerance`, `InCPlane`. `Trim` (on by default, as Rhino's) takes away the loops that an open curve's offset crosses itself with. Typed off, Curva keeps today's output, which is not Rhino's off: Rhino's keeps the loops, and the spikes on a step too. A closed curve that crosses itself is not trimmed by Curva. For two 3 m rooms joined by a 200 wide passage, offset 150 inward, Rhino and Curva both give two closed curves, one per room; other closed shapes are not measured yet. `Loose` for lines and polylines only, not with a round `Cap`; a `Loose` copy is not trimmed by Curva, and Rhino's is the same with `Trim` on or off (for the bow, both give 36.56, as Curva's does). Where an offset leaves nothing, Curva refuses with "that distance is too large for this curve"; Rhino gives nothing, with no message |
 | OffsetMultiple | partly | Options to come: none. As Rhino's does, an open curve's copy always loses the loops it crosses itself with; there is no `Trim` option here |
 | OffsetCrvOnSrf | partly | The offset curve is refitted through 49 points on the surface |
@@ -53,7 +53,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Project | partly | Along the construction plane's normal; `Loose` to come |
 | Pull | partly | The curve refitted through pulled points (48 a curve) |
 | ProjectToCPlane | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
-| Contour | partly | Options to come: `GroupOutput`, `JoinCurves` |
+| Contour | done | |
 | Section | done |  |
 | Intersect | done |  |
 | DupEdge | done | |
@@ -79,7 +79,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | PointsOn | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | PointsOff | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
 | SetPt | partly | Options to come: `Alignment`. `Copy` is in and repeats until Enter |
-| Smooth | partly | Options to come: `SmoothX`, `SmoothY`, `SmoothZ`, `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
+| Smooth | partly | Options to come: `FixBoundaries`, `CoordinateSystem`, `SmoothFactor`, `Steps` |
 | Fair | done |  |
 | Dir | partly | Options to come: `FlipAll`, `UReverse`, `VReverse`, `SwapUV` |
 | Flip | partly | Some of Rhino's steps differ (see `rhino-reference.md`) |
@@ -130,8 +130,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | Box | partly | Options to come: `Diagonal`, `3Point`, `EdgeMidpoint`, `Vertical` |
 | Sphere | partly | Options to come: `3Point`, `Tangent`, `AroundCurve`, `4Point`, `FitPoints` |
 | Cylinder | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
-| Cone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
-| TruncatedCone | partly | Options to come: `DirectionConstraint`, `Solid`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
+| Cone | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
+| TruncatedCone | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Torus | partly | Options to come: `Vertical`, `2Point`, `3Point`, `Tangent`, `AroundCurve`, `Diameter`, `FixInnerRadius` |
 | Tube | partly | Options to come: `DirectionConstraint`, `Cap` |
 | Pyramid | partly | Options to come: `Edge`, `Vertical` |

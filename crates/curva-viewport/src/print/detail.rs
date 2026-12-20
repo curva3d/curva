@@ -79,8 +79,13 @@ pub(super) fn detail_marks(
         Some(lines) => hidden_marks(state, camera, &cut, &lines, placing, colour_mode, marks),
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
+    let placing = Placing {
+        project: placing.project,
+        frame: placing.frame,
+        cuts: &cuts,
+    };
     for (object, layer) in others {
-        marks_of(state, object, layer, placing, fields, colour_mode, marks);
+        marks_of(state, object, layer, &placing, fields, colour_mode, marks);
     }
     unhatched
 }
@@ -95,7 +100,13 @@ fn cut_model<'a>(
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+    // A clipping plane's own rectangle is not printed, as Rhino prints by default.
+    let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
+    for entry in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !is_plane(o.id))
+    {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;
@@ -513,6 +524,132 @@ mod tests {
                     .any(|mark| matches!(mark, Mark::Fill { source: Some(s), .. } if *s == block)),
                 "{display}: no section fill"
             );
+        }
+    }
+
+    #[test]
+    fn a_clipped_detail_cuts_a_meshs_lines() {
+        let mut doc = Document::default();
+        let frame = curva_mesh::Frame {
+            origin: [0.0; 3],
+            ..curva_mesh::Frame::world()
+        };
+        let mesh = curva_mesh::Mesh::mesh_plane(&frame, [1000.0, 1000.0], [2, 2]);
+        let mesh = doc.add_shape(Shape::Mesh(mesh));
+        let (sheet, detail) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let whole: Vec<f64> = xs_of(&printed(&doc, sheet), mesh);
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [250.0, -2000.0, -100.0],
+                    [250.0, 2000.0, -100.0],
+                    [250.0, 2000.0, 100.0],
+                    [250.0, -2000.0, 100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(detail)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[0] < 0.0) {
+            doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+        }
+        let cut = xs_of(&printed(&doc, sheet), mesh);
+        let least = |xs: &[f64]| xs.iter().copied().fold(f64::INFINITY, f64::min);
+        let most = |xs: &[f64]| xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        // At 1:100 with the model's origin at 100 mm, x = 250 is at 102.5 mm.
+        assert!(least(&whole) < 102.0, "{whole:?}");
+        assert!((least(&cut) - 102.5).abs() < 1e-6, "{cut:?}");
+        assert!((most(&cut) - most(&whole)).abs() < 1e-6, "{cut:?}");
+    }
+
+    #[test]
+    fn a_clipped_detail_cuts_a_block_copys_lines() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0, 500.0, 0.0], [1000.0, 500.0, 0.0]).unwrap());
+        let (_, copy) = doc.define_block("Rail".to_owned(), [0.0; 3], &[line]);
+        let (sheet, detail) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let whole = xs_of(&printed(&doc, sheet), copy);
+        assert!(!whole.is_empty(), "the copy prints nothing");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [250.0, -2000.0, -100.0],
+                    [250.0, 2000.0, -100.0],
+                    [250.0, 2000.0, 100.0],
+                    [250.0, -2000.0, 100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(detail)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[0] < 0.0) {
+            doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+        }
+        let cut = xs_of(&printed(&doc, sheet), copy);
+        let least = |xs: &[f64]| xs.iter().copied().fold(f64::INFINITY, f64::min);
+        // At 1:100 with the model's origin at 100 mm, x = 250 is at 102.5 mm.
+        assert!(least(&whole) < 102.0, "{whole:?}");
+        assert!((least(&cut) - 102.5).abs() < 1e-6, "{cut:?}");
+    }
+
+    /// The x of every point of the lines `object` prints.
+    fn xs_of(marks: &[Mark], object: u64) -> Vec<f64> {
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    source: Some(s),
+                    ..
+                } if *s == object => Some(points.iter().map(|p| p[0])),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn a_clipping_planes_own_rectangle_is_not_printed() {
+        let mut doc = Document::default();
+        let (sheet, frame) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let (other, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-500.0, -500.0, 100.0],
+                    [500.0, -500.0, 100.0],
+                    [500.0, 500.0, 100.0],
+                    [-500.0, 500.0, 100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        // Neither in the detail it cuts nor in one it does not.
+        for sheet in [sheet, other] {
+            let shown = line_sources(&printed(&doc, sheet));
+            assert!(!shown.contains(&plane), "{shown:?}");
         }
     }
 
