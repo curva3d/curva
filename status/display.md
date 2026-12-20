@@ -7,6 +7,25 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 21 December 2026
+
+**Done**
+- **Filed #1349** (`features`, no milestone yet): the rest of #1002 — the kernel's `Body::edge_curves()` on a freshly stretched ellipsoid. First third-axis preview: bodies 104–138 ms plus outline curves 15–155 ms (155 ms at 0.2 of the first radius, 40 ms at 0.3, 16 ms from 0.4); every later move: 2.6–3.0 ms for the two stretches plus 13–17 ms for `edge_curves` of the fresh body. The framework asks `Shape::outlines()` (`curva-document/src/shape.rs:148`) on each `Made` shape, so the fresh body pays `exact_edge`/`trimmed_to` each move; the likely place to look and what display would like are in the issue. Comment posted on #1002.
+- **Hand-checked Box's intermittent stall on the 356 MB model** (#1002, #1190): release build of main `43c8de37`, three runs of `curva-app --open copy.3dm --ui-checks <folder> --check previews` with `CURVA_FRAME_LOG` (logs and screenshots in `C:\curva-scratch\display\s1002\run{1,2,3}`). The check passes 3/3 in every run. The intermittent stalls are **not the Box preview**: background healing places a group of healed solids 14.3–15.0 s after the model is shown (2.1–2.2 s) and again at healing's end (1.1–2.6 s, 3.1–6.9 s later; run 3 ended before the second). The check's own screenshot shows "Healing solids - 47%" in the command bar. Bevy takes 16–91 ms of the stall frames and 0 new pipelines; the rest is `refresh_scene` rebuilding the whole model after `Repairing::collect` (`PLACE_EVERY = 15 s`, `curva-commands/src/repairing.rs`). Testing's 5.4–7.1 s (2 of 3 runs) is the same two placements on a busier machine. Filed for features as **#1350** with the numbers and where a fix could go (warm the new bodies' exact edges in the worker; smaller/more frequent groups; incremental scene update, which touches `Outlines::of_space`/`SceneParts::shared` in `curva-viewport` as much as `refresh_scene`, so features may send display a `display` issue for its part). Posted on #1002 and #1190. Opening unchanged at 28–30 s.
+
+**Claimed**
+- #1002 stays `in-progress` here until #1349 and #1350 are settled: the small-model pause it was filed for is gone on main (fresh process, longest frame 34 ms), Ellipsoid's rest is #1349, the large-model stall is #1350.
+
+**Waiting to merge**
+- Nothing.
+
+**Next**
+- #1186 items left after #1331 (display's two known gaps: hatch lines print as hairlines, on purpose; a perspective section loop with a point behind the camera drops its fill, rare) → #987 line-for-line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #226 remaining.
+
+**Notes**
+- Worked in `C:\curva` with worktree `C:\curva-wt\display-status-21dec` and the display build folder `C:\curva-target\display` (now a release build of `43c8de37`, about 3 GB; a fresh release build of `curva-app` with `-j 2` took 55 minutes). The 20 December orchestrator page says the new setup works on `E:\curva`; the display stream's own layout still says repository `C:\curva`, never git or builds on `E:`.
+- No tidy-up issues are open.
+
 ## 20 December 2026
 
 **Done**
