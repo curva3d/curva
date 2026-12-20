@@ -218,15 +218,12 @@ impl Build<'_, '_> {
             .iter()
             .filter_map(|d| {
                 let k = beside.iter().position(|&j| j == d.wall)?;
-                Some(Placement {
-                    object: d.object,
-                    wall: k,
-                    at: if k == 0 {
-                        d.at + before_start / mm
-                    } else {
-                        d.at
-                    },
-                })
+                let at = if k == 0 {
+                    d.at + before_start / mm
+                } else {
+                    d.at
+                };
+                Some(Placement::new(d.object, k, at))
             })
             .collect();
         let scene = build_scene(&refs, &doors, self.detail.lod()).map_err(failed)?;
