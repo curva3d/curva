@@ -22,7 +22,9 @@ impl Command for SetDisplayMode {
         let mode = match answer {
             None => {
                 return Step::Ask(Request {
-                    options: vec![WIREFRAME, SHADED, GHOSTED, HIDDEN, TECHNICAL, MASSING, PAPER],
+                    options: vec![
+                        WIREFRAME, SHADED, GHOSTED, HIDDEN, TECHNICAL, MASSING, PAPER,
+                    ],
                     ..Request::new("prompt.setdisplaymode.mode", Kind::Choice)
                 });
             }

@@ -149,7 +149,15 @@ fn colours_are_six_hex_digits() {
 
 #[test]
 fn the_built_in_styles_differ_as_their_display_modes_did() {
-    let [wireframe, shaded, ghosted, hidden, technical, massing, paper] = [
+    let [
+        wireframe,
+        shaded,
+        ghosted,
+        hidden,
+        technical,
+        massing,
+        paper,
+    ] = [
         "Wireframe",
         "Shaded",
         "Ghosted",
