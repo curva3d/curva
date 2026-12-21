@@ -162,11 +162,13 @@ fn draw_plan(centre_lines: bool) -> Plan {
 }
 
 /// The table, in m³: top, left, bottom (one door), right (one door), internal 1 (one door),
-/// internal 2 (one door).
-const TABLE: [f64; 6] = [5.175, 3.45, 4.631625, 2.906625, 1.155937, 0.811406];
+/// internal 2 (one door). Set by opo-rs #89 (proposal 0007): walls now join zone by zone, so the
+/// corner volume is shared out differently between walls. Walls 0, 2 and 3 move by -3.75 litres,
+/// internal 1 by +7.5 and internal 2 by +3.75; the six sum to the same total as before.
+const TABLE: [f64; 6] = [5.17125, 3.45, 4.627875, 2.902875, 1.1634375, 0.81515625];
 
 /// The table's total as printed.
-const TABLE_TOTAL: f64 = 18.130595;
+const TABLE_TOTAL: f64 = 18.130594;
 /// Tolerance on each volume, in m³.
 const TOL_M3: f64 = 1e-6;
 
