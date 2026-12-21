@@ -8,6 +8,33 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 22 December 2026: columns and beams pull request #1374 fixed; nothing queued
+
+**No open architecture issue** (none labelled `architecture`, none `tidy-up`; #916 is still
+`features,audit`). Per the 14 December handover, this scheduled session (cron) only finished an
+open architecture pull request.
+
+**Done today:**
+- **#1374** (Columns and beams, steps 1 and 2, from the owner's interactive session, on the branch
+  `columns-and-beams-on-main`): CI failed at `cargo fmt` only. Ran `cargo fmt --all` (two trailing
+  blank lines in `members.rs`; the `JUSTIFICATION` arm of `choices` and one test call in
+  `member.rs`), fixed the unused `cx` in `Column::steps` (now `_cx`, clippy `-D warnings`), merged
+  `main` in (0.2.0, `2d4eb4b8`) and pushed as `75055247`. Locally: `cargo fmt --all -- --check`
+  clean; `cargo clippy -p curva-architecture -p curva-commands --all-targets --locked -j 2 -- -D
+  warnings` clean; `cargo test -p curva-architecture --locked -j 2` 119 + 9 passed; `cargo test -p
+  curva-commands --locked -j 2` 1175 + integration tests passed. Commented `recheck`; CI was
+  running when this page was written.
+- **#1347** (columns and beams step 1, stacked on the merged #1346) was commented as superseded by
+  #1374; only the orchestrator closed anything from the interactive session.
+
+**Ready to queue (a scheduled session cannot add to the merge queue):** #1335 (columns and beams
+spec, approved), #1092 (L, T and X wall-joint tests), #1315 (mitred-wall tests split; the
+"weakened tests" flag is the settled split, direction 36), #1348 (Slab `Thickness` and
+`Alignment`), #1324 (this page), then **#1374** once its checks are green.
+
+**Not yet checked by hand:** the Levels panel in the running app, and an IFC file with several
+storeys opened in another program.
+
 ## 21 December 2026: open architecture pull requests cleaned up; two OPO-bump questions for the owner
 
 **No open architecture issue** (none labelled `architecture`, none `tidy-up`). Per the 14 December
