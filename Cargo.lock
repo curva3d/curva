@@ -4381,35 +4381,22 @@ version = "1.5.0"
 source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183a71690f14df33186500d6#cfb472e2636a0ff9183a71690f14df33186500d6"
 
 [[package]]
-name = "opo-check"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
-dependencies = [
- "opo-feel",
- "opo-ifcx",
- "opo-model",
- "opo-recipe",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "opo-engine"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
 dependencies = [
- "opo-check",
  "opo-feel",
  "opo-model",
  "opo-recipe",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
 name = "opo-feel"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
 dependencies = [
  "serde_json",
 ]
@@ -4417,7 +4404,7 @@ dependencies = [
 [[package]]
 name = "opo-ifcx"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
 dependencies = [
  "serde",
  "serde_json",
@@ -4426,7 +4413,7 @@ dependencies = [
 [[package]]
 name = "opo-model"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
 dependencies = [
  "serde",
  "serde_json",
@@ -4435,11 +4422,12 @@ dependencies = [
 [[package]]
 name = "opo-recipe"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
 dependencies = [
  "earcutr",
  "geo",
  "opo-feel",
+ "opo-ifcx",
  "opo-model",
  "serde",
  "serde_json",
@@ -7009,6 +6997,7 @@ dependencies = [
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
+ "zopfli",
 ]
 
 [[package]]
@@ -7022,6 +7011,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
 
 [[package]]
 name = "zune-core"
