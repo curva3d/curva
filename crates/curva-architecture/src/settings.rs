@@ -3,6 +3,7 @@
 //! groups them (Construction, Height, Data for a wall; Size, Frame, Leaf and so on for a door).
 
 use crate::doors::{DOOR_TYPE, door_type};
+use crate::railings::{RAILING_TYPE, railing_type};
 use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
 use crate::windows::{WINDOW_TYPE, window_type};
@@ -15,6 +16,7 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
     let loaded = match opo_type {
         WALL_TYPE => wall_type(),
         SLAB_TYPE => slab_type(),
+        RAILING_TYPE => railing_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
         _ => return Vec::new(),
@@ -44,6 +46,14 @@ mod tests {
             .expect("the wall's height");
         assert_eq!(height.group, "Height");
         assert_eq!(height.kind, "length");
+    }
+
+    #[test]
+    fn a_railing_has_its_height_infill_and_posts() {
+        let groups = groups(RAILING_TYPE);
+        for want in ["Size", "Infill", "Posts", "Top rail"] {
+            assert!(groups.iter().any(|g| g == want), "{want} in {groups:?}");
+        }
     }
 
     #[test]
