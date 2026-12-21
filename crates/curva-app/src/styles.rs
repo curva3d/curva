@@ -20,6 +20,7 @@ pub(crate) fn mode_view_style(mode: DisplayMode) -> ViewStyle {
         DisplayMode::Hidden => ViewStyle::hidden(),
         DisplayMode::Technical => ViewStyle::technical(),
         DisplayMode::Massing => ViewStyle::massing(),
+        DisplayMode::Paper => ViewStyle::paper(),
     }
 }
 

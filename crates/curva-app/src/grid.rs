@@ -7,13 +7,14 @@ use curva_viewport::{GridLook, Palette};
 use serde::{Deserialize, Serialize};
 
 /// The display modes, in the order the Display panel and Settings list them.
-pub(crate) const DISPLAY_MODES: [DisplayMode; 6] = [
+pub(crate) const DISPLAY_MODES: [DisplayMode; 7] = [
     DisplayMode::Wireframe,
     DisplayMode::Shaded,
     DisplayMode::Ghosted,
     DisplayMode::Hidden,
     DisplayMode::Technical,
     DisplayMode::Massing,
+    DisplayMode::Paper,
 ];
 
 /// The words that name a display mode.
@@ -25,6 +26,7 @@ pub(crate) const fn mode_key(mode: DisplayMode) -> &'static str {
         DisplayMode::Hidden => "ui.display.hidden",
         DisplayMode::Technical => "ui.display.technical",
         DisplayMode::Massing => "ui.display.massing",
+        DisplayMode::Paper => "ui.display.paper",
     }
 }
 
@@ -38,6 +40,7 @@ pub struct GridColours {
     pub hidden: Option<[u8; 3]>,
     pub technical: Option<[u8; 3]>,
     pub massing: Option<[u8; 3]>,
+    pub paper: Option<[u8; 3]>,
 }
 
 impl GridColours {
@@ -50,6 +53,7 @@ impl GridColours {
             DisplayMode::Hidden => &mut self.hidden,
             DisplayMode::Technical => &mut self.technical,
             DisplayMode::Massing => &mut self.massing,
+            DisplayMode::Paper => &mut self.paper,
         }
     }
 }
