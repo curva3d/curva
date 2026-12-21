@@ -7,24 +7,22 @@
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
+use super::openings::{HORIZONTAL, place, shared_choices};
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::builder::{WallPick, door_preview, wall_near};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::builder::{WallPick, door_preview};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_document::Shape;
-use curva_document::opo::{Host, OpoObject, PATH};
-use curva_kernel::Point;
+use curva_document::opo::{Host, OpoObject};
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
+const CUT_DEPTH: &str = "CutDepth";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
-
-/// How far from a wall's drawn line, in millimetres, the pointer still picks it.
-const REACH: f64 = 1000.0;
 
 /// The recipe.
 #[derive(Default)]
@@ -37,28 +35,38 @@ impl Recipe for Door {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
+        OptionDef::distance(CUT_DEPTH, 0.0, true),
+        OptionDef::name(HORIZONTAL, "Center"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
-            _ => None,
+            _ => shared_choices(option),
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::point_or_number("prompt.door.place").offering(&[WIDTH, HEIGHT, HINGE, OPENS])]
+        vec![
+            StepDef::point_or_number("prompt.door.place")
+                .offering(&[WIDTH, HEIGHT, HINGE, OPENS, CUT_DEPTH, HORIZONTAL]),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
-        let Some(host) = host(cx, &size) else {
+        let Some((pick, distance)) = place(cx, size.width.unwrap_or(TYPE_SIZE[0])) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.door.no_wall"))
             };
+        };
+        let host = Host {
+            hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+            swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
+            ..Host::new(pick.wall, distance)
         };
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
@@ -88,52 +96,15 @@ fn size(cx: &Context<'_>) -> DoorSize {
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
+        cut_depth: own(CUT_DEPTH, 0.0),
         ..DoorSize::default()
     }
-}
-
-/// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
-/// which way it hinges and opens.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
-    let unit = cx.doc.state().unit.millimetres();
-    let reach = REACH / unit;
-    let (at, typed) = match cx.values.first() {
-        Some(Value::Point(p)) => (*p, None),
-        Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
-        _ => (cx.cursor()?, None),
-    };
-    let pick = wall_near(cx.doc, at, reach)?;
-    let length = wall_length(cx, pick.wall)?;
-    let distance = match typed {
-        // From the nearer end, as in Archicad and Revit.
-        Some(n) if pick.distance <= length / 2.0 => n,
-        Some(n) => length - n,
-        None => pick.distance,
-    };
-    // Half its width from either end, so it stays whole in the wall.
-    let half = size.width.unwrap_or(TYPE_SIZE[0]) / 2.0 + 50.0;
-    let margin = (half / unit).min(length / 2.0);
-    Some(Host {
-        hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
-        swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
-        ..Host::new(pick.wall, distance.clamp(margin, length - margin))
-    })
 }
 
 /// A door not flipped opens to the left of its wall's path: opening in, towards the pointer, is
 /// flipped when the pointer is on the right; opening out, the other way.
 fn swing_flipped(pick: &WallPick, opens_in: bool) -> bool {
     pick.left != opens_in
-}
-
-/// The length of a wall's path in plan.
-fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
-    let path: &Vec<Point> = cx.doc.opo_object(wall)?.inputs.get(PATH)?;
-    Some(
-        path.windows(2)
-            .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-            .sum(),
-    )
 }
 
 #[cfg(test)]

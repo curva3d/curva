@@ -417,5 +417,10 @@ pub(super) const ORDER: &[&str] = &[
     "Door",
     "Slab",
     "Window",
+    "WindowFromCurves",
+    "DoorFromCurves",
+    "Opening",
+    "OpeningFromCurves",
+    "OpeningArray",
     "Levels",
 ];

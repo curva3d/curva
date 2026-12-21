@@ -10,7 +10,7 @@ use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
-use crate::windows::{Kind, WINDOW_TYPE};
+use crate::windows::{Kind, OPENING_TYPE, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
@@ -163,7 +163,7 @@ struct Exported {
 /// The walls, doors and windows the export writes, as [`building`] takes them, and what is left out.
 fn exported(doc: &Document) -> Exported {
     let mut left_out = Vec::new();
-    // The building is made in millimetres; the model may be in another unit.
+    // The building is made in millimetres; the model may be in an.filter(|other| std::mem::discriminant(&other.size.kind) == std::mem::discriminant(&door.size.kind))|other| std::mem::discriminant(&other.size.kind) == std::mem::discriminant(&door.size.kind)) unit.
     let unit = doc.state().unit.millimetres();
     let mut runs: Vec<Run> = Vec::new();
     let mut wall_ids = Vec::new();
@@ -239,10 +239,10 @@ fn doors_of(
             continue;
         }
         let id = object.id;
-        let noun = if o.opo_type == WINDOW_TYPE {
-            "window"
-        } else {
-            "door"
+        let noun = match o.opo_type.as_str() {
+            WINDOW_TYPE => "window",
+            OPENING_TYPE => "opening",
+            _ => "door",
         };
         let Some(host) = o.host else {
             left_out.push(format!(
@@ -303,11 +303,6 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     })
 }
 
-/// Whether this is a window, not a door.
-fn is_window(door: &DoorPlacement) -> bool {
-    matches!(door.size.kind, Kind::Window(_))
-}
-
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u8 = 2;
 
@@ -333,10 +328,13 @@ fn openings_of(
         // Which door, or which window, this is.
         let number = doors[..=j]
             .iter()
-            .filter(|other| is_window(other) == is_window(door))
+            .filter(|other| {
+                std::mem::discriminant(&other.size.kind) == std::mem::discriminant(&door.size.kind)
+            })
             .count();
+        let is_door = matches!(door.size.kind, Kind::Door);
         let window = match door.size.kind {
-            Kind::Door => None,
+            Kind::Door | Kind::Opening(_) => None,
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
@@ -348,7 +346,7 @@ fn openings_of(
             width,
             sill: z_lo * MM,
             height: (z_hi - z_lo) * MM,
-            door: window.is_none().then(|| format!("Door {number}")),
+            door: is_door.then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
             window,
         });
@@ -821,6 +819,25 @@ mod tests {
         assert!(export.left_out.is_empty(), "{:?}", export.left_out);
     }
 
+    #[test]
+    fn an_opening_is_written_as_a_bare_opening_element() {
+        use crate::windows::OPENING_TYPE;
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.add_opo(OpoObject::new(OPENING_TYPE).hosted(Host::new(wall, 3500.0)));
+        let export = export(&doc, "2026-12-20T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOW(").count(), 0);
+        // One void for the door, one for the opening, and nothing fills the second.
+        assert_eq!(text.matches("=IFCOPENINGELEMENT(").count(), 2);
+        assert_eq!(text.matches("=IFCRELFILLSELEMENT(").count(), 1);
+        assert!(export.left_out.is_empty(), "{:?}", export.left_out);
+    }
     #[test]
     fn the_door_sits_where_it_was_drawn() {
         let b = house();
