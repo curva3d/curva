@@ -80,11 +80,13 @@ impl Repairing {
                                 return;
                             };
                             let body = repair();
-                            // Its drawing mesh is made here, before it is sent, so the placed copy has it
-                            // ready when the interface places it (#1190). An error is left to the interface.
+                            // Its drawing mesh and exact edge curves are made here, before it is
+                            // sent, so the placed copy has them ready when the interface places it
+                            // (#1190, #1350). Errors are left to the interface.
                             if let Some(body) = &body {
                                 let _ = body.shared_mesh();
                                 let _ = body.is_solid();
+                                let _ = body.edge_curves();
                             }
                             job.one_done();
                             if send.send((faces, body)).is_err() {
@@ -246,6 +248,27 @@ mod tests {
         let made = kept.shared_mesh().unwrap();
         let shared = placed.shared_mesh().unwrap();
         assert!(Arc::ptr_eq(&made, &shared));
+    }
+
+    #[test]
+    fn a_healed_solid_is_placed_with_its_edges_already_made() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let healed = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let kept = healed.clone();
+        assert!(!kept.edges_are_made());
+        doc.queue_repair(&quick, Box::new(move || Some(healed)));
+        let mut repairing = Repairing::start(doc.take_repairs());
+        for _ in 0..2000 {
+            if !repairing.collect(&mut doc) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let placed = doc.state().objects[0].shape.body().unwrap();
+        assert!(placed.edges_are_made());
+        assert!(kept.edges_are_made());
     }
 
     #[test]

@@ -309,8 +309,7 @@ impl Body {
     }
 
     /// Whether the exact edges as made have been worked out, by this copy or another.
-    #[cfg(test)]
-    pub(crate) fn edges_are_made(&self) -> bool {
+    pub fn edges_are_made(&self) -> bool {
         self.shared.edges.get().is_some()
     }
 
