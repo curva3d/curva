@@ -1,5 +1,5 @@
 //! `SetDisplayMode`: draws the last-used viewport in wireframe, shaded, ghosted, hidden or
-//! technical, as in Rhino, or massing, a white study model.
+//! technical, as in Rhino, or massing, a white study model, or paper, a model as printed.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, DisplayMode, Kind, Request, Step, ViewRequest};
@@ -11,6 +11,7 @@ const GHOSTED: &str = "Ghosted";
 const HIDDEN: &str = "Hidden";
 const TECHNICAL: &str = "Technical";
 const MASSING: &str = "Massing";
+const PAPER: &str = "Paper";
 
 /// The running command.
 #[derive(Default)]
@@ -21,7 +22,9 @@ impl Command for SetDisplayMode {
         let mode = match answer {
             None => {
                 return Step::Ask(Request {
-                    options: vec![WIREFRAME, SHADED, GHOSTED, HIDDEN, TECHNICAL, MASSING],
+                    options: vec![
+                        WIREFRAME, SHADED, GHOSTED, HIDDEN, TECHNICAL, MASSING, PAPER,
+                    ],
                     ..Request::new("prompt.setdisplaymode.mode", Kind::Choice)
                 });
             }
@@ -31,6 +34,7 @@ impl Command for SetDisplayMode {
             Some(Answer::Option(HIDDEN)) => DisplayMode::Hidden,
             Some(Answer::Option(TECHNICAL)) => DisplayMode::Technical,
             Some(Answer::Option(MASSING)) => DisplayMode::Massing,
+            Some(Answer::Option(PAPER)) => DisplayMode::Paper,
             Some(_) => return unexpected(),
         };
         Step::View(ViewRequest::Display(mode))
@@ -93,6 +97,16 @@ mod tests {
         assert_eq!(
             processor.take_view_request(),
             Some(ViewRequest::Display(DisplayMode::Massing))
+        );
+    }
+
+    #[test]
+    fn paper_is_a_choice() {
+        let mut doc = Document::default();
+        let mut processor = run(&mut doc, &["setdisplaymode", "p"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Display(DisplayMode::Paper))
         );
     }
 }
