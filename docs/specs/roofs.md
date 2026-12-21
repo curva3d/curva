@@ -41,7 +41,8 @@ is not flat, and roof types of your own.
 3. Levels, Properties and corner grips.
 4. IFC export.
 
-## Open questions for the owner
+## Decisions (easy to revisit)
 
-- Should a roof with a ridge be one roof or two slabs joined at the ridge?
-- Which is the default slope: 30 degrees or a 1:12 fall?
+- A roof with a ridge is one `Roof` object, as in VisualARQ, with a slope for each edge of its
+  outline. Its ridge is where neighbouring edges fall away from each other.
+- The default slope is 30 degrees. `Slope` takes degrees or a ratio such as `1:12`.
