@@ -25,6 +25,7 @@ export default defineConfig({
 				{ tag: 'link', attrs: { rel: 'stylesheet', href: stamp('kit.css') } },
 				{ tag: 'link', attrs: { rel: 'icon', href: '/assets/favicon-32.png', sizes: '32x32', type: 'image/png' } },
 				{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/assets/apple-touch-icon.png' } },
+				{ tag: 'link', attrs: { rel: 'icon', href: '/assets/favicon-dark.svg', type: 'image/svg+xml', media: '(prefers-color-scheme: dark)' } },
 				{ tag: 'script', attrs: { src: stamp('lean.js'), defer: true } },
 			],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/curva3d/curva' }],
