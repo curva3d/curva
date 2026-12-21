@@ -19,6 +19,35 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 22 December 2026
+
+**Self-checks on 0.2.0 (main `2d4eb4b8`, release build, 22 December).** All 18 `--ui-checks` checks pass: **59 passed, 0 failed** (with `dimensions` run against `details.3dm`). Reports: `C:\curva-scratch\testing\checks-2d4eb4b8\<check>\report.txt`.
+
+| Check | Passed | Check | Passed |
+|---|---|---|---|
+| layouts | 4 | typing | 2 |
+| options | 6 | escape | 3 |
+| previews | 3 | snapping | 6 |
+| fillet-edge | 2 | clipboard | 1 |
+| closing | 3 | architecture | 2 |
+| slabs | 2 | levels | 4 |
+| windows | 2 | dimensions | 3 |
+| panels | 5 | print | 4 |
+| plan-print | 4 | gumball | 3 |
+
+- `dimensions` on a fresh start still passes its three checks and fails its first step ("show the first sheet: no sheet in the model"); with `--open details.3dm` it is 3 passed, 0 failed, as on 18 December.
+- The release notes of 0.2.0 said the in-app checks had not been run for that release. They are the eight the notes list (snapping, options, typing after a viewport click, previews, Escape, panels, gumball, clipboard), and all pass on this build.
+
+**0.2.0's new items, checked without a screen or Rhino:**
+- **Paper display style (#1366):** `SetDisplayMode` offers `Paper` and an unknown name lists it with the others. A headless picture (`curva-app --picture`, Paper in the script) of a 10 mm box shows a white background, black edges and outlines, no grid and no shadows; the faces are lit as Massing's (white lit, so they read light grey to dark grey): `C:\curva-scratch\testing\paper-020\paper-box.png`. Not seen in the app window (no screen this session).
+- **Sphere bounding box after a .3dm round trip (#1046, #1355):** not re-measured; it needs Rhino 8 to read Curva's file back.
+
+**Waiting on a Rhino 8 session (no Rhino tools in the cron profile):** re-measure #1297 and #733; confirm the sphere's bounding box in Rhino (#1046).
+
+**Build:** 23 min 36 s release build of `curva-app` from main in worktree `E:\curva-wt\testing-main-22dec`, reusing `E:\curva-scratch\testing\target-release` (C: had 36 GB free). The worktree is removed afterwards; no code was changed.
+
+**Next here, in order:** self-checks on each new main → re-measure #1297 and #733 in Rhino 8 (needs Rhino) → mesh volume of the 1.25e-3 body.
+
 ## Testing stream — 21 December 2026
 
 **Plan-hatch self-check (#1186): #1331 now has eight checks.** Its branch was merged with main (43c8de37; the two conflicts in `ui_checks.rs` and `checks.rs` kept both `plan-hatch` and the new `plan-print`), and two checks were added. Release build (on `E:` because `C:` had 9.3 GB free), `C:\curva-scratch\testing\plan-hatch12\report.txt`: **8 passed, 0 failed**.
