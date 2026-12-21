@@ -16,21 +16,30 @@ open architecture pull request.
 
 **Done today:**
 - **#1374** (Columns and beams, steps 1 and 2, from the owner's interactive session, on the branch
-  `columns-and-beams-on-main`): CI failed at `cargo fmt` only. Ran `cargo fmt --all` (two trailing
-  blank lines in `members.rs`; the `JUSTIFICATION` arm of `choices` and one test call in
-  `member.rs`), fixed the unused `cx` in `Column::steps` (now `_cx`, clippy `-D warnings`), merged
-  `main` in (0.2.0, `2d4eb4b8`) and pushed as `75055247`. Locally: `cargo fmt --all -- --check`
-  clean; `cargo clippy -p curva-architecture -p curva-commands --all-targets --locked -j 2 -- -D
-  warnings` clean; `cargo test -p curva-architecture --locked -j 2` 119 + 9 passed; `cargo test -p
-  curva-commands --locked -j 2` 1175 + integration tests passed. Commented `recheck`; CI was
-  running when this page was written.
+  `columns-and-beams-on-main`): fixed in two rounds, merged `main` in (0.2.0, `2d4eb4b8`), pushed
+  as `7d093a1b`; **all four checks green** (Linux, Windows, macOS; weakened tests) and the CLA
+  `recheck` run green. Ready to queue.
+  - Round 1: `cargo fmt --all` (two trailing blank lines in `members.rs`; the `JUSTIFICATION` arm
+    of `choices` and one test call in `member.rs`) and the unused `cx` in `Column::steps` (now
+    `_cx`).
+  - Round 2, after CI ran the app and size checks: `icons::tests::every_command_has_an_icon` and
+    `every_icon_is_centred_once_moved` failed (Column had no icon) and `curva-size-check` failed
+    (`curva-architecture/src/builder.rs` `rebuild` was 82 lines). Cherry-picked the icon,
+    completion-list, reference-row and `rebuild` split fixes from the superseded #1347 branch; the
+    reference rows on this branch already listed every option, so those were kept as they were.
+    The macOS job was cancelled once by runner capacity after 15 minutes and passed on rerun.
+  - Verified locally: `cargo fmt --all -- --check` clean; `cargo clippy -p curva-app -p
+    curva-architecture -p curva-commands --all-targets --locked -j 2 -- -D warnings` clean;
+    `cargo test -p curva-app --bin curva-app icons::tests` 3 passed; `cargo test -p
+    curva-size-check` 3 + 1 passed; `cargo test -p curva-commands --locked -j 2` 1175 + integration
+    passed; `cargo test -p curva-architecture --locked -j 2` 119 + 9 passed.
 - **#1347** (columns and beams step 1, stacked on the merged #1346) was commented as superseded by
   #1374; only the orchestrator closed anything from the interactive session.
 
 **Ready to queue (a scheduled session cannot add to the merge queue):** #1335 (columns and beams
 spec, approved), #1092 (L, T and X wall-joint tests), #1315 (mitred-wall tests split; the
 "weakened tests" flag is the settled split, direction 36), #1348 (Slab `Thickness` and
-`Alignment`), #1324 (this page), then **#1374** once its checks are green.
+`Alignment`), #1324 (this page), **#1374** (columns and beams, steps 1 and 2, all green).
 
 **Not yet checked by hand:** the Levels panel in the running app, and an IFC file with several
 storeys opened in another program.
