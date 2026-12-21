@@ -20,7 +20,7 @@ covered and 10 are not. The pin stays at `9342f32` in 0.1.8: `57878b9` fails
 
 **Status for 0.1.9 (20 Dec 2026):** the test stream read 19 rows again against solidcore `bc5d368` (20 Dec 2026). **Read, not run.** The six "searched" rows keep their 13 Dec search at `e6d6c60`. No row is fully covered, so no operation is switched for 0.1.9. Partial candidates for later: SimplifyCrv, uniform knots, space deformation.
 
-**Status for 0.1.10 (21 Dec 2026):** the release read all 25 rows again against solidcore `4f54d68` (21 Dec 2026), by reading source and doc comments only. **Read, not run.** No row is fully covered, so no operation is switched for 0.1.10. Partial candidates for later: space deformation (solidcore's `deform_brep` takes a space map, but only a surface-to-surface map ships), curve matching (`blend_curve`, untested), SimplifyCrv (`rebuild_within`, rational and periodic refused).
+**Status for 0.2.0 (21 Dec 2026):** the release read all 25 rows again against solidcore `4f54d68` (21 Dec 2026), by reading source and doc comments only. **Read, not run.** No row is fully covered, so no operation is switched for 0.2.0. Partial candidates for later: space deformation (solidcore's `deform_brep` takes a space map, but only a surface-to-surface map ships), curve matching (`blend_curve`, untested), SimplifyCrv (`rebuild_within`, rational and periodic refused).
 
 | Operation | Code | Used by | solidcore today | Checked at |
 |---|---|---|---|---|
