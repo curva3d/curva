@@ -2116,3 +2116,31 @@ fn meshes_and_subds_come_back_the_same() {
     assert_eq!(subds.len(), 1);
     assert_eq!(subds[0].cage().vertices(), subd.cage().vertices());
 }
+
+#[test]
+fn a_sphere_comes_back_with_its_whole_bounding_box() {
+    // Rhino 8 gives this sphere the box 12,22,0 to 16,26,4 (issue #1046).
+    let mut state = State {
+        layers: vec![layer(0, "Default", curva_document::STANDARD_COLOUR)],
+        next_layer: 1,
+        ..State::default()
+    };
+    state.objects.push(
+        object(
+            1,
+            Shape::Body(Body::sphere([14.0, 24.0, 2.0], 2.0).unwrap()),
+            0,
+        )
+        .into(),
+    );
+    let back = round_trip(&state);
+    let Shape::Body(b) = &back.objects[0].shape else {
+        panic!("a body comes back as a body");
+    };
+    let (lo, hi) = b.bounds().unwrap();
+    for k in 0..3 {
+        let want = [[12.0, 16.0], [22.0, 26.0], [0.0, 4.0]][k];
+        assert!((lo[k] - want[0]).abs() < 1e-6, "min {k}: {}", lo[k]);
+        assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
+    }
+}
