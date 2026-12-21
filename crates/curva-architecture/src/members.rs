@@ -301,5 +301,3 @@ mod tests {
         assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
     }
 }
-
-
