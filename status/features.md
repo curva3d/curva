@@ -16,6 +16,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 22 December 2026
+
+- **In review: #1376, healing warms each healed solid's exact edge curves in the worker** (part of #1350). The orchestrator's table puts the rest of #514's Loft/Sweep1 options next, but they touch the shared lists while #1320, #1326, #1330 and #1352 wait in the queue, so this session took #1350, which touches none. The healing worker already made each healed body's drawing mesh before sending it; it now also makes `body.edge_curves()`, so the first-time exact-edge work (display measured 13–17 ms a call, 15–155 ms the first time on a stretched ellipsoid) is paid on the worker's thread instead of the frame when the group is placed. Changed: `crates/curva-commands/src/repairing.rs` (worker call and a new test `a_healed_solid_is_placed_with_its_edges_already_made`), `crates/curva-kernel/src/body.rs` (`Body::edges_are_made` made public for the test). Checked locally: new test with `--exact`, `curva-commands` lib tests (1172 passed), `cargo fmt --all -- --check`, clippy for `curva-commands` and `curva-kernel`, and `curva-size-check`. Not done: not re-measured on the 356 MB model (testing's copy); #1350's baseline whole-scene redraw (about 1 s) and the 15 s placement cadence remain.
+- **Waiting on the merge queue (unchanged, green):** #1320, #1326, #1330 and #1352. All four touch the shared lists `en.txt`, `rhino-reference.md` and `rhino-parity.md`; land them one at a time with main merged in first. This cron session still cannot queue (`gh api graphql` mutations are blocked in cron runs).
+
+**Next:** #1350's remaining items if wanted (placement cadence or an incremental scene update, the latter needing a `display` issue), then #1349 (`Body::edge_curves` cost on a stretched ellipsoid), and the rest of #514's Loft/Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) once the queue drains.
+
 ## Features stream — 21 December 2026
 
 - **In review: #1352, `Sweep1` `GlobalShapeBlending`** (part of #514). Rhino 8's toggle, from its help page (picks cannot be scripted in Rhino 8, so not measured there):
