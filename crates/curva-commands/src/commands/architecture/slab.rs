@@ -67,7 +67,42 @@ impl Recipe for Slab {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let floors = if cx.mode == Some(CURVES) {
+        make_slabs(cx, cx.mode == Some(CURVES))
+    }
+}
+
+/// `SlabFromCurves` (VisualARQ `vaSlabFromCurves`): `Slab` with `Curves` already chosen.
+#[derive(Default)]
+pub struct SlabFromCurves;
+
+impl Recipe for SlabFromCurves {
+    const NAME: &'static str = "slabfromcurves";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::name(REFERENCE, "Top"),
+    ];
+
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        Slab.choices(cx, option)
+    }
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::objects("prompt.slab.curves")
+                .curves()
+                .offering(&[OFFSET, REFERENCE]),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        make_slabs(cx, true)
+    }
+}
+
+/// The slabs of the picked curves, or of the corners clicked.
+fn make_slabs(cx: &Context<'_>, curves: bool) -> Result<Made, Message> {
+    {
+        let floors = if curves {
             picked(cx)?
         } else {
             let points = run_points(cx);
@@ -180,7 +215,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
-fn ring(curve: &Curve) -> Option<Vec<Point>> {
+pub(super) fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return None;
     };
