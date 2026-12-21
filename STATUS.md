@@ -79,6 +79,23 @@ folding back at 180° get empty bodies, so `Wall` previews nothing); #916 to arc
 Rhino 8 tools for scheduled sessions. `C:` had fallen to 9 GB free and was cleared to 60 GB.
 New issues #1349 and #1350 were given milestone 0.1.9.
 
+**0.2.0 was published on 21 December 2026 at 12:15 UTC** (tag `v0.2.0`, notes
+[`docs/releases/v0.2.0.md`](docs/releases/v0.2.0.md)): the Paper display style, a sphere's whole
+bounding box from a `.3dm` round trip, views keeping their lens, solidcore back on its released
+pin, and the `ExtrudeMesh` helper. Its 17 open items stay in milestone **0.1.9**.
+
+**The backlog at 22 December 2026 (scheduled orchestrator):** `main` is `2d4eb4b8` (0.2.0).
+**Twenty-five pull requests are finished and green and wait for the merge queue**: status pages
+#1377, #1324, #1327, #1325, #1351; docs #1335, #1356, #1358, #1357; code #1092, #1376, #1375,
+#1090, #1314, #1315 (merge main first), #1363 → #1360, #1331 → #1373, #1320 → #1326 → #1330 →
+#1352 → #1348 → #1374 (shared lists, one at a time). Cron still cannot queue them, so the owner's
+interactive session is needed. Overnight the streams finished #1374 (Column and Beam), #1376
+(healing edge curves in the worker) and #1375 (perspective cut fill); testing confirmed all 18
+`--ui-checks` pass on 0.2.0. **Waiting on the owner:** the queue; #916 to architecture; Rhino 8
+tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905). **Machine:**
+`C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
+as superseded.
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
