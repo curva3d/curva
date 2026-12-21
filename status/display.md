@@ -7,6 +7,21 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 22 December 2026
+
+**Done**
+- **A perspective section keeps its cut fill when the cut reaches behind the camera** (#1186, item 12; PR #1375, branch `1186-section-fill-perspective`). A clipping plane crossing a perspective detail's eye used to drop the whole fill of the cut face, because one corner of its outline had no place on paper; the outline is now cut at the camera's near plane first, and the cut's hatch lines are cut there too. Parallel views are unchanged. New test `a_perspective_cut_fill_keeps_the_part_in_front_of_the_camera` fails on main ("the cut fill was dropped") and passes with the fix; `cargo test -p curva-viewport --locked --release print::` 43 passed, 0 failed; `cargo fmt --check` clean; `cargo clippy -p curva-viewport --lib --locked --release -- -D warnings` clean. The other item-12 gap (hatch lines print as hairlines) stays on purpose.
+
+**Claimed**
+- #1002 stays `in-progress` here until features' #1349 and #1350 settle.
+
+**Waiting to merge**
+- PR #1375 (marked ready; CI checks were still running when this page was written) and this status pull request. Cron sessions cannot add pull requests to the merge queue — queue them by hand.
+
+**Next**
+- #226 remaining: the views-as-saved-items branch `226-views-items` is about 199 commits behind main and not built since 12 December; it needs main merged, a build, and a fresh reading of #226's three parts.
+- #987 line for line with OPO's own plan (needs an `opo` build, not on this PC), then #227's figures against Rhino 8 (needs a Rhino session).
+
 ## 21 December 2026
 
 **Done**
