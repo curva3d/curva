@@ -21,6 +21,8 @@ mod default_tests;
 mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
+#[cfg(test)]
+mod one_part_tests;
 mod options;
 mod run;
 mod steps;
