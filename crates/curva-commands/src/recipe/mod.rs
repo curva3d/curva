@@ -165,6 +165,10 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Reverses a wall (WallReverse): its path runs the other way and its openings stay put.
+    WallReverse(u64),
+    /// Flips a door or window to its wall's other side.
+    FlipOpening(u64),
 }
 
 /// A new object made from an existing one, such as an offset.

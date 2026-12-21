@@ -552,6 +552,12 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::WallReverse(wall) => {
+                    curva_architecture::editing::reverse_wall(doc, wall);
+                }
+                Edit::FlipOpening(id) => {
+                    curva_architecture::editing::flip_opening(doc, id);
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
