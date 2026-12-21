@@ -95,6 +95,15 @@ pub(crate) fn value(
         .map_err(failed)
 }
 
+/// The build-up layers a slab has by its type, before any change of its own.
+///
+/// # Errors
+///
+/// When OPO cannot evaluate the slab.
+pub fn default_layers(outline: &[Point], unit: f64) -> Result<Value, WallError> {
+    value(outline, &Map::new(), unit, "layers")
+}
+
 /// The solids of a slab, one for each layer, in the model's unit, where they stand. `values` are
 /// the slab's own settings and `unit` the model's unit in millimetres.
 ///
