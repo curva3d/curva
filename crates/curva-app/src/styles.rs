@@ -62,6 +62,13 @@ pub(crate) fn mode_style(mode: DisplayMode) -> Style {
     BUILT[index_of(mode)].1
 }
 
+/// The background of a picture of a style that fills it with the one colour `rgb` (Paper's
+/// white), at both ends of its shading.
+pub(crate) fn one_colour_backdrop([r, g, b]: [u8; 3]) -> (egui::Color32, egui::Color32) {
+    let colour = egui::Color32::from_rgb(r, g, b);
+    (colour, colour)
+}
+
 /// The built-in style a detail's display mode, saved by name (`"Ghosted"`), draws with; Shaded
 /// for a name it does not know.
 pub(crate) fn named_style(name: &str) -> Style {
