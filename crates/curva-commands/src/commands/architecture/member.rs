@@ -9,7 +9,7 @@ use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
 const WIDTH: &str = "Width";
@@ -156,8 +156,23 @@ impl Recipe for Column {
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
+            // The plan outline of the column, as a curve, so the preview shows in plan too.
+            let (w, d) = (cx.number(WIDTH) / 2.0, cx.number(DEPTH) / 2.0);
+            let (x, y) = (base[0], base[1]);
+            let outline = Curve::polyline(
+                vec![
+                    [x - w, y - d, base[2]],
+                    [x + w, y - d, base[2]],
+                    [x + w, y + d, base[2]],
+                    [x - w, y + d, base[2]],
+                ],
+                true,
+            )
+            .ok();
+            let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+            add.extend(outline.map(Shape::Curve));
             return Ok(Made {
-                add: solids.into_iter().map(Shape::Body).collect(),
+                add,
                 ..Made::default()
             });
         }
@@ -218,8 +233,11 @@ impl Recipe for Beam {
         let solids = members::solids(Kind::Beam, path, &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
+            // The beam's line, as a curve, so the preview shows in plan too.
+            let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+            add.extend(Curve::line(path[0], path[1]).ok().map(Shape::Curve));
             return Ok(Made {
-                add: solids.into_iter().map(Shape::Body).collect(),
+                add,
                 ..Made::default()
             });
         }
@@ -298,4 +316,5 @@ mod tests {
         assert_eq!(beams[0].values["justification_v"], "bottom");
     }
 }
+
 
