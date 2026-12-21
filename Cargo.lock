@@ -209,7 +209,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1091,7 +1091,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2490,7 +2490,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3942,7 +3942,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4383,7 +4383,7 @@ source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183
 [[package]]
 name = "opo-engine"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "opo-feel",
  "opo-model",
@@ -4396,7 +4396,7 @@ dependencies = [
 [[package]]
 name = "opo-feel"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde_json",
 ]
@@ -4404,7 +4404,7 @@ dependencies = [
 [[package]]
 name = "opo-ifcx"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde",
  "serde_json",
@@ -4413,7 +4413,7 @@ dependencies = [
 [[package]]
 name = "opo-model"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde",
  "serde_json",
@@ -4422,7 +4422,7 @@ dependencies = [
 [[package]]
 name = "opo-recipe"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=4025b64#4025b649699eb60b0d1137a3bc883b6b19315c4d"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "earcutr",
  "geo",
@@ -4459,7 +4459,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5021,7 +5021,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6516,7 +6516,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
