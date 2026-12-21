@@ -206,6 +206,8 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         .lines
         .into_iter()
         .partition(|vertex| vertex.width == crate::GRID_WIDTH);
+    // A style with its grid off (Paper) draws none.
+    let grid = if style.grid { grid } else { Vec::new() };
     Drawing {
         clips: scene.clips.clone(),
         slot: 0,
