@@ -311,6 +311,8 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            view_folders,
+            detail_views,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -338,6 +340,8 @@ impl State {
             && *block_edit == other.block_edit
             && *length_display == other.length_display
             && *layouts == other.layouts
+            && *view_folders == other.view_folders
+            && *detail_views == other.detail_views
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
