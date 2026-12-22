@@ -145,107 +145,121 @@ impl Curva {
     /// to the command as its option and value, so it takes effect at once as one step of the command.
     pub(crate) fn wall_insert_section(&mut self, ui: &mut egui::Ui) {
         let rows = self.wall_rows();
-        let value = |option: &str| {
-            rows.iter()
-                .find(|r| r.option == option)
-                .map(|r| r.value.clone())
+        let shared = rows.iter().any(|r| r.option == "Type");
+        let mut answers = if shared {
+            shared_wall_answers(ui, &rows)
+        } else {
+            Vec::new()
         };
-        let style = value("Type");
-        // The answers to type, in order: `Name=value`, or the option then its value.
-        let mut answers: Vec<String> = Vec::new();
-        let shared = style.is_some();
-        if shared {
-            let model = WallRows {
-                style: style.clone(),
-                thickness_mm: style
-                    .as_deref()
-                    .and_then(wall_type_layers)
-                    .map(|layers| total_thickness(&layers) * 1000.0),
-                // The command's own wall has no layer of its own yet, so the total only reads.
-                own_layer_mm: None,
-                height_mm: value("Height").and_then(|v| v.parse().ok()).unwrap_or(0.0),
-                height_by_level: false,
-                alignment: value("Alignment")
-                    .and_then(|v| Alignment::named(&v))
-                    .unwrap_or_default(),
-                offset_mm: value("Offset").and_then(|v| v.parse().ok()),
-                flip: match value("Flip") {
-                    Some(v) => FlipRow::Switch(v == "Yes"),
-                    None => FlipRow::Hidden,
-                },
-                base_offset_mm: value("BaseOffset")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0.0),
-            };
-            let salt = ui.make_persistent_id("wall insert rows");
-            for edit in draw_wall_rows(ui, salt, &model) {
-                match edit {
-                    WallEdit::Style(name) => {
-                        answers.push("Type".to_owned());
-                        answers.push(name);
-                    }
-                    // The command has no thickness option, so its total stays a reading.
-                    WallEdit::Thickness(_) => {}
-                    WallEdit::Height(mm) => answers.push(format!("Height={mm}")),
-                    WallEdit::Alignment(alignment) => {
-                        answers.push("Alignment".to_owned());
-                        answers.push(alignment.name().to_owned());
-                    }
-                    WallEdit::BaseOffset(mm) => answers.push(format!("BaseOffset={mm}")),
-                    // The command shows Flip as its own switch, so the shared button is not used here.
-                    WallEdit::Offset(mm) => answers.push(format!("Offset={mm}")),
-                    WallEdit::SetFlip(on) => {
-                        answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
-                    }
-                    WallEdit::Flip => {}
-                }
-            }
-        }
-        // The options the shared rows do not show, such as Offset and Flip.
-        let rest: Vec<&Row> = rows
-            .iter()
-            .filter(|row| {
-                !(shared
-                    && (matches!(
-                        row.option.as_str(),
-                        "Type" | "Height" | "Alignment" | "BaseOffset" | "Offset" | "Flip"
-                    ) || row.label == "Total thickness"))
-            })
-            .collect();
-        egui::Grid::new("wall insert options").show(ui, |ui| {
-            for row in rest {
-                ui.label(row.label);
-                match row.kind {
-                    Kind::Length => {
-                        let mut mm: f64 = row.value.parse().unwrap_or(0.0);
-                        let drag = egui::DragValue::new(&mut mm)
-                            .speed(10.0)
-                            .range(0.0..=f64::MAX)
-                            .suffix(" mm");
-                        if ui.add(drag).changed() {
-                            answers.push(format!("{}={mm}", row.option));
-                        }
-                    }
-                    Kind::Switch => {
-                        let mut on = row.value == "Yes";
-                        let text = if on { "On" } else { "Off" };
-                        if crate::ui_kit::toggle(ui, &mut on, text).changed() {
-                            let value = if on { "Yes" } else { "No" };
-                            answers.push(format!("{}={value}", row.option));
-                        }
-                    }
-                    Kind::Choice | Kind::Readout => {
-                        ui.label(row.value.as_str());
-                    }
-                }
-                ui.end_row();
-            }
-        });
+        answers.extend(rest_option_answers(ui, &rows, shared));
         for answer in answers {
             self.processor.submit_at(&mut self.doc, &answer, None);
         }
     }
 }
+/// The answers the shared wall rows give for the command's wall, in order.
+fn shared_wall_answers(ui: &mut egui::Ui, rows: &[Row]) -> Vec<String> {
+    let value = |option: &str| {
+        rows.iter()
+            .find(|r| r.option == option)
+            .map(|r| r.value.clone())
+    };
+    let style = value("Type");
+    let model = WallRows {
+        style: style.clone(),
+        thickness_mm: style
+            .as_deref()
+            .and_then(wall_type_layers)
+            .map(|layers| total_thickness(&layers) * 1000.0),
+        // The command's own wall has no layer of its own yet, so the total only reads.
+        own_layer_mm: None,
+        height_mm: value("Height").and_then(|v| v.parse().ok()).unwrap_or(0.0),
+        height_by_level: false,
+        alignment: value("Alignment")
+            .and_then(|v| Alignment::named(&v))
+            .unwrap_or_default(),
+        offset_mm: value("Offset").and_then(|v| v.parse().ok()),
+        flip: match value("Flip") {
+            Some(v) => FlipRow::Switch(v == "Yes"),
+            None => FlipRow::Hidden,
+        },
+        base_offset_mm: value("BaseOffset")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0),
+    };
+    let salt = ui.make_persistent_id("wall insert rows");
+    let mut answers = Vec::new();
+    for edit in draw_wall_rows(ui, salt, &model) {
+        match edit {
+            WallEdit::Style(name) => {
+                answers.push("Type".to_owned());
+                answers.push(name);
+            }
+            // The command has no thickness option, so its total stays a reading.
+            WallEdit::Thickness(_) => {}
+            WallEdit::Height(mm) => answers.push(format!("Height={mm}")),
+            WallEdit::Alignment(alignment) => {
+                answers.push("Alignment".to_owned());
+                answers.push(alignment.name().to_owned());
+            }
+            WallEdit::BaseOffset(mm) => answers.push(format!("BaseOffset={mm}")),
+            // The command shows Flip as its own switch, so the shared button is not used here.
+            WallEdit::Offset(mm) => answers.push(format!("Offset={mm}")),
+            WallEdit::SetFlip(on) => {
+                answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
+            }
+            WallEdit::Flip => {}
+        }
+    }
+    answers
+}
+
+/// The options the shared rows do not show, such as Offset and Flip, in one grid; their answers.
+fn rest_option_answers(ui: &mut egui::Ui, rows: &[Row], shared: bool) -> Vec<String> {
+    // The options the shared rows do not show, such as Offset and Flip.
+    let rest: Vec<&Row> = rows
+        .iter()
+        .filter(|row| {
+            !(shared
+                && (matches!(
+                    row.option.as_str(),
+                    "Type" | "Height" | "Alignment" | "BaseOffset" | "Offset" | "Flip"
+                ) || row.label == "Total thickness"))
+        })
+        .collect();
+    let mut answers = Vec::new();
+    egui::Grid::new("wall insert options").show(ui, |ui| {
+        for row in rest {
+            ui.label(row.label);
+            match row.kind {
+                Kind::Length => {
+                    let mut mm: f64 = row.value.parse().unwrap_or(0.0);
+                    let drag = egui::DragValue::new(&mut mm)
+                        .speed(10.0)
+                        .range(0.0..=f64::MAX)
+                        .suffix(" mm");
+                    if ui.add(drag).changed() {
+                        answers.push(format!("{}={mm}", row.option));
+                    }
+                }
+                Kind::Switch => {
+                    let mut on = row.value == "Yes";
+                    let text = if on { "On" } else { "Off" };
+                    if crate::ui_kit::toggle(ui, &mut on, text).changed() {
+                        let value = if on { "Yes" } else { "No" };
+                        answers.push(format!("{}={value}", row.option));
+                    }
+                }
+                Kind::Choice | Kind::Readout => {
+                    ui.label(row.value.as_str());
+                }
+            }
+            ui.end_row();
+        }
+    });
+    answers
+}
+
 /// How an option's value reads in the panel.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
