@@ -24,8 +24,6 @@ fn view(name: &str, target: [f64; 3]) -> SavedView {
         locked: false,
         folder: None,
         scale: Some(0.02),
-        look: None,
-        display: None,
     }
 }
 
@@ -41,7 +39,7 @@ fn each_detail_still_follows_its_own_view_after_a_save_and_reopen() {
     for sheet in [sheet_a, sheet_b] {
         doc.set_space(Some(sheet));
         let line = Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap();
-        let frame = doc.add_shape(curva_document::Shape::Curve(line));
+        let frame = doc.add_shape(crate::Shape::Curve(line));
         doc.set_space(None);
         doc.add_detail(
             sheet,
