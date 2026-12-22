@@ -5,7 +5,7 @@
 
 ## 1. What changes
 
-The icon becomes an **extruded C**: a C drawn as an arc in plan and pulled into a solid, lit from the top left, in greyscale. The light version (white tile, ink C) is the app icon. There's no orange in the logo any more, and no construction lines or control points.
+The icon becomes an **extruded C**: a C drawn as an arc in plan and pulled into a solid, lit from the top left, in greyscale. The light version (ink C, no tile) is the app icon. No tile or background is used anywhere (owner's decision, 21 December 2026). There's no orange in the logo any more, and no construction lines or control points.
 
 Small sizes are drawn for their size, not shrunk: 48 px has less depth, 32 px is drawn on the 32 px grid with a 1 px side, and 16–24 px shows the face alone on the 16 px grid.
 
