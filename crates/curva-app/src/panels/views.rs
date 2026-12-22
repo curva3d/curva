@@ -66,11 +66,11 @@ impl Curva {
                     .as_ref()
                     .is_some_and(|(old, _)| *old == row.name);
                 let response = if renaming {
-                    self.rename_row(ui, &row.name)
+                    self.rename_view_row(ui, &row.name)
                 } else {
                     // A row is dragged onto a sheet, and a click shows its view.
                     let line = self.view_line(row);
-                    let id = egui::Id::new(("view row", row.name.clone()));
+                    let id = ui.id().with(("view row", row.name.clone()));
                     ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
                         ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
                     })
@@ -177,7 +177,7 @@ impl Curva {
 
 /// A view dragged from its row in the panel, by its name, to a sheet.
 #[derive(Clone)]
-pub(crate) struct ViewDrag(String);
+pub(crate) struct ViewDrag(pub(super) String);
 
 /// The sheet point under a screen position, given where the sheet's origin and its unit steps along
 /// x and y fall on screen, in pixels. `None` when the steps are parallel (the sheet seen edge on).
@@ -403,7 +403,7 @@ impl MenuWords {
 impl Curva {
     /// A row's name, drawn as a text field while it is being renamed: Enter or a click away
     /// renames it, Escape keeps the name.
-    fn rename_row(&mut self, ui: &mut egui::Ui, old: &str) -> egui::Response {
+    fn rename_view_row(&mut self, ui: &mut egui::Ui, old: &str) -> egui::Response {
         let mut text = self
             .frames
             .views_ui

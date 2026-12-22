@@ -58,7 +58,6 @@ fn drop_placed_and_kept_view(
     _run: &mut UiChecks,
 ) -> Result<String, String> {
     let sheet = newest_sheet(c);
-    let plan_a = c.doc.saved_view("Plan A").map(|saved| saved.id);
     let plan_b = c.doc.saved_view("Plan B").map(|saved| saved.id);
     let details = sheet.map_or(0, |id| c.doc.details_on(id).len());
     let shows_a = sheet
