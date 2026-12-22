@@ -68,12 +68,7 @@ mod tests {
     /// A closed ellipse refits closed and within the tolerance.
     #[test]
     fn a_closed_curve_stays_closed() {
-        let ellipse = Curve::ellipse(
-            [0.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [0.0, 2.0, 0.0],
-        )
-        .unwrap();
+        let ellipse = Curve::ellipse([0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap();
         let fit = ellipse.refit(3, 0.01).unwrap().expect("a fit");
         assert!(fit.is_closed().unwrap());
         assert!(fit.largest_deviation(&ellipse).unwrap() <= 0.01);

@@ -4,8 +4,8 @@
 //! refit alone, and straight segments stay straight. A closed curve stays closed. A curve no refit
 //! reaches the tolerance for is left as it is, and the message says how many were left.
 
-use super::support::*;
 use crate::Message;
+use crate::commands::arguments::{failed, objects};
 use crate::commands::curves_of;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
@@ -183,7 +183,12 @@ mod tests {
     #[test]
     fn a_kink_stays_sharp() {
         let kink = Curve::polyline(
-            vec![[0.0, 0.0, 0.0], [2.0, 4.0, 0.0], [4.0, 0.0, 0.0], [6.0, 5.0, 0.0]],
+            vec![
+                [0.0, 0.0, 0.0],
+                [2.0, 4.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [6.0, 5.0, 0.0],
+            ],
             false,
         )
         .unwrap();
