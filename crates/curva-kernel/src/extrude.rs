@@ -201,7 +201,9 @@ impl Body {
             cap,
         )
         .map_err(|e| failed("extruding", e))?;
-        Self::made(&made)
+        // The engine's body is kept as it is: its native text is written only when asked for
+        // (`Body::native`). Writing and reading the text here cost about 40% of an extrusion.
+        Ok(Self::held(made))
     }
 
     /// Flat surfaces filling closed flat curves; a curve inside another makes a hole.
