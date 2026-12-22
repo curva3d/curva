@@ -42,27 +42,19 @@ pub(crate) fn typed_value(text: &str) -> Option<f64> {
     (value.is_finite() && value > 0.0).then_some(value)
 }
 
-/// The field a dimension is typed in, at the label's place. Its own id is kept per object, so two
-/// open fields never share one.
+/// The field a typed value is entered in, over `field` on screen. `key` names it, so two open
+/// fields never share one; Enter asks for the value to be applied and Escape for it to be dropped.
 pub(crate) fn typing_field(
     ui: &egui::Ui,
-    edit: &mut DimEdit,
-    at: egui::Pos2,
-    anchor: egui::Align2,
+    key: egui::Id,
+    text: &mut String,
+    field: egui::Rect,
 ) -> Typing {
-    let field = egui::Rect::from_min_size(
-        if anchor == egui::Align2::CENTER_BOTTOM {
-            at - egui::vec2(50.0, 16.0)
-        } else {
-            at - egui::vec2(0.0, 16.0)
-        },
-        egui::vec2(100.0, 18.0),
-    );
-    let response = egui::Area::new(ui.make_persistent_id(("dimension edit", edit.object)))
+    let response = egui::Area::new(key)
         .order(egui::Order::Foreground)
         .fixed_pos(field.min)
         .show(ui.ctx(), |ui| {
-            ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(field.width()))
+            ui.add(egui::TextEdit::singleline(text).desired_width(field.width()))
         })
         .inner;
     response.request_focus();

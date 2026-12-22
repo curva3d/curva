@@ -3,6 +3,7 @@
 //! value as one undo step. Placement is `dimension_layout`'s, one tier further out than a wall's
 //! own dimensions, so the two never share a line.
 
+use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout::{self, place_dimension_at};
 use crate::*;
 use curva_architecture::doors::is_opening;
@@ -403,32 +404,24 @@ impl Curva {
         let Some(edit) = self.frames.opening_edit.as_mut() else {
             return;
         };
-        let response = egui::Area::new(ui.make_persistent_id(("opening edit", edit.opening)))
-            .order(egui::Order::Foreground)
-            .fixed_pos(field.min)
-            .show(ui.ctx(), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(field.width()))
-            })
-            .inner;
-        response.request_focus();
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
-        if escape {
-            self.frames.opening_edit = None;
-        } else if enter
-            && let Some(edit) = self.frames.opening_edit.take()
-            && let Ok(value) = edit.text.trim().parse::<f64>()
-        {
-            match edit.part {
-                Part::Width | Part::Sill => {
-                    set_size(&mut self.doc, edit.opening, edit.part, value);
-                }
-                Part::Start | Part::End => {
-                    set_gap(&mut self.doc, edit.opening, edit.part, value);
+        let key = ui.make_persistent_id(("opening edit", edit.opening));
+        match typing_field(ui, key, &mut edit.text, field) {
+            Typing::Pending => {}
+            Typing::Cancel => self.frames.opening_edit = None,
+            Typing::Apply => {
+                let Some(edit) = self.frames.opening_edit.take() else {
+                    return;
+                };
+                let Some(value) = typed_value(&edit.text) else {
+                    return;
+                };
+                match edit.part {
+                    Part::Width | Part::Sill => {
+                        set_size(&mut self.doc, edit.opening, edit.part, value);
+                    }
+                    Part::Start | Part::End => {
+                        set_gap(&mut self.doc, edit.opening, edit.part, value);
+                    }
                 }
             }
         }

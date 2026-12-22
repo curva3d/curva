@@ -229,10 +229,19 @@ impl Curva {
     /// The field a dimension is typed in, at the label's place. Enter applies the value as one
     /// undo step; Escape leaves the dimension as it was.
     fn typed_dimension(&mut self, ui: &egui::Ui, at: egui::Pos2, anchor: egui::Align2) {
+        let field = egui::Rect::from_min_size(
+            if anchor == egui::Align2::CENTER_BOTTOM {
+                at - egui::vec2(50.0, 16.0)
+            } else {
+                at - egui::vec2(0.0, 16.0)
+            },
+            egui::vec2(100.0, 18.0),
+        );
         let Some(edit) = self.frames.dimension_edit.as_mut() else {
             return;
         };
-        match typing_field(ui, edit, at, anchor) {
+        let key = ui.make_persistent_id(("dimension edit", edit.object));
+        match typing_field(ui, key, &mut edit.text, field) {
             Typing::Pending => {}
             Typing::Cancel => self.frames.dimension_edit = None,
             Typing::Apply => {
