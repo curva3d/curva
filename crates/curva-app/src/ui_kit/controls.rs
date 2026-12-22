@@ -262,18 +262,6 @@ pub(crate) fn pick<T: PartialEq>(
     response
 }
 
-/// A dropdown with its name beside it.
-pub(crate) fn labelled_dropdown<R>(
-    ui: &mut egui::Ui,
-    label: impl Into<egui::WidgetText>,
-    selected: impl Into<egui::WidgetText>,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<Option<R>> {
-    egui::ComboBox::from_label(label)
-        .selected_text(selected)
-        .show_ui(ui, add)
-}
-
 /// A control that opens something, filling the row: a quiet `prefix`, the `name` it shows, and
 /// a chevron at its end, filled and outlined so it reads as a button (#471).
 pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Response {

@@ -61,18 +61,19 @@ impl Curva {
         use curva_document::Linetype;
         let state = self.doc.state();
         let mut chosen = None;
-        let label = shown.map_or_else(
-            || self.text.render(&Message::new("ui.width.varies")),
-            |l| state.linetype_name(l),
-        );
+        // The layer's own, in the words the print widths use.
+        let named = |linetype: Linetype| match linetype {
+            Linetype::ByLayer => self.text.render(&Message::new("ui.width.by_layer")),
+            other => state.linetype_name(other),
+        };
+        let label = shown.map_or_else(|| self.text.render(&Message::new("ui.width.varies")), named);
         ui_kit::dropdown_sized(ui, id, label, width, |ui| {
             let choices = by_layer
                 .then_some(Linetype::ByLayer)
                 .into_iter()
                 .chain(state.linetypes_offered());
             for choice in choices {
-                if ui_kit::choice(ui, shown == Some(choice), state.linetype_name(choice)).clicked()
-                {
+                if ui_kit::choice(ui, shown == Some(choice), named(choice)).clicked() {
                     chosen = Some(choice);
                 }
             }

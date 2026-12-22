@@ -17,6 +17,9 @@ const STATES: &[&str] = &[
     "20-search",
     "21-command-sheet",
     "3-command-running",
+    "22-properties-wall",
+    "23-properties-several",
+    "24-properties-command",
     "4-settings",
     "5-print",
     "6-layouts",
@@ -189,12 +192,35 @@ impl Curva {
                     crate::style_panel::StyleTab::Objects
                 });
             }
+            "22-properties-wall" => self.picture_properties(true),
+            "23-properties-several" => self.picture_properties(false),
+            "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             _ => {}
         }
     }
 }
 
 impl Curva {
+    /// Properties in front, with a wall of its own selected, `alone` or with a part of the
+    /// building.
+    fn picture_properties(&mut self, alone: bool) {
+        self.layout = layout::Layout::default();
+        self.open_piece(layout::Piece::Properties);
+        let is_wall = |o: &&Arc<curva_document::Object>| matches!(o.shape, Shape::Opo(_));
+        if !self.doc.state().objects.iter().any(|o| is_wall(&o)) {
+            for line in ["Wall", "0,-9000", "6000,-9000", "6000,-5000", ""] {
+                self.processor.submit(&mut self.doc, line);
+            }
+        }
+        let objects = &self.doc.state().objects;
+        let walls = objects.iter().filter(is_wall).map(|o| o.id);
+        let mut ids: Vec<u64> = walls.take(if alone { 1 } else { 2 }).collect();
+        if !alone {
+            ids.extend(objects.iter().take(12).map(|o| o.id));
+        }
+        self.doc.select(&ids);
+    }
+
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
     /// which show (#872); the Display panel's view picker is greyed.
     fn picture_layout(&mut self) {

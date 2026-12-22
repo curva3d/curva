@@ -286,11 +286,25 @@ impl Curva {
         self.open_views.add(Shows::Model(Some(Box::new(views))))
     }
 
+    /// Opens another tab on the view in use, looking as it does.
+    pub(crate) fn duplicate_view(&mut self) {
+        let from = &self.panes[self.active];
+        let (view, camera, drawn) = (from.view, from.camera, from.drawn());
+        let id = self.add_model_views(Wanted::View(view));
+        self.show_tab(id);
+        self.look_as(camera, drawn);
+    }
+
     /// Opens one of the views that share the window in a tab of its own, looking as it does.
     pub(crate) fn open_alone(&mut self, pane: usize) {
         let from = &self.panes[pane];
         let (view, camera, drawn) = (from.view, from.camera, from.drawn());
         self.open_view(Wanted::View(view));
+        self.look_as(camera, drawn);
+    }
+
+    /// Has the view in use look through `camera`, drawn as `drawn`.
+    fn look_as(&mut self, camera: Camera, drawn: (DisplayMode, Option<String>)) {
         self.open_views.unframed = false;
         let pane = &mut self.panes[self.active];
         pane.camera = camera;

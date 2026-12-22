@@ -12,6 +12,12 @@ use eframe::egui;
 pub(crate) const PAD: f32 = 8.0;
 /// The height of a row: buttons, fields and chips.
 pub(crate) const ROW: f32 = 26.0;
+/// A filled row of the Properties panel.
+pub(crate) const FIELD: f32 = 30.0;
+/// The most of such a row its name may take.
+pub(crate) const FIELD_NAME: f32 = 0.55;
+/// A colour in such a row.
+pub(crate) const ROW_COLOUR: egui::Vec2 = egui::vec2(32.0, 16.0);
 /// Between one row and the next.
 pub(crate) const ROW_GAP: f32 = 4.0;
 /// Between things side by side in a row.

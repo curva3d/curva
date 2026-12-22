@@ -10,6 +10,8 @@ pub(crate) struct Frames {
     pub(crate) focus: bool,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
+    /// The command whose settings Properties shows.
+    pub(crate) brought: super::properties::Brought,
     /// The widest one of the pointer's coordinates has been.
     pub(crate) coordinate_width: f32,
     /// How wide the coordinates, the drawing aids and the corner were when last drawn.
@@ -167,6 +169,7 @@ impl Curva {
         let full_window = window;
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
+        self.follow_command_settings();
         self.layout.command_lines = self.past_lines();
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);

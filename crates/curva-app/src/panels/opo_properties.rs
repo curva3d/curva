@@ -11,6 +11,7 @@ use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
@@ -71,10 +72,29 @@ fn set_by_level(levels: &Levels, opo: &OpoObject, parameter: &str) -> bool {
             .is_some_and(|l| l.reaches_above && levels.above(l.id).is_some())
 }
 
+/// Whether a group describes an object to other software; those are listed after the ones that
+/// shape it.
+fn describes(group: &str) -> bool {
+    group == "Data" || group.starts_with("IFC")
+}
+
+/// A name of OPO's as words: `concrete_block` is "Concrete block".
+fn plain(name: &str) -> String {
+    let words = name.replace('_', " ");
+    let mut letters = words.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => words,
+    }
+}
+
 /// The parameters with each group's together, groups and parameters otherwise in OPO's order.
 fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
     let groups: Vec<String> = parameters.iter().map(|p| p.group.clone()).collect();
-    parameters.sort_by_key(|p| groups.iter().position(|g| *g == p.group));
+    parameters.sort_by_key(|p| {
+        let place = groups.iter().position(|g| *g == p.group);
+        (describes(&p.group), place)
+    });
     parameters
 }
 
@@ -101,41 +121,132 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
     }
 }
 
+/// Which of the settings to show: the ones that shape the object come before its layer and
+/// colour, the ones that only describe it after.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Part {
+    Shapes,
+    Describes,
+}
+
+/// What the objects chosen have in common: which they are, and their settings.
+struct Chosen {
+    ids: Vec<u64>,
+    objects: Vec<OpoObject>,
+}
+
+impl Chosen {
+    /// Every one of `ids` as an OPO object, or `None` when one is something else.
+    fn of(doc: &Document, ids: &[u64]) -> Option<Self> {
+        let wanted: HashSet<u64> = ids.iter().copied().collect();
+        let mut chosen = Self {
+            ids: Vec::new(),
+            objects: Vec::new(),
+        };
+        for object in doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| wanted.contains(&o.id))
+        {
+            let Shape::Opo(opo) = &object.shape else {
+                return None;
+            };
+            chosen.ids.push(object.id);
+            chosen.objects.push(opo.clone());
+        }
+        (!chosen.objects.is_empty()).then_some(chosen)
+    }
+
+    /// The settings every one of them has, with each type's own defaults.
+    fn parameters(&self) -> Vec<(Parameter, HashMap<String, Value>)> {
+        let mut types: Vec<&str> = self.objects.iter().map(|o| o.opo_type.as_str()).collect();
+        types.sort_unstable();
+        types.dedup();
+        let first = by_group(parameters(&self.objects[0].opo_type));
+        let others: Vec<(&str, Vec<Parameter>)> =
+            types.into_iter().map(|t| (t, parameters(t))).collect();
+        first
+            .into_iter()
+            .filter_map(|parameter| {
+                let mut defaults = HashMap::new();
+                for (of, parameters) in &others {
+                    let same = parameters.iter().find(|p| {
+                        p.name == parameter.name
+                            && p.kind == parameter.kind
+                            && p.options == parameter.options
+                    })?;
+                    defaults.insert((*of).to_owned(), same.default.clone());
+                }
+                Some((parameter, defaults))
+            })
+            .collect()
+    }
+
+    /// What `of` gives for all of them, if it is the same.
+    fn same<T: PartialEq>(&self, of: impl Fn(&OpoObject) -> T) -> Option<T> {
+        let mut values = self.objects.iter().map(of);
+        let first = values.next()?;
+        values.all(|value| value == first).then_some(first)
+    }
+
+    fn all(&self, is: impl Fn(&OpoObject) -> bool) -> bool {
+        self.objects.iter().all(is)
+    }
+
+    fn any(&self, is: impl Fn(&OpoObject) -> bool) -> bool {
+        self.objects.iter().any(is)
+    }
+}
+
 impl Curva {
-    /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
-    pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
-            self.wall_level(ui, id, opo);
+    /// The settings the objects `ids` share, in OPO's groups, `part` of them, with the hinge and
+    /// swing of doors after the ones that shape them; nothing unless all of them are OPO's.
+    pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, ids: &[u64], part: Part) {
+        let Some(chosen) = Chosen::of(&self.doc, ids) else {
+            return;
+        };
+        let shapes = part == Part::Shapes;
+        if shapes && chosen.all(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE) {
+            self.wall_level(ui, &chosen);
         }
         let mut group = String::new();
-        for parameter in by_group(parameters(&opo.opo_type)) {
-            if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
+        for (parameter, defaults) in chosen.parameters() {
+            if describes(&parameter.group) == shapes {
+                continue;
+            }
+            let levels = &self.doc.state().levels;
+            if chosen.any(|o| set_by_level(levels, o, &parameter.name)) {
                 continue;
             }
             if parameter.group != group {
                 group.clone_from(&parameter.group);
-                ui_kit::section(ui, group.clone());
+                ui_kit::field_group(ui, &group);
             }
-            if beyond_the_panels(opo, &parameter) {
+            if chosen.any(|o| beyond_the_panels(o, &parameter)) {
                 continue;
             }
-            self.opo_setting(ui, id, opo, &parameter);
+            self.opo_setting(ui, &chosen, &parameter, &defaults);
         }
-        if is_opening(&opo.opo_type) && opo.host.is_some() {
-            let of = if opo.opo_type == WINDOW_TYPE {
+        if shapes && chosen.all(|o| is_opening(&o.opo_type) && o.host.is_some()) {
+            let of = if chosen.all(|o| o.opo_type == WINDOW_TYPE) {
                 "ui.opo.window_sides"
             } else {
                 "ui.opo.door_sides"
             };
             let say = self.text.render(&Message::new(of));
-            ui_kit::section(ui, say);
-            self.door_sides(ui, id, opo);
+            ui_kit::field_group(ui, &say);
+            self.door_sides(ui, &chosen);
+        }
+        if shapes {
+            let say = self.text.render(&Message::new("ui.properties.appearance"));
+            ui_kit::field_group(ui, &say);
         }
     }
 
-    /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
+    /// The level walls or slabs are on, and whether walls reach the one above; nothing in a model
     /// with no levels.
-    fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+    fn wall_level(&mut self, ui: &mut egui::Ui, walls: &Chosen) {
         let levels = &self.doc.state().levels;
         if levels.is_empty() {
             return;
@@ -146,178 +257,257 @@ impl Curva {
             .iter()
             .map(|l| (l.id, l.name.clone()))
             .collect();
-        let was = opo.level.map(|l| l.id);
+        let was = walls.same(|wall| wall.level.map(|l| l.id));
         let mut chosen = was;
-        let shown = names
-            .iter()
-            .find(|(level, _)| Some(*level) == was)
-            .map_or_else(|| none.clone(), |(_, name)| name.clone());
-        ui.horizontal(|ui| {
-            ui.label(self.text.render(&Message::new("ui.levels.level")));
-            ui_kit::dropdown(ui, ("opo-level", id), shown, |ui| {
-                ui_kit::pick(ui, &mut chosen, None, &none);
+        let shown = match was {
+            None => self.varies(),
+            Some(level) => names
+                .iter()
+                .find(|(id, _)| Some(*id) == level)
+                .map_or_else(|| none.clone(), |(_, name)| name.clone()),
+        };
+        let label = self.text.render(&Message::new("ui.levels.level"));
+        ui_kit::field_row(ui, &label, |ui| {
+            ui_kit::dropdown(ui, "opo level", shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, Some(None), &none);
                 for (level, name) in &names {
-                    ui_kit::pick(ui, &mut chosen, Some(*level), name);
+                    ui_kit::pick(ui, &mut chosen, Some(Some(*level)), name);
                 }
             });
         });
         if chosen != was {
-            self.doc.put_on_level(id, chosen);
-        } else if let Some(level) = opo.level.filter(|_| opo.opo_type == WALL_TYPE) {
-            let mut reaches = level.reaches_above;
-            let say = self.text.render(&Message::new("ui.levels.reaches_above"));
-            ui.horizontal(|ui| {
-                ui.label(say);
-                if ui_kit::toggle(ui, &mut reaches, "").changed() {
-                    self.doc.edit_opo(id, |wall| {
-                        if let Some(level) = &mut wall.level {
-                            level.reaches_above = reaches;
-                        }
-                    });
+            let level = chosen.flatten();
+            self.as_one_step(|doc| {
+                for id in &walls.ids {
+                    doc.put_on_level(*id, level);
                 }
             });
+        } else if walls.all(|o| o.opo_type == WALL_TYPE && o.level.is_some()) {
+            let reaches = walls.same(|o| o.level.is_some_and(|l| l.reaches_above));
+            if let Some(reaches) = self.shared_switch(ui, "ui.levels.reaches_above", reaches) {
+                self.edit_each(&walls.ids, |wall| {
+                    if let Some(level) = &mut wall.level {
+                        level.reaches_above = reaches;
+                    }
+                });
+            }
         }
     }
 
-    /// One setting: its label and the widget for its kind. Kinds the panel cannot edit yet
-    /// (property sets, materials, colours, components) show as a dash.
-    fn opo_setting(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject, parameter: &Parameter) {
-        let current = opo
-            .values
-            .get(&parameter.name)
-            .cloned()
-            .unwrap_or_else(|| parameter.default.clone());
-        let mut value = current.clone();
-        ui.horizontal(|ui| {
-            ui.label(&parameter.label);
-            match parameter.kind.as_str() {
-                "integer" => {
-                    let key = ui.make_persistent_id(("opo-number", id, &parameter.name));
-                    let shown = current.as_f64().unwrap_or(0.0);
-                    let range = whole_range(&parameter.name);
-                    if let Some(number) = committed_drag(ui, key, shown, |number| {
-                        let field = egui::DragValue::new(number).range(range).speed(0.02);
-                        field.fixed_decimals(0)
-                    }) {
-                        value = serde_json::json!(number.round() as i64);
-                    }
-                }
-                "length" | "number" | "angle" => {
-                    let key = ui.make_persistent_id(("opo-number", id, &parameter.name));
-                    let shown = current.as_f64().unwrap_or(0.0);
-                    if let Some(number) = committed_number(ui, key, shown, -1e9..=1e9, 0.01) {
-                        value = serde_json::json!(number);
-                    }
-                }
-                "boolean" => {
-                    let mut on = current.as_bool().unwrap_or(false);
-                    if ui_kit::toggle(ui, &mut on, "").changed() {
-                        value = Value::Bool(on);
-                    }
-                }
-                "choice" => {
-                    let mut chosen = current.as_str().unwrap_or_default().to_owned();
-                    let before = chosen.clone();
-                    ui_kit::dropdown(
-                        ui,
-                        ("opo-choice", id, &parameter.name),
-                        chosen.clone(),
-                        |ui| {
-                            for option in &parameter.options {
-                                ui_kit::pick(ui, &mut chosen, option.clone(), option);
-                            }
-                        },
-                    );
-                    if chosen != before {
-                        value = Value::String(chosen);
-                    }
-                }
-                "text" => {
-                    let mut text = current.as_str().unwrap_or_default().to_owned();
-                    if ui.text_edit_singleline(&mut text).changed() {
-                        value = Value::String(text);
-                    }
-                }
-                "layers" => {
-                    if let Some(layers) = self.layer_thicknesses(ui, id, &parameter.name, &current)
-                    {
-                        value = layers;
-                    }
-                }
-                _ => {
-                    ui.label("—");
-                }
+    /// The same change to each of `ids`, as one undo step.
+    fn edit_each(&mut self, ids: &[u64], edit: impl Fn(&mut OpoObject)) {
+        self.as_one_step(|doc| {
+            for id in ids {
+                doc.edit_opo(*id, &edit);
             }
         });
-        if value != current {
-            let (name, default) = (parameter.name.clone(), parameter.default.clone());
-            self.doc.edit_opo(id, |object| {
-                store(&mut object.values, &name, value, &default);
+    }
+
+    /// A row that is on or off for all of them, or varies; clicking one that varies turns it on
+    /// for all. Returns what it was turned to.
+    fn shared_switch(
+        &self,
+        ui: &mut egui::Ui,
+        key: &'static str,
+        on: Option<bool>,
+    ) -> Option<bool> {
+        let name = self.text.render(&Message::new(key));
+        self.switch_of(ui, &name, on)
+    }
+
+    fn switch_of(&self, ui: &mut egui::Ui, name: &str, on: Option<bool>) -> Option<bool> {
+        let Some(mut on) = on else {
+            let clicked = ui_kit::asking_row(ui, name, &self.varies()).clicked();
+            return clicked.then_some(true);
+        };
+        self.switch_row(ui, name, &mut on).then_some(on)
+    }
+
+    /// One setting: its name and the control for its kind. Kinds the panel cannot edit yet
+    /// (property sets, materials, colours, components) show as a dash.
+    fn opo_setting(
+        &mut self,
+        ui: &mut egui::Ui,
+        chosen: &Chosen,
+        parameter: &Parameter,
+        defaults: &HashMap<String, Value>,
+    ) {
+        let current = chosen.same(|opo| {
+            let own = opo.values.get(&parameter.name);
+            let value = own.or_else(|| defaults.get(&opo.opo_type));
+            value.cloned().unwrap_or(Value::Null)
+        });
+        let value = match parameter.kind.as_str() {
+            "integer" | "length" | "number" | "angle" => {
+                self.number_setting(ui, &chosen.ids, parameter, current.as_ref())
+            }
+            "boolean" => {
+                let on = current.as_ref().map(|v| v.as_bool().unwrap_or(false));
+                self.switch_of(ui, &parameter.label, on).map(Value::Bool)
+            }
+            "choice" => self.choice_setting(ui, parameter, current.as_ref()),
+            "text" => {
+                let shown = current.as_ref().map_or_else(|| self.varies(), text_of);
+                let key = ui
+                    .scope_id()
+                    .with(("opo text", &chosen.ids, &parameter.name));
+                ui_kit::field_row(ui, &parameter.label, |ui| {
+                    ui_kit::typed_value(ui, key, &shown)
+                })
+                .map(Value::String)
+            }
+            "layers" => match &current {
+                Some(current) => self.layer_thicknesses(ui, &chosen.ids, &parameter.name, current),
+                None => {
+                    ui_kit::fact_row(ui, &parameter.label, &self.varies());
+                    None
+                }
+            },
+            _ => {
+                ui_kit::fact_row(ui, &parameter.label, "—");
+                None
+            }
+        };
+        if let Some(value) = value.filter(|value| Some(value) != current.as_ref()) {
+            self.edit_each(&chosen.ids, |object| {
+                let default = defaults.get(&object.opo_type).unwrap_or(&Value::Null);
+                store(&mut object.values, &parameter.name, value.clone(), default);
             });
         }
     }
 
-    /// A wall's layers, each with its thickness in metres. Returns the whole list when one of
-    /// the thicknesses is committed; the layers themselves are not added or removed here.
-    fn layer_thicknesses(
-        &mut self,
+    /// A number, a length in the model's unit.
+    fn number_setting(
+        &self,
         ui: &mut egui::Ui,
-        id: u64,
+        ids: &[u64],
+        parameter: &Parameter,
+        current: Option<&Value>,
+    ) -> Option<Value> {
+        let whole = parameter.kind == "integer";
+        // OPO keeps lengths in metres.
+        let scale = if parameter.kind == "length" {
+            self.per_metre()
+        } else {
+            1.0
+        };
+        let key = ui.scope_id().with(("opo number", ids, &parameter.name));
+        let shown = current.map(|value| value.as_f64().unwrap_or(0.0) * scale);
+        let range = if whole {
+            whole_range(&parameter.name)
+        } else {
+            -1e9..=1e9
+        };
+        let speed = if whole { 0.02 } else { 0.01 * scale };
+        let varies = self.varies();
+        let number = ui_kit::field_row(ui, &parameter.label, |ui| {
+            let start = shown.unwrap_or(f64::INFINITY);
+            committed_drag(ui, key, start, |number| {
+                let field = ui_kit::number_or(number, shown.is_some(), varies).range(range);
+                match (shown.is_some(), whole) {
+                    (true, true) => field.speed(speed).fixed_decimals(0),
+                    (true, false) => field.speed(speed),
+                    _ => field,
+                }
+            })
+        })?;
+        Some(if whole {
+            serde_json::json!(number.round() as i64)
+        } else {
+            serde_json::json!(number / scale)
+        })
+    }
+
+    /// How many of the model's unit a metre is.
+    fn per_metre(&self) -> f64 {
+        1000.0 / self.doc.state().unit.millimetres()
+    }
+
+    /// One of the setting's options.
+    fn choice_setting(
+        &self,
+        ui: &mut egui::Ui,
+        parameter: &Parameter,
+        current: Option<&Value>,
+    ) -> Option<Value> {
+        let was = current.map(text_of);
+        let mut chosen = was.clone();
+        let shown = was.as_deref().map_or_else(|| self.varies(), plain);
+        ui_kit::field_row(ui, &parameter.label, |ui| {
+            ui_kit::dropdown(ui, ("opo choice", &parameter.name), shown, |ui| {
+                for option in &parameter.options {
+                    ui_kit::pick(ui, &mut chosen, Some(option.clone()), plain(option));
+                }
+            });
+        });
+        if chosen == was {
+            return None;
+        }
+        chosen.map(Value::String)
+    }
+
+    /// A wall's layers, each with its thickness. Returns the whole list when one of the
+    /// thicknesses is committed; the layers themselves are not added or removed here.
+    fn layer_thicknesses(
+        &self,
+        ui: &mut egui::Ui,
+        ids: &[u64],
         name: &str,
         current: &Value,
     ) -> Option<Value> {
         let mut layers = current.as_array().cloned().unwrap_or_default();
         let mut changed = false;
-        ui.vertical(|ui| {
-            for (index, layer) in layers.iter_mut().enumerate() {
-                let material = layer
-                    .get("material")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let shown = layer
-                    .get("thickness")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0);
-                let key = ui.make_persistent_id(("opo-layer", id, name, index));
-                ui.horizontal(|ui| {
-                    ui.label(&material);
-                    if let Some(thickness) =
-                        committed_number(ui, key, shown, LAYER_THICKNESS, 0.001)
-                    {
-                        layer["thickness"] = serde_json::json!(thickness);
-                        changed = true;
-                    }
-                });
+        let scale = self.per_metre();
+        let range = LAYER_THICKNESS.start() * scale..=LAYER_THICKNESS.end() * scale;
+        for (index, layer) in layers.iter_mut().enumerate() {
+            let material = layer.get("material").map(text_of).unwrap_or_default();
+            let thickness = layer.get("thickness").and_then(Value::as_f64);
+            let shown = thickness.unwrap_or(0.0) * scale;
+            let key = ui.scope_id().with(("opo layer", ids, name, index));
+            let typed = ui
+                .push_id(index, |ui| {
+                    ui_kit::field_row(ui, &plain(&material), |ui| {
+                        committed_drag(ui, key, shown, |number| {
+                            let field = ui_kit::number_or(number, true, String::new());
+                            field.range(range.clone()).speed(0.001 * scale)
+                        })
+                    })
+                })
+                .inner;
+            if let Some(thickness) = typed {
+                layer["thickness"] = serde_json::json!(thickness / scale);
+                changed = true;
             }
-        });
+        }
         changed.then_some(Value::Array(layers))
     }
 
-    /// A door's hinge side and swing side, as Curva keeps them until OPO does (spec decision 4).
-    fn door_sides(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        let Some(host) = opo.host else {
-            return;
-        };
-        let hinge_right = self.text.render(&Message::new("ui.opo.hinge_right"));
-        let swing = self.text.render(&Message::new("ui.opo.swing_flipped"));
-        let (mut hinge, mut flipped) = (host.hinge_flipped, host.swing_flipped);
-        let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
-        let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
-        if hinge_changed || swing_changed {
-            self.doc.edit_opo(id, |object| {
+    /// The hinge side and swing side of doors, as Curva keeps them until OPO does (spec
+    /// decision 4).
+    fn door_sides(&mut self, ui: &mut egui::Ui, doors: &Chosen) {
+        let hinge = doors.same(|o| o.host.is_some_and(|h| h.hinge_flipped));
+        let swing = doors.same(|o| o.host.is_some_and(|h| h.swing_flipped));
+        let hinge = self.shared_switch(ui, "ui.opo.hinge_right", hinge);
+        let swing = self.shared_switch(ui, "ui.opo.swing_flipped", swing);
+        if hinge.is_some() || swing.is_some() {
+            self.edit_each(&doors.ids, |object| {
                 if let Some(host) = object.host.as_mut() {
-                    host.hinge_flipped = hinge;
-                    host.swing_flipped = flipped;
+                    host.hinge_flipped = hinge.unwrap_or(host.hinge_flipped);
+                    host.swing_flipped = swing.unwrap_or(host.swing_flipped);
                 }
             });
         }
     }
 }
 
+/// A setting that is words.
+fn text_of(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::set_by_level;
+    use super::{plain, set_by_level};
     use curva_document::Document;
     use curva_document::levels::OnLevel;
     use curva_document::opo::OpoObject;
@@ -347,5 +537,12 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+
+    #[test]
+    fn opos_names_read_as_words() {
+        assert_eq!(plain("concrete_block"), "Concrete block");
+        assert_eq!(plain("STANDARD"), "STANDARD");
+        assert_eq!(plain(""), "");
     }
 }
