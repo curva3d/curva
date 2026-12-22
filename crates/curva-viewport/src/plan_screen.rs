@@ -187,6 +187,14 @@ pub fn metres_of(height: f32) -> f64 {
     height.to_string().parse().unwrap_or(f64::from(height))
 }
 
+/// Where a paper point of a page lies on the screen, in model units: the page is in millimetres on
+/// paper, and the model's unit is `unit_mm` millimetres. The PDF writer takes the same page point
+/// through `curva_document::drawing::pdf_point`.
+#[must_use]
+pub fn page_to_screen(page: [f64; 2], unit_mm: f64) -> [f32; 3] {
+    [(page[0] / unit_mm) as f32, (page[1] / unit_mm) as f32, 0.0]
+}
+
 /// The cut a viewport's plan shows, answered from its level, or from height zero where the model
 /// has no level (a new model starts without one). This is the one place a pane's plan is
 /// answered; when the layouts stream comes in, only this function needs to change.
@@ -337,5 +345,27 @@ mod cut_tests {
             elevation: 0.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
+    }
+
+    /// The screen and the PDF take a paper point to the same place: the screen's model units,
+    /// undone to millimetres, give the point back, and the PDF puts it where its own mapping does,
+    /// with the page's height flipped to the PDF's top edge.
+    #[test]
+    fn the_screen_and_the_pdf_put_a_paper_point_in_the_same_place() {
+        let unit_mm = 10.0;
+        let height = 297.0;
+        for page in [[0.0, 0.0], [120.5, 40.25], [210.0, 297.0]] {
+            let screen = page_to_screen(page, unit_mm);
+            let back = [
+                f64::from(screen[0]) * unit_mm,
+                f64::from(screen[1]) * unit_mm,
+            ];
+            assert!((back[0] - page[0]).abs() < 1e-3 && (back[1] - page[1]).abs() < 1e-3);
+            let [x, y] = curva_document::drawing::pdf_point(back, height);
+            let [px, py] = curva_document::drawing::pdf_point(page, height);
+            assert!((x - px).abs() < 1e-3 && (y - py).abs() < 1e-3);
+        }
+        let [_, bottom] = curva_document::drawing::pdf_point([0.0, 0.0], height);
+        assert!((f64::from(bottom) - height * curva_document::drawing::POINTS_PER_MM).abs() < 1e-3);
     }
 }

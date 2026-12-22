@@ -121,8 +121,7 @@ impl Built {
             Some(CutStyle::of_view(&style)),
         );
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
-        let to_screen =
-            |page: [f64; 2]| [(page[0] / unit_mm) as f32, (page[1] / unit_mm) as f32, 0.0];
+        let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
         let faces = plan_screen::page_faces(&marks, &to_screen);
         Self {
