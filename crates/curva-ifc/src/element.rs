@@ -172,7 +172,8 @@ fn product(
             Arg::Nil,
             Arg::Text(name.to_owned()),
             Arg::Nil,
-            kind.object_type.map_or(Arg::Nil, |t| Arg::Text(t.to_owned())),
+            kind.object_type
+                .map_or(Arg::Nil, |t| Arg::Text(t.to_owned())),
             Arg::Ref(placement),
             shape.map_or(Arg::Nil, Arg::Ref),
             Arg::Nil,
@@ -236,7 +237,9 @@ pub(crate) fn write_elements(
                 predefined: "NOTDEFINED",
                 object_type: None,
             };
-            parts.push(product(w, ids, entity, &part.name, kind, part_shape, placement));
+            parts.push(product(
+                w, ids, entity, &part.name, kind, part_shape, placement,
+            ));
         }
         if !parts.is_empty() {
             let g = ids.next();
@@ -309,7 +312,10 @@ mod tests {
         }
         assert!(text.contains(".GUARDRAIL."), "{text}");
         assert!(text.contains("'Pset_RailingCommon'"), "{text}");
-        assert!(text.contains("(1,2,3)") && text.contains("(1,3,4)"), "{text}");
+        assert!(
+            text.contains("(1,2,3)") && text.contains("(1,3,4)"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -349,6 +355,9 @@ mod tests {
         ] {
             assert_eq!(text.matches(entity).count(), 1, "{entity}\n{text}");
         }
-        assert!(text.contains("'STICK'") && text.contains(".USERDEFINED."), "{text}");
+        assert!(
+            text.contains("'STICK'") && text.contains(".USERDEFINED."),
+            "{text}"
+        );
     }
 }

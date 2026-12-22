@@ -239,7 +239,15 @@ mod tests {
         run(
             &mut doc,
             &[
-                "railing", "height", "1100", "elevation", "250", "style", "glass", "0,0", "3000,0",
+                "railing",
+                "height",
+                "1100",
+                "elevation",
+                "250",
+                "style",
+                "glass",
+                "0,0",
+                "3000,0",
                 "",
             ],
         );
@@ -254,13 +262,25 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["railing", "alignment", "left", "offset", "100", "0,0", "3000,0", ""],
+            &[
+                "railing",
+                "alignment",
+                "left",
+                "offset",
+                "100",
+                "0,0",
+                "3000,0",
+                "",
+            ],
         );
         // Left of a path along x is +y: half the 50 mm post, then the offset.
         let path = &railings(&doc)[0].inputs["path"];
         assert!((path[0][1] - 125.0).abs() < 1e-6, "{path:?}");
         let mut doc = Document::default();
-        run(&mut doc, &["railing", "alignment", "right", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "alignment", "right", "0,0", "3000,0", ""],
+        );
         let path = &railings(&doc)[0].inputs["path"];
         assert!((path[0][1] + 25.0).abs() < 1e-6, "{path:?}");
     }
@@ -268,7 +288,10 @@ mod tests {
     #[test]
     fn a_handrail_style_keeps_a_wall_handrail() {
         let mut doc = Document::default();
-        run(&mut doc, &["railing", "style", "handrail", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "style", "handrail", "0,0", "3000,0", ""],
+        );
         assert_eq!(railings(&doc)[0].values["mount"], "wall");
     }
 
@@ -278,7 +301,11 @@ mod tests {
         let line = doc.add(Curve::line([0.0; 3], [4000.0, 0.0, 0.0]).unwrap());
         let poly = doc.add(
             Curve::polyline(
-                vec![[0.0, 3000.0, 0.0], [2000.0, 3000.0, 0.0], [2000.0, 5000.0, 0.0]],
+                vec![
+                    [0.0, 3000.0, 0.0],
+                    [2000.0, 3000.0, 0.0],
+                    [2000.0, 5000.0, 0.0],
+                ],
                 false,
             )
             .unwrap(),
@@ -300,7 +327,10 @@ mod tests {
         let mut doc = Document::default();
         let first = doc.add_level("First floor", 3000.0).expect("a level");
         doc.set_current_level(first);
-        run(&mut doc, &["railing", "elevation", "100", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "elevation", "100", "0,0", "3000,0", ""],
+        );
         let railing = railings(&doc).remove(0);
         assert_eq!(railing.level.map(|l| l.id), Some(first));
         assert_eq!(railing.inputs["path"][0][2], 3100.0);
