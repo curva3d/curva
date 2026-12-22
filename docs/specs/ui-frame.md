@@ -156,6 +156,8 @@ these same numbers, and are used as they are here.
 | The suggestions change while typing | at once | - | The list opens as a menu does. Its rows then change at once. | 5 |
 | A tab is chosen | slide | ease out | The filled shape slides from the old tab to the new one and takes its width. | 3 |
 | The command bar changes | slide | ease out | The bar takes its new width. Old buttons fade out in 100 ms, new ones fade in over 150. | 4 |
+| The command bar opens to show every command | slide | ease out | A sheet unrolls from under the bar, or rolls back. | 4 |
+| A description under the pointer | fade | ease out | Waits half a second, then fades in. The next one comes almost at once. | 4b |
 | The specialization changes | fade | ease out | The tabs and the buttons crossfade. The model and the panels stay still. | 3 |
 | Another view, Zoom extents or Home | view | ease in and out | The view turns, zooms and moves in one go, the shorter way round. The plan is cut on the way. | 6 |
 | Side by side or four views | view | ease in and out | The view on screen shrinks into its half and the others slide in from the edge. | 6 |
@@ -299,13 +301,33 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - Groups with their names, a handful of commands each, and the dots for the rest of the group. Transform
   (Move, Copy, Rotate, Scale, Trim) sits at the right and does not change with the tab.
 - The tool in use is filled orange until its command ends.
+- **The dots open the bar** (the owner, 22 December 2026: the bar "needs to expand better when a user wants to see
+  all the commands"). A sheet unrolls under the bar, between the side panels, with every command of the tab under
+  headings, each with its icon and full name. A small dot marks the ones already on the bar. Its search also finds
+  commands of other tabs. It closes on Escape, on a click outside, or when a command starts; a pin keeps it open.
+  Choosing another tab changes what it shows.
+- **Pinning is dragging.** From the open sheet onto any group, Transform included, to add a command; along the bar
+  to move it; off the bar to remove it. Right-click does the same without dragging. Reset bar brings the standard
+  one back. There is no separate window for changing the bar.
 - In a narrow window, groups move commands behind the dots first, then the names under the icons go.
 - Until the other specializations have commands of their own, their tabs show what they have today.
 - **Files:** `top_bar.rs` (`command_buttons_row`, `buttons_that_fit`, `GROUP_STARTS`),
   `crates/curva-commands/src/commands/` (each folder's list says which commands show first), `layout.rs`.
-- **Tested:** every command of a tab is on the bar or behind the dots, once. Transform's place is the same
+- **Tested:** every command of a tab is in the open sheet once, and dragging one on and off gives the same bar back. Transform's place is the same
   on every tab. The bar never overlaps a panel, from 1000 points wide up.
 - **Picture:** `command-running.webp`.
+
+### Step 4b: descriptions under the pointer
+
+- **Every button, switch, tab and icon has one:** its name, its shortcut if it has one, and one short plain line,
+  such as "Slab: A floor from its outline".
+- It appears after half a second, or almost at once when one was just showing. It sits under the button, or above
+  it near the bottom, always inside the window. It goes on a press, a key, a scroll or when the pointer leaves, and
+  never takes a click. It does not show on touch or while something is dragged.
+- **Descriptions on hover** in Settings, Interface, turns them off.
+- **One place for the words:** each command's line sits beside its name in `crates/curva-commands`, so the bar, the
+  open sheet, search and the suggestions all show the same one.
+- **Tested:** no command and no button is without a description, and none is longer than 60 characters.
 
 ### Step 5: the command line and the aids
 
@@ -335,7 +357,7 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 
 ![A plan beside the 3D view](ui-frame/side-by-side.webp)
 
-- **6a, the tabs.** The views and sheets that are open, each closable, with plus to open another. Today's
+- **6a, the tabs.** With many open, the longest names shorten first and the one in use keeps its own. The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
 - **6b, display style and navigation** at the bottom right, in place of the Display panel. Three buttons, named on
   hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
@@ -413,9 +435,14 @@ The look of the panel in `styles-panel.md` (#1420), whose rules and steps stand.
 - Delete is faint while a style is in use, and says how many objects use it.
 - **Files:** those of `styles-panel.md`, and `ui_kit` for the section drawing.
 
-### Step 7e: Views
+### Step 7e: Views and Layouts
 
-One list. Viewpoints are not a tab of their own: they fold under the view they belong to, with their number
+**Views are how you look at the model. Layouts are the paper.** They start as two tabs side by side in one panel at
+the left, and either can be pulled out into a panel of its own, as in the Documentation workspace. Everything else
+follows `layouts-and-views-panels.md`; starting as tabs is the only difference, and is the coordinator's proposal.
+"Layouts" is Rhino's word. Numbered sheets with their views listed under them are Revit's.
+
+**Views** is one list. Viewpoints are not a tab of their own: they fold under the view they belong to, with their number
 beside its name. This is the coordinator's proposal, drawn for the owner to judge.
 
 - The search field, then a plus: save this view, save a viewpoint, new folder, new clone folder.
@@ -423,7 +450,17 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 - **Clone folders** have their own icon and the number of levels. The window that makes one asks for a name, the
   set-up view and the levels, and says what it will make. Right-click changes the levels, opens the set-up
   view, or places each view on its own layout.
-- The data is #1402, #1424 and #1426.
+- **Layouts:** folders of sheets, each with its number, name and paper size, and the views on it folded under it with
+  their scales. Clicking a sheet opens it; clicking a view under it opens the sheet with that detail chosen. The
+  plus makes a layout or a folder. Right-click: Open, Rename, Duplicate, Duplicate with views, Print, Delete.
+  Deleting a sheet never deletes its views.
+- **Placing a view is dragging it** onto a layout's row, or onto the open sheet. Holding it over the Layouts tab
+  turns to that list. On a row it takes the first free space, at the view's own scale, or the next smaller one that
+  fits, and the command line says which.
+- **A chosen layout with no detail picked** shows its name, paper and folder in Properties.
+- **Tested:** a view dropped on a row, on the tab and on the sheet lands where expected. The sheet beside a view's
+  name is always the one it is on.
+- The data is #1402, #1424, #1426 and #1429.
 
 ### Step 8: collapsing and hiding panels
 
@@ -468,8 +505,7 @@ new look. Export and Import use the system's own file window, so there is nothin
 
 - **9a, workspaces.** Save the arrangement under a name, switch, rename, delete, and reset to the one it
   came with. A workspace holds the panels and the bar, not the specialization or anything in the model.
-- **9b, changing the bar.** Drag commands on and off, for the tab's groups and for Transform. Names can be
-  hidden. The result belongs to the workspace.
+- **9b, changing the bar** is step 4's dragging. The result belongs to the workspace. Names can be hidden.
 - **Files:** `layout.rs` and a new `workspaces.rs` (saved beside today's layout file), `top_bar.rs`,
   `menus.rs`.
 - **Tested:** a workspace saves and reads back the same. Today's single layout file becomes the first
@@ -535,5 +571,4 @@ or "Pick another", while the draft drops the link.
 
 ## 8. Not in this spec
 
-New commands. Touch screens. The website. The icons' shapes, which keep today's drawings. Merging the Views
-and Viewpoints tabs into one list, which was suggested and not decided, so the approved two tabs stay.
+New commands. Touch screens. The website. The icons' shapes, which keep today's drawings.
