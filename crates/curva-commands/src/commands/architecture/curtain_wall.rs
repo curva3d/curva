@@ -25,6 +25,16 @@ const UP: &str = "Up";
 const STYLE: &str = "Style";
 const DEFAULT_STYLE: &str = "Default";
 
+/// A fixed count of columns or rows (which replaces `Across` or `Up` in that direction), where the
+/// rows and columns start, where the panels sit in the frame, and the lean in degrees.
+const COLUMNS: &str = "Columns";
+const ROWS: &str = "Rows";
+const ANCHOR: &str = "Anchor";
+const PANEL: &str = "Panel";
+const LEAN: &str = "Lean";
+const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
+const PANELS: [&str; 4] = ["Front", "Inside", "Centre", "Outside"];
+
 /// The curtain wall styles of the document, with `Default` first.
 fn style_names(doc: &Document) -> Vec<String> {
     let mut names = vec![DEFAULT_STYLE.to_owned()];
@@ -50,6 +60,11 @@ impl Recipe for CurtainWall {
         OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
         OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
         OptionDef::name(STYLE, DEFAULT_STYLE),
+        OptionDef::whole(COLUMNS, 3, 1, 50),
+        OptionDef::whole(ROWS, 3, 1, 50),
+        OptionDef::name(ANCHOR, "Start"),
+        OptionDef::name(PANEL, "Front"),
+        OptionDef::number(LEAN, 0.0),
         OptionDef::undo(),
     ];
 
@@ -57,15 +72,22 @@ impl Recipe for CurtainWall {
         if option == STYLE {
             return Some(style_names(cx.doc));
         }
-        (option == ALIGNMENT).then(|| ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect())
+        let listed: &[&str] = match option {
+            ALIGNMENT => &ALIGNMENTS,
+            ANCHOR => &ANCHORS,
+            PANEL => &PANELS,
+            _ => return None,
+        };
+        Some(listed.iter().map(|a| (*a).to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
-            *last = last
-                .clone()
-                .offering(&[HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, STYLE, "Undo"]);
+            *last = last.clone().offering(&[
+                HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, COLUMNS, ROWS, ANCHOR, PANEL, LEAN, STYLE,
+                "Undo",
+            ]);
         }
         steps
     }
@@ -138,13 +160,24 @@ fn settings(
     } else {
         row.unwrap_or(cx.number(UP) * unit)
     };
-    curtain_walls::settings(
+    let mut values = curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
         across,
         up,
-    )
+    );
+    let columns = cx.typed(COLUMNS).then(|| cx.number(COLUMNS));
+    let rows = cx.typed(ROWS).then(|| cx.number(ROWS));
+    curtain_walls::grid(
+        &mut values,
+        columns,
+        rows,
+        &cx.name(ANCHOR),
+        &cx.name(PANEL),
+        cx.number(LEAN),
+    );
+    values
 }
 
 #[cfg(test)]

@@ -29,6 +29,10 @@ pub const HEIGHT: &str = "height";
 /// The setting that keeps the wall's alignment on the drawn line: `Left`, `Centre` or `Right`.
 pub const ALIGNMENT: &str = "alignment";
 
+/// The setting that keeps the wall's lean, in degrees, positive towards the front. It is the
+/// surface's `lean` input, so it is not a value OPO reads.
+pub const LEAN: &str = "lean";
+
 /// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
 pub const DEFAULT_HEIGHT: f64 = 2700.0;
 
@@ -113,11 +117,13 @@ pub fn line(
         json!([metres(start[0]), metres(start[1])]),
         json!([metres(end[0]), metres(end[1])]),
     ]);
+    let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
+    let lean = values.get(LEAN).and_then(Value::as_f64).unwrap_or(0.0);
+    if lean != 0.0 {
+        surface["lean"] = json!(lean);
+    }
     let mut inputs = Map::new();
-    inputs.insert(
-        "surface".to_owned(),
-        json!({"baseline": baseline, "base": 0.0, "top": metres(height)}),
-    );
+    inputs.insert("surface".to_owned(), surface);
     stick
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
@@ -150,6 +156,37 @@ pub fn settings(
     values.insert(HEIGHT.to_owned(), json!(height_mm));
     values.insert(ALIGNMENT.to_owned(), json!(alignment));
     values
+}
+
+/// The grid, panel and lean settings added to [`settings`]. A fixed count of columns or rows
+/// replaces the spacing for that direction. `anchor` says where the rows and columns start
+/// (`Start`, `Centre` or `End`), `panel` where the panels sit in the frame (`Front`, `Inside`,
+/// `Centre` or `Outside`), and `lean_deg` leans the wall about its base, in degrees.
+pub fn grid(
+    values: &mut Map<String, Value>,
+    columns: Option<f64>,
+    rows: Option<f64>,
+    anchor: &str,
+    panel: &str,
+    lean_deg: f64,
+) {
+    if let Some(count) = columns {
+        values.insert("columns_mode".to_owned(), json!("count"));
+        values.insert("columns_count".to_owned(), json!(count.round()));
+    }
+    if let Some(count) = rows {
+        values.insert("rows_mode".to_owned(), json!("count"));
+        values.insert("rows_count".to_owned(), json!(count.round()));
+    }
+    let anchor = match anchor {
+        "Centre" => "center",
+        "End" => "end",
+        _ => "start",
+    };
+    values.insert("columns_anchor".to_owned(), json!(anchor));
+    values.insert("rows_anchor".to_owned(), json!(anchor));
+    values.insert("panel_place".to_owned(), json!(panel.to_ascii_lowercase()));
+    values.insert(LEAN.to_owned(), json!(lean_deg));
 }
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
@@ -193,7 +230,12 @@ pub fn plan_lines(
         Some("Right") => (glass, glass + depth),
         _ => (glass - depth / 2.0, glass + depth / 2.0),
     };
-    let bays = (length / module).round().max(1.0);
+    let counted = values.get("columns_mode").and_then(Value::as_str) == Some("count");
+    let bays = if counted {
+        number("columns_count", 1.0).max(1.0)
+    } else {
+        (length / module).round().max(1.0)
+    };
     let bay = length / bays;
     let mut curves = Vec::new();
     for i in 0..=bays as usize {
@@ -523,5 +565,25 @@ mod tests {
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Two bays: three frames and two glass lines.
         assert_eq!(plan.len(), 5);
+    }
+
+    #[test]
+    fn a_fixed_count_of_columns_sets_the_bays_of_the_plan() {
+        let mut values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
+        grid(&mut values, Some(4.0), None, "Start", "Front", 0.0);
+        let plan =
+            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
+        // Four bays, whatever the spacing across says: five frames and four glass lines.
+        assert_eq!(plan.len(), 9);
+    }
+
+    #[test]
+    fn a_lean_and_the_grid_settings_still_build_the_wall() {
+        let mut values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+        grid(&mut values, None, Some(2.0), "Centre", "Outside", 10.0);
+        assert_eq!(values.get("panel_place"), Some(&json!("outside")));
+        assert_eq!(values.get("rows_anchor"), Some(&json!("center")));
+        let parts = solids([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the solids");
+        assert!(!parts.is_empty(), "a leaning wall gives geometry");
     }
 }
