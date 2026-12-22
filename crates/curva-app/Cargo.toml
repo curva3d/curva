@@ -32,6 +32,7 @@ sha2 = "0.10"
 # Finder's, and the desktop's through the XDG portal on Linux. MIT.
 rfd = "0.18"
 # Waits for a file dialog on a worker thread, so Curva keeps drawing. Already in the build.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 pollster = "0.4"
 
 # Puts Curva's icon into the Windows program, so Explorer and the task bar show it. Build time only.

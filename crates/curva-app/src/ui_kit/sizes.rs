@@ -223,6 +223,10 @@ pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 420.0);
 /// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
 pub(crate) const PRINT_SIDE: f32 = 290.0;
 pub(crate) const PRINT_SIDE_LEAST: f32 = 600.0;
+/// How wide the card on an empty model is, and how far above the middle of the free room it stands, as
+/// a part of its height.
+pub(crate) const START_CARD: f32 = 440.0;
+pub(crate) const START_CARD_ABOVE: f32 = 0.05;
 /// The smallest a panel can be made.
 pub(crate) const MIN_PANEL: egui::Vec2 = egui::vec2(160.0, 60.0);
 /// How near a window edge a dragged panel's pointer must be to dock there.

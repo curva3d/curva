@@ -106,7 +106,7 @@ impl Curva {
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
-    fn add_level(&mut self) {
+    pub(crate) fn add_level(&mut self) {
         let levels = &self.doc.state().levels;
         let name = if levels.is_empty() {
             self.text.render(&Message::new("ui.levels.ground"))

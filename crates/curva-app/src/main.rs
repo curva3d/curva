@@ -71,6 +71,7 @@ mod pane_drawing;
 mod panels;
 mod part_picking;
 mod printing;
+mod recent;
 mod recovery;
 mod screen_lines;
 mod scrolling;
@@ -85,6 +86,7 @@ mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod slab_edit;
+mod start_card;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -238,6 +240,8 @@ struct Curva {
     mouse: MouseState,
     /// A model left behind by a crash, and the update check and download.
     startup: Startup,
+    /// The card on an empty model, and the files opened last.
+    start: start_card::StartCard,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
     /// The Settings panel's tab and the questions it is asking.
@@ -318,6 +322,7 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
+            start: start_card::StartCard::default(),
             startup: Startup {
                 left_behind,
                 ..Startup::default()
@@ -541,6 +546,7 @@ impl Curva {
             .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
         self.view_frames(ui.ctx(), free);
+        self.start_card(ui.ctx(), free);
         self.rest_pointer(ui.ctx());
         if self.processor.take_typed_used() {
             self.typed.clear();

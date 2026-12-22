@@ -317,6 +317,13 @@ impl Layout {
         self.places.iter().find(|p| p.id() == panel)
     }
 
+    /// Whether a panel floats rather than being docked.
+    #[must_use]
+    pub fn floats(&self, panel: PanelId) -> bool {
+        self.place(panel)
+            .is_some_and(|place| matches!(place.dock, Dock::Floating { .. }))
+    }
+
     /// The panel holding a piece.
     #[must_use]
     pub fn panel_of(&self, piece: Piece) -> Option<PanelId> {
