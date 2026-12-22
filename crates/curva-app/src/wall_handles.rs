@@ -117,19 +117,6 @@ impl Curva {
                 screen(top),
                 screen([mid[0], mid[1], base_z + shown_mm + 1000.0]),
             ) {
-                let spot = GripSpot {
-                    name: "wall height grip",
-                    pane,
-                    object: wall_id,
-                    key: (),
-                    drawn: centre,
-                    per_metre: up - centre,
-                    colour,
-                    signed: false,
-                    handle: true,
-                    label: false,
-                };
-                let clamp = |mm: f64| ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
                 // A pointer on a snap point takes that point's height, as the scene's own snap does.
                 // Alt turns snapping off.
                 let snap = |cursor: egui::Pos2| -> Option<f64> {
@@ -140,24 +127,24 @@ impl Curva {
                     let hit = self.outlines.snap(camera, local, size, &self.snaps, None)?;
                     snapped_height(hit.point, a, b, base_z)
                 };
-                if let Some(now) = grip_drag::run_grip(
+                let grip = HeightGrip {
+                    pane,
+                    wall: wall_id,
+                    centre,
+                    per_metre: up - centre,
+                    colour,
+                    stored_mm,
+                    shown_mm,
+                    dragging: drag.is_some(),
+                };
+                height_grip(
                     ui,
                     &painter,
                     &mut self.frames.height_drag,
-                    &spot,
-                    stored_mm,
-                    &clamp,
-                    Some(&snap),
-                ) {
-                    let metres = now / 1000.0;
-                    self.doc.edit_opo(wall_id, |wall| {
-                        wall.values
-                            .insert("unconnected_height".to_owned(), json!(metres));
-                    });
-                }
-                if drag.is_some() {
-                    height_label(&painter, centre, shown_mm, colour);
-                }
+                    &mut self.doc,
+                    &grip,
+                    &snap,
+                );
             }
         }
 
@@ -455,4 +442,53 @@ fn height_label(painter: &egui::Painter, centre: egui::Pos2, shown_mm: f64, colo
         &grips::dimension_font(),
         colour,
     );
+}
+
+/// The height grip at the top of a wall, as the wall's drag reads it.
+struct HeightGrip {
+    pane: usize,
+    wall: u64,
+    centre: egui::Pos2,
+    per_metre: egui::Vec2,
+    colour: egui::Color32,
+    stored_mm: f64,
+    shown_mm: f64,
+    dragging: bool,
+}
+
+/// Draws the height grip, runs its drag and writes the height it ends at, as one undo step.
+/// `snap` gives the height under the pointer, when there is one to take.
+fn height_grip(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    slot: &mut Option<HeightDrag>,
+    doc: &mut Document,
+    grip: &HeightGrip,
+    snap: &dyn Fn(egui::Pos2) -> Option<f64>,
+) {
+    let spot = GripSpot {
+        name: "wall height grip",
+        pane: grip.pane,
+        object: grip.wall,
+        key: (),
+        drawn: grip.centre,
+        per_metre: grip.per_metre,
+        colour: grip.colour,
+        signed: false,
+        handle: true,
+        label: false,
+    };
+    let clamp = |mm: f64| ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
+    if let Some(now) =
+        grip_drag::run_grip(ui, painter, slot, &spot, grip.stored_mm, &clamp, Some(snap))
+    {
+        let metres = now / 1000.0;
+        doc.edit_opo(grip.wall, |wall| {
+            wall.values
+                .insert("unconnected_height".to_owned(), json!(metres));
+        });
+    }
+    if grip.dragging {
+        height_label(painter, grip.centre, grip.shown_mm, grip.colour);
+    }
 }
