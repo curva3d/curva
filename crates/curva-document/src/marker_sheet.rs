@@ -11,7 +11,7 @@ use crate::Document;
 use crate::layouts::Layout;
 
 /// One placement of a view: the sheet it is on, and the detail frame that shows it there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
     /// The sheet's id.
     pub layout: u64,

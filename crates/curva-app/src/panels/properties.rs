@@ -196,6 +196,45 @@ impl Curva {
         }
     }
 
+    /// A selected section line's reference, depth and side; each change is one undo step.
+    fn section_line_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sectionline"));
+        let mut reference = line.reference.clone();
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.reference"));
+            ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
+        });
+        let mut depth_mm = line.depth * 1000.0;
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.depth"));
+            ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
+        });
+        let mut flip = line.flip;
+        ui.checkbox(&mut flip, say("ui.sectionline.flip"));
+        let depth = depth_mm / 1000.0;
+        if flip != line.flip {
+            self.undoable(|doc| {
+                doc.flip_section_line(id);
+            });
+        }
+        if (depth - line.depth).abs() > 1e-12 {
+            self.undoable(|doc| {
+                doc.set_section_line_depth(id, depth);
+            });
+        }
+        if reference != line.reference && !reference.trim().is_empty() {
+            self.undoable(|doc| {
+                doc.set_section_line_reference(id, &reference);
+            });
+        }
+    }
+
     /// A selected hatch's pattern, scale and rotation, as Rhino's Hatch properties; each change
     /// is one undo step.
     fn hatch_properties(
@@ -427,18 +466,28 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
-                if let Ok(length) = curve.length() {
-                    ui.label(self.text.render(&Message::with(
-                        "ui.properties.length",
-                        vec![format!("{length:.3}")],
-                    )));
-                }
+                let (id, curve) = (object.id, curve.clone());
+                self.curve_properties(ui, id, &curve);
             }
             Shape::Body(_) => {
                 let id = object.id;
                 self.body_properties(ui, id);
             }
+        }
+    }
+
+    /// A curve's kind and length, and, for a section line, its rows (see `section_line_properties`).
+    fn curve_properties(&mut self, ui: &mut egui::Ui, id: u64, curve: &Curve) {
+        ui.label(self.text.render(&Message::new(curve_kind(curve))));
+        if let Ok(length) = curve.length() {
+            ui.label(self.text.render(&Message::with(
+                "ui.properties.length",
+                vec![format!("{length:.3}")],
+            )));
+        }
+        let line = self.doc.section_line(id).cloned();
+        if let Some(line) = line {
+            self.section_line_properties(ui, id, &line);
         }
     }
 

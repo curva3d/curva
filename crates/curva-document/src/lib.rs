@@ -68,6 +68,7 @@ mod layout_clipboard;
 pub use layout_clipboard::LayoutClip;
 mod layout_views;
 pub mod marker_sheet;
+pub mod section_line;
 mod sheet_numbers;
 mod sheet_placement;
 pub use sheet_placement::{PlaceError, Placed};
@@ -236,6 +237,9 @@ pub struct Document {
     work_origin: Point,
     /// The view being drawn in, which a new clipping plane cuts (#813). Not saved.
     drawing_in: Option<clipping::ClipView>,
+    /// The section view each pane took the cut of, by pane, so the pane cuts as the section does.
+    /// Not saved, and not part of undo.
+    pane_section_views: std::collections::BTreeMap<usize, u64>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
     /// For each object made with History: the source and the object as the last refresh left
@@ -504,6 +508,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
     }
 
     /// Moves objects by a vector.
@@ -516,6 +521,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Turns, mirrors or resizes objects.
@@ -528,38 +534,43 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (object.id, object.shape.mapped(change), object.layer))
             .collect();
-        copies
+        let made: Vec<(u64, u64)> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
+            .collect();
+        self.copy_section_lines(&made);
+        made.iter().map(|&(_, to)| to).collect()
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, object.shape.translated(by), object.layer))
             .collect();
-        copies
+        let made: Vec<(u64, u64)> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
+            .collect();
+        self.copy_section_lines(&made);
+        made.iter().map(|&(_, to)| to).collect()
     }
 
     /// The selected ids, in order.
@@ -640,6 +651,7 @@ impl Document {
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
+        self.follow_section_views();
         self.drop_missing_selection();
         self.follow_levels();
         true
@@ -662,6 +674,7 @@ impl Document {
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
+        self.follow_section_views();
         self.drop_missing_selection();
         self.follow_levels();
         true
