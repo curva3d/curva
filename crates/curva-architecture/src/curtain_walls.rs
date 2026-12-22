@@ -44,10 +44,6 @@ pub const DEFAULT_ACROSS: f64 = 1500.0;
 /// The height of each row between transoms, in millimetres, a new curtain wall gets.
 pub const DEFAULT_UP: f64 = 1200.0;
 
-/// The library's mullion depth, mullion width and module, in metres, used when the values do not
-/// give them: the plan is drawn from these.
-const MULLION_DEPTH: f64 = 0.15;
-const MODULE: f64 = 1.5;
 
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
@@ -201,7 +197,8 @@ fn plan_items(
             } else {
                 let y = (bounds[2] + bounds[3]) / 2.0;
                 glass.push(
-                    Curve::line([bounds[0], y, start[2]], [bounds[1], y, start[2]]).map_err(failed)?,
+                    Curve::line([bounds[0], y, start[2]], [bounds[1], y, start[2]])
+                        .map_err(failed)?,
                 );
             }
         }
@@ -235,7 +232,12 @@ fn plan_items(
 
 /// The bounds of a curve's points: `[x_lo, x_hi, y_lo, y_hi]`.
 fn bounds(curve: &Curve) -> Result<[f64; 4], WallError> {
-    let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+    let mut b = [
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for p in curve.divided(16).map_err(failed)? {
         b[0] = b[0].min(p[0]);
         b[1] = b[1].max(p[0]);
@@ -392,14 +394,6 @@ pub fn glazing(mut values: Map<String, Value>, panel: &str, lean_deg: f64) -> Ma
 ///
 /// # Errors
 ///
-/// When a line cannot be made.
-
-/// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
-/// OPO's own plan cut at the middle of the wall's height, so the frames and glass are the solids
-/// the wall is built of, at their real thickness.
-///
-/// # Errors
-///
 /// As [`line`], and when a cut cannot be made.
 pub fn plan_lines(
     start: Point,
@@ -518,6 +512,9 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
 mod tests {
     use super::*;
     use opo_model::Lod;
+
+    /// The library's mullion depth, in metres: the tests check the frames against it.
+    const MULLION_DEPTH: f64 = 0.15;
 
     #[test]
     fn the_stick_curtain_wall_builds_at_its_defaults() {
@@ -664,7 +661,10 @@ mod tests {
             let mut last = f64::NEG_INFINITY;
             for curve in glass {
                 let (x_lo, x_hi) = x_span(std::iter::once(curve));
-                assert!(x_lo >= last - 1e-6, "{alignment}: the bays are out of order");
+                assert!(
+                    x_lo >= last - 1e-6,
+                    "{alignment}: the bays are out of order"
+                );
                 last = x_hi;
             }
         }
@@ -705,7 +705,12 @@ mod tests {
                 )
                 .0
             };
-            for (place, want) in [("front", 36.0), ("outside", 36.0), ("centre", 95.0), ("inside", 154.0)] {
+            for (place, want) in [
+                ("front", 36.0),
+                ("outside", 36.0),
+                ("centre", 95.0),
+                ("inside", 154.0),
+            ] {
                 let from_outer = glass_at(alignment, place) - outer_face(place);
                 assert!(
                     (from_outer - want).abs() <= 1.0,
