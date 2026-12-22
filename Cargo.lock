@@ -209,7 +209,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1091,7 +1091,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1520,6 +1520,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "cad-geom"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "cad-mesh",
+ "cad-values",
+ "serde",
+ "solidcore-numerics",
+]
+
+[[package]]
+name = "cad-mesh"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "cad-values",
+ "serde",
+]
+
+[[package]]
+name = "cad-refusals"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cad-values"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "calloop"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1863,7 +1899,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curva-3dm"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "curva-document",
@@ -1874,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "curva-app"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-architecture",
  "curva-commands",
@@ -1896,7 +1932,7 @@ dependencies = [
 
 [[package]]
 name = "curva-architecture"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-document",
  "curva-ifc",
@@ -1910,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "curva-commands"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-3dm",
  "curva-architecture",
@@ -1922,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "curva-document"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "base64",
  "curva-kernel",
@@ -1935,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "curva-dxf"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "acadrust",
  "curva-document",
@@ -1945,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "curva-formats"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-3dm",
  "curva-architecture",
@@ -1959,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "curva-ifc"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "ifc-lite-core",
  "ifc-lite-geometry",
@@ -1968,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "curva-kernel"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1977,13 +2013,13 @@ dependencies = [
  "solidcore-convert",
  "solidcore-ops",
  "solidcore-record",
+ "solidcore-step-export",
  "solidcore-tess",
- "step-export",
 ]
 
 [[package]]
 name = "curva-mcp"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-commands",
  "curva-document",
@@ -1994,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "curva-mesh"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-kernel",
  "manifold-rust",
@@ -2007,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "curva-meshfiles"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2016,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "curva-pdf"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-document",
  "krilla",
@@ -2024,11 +2060,11 @@ dependencies = [
 
 [[package]]
 name = "curva-size-check"
-version = "0.1.8"
+version = "0.2.0"
 
 [[package]]
 name = "curva-skp"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2038,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "curva-step"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2046,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "curva-viewport"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "bevy",
  "curva-document",
@@ -2454,7 +2490,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3393,7 +3429,7 @@ dependencies = [
 
 [[package]]
 name = "kernel-eval"
-version = "0.1.8"
+version = "0.2.0"
 
 [[package]]
 name = "khronos-egl"
@@ -3906,7 +3942,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4345,35 +4381,22 @@ version = "1.5.0"
 source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183a71690f14df33186500d6#cfb472e2636a0ff9183a71690f14df33186500d6"
 
 [[package]]
-name = "opo-check"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
-dependencies = [
- "opo-feel",
- "opo-ifcx",
- "opo-model",
- "opo-recipe",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "opo-engine"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
- "opo-check",
  "opo-feel",
  "opo-model",
  "opo-recipe",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
 name = "opo-feel"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde_json",
 ]
@@ -4381,7 +4404,7 @@ dependencies = [
 [[package]]
 name = "opo-ifcx"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde",
  "serde_json",
@@ -4390,7 +4413,7 @@ dependencies = [
 [[package]]
 name = "opo-model"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "serde",
  "serde_json",
@@ -4399,11 +4422,12 @@ dependencies = [
 [[package]]
 name = "opo-recipe"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8de6420ce101787758f6c9753d94548cc229f371#8de6420ce101787758f6c9753d94548cc229f371"
+source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
 dependencies = [
  "earcutr",
  "geo",
  "opo-feel",
+ "opo-ifcx",
  "opo-model",
  "serde",
  "serde_json",
@@ -4435,7 +4459,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4997,7 +5021,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5286,45 +5310,186 @@ dependencies = [
 [[package]]
 name = "solidcore"
 version = "1.0.1"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
 dependencies = [
- "serde",
- "thiserror 2.0.21",
+ "solidcore-blend",
+ "solidcore-deform",
+ "solidcore-develop",
+ "solidcore-forms",
+ "solidcore-hlr",
+ "solidcore-kernel",
+ "solidcore-local",
+ "solidcore-meshfit",
+ "solidcore-numerics",
+ "solidcore-offset",
+ "solidcore-sweep",
+ "solidcore-threads",
+]
+
+[[package]]
+name = "solidcore-blend"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+ "solidcore-sweep",
 ]
 
 [[package]]
 name = "solidcore-convert"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
 dependencies = [
  "solidcore",
  "solidcore-record",
 ]
 
 [[package]]
+name = "solidcore-deform"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-develop"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-failure"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+
+[[package]]
+name = "solidcore-forms"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "cad-geom",
+ "cad-values",
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-hlr"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "serde",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-kernel"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "cad-geom",
+ "cad-refusals",
+ "rayon",
+ "serde",
+ "solidcore-failure",
+ "solidcore-nurbs",
+ "spade",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-local"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-meshfit"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+ "spade",
+]
+
+[[package]]
+name = "solidcore-numerics"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+
+[[package]]
+name = "solidcore-nurbs"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-numerics",
+]
+
+[[package]]
+name = "solidcore-offset"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-blend",
+ "solidcore-kernel",
+ "solidcore-sweep",
+]
+
+[[package]]
 name = "solidcore-ops"
 version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
 dependencies = [
+ "cad-geom",
+ "cad-refusals",
+ "serde",
  "solidcore",
  "solidcore-convert",
+ "solidcore-failure",
+ "solidcore-nurbs",
  "solidcore-record",
 ]
 
 [[package]]
 name = "solidcore-record"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
 dependencies = [
+ "cad-values",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]
 
 [[package]]
+name = "solidcore-step-export"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore",
+ "solidcore-record",
+]
+
+[[package]]
+name = "solidcore-sweep"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
 name = "solidcore-tess"
 version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
 dependencies = [
+ "cad-geom",
+ "cad-mesh",
  "rayon",
  "serde",
  "solidcore",
@@ -5332,6 +5497,14 @@ dependencies = [
  "solidcore-record",
  "spade",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-threads"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore-kernel",
 ]
 
 [[package]]
@@ -5384,15 +5557,6 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
-
-[[package]]
-name = "step-export"
-version = "0.1.0"
-source = "git+https://github.com/tangency-labs/solidcore?rev=9342f32c0770aeaa570dba596e4ed2b7fe327849#9342f32c0770aeaa570dba596e4ed2b7fe327849"
-dependencies = [
- "solidcore",
- "solidcore-record",
-]
 
 [[package]]
 name = "strict-num"
@@ -6352,7 +6516,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6833,6 +6997,7 @@ dependencies = [
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
+ "zopfli",
 ]
 
 [[package]]
@@ -6846,6 +7011,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
 
 [[package]]
 name = "zune-core"

@@ -228,12 +228,7 @@ impl Command for TitleBlock {
                 let Some(placed) = self.placed(doc) else {
                     return unexpected();
                 };
-                let mut ids: Vec<u64> = placed.lines.into_iter().map(|c| doc.add(c)).collect();
-                for text in placed.texts {
-                    ids.push(doc.add_annotation(Annotation::Text(text)));
-                }
-                ids.push(doc.add_annotation(Annotation::Table(placed.table)));
-                doc.group(&ids);
+                add_placed(doc, placed);
                 Step::Done(Some(Message::new("done.titleblock")))
             }
         }
@@ -241,6 +236,32 @@ impl Command for TitleBlock {
 
     fn preview(&self, doc: &Document, _live: &Live) -> Vec<Curve> {
         self.placed(doc).map(|p| p.lines).unwrap_or_default()
+    }
+}
+
+/// Puts what the block places on the open sheet, grouped.
+fn add_placed(doc: &mut Document, placed: Placed) {
+    let mut ids: Vec<u64> = placed.lines.into_iter().map(|c| doc.add(c)).collect();
+    for text in placed.texts {
+        ids.push(doc.add_annotation(Annotation::Text(text)));
+    }
+    ids.push(doc.add_annotation(Annotation::Table(placed.table)));
+    doc.group(&ids);
+}
+
+/// The standard border and title block on `layout`, which is the open sheet, with what
+/// `TitleBlock` would keep: the document's project and who drew it, and the sheet's name as its
+/// drawing title (`Layout`'s `TitleBlock` option).
+pub(crate) fn add_standard(doc: &mut Document, layout: u64) {
+    if doc
+        .layout(layout)
+        .is_some_and(|l| !l.user_text.contains_key("Title"))
+    {
+        let title = shown_name(doc, layout);
+        doc.set_layout_text(layout, "Title", &title);
+    }
+    if let Some(placed) = TitleBlock::default().placed(doc) {
+        add_placed(doc, placed);
     }
 }
 

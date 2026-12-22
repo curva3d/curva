@@ -25,6 +25,16 @@ struct Frame {
     axes: [Point; 3],
 }
 
+/// How the shape passes from one cross section to the next along the rail.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blending {
+    /// Slow by each section and quickest halfway (3s² − 2s³): Rhino's Sweep1 at its default
+    /// (and Sweep2, measured #667).
+    Smooth,
+    /// Straight from one section to the next, as Rhino's Sweep1 with `GlobalShapeBlending=Yes`.
+    Global,
+}
+
 /// Frames along `rail` that turn as little as they can (rotation-minimising, by double
 /// reflection), at `FRAMES + 1` even steps of its parameter, with those parameters.
 fn frames(rail: &Spline) -> Result<Vec<(f64, Frame)>, KernelError> {
@@ -134,17 +144,46 @@ impl Body {
     /// rail through every section, each held where it lies and the shape blending from one to
     /// the next; a rail of straight pieces swept piece by piece, meeting in mitres.
     pub fn swept_along(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
-        Self::swept_with(sections, rail, false)
+        Self::swept_along_blended(sections, rail, false, Blending::Smooth)
+    }
+
+    /// The sections swept along `rail` as Rhino's Sweep1 with `GlobalShapeBlending=Yes`: the
+    /// shape goes straight from one cross section to the next, so two cross sections make an
+    /// even taper from the first to the second.
+    pub fn swept_along_globally(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
+        Self::swept_along_blended(sections, rail, false, Blending::Global)
     }
 
     /// The sections swept along `rail` as Rhino's closed Sweep1: the shape continues past the
     /// last section round to the first one's shape at the rail's end, so the surface closes
     /// when the first section lies at the rail's start.
     pub fn swept_along_closed(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
-        Self::swept_with(sections, rail, true)
+        Self::swept_along_blended(sections, rail, true, Blending::Smooth)
     }
 
-    fn swept_with(sections: &[Curve], rail: &Curve, closed: bool) -> Result<Self, KernelError> {
+    /// Sweep1 with Rhino's `Closed` and `GlobalShapeBlending` options, either or both.
+    pub fn swept_along_options(
+        sections: &[Curve],
+        rail: &Curve,
+        closed: bool,
+        globally: bool,
+    ) -> Result<Self, KernelError> {
+        let blending = if globally {
+            Blending::Global
+        } else {
+            Blending::Smooth
+        };
+        Self::swept_along_blended(sections, rail, closed, blending)
+    }
+
+    /// The sections swept along `rail`, closed or not, the shape between two cross sections
+    /// changing by `blending`.
+    fn swept_along_blended(
+        sections: &[Curve],
+        rail: &Curve,
+        closed: bool,
+        blending: Blending,
+    ) -> Result<Self, KernelError> {
         if sections.is_empty() {
             return Err(bad("there is no cross section to sweep"));
         }
@@ -199,7 +238,7 @@ impl Body {
             let moved = moved_between(section, &from, &to)?;
             return Self::swept(&[moved], rail, false);
         }
-        blended(&placed, &spline, &frames)
+        blended(&placed, &spline, &frames, blending)
     }
 }
 
@@ -250,7 +289,7 @@ impl Body {
         let at = stations((0.0, 1.0), &params);
         let mut rows = Vec::with_capacity(at.len());
         for &t in &at {
-            let (before, next, w) = between(&params, t);
+            let (before, next, w) = between(&params, t, Blending::Smooth);
             let (o, axes, size) = rails.frame(t)?;
             let row = shapes[before]
                 .iter()
@@ -290,9 +329,10 @@ fn stations(domain: (f64, f64), params: &[f64]) -> Vec<f64> {
 
 /// For a place `t` along the rail, the sections either side (by their sorted places `params`)
 /// and how far the shape has gone from one to the other; before the first and after the last,
-/// that section alone. The shape changes along an S, slow by each section and quickest halfway
-/// (3s² − 2s³), as Rhino's Sweep2 does (measured, #667).
-fn between(params: &[f64], t: f64) -> (usize, usize, f64) {
+/// that section alone. Blended smoothly, the shape changes along an S, slow by each section and
+/// quickest halfway (3s² − 2s³), as Rhino's Sweep2 does (measured, #667); blended globally it
+/// goes straight (`s`), as Rhino's `GlobalShapeBlending=Yes`.
+fn between(params: &[f64], t: f64, blending: Blending) -> (usize, usize, f64) {
     let next = params
         .iter()
         .position(|s| *s >= t)
@@ -304,7 +344,11 @@ fn between(params: &[f64], t: f64) -> (usize, usize, f64) {
     } else {
         0.0
     };
-    (before, next, s * s * (3.0 - 2.0 * s))
+    let weight = match blending {
+        Blending::Smooth => s * s * (3.0 - 2.0 * s),
+        Blending::Global => s,
+    };
+    (before, next, weight)
 }
 
 /// Two rails, taken at the same share of their parameter.
@@ -369,6 +413,7 @@ fn blended(
     placed: &[(f64, &Curve)],
     rail: &Spline,
     frames: &[(f64, Frame)],
+    blending: Blending,
 ) -> Result<Body, KernelError> {
     let splines = placed
         .iter()
@@ -391,7 +436,7 @@ fn blended(
     let at = stations(rail.domain(), &params);
     let mut rows: Vec<Vec<[f64; 4]>> = Vec::with_capacity(at.len());
     for &u in &at {
-        let (before, next, w) = between(&params, u);
+        let (before, next, w) = between(&params, u, blending);
         let f = frame_at(frames, u);
         let points = shapes[before]
             .iter()
@@ -676,5 +721,42 @@ mod tests {
             (high[0] - 10.5).abs() < 1e-6 && (low[1] + 0.5).abs() < 1e-6,
             "{low:?} {high:?}"
         );
+    }
+
+    /// The largest distance from the Z axis of the body's mesh points with z in `low..high`.
+    fn radius_between(body: &Body, low: f64, high: f64) -> f64 {
+        body.mesh()
+            .unwrap()
+            .positions
+            .iter()
+            .filter(|p| p[2] > low && p[2] < high)
+            .map(|p| p[0].hypot(p[1]))
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn global_shape_blending_tapers_straight_from_one_section_to_the_next() {
+        // A straight rail with circles of radius 1 and 3 at its ends, as Rhino 8's Sweep1 with
+        // `GlobalShapeBlending=Yes`: the shape goes straight from one cross section to the next,
+        // so a quarter of the way along the radius is 1 + 2 × 0.25 = 1.5. By default it changes
+        // along an S, slow by each section: 1 + 2 × (3 × 0.25² − 2 × 0.25³) = 1.3125.
+        let rail = Curve::line([0.0; 3], [0.0, 0.0, 10.0]).unwrap();
+        let small = Curve::circle([0.0; 3], 1.0).unwrap();
+        let large = Curve::circle([0.0, 0.0, 10.0], 3.0).unwrap();
+        let global = Body::swept_along_globally(&[small.clone(), large.clone()], &rail).unwrap();
+        let smooth = Body::swept_along(&[small, large], &rail).unwrap();
+        let straight = radius_between(&global, 2.45, 2.55);
+        let eased = radius_between(&smooth, 2.45, 2.55);
+        assert!((straight - 1.5).abs() < 0.01, "{straight}");
+        assert!((eased - 1.3125).abs() < 0.01, "{eased}");
+    }
+
+    #[test]
+    fn global_shape_blending_leaves_a_single_section_sweep_alone() {
+        let rail = Curve::line([0.0; 3], [0.0, 6.0, 0.0]).unwrap();
+        let section = Curve::circle([0.0; 3], 1.0).unwrap();
+        let global = Body::swept_along_globally(std::slice::from_ref(&section), &rail).unwrap();
+        let smooth = Body::swept_along(&[section], &rail).unwrap();
+        assert!((global.area().unwrap() - smooth.area().unwrap()).abs() < 1e-9);
     }
 }

@@ -3,6 +3,8 @@
 //! clipped to its frame, all as vectors in paper millimetres. A shaded detail prints its exact
 //! visible lines (`make2d.md`) and section fills; raster details come later.
 
+use curva_document::clipping::PlaneCut;
+use curva_document::cutting::ahead;
 use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
@@ -12,6 +14,9 @@ use curva_document::fields::FieldContext;
 
 mod detail;
 mod plan;
+mod raster;
+
+pub use raster::page_png;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +43,9 @@ impl PrintColour {
 struct Placing<'a> {
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
+    /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
+    /// that are not solids or curves (a mesh, a SubD).
+    cuts: &'a [PlaneCut],
 }
 
 impl Placing<'_> {
@@ -147,7 +155,9 @@ fn marks_of(
             | Shape::Mesh(_)
             | Shape::SubD(_) => {
                 for points in shape_lines(&shape) {
-                    line(&points, marks);
+                    for kept in kept_runs(points, placing.cuts) {
+                        line(&kept, marks);
+                    }
                 }
             }
             // Dots are drawn on the screen and do not print yet.
@@ -202,6 +212,37 @@ fn shape_lines(shape: &Shape) -> Vec<Vec<Point>> {
         Shape::SubD(subd) => sampled(crate::subds::drawing(subd, [0.0; 3]).lines),
         Shape::Instance(_) | Shape::Opo(_) | Shape::Annotation(_) => Vec::new(),
     }
+}
+
+/// The parts of the run of points that every one of `cuts` keeps.
+fn kept_runs(points: Vec<Point>, cuts: &[PlaneCut]) -> Vec<Vec<Point>> {
+    let mut runs = vec![points];
+    for cut in cuts {
+        let mut kept = Vec::new();
+        for points in runs {
+            let mut run: Vec<Point> = Vec::new();
+            let mut last: Option<(Point, f64)> = None;
+            for p in points {
+                let side = ahead(cut, p);
+                if let Some((from, before)) = last
+                    && (before < 0.0) != (side < 0.0)
+                {
+                    let t = before / (before - side);
+                    run.push(std::array::from_fn(|i| from[i] + (p[i] - from[i]) * t));
+                }
+                if side >= 0.0 {
+                    run.push(p);
+                } else if !run.is_empty() {
+                    kept.push(std::mem::take(&mut run));
+                }
+                last = Some((p, side));
+            }
+            kept.push(run);
+        }
+        runs = kept;
+    }
+    runs.retain(|run| run.len() > 1);
+    runs
 }
 
 /// Whether an object prints: not hidden, on a shown layer (with its parents on), and not on a
@@ -263,6 +304,7 @@ pub fn layout_drawing(
                 [low[0] * to_mm, low[1] * to_mm],
                 [high[0] * to_mm, high[1] * to_mm],
             ]),
+            cuts: &[],
         };
         unhatched.extend(detail::detail_marks(
             doc,
@@ -278,6 +320,7 @@ pub fn layout_drawing(
     let placing = Placing {
         project: &flat,
         frame: None,
+        cuts: &[],
     };
     for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
         if let Some(layer) = prints(state, object, &[]) {

@@ -3,7 +3,8 @@
 
 use crate::body::failed;
 use crate::extrude::{pieces_of, sweep_pieces};
-use crate::{Body, Curve, KernelError, Point, cross, dot, sub, unit};
+use crate::revolve_direction::{Layout, layout};
+use crate::{Body, Curve, KernelError, Point, Similarity, cross, dot, sub, unit};
 use solidcore_ops::sweep::{Affine, Ends, SweepFrame, loft, revolve, sweep_placed, sweep_stations};
 use std::f64::consts::TAU;
 
@@ -20,9 +21,44 @@ impl Body {
     ) -> Result<Self, KernelError> {
         let axis =
             crate::unit(axis).ok_or_else(|| KernelError("the axis has no length".to_owned()))?;
-        let made = revolve(&pieces_of(curves)?, origin, axis, angle.min(TAU), cap)
-            .map_err(|e| failed("revolving", e))?;
-        Self::made(&made)
+        let angle = angle.min(TAU);
+        let spun = |curves: &[Curve], axis: Point, cap: bool| -> Result<Self, KernelError> {
+            let made = revolve(&pieces_of(curves)?, origin, axis, angle, cap)
+                .map_err(|e| failed("revolving", e))?;
+            Self::made(&made)
+        };
+        // Part of a turn keeps its way round: spin the mirror image, and mirror it back.
+        let mirror = Similarity::mirror(origin, axis);
+        let mirrored = |curves: &[Curve], cap: bool| -> Result<Self, KernelError> {
+            let image: Vec<Curve> = curves.iter().map(|c| c.mapped(&mirror)).collect();
+            Ok(spun(&image, axis, cap)?.mapped(&mirror))
+        };
+        match layout(curves, origin, axis) {
+            Layout::Along => spun(curves, axis, cap),
+            // A whole turn about the axis the other way lays the surface out along the curve.
+            Layout::Against if angle >= TAU - 1e-9 => spun(curves, axis.map(|c| -c), cap),
+            Layout::Against => mirrored(curves, cap),
+            // Each piece runs its own way: they are spun one at a time, all going round the same
+            // way so that their normals agree, and sewn together.
+            Layout::Mixed(pieces) => {
+                let parts = pieces
+                    .iter()
+                    .rev()
+                    .map(
+                        |piece| match layout(std::slice::from_ref(piece), origin, axis) {
+                            Layout::Against => mirrored(std::slice::from_ref(piece), false),
+                            _ => spun(std::slice::from_ref(piece), axis, false),
+                        },
+                    )
+                    .collect::<Result<Vec<_>, _>>()?;
+                let sewn = Self::assembled(&parts)?;
+                if cap && angle < TAU - 1e-9 {
+                    sewn.capped()
+                } else {
+                    Ok(sewn)
+                }
+            }
+        }
     }
 
     /// A skin stretched through the curves in order, smooth across them (degree 3 where there
