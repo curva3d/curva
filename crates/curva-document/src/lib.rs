@@ -17,7 +17,9 @@ mod grips;
 mod history;
 pub use grips::Grip;
 pub mod blocks;
+pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod layers;
 mod live;
 mod migrate;
@@ -312,6 +314,18 @@ impl Document {
     #[must_use]
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// The architecture styles the document holds. See [`ObjectStyle`].
+    #[must_use]
+    pub fn object_styles(&self) -> &[ObjectStyle] {
+        &self.state.object_styles
+    }
+
+    /// Replaces the architecture styles. The caller records the change with
+    /// [`Self::record_change`] (taking the state before it), so undo brings the old styles back.
+    pub fn set_object_styles(&mut self, styles: Vec<ObjectStyle>) {
+        self.state.object_styles = styles;
     }
 
     /// Where the document was last saved or opened from.
