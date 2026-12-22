@@ -1915,6 +1915,7 @@ dependencies = [
  "curva-architecture",
  "curva-commands",
  "curva-document",
+ "curva-dxf",
  "curva-formats",
  "curva-kernel",
  "curva-mcp",
