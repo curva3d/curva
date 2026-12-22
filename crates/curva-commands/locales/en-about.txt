@@ -432,6 +432,7 @@ about.ui.panels.show = Brings the panels back as they were (F12)
 about.ui.tab_group.nurbs = Curves, surfaces and solids
 about.ui.tab_group.polygon = Meshes and SubDs
 about.ui.tab_group.modify = Change, organise, select and measure
+about.ui.tab_group.sheet = Details, title block, text and dimensions on this sheet
 about.ui.tab_group.publisher = Text, dimensions, sheets and printing
 about.ui.ortho = Draw straight across or up; hold Shift to swap
 about.ui.planar = Keep each point level with the one before

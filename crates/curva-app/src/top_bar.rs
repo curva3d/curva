@@ -107,6 +107,9 @@ impl Curva {
     /// What is in the row. Returns a command to run.
     fn top_row(&mut self, ui: &mut egui::Ui, inner: egui::Rect) -> Option<&'static str> {
         let mut chosen = None;
+        let now = ui.input(|input| input.time);
+        let sheet = self.open_layout().is_some();
+        self.command_bar.follow_sheet(sheet, now);
         let left = ui
             .horizontal_centered(|ui| {
                 if let Some(mark) = self.top_mark(ui.ctx()) {
@@ -147,13 +150,14 @@ impl Curva {
             })
         });
         // Only Freeform has commands yet, so only it has tabs.
-        let groups = if self.bar.specialization == 0 {
-            command_bar::TAB_GROUPS
+        let count = if self.bar.specialization == 0 {
+            command_bar::TAB_GROUPS.len()
         } else {
-            &[]
+            0
         };
+        let groups = command_bar::tab_groups(self.command_bar.on_sheet()).take(count);
         Words {
-            tabs: groups.iter().map(|group| say(group.name)).collect(),
+            tabs: groups.map(|group| say(group.name)).collect(),
             specialization: say(SPECIALIZATIONS[self.bar.specialization]),
             workspaces: say("ui.workspaces"),
             name,
@@ -184,8 +188,8 @@ impl Curva {
             ui.ctx().request_repaint();
         }
         let group = self.command_bar.group();
-        let tabs: Vec<ui_kit::Description> = command_bar::TAB_GROUPS
-            .iter()
+        let on_sheet = self.command_bar.on_sheet();
+        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(on_sheet)
             .map(|group| self.about(group.name))
             .collect();
         let mut clicked = ui

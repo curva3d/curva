@@ -1,17 +1,22 @@
 //! Which commands stand on the bar: the ones Curva starts with, or those the user has chosen for a
 //! group. The choices are kept with the settings, a list for each group that was changed.
 
-use super::{CommandTab, TAB_GROUPS, TRANSFORM};
+use super::{CommandTab, SHEET_GROUP, TAB_GROUPS, TRANSFORM};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The name Transform's choices are kept under; the others go by their tab's name.
 const TRANSFORM_KEY: &str = "ui.tab_group.transform";
 
-/// The groups the user has changed, each with the commands it shows, in order.
+/// What the user has changed on the bar.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct BarChoices(BTreeMap<String, Vec<String>>);
+#[serde(default)]
+pub struct BarChoices {
+    /// The groups changed, each with the commands it shows, in order.
+    groups: BTreeMap<String, Vec<String>>,
+    /// Whether the commands stand there without their names, which show on hover.
+    pub(crate) no_names: bool,
+}
 
 /// A group on the bar: a tab's, or Transform, which every tab shows.
 #[derive(Clone, Copy)]
@@ -41,7 +46,7 @@ impl BarGroup {
 impl BarChoices {
     /// The commands `group` shows, in order. A name Curva no longer has is left out.
     pub(crate) fn shown(&self, group: BarGroup) -> Vec<&'static str> {
-        match self.0.get(group.name()) {
+        match self.groups.get(group.name()) {
             Some(chosen) => chosen
                 .iter()
                 .filter_map(|name| curva_commands::commands::resolve(name))
@@ -58,7 +63,8 @@ impl BarChoices {
 
     /// The group `command`, one of `tab`'s, stands in: its own tab's, Transform or another tab's.
     pub(crate) fn group_of(&self, tab: &'static CommandTab, command: &str) -> Option<BarGroup> {
-        let others = TAB_GROUPS.iter().flat_map(|group| group.tabs);
+        let groups = TAB_GROUPS.iter().chain([&SHEET_GROUP]);
+        let others = groups.flat_map(|group| group.tabs);
         [BarGroup::Tab(tab), BarGroup::Transform]
             .into_iter()
             .chain(others.map(BarGroup::Tab))
@@ -97,22 +103,22 @@ impl BarChoices {
 
     /// Back to the bar Curva starts with.
     pub(crate) fn reset(&mut self) {
-        self.0.clear();
+        *self = Self::default();
     }
 
     /// Whether the user has changed anything.
     pub(crate) fn changed(&self) -> bool {
-        !self.0.is_empty()
+        *self != Self::default()
     }
 
     /// Keeps `shown` for `group`; what is the standard again is not kept, so that a later Curva
     /// may change it.
     fn set(&mut self, group: BarGroup, shown: &[&str]) {
         if shown == group.standard() {
-            self.0.remove(group.name());
+            self.groups.remove(group.name());
         } else {
             let names = shown.iter().map(|name| (*name).to_owned()).collect();
-            self.0.insert(group.name().to_owned(), names);
+            self.groups.insert(group.name().to_owned(), names);
         }
     }
 }

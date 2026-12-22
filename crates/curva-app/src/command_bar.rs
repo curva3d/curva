@@ -150,12 +150,7 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
     TabGroup {
         name: "ui.tab_group.publisher",
         tabs: &[
-            CommandTab {
-                name: "ui.tab.annotate",
-                commands: tabs::ANNOTATE,
-                first: &["Text", "Dim", "DimRadius", "DimAngle", "Leader", "Hatch"],
-                lines_before: &["Leader", "DimCurveLength"],
-            },
+            ANNOTATE,
             CommandTab {
                 name: "ui.tab.layouts",
                 commands: tabs::LAYOUTS,
@@ -173,6 +168,42 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
     },
 ];
 
+/// Text, dimensions and hatches: in Publisher, and on a sheet beside the sheet's own.
+const ANNOTATE: CommandTab = CommandTab {
+    name: "ui.tab.annotate",
+    commands: tabs::ANNOTATE,
+    first: &["Text", "Dim", "DimRadius", "DimAngle", "Leader", "Hatch"],
+    lines_before: &["Leader", "DimCurveLength"],
+};
+
+/// The Sheet tab, which stands in the place of [`GIVES_WAY`] while a sheet is open.
+pub(crate) static SHEET_GROUP: TabGroup = TabGroup {
+    name: "ui.tab_group.sheet",
+    tabs: &[
+        CommandTab {
+            name: "ui.tab.sheet",
+            commands: tabs::LAYOUTS,
+            first: &["Detail", "TitleBlock", "ScaleBar", "SheetIndex", "Print"],
+            lines_before: &["Make2D"],
+        },
+        ANNOTATE,
+    ],
+};
+
+/// The tab that gives way to Sheet: Polygon, as nothing on paper is a mesh.
+const GIVES_WAY: usize = 1;
+
+/// The tabs of the top row, in order, with a sheet open or not.
+pub(crate) fn tab_groups(on_sheet: bool) -> impl Iterator<Item = &'static TabGroup> {
+    TAB_GROUPS
+        .iter()
+        .enumerate()
+        .map(move |(index, group)| match index {
+            GIVES_WAY if on_sheet => &SHEET_GROUP,
+            _ => group,
+        })
+}
+
 /// Transform's commands: at the right of the bar, the same on every tab.
 pub(crate) const TRANSFORM: &[&str] = &["Move", "Copy", "Rotate", "Scale", "Trim"];
 
@@ -181,6 +212,8 @@ pub(crate) const TRANSFORM: &[&str] = &["Move", "Copy", "Rotate", "Scale", "Trim
 pub(crate) struct CommandBar {
     /// The group chosen, as an index into [`TAB_GROUPS`].
     group: usize,
+    /// With a sheet open, the group that was chosen before, which comes back when it is left.
+    before_sheet: Option<usize>,
     /// When the group last changed, for the fade.
     group_changed_at: f64,
     /// The empty part between the groups and Transform, by which the bar is dragged.
@@ -208,6 +241,36 @@ impl CommandBar {
     /// The group chosen, as an index into [`TAB_GROUPS`].
     pub(crate) fn group(&self) -> usize {
         self.group
+    }
+
+    /// Whether the Sheet tab stands in the row.
+    pub(crate) fn on_sheet(&self) -> bool {
+        self.before_sheet.is_some()
+    }
+
+    /// The group chosen.
+    fn showing(&self) -> &'static TabGroup {
+        tab_groups(self.on_sheet())
+            .nth(self.group)
+            .unwrap_or(&TAB_GROUPS[0])
+    }
+
+    /// Brings the Sheet tab, chosen, when a sheet is opened, and the tab that was chosen before
+    /// when it is left.
+    pub(crate) fn follow_sheet(&mut self, open: bool, now: f64) {
+        match (open, self.before_sheet) {
+            (true, None) => {
+                self.before_sheet = Some(self.group);
+                self.choose_group(GIVES_WAY, now);
+                self.group_changed_at = now;
+            }
+            (false, Some(before)) => {
+                self.before_sheet = None;
+                self.choose_group(before, now);
+                self.group_changed_at = now;
+            }
+            _ => {}
+        }
     }
 
     /// Chooses a group at `now`, which changes what the bar and its sheet show.
@@ -272,7 +335,7 @@ impl Curva {
             .collect();
         let width: f32 = widths.iter().map(|width| width + ui_kit::TIGHT_GAP).sum();
         // It keeps at most half of the bar; past that its names go, as the others' do.
-        let named = width <= row.width() / 2.0;
+        let named = !self.settings.bar.no_names && width <= row.width() / 2.0;
         let width = if named {
             width
         } else {
@@ -292,7 +355,7 @@ impl Curva {
 
     /// The groups of the tab, from the left of `row`. Returns where they end.
     fn tab_groups(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
-        let tabs = TAB_GROUPS[self.command_bar.group].tabs;
+        let tabs = self.command_bar.showing().tabs;
         let shown: Vec<Vec<&'static str>> = tabs
             .iter()
             .map(|tab| self.settings.bar.shown(BarGroup::Tab(tab)))
@@ -306,7 +369,7 @@ impl Curva {
                     .collect()
             })
             .collect();
-        let fit = fit::fitting(row.width(), &widths);
+        let fit = fit::fitting(row.width(), &widths, !self.settings.bar.no_names);
         let mut left = row.min.x;
         for (index, tab) in tabs.iter().enumerate() {
             let count = fit.counts[index];
@@ -377,7 +440,26 @@ mod tests {
     use super::*;
 
     fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
-        TAB_GROUPS.iter().flat_map(|group| group.tabs)
+        let groups = TAB_GROUPS.iter().chain([&SHEET_GROUP]);
+        groups.flat_map(|group| group.tabs)
+    }
+
+    #[test]
+    fn a_sheet_brings_its_tab_and_leaving_it_the_one_before() {
+        let mut bar = CommandBar::default();
+        bar.choose_group(2, 0.0);
+        bar.follow_sheet(false, 1.0);
+        assert_eq!((bar.group(), bar.on_sheet()), (2, false));
+        bar.follow_sheet(true, 1.0);
+        assert_eq!(bar.showing().tabs[0].name, "ui.tab.sheet");
+        // Another tab chosen on the sheet stays while it is open.
+        bar.choose_group(3, 2.0);
+        bar.follow_sheet(true, 2.0);
+        assert_eq!(bar.group(), 3);
+        bar.follow_sheet(false, 3.0);
+        assert_eq!((bar.group(), bar.on_sheet()), (2, false));
+        let names: Vec<&str> = tab_groups(true).map(|group| group.name).collect();
+        assert_eq!(names.len(), TAB_GROUPS.len(), "the row keeps its places");
     }
 
     #[test]
@@ -437,12 +519,15 @@ mod tests {
         let one = ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP;
         let group = vec![vec![ui_kit::BAR_BUTTON; 6]];
         assert_eq!(
-            fit::fitting(one * 6.0 + ui_kit::ROW, &group).counts,
+            fit::fitting(one * 6.0 + ui_kit::ROW, &group, true).counts,
             [6],
             "all of them, and the dots for the rest of the tab"
         );
-        assert_eq!(fit::fitting(one * 6.0, &group).counts, [5]);
-        assert_eq!(fit::fitting(one * 4.0 + ui_kit::ROW, &group).counts, [4]);
+        assert_eq!(fit::fitting(one * 6.0, &group, true).counts, [5]);
+        assert_eq!(
+            fit::fitting(one * 4.0 + ui_kit::ROW, &group, true).counts,
+            [4]
+        );
     }
 
     /// What stands on the bar at first is in its tab, once, and Transform's are commands too.

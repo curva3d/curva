@@ -26,6 +26,8 @@ struct Answer {
     /// Put on the bar, or taken off it.
     turned: Option<(BarGroup, &'static str)>,
     reset: bool,
+    /// Whether the commands' names are to stand on the bar.
+    names: Option<bool>,
     close: bool,
     pin: bool,
 }
@@ -123,6 +125,10 @@ impl Curva {
         if let Some((group, name)) = answer.turned {
             self.turn_on_bar(group, name);
         }
+        if let Some(names) = answer.names {
+            self.settings.bar.no_names = !names;
+            self.save_settings();
+        }
         if answer.reset {
             self.settings.bar.reset();
             self.save_settings();
@@ -145,7 +151,7 @@ impl Curva {
     /// The search, the tab's name with how many commands it has, the pin and the cross.
     fn sheet_head(&self, ui: &mut egui::Ui, sheet: &mut Sheet, answer: &mut Answer) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let group = &TAB_GROUPS[self.command_bar.group()];
+        let group = self.command_bar.showing();
         let count: usize = group.tabs.iter().map(|tab| tab.commands.len()).sum();
         ui.horizontal(|ui| {
             ui.add(
@@ -175,13 +181,13 @@ impl Curva {
         let typed = sheet.typed.trim().to_owned();
         let room = ui.available_height() - ui_kit::ROW - 2.0 * ui_kit::ROW_GAP;
         ui_kit::scroll_list(ui, room, |ui| {
-            let groups = if typed.is_empty() {
-                &TAB_GROUPS[self.command_bar.group()..=self.command_bar.group()]
+            let tabs: Vec<&'static CommandTab> = if typed.is_empty() {
+                self.command_bar.showing().tabs.iter().collect()
             } else {
-                TAB_GROUPS
+                TAB_GROUPS.iter().flat_map(|group| group.tabs).collect()
             };
             let mut any = false;
-            for (index, tab) in groups.iter().flat_map(|group| group.tabs).enumerate() {
+            for (index, tab) in tabs.into_iter().enumerate() {
                 let rows = if typed.is_empty() {
                     rows(tab, columns)
                 } else {
@@ -259,6 +265,10 @@ impl Curva {
                     egui::Button::new(say("ui.bar.reset")),
                 );
                 answer.reset = reset.clicked();
+                let mut names = !self.settings.bar.no_names;
+                let chip = ui_kit::toggle(ui, &mut names, say("ui.bar.names"));
+                ui_checks::note_spot(ui.ctx(), ("sheet", "names"), chip.rect);
+                answer.names = chip.changed().then_some(names);
             });
         });
     }

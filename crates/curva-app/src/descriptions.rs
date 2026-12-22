@@ -77,6 +77,7 @@ mod tests {
                 .iter()
                 .map(|group| group.name),
         );
+        keys.push(crate::command_bar::SHEET_GROUP.name);
         keys.extend(["ui.unit", "ui.display_style"]);
         keys.extend([
             "ui.divider",

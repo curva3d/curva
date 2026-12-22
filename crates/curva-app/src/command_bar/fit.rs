@@ -37,13 +37,17 @@ fn total(groups: &[Vec<f32>], fit: &Fit) -> f32 {
         + between
 }
 
-/// What of `groups`, each command's width with its name, fits in `room`.
-pub(super) fn fitting(room: f32, groups: &[Vec<f32>]) -> Fit {
+/// What of `groups`, each command's width with its name, fits in `room`; without the names at all
+/// unless `named`.
+pub(super) fn fitting(room: f32, groups: &[Vec<f32>], named: bool) -> Fit {
     let mut fit = Fit {
         names: true,
         counts: Vec::new(),
     };
     for (names, least) in [(true, LEAST_NAMED), (false, 0)] {
+        if names && !named {
+            continue;
+        }
         fit = Fit {
             names,
             counts: groups.iter().map(Vec::len).collect(),
@@ -116,12 +120,12 @@ mod tests {
 
     #[test]
     fn commands_go_behind_the_dots_first_and_then_the_names_go() {
-        let wide = fitting(2000.0, &groups());
+        let wide = fitting(2000.0, &groups(), true);
         assert!(wide.names);
         assert_eq!(wide.counts, [8, 6, 7], "all of it when there is room");
         let mut before = wide;
         for room in (0..2000).rev() {
-            let fit = fitting(room as f32, &groups());
+            let fit = fitting(room as f32, &groups(), true);
             let shown = |fit: &Fit| fit.counts.iter().sum::<usize>();
             if before.names == fit.names {
                 assert!(shown(&fit) <= shown(&before), "at {room}");
@@ -138,7 +142,7 @@ mod tests {
     #[test]
     fn what_fits_never_reaches_past_the_room() {
         for room in 120..1600 {
-            let fit = fitting(room as f32, &groups());
+            let fit = fitting(room as f32, &groups(), true);
             assert!(total(&groups(), &fit) <= room as f32, "at {room}: {fit:?}");
         }
     }
