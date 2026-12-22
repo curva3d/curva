@@ -730,14 +730,26 @@ mod tests {
                 .iter()
                 .filter_map(|o| doc.opo_object(o.id))
                 .filter(|o| o.opo_type != WALL_TYPE)
-                .map(|o| format!("{o:?}"))
+                .map(|o| {
+                    // The built copy and its fingerprint follow the wall's thickness: they are the
+                    // door's bookkeeping for its copy, not its place or size, so they are left out.
+                    let mut kept = o.clone();
+                    kept.built = None;
+                    kept.built_from = 0;
+                    format!("{kept:?}")
+                })
                 .collect()
         };
         let before = others(&doc);
         assert_eq!(before.len(), 1, "one door");
         doc.edit_object_style("wall", "Concrete 200", |s| s.layers[0].thickness = 0.3);
         curva_architecture::style::refresh_members(&mut doc, "Concrete 200");
-        assert_eq!(others(&doc), before, "the door keeps its place and values");
+        // On failure this prints the door before and after, so the difference is visible.
+        assert_eq!(
+            others(&doc),
+            before,
+            "the door keeps its place, size and values (left: after, right: before)"
+        );
     }
 
     #[test]
