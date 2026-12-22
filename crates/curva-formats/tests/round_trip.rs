@@ -355,3 +355,71 @@ fn sweep_curva_3dm_file_keeps_geometry_and_attributes() {
         "Curva's .3dm attributes",
     );
 }
+
+/// Curva's own data, as a model that uses it: levels, an OPO wall with its door and a group.
+fn curvas_own_model() -> Document {
+    let mut doc = curva_formats::new_document();
+    doc.add_level("Ground", 0.0);
+    doc.add_level("First", 3000.0);
+    for (key, bytes) in [
+        ("IfcWall", &b"wall type"[..]),
+        ("door-single-swing", &b"door type"[..]),
+    ] {
+        doc.add_opo_type(curva_document::opo::OpoType {
+            key: key.to_owned(),
+            bytes: std::sync::Arc::from(bytes),
+        });
+    }
+    let wall = doc.add_opo(
+        curva_document::opo::OpoObject::new("IfcWall")
+            .with_input("path", vec![[0.0; 3], [5000.0, 0.0, 0.0]]),
+    );
+    doc.add_opo(
+        curva_document::opo::OpoObject::new("door-single-swing")
+            .hosted(curva_document::opo::Host::new(wall, 2000.0)),
+    );
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+    doc.add_to_group(&ids, "Group A");
+    doc.refresh_history();
+    doc
+}
+
+/// Curva's own data as a sorted list: each level, each OPO object with its type, inputs and host,
+/// and each object's group.
+fn own_data(doc: &Document) -> Vec<String> {
+    let state = doc.state();
+    let mut lines: Vec<String> = state
+        .levels
+        .highest_first()
+        .iter()
+        .map(|l| format!("level {} at {}", l.name, l.elevation))
+        .collect();
+    for o in &state.objects {
+        if let Some(opo) = doc.opo_object(o.id) {
+            lines.push(format!(
+                "opo {} inputs {:?} host {:?}",
+                opo.opo_type, opo.inputs, opo.host
+            ));
+        }
+        lines.push(format!("object {} in group {:?}", o.id, o.group));
+    }
+    lines.sort();
+    lines
+}
+
+#[test]
+fn sweep_curvas_own_data_keeps_levels_opo_objects_and_groups() {
+    let mut doc = curvas_own_model();
+    let model = own_data(&doc);
+    let model_geometry = fingerprint(&doc, "curva");
+    let path = scratch("own.curva");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(&own_data(&reopened), &model, "Curva's own data in .curva");
+    same(
+        &model_geometry,
+        &fingerprint(&reopened, "curva"),
+        "geometry in .curva",
+    );
+}
