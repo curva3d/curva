@@ -18,6 +18,7 @@ const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
 const ROLL: &str = "Roll";
+const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 /// The style the member takes its section from, and the named size of that style.
@@ -74,6 +75,7 @@ const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Top"),
+    OptionDef::distance(ELEVATION, 0.0, true),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
@@ -325,9 +327,11 @@ impl Recipe for Beam {
         };
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
+        // The beam's height above its level: its path is at the level plus this.
+        let elevation = cx.number(ELEVATION);
         let lift = |mut p: Point| {
             if let Some(level) = level {
-                p[2] = level.elevation;
+                p[2] = level.elevation + elevation;
             }
             p
         };
