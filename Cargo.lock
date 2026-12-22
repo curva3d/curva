@@ -4383,7 +4383,7 @@ source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183
 [[package]]
 name = "opo-engine"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+source = "git+https://github.com/opo-format/opo-rs?rev=b3210f0#b3210f029f7952fba8ffde03c6b608be8bddaf46"
 dependencies = [
  "opo-feel",
  "opo-model",
@@ -4396,7 +4396,7 @@ dependencies = [
 [[package]]
 name = "opo-feel"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+source = "git+https://github.com/opo-format/opo-rs?rev=b3210f0#b3210f029f7952fba8ffde03c6b608be8bddaf46"
 dependencies = [
  "serde_json",
 ]
@@ -4404,7 +4404,7 @@ dependencies = [
 [[package]]
 name = "opo-ifcx"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+source = "git+https://github.com/opo-format/opo-rs?rev=b3210f0#b3210f029f7952fba8ffde03c6b608be8bddaf46"
 dependencies = [
  "serde",
  "serde_json",
@@ -4413,7 +4413,7 @@ dependencies = [
 [[package]]
 name = "opo-model"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+source = "git+https://github.com/opo-format/opo-rs?rev=b3210f0#b3210f029f7952fba8ffde03c6b608be8bddaf46"
 dependencies = [
  "serde",
  "serde_json",
@@ -4422,7 +4422,7 @@ dependencies = [
 [[package]]
 name = "opo-recipe"
 version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+source = "git+https://github.com/opo-format/opo-rs?rev=b3210f0#b3210f029f7952fba8ffde03c6b608be8bddaf46"
 dependencies = [
  "earcutr",
  "geo",

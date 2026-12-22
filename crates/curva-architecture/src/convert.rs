@@ -53,6 +53,8 @@ pub struct Report {
     pub failed: Vec<String>,
     /// Walls made as one elevation outline extruded across the thickness, with no boolean.
     pub straight_cuts: usize,
+    /// Solids made by revolution.
+    pub revolutions: usize,
     /// Objects taken from copies built before instead of built again.
     pub reused: usize,
 }
@@ -86,6 +88,27 @@ fn body_with(
             let dir = direction.map(|d| d / len);
             report.extrusions += 1;
             Body::extruded(&curves, dir, len * MM, true).map(Some)
+        }
+        OpoBody::Revolution {
+            outer,
+            holes,
+            center,
+            axis,
+            angle,
+            rise,
+        } => {
+            // OPO's revolution is a solid: its loops lie in a plane through the axis.
+            if *rise != 0.0 {
+                return Err(KernelError(
+                    "a solid that turns and rises at once cannot be built yet".to_owned(),
+                ));
+            }
+            let mut curves = vec![loop_curve(outer)?];
+            for h in holes {
+                curves.push(loop_curve(h)?);
+            }
+            report.revolutions += 1;
+            Body::revolved(&curves, mm(*center), *axis, angle.to_radians(), true).map(Some)
         }
         OpoBody::Union { of } => {
             let mut acc: Option<Body> = None;

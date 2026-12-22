@@ -406,6 +406,7 @@ pub(crate) fn build_runs_on(
             at: p.insertion,
             height: 0.0,
             offset: 0.0,
+            width: None,
         })
         .collect();
     let refs: Vec<_> = walls.iter().collect();
@@ -963,6 +964,7 @@ mod straight_paths {
                 at: p.insertion,
                 height: 0.0,
                 offset: 0.0,
+                width: None,
             })
             .collect();
         let refs: Vec<_> = walls.iter().collect();
