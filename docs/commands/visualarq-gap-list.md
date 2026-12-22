@@ -50,9 +50,10 @@ Items 10 to 14 belong to other threads (openings, editing, columns and beams, ra
    Missing: a rectangle, three points, a curve outline, a flat surface, a slab style, layers, and flat, plumb or square
    edges. Add and subtract are in PR #1370 (open, draft); thickness and alignment in PR #1348 (open).
 
-9. **Stairs.** In the queue. Not on main. PR #1394 took over from PR #1354 (closed on 22 December 2026 without
-   merging) and is at the front of the queue. It brings straight, L-shaped and walkline stairs. Missing: spiral,
-   balanced steps, straight flights with landings, the arrow and numbers in plan, and styles.
+9. **Stairs.** Not on main. PR #1354 (straight, L-shaped and walkline stairs) was closed without merging on
+   22 December 2026. Open PRs: #1443 (a number of steps, 15 at first) and #1489 (a stair's plan from above).
+   #1394 is the OPO engine bump, not stairs. Missing: spiral, balanced steps, straight flights with landings,
+   the arrow and numbers in plan, and styles.
 
 10. **Openings (PR #1369, open, draft).** Opening, array and FromCurves are in the PR. Missing: opening styles, and
     the window types in item 7.
