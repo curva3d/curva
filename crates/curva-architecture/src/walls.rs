@@ -269,7 +269,7 @@ pub(crate) fn built_in_under(
 
 /// Writes `bytes` to `file` through a file of its own in `folder`, then renames it over `file`.
 /// A file that already has the bytes is left as it is.
-fn put_in_place(
+pub(crate) fn put_in_place(
     folder: &std::path::Path,
     file: &std::path::Path,
     bytes: &[u8],

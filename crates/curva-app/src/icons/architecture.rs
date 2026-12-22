@@ -32,6 +32,25 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
         "slab" => slab(pen),
+        "stair" => {
+            // A stair from the side: four steps climbing right, the walking line accented.
+            pen.path(
+                &[
+                    (2.0, 19.0),
+                    (2.0, 15.0),
+                    (7.0, 15.0),
+                    (7.0, 11.0),
+                    (12.0, 11.0),
+                    (12.0, 7.0),
+                    (17.0, 7.0),
+                    (17.0, 3.0),
+                    (20.0, 3.0),
+                    (20.0, 19.0),
+                ],
+                true,
+            );
+            pen.line_in((4.0, 13.0), (17.0, 5.0), pen.accent());
+        }
         "window" => {
             // A window in plan: the wall on each side, the frame across and the glass line.
             pen.path(&[(2.0, 8.0), (5.0, 8.0), (5.0, 14.0), (2.0, 14.0)], true);

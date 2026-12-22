@@ -784,3 +784,13 @@ fn a_wall_still_hides_what_is_behind_it_on_a_shaded_plan() {
     level_plane(&mut doc, frame, 500.0);
     assert_eq!(lines_from(&printed(&doc, wire), under), 1);
 }
+
+#[test]
+fn a_plan_text_is_its_paper_height_at_its_scale() {
+    // 2.5 mm on the sheet: 125 mm in a millimetre model at 1:50, and 0.125 in a metre model.
+    assert!((text_model_height(2.5, 50.0, 1.0) - 125.0).abs() < 1e-9);
+    assert!((text_model_height(2.5, 50.0, 1000.0) - 0.125).abs() < 1e-9);
+    // At 1:100 it is twice as big in the model.
+    assert!((text_model_height(2.5, 100.0, 1.0) - 250.0).abs() < 1e-9);
+    assert!((text_model_height(2.5, 100.0, 1000.0) - 0.25).abs() < 1e-9);
+}
