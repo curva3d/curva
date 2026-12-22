@@ -977,6 +977,7 @@ mod tests {
             DisplayMode::Hidden,
             DisplayMode::Technical,
             DisplayMode::Massing,
+            DisplayMode::Paper,
         ] {
             let mut doc = Document::default();
             doc.add(Curve::line([0.0; 3], [40.0, 0.0, 0.0]).unwrap());

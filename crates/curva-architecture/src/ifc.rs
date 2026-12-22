@@ -927,6 +927,25 @@ mod type_layers_tests {
         assert!((offset("core_left").expect("an offset") - 130.0).abs() < 1e-6);
         assert!((offset("core_centre").expect("an offset") - 230.0).abs() < 1e-6);
         assert!((offset("core_right").expect("an offset") - 330.0).abs() < 1e-6);
-        assert_eq!(offset("some_other_line"), None);
+        // An unknown location line is refused, not read as no offset.
+        let mut values =
+            wall_type_values("External, concrete 200 + 120 insulation and render").expect("a type");
+        values.insert("location_line".into(), serde_json::json!("some_other_line"));
+        let runs = [(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            values,
+        )];
+        assert!(
+            building(
+                "House",
+                "Ground floor",
+                "2026-12-14T00:00:00",
+                &runs,
+                &[],
+                Detail::default(),
+            )
+            .is_err()
+        );
     }
 }
