@@ -82,7 +82,7 @@ fn plan_box(parts: Option<&Parts>) -> Box2 {
 /// the tests check it. `keeper`'s cell size is the caller's choice, in the model's units.
 #[must_use]
 pub fn placed_sheet_kept(
-    keeper: &mut ShapeKeeper<Option<Placed>>,
+    keeper: &mut ShapeKeeper<(String, Option<Placed>)>,
     view: Viewpoint,
     state: &State,
     objects: &[&Object],
@@ -92,20 +92,32 @@ pub fn placed_sheet_kept(
         .iter()
         .map(|object| parts_of(state, object))
         .collect();
+    // What each object's placed plan depends on besides its box: its regions' materials and styles
+    // and its lines. A change to any of these makes its result and its neighbours' results stale.
+    let prints: Vec<String> = parts.iter().map(|part| format!("{part:?}")).collect();
     let present: Vec<u64> = objects.iter().map(|object| object.id).collect();
     for id in keeper.shown() {
         if keeper.footprint_of(view, id).is_some() && !present.contains(&id) {
             keeper.set(view, id, None);
         }
     }
-    for (object, part) in objects.iter().zip(&parts) {
+    for (index, (object, part)) in objects.iter().zip(&parts).enumerate() {
         let footprint = Footprint::plan(plan_box(part.as_ref()));
-        if keeper.footprint_of(view, object.id) != Some(footprint) {
+        let moved = keeper.footprint_of(view, object.id) != Some(footprint);
+        let restyled = keeper
+            .kept(view, object.id)
+            .is_some_and(|(seen, _)| *seen != prints[index]);
+        if moved || restyled {
+            // Leaving and rejoining the sheet changes the object and the neighbours it meets.
+            keeper.set(view, object.id, None);
             keeper.set(view, object.id, Some(footprint));
         }
     }
-    for object in objects {
-        if keeper.get(view, object.id).is_none() {
+    for (index, object) in objects.iter().enumerate() {
+        let fresh = keeper
+            .get(view, object.id)
+            .is_some_and(|(seen, _)| *seen == prints[index]);
+        if !fresh {
             let near = keeper.neighbours(view, object.id);
             let subset: Vec<&Object> = objects
                 .iter()
@@ -117,12 +129,16 @@ pub fn placed_sheet_kept(
                 .iter()
                 .position(|other| other.id == object.id)
                 .expect("an object is among its own neighbours");
-            keeper.put(view, object.id, made[at].clone());
+            keeper.put(view, object.id, (prints[index].clone(), made[at].clone()));
         }
     }
     objects
         .iter()
-        .map(|object| keeper.get(view, object.id).cloned().flatten())
+        .map(|object| {
+            keeper
+                .get(view, object.id)
+                .and_then(|(_, placed)| placed.clone())
+        })
         .collect()
 }
 
@@ -137,6 +153,7 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
 }
 
 /// The parts of one object's plan, placed, before any joint between objects is left out.
+#[derive(Debug)]
 struct Parts {
     regions: Vec<PlanHatch>,
     /// Each region's loops, sampled; `None` where a loop could not be sampled.

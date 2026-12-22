@@ -837,6 +837,42 @@ mod tests {
         assert!(idle.toggles.is_empty());
     }
 
+    /// The test house's plan, kept sheet against full run: fresh, read again without a change, and
+    /// after one object leaves the sheet. Compared by debug text, since the placed plans hold curves.
+    #[test]
+    fn the_house_plan_keeps_what_a_full_run_gives() {
+        use curva_document::shape_store::{ShapeKeeper, Viewpoint};
+        use curva_viewport::print::plan::{placed_sheet, placed_sheet_kept};
+        let mut doc = Document::default();
+        benchmark_scene(&mut doc, BenchmarkScene::named("house").unwrap()).unwrap();
+        let state = doc.state();
+        let objects: Vec<&curva_document::Object> =
+            state.objects.iter().filter(|o| o.space.is_none()).collect();
+        let keep = |_: &[[f64; 3]]| true;
+        let view = Viewpoint::plan(0.0);
+        let mut keeper = ShapeKeeper::new(1000.0);
+        let full = format!("{:?}", placed_sheet(state, &objects, &keep));
+        let fresh = format!(
+            "{:?}",
+            placed_sheet_kept(&mut keeper, view, state, &objects, &keep)
+        );
+        assert_eq!(fresh, full, "fresh kept sheet");
+        let again = format!(
+            "{:?}",
+            placed_sheet_kept(&mut keeper, view, state, &objects, &keep)
+        );
+        assert_eq!(again, full, "kept sheet read again");
+        let fewer = &objects[1..];
+        assert_eq!(
+            format!(
+                "{:?}",
+                placed_sheet_kept(&mut keeper, view, state, fewer, &keep)
+            ),
+            format!("{:?}", placed_sheet(state, fewer, &keep)),
+            "kept sheet after one object leaves"
+        );
+    }
+
     #[test]
     fn every_mark_on_the_house_plan_names_the_object_it_came_from() {
         use curva_document::annotation::{Annotation, Dimension, DimensionKind};

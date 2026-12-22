@@ -243,6 +243,14 @@ impl<T> ShapeKeeper<T> {
         self.store.insert((view, object), Entry { deps, value });
     }
 
+    /// The last result kept for `object` from `view`, up to date or not, so the caller can tell what
+    /// it was made from. `None` when nothing was kept, or the object is not shown there.
+    #[must_use]
+    pub fn kept(&self, view: Viewpoint, object: u64) -> Option<&T> {
+        self.footprint_of(view, object)?;
+        self.store.get(&(view, object)).map(|entry| &entry.value)
+    }
+
     /// The kept result of `object` from `view`, if it is still up to date.
     #[must_use]
     pub fn get(&self, view: Viewpoint, object: u64) -> Option<&T> {

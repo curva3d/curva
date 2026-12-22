@@ -466,26 +466,86 @@ fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 thread_local! {
     /// How far the third wall of `chained_walls` is moved along x, in model units.
     static SHIFT: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    /// The colour of the second wall of `chained_walls`.
+    static COLOUR_B: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// The rectangles `rect_walls` draws, one for each object, as [x0, y0, x1, y1].
+    static RECTS: std::cell::RefCell<Vec<[f64; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Three walls in a row, each 900 long: A from x 0, B from 900, C from 1800, touching the next. C
-/// moves along x by `SHIFT`; its key changes with the shift, so it is built again.
+/// Sets the chain's shift and the second wall's colour, for the next build.
+fn set_chain(shift: f64, colour: &str) {
+    SHIFT.with(|s| s.set(shift));
+    COLOUR_B.with(|c| *c.borrow_mut() = colour.to_owned());
+}
+
+/// Three 1000 mm walls in a row, 100 mm tall, each overlapping the next by 100 mm: A from x 0, B
+/// from 900, C from 1800 moved along x by `SHIFT`. A key holds the shift and colours, so a change
+/// makes the object be built again.
 fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let shift = SHIFT.with(std::cell::Cell::get);
+    let colour_b = COLOUR_B.with(|c| c.borrow().clone());
     objects
         .iter()
         .enumerate()
         .map(|(i, &object)| {
-            let x = i as f64 * 900.0 + if i == 2 { shift } else { 0.0 };
+            let x0 = match i {
+                0 => 0.0,
+                1 => 900.0,
+                _ => 1800.0 + shift,
+            };
+            let colour = if i == 1 {
+                colour_b.clone()
+            } else {
+                "#ffffff".to_owned()
+            };
             let plaster = PlanHatch {
                 loops: vec![
                     Curve::polyline(
                         vec![
-                            [x, 0.0, 0.0],
-                            [x + 900.0, 0.0, 0.0],
-                            [x + 900.0, 100.0, 0.0],
-                            [x, 100.0, 0.0],
+                            [x0, 0.0, 0.0],
+                            [x0 + 1000.0, 0.0, 0.0],
+                            [x0 + 1000.0, 100.0, 0.0],
+                            [x0, 100.0, 0.0],
                         ],
+                        true,
+                    )
+                    .unwrap(),
+                ],
+                layer: 0,
+                level: Level::Medium,
+                hatch: HatchDef {
+                    material: "plaster".to_owned(),
+                    spec: Some(HatchSpec::Solid {
+                        colour: colour.clone(),
+                    }),
+                },
+            };
+            Rebuilt {
+                object,
+                key: format!("chain {i} {shift} {colour}"),
+                shapes: Some(Vec::new()),
+                plan: Some(PlanData {
+                    hatches: vec![plaster],
+                    ..PlanData::default()
+                }),
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Draws one plaster rectangle for each object, from `RECTS`, for the joint tests.
+fn rect_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let rects = RECTS.with(|r| r.borrow().clone());
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, &object)| {
+            let [x0, y0, x1, y1] = rects[i];
+            let plaster = PlanHatch {
+                loops: vec![
+                    Curve::polyline(
+                        vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
                         true,
                     )
                     .unwrap(),
@@ -501,7 +561,7 @@ fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
             };
             Rebuilt {
                 object,
-                key: format!("chain {i} {shift}"),
+                key: format!("rect {i} {:?}", rects[i]),
                 shapes: Some(Vec::new()),
                 plan: Some(PlanData {
                     hatches: vec![plaster],
@@ -514,7 +574,11 @@ fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 }
 
 /// Asserts that the kept sheet for `ids` gives what the full run gives, object by object.
-fn assert_kept_sheet_matches(keeper: &mut ShapeKeeper<Option<Placed>>, state: &State, ids: &[u64]) {
+fn assert_kept_sheet_matches(
+    keeper: &mut ShapeKeeper<(String, Option<Placed>)>,
+    state: &State,
+    ids: &[u64],
+) {
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
     let sheet: Vec<&Object> = ids.iter().map(|&id| find(id)).collect();
     let keep = |_: &[Point]| true;
@@ -525,11 +589,20 @@ fn assert_kept_sheet_matches(keeper: &mut ShapeKeeper<Option<Placed>>, state: &S
     }
 }
 
-/// C moves away from B, so B's result changes though B did not move, while A stays as the full run
-/// gives it. The kept results must follow both.
+/// The full run's placed plan of the chain's second wall, as text.
+fn b_text(state: &State, ids: &[u64]) -> String {
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id)).collect();
+    let keep = |_: &[Point]| true;
+    format!("{:?}", placed_sheet(state, &sheet, &keep)[1])
+}
+
+/// The chain as it changes: C overlaps B less, then clears it; then B changes colour; then C is
+/// deleted. At each step B's full run must change where the change reaches it, and the kept sheet
+/// must match the full run, with A and B both.
 #[test]
-fn a_chain_of_walls_keeps_what_a_full_run_gives_after_its_end_moves() {
-    SHIFT.with(|s| s.set(0.0));
+fn a_chain_of_walls_keeps_what_a_full_run_gives_as_it_changes() {
+    set_chain(0.0, "#ffffff");
     let mut doc = Document::default();
     doc.set_opo_builder(Some(chained_walls));
     let ids: Vec<u64> = (0..3)
@@ -538,10 +611,70 @@ fn a_chain_of_walls_keeps_what_a_full_run_gives_after_its_end_moves() {
     doc.refresh_history();
     let mut keeper = ShapeKeeper::new(1000.0);
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    let before = b_text(doc.state(), &ids);
 
-    SHIFT.with(|s| s.set(100.0));
+    // C moves 50 mm, less than the 100 mm it overlapped B by: the corner changes shape.
+    set_chain(50.0, "#ffffff");
     doc.refresh_history();
+    let partial = b_text(doc.state(), &ids);
+    assert_ne!(
+        before, partial,
+        "B's full run must change when C overlaps it less"
+    );
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // C moves 300 mm: clear of B, so their joint goes.
+    set_chain(300.0, "#ffffff");
+    doc.refresh_history();
+    let clear = b_text(doc.state(), &ids);
+    assert_ne!(partial, clear, "B's full run must change when C clears it");
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // B changes colour: a material change alone changes its own result.
+    set_chain(300.0, "#ff0000");
+    doc.refresh_history();
+    assert_ne!(
+        clear,
+        b_text(doc.state(), &ids),
+        "B's full run must change when B is restyled"
+    );
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // C is deleted: the sheet holds A and B only.
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids[..2]);
+}
+
+/// The L, T and butt joints of the print checks, as plaster rectangles: each is run through the
+/// kept sheet and the full run, fresh and read again without a change.
+#[test]
+fn the_l_t_and_butt_joints_keep_what_a_full_run_gives() {
+    let joints: [Vec<[f64; 4]>; 3] = [
+        // L: a wall along x and one up y, overlapping at the corner (5000, 0).
+        vec![
+            [0.0, -100.0, 5000.0, 100.0],
+            [4900.0, -100.0, 5100.0, 3000.0],
+        ],
+        // T: a short wall standing on the middle of a long one, at x 3000.
+        vec![[0.0, -100.0, 6000.0, 100.0], [2900.0, 0.0, 3100.0, 2000.0]],
+        // Butt: two walls end to end, sharing the end at x 5000 with no overlap.
+        vec![
+            [0.0, -100.0, 5000.0, 100.0],
+            [5000.0, -100.0, 10000.0, 100.0],
+        ],
+    ];
+    for rects in joints {
+        RECTS.with(|r| *r.borrow_mut() = rects.clone());
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(rect_walls));
+        let ids: Vec<u64> = rects
+            .iter()
+            .map(|_| doc.add_opo(OpoObject::new("wall")))
+            .collect();
+        doc.refresh_history();
+        let mut keeper = ShapeKeeper::new(1000.0);
+        assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+        assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    }
 }
 
 /// The kept sheet gives what the whole sheet gives: built fresh, read again without a change, and
