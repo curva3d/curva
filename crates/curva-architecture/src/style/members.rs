@@ -1,8 +1,6 @@
 //! Styles and the objects that use them: the styles a copied object brings, the style a pasted object
 //! takes, and the members of a style refreshed when it changes.
 
-use super::*;
-
 /// The kind a column or beam's style is for, from its OPO type; `None` for any other object.
 fn member_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
