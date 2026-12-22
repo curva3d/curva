@@ -192,6 +192,30 @@ fn a_block_description_goes_out_and_comes_back() {
     assert_eq!(block.description, "Hinged, 900 mm");
 }
 
+#[test]
+fn identity_name_tag_and_description_come_back_from_a_3dm_file() {
+    let mut doc = curva_document::Document::default();
+    let column = doc.add_body(Body::cuboid([0.0; 3], [300.0, 300.0, 3000.0]).unwrap());
+    doc.set_identity_name(&[column], "Column");
+    doc.set_identity_user_text(&[column], curva_document::identity::TAG, "C-01");
+    doc.set_identity_user_text(
+        &[column],
+        curva_document::identity::DESCRIPTION,
+        "Steel, 300 mm",
+    );
+    let back = round_trip(doc.state());
+    let object = back
+        .objects
+        .iter()
+        .find(|o| o.name == "Column")
+        .expect("the column comes back");
+    assert_eq!(object.user_text[curva_document::identity::TAG], "C-01");
+    assert_eq!(
+        object.user_text[curva_document::identity::DESCRIPTION],
+        "Steel, 300 mm"
+    );
+}
+
 fn round_trip(state: &State) -> State {
     let (model, report) = curva_3dm::export::export(state, None);
     assert!(report.skipped.is_empty(), "{}", report.summary());
