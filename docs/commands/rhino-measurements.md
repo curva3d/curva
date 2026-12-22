@@ -145,3 +145,16 @@ Measured through RhinoCommon where the option can be reached from the API. Optio
 | Split (`Point`, `Isocurve`, `Shrink`) | not measured: these are prompt options, not reachable from `Brep.Split` | reference: missing | not measured |
 | Trim (`ExtendCuttingLines`, `ApparentIntersections`, `Line`) | not measured: these are prompt options | reference: missing | not measured |
 | FilletEdge (`ChainEdges`, `FaceEdges`, radius handles, `RailType`, etc.) | not measured: `Brep.CreateFilletEdges` takes an edge list only | reference: missing | not measured |
+
+## Batch 9: options from RhinoCommon, prompts not seen
+
+The Rhino window holds 322 objects that are not all from these scripts, so the prompt options were not run as commands. Each row below is from RhinoCommon in a headless document; the Rhino prompts were not seen.
+
+| Command and option | Rhino 8 result (RhinoCommon) | Curva (read) | Difference |
+|---|---|---|---|
+| ArrayCrv, Distance (spacing 2.5 on a 10 line, ends included) | `Curve.DivideByLength(2.5, True)` gives 5 points | not built; the reference lists ArrayCrv as absent from Curva | none checked, since Curva has no ArrayCrv |
+| ArrayCrv, Orientation (frames on a quarter arc, r 5, 4 divisions) | `Curve.FrameAt` at 5 points; first x-axis (0, 1, 0), the arc's tangent at its start | not built | none checked, since Curva has no ArrayCrv |
+| OffsetSrf, one side, not `Solid` (10 x 10 plane, distance 1) | `Brep.CreateOffsetBrep(srf, 1, False, False, tol)`: one open surface, area 100 | Curva has the one-sided offset | none recorded |
+| OffsetSrf, `Solid`, one side (same plane) | `Brep.CreateOffsetBrep(srf, 1, True, False, tol)`: one solid, area 240, volume magnitude 100 (10 x 10 x 1), reported negative | Curva has `Solid` | none recorded |
+| OffsetSrf, BothSides | not measured: the RhinoCommon call's `bothSides` argument was not varied in this batch | Curva lacks BothSides (fourth-column list) | **Curva lacks BothSides** |
+| OffsetSrf, FlipAll | not measured | Curva lacks FlipAll | **Curva lacks FlipAll** |
