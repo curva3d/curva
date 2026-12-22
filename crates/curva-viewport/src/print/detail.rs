@@ -11,6 +11,7 @@ use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
+use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
@@ -364,6 +365,17 @@ fn inside_frame(points: &[Point], placing: &Placing<'_>) -> bool {
 /// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
 /// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
 /// model, so the sheet's denominator is its reciprocal.
+/// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
+/// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
+/// switch, not a setting.
+const KEPT_PLANS: bool = false;
+
+/// One metre in the model's own units, the store's grid cell: a metre is a fair size for the
+/// objects a plan holds, whichever unit the model is drawn in.
+fn metre_in_model_units(state: &State) -> f64 {
+    1000.0 / state.unit.millimetres()
+}
+
 fn plan_marks(
     state: &State,
     detail: &Detail,
@@ -391,7 +403,20 @@ fn plan_marks(
     // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
     // remove a line from its neighbour.
     let in_frame = |points: &[Point]| inside_frame(points, placing);
-    let placed = plan::placed_sheet(state, &objects, &in_frame);
+    let placed = if KEPT_PLANS {
+        // A keeper for this sheet alone: it gives what the full run gives, and is the path a
+        // print keeps between sheets once the store has been used for a while.
+        let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
+        plan::placed_sheet_kept(
+            &mut keeper,
+            Viewpoint::plan(0.0),
+            state,
+            &objects,
+            &in_frame,
+        )
+    } else {
+        plan::placed_sheet(state, &objects, &in_frame)
+    };
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
         let Some(plan) = plan else {
             continue;

@@ -463,6 +463,87 @@ fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .collect()
 }
 
+thread_local! {
+    /// How far the third wall of `chained_walls` is moved along x, in model units.
+    static SHIFT: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Three walls in a row, each 900 long: A from x 0, B from 900, C from 1800, touching the next. C
+/// moves along x by `SHIFT`; its key changes with the shift, so it is built again.
+fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let shift = SHIFT.with(std::cell::Cell::get);
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, &object)| {
+            let x = i as f64 * 900.0 + if i == 2 { shift } else { 0.0 };
+            let plaster = PlanHatch {
+                loops: vec![
+                    Curve::polyline(
+                        vec![
+                            [x, 0.0, 0.0],
+                            [x + 900.0, 0.0, 0.0],
+                            [x + 900.0, 100.0, 0.0],
+                            [x, 100.0, 0.0],
+                        ],
+                        true,
+                    )
+                    .unwrap(),
+                ],
+                layer: 0,
+                level: Level::Medium,
+                hatch: HatchDef {
+                    material: "plaster".to_owned(),
+                    spec: Some(HatchSpec::Solid {
+                        colour: "#ffffff".to_owned(),
+                    }),
+                },
+            };
+            Rebuilt {
+                object,
+                key: format!("chain {i} {shift}"),
+                shapes: Some(Vec::new()),
+                plan: Some(PlanData {
+                    hatches: vec![plaster],
+                    ..PlanData::default()
+                }),
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Asserts that the kept sheet for `ids` gives what the full run gives, object by object.
+fn assert_kept_sheet_matches(keeper: &mut ShapeKeeper<Option<Placed>>, state: &State, ids: &[u64]) {
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id)).collect();
+    let keep = |_: &[Point]| true;
+    let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &sheet, &keep);
+    let full = placed_sheet(state, &sheet, &keep);
+    for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+        assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
+    }
+}
+
+/// C moves away from B, so B's result changes though B did not move, while A stays as the full run
+/// gives it. The kept results must follow both.
+#[test]
+fn a_chain_of_walls_keeps_what_a_full_run_gives_after_its_end_moves() {
+    SHIFT.with(|s| s.set(0.0));
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(chained_walls));
+    let ids: Vec<u64> = (0..3)
+        .map(|_| doc.add_opo(OpoObject::new("wall")))
+        .collect();
+    doc.refresh_history();
+    let mut keeper = ShapeKeeper::new(1000.0);
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    SHIFT.with(|s| s.set(100.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+}
+
 /// The kept sheet gives what the whole sheet gives: built fresh, read again without a change, and
 /// after an object leaves the sheet. Compared by their debug text, since the placed plans hold curves.
 #[test]
