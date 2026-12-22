@@ -874,7 +874,7 @@ mod tests {
         full.iter().filter(|plan| plan.is_some()).count()
     }
 
-    /// A building of about 5,000 walls, with doors, windows and slabs over four levels, timed for
+    /// A building of about 5,000 walls, with doors, windows and slabs over five levels, as 1,250 separate rooms of four walls, timed for
     /// the kept plan. Prints the full plan and the kept plan at each step: fresh, read again with
     /// nothing changed, after one wall moves, and after one door moves. Each step is checked
     /// against the full plan; there are no time limits. Estimates the store's memory at the end.
@@ -892,25 +892,29 @@ mod tests {
         let mut doc = Document::default();
         doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
         let mut levels = Vec::new();
-        for storey in 0..4 {
+        for storey in 0..5 {
             let name = format!("Level {storey}");
             levels.push(
                 doc.add_level(&name, storey as f64 * 3000.0)
                     .expect("a level"),
             );
         }
-        // Each level: a 25 by 25 grid of 4 m cells, each with a wall along x and one along y.
+        // Each level: 250 rooms in a 25 by 10 grid, each room four walls, 4 m square, 200 mm from the
+        // next. Five levels: 1,250 rooms and 5,000 walls, no group of walls larger than one room.
         let mut walls = Vec::new();
         let mut doors = Vec::new();
         let mut windows = 0;
         for (storey, &level) in levels.iter().enumerate() {
             let z = storey as f64 * 3000.0;
-            for row in 0..25 {
+            for row in 0..10 {
                 for column in 0..25 {
-                    let (x, y) = (column as f64 * 4000.0, row as f64 * 4000.0);
+                    let (x, y) = (column as f64 * 4200.0, row as f64 * 4200.0);
+                    let (x1, y1) = (x + 4000.0, y + 4000.0);
                     for path in [
-                        vec![[x, y, z], [x + 4000.0, y, z]],
-                        vec![[x, y, z], [x, y + 4000.0, z]],
+                        vec![[x, y, z], [x1, y, z]],
+                        vec![[x1, y, z], [x1, y1, z]],
+                        vec![[x1, y1, z], [x, y1, z]],
+                        vec![[x, y1, z], [x, y, z]],
                     ] {
                         let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
                         wall.level = Some(OnLevel {

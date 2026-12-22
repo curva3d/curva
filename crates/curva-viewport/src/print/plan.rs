@@ -118,7 +118,7 @@ fn plan_box(parts: Option<&Parts>) -> Box2 {
     [lo, hi]
 }
 
-/// How many objects the kept sheet made again, counted by the tests.
+// How many objects the kept sheet made again, counted by the tests.
 #[cfg(test)]
 thread_local! {
     static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -211,9 +211,7 @@ pub fn placed_sheet_kept(
         .iter()
         .enumerate()
         .map(|(i, object)| {
-            if parts[i].is_none() {
-                return None;
-            }
+            parts[i].as_ref()?;
             keeper
                 .get(view, object.id)
                 .and_then(|(_, placed)| placed.clone())
@@ -275,7 +273,7 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
     let hatches: Vec<PlanHatch> = if own_only {
         Vec::new()
     } else {
-        medium.hatches.clone()
+        medium.hatches.iter().map(|h| (*h).clone()).collect()
     };
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {

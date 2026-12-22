@@ -1234,10 +1234,10 @@ fn a_plan_shows_the_highest_level_at_or_below_its_cut() {
     let mut doc = Document::default();
     let ground = doc.add_level("Ground", 0.0).expect("ground");
     let first = doc.add_level("First", 3000.0).expect("first");
-    assert_eq!(shown_level(&doc.state.levels, 0.0), Some(ground));
-    assert_eq!(shown_level(&doc.state.levels, 2999.0), Some(ground));
-    assert_eq!(shown_level(&doc.state.levels, 3000.0), Some(first));
-    assert_eq!(shown_level(&doc.state.levels, -1.0), None);
+    assert_eq!(shown_level(&doc.state().levels, 0.0), Some(ground));
+    assert_eq!(shown_level(&doc.state().levels, 2999.0), Some(ground));
+    assert_eq!(shown_level(&doc.state().levels, 3000.0), Some(first));
+    assert_eq!(shown_level(&doc.state().levels, -1.0), None);
 }
 
 #[test]
@@ -1249,4 +1249,120 @@ fn a_plan_on_two_levels_is_two_store_keys() {
     );
     assert_eq!(Viewpoint::plan(0.0), Viewpoint::plan_on(0.0, None));
     assert_eq!(Viewpoint::plan_on(0.0, Some(7)).shown_level(), Some(7));
+}
+
+/// Builds each rectangle as its plan, and one with a `stair` input also with a set seen from above:
+/// a line on the level above, as a stair's flight is.
+fn stair_rects(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    objects
+        .iter()
+        .map(|&object| {
+            let found = doc.opo_object(object).unwrap();
+            let [x0, y0, _] = found.inputs["rect"][0];
+            let [x1, y1, _] = found.inputs["rect"][1];
+            let outline = Curve::polyline(
+                vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+                true,
+            )
+            .unwrap();
+            let from_above = if found.inputs.contains_key("stair") {
+                curva_document::plan::PlanAbove {
+                    curves: vec![PlanCurve {
+                        curve: Curve::polyline(vec![[x0, y0, 0.0], [x1, y1, 0.0]], false).unwrap(),
+                        role: PlanRole::Projected,
+                        category: "stair".to_owned(),
+                        level: Level::Medium,
+                        hatch: None,
+                    }],
+                    texts: Vec::new(),
+                }
+            } else {
+                Default::default()
+            };
+            let plan = PlanData {
+                hatches: vec![PlanHatch {
+                    loops: vec![outline],
+                    layer: 0,
+                    level: Level::Medium,
+                    hatch: HatchDef {
+                        material: "plaster".to_owned(),
+                        spec: Some(HatchSpec::Solid {
+                            colour: "#ffffff".to_owned(),
+                        }),
+                    },
+                }],
+                from_above,
+                ..PlanData::default()
+            };
+            Rebuilt {
+                object,
+                key: format!("stair {object} {x0} {y0} {x1} {y1}"),
+                shapes: Some(Vec::new()),
+                plan: Some(plan),
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_stair_kept_on_two_levels_gives_what_a_full_run_gives_on_each() {
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground", 0.0).expect("ground");
+    let first = doc.add_level("First", 3000.0).expect("first");
+    doc.set_opo_builder(Some(stair_rects));
+    doc.add_opo(
+        OpoObject::new("wall").with_input("rect", vec![[5000.0, 0.0, 0.0], [6000.0, 500.0, 0.0]]),
+    );
+    doc.add_opo(
+        OpoObject::new("stair")
+            .with_input("rect", vec![[0.0, 0.0, 0.0], [1000.0, 500.0, 0.0]])
+            .with_input("stair", vec![[0.0, 0.0, 0.0]]),
+    );
+    let stair = doc.state().objects.last().expect("stair").id;
+    doc.edit_opo(stair, |opo| {
+        opo.level = Some(curva_document::levels::OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+    });
+    doc.refresh_history();
+
+    let state = doc.state();
+    let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+    let keep = |_: &[Point]| true;
+    let mut keeper = ShapeKeeper::new(1000.0);
+    for cut in [0.0, 3000.0] {
+        let level = shown_level(&state.levels, cut);
+        let view = Viewpoint::plan_on(cut, level);
+        let kept = placed_sheet_kept(&mut keeper, view, state, &objects, &keep);
+        let full = placed_sheet(state, level, &objects, &keep);
+        for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "cut {cut}, object {index} differs"
+            );
+        }
+    }
+
+    let index = objects
+        .iter()
+        .position(|o| o.id == stair)
+        .expect("stair index");
+    let on_ground = placed_sheet(state, Some(ground), &objects, &keep);
+    let on_first = placed_sheet(state, Some(first), &objects, &keep);
+    let own = on_ground[index].as_ref().expect("own plan");
+    let above = on_first[index].as_ref().expect("plan from above");
+    assert_eq!(own.regions.len(), 1, "its own plan on its own level");
+    assert!(
+        above.regions.is_empty(),
+        "no cut-through hatch on the level above"
+    );
+    assert_eq!(
+        above.lines.len(),
+        1,
+        "its set from above on the level above"
+    );
+    assert!(own.lines.is_empty(), "no set from above on its own level");
 }
