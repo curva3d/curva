@@ -2,6 +2,22 @@
 
 use crate::*;
 
+/// Which text an Identity field edits: the object's name, or user text under a key.
+#[derive(Clone, Copy)]
+enum IdentityText {
+    Name,
+    User(&'static str),
+}
+
+/// The value every one of `selection` has, or `None` when they differ.
+fn shared<T: PartialEq>(selection: &[u64], read: impl Fn(u64) -> T) -> Option<T> {
+    let first = read(*selection.first()?);
+    selection
+        .iter()
+        .all(|id| read(*id) == first)
+        .then_some(first)
+}
+
 /// The views a detail can be given, as they are listed.
 const DETAIL_VIEWS: [&str; 7] = [
     "Top",
@@ -359,6 +375,7 @@ impl Curva {
         self.colour_property(ui, &selection);
         self.width_property(ui, &selection);
         self.linetype_property(ui, &selection);
+        self.identity_property(ui, &selection);
     }
 
     /// What the one selected object `only` is, with its own properties: a text's or a
@@ -478,6 +495,109 @@ impl Curva {
             self.text
                 .render(&Message::with(key, vec![format!("{value:.3}")])),
         );
+    }
+
+    /// The selected objects' name, tag and description, and whether they are load bearing where
+    /// their type has that. Where several objects differ, the field says "Varies"; an edit sets
+    /// every one of them, as one undo step.
+    fn identity_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        ui_kit::section(
+            ui,
+            self.text.render(&Message::new("ui.properties.identity")),
+        );
+        let doc = &self.doc;
+        let name = shared(selection, |id| {
+            doc.identity_name(id).unwrap_or("").to_owned()
+        });
+        let tag = shared(selection, |id| {
+            doc.identity_user_text(id, curva_document::identity::TAG)
+                .unwrap_or("")
+                .to_owned()
+        });
+        let description = shared(selection, |id| {
+            doc.identity_user_text(id, curva_document::identity::DESCRIPTION)
+                .unwrap_or("")
+                .to_owned()
+        });
+        let bearing: Vec<u64> = selection
+            .iter()
+            .copied()
+            .filter(|id| doc.has_load_bearing(*id))
+            .collect();
+        let load = shared(&bearing, |id| {
+            doc.identity_load_bearing(id).unwrap_or(false)
+        });
+        let labels = [
+            self.text.render(&Message::new("ui.properties.name")),
+            self.text.render(&Message::new("ui.properties.tag")),
+            self.text.render(&Message::new("ui.properties.description")),
+        ];
+        let [name_label, tag_label, description_label] = labels;
+        self.identity_text(ui, selection, &name_label, name, IdentityText::Name);
+        self.identity_text(
+            ui,
+            selection,
+            &tag_label,
+            tag,
+            IdentityText::User(curva_document::identity::TAG),
+        );
+        self.identity_text(
+            ui,
+            selection,
+            &description_label,
+            description,
+            IdentityText::User(curva_document::identity::DESCRIPTION),
+        );
+        if !bearing.is_empty() {
+            let mut flag = load.unwrap_or(false);
+            let label = self
+                .text
+                .render(&Message::new("ui.properties.load_bearing"));
+            let changed = ui.checkbox(&mut flag, label).changed();
+            if load.is_none() {
+                let varies = self.text.render(&Message::new("ui.properties.varies"));
+                ui.weak(varies);
+            }
+            if changed {
+                self.undoable(|doc| doc.set_identity_load_bearing(&bearing, flag));
+            }
+        }
+    }
+
+    /// One text field of the Identity group, showing `shared` (empty where the objects differ) and
+    /// setting every selected object to what is typed when the field loses focus with a change.
+    fn identity_text(
+        &mut self,
+        ui: &mut egui::Ui,
+        selection: &[u64],
+        label: &str,
+        shared: Option<String>,
+        field: IdentityText,
+    ) {
+        let varies = if shared.is_none() {
+            self.text.render(&Message::new("ui.properties.varies"))
+        } else {
+            String::new()
+        };
+        let before = shared.clone().unwrap_or_default();
+        let mut text = before.clone();
+        let edited = ui
+            .horizontal(|ui| {
+                ui.label(label);
+                let response = ui.add(egui::TextEdit::singleline(&mut text).hint_text(varies));
+                (response.lost_focus() && text != before).then(|| text.clone())
+            })
+            .inner;
+        if let Some(value) = edited {
+            match field {
+                IdentityText::Name => {
+                    self.undoable(|doc| doc.set_identity_name(selection, &value));
+                }
+                IdentityText::User(key) => {
+                    self.undoable(|doc| doc.set_identity_user_text(selection, key, &value));
+                }
+            }
+        }
     }
 
     /// The selected objects' layer, or "mixed", to move them to another.

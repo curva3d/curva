@@ -30,6 +30,7 @@ pub mod drawing;
 pub mod fields;
 pub mod formats;
 pub mod hatch;
+pub mod identity;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
