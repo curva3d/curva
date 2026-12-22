@@ -4,6 +4,7 @@
 //! regions are the ones a sheet's section detail draws, so the two agree.
 
 use super::{Inputs, Make2D, Projection};
+use crate::{Kind, Request, Step};
 use curva_document::Document;
 use curva_document::clipping::PlaneCut;
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
@@ -95,4 +96,25 @@ pub(super) fn lines(
         );
     }
     Ok(doc.section_joint_lines(parts.section, view, lines))
+}
+
+/// The section view a typed name or reference letter names: its name (`Section A`, or any name it
+/// has been given), or its reference (`A`), ignoring case.
+pub(super) fn section_named(doc: &Document, text: &str) -> Option<u64> {
+    doc.section_views()
+        .into_iter()
+        .find(|(_, name)| {
+            name.eq_ignore_ascii_case(text)
+                || name
+                    .strip_prefix("Section ")
+                    .is_some_and(|reference| reference.eq_ignore_ascii_case(text))
+        })
+        .map(|(id, _)| id)
+}
+
+impl Make2D {
+    /// The prompt for a section view: a name or letter typed, or Enter for the next one.
+    pub(super) fn ask_section(&self) -> Step {
+        Step::Ask(Request::new("prompt.make2d.section", Kind::Path))
+    }
 }

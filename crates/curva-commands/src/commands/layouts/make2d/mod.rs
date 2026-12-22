@@ -15,7 +15,7 @@ mod cuts;
 mod fills;
 mod section;
 use cuts::{clipped_body, clipped_curve, straight_pieces};
-use section::next_section_view;
+use section::{next_section_view, section_named};
 
 const PROJECTION: &str = "Projection";
 const HIDDEN: &str = "HiddenLines";
@@ -676,9 +676,20 @@ impl Command for Make2D {
                 self.projection = self.projection.next();
                 self.ask(doc)
             }
-            Some(Answer::Option(SECTION_VIEW)) => {
-                self.section_view = next_section_view(doc, self.section_view);
-                self.ask(doc)
+            Some(Answer::Option(SECTION_VIEW)) => self.ask_section(),
+            // A typed name or reference letter picks that section view; an empty answer takes the
+            // next one. An answer that is no section view asks again.
+            Some(Answer::Path(text)) => {
+                let text = text.trim();
+                if text.is_empty() {
+                    self.section_view = next_section_view(doc, self.section_view);
+                    self.ask(doc)
+                } else if let Some(id) = section_named(doc, text) {
+                    self.section_view = Some(id);
+                    self.ask(doc)
+                } else {
+                    self.ask_section()
+                }
             }
             Some(Answer::Option(TANGENTS)) => {
                 self.tangent_edges = !self.tangent_edges;

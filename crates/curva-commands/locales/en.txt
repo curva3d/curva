@@ -1474,6 +1474,7 @@ done.export_svg = {0} SVG drawing(s) saved at {1}.
 done.print_printer = {0} page(s) sent to the printer.
 error.print_failed = Could not print: {0}
 prompt.make2d.objects = Select objects to draw
+prompt.make2d.section = Section view: type its name or letter, or press Enter for the next one
 error.make2d_nothing = Choose curves, surfaces or solids to draw.
 done.make2d = Drawing made: {0} curve(s).
 prompt.setdocumentusertext.key = Key (start it with a full stop to hide it)
