@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod door;
+pub(crate) mod element;
 pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -10,6 +11,7 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use door::Door;
+pub(crate) use element::Element;
 pub(crate) use levels::Levels;
 pub(crate) use opening::Opening;
 pub(crate) use slab::Slab;
@@ -29,6 +31,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     recipe!("Opening", [], true, Opening),
+    listed!("Element", [], true, true, Element),
     listed!("Levels", [], false, false, Levels),
 ];
 
