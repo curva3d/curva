@@ -70,11 +70,20 @@ fn union(boxes: impl Iterator<Item = (Point, Point)>) -> Option<(Point, Point)> 
     })
 }
 
-/// A value of an OPO object as the words a tag shows.
+/// A value of an OPO object as the words a tag shows. OPO's lengths and areas are in metres, so a
+/// number shows to two decimals with its trailing zeros dropped (0.30 is 0.3, 3.00 is 3), the same
+/// as the metres a schedule shows.
 fn value_words(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Null => String::new(),
+        serde_json::Value::Number(number) => match number.as_f64() {
+            Some(x) => format!("{x:.2}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned(),
+            None => number.to_string(),
+        },
         other => other.to_string(),
     }
 }
@@ -242,5 +251,16 @@ mod tests {
         });
         doc.refresh_history();
         assert_eq!(text_of(&doc, id).content, "0.4");
+    }
+
+    /// Numbers show to two decimals without trailing zeros: whole numbers lose the point, and a
+    /// value of nothing shows as 0.
+    #[test]
+    fn a_number_shows_to_two_decimals_without_trailing_zeros() {
+        assert_eq!(value_words(&serde_json::json!(3.0)), "3");
+        assert_eq!(value_words(&serde_json::json!(0.3)), "0.3");
+        assert_eq!(value_words(&serde_json::json!(69.28202)), "69.28");
+        assert_eq!(value_words(&serde_json::json!(0.0)), "0");
+        assert_eq!(value_words(&serde_json::json!(100)), "100");
     }
 }
