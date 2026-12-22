@@ -20,6 +20,7 @@ const STATES: &[&str] = &[
     "22-properties-wall",
     "23-properties-several",
     "24-properties-command",
+    "25-layers",
     "4-settings",
     "5-print",
     "6-layouts",
@@ -194,6 +195,7 @@ impl Curva {
             }
             "22-properties-wall" => self.picture_properties(true),
             "23-properties-several" => self.picture_properties(false),
+            "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             _ => {}
         }
@@ -201,6 +203,37 @@ impl Curva {
 }
 
 impl Curva {
+    /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
+    fn picture_layers(&mut self) {
+        self.layout = layout::Layout::default();
+        self.open_piece(layout::Piece::Layers);
+        let tree: [(&str, [f32; 3], &[&str]); 5] = [
+            (
+                "Walls",
+                [0.62, 0.66, 0.74],
+                &["Exterior 300", "Interior 300"],
+            ),
+            ("Doors", [0.77, 0.55, 0.32], &[]),
+            ("Windows", [0.38, 0.67, 0.86], &[]),
+            ("Annotation", [0.85, 0.87, 0.91], &["Dimensions", "Axes"]),
+            ("Site", [0.55, 0.64, 0.44], &["Plot boundary"]),
+        ];
+        for (name, colour, under) in tree {
+            let parent = self.doc.add_layer(name.to_owned());
+            self.doc.set_layer_colour(parent, colour);
+            for name in under {
+                let made = self.doc.add_sublayer(parent, (*name).to_owned());
+                self.doc.set_layer_colour(made, colour);
+                self.frames.layers_ui.picked = [made].into();
+            }
+        }
+        if let Some(axes) = self.doc.state().layer_named("Axes") {
+            let dashed = curva_document::Linetype::Dashed;
+            self.doc.set_layer_linetype(axes, dashed);
+            self.doc.set_layer_print_width(axes, Some(0.25));
+        }
+    }
+
     /// Properties in front, with a wall of its own selected, `alone` or with a part of the
     /// building.
     fn picture_properties(&mut self, alone: bool) {

@@ -352,6 +352,30 @@ impl Document {
         copies
     }
 
+    /// Rhino's Duplicate Layer: a layer like `id` just after it, under the same parent and with a
+    /// name of its own, with copies of its objects on it when `with_objects`. Its sublayers stay
+    /// with the original. Returns the new layer's id.
+    pub fn duplicate_layer(&mut self, id: u64, with_objects: bool) -> Option<u64> {
+        let index = self.state.layers.iter().position(|l| l.id == id)?;
+        let mut copy = self.state.layers[index].clone();
+        let taken = |name: &str| self.state.layers.iter().any(|l| l.name == name);
+        let mut number = 2;
+        while taken(&format!("{} {number}", copy.name)) {
+            number += 1;
+        }
+        copy.name = format!("{} {number}", copy.name);
+        copy.id = self.add_layer(copy.name.clone());
+        copy.collapsed = false;
+        let made = copy.id;
+        self.state.layers.retain(|l| l.id != made);
+        self.state.layers.insert(index + 1, copy);
+        if with_objects {
+            let objects = self.objects_on_layer(id, false);
+            self.copy_to_layer(&objects, made);
+        }
+        Some(made)
+    }
+
     /// Rhino's Move Up and Move Down in the Layers panel: `id` changes places with the layer just
     /// before or after it under the same parent. Returns whether it moved.
     pub fn move_layer(&mut self, id: u64, up: bool) -> bool {
@@ -590,6 +614,26 @@ mod tests {
             "Walls has an Exterior"
         );
         assert!(doc.set_layer_parent(glass, Some(exterior)));
+    }
+
+    #[test]
+    fn a_layers_copy_stands_after_it_with_its_settings_and_objects_if_asked() {
+        let (mut doc, walls, exterior, _) = tree();
+        doc.set_layer_colour(exterior, [0.2, 0.4, 0.6]);
+        let line = doc.add(line());
+        doc.move_to_layer(&[line], exterior);
+        let bare = doc.duplicate_layer(exterior, false).unwrap();
+        let full = doc.duplicate_layer(exterior, true).unwrap();
+        let copy = doc.state().layer(bare).unwrap().clone();
+        assert_eq!(copy.colour, [0.2, 0.4, 0.6]);
+        assert_eq!(copy.parent, Some(walls));
+        assert_eq!(copy.name, "Exterior 2");
+        assert_eq!(doc.state().layer(full).unwrap().name, "Exterior 3");
+        assert!(doc.objects_on_layer(bare, true).is_empty());
+        assert_eq!(doc.objects_on_layer(full, true).len(), 1);
+        let ids: Vec<u64> = doc.layers().iter().map(|l| l.id).collect();
+        let at = ids.iter().position(|id| *id == exterior).unwrap();
+        assert_eq!(ids[at + 1..at + 3], [full, bare]);
     }
 
     #[test]

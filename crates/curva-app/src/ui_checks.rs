@@ -46,7 +46,7 @@ pub(crate) fn note_spot(ctx: &egui::Context, what: (&str, &str), rect: egui::Rec
 }
 
 /// Where something noted with [`note_spot`] was last drawn.
-fn spot_rect(ctx: &egui::Context, what: (&str, &str)) -> Option<egui::Rect> {
+pub(crate) fn spot_rect(ctx: &egui::Context, what: (&str, &str)) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp(spot_id(what)))
 }
 

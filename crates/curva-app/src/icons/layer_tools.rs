@@ -112,7 +112,7 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line(f(0.1, y), f(0.9, y));
             }
         }
-        _ => return false,
+        _ => return layer_state(pen, key),
     }
     true
 }
@@ -122,4 +122,29 @@ fn accent_arrow(pen: &Pen<'_>) {
     let (from, to) = (f(0.25, 0.5), f(0.62, 0.5));
     pen.line_in(from, to, pen.stroke());
     pen.arrow_head(to, from, pen.stroke());
+}
+
+/// The signs in the layers' own rows: on or off, locked or not.
+fn layer_state(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "layer.on" => {
+            pen.quad(f(0.0, 0.5), f(0.5, -0.1), f(1.0, 0.5));
+            pen.quad(f(0.0, 0.5), f(0.5, 1.1), f(1.0, 0.5));
+            let (x, y) = f(0.5, 0.5);
+            pen.ellipse((x - 2.0, y - 2.0, 4.0, 4.0));
+        }
+        "layer.off" => {
+            pen.quad(f(0.0, 0.5), f(0.5, -0.1), f(1.0, 0.5));
+            pen.quad(f(0.0, 0.5), f(0.5, 1.1), f(1.0, 0.5));
+            pen.line(f(0.12, 0.95), f(0.88, 0.05));
+        }
+        "layer.locked" | "layer.unlocked" => {
+            pen.rect(f(0.2, 0.0).0, f(0.0, 0.48).1, 8.4, 6.6);
+            let foot = if key == "layer.locked" { 0.48 } else { 0.3 };
+            let shackle = [(0.33, 0.48), (0.33, 0.12), (0.67, 0.12), (0.67, foot)];
+            pen.path(&shackle.map(|(x, y)| f(x, y)), false);
+        }
+        _ => return false,
+    }
+    true
 }

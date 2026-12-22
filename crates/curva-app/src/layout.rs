@@ -14,13 +14,15 @@ use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
     COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, NAVIGATION_HEIGHT,
-    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STANDARD_LAYER_COLUMNS,
-    STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
+    FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
+    PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
+    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
+mod columns;
 use arrange::across;
+pub use columns::{Column, Columns};
 mod drop;
 pub use drop::*;
 mod widths;
@@ -207,10 +209,9 @@ pub struct Layout {
     /// Pieces closed with their cross, to be brought back from Settings.
     #[serde(default)]
     pub closed: Vec<Piece>,
-    /// The Layers panel's column widths, in points: Name, On, Lock, Colour, Linetype and Print
-    /// width (spec `feedback-0.4.2.md` §6).
-    #[serde(default = "standard_layer_columns")]
-    pub layer_columns: [f32; 6],
+    /// The Layers panel's columns: how wide each is and which are shown.
+    #[serde(default)]
+    pub layer_table: Columns,
     /// Whether the command line is folded to the one row being typed in.
     #[serde(default)]
     pub command_folded: bool,
@@ -222,10 +223,6 @@ pub struct Layout {
 
 fn past_lines() -> usize {
     PAST_LINES
-}
-
-fn standard_layer_columns() -> [f32; 6] {
-    STANDARD_LAYER_COLUMNS
 }
 
 impl Default for Layout {
@@ -279,7 +276,7 @@ impl Default for Layout {
                 .filter(|panel| panel.start != Start::Placed)
                 .map(|panel| panel.piece)
                 .collect(),
-            layer_columns: STANDARD_LAYER_COLUMNS,
+            layer_table: Columns::default(),
             command_folded: false,
             command_lines: PAST_LINES,
         }
@@ -404,8 +401,7 @@ impl Layout {
         });
         Self {
             places,
-            closed: self.closed.clone(),
-            ..*self
+            ..self.clone()
         }
     }
 

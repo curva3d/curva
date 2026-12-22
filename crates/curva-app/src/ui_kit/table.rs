@@ -5,20 +5,6 @@
 use super::{ITEM_GAP, ROW, TIGHT_GAP, colours};
 use eframe::egui;
 
-/// A header's words, small and quiet, starting at `at` (the middle of their left end).
-pub(crate) fn header_text(ui: &egui::Ui, at: egui::Pos2, text: String) {
-    let font = super::caption_font();
-    ui.painter()
-        .text(at, egui::Align2::LEFT_CENTER, text, font, colours::quiet());
-}
-
-/// A note in a header, small and in the text colour, as "In detail" over the detail's column.
-pub(crate) fn header_note(ui: &egui::Ui, at: egui::Pos2, text: String) {
-    let font = super::caption_font();
-    ui.painter()
-        .text(at, egui::Align2::LEFT_CENTER, text, font, colours::text());
-}
-
 /// The wash behind the chosen row at `rect`.
 pub(crate) fn chosen_row(ui: &egui::Ui, rect: egui::Rect) {
     super::chosen_wash(ui.painter(), rect);
@@ -129,20 +115,9 @@ pub(crate) fn row_end(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
     });
 }
 
-/// A bare tick in a cell, with no name beside it.
-pub(crate) fn tick(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
-    ui.checkbox(on, "")
-}
-
 /// Things in this row sit tight together, as a tree's arrow, grip and name.
 pub(crate) fn tight(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.x = TIGHT_GAP;
-}
-
-/// A bare tick that can only be changed while `enabled`, greyed out otherwise, as a layer's On
-/// under a layer that is off.
-pub(crate) fn tick_when(ui: &mut egui::Ui, enabled: bool, on: &mut bool) -> egui::Response {
-    ui.add_enabled(enabled, egui::Checkbox::without_text(on))
 }
 
 /// The soft wash behind a row related to what is chosen, such as the layer a selected object is

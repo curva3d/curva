@@ -48,7 +48,7 @@ pub(crate) fn field_row<R>(
     let inwards = egui::Layout::right_to_left(egui::Align::Center);
     let place = egui::UiBuilder::new().max_rect(room).layout(inwards);
     let mut inside = ui.new_child(place.id_salt(name));
-    without_ground(&mut inside);
+    bare_controls(&mut inside);
     add(&mut inside)
 }
 
@@ -185,15 +185,25 @@ pub(crate) fn number_or(number: &mut f64, known: bool, varies: String) -> egui::
 
 /// A colour in a row, that opens a colour picker. Returns whether it changed.
 pub(crate) fn row_colour(ui: &mut egui::Ui, colour: &mut [f32; 3]) -> bool {
+    colour_button(ui, colour, ROW_COLOUR)
+}
+
+/// A colour `size` big that opens a colour picker, outlined, so white shows on light glass and a
+/// dark colour on dark. Returns whether it changed.
+pub(super) fn colour_button(ui: &mut egui::Ui, colour: &mut [f32; 3], size: egui::Vec2) -> bool {
     let before = ui.spacing().interact_size;
-    ui.spacing_mut().interact_size = ROW_COLOUR;
+    ui.spacing_mut().interact_size = size;
+    let radius = egui::CornerRadius::same(super::SWATCH_RADIUS);
+    let widgets = &mut ui.visuals_mut().widgets;
+    widgets.inactive.corner_radius = radius;
+    widgets.hovered.corner_radius = radius;
+    widgets.active.corner_radius = radius;
+    widgets.open.corner_radius = radius;
     let well = ui.color_edit_button_rgb(colour);
     ui.spacing_mut().interact_size = before;
-    // Outlined, so white shows on light glass and a dark colour on dark.
     let edge = colours::strong_line(super::LINE);
     let within = egui::StrokeKind::Inside;
-    ui.painter()
-        .rect_stroke(well.rect, CONTROL_RADIUS, edge, within);
+    ui.painter().rect_stroke(well.rect, radius, edge, within);
     well.changed()
 }
 
@@ -249,7 +259,7 @@ fn value_text(ui: &egui::Ui, row: egui::Rect, words: &str, colour: egui::Color32
 }
 
 /// Takes the ground and outline off the controls `ui` draws: the row they stand in has one.
-fn without_ground(ui: &mut egui::Ui) {
+pub(crate) fn bare_controls(ui: &mut egui::Ui) {
     ui.spacing_mut().combo_width = 0.0;
     // A short number would stand in the middle of a control as wide as a button.
     ui.spacing_mut().interact_size.x = 0.0;

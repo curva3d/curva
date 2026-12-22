@@ -273,18 +273,25 @@ pub(crate) const TEXT_BOX: f32 = 260.0;
 
 // Inside single panels.
 
-/// The Layers panel's columns as they start, and after Reset layout.
-pub(crate) const STANDARD_LAYER_COLUMNS: [f32; 6] = [120.0, 22.0, 26.0, 32.0, 72.0, 64.0];
-/// The narrowest each of the Layers panel's columns can be made.
-pub(crate) const LEAST_LAYER_COLUMNS: [f32; 6] = [60.0, 20.0, 24.0, 28.0, 56.0, 52.0];
-/// The width of the Layers panel's column for the entered detail.
-pub(crate) const LAYER_DETAIL_COLUMN: f32 = 48.0;
+/// The Layers table's columns, in points, in the order of `layout::Column`: Name, Detail, On, Lock,
+/// Colour, Linetype, Print width and Section style.
+pub(crate) const LAYER_COLUMN_WIDTH: [f32; 8] = [150.0, 44.0, 28.0, 30.0, 44.0, 88.0, 72.0, 92.0];
+/// The least each can be made.
+pub(crate) const LAYER_COLUMN_LEAST: [f32; 8] = [80.0, 36.0, 26.0, 26.0, 28.0, 56.0, 52.0, 60.0];
+/// The most of the table its names take while the other columns scroll.
+pub(crate) const LAYER_NAME_SHARE: f32 = 0.6;
+/// The bar that scrolls columns sideways.
+pub(crate) const SIDE_SCROLL: f32 = 8.0;
+/// The shade where a table's columns go on past its side.
+pub(crate) const SIDE_SHADE: f32 = 18.0;
+/// The corners of a small colour.
+pub(crate) const SWATCH_RADIUS: u8 = 5;
+/// The sample line beside a linetype's or print width's name.
+pub(crate) const LINE_SAMPLE: f32 = 44.0;
 /// How far each level of sublayers is indented in the Layers panel.
 pub(crate) const LAYER_INDENT: f32 = 10.0;
 /// The width of a layer's expand triangle.
 pub(crate) const LAYER_ARROW: f32 = 12.0;
-/// The width of a layer's drag grip.
-pub(crate) const LAYER_GRIP: f32 = 7.0;
 /// The width of a folder's triangle in the Layouts panel.
 pub(crate) const SHEET_ARROW: f32 = 14.0;
 /// The width of a layout's drag grip.
