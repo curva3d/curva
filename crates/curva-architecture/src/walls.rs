@@ -1,4 +1,4 @@
-//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` Â§3).
+//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` §3).
 //!
 //! This is the thin boundary the Wall command uses: it hands over the wall's corners and settings
 //! and gets back Curva solids and layer hatches. Until walls are objects of their own in the model
@@ -197,7 +197,7 @@ pub struct Built {
     pub solids: Vec<Body>,
     /// Each wall's layers in plan.
     pub hatches: Vec<LayerHatch>,
-    /// The doors' solids (frame, leaf, handlesâ€¦).
+    /// The doors' solids (frame, leaf, handles…).
     pub doors: Vec<Body>,
     /// The doors' plan symbols (swing, open leaf), lying at each wall's base height.
     pub symbols: Vec<Curve>,
@@ -847,14 +847,14 @@ mod tests {
         for ((lo, hi), (flo, fhi)) in base.iter().zip(&swing) {
             assert!(
                 (lo + fhi).abs() < 0.01 && (hi + flo).abs() < 0.01,
-                "{lo}â€¦{hi} flipped to {flo}â€¦{fhi}"
+                "{lo}…{hi} flipped to {flo}…{fhi}"
             );
         }
     }
 
     #[test]
     fn doors_alike_are_built_once_in_walls_at_any_angle() {
-        // Four doors: two in a wall along x, two in a wall at 30Â°, one of each flipped.
+        // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
         let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
         let runs = [
             vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
