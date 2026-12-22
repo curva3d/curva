@@ -167,4 +167,25 @@ mod tests {
         }
         assert_eq!(lone, 3, "{made:?}");
     }
+
+    #[test]
+    fn touching_boxes_keep_each_outline_on_every_plane() {
+        // Two boxes sharing the face at x = 2: each plane cuts each box in a 2 × 2 square, whose
+        // outline is 8 long, and the square of a box is not merged with its neighbour's. The
+        // shared face's edges are each met once per face (solidcore's shared_for_each_face), so
+        // this is where a copy dropped by mistake would show.
+        let mut doc = Document::default();
+        let left = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let right = doc.add_body(Body::cuboid([2.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[left, right]);
+        let before = doc.state().objects.len();
+        run(&mut doc, &["contour", "0,0,0", "0,0,1", "1"]);
+        // Planes at z = 0, 1 and 2: two outlines on each.
+        let made = &doc.state().objects[before..];
+        assert_eq!(made.len(), 6, "{:?}", made.len());
+        for o in made {
+            let length = o.curve().unwrap().length().unwrap();
+            assert!((length - 8.0).abs() < 1e-6, "{length}");
+        }
+    }
 }
