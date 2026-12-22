@@ -86,6 +86,7 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
+        let mut from_template: Option<u64> = None;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
@@ -104,6 +105,22 @@ impl Curva {
                     Some(row) if delete => asked = Some(Asked::Delete(row)),
                     _ => {}
                 }
+                let templates: Vec<(u64, String)> = self
+                    .doc
+                    .templates()
+                    .iter()
+                    .map(|template| (template.id, template.name.clone()))
+                    .collect();
+                if !templates.is_empty() {
+                    ui.menu_button(say("ui.layout.from_template"), |ui| {
+                        for (id, name) in &templates {
+                            if ui.button(name.as_str()).clicked() {
+                                from_template = Some(*id);
+                                ui.close();
+                            }
+                        }
+                    });
+                }
             });
         });
         let hint = say("ui.layer.search");
@@ -115,7 +132,31 @@ impl Curva {
         if new_layout {
             self.run_from_button("Layout");
         }
+        if let Some(template) = from_template {
+            self.new_sheet_from_template(template);
+        }
         asked
+    }
+
+    /// A new sheet from a title block template, named after it ("A1 template 2" and so on when
+    /// the name is taken), as one undo step.
+    fn new_sheet_from_template(&mut self, template: u64) {
+        let Some(base) = self.doc.layout(template).map(|t| t.name.clone()) else {
+            return;
+        };
+        let name = (1..=1000)
+            .map(|number| {
+                if number == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {number}")
+                }
+            })
+            .find(|name| !self.doc.layouts().iter().any(|l| &l.name == name))
+            .unwrap_or(base);
+        self.undoable(|doc| {
+            doc.new_layout_from_template(template, name);
+        });
     }
 
     /// The model, first, so the panel opens it as it opens a layout. A layout dropped on it
