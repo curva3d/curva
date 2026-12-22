@@ -39,7 +39,7 @@ pub fn curve(c: &NurbsCurve) -> Result<Curve, KernelError> {
 /// its plane, the second a quarter turn on from the first, in the order the curve runs. `None` for
 /// any other curve. Such a loop is built as a true circle, so its extrusion is a true cylinder
 /// (one round face), not a spline's many faces.
-fn full_circle(c: &NurbsCurve) -> Option<([f64; 3], f64, [f64; 3], [f64; 3])> {
+fn full_circle(c: &NurbsCurve) -> Option<FullCircle> {
     if c.degree != 2 || c.points.len() != 9 || c.weights.len() != 9 {
         return None;
     }
@@ -94,14 +94,38 @@ fn full_circle(c: &NurbsCurve) -> Option<([f64; 3], f64, [f64; 3], [f64; 3])> {
             return None;
         }
     }
-    Some((centre, radius, x, y))
+    Some(FullCircle {
+        centre,
+        radius,
+        x,
+        y,
+    })
 }
 
+/// A full circle as OPO gives it: its centre and radius (metres) and the unit directions of its
+/// plane, the second a quarter turn on from the first, in the order the curve runs.
+#[derive(Clone, Copy)]
+struct FullCircle {
+    centre: [f64; 3],
+    radius: f64,
+    x: [f64; 3],
+    y: [f64; 3],
+}
+
+/// The most cylinders kept, the most recently used last. Older sizes are built again if needed.
+const CYLINDER_CACHE: usize = 64;
+
 thread_local! {
-    /// The cylinders built so far, by radius and height in metres (their bit patterns). Each size
-    /// is built once, at the origin; every equal cylinder after it is a copy placed on its circle.
+    /// The cylinders built so far, by radius and height in metres rounded to a nanometre (their bit
+    /// patterns). Each size is built once, at the origin; every equal cylinder after it is a copy.
     static CYLINDERS: std::cell::RefCell<Vec<((u64, u64), Body)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A length rounded to a nanometre: a circle's radius worked out from its spline differs in its
+/// last digits from place to place, and equal cylinders must still be found.
+fn rounded_metres(v: f64) -> f64 {
+    (v * 1e9).round() / 1e9
 }
 
 /// A full circle pulled straight out of its plane, as a true cylinder on that circle: the cylinder
@@ -109,15 +133,11 @@ thread_local! {
 /// cost one build. Returns the solid and whether it is a copy. `None` when the pull is not along the
 /// circle's normal in the circle's turning sense, or the cylinder cannot be made, and the general
 /// path is used.
-fn cylinder_on(
-    centre: [f64; 3],
-    radius: f64,
-    x: [f64; 3],
-    y: [f64; 3],
-    pull: [f64; 3],
-) -> Option<(Body, bool)> {
-    let height = len(pull);
-    if height <= 0.0 {
+fn cylinder_on(circle: FullCircle, pull: [f64; 3]) -> Option<(Body, bool)> {
+    let FullCircle { centre, x, y, .. } = circle;
+    let radius = rounded_metres(circle.radius);
+    let height = rounded_metres(len(pull));
+    if radius <= 0.0 || height <= 0.0 {
         return None;
     }
     // y made exactly across x, so the placement is a turn and a move, with nothing stretched.
@@ -132,17 +152,25 @@ fn cylinder_on(
         return None;
     }
     let key = (radius.to_bits(), height.to_bits());
-    let cached = CYLINDERS.with(|c| {
-        c.borrow()
-            .iter()
-            .find(|(k, _)| *k == key)
-            .map(|(_, b)| b.clone())
+    let found = CYLINDERS.with(|c| {
+        let mut c = c.borrow_mut();
+        let at = c.iter().position(|(k, _)| *k == key)?;
+        let entry = c.remove(at);
+        let solid = entry.1.clone();
+        c.push(entry);
+        Some(solid)
     });
-    let (local, reused) = match cached {
+    let (local, reused) = match found {
         Some(b) => (b, true),
         None => {
             let b = Body::cylinder([0.0; 3], radius * MM, height * MM).ok()?;
-            CYLINDERS.with(|c| c.borrow_mut().push((key, b.clone())));
+            CYLINDERS.with(|c| {
+                let mut c = c.borrow_mut();
+                if c.len() >= CYLINDER_CACHE {
+                    c.remove(0);
+                }
+                c.push((key, b.clone()));
+            });
             (b, false)
         }
     };
@@ -160,8 +188,8 @@ fn cylinder_on(
 /// true circle; anything else is the curves as they are, joined.
 pub fn loop_curve(l: &Loop) -> Result<Curve, KernelError> {
     if let [only] = l.0.as_slice()
-        && let Some((centre, radius, x, y)) = full_circle(only)
-        && let Ok(circle) = Curve::circle_on(mm(centre), radius * MM, x, y)
+        && let Some(fc) = full_circle(only)
+        && let Ok(circle) = Curve::circle_on(mm(fc.centre), fc.radius * MM, fc.x, fc.y)
     {
         return Ok(circle);
     }
@@ -207,8 +235,8 @@ fn body_with(
             }
             if holes.is_empty()
                 && let [only] = outer.0.as_slice()
-                && let Some((centre, radius, x, y)) = full_circle(only)
-                && let Some((solid, reused)) = cylinder_on(centre, radius, x, y, *direction)
+                && let Some(fc) = full_circle(only)
+                && let Some((solid, reused)) = cylinder_on(fc, *direction)
             {
                 if reused {
                     report.reused += 1;
@@ -1036,6 +1064,20 @@ mod circle_tests {
         let v = solid.volume().expect("volume");
         let want = std::f64::consts::PI * 8.0 * 8.0 * 1000.0;
         assert!((v - want).abs() <= 1e-6 * want, "{v} vs {want}");
+        // The base on the circle's plane, the top a metre above it, and the circle's own radius.
+        let (lo, hi) = solid.bounds().expect("bounds");
+        assert!(
+            lo[2].abs() <= 1e-6 && (hi[2] - 1000.0).abs() <= 1e-6,
+            "{lo:?} {hi:?}"
+        );
+        assert!(
+            (lo[0] + 8.0).abs() <= 1e-6 && (hi[0] - 8.0).abs() <= 1e-6,
+            "{lo:?} {hi:?}"
+        );
+        assert!(
+            (lo[1] + 8.0).abs() <= 1e-6 && (hi[1] - 8.0).abs() <= 1e-6,
+            "{lo:?} {hi:?}"
+        );
     }
 
     #[test]
