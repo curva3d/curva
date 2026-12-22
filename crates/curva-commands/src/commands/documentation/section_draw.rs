@@ -12,7 +12,7 @@ use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::clipping::{PlaneCut, SectionFill};
 use curva_document::cutting::clipped_body;
-use curva_kernel::Point;
+use curva_kernel::{Body, Curve, Point};
 
 /// The layer the cut outlines go on, under the section lines' layer.
 pub const CUT_LAYER: &str = "Sections::Cuts";
@@ -81,16 +81,11 @@ impl Recipe for SectionDraw {
             let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
                 continue;
             };
-            let mut kept = Some(body.clone());
-            for cut in &end_cuts {
-                kept = kept.and_then(|b| clipped_body(&b, cut).ok().flatten());
-            }
-            let Some(kept) = kept else { continue };
-            // A solid the plane misses gives no loops; one that fails in the engine is left out.
-            let Ok(loops) = kept.section(first, towards) else {
-                continue;
-            };
-            shapes.extend(loops.into_iter().map(Shape::Curve));
+            shapes.extend(
+                cut_outlines(body, first, towards, &end_cuts)
+                    .into_iter()
+                    .map(Shape::Curve),
+            );
         }
         let drawn = shapes.len();
         Ok(Made {
@@ -100,6 +95,19 @@ impl Recipe for SectionDraw {
             ..Made::default()
         })
     }
+}
+
+/// The cut outlines of one solid by a plane through `at` with normal `normal`, kept only where the
+/// `ends` clipping planes keep it (a solid beyond an end is cut away first). Empty when the plane
+/// misses the solid or the engine cannot cut it; the roof and slab threads call this too.
+#[must_use]
+pub fn cut_outlines(body: &Body, at: Point, normal: Point, ends: &[PlaneCut]) -> Vec<Curve> {
+    let mut kept = Some(body.clone());
+    for cut in ends {
+        kept = kept.and_then(|b| clipped_body(&b, cut).ok().flatten());
+    }
+    kept.and_then(|b| b.section(at, normal).ok())
+        .unwrap_or_default()
 }
 
 /// A clipping plane through `at`, keeping the side `keep` points to.
