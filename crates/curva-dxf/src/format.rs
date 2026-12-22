@@ -98,6 +98,10 @@ fn read_file(data: &[u8], format: Format, shown: &str) -> Result<crate::Drawing,
     }
 }
 
+/// The remembered number the DWG version is kept under, as the Export command keeps it: the
+/// version's place in `DwgVersion::ALL`.
+pub const DWG_VERSION_KEY: &str = "dwg.version";
+
 /// The model, or the objects in `only`, written to a `.dxf` or `.dwg` file, through a partial
 /// file so a failed write never leaves half a drawing.
 fn export(
@@ -107,7 +111,15 @@ fn export(
     shown: &str,
     format: Format,
 ) -> Result<Done, String> {
-    let (bytes, report) = crate::export(doc, only, format)?;
+    // A `.dwg` is written as the version the Export command remembered (default AutoCAD 2000).
+    let version = match format {
+        Format::Dwg => doc
+            .remembered(DWG_VERSION_KEY)
+            .and_then(crate::DwgVersion::from_index)
+            .unwrap_or_default(),
+        Format::Dxf => crate::DwgVersion::default(),
+    };
+    let (bytes, report) = crate::export_as(doc, only, format, version)?;
     let partial = path.with_extension("partial");
     std::fs::write(&partial, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
@@ -223,5 +235,32 @@ mod tests {
             lost_line("b.dwg", &lost(1, &[], false), false),
             "DWG b.dwg: 1 record(s) left out, type code(s) none given; nothing read"
         );
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    /// The version a written `.dwg` names in its first six bytes, such as `AC1027`.
+    fn written_as(doc: &Document) -> String {
+        let folder = std::env::temp_dir().join(format!("curva-dwg-version-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("drawing.dwg");
+        let export = dwg().export.expect("a .dwg can be written");
+        export(doc, None, &path, "drawing.dwg").unwrap();
+        let head = std::fs::read(&path).unwrap();
+        std::fs::remove_dir_all(&folder).ok();
+        String::from_utf8_lossy(&head[..6]).into_owned()
+    }
+
+    #[test]
+    fn a_dwg_is_written_as_the_version_remembered_and_2000_by_default() {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        assert_eq!(written_as(&doc), "AC1015");
+        // The Export command remembers the version's place in the list: 2013 is the fifth.
+        doc.remember(DWG_VERSION_KEY, crate::DwgVersion::Acad2013.index());
+        assert_eq!(written_as(&doc), "AC1027");
     }
 }
