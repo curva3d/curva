@@ -8,6 +8,7 @@
 //! stay joined. Enter applies it as one undo step; Escape cancels. The thickness is not typed: a
 //! wall that follows a style takes it from the style.
 
+use crate::dimension_edit::{DimEdit, DimKind, Typing, typed_value, typing_field};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
 use curva_kernel::Point;
@@ -24,24 +25,6 @@ pub(crate) fn thickness_mm(layers: &[serde_json::Value]) -> f64 {
         .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
         .sum::<f64>()
         * 1000.0
-}
-
-/// The dimension being typed in: which one, of which wall, and the text so far.
-pub(crate) struct DimEdit {
-    pub(crate) pane: usize,
-    pub(crate) wall: u64,
-    pub(crate) kind: DimKind,
-    pub(crate) text: String,
-    /// For a length: the end that moves (nearer the click) and the end that stays put.
-    pub(crate) moving: Point,
-    pub(crate) fixed: Point,
-}
-
-/// Which dimension a label shows.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DimKind {
-    Length,
-    Height,
 }
 
 /// Where a dimension's label is on screen, and what a click on it starts.
@@ -197,7 +180,7 @@ impl Curva {
             .frames
             .dimension_edit
             .as_ref()
-            .filter(|e| e.pane == pane && e.wall == wall && e.kind == label.kind)
+            .filter(|e| e.pane == pane && e.object == wall && e.kind == label.kind)
             .is_some();
         if editing {
             self.typed_dimension(ui, label.at, label.anchor);
@@ -234,7 +217,7 @@ impl Curva {
             };
             self.frames.dimension_edit = Some(DimEdit {
                 pane,
-                wall,
+                object: wall,
                 kind: label.kind,
                 text,
                 moving,
@@ -246,47 +229,26 @@ impl Curva {
     /// The field a dimension is typed in, at the label's place. Enter applies the value as one
     /// undo step; Escape leaves the dimension as it was.
     fn typed_dimension(&mut self, ui: &egui::Ui, at: egui::Pos2, anchor: egui::Align2) {
-        let field = egui::Rect::from_min_size(
-            if anchor == egui::Align2::CENTER_BOTTOM {
-                at - egui::vec2(50.0, 16.0)
-            } else {
-                at - egui::vec2(0.0, 16.0)
-            },
-            egui::vec2(100.0, 18.0),
-        );
         let Some(edit) = self.frames.dimension_edit.as_mut() else {
             return;
         };
-        let response = egui::Area::new(ui.make_persistent_id(("wall dimension edit", edit.wall)))
-            .order(egui::Order::Foreground)
-            .fixed_pos(field.min)
-            .show(ui.ctx(), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(field.width()))
-            })
-            .inner;
-        response.request_focus();
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
-        if escape {
-            self.frames.dimension_edit = None;
-        } else if enter && let Some(edit) = self.frames.dimension_edit.take() {
-            self.apply_dimension(edit);
+        match typing_field(ui, edit, at, anchor) {
+            Typing::Pending => {}
+            Typing::Cancel => self.frames.dimension_edit = None,
+            Typing::Apply => {
+                if let Some(edit) = self.frames.dimension_edit.take() {
+                    self.apply_dimension(edit);
+                }
+            }
         }
     }
 
     /// Applies a typed dimension to the wall: a length moves the end that was nearer the click,
     /// and a height sets the wall's own height. Each is one undo step.
     fn apply_dimension(&mut self, edit: DimEdit) {
-        let Ok(value) = edit.text.trim().parse::<f64>() else {
+        let Some(value) = typed_value(&edit.text) else {
             return;
         };
-        if !value.is_finite() || value <= 0.0 {
-            return;
-        }
         match edit.kind {
             DimKind::Length => {
                 let (dx, dy) = (
