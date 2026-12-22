@@ -293,6 +293,12 @@ fn arc_entity(
     use acadrust::entities::Arc;
     use acadrust::types::Vector3;
 
+    // An ARC always turns counter-clockwise from its start, so a clockwise one starts where it ends.
+    let (start_deg, sweep_deg) = if sweep_deg < 0.0 {
+        (start_deg + sweep_deg, -sweep_deg)
+    } else {
+        (start_deg, sweep_deg)
+    };
     let mut arc = Arc::new();
     arc.center = Vector3::new(centre[0], centre[1], 0.0);
     arc.radius = radius_mm;

@@ -6,12 +6,13 @@
 //! the outlines from the page left out. Hatches stay as the page draws them, as lines.
 
 use curva_document::annotation::{Annotation, DimensionParts, LINE_SPACING, Text, TextAlign};
-use curva_document::drawing::{Colour, Mark, Page};
+use curva_document::drawing::{Colour, Mark, Page, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::shape::annotation_parts;
 use curva_document::{Document, Shape, State};
 use curva_dxf::sheet::{
-    FillPattern, Sheet, SheetFill, SheetLine, SheetMark, SheetText, TextAlign as SheetAlign,
+    FillPattern, Sheet, SheetArc, SheetCircle, SheetFill, SheetLine, SheetMark, SheetText,
+    TextAlign as SheetAlign,
 };
 use curva_viewport::print::{PrintColour, layout_page};
 use std::collections::HashMap;
@@ -208,9 +209,52 @@ pub(crate) fn sheet_of_page(page: &Page, layer_of: impl Fn(Option<u64>) -> Strin
         marks: page
             .marks
             .iter()
-            .map(|mark| sheet_mark(mark, &layer_of))
+            .flat_map(|mark| sheet_marks(mark, &layer_of))
             .collect(),
     }
+}
+
+/// The sheet marks a page mark makes: an arc or circle the page carries whole is one ARC or CIRCLE,
+/// and any other mark is as it always was.
+fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<SheetMark> {
+    if let Mark::Line {
+        colour,
+        width,
+        dashes,
+        source,
+        arc: Some(arc),
+        ..
+    } = mark
+    {
+        let (colour, width_mm, dashes_mm, layer) =
+            (rgb(*colour), *width, dashes.clone(), layer_of(*source));
+        return vec![match *arc {
+            PageArc::Arc {
+                centre,
+                radius,
+                start_deg,
+                sweep_deg,
+            } => SheetMark::Arc(SheetArc {
+                centre,
+                radius_mm: radius,
+                start_deg,
+                sweep_deg,
+                width_mm,
+                dashes_mm,
+                colour,
+                layer,
+            }),
+            PageArc::Circle { centre, radius } => SheetMark::Circle(SheetCircle {
+                centre,
+                radius_mm: radius,
+                width_mm,
+                dashes_mm,
+                colour,
+                layer,
+            }),
+        }];
+    }
+    vec![sheet_mark(mark, layer_of)]
 }
 
 fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> SheetMark {
@@ -222,6 +266,7 @@ fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> SheetMa
             width,
             dashes,
             source,
+            ..
         } => SheetMark::Line(SheetLine {
             points: points.clone(),
             closed: *closed,
@@ -272,6 +317,7 @@ mod tests {
             width: 0.35,
             dashes: vec![3.0, -1.0],
             source,
+            arc: None,
         }
     }
 
@@ -386,5 +432,36 @@ mod tests {
     fn vertical_text_is_rotated_a_quarter_turn() {
         let rows = text_rows(&note("Stair", [0.0, 1.0, 0.0]), 1.0, "Notes".to_owned());
         assert!((rows[0].rotation_deg - 90.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_carried_circle_goes_out_as_a_circle_and_a_plain_line_stays_a_line() {
+        let layer_of = |_: Option<u64>| "Walls".to_owned();
+        let line = |arc: Option<PageArc>| Mark::Line {
+            points: vec![[0.0, 0.0], [1.0, 1.0]],
+            closed: false,
+            colour: [0.0; 3],
+            width: 0.25,
+            dashes: Vec::new(),
+            source: Some(3),
+            arc,
+        };
+        let carried = sheet_marks(
+            &line(Some(PageArc::Circle {
+                centre: [5.0, 6.0],
+                radius: 2.0,
+            })),
+            &layer_of,
+        );
+        match carried.as_slice() {
+            [SheetMark::Circle(circle)] => {
+                assert_eq!(circle.centre, [5.0, 6.0]);
+                assert!((circle.radius_mm - 2.0).abs() < 1e-9);
+                assert_eq!(circle.layer, "Walls");
+            }
+            other => panic!("a circle, not {other:?}"),
+        }
+        let plain = sheet_marks(&line(None), &layer_of);
+        assert!(matches!(plain.as_slice(), [SheetMark::Line(_)]));
     }
 }
