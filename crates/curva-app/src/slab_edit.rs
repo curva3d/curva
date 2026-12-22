@@ -19,20 +19,6 @@ pub(crate) fn outline_slot(opo_type: &str) -> Option<&'static str> {
     (opo_type == SLAB_TYPE).then_some(BOUNDARY)
 }
 
-/// The corners of the selected slabs, each with its slab.
-pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
-    let mut corners = Vec::new();
-    for id in doc.selection() {
-        let slab = doc
-            .opo_object(id)
-            .filter(|o| outline_slot(&o.opo_type).is_some());
-        for (_, ring) in slab.into_iter().flat_map(rings) {
-            corners.extend(ring.iter().map(|&p| (id, p)));
-        }
-    }
-    corners
-}
-
 /// The slab with the corner at `from` moved to `to`.
 fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
     let mut slab = slab.clone();
@@ -180,9 +166,7 @@ mod tests {
     #[test]
     fn a_selected_slab_shows_its_corners_and_one_drags() {
         let (mut doc, id) = one_slab();
-        assert!(selected_corners(&doc).is_empty());
         doc.select(&[id]);
-        assert_eq!(selected_corners(&doc).len(), 3);
         let (from, to) = ([6000.0, 0.0, 3000.0], [7000.0, 0.0, 3000.0]);
         let (lines, solids) = preview(&doc, id, from, to);
         assert_eq!((lines.len(), solids.len()), (1, 3));

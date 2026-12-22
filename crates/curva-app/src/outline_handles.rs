@@ -105,19 +105,27 @@ impl Curva {
             }
         }
 
-        // The corner grips: a double click removes the corner, a click picks it.
+        // The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as
+        // it is for walls), a double click removes it, a click picks it. Only these three read
+        // the corner, so no other layer senses it.
         for index in 0..n {
             let Some(centre) = screen(ring[index]) else {
                 continue;
             };
+            grips::handle_square(&painter, centre, grips::GRIP_SIZE);
             let area =
                 egui::Rect::from_center_size(centre, egui::Vec2::splat(grips::GRIP_SIZE * 2.0));
             let response = ui.interact(
                 area,
                 ui.scope_id().with(("outline corner", id, index)),
-                egui::Sense::click(),
+                egui::Sense::click_and_drag(),
             );
-            if response.double_clicked() {
+            if response.drag_started() {
+                self.corner_drag = Some(crate::wall_edit::CornerDrag {
+                    slab: Some(id),
+                    ..crate::wall_edit::CornerDrag::start(ring[index])
+                });
+            } else if response.double_clicked() {
                 if remove_corner(&mut self.doc, id, slot, index) {
                     ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
                 } else {
@@ -127,7 +135,7 @@ impl Curva {
                 ui.ctx().data_mut(|d| d.insert_temp(pick_id(), (id, index)));
             }
             if picked.is_some_and(|(_, picked)| picked == index) {
-                grips::handle_square(&painter, centre, grips::GRIP_SIZE);
+                grips::handle_ring(&painter, centre, grips::GRIP_SIZE * 1.2);
                 if n <= 3 {
                     grips::dimension_text(
                         &painter,

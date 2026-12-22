@@ -224,11 +224,6 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
-            .chain(
-                slab_edit::selected_corners(&self.doc)
-                    .into_iter()
-                    .map(|(slab, at)| (Some(slab), at)),
-            )
             .filter_map(|grip| camera.project(grip.1, size).map(|s| (grip, s)))
             .collect()
     }
