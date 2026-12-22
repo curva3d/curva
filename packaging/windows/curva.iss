@@ -28,6 +28,7 @@ WizardStyle=modern
 ; The installer itself shows Curva's icon; the program carries it too.
 SetupIconFile=..\icons\curva.ico
 UninstallDisplayIcon={app}\curva.exe
+ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -39,6 +40,13 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{group}\Curva"; Filename: "{app}\curva.exe"
 Name: "{group}\Uninstall Curva"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Curva"; Filename: "{app}\curva.exe"; Tasks: desktopicon
+
+[Registry]
+; Double-clicking a .curva file opens it in Curva (for this user only, like the install). Removed on uninstall.
+Root: HKA; Subkey: "Software\Classes\.curva"; ValueType: string; ValueName: ""; ValueData: "Curva.Model"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Curva.Model"; ValueType: string; ValueName: ""; ValueData: "Curva model"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Curva.Model\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\curva.exe,0"
+Root: HKA; Subkey: "Software\Classes\Curva.Model\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\curva.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\curva.exe"; Description: "{cm:LaunchProgram,Curva}"; Flags: nowait postinstall skipifsilent
