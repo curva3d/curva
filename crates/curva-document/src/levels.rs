@@ -470,4 +470,53 @@ mod tests {
         assert!(!doc.isolate_level(ground + 99));
         assert!(!doc.state().levels.is_hidden(ground));
     }
+
+    /// A wall on the first level, and the document with the first level hidden.
+    fn wall_on_hidden_level() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let mut wall = crate::opo::OpoObject::new("IfcWall")
+            .with_input(crate::opo::PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]);
+        wall.level = Some(crate::levels::OnLevel {
+            id: first,
+            reaches_above: false,
+        });
+        let id = doc.add_opo(wall);
+        assert!(doc.set_level_hidden(first, true));
+        (doc, first, id)
+    }
+
+    #[test]
+    fn an_object_on_a_hidden_level_cannot_be_picked_or_shown() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // Picking uses `selectable`, and snapping and drawing use `is_shown`. `select` by id
+        // does not filter, so it is not claimed here.
+        let (doc, _first, id) = wall_on_hidden_level();
+        assert!(!doc.selectable().contains(&id), "not pickable");
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the wall");
+        assert!(
+            !doc.state().is_shown(object),
+            "not drawn, and not snapped to"
+        );
+    }
+
+    #[test]
+    fn undo_brings_a_hidden_level_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let before = doc.state().clone();
+        assert!(doc.set_level_hidden(first, true));
+        doc.record_change(before);
+        assert!(doc.state().levels.is_hidden(first));
+        assert!(doc.undo());
+        assert!(!doc.state().levels.is_hidden(first), "the level is back");
+    }
 }

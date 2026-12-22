@@ -213,7 +213,9 @@ impl State {
     #[must_use]
     pub fn on_hidden_level(&self, object: &Object) -> bool {
         match &object.shape {
-            Shape::Opo(opo) => opo.level.is_some_and(|level| self.levels.is_hidden(level.id)),
+            Shape::Opo(opo) => opo
+                .level
+                .is_some_and(|level| self.levels.is_hidden(level.id)),
             _ => false,
         }
     }

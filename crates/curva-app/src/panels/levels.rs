@@ -48,18 +48,30 @@ impl Curva {
                 if ui.radio(current == Some(*id), "").clicked() {
                     change = Some(Change::Current(*id));
                 }
-                let mut shown_now = *shown;
+                let shown_now = *shown;
                 let is_current = current == Some(*id);
-                let eye = ui.add_enabled(!is_current, egui::Checkbox::new(&mut shown_now, ""));
+                // The same eye as the Layers panel: an open eye when the level is shown, a shut one
+                // when it is hidden. The current level cannot be hidden, so its eye is greyed.
+                let hint = if shown_now {
+                    self.text.render(&Message::new("ui.levels.hide"))
+                } else {
+                    self.text.render(&Message::new("ui.levels.show"))
+                };
+                let eye = ui.add_enabled_ui(!is_current, |ui| {
+                    ui_kit::icon_button(
+                        ui,
+                        if shown_now { "show" } else { "hide" },
+                        ui_kit::TOOL_BUTTON,
+                        &hint,
+                    )
+                    .clicked()
+                });
                 if is_current {
-                    eye.on_disabled_hover_text(
+                    eye.response.on_disabled_hover_text(
                         self.text.render(&Message::new("ui.levels.current_shown")),
                     );
-                } else if eye
-                    .on_hover_text(self.text.render(&Message::new("ui.levels.show")))
-                    .changed()
-                {
-                    change = Some(Change::Shown(*id, shown_now));
+                } else if eye.inner {
+                    change = Some(Change::Shown(*id, !shown_now));
                 }
                 if ui
                     .small_button(self.text.render(&Message::new("ui.levels.isolate")))
