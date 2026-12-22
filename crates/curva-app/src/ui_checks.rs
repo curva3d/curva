@@ -151,6 +151,11 @@ pub(crate) enum Step {
     Drag(Spot, Spot, egui::PointerButton),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
     Hover(Spot),
+    /// Presses on a spot and starts to drag, holding on: the steps that follow move the pointer
+    /// with `Hover`, and `LetGo` ends it.
+    Hold(Spot),
+    /// Lets go where the pointer is.
+    LetGo,
     /// Waits this many frames.
     Wait(u32),
     /// Saves a picture of the window as this file in the check's folder.
@@ -529,6 +534,14 @@ impl Curva {
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
+            Step::Hold(spot) => self.hold_step(&ctx, run, spot),
+            Step::LetGo => {
+                let at = ctx.pointer_latest_pos().unwrap_or_default();
+                let up = pointer_button(at, egui::PointerButton::Primary, false);
+                run.timed.push((0, up));
+                run.wait = AFTER;
+                false
+            }
             Step::Wait(frames) => {
                 run.wait = frames;
                 false
@@ -665,6 +678,26 @@ impl Curva {
                 true
             }
         }
+    }
+
+    /// The button pressed on a spot and held, with the pointer moved far enough to drag.
+    fn hold_step(&mut self, ctx: &egui::Context, run: &mut UiChecks, spot: Spot) -> bool {
+        let Some(at) = self.resolve(ctx, spot) else {
+            let missing = format!("{spot:?} is not on screen");
+            run.report(true, "hold", Err(missing));
+            return true;
+        };
+        let button = egui::PointerButton::Primary;
+        run.timed.extend([
+            (0, egui::Event::PointerMoved(at)),
+            (HOVER, pointer_button(at, button, true)),
+            (
+                HOVER + 1,
+                egui::Event::PointerMoved(at + egui::vec2(ui_kit::BOX_MIN_DRAG * 2.0, 0.0)),
+            ),
+        ]);
+        run.wait = HOVER + 1 + AFTER;
+        false
     }
 
     /// The harnesses' per-frame hooks: the pictures first, then the checks. `frame_ui` calls both here.

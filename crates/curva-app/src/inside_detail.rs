@@ -26,7 +26,7 @@ impl StillSheet {
 }
 
 /// Half of what a flat or perspective view shows up and down at its target.
-fn half_height(camera: &curva_viewport::Camera) -> f64 {
+pub(crate) fn half_height(camera: &curva_viewport::Camera) -> f64 {
     let mut unit = *camera;
     unit.show_exactly(camera.target, 1.0);
     camera.distance / unit.distance

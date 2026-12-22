@@ -43,7 +43,9 @@ fn title_tab(
         };
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let in_row = pointer.is_some_and(|at| row.expand2(egui::vec2(0.0, 10.0)).contains(at));
-        if response.double_clicked() {
+        if super::views::Carried::turns(&response) && !active {
+            event = Some(PanelEvent::TabChosen(index));
+        } else if response.double_clicked() {
             event = Some(PanelEvent::Hide);
         } else if response.clicked() {
             event = Some(PanelEvent::TabChosen(index));

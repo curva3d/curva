@@ -2,7 +2,7 @@
 //! where a dragged row would land, column dividers, a tree's arrows and drag grips, and plain
 //! fields and ticks for cells.
 
-use super::{ITEM_GAP, ROW, TIGHT_GAP, colours};
+use super::{ROW, TIGHT_GAP, colours};
 use eframe::egui;
 
 /// The wash behind the chosen row at `rect`.
@@ -19,11 +19,22 @@ pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
     if response.dnd_hover_payload::<T>().is_some() {
         ui.painter().rect_stroke(
             rect,
-            2.0,
+            super::CONTROL_RADIUS,
             colours::strong_line(super::MARK),
             egui::StrokeKind::Inside,
         );
     }
+}
+
+/// What was let go on `response`, when it is a `T`: something else dragged there is left for
+/// whoever takes it.
+pub(crate) fn dropped<T: std::any::Any + Send + Sync>(
+    response: &egui::Response,
+) -> Option<std::sync::Arc<T>> {
+    if !egui::DragAndDrop::has_payload_of_type::<T>(&response.ctx) {
+        return None;
+    }
+    response.dnd_release_payload::<T>()
 }
 
 /// The line of a column divider being dragged or pointed at.
@@ -55,13 +66,6 @@ pub(crate) fn tree_arrow(
         };
         super::arrow_head(ui.painter(), rect.center(), towards, colour);
     }
-    response
-}
-
-/// A drag grip `width` wide and `height` tall: three rows of dots.
-pub(crate) fn drag_grip(ui: &mut egui::Ui, width: f32, height: f32) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    super::grip_dots(ui.painter(), rect.center(), 3);
     response
 }
 
@@ -105,14 +109,6 @@ pub(crate) fn list_row(
 /// Words in a [`list_row`], cut short where they do not fit.
 pub(crate) fn row_words(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
     ui.add(egui::Label::new(words).selectable(false).truncate());
-}
-
-/// Words at the right end of a [`list_row`], dropped when there is no room.
-pub(crate) fn row_end(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.add_space(ITEM_GAP);
-        row_words(ui, words);
-    });
 }
 
 /// Things in this row sit tight together, as a tree's arrow, grip and name.

@@ -293,16 +293,41 @@ impl Document {
     /// The layouts with a detail showing this view (by its id), in their order.
     #[must_use]
     pub fn sheets_using_view(&self, id: u64) -> Vec<u64> {
+        // A detail whose frame was deleted is gone from the sheet, though its record is kept.
+        let framed = |frame: u64| self.state.objects.iter().any(|o| o.id == frame);
         self.state
             .layouts
             .iter()
             .filter(|l| {
                 l.details
                     .iter()
-                    .any(|d| self.state.detail_views.get(&d.frame) == Some(&id))
+                    .any(|d| self.state.detail_views.get(&d.frame) == Some(&id) && framed(d.frame))
             })
             .map(|l| l.id)
             .collect()
+    }
+
+    /// Takes a view off every sheet: the details showing it go with their frames. The view stays.
+    pub fn take_view_off_sheets(&mut self, id: u64) {
+        let frames: Vec<u64> = self
+            .state
+            .detail_views
+            .iter()
+            .filter(|(_, view)| **view == id)
+            .map(|(frame, _)| *frame)
+            .collect();
+        for frame in frames {
+            self.take_detail_off(frame);
+        }
+    }
+
+    /// Takes the detail in `frame` off its sheet, its frame with it. The view it shows stays.
+    pub fn take_detail_off(&mut self, frame: u64) {
+        for layout in &mut self.state.layouts {
+            layout.details.retain(|d| d.frame != frame);
+        }
+        self.state.detail_views.remove(&frame);
+        self.remove(&[frame]);
     }
 }
 
@@ -505,17 +530,20 @@ mod tests {
     fn a_detail_shows_a_view_until_the_view_is_deleted() {
         let mut doc = Document::default();
         let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
-        doc.add_detail(sheet, detail(40));
+        // Its frame is an object: a sheet holds only details whose frame is still there.
+        let corners = vec![[0.0; 3], [80.0, 0.0, 0.0], [80.0, 60.0, 0.0]];
+        let frame = doc.add(curva_kernel::Curve::polyline(corners, true).unwrap());
+        doc.add_detail(sheet, detail(frame));
         doc.save_view(view("Plan", None));
         let plan = doc.saved_view("Plan").unwrap().id;
-        assert!(!doc.link_detail_to_view(41, Some(plan)));
-        assert!(!doc.link_detail_to_view(40, Some(plan + 100)));
-        assert!(doc.link_detail_to_view(40, Some(plan)));
-        assert_eq!(doc.detail_view(40).unwrap().name, "Plan");
+        assert!(!doc.link_detail_to_view(frame + 1, Some(plan)));
+        assert!(!doc.link_detail_to_view(frame, Some(plan + 100)));
+        assert!(doc.link_detail_to_view(frame, Some(plan)));
+        assert_eq!(doc.detail_view(frame).unwrap().name, "Plan");
         assert_eq!(doc.sheets_using_view(plan), vec![sheet]);
         assert!(doc.delete_view("Plan"));
-        assert!(doc.detail_view(40).is_none());
+        assert!(doc.detail_view(frame).is_none());
         assert!(doc.sheets_using_view(plan).is_empty());
-        assert!(doc.link_detail_to_view(40, None));
+        assert!(doc.link_detail_to_view(frame, None));
     }
 }

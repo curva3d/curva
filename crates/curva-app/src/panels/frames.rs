@@ -24,6 +24,7 @@ pub(crate) struct Frames {
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
+    pub(crate) views_ui: super::views::ViewsUi,
     /// Where each panel was last drawn, for hovering over a hidden one.
     pub(crate) drawn_panels: Vec<(layout::PanelId, egui::Rect)>,
     /// A panel being moved by its grip.
@@ -117,7 +118,7 @@ fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
     !pieces.is_empty()
         && pieces
             .iter()
-            .all(|piece| matches!(piece.entry().start, Start::Called(_)))
+            .all(|piece| piece.entry().start != Start::Placed)
 }
 
 impl Curva {

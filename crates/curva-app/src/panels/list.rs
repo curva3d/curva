@@ -33,6 +33,8 @@ pub(crate) enum Start {
     /// On screen, where the standard arrangement (`Layout::default`) puts it. Closing it asks
     /// first, saying where to bring it back.
     Placed,
+    /// On screen too, but with a command that opens it, so closing it does not ask.
+    PlacedAndCalled,
     /// Closed, until a command or Settings opens it. It closes at once, without asking: running
     /// the command again brings it back (#483).
     Called(Opening),
@@ -147,15 +149,16 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Layouts,
         name: "ui.piece.layouts",
         icon: icons::layouts,
-        start: MIDDLE,
-        scroll: Some(Scroll::Both),
+        start: Start::PlacedAndCalled,
+        // Its list scrolls under its search field.
+        scroll: None,
         draw: |app, ui| app.layouts_panel(ui),
     },
     Panel {
         piece: Piece::Views,
         name: "ui.piece.views",
         icon: icons::views,
-        start: MIDDLE,
+        start: Start::PlacedAndCalled,
         scroll: None,
         draw: |app, ui| app.views_panel(ui),
     },
@@ -265,7 +268,8 @@ mod tests {
         let standard = Layout::default();
         for panel in PANELS {
             let placed = standard.is_shown(panel.piece);
-            assert_eq!(placed, panel.start == Start::Placed, "{:?}", panel.piece);
+            let starts = !matches!(panel.start, Start::Called(_));
+            assert_eq!(placed, starts, "{:?}", panel.piece);
         }
     }
 }

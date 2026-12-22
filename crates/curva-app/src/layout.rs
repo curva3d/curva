@@ -16,7 +16,7 @@ pub(crate) use crate::ui_kit::{
     COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
     FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
     PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
-    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
+    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT, VIEWS_WIDTH,
 };
 
 mod arrange;
@@ -271,6 +271,13 @@ impl Default for Layout {
                     Align::End,
                     [AIDS_WIDTH, BAR_HEIGHT],
                 ),
+                // What the model is looked at and drawn with (owner, 22 December 2026).
+                Place::new(
+                    vec![Piece::Views, Piece::Layouts],
+                    Dock::Left,
+                    Align::Fill,
+                    [VIEWS_WIDTH, 0.0],
+                ),
                 Place::new(
                     vec![Piece::Layers, Piece::Properties],
                     Dock::Right,
@@ -280,7 +287,7 @@ impl Default for Layout {
             ],
             closed: PANELS
                 .iter()
-                .filter(|panel| panel.start != Start::Placed)
+                .filter(|panel| matches!(panel.start, Start::Called(_)))
                 .map(|panel| panel.piece)
                 .collect(),
             layer_table: Columns::default(),
@@ -916,7 +923,8 @@ mod tests {
     #[test]
     fn panels_can_dock_to_any_edge_or_float_inside_the_window() {
         let screen = window(1200.0, 800.0);
-        let mut layout = Layout::default();
+        // With nothing else at the left: Views stands there at first.
+        let mut layout = Layout::default().closing(Piece::Views);
         let side = index_of(&layout, Piece::Layers);
         layout.places[side].dock = Dock::Left;
         let (placed, free) = layout.arrange(screen);
@@ -998,6 +1006,7 @@ mod tests {
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
+                Edge::Left,
                 Edge::Right
             ]
         );

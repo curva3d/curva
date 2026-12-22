@@ -13,12 +13,9 @@ pub(super) fn levels() -> Vec<Step> {
         Step::Wait(SETTLE),
         Step::Picture("levels-empty.png"),
         // Add ground floor, then Add level.
-        Step::Click(Spot::Inside(layout::Piece::Levels, ADD_X, ADD_EMPTY), false),
+        Step::Click(ADD, false),
         Step::Wait(12),
-        Step::Click(
-            Spot::Inside(layout::Piece::Levels, ADD_X, ADD_AFTER_ONE),
-            false,
-        ),
+        Step::Click(ADD, false),
         Step::Wait(12),
         Step::Check(
             "L1 the buttons add the ground floor and a level 3 m up",
@@ -26,7 +23,7 @@ pub(super) fn levels() -> Vec<Step> {
         ),
         Step::Picture("levels-two.png"),
         // The ground floor (the second row) is made the current level by its dot.
-        Step::Click(Spot::Inside(layout::Piece::Levels, RADIO, ROW_TWO), false),
+        Step::Click(Spot::Noted("level", "Ground floor", 0.0, 0.0), false),
         Step::Wait(12),
         Step::Command("wall"),
         Step::Command("0,0"),
@@ -38,10 +35,7 @@ pub(super) fn levels() -> Vec<Step> {
             wall_3000,
         ),
         // The first floor's height is typed over.
-        Step::Click(
-            Spot::Inside(layout::Piece::Levels, HEIGHT_BOX, ROW_ONE),
-            false,
-        ),
+        Step::Click(Spot::Noted("level height", "Level 2", 0.0, 0.0), false),
         Step::Wait(4),
         Step::Type("4000"),
         Step::Enter,
@@ -66,14 +60,8 @@ pub(super) fn levels() -> Vec<Step> {
     ]
 }
 
-/// Where the panel's controls are, as fractions of the panel.
-const ADD_X: f32 = 0.08;
-const ADD_EMPTY: f32 = 0.085;
-const ADD_AFTER_ONE: f32 = 0.137;
-const ROW_ONE: f32 = 0.085;
-const ROW_TWO: f32 = 0.137;
-const RADIO: f32 = 0.029;
-const HEIGHT_BOX: f32 = 0.33;
+/// The panel's button that adds a level.
+const ADD: Spot = Spot::Noted("level", "add", 0.0, 0.0);
 
 fn two_levels(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let levels: Vec<(String, f64)> = c

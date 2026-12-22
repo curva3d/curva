@@ -3,7 +3,7 @@
 //! saved. Three come with Curva.
 
 use crate::command_bar::BarChoices;
-use crate::layout::{Dock, Layout, Piece};
+use crate::layout::{Layout, Piece};
 use crate::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -41,26 +41,16 @@ impl Standard {
         }
     }
 
-    /// Its panels: Layers and Properties at the right; with them the Layouts at the left; or
-    /// neither. The bar is the standard one in all three.
+    /// Its panels: Views and Layouts at the left with Layers and Properties at the right; the same
+    /// turned to Layouts and Properties; or neither. The bar is the standard one in all three.
     fn arranged(self) -> Arranged {
         let modeling = Layout::default();
         let layout = match self {
             Self::Modeling => modeling,
-            Self::Documentation => {
-                let size = egui::vec2(ui_kit::LAYOUTS_WIDTH, 0.0);
-                let window = egui::Rect::from_min_size(egui::Pos2::ZERO, ui_kit::LEAST_WINDOW);
-                let mut layout = modeling
-                    .restored(Piece::Layouts, window)
-                    .moved(Piece::Layouts, Dock::Left, size)
-                    .with_active(Piece::Layers, 1);
-                if let Some(place) = layout.places.iter_mut().find(|p| p.dock == Dock::Left) {
-                    place.align = layout::Align::Fill;
-                    place.size[0] = ui_kit::LAYOUTS_WIDTH;
-                }
-                layout
-            }
-            Self::Presentation => modeling.closing(Piece::Layers),
+            Self::Documentation => modeling
+                .with_active(Piece::Views, 1)
+                .with_active(Piece::Layers, 1),
+            Self::Presentation => modeling.closing(Piece::Layers).closing(Piece::Views),
         };
         Arranged {
             layout,
@@ -433,6 +423,7 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Dock;
 
     fn moved() -> Arranged {
         Arranged {

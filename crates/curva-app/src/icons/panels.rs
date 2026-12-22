@@ -278,6 +278,58 @@ pub(crate) fn views(ink: &Ink<'_>) {
     ink.dot((10.0, 10.0), 2.8);
 }
 
+/// A padlock, closed.
+pub(crate) fn locked(ink: &Ink<'_>) {
+    ink.block((4.0, 9.0), (16.0, 17.5));
+    for (a, b) in [
+        ((6.5, 9.0), (6.5, 5.0)),
+        ((6.5, 5.0), (8.5, 2.5)),
+        ((8.5, 2.5), (11.5, 2.5)),
+        ((11.5, 2.5), (13.5, 5.0)),
+        ((13.5, 5.0), (13.5, 9.0)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
+/// A folder.
+pub(crate) fn folder(ink: &Ink<'_>) {
+    ink.outline(&[
+        (1.5, 4.0),
+        (7.5, 4.0),
+        (9.5, 6.5),
+        (18.5, 6.5),
+        (18.5, 16.5),
+        (1.5, 16.5),
+    ]);
+}
+
+/// Two sheets, one over the other, for a folder that makes a view for each level.
+pub(crate) fn clone_folder(ink: &Ink<'_>) {
+    ink.frame((6.5, 6.5), (18.0, 18.0));
+    for (a, b) in [
+        ((3.5, 13.5), (2.0, 13.5)),
+        ((2.0, 13.5), (2.0, 2.0)),
+        ((2.0, 2.0), (13.5, 2.0)),
+        ((13.5, 2.0), (13.5, 3.5)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
+/// A building cut through, for a section.
+pub(crate) fn section_view(ink: &Ink<'_>) {
+    ink.outline(&[
+        (3.0, 17.0),
+        (3.0, 7.5),
+        (10.0, 3.0),
+        (17.0, 7.5),
+        (17.0, 17.0),
+    ]);
+    ink.line((3.0, 11.5), (17.0, 11.5));
+    ink.line((1.0, 17.0), (19.0, 17.0));
+}
+
 /// A magnifying glass, for Search.
 pub(crate) fn search(ink: &Ink<'_>) {
     ink.ring((8.5, 8.5), 6.0);

@@ -30,6 +30,7 @@
 
 mod agent;
 mod aiming;
+mod arguments;
 mod arrangement;
 mod assistant;
 mod assistant_panel;
@@ -73,6 +74,7 @@ mod part_picking;
 mod printing;
 mod recent;
 mod recovery;
+mod scenes;
 mod screen_lines;
 mod scrolling;
 mod selection_filter;
@@ -254,9 +256,9 @@ struct Curva {
     /// What the viewports draw, kept between frames: the active pane's scene.
     drawing: ViewportCache,
     /// The scene the fields above hold, by what it was drawn for.
-    current_scene: viewports::SceneId,
+    current_scene: scenes::SceneId,
     /// The other panes' scenes, each kept while a pane shows it (see `viewports::Scene`).
-    scenes: std::collections::HashMap<viewports::SceneId, viewports::Scene>,
+    scenes: std::collections::HashMap<scenes::SceneId, scenes::Scene>,
 }
 
 impl Curva {
@@ -264,12 +266,7 @@ impl Curva {
         context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
-        // Benchmarks neither autosave nor offer recovery.
-        let folder = recovery::folder().filter(|_| benchmark.is_none());
-        let left_behind = folder.as_deref().and_then(recovery::left_behind);
-        let autosave = folder
-            .as_deref()
-            .map(|folder| recovery::Autosave::new(folder, &doc, std::time::Instant::now()));
+        let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         Self {
             doc,
@@ -339,13 +336,23 @@ impl Curva {
             bar: TopBar::default(),
             command_bar: command_bar::CommandBar::default(),
             drawing: ViewportCache::default(),
-            current_scene: (
-                curva_viewport::scene_numbers::SceneKey::new(None, Vec::new(), [0.0; 3]),
-                false,
-            ),
+            current_scene: scenes::plain_model(),
             scenes: std::collections::HashMap::new(),
         }
     }
+}
+
+/// The model a crash left behind, if any, and what keeps copies of this one. Benchmarks neither
+/// autosave nor offer recovery.
+fn autosaving(
+    doc: &Document,
+    benchmark: Option<BenchmarkScene>,
+) -> (Option<std::path::PathBuf>, Option<recovery::Autosave>) {
+    let folder = recovery::folder().filter(|_| benchmark.is_none());
+    let left_behind = folder.as_deref().and_then(recovery::left_behind);
+    let now = std::time::Instant::now();
+    let autosave = folder.map(|folder| recovery::Autosave::new(&folder, doc, now));
+    (left_behind, autosave)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -483,9 +490,15 @@ impl Curva {
     /// Keys go to the command line unless another text box has them. A toggle or button clicked
     /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
     /// 2026), so the command line takes the focus back before anything sees this frame's keys.
+    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
     fn keys_to_command_line(&mut self, ctx: &egui::Context) {
         let focused = ctx.memory(|memory| memory.focused());
-        self.naming_layer = ctx.text_edit_focused() && focused != self.command_field;
+        let asked = ctx.memory(|memory| memory.top_modal_layer().is_some());
+        if let Some(field) = self.command_field.filter(|_| asked) {
+            ctx.memory_mut(|memory| memory.surrender_focus(field));
+        }
+        let another = ctx.text_edit_focused() && focused != self.command_field;
+        self.naming_layer = asked || another;
         if let Some(field) = self.command_field
             && !self.naming_layer
             && focused != Some(field)
@@ -500,6 +513,9 @@ impl Curva {
         self.approval_window(ui);
         self.recovery_window(ui);
         self.close_prompt(ui);
+        self.clone_folder_dialog(ui.ctx());
+        self.placed_twice_dialog(ui.ctx());
+        Self::carried_view(ui.ctx());
     }
 
     /// What is asked over the window about the model's unit, a workspace or a closed panel.
@@ -610,7 +626,7 @@ fn main() -> Result<(), String> {
 
 fn run() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let value = |flag: &str| flag_value(&arguments, flag);
+    let value = |flag: &str| arguments::flag_value(&arguments, flag);
     if arguments.iter().any(|argument| argument == "--mcp") {
         if arguments.iter().any(|argument| argument == "--connect") {
             return curva_mcp::bridge_to_window();
@@ -624,7 +640,7 @@ fn run() -> Result<(), String> {
         return agent::look_pictures(std::path::Path::new(folder));
     }
     if let Some(path) = value("--picture") {
-        return picture_from_arguments(&arguments, path);
+        return arguments::picture_from_arguments(&arguments, path);
     }
     // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
     if let Some(folder) = value("--sheets-png") {
@@ -644,7 +660,7 @@ fn run() -> Result<(), String> {
         .iter()
         .find(|argument| argument.to_lowercase().ends_with(".curva"))
         .map(std::path::PathBuf::from);
-    let benchmark = benchmark_from_arguments(&arguments);
+    let benchmark = arguments::benchmark_from_arguments(&arguments);
     // `--open <file>` with `--orbit-benchmark`: orbit a model from a file (`.3dm`, `.dwg`, `.dxf`
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
@@ -684,69 +700,6 @@ fn run() -> Result<(), String> {
         }),
     )
     .map_err(|error| error.to_string())
-}
-
-/// The word after `flag` on the command line, if both are there.
-fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a String> {
-    arguments
-        .iter()
-        .position(|argument| argument == flag)
-        .and_then(|index| arguments.get(index + 1))
-}
-
-/// `--picture <path>`: runs `--run`'s command lines and saves a picture to `path`, in `--style`
-/// if given, of `--scene` if given, from `--view` if given.
-fn picture_from_arguments(arguments: &[String], path: &str) -> Result<(), String> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    let script = value("--run").map_or("", String::as_str);
-    let style = match value("--style") {
-        Some(name) => Some(
-            curva_viewport::PictureStyle::named(name)
-                .ok_or_else(|| format!("unknown style: {name}"))?,
-        ),
-        None => None,
-    };
-    let scene = value("--scene").and_then(|name| BenchmarkScene::named(name));
-    // A standard view by name, any case: top, front, right or perspective.
-    let view = value("--view").and_then(|name| {
-        [
-            StandardView::Top,
-            StandardView::Front,
-            StandardView::Right,
-            StandardView::Perspective,
-        ]
-        .into_iter()
-        .find(|view| view.key().eq_ignore_ascii_case(name))
-    });
-    picture(path, script, style, scene, view)
-}
-
-/// `--orbit-benchmark`: the scene to orbit, if asked for.
-fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    arguments
-        .iter()
-        .any(|argument| argument == "--orbit-benchmark")
-        .then(|| {
-            let count = |flag: &str| value(flag).and_then(|n| n.parse().ok());
-            // A named scene (`--scene medium`, `large` or `far`), with `--curves` and `--solids`
-            // changing its counts if given.
-            let scene = value("--scene")
-                .and_then(|name| BenchmarkScene::named(name))
-                .unwrap_or_default();
-            BenchmarkScene {
-                curves: count("--curves").unwrap_or(scene.curves),
-                solids: count("--solids").unwrap_or(scene.solids),
-                splines: count("--splines").unwrap_or(scene.splines),
-                trees: count("--trees").unwrap_or(scene.trees),
-                meshes: count("--meshes").unwrap_or(scene.meshes),
-                select: arguments.iter().any(|argument| argument == "--select"),
-                wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
-                occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
-                shadows: arguments.iter().any(|argument| argument == "--shadows"),
-                ..scene
-            }
-        })
 }
 
 /// The window and its graphics: drawn with wgpu, not waiting for the display, with depth, and

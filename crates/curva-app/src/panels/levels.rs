@@ -42,7 +42,9 @@ impl Curva {
         let mut change = None;
         for (id, name, elevation, walls) in &rows {
             ui.horizontal(|ui| {
-                if ui.radio(current == Some(*id), "").clicked() {
+                let dot = ui.radio(current == Some(*id), "");
+                ui_checks::note_spot(ui.ctx(), ("level", name), dot.rect);
+                if dot.clicked() {
                     change = Some(Change::Current(*id));
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
@@ -60,10 +62,13 @@ impl Curva {
                     }
                 }
                 let key = ui.make_persistent_id(("level-height", *id));
+                let left = ui.cursor().min;
                 let speed = unit.tolerance() * 100.0;
                 if let Some(height) = committed_number(ui, key, *elevation, -1e9..=1e9, speed) {
                     change = Some(Change::Height(*id, height));
                 }
+                let boxed = egui::Rect::from_min_max(left, ui.min_rect().max);
+                ui_checks::note_spot(ui.ctx(), ("level height", name), boxed);
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
                 let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
@@ -80,29 +85,36 @@ impl Curva {
         } else {
             "ui.levels.add"
         };
-        if ui.button(self.text.render(&Message::new(add))).clicked() {
+        let button = ui.button(self.text.render(&Message::new(add)));
+        ui_checks::note_spot(ui.ctx(), ("level", "add"), button.rect);
+        if button.clicked() {
             self.add_level();
         }
         if let Some(change) = change {
-            self.undoable(|doc| {
-                match change {
-                    Change::Current(id) => {
-                        doc.set_current_level(id);
-                    }
-                    Change::Rename(id, name) => {
-                        doc.rename_level(id, &name);
-                    }
-                    Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
-                    }
-                    Change::Delete(id) => {
-                        doc.remove_level(id);
-                    }
-                }
-                // Walls move and stretch with their levels.
-                doc.refresh_history();
-            });
+            self.change_level(change);
         }
+    }
+
+    /// Does what a row asked for, as one undo step.
+    fn change_level(&mut self, change: Change) {
+        self.undoable(|doc| {
+            match change {
+                Change::Current(id) => {
+                    doc.set_current_level(id);
+                }
+                Change::Rename(id, name) => {
+                    doc.rename_level(id, &name);
+                }
+                Change::Height(id, height) => {
+                    doc.set_level_elevation(id, height);
+                }
+                Change::Delete(id) => {
+                    doc.remove_level(id);
+                }
+            }
+            // Walls move and stretch with their levels.
+            doc.refresh_history();
+        });
     }
 
     /// Adds the ground floor, or a level a storey above the highest.

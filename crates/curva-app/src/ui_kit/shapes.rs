@@ -136,14 +136,3 @@ pub(crate) fn arrow_head(
         egui::Stroke::NONE,
     ));
 }
-
-/// The dots of a drag grip, in a column of `rows` pairs centred on `centre`.
-pub(crate) fn grip_dots(painter: &egui::Painter, centre: egui::Pos2, rows: usize) {
-    let colour = colours::quiet();
-    for row in 0..rows {
-        let y = centre.y + (row as f32 - (rows as f32 - 1.0) / 2.0) * 4.0;
-        for x in [centre.x - 2.0, centre.x + 2.0] {
-            painter.circle_filled(egui::pos2(x, y), 1.0, colour);
-        }
-    }
-}

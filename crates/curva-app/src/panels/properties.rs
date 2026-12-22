@@ -7,6 +7,7 @@ mod drawing_frames;
 mod object;
 mod running;
 mod shared;
+mod sheet;
 mod view;
 
 pub(crate) use running::Brought;

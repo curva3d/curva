@@ -7,8 +7,26 @@ impl Curva {
     /// Saves the last-used viewport's camera under `name`.
     pub(crate) fn save_view_as(&mut self, name: String) {
         let pane = &self.panes[self.active];
-        let mut view = pane.camera.saved(name.clone(), pane.view);
-        view.style = Some(pane.style_name());
+        let seen = pane.camera.saved(name.clone(), pane.view);
+        let style = Some(pane.style_name());
+        // Saved again, a view keeps its folder, its layers and its scale; a new flat one is at the
+        // usual scale until it is given another.
+        let view = match self.doc.saved_view(&name) {
+            Some(held) => curva_document::SavedView {
+                style,
+                kind: seen.kind.clone(),
+                parallel: seen.parallel,
+                ..curva_document::view_positions::ViewPosition::of(&seen, name.clone())
+                    .seen_in(held)
+            },
+            None => curva_document::SavedView {
+                style,
+                scale: seen
+                    .parallel
+                    .then_some(curva_document::free_space::USUAL_SCALE),
+                ..seen
+            },
+        };
         self.doc.save_view(view);
         // The view carries the cut the pane has now (spec §4, the view's own cut).
         if let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) {

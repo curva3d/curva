@@ -193,16 +193,22 @@ pub(crate) fn menu_item(
     word: String,
     keys: Option<&str>,
 ) -> egui::Response {
+    let name = crate::ui_checks::recording().then(|| word.clone());
     let mut button = egui::Button::new(word).min_size(egui::vec2(super::MENU_WIDTH, ROW));
     if let Some(keys) = keys {
         button = button.shortcut_text(keys);
     }
     // Its words start where those of a choice do, in a menu with both.
-    ui.scope(|ui| {
-        ui.spacing_mut().button_padding.x = CONTROL_PAD;
-        ui.add_enabled(enabled, button)
-    })
-    .inner
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding.x = CONTROL_PAD;
+            ui.add_enabled(enabled, button)
+        })
+        .inner;
+    if let Some(name) = name {
+        crate::ui_checks::note_spot(ui.ctx(), ("menu", &name), response.rect);
+    }
+    response
 }
 
 /// One of several choices in a menu, marked when it is the one `chosen`.

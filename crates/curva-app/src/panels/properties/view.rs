@@ -19,6 +19,9 @@ const VIEWS: [StandardView; 8] = [
 impl Curva {
     /// The view in use: how it is drawn, where it looks from and its lens, to save or open again.
     pub(super) fn view_properties(&mut self, ui: &mut egui::Ui) {
+        if let Some(sheet) = self.open_layout() {
+            return self.sheet_properties(ui, sheet);
+        }
         let say = |key: &'static str| self.text.render(&Message::new(key));
         if self.in_flat_space() {
             ui_kit::panel_title(ui, &say("ui.properties.none"), "");

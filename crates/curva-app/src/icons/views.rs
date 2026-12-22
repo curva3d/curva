@@ -123,6 +123,27 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 _ => pen.dot(9.0, 12.5),
             }
         }
+        "setdisplaymode" => {
+            pen.rect(3.0, 3.0, 16.0, 16.0);
+            pen.filled(
+                &[(3.0, 3.0), (19.0, 3.0), (3.0, 19.0)],
+                pen.ink.gamma_multiply(0.6),
+            );
+        }
+        "plan" => {
+            pen.rect(4.0, 4.0, 14.0, 14.0);
+            pen.line_in((4.0, 11.0), (18.0, 11.0), thin(1.0));
+            pen.line_in((11.0, 4.0), (11.0, 18.0), thin(1.0));
+            pen.arrow((11.0, 1.0), (11.0, 8.0));
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The icons of the panels a command opens: Views and Styles.
+pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
         // Three views in a list, one of them picked: the Views panel.
         "views" => {
             pen.filled(&[(3.0, 3.0), (8.0, 3.0), (8.0, 8.0), (3.0, 8.0)], pen.ink);
@@ -132,13 +153,6 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             }
             pen.line((3.0, 19.5), (19.0, 19.5));
         }
-        "setdisplaymode" => {
-            pen.rect(3.0, 3.0, 16.0, 16.0);
-            pen.filled(
-                &[(3.0, 3.0), (19.0, 3.0), (3.0, 19.0)],
-                pen.ink.gamma_multiply(0.6),
-            );
-        }
         // Two styles, one over the other, the front one half lit: the Style panel.
         "styles" => {
             pen.rect(3.0, 7.0, 12.0, 12.0);
@@ -147,12 +161,6 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 &[(7.0, 3.0), (19.0, 3.0), (7.0, 15.0)],
                 pen.ink.gamma_multiply(0.6),
             );
-        }
-        "plan" => {
-            pen.rect(4.0, 4.0, 14.0, 14.0);
-            pen.line_in((4.0, 11.0), (18.0, 11.0), thin(1.0));
-            pen.line_in((11.0, 4.0), (11.0, 18.0), thin(1.0));
-            pen.arrow((11.0, 1.0), (11.0, 8.0));
         }
         _ => return false,
     }
