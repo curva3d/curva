@@ -315,9 +315,9 @@ pub fn shown(opo_type: &str, declared: &[&str]) -> Vec<Input> {
 /// The inputs offered as choices for an object of this type; none for a type not listed.
 #[must_use]
 pub fn of(opo_type: &str) -> &'static [Input] {
-    if opo_type == crate::doors::DOOR_TYPE {
+    if crate::kinds::is_door_type(opo_type) {
         DOOR
-    } else if opo_type == crate::windows::WINDOW_TYPE {
+    } else if crate::kinds::is_window_type(opo_type) {
         WINDOW
     } else {
         &[]

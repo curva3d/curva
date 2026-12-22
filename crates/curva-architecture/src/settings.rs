@@ -29,7 +29,7 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         SLAB_TYPE => slab_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
-        _ => return Vec::new(),
+        _ => return crate::kinds::kind_parameters(opo_type),
     };
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
 }
