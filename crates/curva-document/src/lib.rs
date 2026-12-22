@@ -503,11 +503,25 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        let removed_frame = ids
+            .iter()
+            .any(|id| self.state.detail_views.contains_key(id));
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
+        // Removing a detail frame takes its view off its sheet: the frame's link and detail go too,
+        // and the marks show it.
+        if removed_frame {
+            self.state
+                .detail_views
+                .retain(|frame, _| !ids.contains(frame));
+            for layout in &mut self.state.layouts {
+                layout.details.retain(|detail| !ids.contains(&detail.frame));
+            }
+            self.redraw_section_marks();
+        }
     }
 
     /// Moves objects by a vector.

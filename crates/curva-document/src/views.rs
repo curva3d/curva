@@ -169,6 +169,7 @@ impl Document {
         let before = self.views.len();
         self.views
             .retain(|view| !view.name.eq_ignore_ascii_case(name));
+        self.redraw_section_marks();
         self.views.len() != before
     }
 }

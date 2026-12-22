@@ -400,6 +400,8 @@ impl Document {
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));
+        // Its views are off their sheet now, so the section marks show that.
+        self.redraw_section_marks();
         if self.space == Some(id) {
             self.space = None;
         }

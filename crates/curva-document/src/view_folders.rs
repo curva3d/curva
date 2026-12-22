@@ -194,14 +194,16 @@ impl Document {
         match view {
             Some(id) if self.view_by_id(id).is_some() => {
                 self.state.detail_views.insert(frame, id);
-                true
             }
-            Some(_) => false,
+            Some(_) => return false,
             None => {
                 self.state.detail_views.remove(&frame);
-                true
             }
         }
+        // The view that was on this frame is off the sheet, and the new one is on it: the marks
+        // show each one's sheet.
+        self.redraw_section_marks();
+        true
     }
 
     /// The saved view a detail shows, if it shows one.

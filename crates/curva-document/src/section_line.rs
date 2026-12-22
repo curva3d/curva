@@ -407,6 +407,8 @@ impl Document {
         // The circle is ten millimetres on the sheet and its labels three and a half, so the mark
         // is in proportion to the text, at whatever scale the sheet shows it.
         let h = self.mark_text_height();
+        // The mark belongs to the model, not to whichever sheet is open when it is redrawn.
+        let space = self.space.take();
         let r = h * 10.0 / 3.5 / 2.0;
         let sheet = line
             .view
@@ -430,6 +432,7 @@ impl Document {
                 sheet.as_deref(),
             ));
         }
+        self.space = space;
         self.state.section_lines[index].marks = ids;
     }
 
@@ -501,21 +504,6 @@ impl Document {
     /// Draws every section line's mark again, so each follows its line, side, reference and sheet.
     pub(crate) fn redraw_section_marks(&mut self) {
         let objects: Vec<u64> = self.state.section_lines.iter().map(|l| l.object).collect();
-        for object in objects {
-            self.draw_section_mark(object);
-        }
-    }
-
-    /// Draws again the marks of the section lines whose view is `view`, after the view was placed
-    /// on a sheet, so the mark shows its sheet number.
-    pub(crate) fn redraw_marks_of_view(&mut self, view: u64) {
-        let objects: Vec<u64> = self
-            .state
-            .section_lines
-            .iter()
-            .filter(|line| line.view == Some(view))
-            .map(|line| line.object)
-            .collect();
         for object in objects {
             self.draw_section_mark(object);
         }
@@ -655,6 +643,44 @@ mod tests {
         assert!(doc.set_section_line_reference(object, "Entrance"));
         assert_eq!(texts(&doc, "A"), 0);
         assert_eq!(texts(&doc, "Entrance"), 2);
+    }
+
+    #[test]
+    fn a_mark_shows_its_sheet_number_only_while_its_view_is_on_the_sheet() {
+        let (mut doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        let sheet = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        assert_eq!(texts(&doc, "A-101"), 0, "no sheet yet");
+        let frame = doc
+            .place_view_in_free_space(view, sheet, None, None)
+            .expect("the view fits")
+            .frame;
+        assert_eq!(
+            texts(&doc, "A-101"),
+            2,
+            "the number at each end while on the sheet"
+        );
+        // Taking the view off its sheet by deleting its detail frame: the number goes.
+        doc.remove(&[frame]);
+        assert_eq!(texts(&doc, "A-101"), 0, "off the sheet, the number goes");
+        // Placed again, then its sheet deleted: the number goes with the sheet.
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .expect("the view fits");
+        assert_eq!(texts(&doc, "A-101"), 2);
+        doc.delete_layout(sheet);
+        assert_eq!(
+            texts(&doc, "A-101"),
+            0,
+            "a deleted sheet takes its number with it"
+        );
     }
 
     #[test]
