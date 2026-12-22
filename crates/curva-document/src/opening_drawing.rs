@@ -35,8 +35,9 @@ pub struct Member {
     pub kind: String,
     /// Its type, by key into the document's types.
     pub opo_type: String,
-    /// Its width and height, in model units.
+    /// Its width, in model units.
     pub width: f64,
+    /// Its height, in model units.
     pub height: f64,
 }
 
@@ -52,9 +53,11 @@ pub struct OpeningDrawing {
     pub along: [f64; 2],
     /// Its kind, such as "Door".
     pub kind: String,
-    /// The type and size its members share.
+    /// The type its members share.
     pub opo_type: String,
+    /// The width its members share, in model units.
     pub width: f64,
+    /// The height its members share, in model units.
     pub height: f64,
     /// The annotation style its labels take.
     pub style: u64,
@@ -431,13 +434,14 @@ impl Document {
             member.opo_type = opening.opo_type.clone();
             members.push(member);
         }
-        if !members.iter().any(|m| drawing.takes(m)) {
-            if let Some(first) = members.first() {
-                drawing.kind = first.kind.clone();
-                drawing.opo_type = first.opo_type.clone();
-                drawing.width = first.width;
-                drawing.height = first.height;
-            }
+        if let Some(first) = members
+            .first()
+            .filter(|_| !members.iter().any(|m| drawing.takes(m)))
+        {
+            drawing.kind = first.kind.clone();
+            drawing.opo_type = first.opo_type.clone();
+            drawing.width = first.width;
+            drawing.height = first.height;
         }
         let (stay, leave): (Vec<_>, Vec<_>) = members.into_iter().partition(|m| drawing.takes(m));
         drawing.members = stay;
