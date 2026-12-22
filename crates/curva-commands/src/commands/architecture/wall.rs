@@ -241,6 +241,14 @@ pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'st
     offered
 }
 
+/// The location line a wall type stores, when it is one Curva does not know: the default alignment
+/// is used for it, and the line is kept as stored.
+fn unknown_stored_line(type_name: &str) -> Option<String> {
+    let values = wall_type_values(type_name)?;
+    let line = values.get("location_line")?.as_str()?;
+    Alignment::from_opo(line).is_none().then(|| line.to_owned())
+}
+
 /// The runs with every point at `height`.
 fn at_height(mut runs: Vec<Vec<Point>>, height: f64) -> Vec<Vec<Point>> {
     for p in runs.iter_mut().flatten() {
@@ -306,7 +314,14 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         id: level.id,
         reaches_above: cx.toggle(TO_ABOVE),
     });
-    let message = Some(Message::with(key, vec![pieces.to_string()]));
+    // A location line the type stores that Curva does not know is kept as stored; the reply says so.
+    let unknown_line = (!cx.typed(ALIGNMENT))
+        .then(|| unknown_stored_line(&cx.name(TYPE)))
+        .flatten();
+    let message = Some(match unknown_line {
+        Some(line) => Message::with("done.wall.kept_line", vec![pieces.to_string(), line]),
+        None => Message::with(key, vec![pieces.to_string()]),
+    });
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs)?;
     if !cx.previewing {

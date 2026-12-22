@@ -55,6 +55,7 @@ done.line = Created a line.
 done.polyline = Created a polyline with {0} points.
 done.wall = Made {0} walls.
 done.wall.one = Made 1 wall.
+done.wall.kept_line = Made {0} walls. The wall type's location line "{1}" is not one Curva knows, so the default alignment is used and the line is kept as stored.
 done.door = Placed a door.
 done.slab = Made a slab.
 done.window = Placed a window.
