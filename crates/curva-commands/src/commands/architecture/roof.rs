@@ -102,9 +102,29 @@ impl Recipe for Roof {
         }
         let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[TYPE, SLOPE, STYLE, CURVES]
+            &[
+                TYPE,
+                SLOPE,
+                STYLE,
+                HEIGHT,
+                ALIGNMENT,
+                ELEVATION,
+                LOAD_BEARING,
+                RIDGE,
+                CURVES,
+            ]
         } else {
-            &[TYPE, SLOPE, STYLE, "Undo"]
+            &[
+                TYPE,
+                SLOPE,
+                STYLE,
+                HEIGHT,
+                ALIGNMENT,
+                ELEVATION,
+                LOAD_BEARING,
+                RIDGE,
+                "Undo",
+            ]
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
