@@ -341,6 +341,10 @@ impl Curva {
 
     pub(crate) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         ui_kit::heading(ui, self.text.render(&Message::new("ui.properties")));
+        if self.wall_command_asking() {
+            self.wall_insert_section(ui);
+            return;
+        }
         let selection = self.doc.selection();
         if selection.is_empty() {
             ui.label(self.text.render(&Message::new("ui.properties.none")));

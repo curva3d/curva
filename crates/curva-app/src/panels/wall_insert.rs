@@ -1,0 +1,263 @@
+//! The wall settings in the Properties panel, shown while the wall command asks for its points.
+//! The command owns the values: the panel shows them and changes them by typing the same answers
+//! the command takes, so each change is one step of the command. While the command runs,
+//! Properties comes to the front, and the tab that was showing comes back when the command ends
+//! or is cancelled.
+
+use crate::layout::Piece;
+use crate::*;
+use curva_architecture::walls::Alignment;
+
+/// The tab the wall command pushed Properties over, kept until the command ends.
+#[derive(Clone, Copy)]
+pub(crate) enum WallTab {
+    /// Properties was in a place: this piece showed there before.
+    Showing(Piece),
+    /// Properties was closed: the command reopened it, and ending closes it again.
+    Reopened,
+}
+
+/// One row of the wall settings: its label, the command's option to answer, its value as the
+/// command has it, and how it reads.
+struct Row {
+    label: &'static str,
+    option: String,
+    value: String,
+    kind: Kind,
+}
+
+impl Curva {
+    /// Whether the wall command is asking for its points now.
+    pub(crate) fn wall_command_asking(&self) -> bool {
+        self.processor
+            .current_request()
+            .is_some_and(|r| r.panel == Some(curva_commands::Panel::WallInsert))
+    }
+
+    /// Brings Properties to the front while the wall command asks for its points, and puts the
+    /// tab back when it no longer asks. Called once a frame, before the panels are arranged.
+    pub(crate) fn follow_wall_command(&mut self) {
+        let asking = self.wall_command_asking();
+        match (asking, self.frames.wall_tab) {
+            (true, None) => {
+                let tab = match self
+                    .layout
+                    .places
+                    .iter()
+                    .find(|p| p.pieces.contains(&Piece::Properties))
+                {
+                    Some(place) => WallTab::Showing(place.showing()),
+                    None => {
+                        self.layout = self.layout.restored(Piece::Properties, self.window_rect);
+                        WallTab::Reopened
+                    }
+                };
+                self.frames.wall_tab = Some(tab);
+                self.show_piece(Piece::Properties);
+            }
+            (false, Some(tab)) => {
+                self.frames.wall_tab = None;
+                match tab {
+                    WallTab::Showing(piece) => self.show_piece(piece),
+                    WallTab::Reopened => {
+                        if let Some(panel) = self
+                            .layout
+                            .places
+                            .iter()
+                            .find(|p| p.pieces.contains(&Piece::Properties))
+                            .map(|p| p.id())
+                        {
+                            self.layout = self.layout.closing(panel);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Makes `piece` the tab showing in its place, if it has one.
+    fn show_piece(&mut self, piece: Piece) {
+        let found = self.layout.places.iter().find_map(|place| {
+            let index = place.pieces.iter().position(|p| *p == piece)?;
+            Some((place.id(), index))
+        });
+        if let Some((panel, index)) = found {
+            self.layout = self.layout.with_active(panel, index);
+        }
+    }
+
+    /// The rows the command's options make: the style first, with its total thickness under it,
+    /// then the rest. Undo is an action, so it is left off.
+    fn wall_rows(&self) -> Vec<Row> {
+        let mut rows: Vec<Row> = self
+            .processor
+            .options()
+            .into_iter()
+            .filter(|(name, _)| *name != "Undo")
+            .map(|(name, value)| {
+                // The command reports each value as `Name=value`; the panel shows the value alone.
+                let value = value
+                    .split_once('=')
+                    .map_or(value.as_str(), |(_, v)| v)
+                    .to_owned();
+                Row {
+                    label: label_of(name),
+                    option: name.to_owned(),
+                    value,
+                    kind: kind_of(name),
+                }
+            })
+            .collect();
+        if let Some(at) = rows.iter().position(|row| row.option == "Type") {
+            let style = rows.remove(at);
+            let thickness = wall_thickness_mm(&style.value);
+            rows.insert(
+                0,
+                Row {
+                    label: "Style",
+                    option: style.option,
+                    value: style.value,
+                    kind: Kind::Choice,
+                },
+            );
+            rows.insert(
+                1,
+                Row {
+                    label: "Total thickness",
+                    option: String::new(),
+                    value: thickness,
+                    kind: Kind::Readout,
+                },
+            );
+        }
+        rows
+    }
+
+    /// The wall settings, as the Properties panel shows them while the wall command asks. A change
+    /// is typed to the command as its option and value, so it takes effect at once and is one
+    /// step of the command.
+    pub(crate) fn wall_insert_section(&mut self, ui: &mut egui::Ui) {
+        let rows = self.wall_rows();
+        // The answers to type, in order: `Name=value`, or the option then its value.
+        let mut answers: Vec<String> = Vec::new();
+        egui::Grid::new("wall insert options").show(ui, |ui| {
+            for row in &rows {
+                ui.label(row.label);
+                match row.kind {
+                    Kind::Length => {
+                        let mut mm: f64 = row.value.parse().unwrap_or(0.0);
+                        let drag = egui::DragValue::new(&mut mm)
+                            .speed(10.0)
+                            .range(0.0..=f64::MAX)
+                            .suffix(" mm");
+                        if ui.add(drag).changed() {
+                            answers.push(format!("{}={mm}", row.option));
+                        }
+                    }
+                    Kind::Switch => {
+                        let mut on = row.value == "Yes";
+                        let text = if on { "On" } else { "Off" };
+                        if crate::ui_kit::toggle(ui, &mut on, text).changed() {
+                            let value = if on { "Yes" } else { "No" };
+                            answers.push(format!("{}={value}", row.option));
+                        }
+                    }
+                    Kind::Choice if row.option == "Type" => {
+                        let mut picked = None;
+                        crate::ui_kit::dropdown(
+                            ui,
+                            "wall insert style",
+                            row.value.as_str(),
+                            |ui| {
+                                for wall in curva_architecture::wall_types::wall_types() {
+                                    let on = wall.name == row.value;
+                                    if crate::ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
+                                        picked = Some(wall.name);
+                                    }
+                                }
+                            },
+                        );
+                        if let Some(name) = picked {
+                            answers.push(row.option.clone());
+                            answers.push(name);
+                        }
+                    }
+                    Kind::Choice if row.option == "Alignment" => {
+                        let mut picked = None;
+                        crate::ui_kit::dropdown(
+                            ui,
+                            "wall insert alignment",
+                            row.value.as_str(),
+                            |ui| {
+                                for alignment in Alignment::ALL {
+                                    let name = alignment.name();
+                                    if crate::ui_kit::choice(ui, name == row.value, name).clicked()
+                                    {
+                                        picked = Some(name.to_owned());
+                                    }
+                                }
+                            },
+                        );
+                        if let Some(name) = picked {
+                            answers.push(row.option.clone());
+                            answers.push(name);
+                        }
+                    }
+                    Kind::Choice | Kind::Readout => {
+                        ui.label(row.value.as_str());
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        for answer in answers {
+            self.processor.submit_at(&mut self.doc, &answer, None);
+        }
+    }
+}
+
+/// How an option's value reads in the panel.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A length, shown in millimetres.
+    Length,
+    /// A flip, shown as a switch.
+    Switch,
+    /// A choice from a list, such as the style.
+    Choice,
+    /// A value the panel only reads, such as the total thickness.
+    Readout,
+}
+
+/// The kind of each option the wall command declares.
+fn kind_of(name: &str) -> Kind {
+    match name {
+        "Height" | "Offset" | "BaseOffset" => Kind::Length,
+        "Flip" => Kind::Switch,
+        _ => Kind::Choice,
+    }
+}
+
+/// The name a row shows: the command's name, written as a person reads it.
+fn label_of(name: &str) -> &'static str {
+    match name {
+        "Height" => "Height",
+        "Alignment" => "Alignment",
+        "Flip" => "Flip",
+        "Offset" => "Offset",
+        "BaseOffset" => "Base offset",
+        "Type" => "Style",
+        _ => "Option",
+    }
+}
+
+/// The total thickness of a wall style in millimetres, or a dash when the style sets no layers
+/// (the default, whose layers are the built-in wall's own).
+fn wall_thickness_mm(style: &str) -> String {
+    use curva_architecture::wall_types::{total_thickness, wall_type_layers};
+    match wall_type_layers(style) {
+        Some(layers) => format!("{:.0} mm", total_thickness(&layers) * 1000.0),
+        None => "—".to_owned(),
+    }
+}
