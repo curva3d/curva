@@ -30,6 +30,7 @@ prompt.slab.curves = Pick closed polylines; one inside another is a hole
 prompt.roof.start = First corner of the roof's outline
 prompt.roof.next = Next corner. Press Enter when the outline is placed
 prompt.roof.curves = Pick closed polylines; one inside another is a hole
+prompt.roof.accept = Press Enter to make the roof, or choose an option
 prompt.roof.edge.start = First point of the roof's edge
 prompt.roof.edge.end = Second point: the other end of the edge
 prompt.roof.width = Third point: how far the roof reaches from the edge

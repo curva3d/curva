@@ -233,6 +233,9 @@ pub struct Context<'a> {
     cursor: Option<Point>,
     /// The selection set aside by a step that a selection made beforehand does not answer.
     set_aside: &'a [u64],
+    /// Whether the first objects step was answered by the selection made before the command,
+    /// rather than picked at its prompt.
+    pub answered_by_selection: bool,
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
     /// The recipe's starting value for a number option, from the model and the answers so far

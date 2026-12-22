@@ -100,7 +100,7 @@ mod tests {
         let id = a_roof(&mut doc);
         let outline = roof_of(&doc, id).inputs.clone();
         doc.select(&[id]);
-        run(&mut doc, &["roofchangeslopeangle", "Slope", "20"]);
+        run(&mut doc, &["roofchangeslopeangle", "Slope", "20", ""]);
         let roof = roof_of(&doc, id);
         assert_eq!(
             roof.values.get("slope").and_then(|v| v.as_f64()),
@@ -131,13 +131,29 @@ mod tests {
         );
         doc.replace_shape(id, Shape::Opo(roof));
         doc.select(&[id]);
-        run(&mut doc, &["roofchangeslopeangle", "Slope", "25"]);
+        run(&mut doc, &["roofchangeslopeangle", "Slope", "25", ""]);
         let roof = roof_of(&doc, id);
         assert!(!roof.values.contains_key("slope_mode"));
         assert!(!roof.values.contains_key("ridge_height"));
         assert_eq!(
             roof.values.get("slope").and_then(|v| v.as_f64()),
             Some(25.0)
+        );
+    }
+
+    /// A bare number at the slope step finishes it: the roofs were picked beforehand.
+    #[test]
+    fn a_bare_number_at_the_slope_step_finishes_it() {
+        let mut doc = Document::default();
+        let id = a_roof(&mut doc);
+        doc.select(&[id]);
+        run(&mut doc, &["roofchangeslopeangle", "20"]);
+        assert_eq!(
+            roof_of(&doc, id)
+                .values
+                .get("slope")
+                .and_then(|v| v.as_f64()),
+            Some(20.0)
         );
     }
 
@@ -155,7 +171,7 @@ mod tests {
             let id = a_roof(&mut doc);
             let before = roof_of(&doc, id).values.clone();
             doc.select(&[id]);
-            run(&mut doc, &["roofchangeslopeangle", "Slope", typed]);
+            run(&mut doc, &["roofchangeslopeangle", "Slope", typed, ""]);
             let after = roof_of(&doc, id).values.clone();
             if accepted {
                 let slope: f64 = typed.parse().unwrap();

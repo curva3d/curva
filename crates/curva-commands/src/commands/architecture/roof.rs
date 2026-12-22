@@ -118,7 +118,7 @@ impl Recipe for Roof {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         if cx.mode == Some(CURVES) {
-            return vec![StepDef::objects("prompt.roof.curves").curves().offering(&[
+            let options = [
                 TYPE,
                 SLOPE,
                 STYLE,
@@ -128,7 +128,18 @@ impl Recipe for Roof {
                 ELEVATION,
                 LOAD_BEARING,
                 RIDGE,
-            ])];
+            ];
+            let mut steps = vec![
+                StepDef::objects("prompt.roof.curves")
+                    .curves()
+                    .offering(&options),
+            ];
+            // Curves selected beforehand answer the step at once, so the options are offered once
+            // more before the roof is made; curves picked at the prompt already had them on offer.
+            if cx.answered_by_selection {
+                steps.push(StepDef::accepting_options("prompt.roof.accept").offering(&options));
+            }
+            return steps;
         }
         if cx.mode == Some(THREE_POINT) {
             // The start and end of one edge, then how far the roof reaches from it.
@@ -424,6 +435,39 @@ mod tests {
         assert_eq!(roofs.len(), 1, "one roof with a hole");
         assert_eq!(roofs[0].inputs["hole 0"].len(), 4);
         assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
+    fn curves_picked_at_the_prompt_make_the_roof_on_one_enter() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert_eq!(roofs(&doc).len(), 1, "one Enter makes the roof");
+        assert!(doc.undo(), "the roof is one undo step");
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn curves_selected_beforehand_wait_for_one_more_enter() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.select(&ids);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        assert!(roofs(&doc).is_empty(), "the roof waits for Enter");
+        processor.submit(&mut doc, "");
+        assert_eq!(roofs(&doc).len(), 1, "one more Enter makes the roof");
+        assert!(doc.undo(), "the roof is one undo step");
+        assert!(roofs(&doc).is_empty());
     }
 
     #[test]

@@ -55,6 +55,8 @@ pub struct RecipeCommand<R: Recipe> {
     set_aside: Option<Vec<u64>>,
     /// Whether what was made set the selection, which then stays when the command ends.
     chose: bool,
+    /// Whether the objects step was answered by the selection made beforehand.
+    answered_by_selection: bool,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
 }
@@ -73,6 +75,7 @@ impl<R: Recipe> RecipeCommand<R> {
             answered: values.len(),
             cursor: self.cursor,
             set_aside: self.set_aside.as_deref().unwrap_or_default(),
+            answered_by_selection: self.answered_by_selection,
             flipped: &self.flipped,
             default_number: R::default_number,
         }
@@ -172,6 +175,7 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         let chosen = self.chosen(doc, step, doc.selection());
         if (step.least..=step.most).contains(&chosen.len()) {
+            self.answered_by_selection = true;
             return Some(self.step(doc, Some(Answer::Objects(chosen))));
         }
         None
