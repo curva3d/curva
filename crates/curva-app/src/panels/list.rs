@@ -93,7 +93,8 @@ pub(crate) const PANELS: &[Panel] = &[
         name: "ui.piece.assistant",
         icon: icons::agent,
         start: Start::Called(Opening::Column(SIDE_WIDTH)),
-        scroll: Some(Scroll::Down),
+        // Its list scrolls over its foot.
+        scroll: None,
         draw: |app, ui| app.assistant_panel(ui),
     },
     Panel {

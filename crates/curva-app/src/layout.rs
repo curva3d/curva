@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
-    AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
-    PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
-    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT, VIEWS_WIDTH,
+    AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COLUMN_LEAST, COMMAND_HEIGHT, COMMAND_LEAST,
+    COMMAND_SQUEEZED, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER,
+    DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT,
+    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST,
+    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT, VIEWS_WIDTH,
 };
 
 mod arrange;
@@ -307,7 +307,7 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
         // Between the command tabs and the bottom panels, a gap from each, below the top bar.
         let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + COMMAND_HEIGHT;
         let free = window.height() - taken - 5.0 * GAP;
-        let size = vec2(width, free.max(FLOATING_STANDARD.y));
+        let size = vec2(width, free.max(COLUMN_LEAST));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
     }

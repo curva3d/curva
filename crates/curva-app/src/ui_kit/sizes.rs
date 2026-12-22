@@ -376,3 +376,5 @@ pub(crate) const STYLE_COLUMNS: [f32; 3] = [84.0, 34.0, 52.0];
 /// use.
 pub(crate) const STYLE_LIST: [f32; 2] = [64.0, 64.0];
 pub(crate) const STYLE_SIZES: [f32; 3] = [58.0, 58.0, 40.0];
+/// The lowest a panel that opens as a column is, in a low window.
+pub(crate) const COLUMN_LEAST: f32 = 320.0;

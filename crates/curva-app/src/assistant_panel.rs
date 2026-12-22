@@ -25,15 +25,25 @@ pub(crate) struct AssistantPanel {
 
 impl Curva {
     /// The AI Assistant panel: the choice of model service until one is connected, then the chat.
+    /// Where to ask, and whether assistants may work on the model, always show at its foot.
     pub(crate) fn assistant_panel(&mut self, ui: &mut egui::Ui) {
         self.receive_assistant();
-        if self.settings.assistant.connected {
-            self.assistant_chat(ui);
-        } else {
-            self.assistant_connections(ui);
+        let connection = self.settings.assistant.clone();
+        if connection.connected {
+            self.chat_heading(ui, &connection);
         }
-        ui.separator();
-        self.agent_status(ui);
+        ui_kit::over_foot(ui, connection.connected, |ui, part| match part {
+            ui_kit::PanelPart::List if connection.connected => self.chat_lines(ui),
+            ui_kit::PanelPart::List => self.assistant_connections(ui),
+            ui_kit::PanelPart::Foot => {
+                if connection.connected {
+                    self.ask_box(ui, &connection);
+                }
+                ui.separator();
+                self.agent_status(ui);
+                ui_checks::note_spot(ui.ctx(), ("assistant", "foot"), ui.min_rect());
+            }
+        });
     }
 
     /// The ways to connect a model, as Serpentine3D offers them, and how to connect an outside
@@ -191,12 +201,8 @@ impl Curva {
         });
     }
 
-    /// The conversation, and the box to ask in.
-    pub(crate) fn assistant_chat(&mut self, ui: &mut egui::Ui) {
-        let connection = self.settings.assistant.clone();
-        self.chat_heading(ui, &connection);
-        let height = (ui.available_height() - 64.0).max(60.0);
-        ui_kit::scroll_to_bottom(ui, height, |ui| self.chat_lines(ui));
+    /// The box to ask in.
+    fn ask_box(&mut self, ui: &mut egui::Ui, connection: &assistant::Connection) {
         let mut send = false;
         ui.horizontal(|ui| {
             let field = ui.add(
@@ -216,7 +222,7 @@ impl Curva {
             && self.assistant.assistant_busy.is_none()
             && !self.assistant.assistant_input.trim().is_empty()
         {
-            self.ask_assistant(ui, connection);
+            self.ask_assistant(ui, connection.clone());
         }
     }
 
@@ -229,13 +235,14 @@ impl Curva {
                 connection.model
             )));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = ui.small_button("⟲");
-                if ui_kit::described(button, || self.about("ui.assistant.change")).clicked() {
+                let say = |key: &'static str| self.text.render(&Message::new(key));
+                let change = say("ui.assistant.change");
+                if ui_kit::icon_button(ui, "list.change", ui_kit::ROW, &change).clicked() {
                     self.settings.assistant.connected = false;
                     self.save_settings();
                 }
-                let button = ui.small_button("+");
-                if ui_kit::described(button, || self.about("ui.assistant.new")).clicked() {
+                let new = self.text.render(&Message::new("ui.assistant.new"));
+                if ui_kit::icon_button(ui, "list.add", ui_kit::ROW, &new).clicked() {
                     self.assistant.assistant_lines.clear();
                     self.assistant.assistant_history.clear();
                 }

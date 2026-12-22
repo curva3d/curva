@@ -34,6 +34,15 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in(f(0.5, 0.1), f(0.5, 0.9), pen.stroke());
             pen.line_in(f(0.1, 0.5), f(0.9, 0.5), pen.stroke());
         }
+        "list.change" => {
+            // Two arrows, one each way.
+            for (y, tip, tail) in [(0.3, 0.9, 0.1), (0.7, 0.1, 0.9)] {
+                let back = if tip > tail { tip - 0.2 } else { tip + 0.2 };
+                pen.line_in(f(tail, y), f(tip, y), pen.stroke());
+                pen.line_in(f(back, y - 0.2), f(tip, y), pen.stroke());
+                pen.line_in(f(back, y + 0.2), f(tip, y), pen.stroke());
+            }
+        }
         "layer.new" => {
             sheet(pen, 0.0, 0.15, 0.7, 0.75);
             plus(pen, 0.78, 0.78);

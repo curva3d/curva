@@ -52,16 +52,20 @@ pub(super) fn open_layouts(
     Ok("opened the way the Layouts command opens it".to_owned())
 }
 
+/// The model's first sheet, open.
 pub(super) fn first_sheet(
     c: &mut Curva,
     _ui: &egui::Ui,
     _run: &mut UiChecks,
 ) -> Result<String, String> {
-    let Some(sheet) = c.doc.layouts().first().map(|sheet| sheet.id) else {
-        return Err(format!(
-            "no sheet in the model ({} objects)",
-            c.doc.state().objects.len()
-        ));
+    // In a model without one, as where the checks run without a drawing, a new one.
+    let first = c.doc.layouts().first().map(|sheet| sheet.id);
+    let sheet = match first {
+        Some(sheet) => sheet,
+        None => {
+            let a3 = curva_document::layouts::paper_size("A3").ok_or("no A3")?;
+            c.doc.add_layout("Sheet".to_owned(), a3, true)
+        }
     };
     c.go_to_space(Some(sheet));
     Ok(format!(

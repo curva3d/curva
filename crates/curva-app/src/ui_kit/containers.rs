@@ -149,18 +149,40 @@ pub(crate) fn scroll_list<R>(
         .inner
 }
 
-/// A conversation or log at most `height` tall, scrolling down, kept at its newest line.
-pub(crate) fn scroll_to_bottom<R>(
+/// The two parts of a panel drawn by [`over_foot`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelPart {
+    /// What scrolls, in the height the foot leaves.
+    List,
+    /// What always shows at the panel's foot.
+    Foot,
+}
+
+/// A panel's contents in two parts: a list that scrolls, kept at its end when `at_end`, over a foot
+/// that is always whole, however low the panel is.
+pub(crate) fn over_foot(
     ui: &mut egui::Ui,
-    height: f32,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    at_end: bool,
+    mut add: impl FnMut(&mut egui::Ui, PanelPart),
+) {
+    let key = ui.scope_id().with("foot height");
+    // As high as it was last drawn: it changes only with what it holds.
+    let foot = ui.data(|data| data.get_temp::<f32>(key));
+    let gap = ui.spacing().item_spacing.y;
+    let height = ui.available_height() - foot.unwrap_or(2.0 * super::ROW) - gap;
+    // A list kept at its end is not the one that was here before, scrolled to its top.
     egui::ScrollArea::vertical()
-        .max_height(height)
-        .stick_to_bottom(true)
+        .id_salt(at_end)
+        .max_height(height.max(super::ROW))
+        .stick_to_bottom(at_end)
         .auto_shrink([false, false])
-        .show(ui, add)
-        .inner
+        .show(ui, |ui| add(ui, PanelPart::List));
+    let drawn = ui.scope(|ui| add(ui, PanelPart::Foot));
+    let now = drawn.response.rect.height();
+    if foot != Some(now) {
+        ui.data_mut(|data| data.insert_temp(key, now));
+        ui.ctx().request_repaint();
+    }
 }
 
 /// Where a dragged panel would dock, outlined over everything.

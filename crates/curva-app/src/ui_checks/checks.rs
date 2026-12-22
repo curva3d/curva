@@ -35,6 +35,7 @@ mod settings_pages;
 mod sheet_tab;
 mod side_by_side;
 mod slabs;
+mod small_window;
 mod snapping;
 mod solids;
 mod start_card;
@@ -83,6 +84,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "properties" => properties::properties(),
         "memory" => memory::memory(),
         "object-styles" => object_styles::object_styles(),
+        "small-window" => small_window::small_window(),
         "side-by-side" => side_by_side::side_by_side(),
         "command-line" => command_line::command_line(),
         "top-row" => top_row(),
