@@ -71,11 +71,13 @@ How the user sees the difference before making the edit:
 
 Alternative (not recommended for the first version): keep edits to the result as adjustments that survive remakes. This makes the record harder to understand and must be checked against every maker.
 
-## 6. Inputs that are copied or put in a block
+## 6. Copies and blocks
 
-- **Copied input:** a copy has no memory of its own. A copy of a child keeps the child's record, pointing to the same inputs, so that it follows them.
-- **Copied result:** a copy of a lofted surface keeps the record and points to the same inputs, so editing an input changes both (§14 asks whether copies should instead become plain).
-- **Object in a block:** a block definition holds its objects' records. An instance is remade only when the block's inputs change. Editing one block instance's inputs is refused, as a block is shared.
+- **A copy is a normal object.** Copying an object copies it together with its memory. The copy is independent: editing one never changes the other.
+- **Copying a result alone** gives the copy its own copies of its input curves, kept in its record (as with a kept deleted input, §4). The input curves in the drawing stay with the original. Moving the original input curve moves only the original result.
+- **Copying a result together with its inputs** links the copied result to the copied curves, not to the originals.
+- **The same rule applies** to paste, Array, Mirror with copy, and dragging with Alt, unless a command already remembers its source.
+- **Blocks are the only linked copies.** A block definition holds its objects' records, and an instance follows the block definition. Editing one block instance's inputs is refused, as a block is shared.
 
 Example: a block containing an offset of a curve in the block. Editing the curve in the block definition updates the offset in the definition, and every instance follows.
 
@@ -129,9 +131,10 @@ Memory is on by default, so a result that is moved on its own must not be pulled
 ## 14. Choices still open for the owner
 
 1. **Keep a copy of a deleted input, so its result stays editable (recommended), or drop the link when the input is deleted, as now.**
-2. **A copy of a result shares its inputs (recommended), or becomes a plain object.**
-3. **Which commands get memory after the first group (Mirror, Offset, Mesh and Loft).** Recommended next: Extrude and Boolean, each once its re-run rule is clear.
-4. **How a moved result is shown (§7).** Recommended: the placement is recorded and shown in the Properties panel, so a moved result never looks unlinked.
+2. **Which commands get memory after the first group (Mirror, Offset, Mesh and Loft).** Recommended next: Extrude and Boolean, each once its re-run rule is clear.
+3. **How a moved result is shown (§7).** Recommended: the placement is recorded and shown in the Properties panel, so a moved result never looks unlinked.
+
+Settled by the owner, 22 December: a copy takes the object and its memory and is independent of the original, and only a block stays linked (§6). Memory is on by default for free modelling (§8).
 
 ## 15. Not in this spec
 
