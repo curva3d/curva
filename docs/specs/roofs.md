@@ -22,9 +22,11 @@ OPO's `roof-pitched` object (pitched roof on a rectangular boundary, shed, gable
 base for every case it covers: axis-aligned rectangles, one slope angle or a ridge height, layers
 and the area of each slope. Curva does not change OPO.
 
-What `roof-pitched` does not cover is waiting on OPO issue [#136](https://github.com/opo-format/library/issues/136),
-which already asks for it: a boundary of any closed straight edges, a slope for each edge, a hip
-cut off flat, the valleys of an L, and curved edges. Until #136 lands, those cases are not built.
+`roof-pitched` also covers a hip on an L with two arms of the same width (its valleys included), and
+holes, which it cuts straight down through every layer. Its description says what it does not do yet:
+a boundary of any closed straight edges, a slope for each edge, edge cuts other than plumb (level and
+square), a flat cut-off for hips, and curved edges. OPO issue [#136](https://github.com/opo-format/library/issues/136)
+already asks for these. Until #136 lands, those cases are not built.
 The command refuses them on its command line, and the message says which case is not supported
 yet (for example "a slope for each side is not supported yet"), so nobody thinks the command is
 broken.
