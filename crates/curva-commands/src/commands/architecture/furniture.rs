@@ -7,9 +7,9 @@
 //! This is the shape only: styles, OPO library objects and the settings panel come later.
 
 use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_document::{Document, Shape};
-use curva_kernel::{Point, Similarity};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::Document;
+use curva_kernel::{Curve, Point, Similarity};
 
 /// The layer furniture goes on, made the first time one is needed.
 const FURNITURE: &str = "Furniture";
@@ -94,6 +94,17 @@ impl Command for Furniture {
             _ => unexpected(),
         }
     }
+
+    /// While the turn is asked for, the line from the base point to the pointer, which is the
+    /// direction the furniture will face.
+    fn preview(&self, _doc: &Document, live: &Live) -> Vec<Curve> {
+        match (&self.stage, live.cursor) {
+            (Stage::Turn(_, base), Some(turn)) => {
+                Curve::line(*base, turn).ok().into_iter().collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 impl Furniture {
@@ -129,7 +140,7 @@ impl Furniture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_kernel::Curve;
+    use curva_document::Shape;
 
     /// A made furniture leaves its objects out of the model as one instance on the Furniture layer,
     /// with its kind kept; and it stands turned to the second click.
@@ -146,7 +157,10 @@ mod tests {
             .iter()
             .find(|o| matches!(o.shape, Shape::Instance(_)))
             .expect("one instance");
-        assert_eq!(instance.user_text.get(KIND_KEY).map(String::as_str), Some("furniture"));
+        assert_eq!(
+            instance.user_text.get(KIND_KEY).map(String::as_str),
+            Some("furniture")
+        );
         assert_eq!(state.layer_named(FURNITURE), Some(instance.layer));
     }
 
