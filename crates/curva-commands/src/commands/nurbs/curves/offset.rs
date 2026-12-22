@@ -25,6 +25,7 @@ const TRIM: &str = "Trim";
 /// Rhino's ways of filling an outside corner.
 pub(super) const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
+const IN_C_PLANE: &str = "InCPlane";
 /// Rhino's ways of closing the two copies of an open curve.
 const CAPS: [&str; 3] = ["None", "Flat", "Round"];
 const OUTPUT_LAYER: &str = "OutputLayer";
@@ -46,6 +47,7 @@ impl Recipe for Offset {
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
         OptionDef::name(OUTPUT_LAYER, "Input"),
+        OptionDef::toggle(IN_C_PLANE, false),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -77,8 +79,16 @@ impl Recipe for Offset {
         let corner = corner_named(&cx.name(CORNER));
         let loose = cx.toggle(LOOSE);
         let trim = cx.toggle(TRIM);
+        let in_plane = cx.toggle(IN_C_PLANE);
         let mut derived = Vec::new();
         for (source, curve) in curves_of(cx.doc, ids) {
+            // InCPlane: the curve is first flattened onto the construction plane, so the copies lie
+            // in it too. The history cannot replay that, so these copies are not linked to it.
+            let curve = if in_plane {
+                flattened(&curve, normal).map_err(failed)?
+            } else {
+                curve
+            };
             let distance = if cx.mode == Some(THROUGH_POINT) {
                 gap(curve.closest_point(toward).map_err(failed)?, toward)
             } else {
@@ -107,7 +117,7 @@ impl Recipe for Offset {
                 derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
-                    history: Some(curva_document::Recipe::Offset {
+                    history: (!in_plane).then_some(curva_document::Recipe::Offset {
                         source,
                         normal,
                         distance,
@@ -134,6 +144,23 @@ impl Recipe for Offset {
 }
 
 /// The outside corner that `Corner` names: Sharp, unless another is chosen.
+/// The curve projected straight onto the plane with this normal through the origin. Projection
+/// is affine, so projecting the control points gives the projected curve exactly.
+fn flattened(
+    curve: &curva_kernel::Curve,
+    normal: [f64; 3],
+) -> Result<curva_kernel::Curve, curva_kernel::KernelError> {
+    let mut spline = curva_kernel::Spline::of(curve)?;
+    for point in &mut spline.points {
+        // The control points are weighted: the first three are weight times position.
+        let along = point[0] * normal[0] + point[1] * normal[1] + point[2] * normal[2];
+        for axis in 0..3 {
+            point[axis] -= along * normal[axis];
+        }
+    }
+    spline.to_curve()
+}
+
 pub(super) fn corner_named(name: &str) -> OffsetCorner {
     match name {
         "Round" => OffsetCorner::Round,
@@ -684,5 +711,29 @@ mod tests {
         assert_eq!(copy.sample().unwrap().len(), 3);
         let want = 20.0 * 2f64.sqrt() + 4.0;
         assert!((copy.length().unwrap() - want).abs() < 1e-5);
+    }
+
+    #[test]
+    fn in_cplane_flattens_the_curve_first() {
+        // A line rising from z 0 to z 5: InCPlane offsets its flat version, so every copy point is
+        // on the plane z 0 and 1 to the side of the line along the plane.
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 5.0]).unwrap());
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        processor.submit(&mut doc, "InCPlane");
+        processor.click(&mut doc, [5.0, 1.0, 0.0]);
+        let copy = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        assert!(copy.iter().all(|p| p[2].abs() < 1e-9), "{copy:?}");
+        assert!((copy[0][1] - 1.0).abs() < 1e-6, "{copy:?}");
     }
 }
