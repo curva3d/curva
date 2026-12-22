@@ -116,6 +116,12 @@ pub struct RailingSettings {
     pub baluster_spacing: Option<f64>,
     /// The largest distance between posts.
     pub post_spacing: Option<f64>,
+    /// How far the top rail moves up (positive) or down from its place, in millimetres.
+    pub rail_lift: Option<f64>,
+    /// How far the top rail stops short of the path's first point, along the rail, in millimetres.
+    pub rail_stop_start: Option<f64>,
+    /// How far the top rail stops short of the path's last point, along the rail, in millimetres.
+    pub rail_stop_end: Option<f64>,
 }
 
 impl RailingSettings {
@@ -147,6 +153,9 @@ impl RailingSettings {
             ("top_rail_diameter", self.rail_diameter),
             ("infill_diameter", self.baluster_diameter),
             ("post_spacing", self.post_spacing),
+            ("rail_lift", self.rail_lift),
+            ("rail_stop_start", self.rail_stop_start),
+            ("rail_stop_end", self.rail_stop_end),
         ];
         for (name, length) in lengths {
             if let Some(length) = length {
@@ -190,11 +199,7 @@ fn metres(path: &[Point], unit: f64) -> Value {
 }
 
 /// OPO's railing for this path and these settings.
-fn evaluate(
-    path: &[Point],
-    values: &Values,
-    unit: f64,
-) -> Result<Evaluated<'static>, WallError> {
+fn evaluate(path: &[Point], values: &Values, unit: f64) -> Result<Evaluated<'static>, WallError> {
     let (library, railing) = railing_type()?;
     let mut inputs = Map::new();
     inputs.insert(PATH.to_owned(), metres(path, unit));
@@ -294,11 +299,18 @@ mod tests {
     #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_railing_follows_its_path_and_stands_a_metre_high() {
         let solids = solids(&path(3000.0), &Map::new(), 1.0).expect("builds");
-        assert!(solids.len() > 10, "posts, rail and balusters: {}", solids.len());
+        assert!(
+            solids.len() > 10,
+            "posts, rail and balusters: {}",
+            solids.len()
+        );
         let (low, high) = bounds(&solids);
         assert!((high[2] - 4000.0).abs() < 30.0, "top {high:?}");
         assert!((low[2] - 3000.0).abs() < 1.0, "foot {low:?}");
-        assert!(low[0] < 1.0 && high[0] > 2990.0 && high[1] > 1990.0, "{low:?} {high:?}");
+        assert!(
+            low[0] < 1.0 && high[0] > 2990.0 && high[1] > 1990.0,
+            "{low:?} {high:?}"
+        );
     }
 
     #[test]
@@ -329,7 +341,12 @@ mod tests {
         assert_eq!(Infill::from_values(&values), Infill::Handrail);
         let rail = solids(&path(0.0), &values, 1.0).expect("builds");
         let guard = solids(&path(0.0), &Map::new(), 1.0).expect("builds");
-        assert!(rail.len() < guard.len() / 2, "{} {}", rail.len(), guard.len());
+        assert!(
+            rail.len() < guard.len() / 2,
+            "{} {}",
+            rail.len(),
+            guard.len()
+        );
     }
 
     #[test]
@@ -350,5 +367,21 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(PATH, path(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    #[test]
+    fn a_rail_lift_and_its_stops_are_kept_in_metres() {
+        let settings = RailingSettings {
+            rail_lift: Some(40.0),
+            rail_stop_start: Some(100.0),
+            rail_stop_end: Some(0.0),
+            ..RailingSettings::default()
+        };
+        let values = settings.values(1.0);
+        let metres = |key: &str| values.get(key).and_then(|v| v.as_f64());
+        assert!((metres("rail_lift").expect("kept") - 0.04).abs() < 1e-9);
+        assert!((metres("rail_stop_start").expect("kept") - 0.1).abs() < 1e-9);
+        assert_eq!(metres("rail_stop_end"), Some(0.0));
+        assert!(metres("height").is_none(), "only what was set is kept");
     }
 }
