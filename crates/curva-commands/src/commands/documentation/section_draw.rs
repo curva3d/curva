@@ -197,3 +197,96 @@ fn cut_at(at: Point, keep: Point) -> PlaneCut {
         section: SectionFill::None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::SOURCE_KEY;
+    use crate::commands::documentation::section_line::VIEWER_KEY;
+    use crate::commands::run;
+    use curva_document::{Document, Object};
+    use curva_kernel::Body;
+
+    /// The drawn lines: the ones that remember the section line they came from.
+    fn drawn(doc: &Document) -> Vec<&Object> {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.user_text.contains_key(SOURCE_KEY))
+            .collect()
+    }
+
+    /// The section line from (0,0) to (10,0), viewed from the +y side, with the depth in mm.
+    /// Returns the line's id: the object that is the 10-long polyline, not its arrows.
+    fn section_line(doc: &mut Document, depth: &str) -> u64 {
+        run(doc, &["sectionline", "0,0", "10,0", "", "5,5", depth, ""]);
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| {
+                o.user_text.contains_key(VIEWER_KEY)
+                    && o.curve()
+                        .and_then(|c| c.length().ok())
+                        .is_some_and(|l| l > 9.0)
+            })
+            .expect("a section line")
+            .id
+    }
+
+    fn draw(doc: &mut Document, line: u64) {
+        doc.select(&[line]);
+        run(doc, &["sectiondraw"]);
+    }
+
+    #[test]
+    fn a_box_cut_through_the_middle_gives_one_closed_outline_of_its_size() {
+        let mut doc = Document::default();
+        // Across the line at y = 0, between its ends: 6 wide, 10 tall.
+        doc.add_body(Body::cuboid([2.0, -5.0, 0.0], [6.0, 10.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        let closed: Vec<f64> = drawn(&doc)
+            .iter()
+            .filter_map(|o| o.curve())
+            .filter(|c| c.is_closed().unwrap_or(false))
+            .filter_map(|c| c.length().ok())
+            .collect();
+        assert_eq!(closed.len(), 1, "{closed:?}");
+        assert!((closed[0] - 32.0).abs() < 1e-3, "{}", closed[0]);
+    }
+
+    #[test]
+    fn a_box_within_the_depth_on_the_far_side_gives_edges_beyond() {
+        let mut doc = Document::default();
+        // y from -2 to -1: on the far side of the line, 1 to 2 away, within 3000 mm.
+        doc.add_body(Body::cuboid([2.0, -2.0, 0.0], [6.0, 1.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        assert!(!drawn(&doc).is_empty(), "the edges beyond the cut");
+        let closed = drawn(&doc)
+            .iter()
+            .filter_map(|o| o.curve())
+            .filter(|c| c.is_closed().unwrap_or(false))
+            .count();
+        assert_eq!(closed, 0, "no cut: the box does not cross the line");
+    }
+
+    #[test]
+    fn a_box_past_the_depth_gives_nothing() {
+        let mut doc = Document::default();
+        // y from -5000 to -4000: beyond the 3000 mm depth.
+        doc.add_body(Body::cuboid([2.0, -5000.0, 0.0], [6.0, 1000.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        assert!(drawn(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_box_on_the_viewers_side_gives_nothing() {
+        let mut doc = Document::default();
+        // y from 1 to 2: on the viewer's side of the line, which is left out.
+        doc.add_body(Body::cuboid([2.0, 1.0, 0.0], [6.0, 1.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        assert!(drawn(&doc).is_empty());
+    }
+}
