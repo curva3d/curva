@@ -141,8 +141,13 @@ impl Curva {
                         current.now_mm =
                             ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
                     }
-                    // A pointer on a snap point takes that point's height, as the scene's own snap does.
-                    if let Some(cursor) = ui.input(|i| i.pointer.interact_pos()) {
+                    // A pointer on a snap point takes that point's height, as the scene's own snap
+                    // does. Alt turns snapping off, and the wall's own ends are not snapped to, or
+                    // its old top would hold it in place.
+                    let snapping = !ui.input(|i| i.modifiers.alt);
+                    if let Some(cursor) =
+                        ui.input(|i| i.pointer.interact_pos()).filter(|_| snapping)
+                    {
                         let local = [
                             f64::from(cursor.x - rect.min.x),
                             f64::from(cursor.y - rect.min.y),
@@ -150,8 +155,11 @@ impl Curva {
                         if let Some(hit) =
                             self.outlines.snap(camera, local, size, &self.snaps, None)
                         {
+                            let on_own_end = [a, b].iter().any(|own| {
+                                (hit.point[0] - own[0]).hypot(hit.point[1] - own[1]) < 1.0
+                            });
                             let above = hit.point[2] - base_z;
-                            if above > HEIGHT_STEP / 2.0 {
+                            if !on_own_end && above > HEIGHT_STEP / 2.0 {
                                 current.now_mm = above;
                             }
                         }
