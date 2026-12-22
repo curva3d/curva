@@ -568,6 +568,88 @@ mod tests {
     }
 
     #[test]
+    fn a_block_keeps_its_dimension_hatch_and_text_as_dxf_and_dwg() {
+        // #1148: the block's contents are listed in the file; a dimension, a hatch and a text inside
+        // a block must come back inside it, not drop out of the object list.
+        use curva_document::annotation::{AnnotationStyle, Dimension as Dim, DimensionKind};
+        let square = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [100.0, 0.0, 0.0],
+                [100.0, 100.0, 0.0],
+                [0.0, 100.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let mut doc = Document::default();
+        let style = doc.add_annotation_style(AnnotationStyle {
+            id: 0,
+            name: "Plans".to_owned(),
+            font: Some("Arial".to_owned()),
+            text_height: 3.5,
+            imperial: false,
+            arrow_size: Some(2.0),
+            extension_offset: Some(1.0),
+            extension_extension: Some(1.5),
+            text_gap: Some(0.8),
+            linear_resolution: Some(1),
+        });
+        let dimension = doc.add_annotation(Annotation::Dimension(Dim {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [5000.0, 0.0, 0.0],
+            line: [0.0, 800.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style,
+            text: None,
+        }));
+        let hatch = doc.add_annotation(Annotation::Hatch(Hatch {
+            loops: vec![square],
+            pattern: "ANSI31".to_owned(),
+            scale: 2.0,
+            rotation: 0.0,
+            base: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        }));
+        let text = doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0, 2000.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style,
+        }));
+        doc.define_block("Door".to_owned(), [0.0; 3], &[dimension, hatch, text]);
+        for format in [Format::Dxf, Format::Dwg] {
+            let back = round_trip(&doc, format);
+            let block = back
+                .state()
+                .blocks
+                .iter()
+                .find(|b| b.name == "Door")
+                .expect("the block comes back");
+            let kinds: Vec<&str> = block
+                .objects
+                .iter()
+                .map(|o| match &o.shape {
+                    Shape::Annotation(Annotation::Dimension(_)) => "dimension",
+                    Shape::Annotation(Annotation::Hatch(_)) => "hatch",
+                    Shape::Annotation(Annotation::Text(_)) => "text",
+                    _ => "other",
+                })
+                .collect();
+            let mut kinds = kinds;
+            kinds.sort_unstable();
+            assert_eq!(kinds, ["dimension", "hatch", "text"], "{format:?}");
+        }
+    }
+
+    #[test]
     fn a_pattern_curva_lacks_comes_in_with_the_hatch() {
         use acadrust::entities::hatch::{
             BoundaryEdge, BoundaryPath, Hatch as CadHatch, HatchPattern, HatchPatternLine, LineEdge,
