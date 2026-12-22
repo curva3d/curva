@@ -30,6 +30,7 @@ use eframe::egui;
 
 mod bar;
 pub(crate) mod colours;
+mod command;
 mod containers;
 mod controls;
 mod dialog;
@@ -44,6 +45,7 @@ mod table;
 mod text;
 
 pub(crate) use bar::*;
+pub(crate) use command::*;
 pub(crate) use containers::*;
 pub(crate) use controls::*;
 pub(crate) use dialog::*;

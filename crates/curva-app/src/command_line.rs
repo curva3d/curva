@@ -72,11 +72,6 @@ pub(crate) fn history_rows(
     (blanks, skip.min(notices), &log[log_skip.min(log.len())..])
 }
 
-/// A command button: its icon, with its name on hover, or its name where it has no icon yet.
-pub(crate) fn command_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    ui_kit::icon_button(ui, name, ui_kit::COMMAND_BUTTON, name)
-}
-
 impl Curva {
     /// The commands to offer for what has been typed. None while a command is asking for input.
     pub(crate) fn listed_matches(&self) -> Vec<&'static str> {
@@ -369,7 +364,7 @@ impl Curva {
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
-            && !self.bar.search.open
+            && !self.searching(ui.ctx())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });

@@ -126,9 +126,7 @@ impl Curva {
             inner.max,
         );
         let places = places::arrange(room, &widths(ui, &words));
-        if ui_checks::recording() {
-            places.note_for_checks(ui.ctx());
-        }
+        places.note_for_checks(ui.ctx());
         self.top_tabs(ui, &places, &words.tabs);
         self.file_label(ui, places.file, &words, places.shown.folder);
         let found = self.search(ui, places.search, places.shown.search_field);

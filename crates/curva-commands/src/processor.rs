@@ -207,6 +207,12 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// The name of the command running, if any.
+    #[must_use]
+    pub fn running(&self) -> Option<&'static str> {
+        self.active.as_ref().map(|active| active.def.name)
+    }
+
     /// Messages so far, oldest first.
     #[must_use]
     pub fn log(&self) -> &[String] {

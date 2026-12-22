@@ -65,6 +65,12 @@ fn field_id() -> egui::Id {
 }
 
 impl Curva {
+    /// Whether a search for a command has the keyboard, the top row's or the sheet's, so that
+    /// its keys are not taken as shortcuts.
+    pub(crate) fn searching(&self, ctx: &egui::Context) -> bool {
+        self.bar.search.open || self.command_bar.sheet.has_keys(ctx)
+    }
+
     /// Search in `rect`, a field or an icon. Returns the command to run.
     pub(super) fn search(
         &mut self,
