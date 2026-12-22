@@ -57,6 +57,56 @@ pub fn values(form: &str, slope: f64) -> Values {
     values
 }
 
+/// Where a roof sits and how it stands, as the options give it. Each part is set only when given;
+/// lengths are in metres and angles in degrees.
+#[derive(Clone, Copy, Debug)]
+pub struct Placement {
+    /// The ridge's height above the boundary: the roof is then given by height, not by slope.
+    pub ridge_height: Option<f64>,
+    /// The `reference` of OPO's roof: `top`, `core_top`, `centre` or `bottom`.
+    pub reference: Option<&'static str>,
+    /// The offset from the storey's elevation.
+    pub elevation_offset: Option<f64>,
+    /// Whether the roof is load bearing; OPO's default is yes.
+    pub load_bearing: bool,
+    /// The ridge's direction, in degrees from the roof's own x axis.
+    pub ridge: Option<f64>,
+}
+
+/// Sets `placement` in `values` for a roof of `form`. The ridge direction only applies to a shed,
+/// which turns to that angle, and to a gable, whose ridge OPO takes along x or y of the roof's own
+/// frame. A gable snaps to whichever of the two is nearer. A hip has no ridge direction.
+pub fn place(form: &str, values: &mut Values, placement: &Placement) {
+    if let Some(height) = placement.ridge_height {
+        values.insert("slope_mode".to_owned(), json!("height"));
+        values.insert("ridge_height".to_owned(), json!(height));
+    }
+    if let Some(reference) = placement.reference {
+        values.insert("reference".to_owned(), json!(reference));
+    }
+    if let Some(offset) = placement.elevation_offset {
+        values.insert("elevation_offset".to_owned(), json!(offset));
+    }
+    if !placement.load_bearing {
+        values.insert("load_bearing".to_owned(), json!(false));
+    }
+    match (form, placement.ridge) {
+        ("shed", Some(degrees)) => {
+            values.insert("shed_direction".to_owned(), json!(degrees));
+        }
+        ("gable", Some(degrees)) => {
+            let turn = degrees.rem_euclid(180.0);
+            let along = if !(45.0..135.0).contains(&turn) {
+                "x"
+            } else {
+                "y"
+            };
+            values.insert("ridge_along".to_owned(), json!(along));
+        }
+        _ => {}
+    }
+}
+
 /// The values a roof is built from: its settings, with its layers taken from its roof style `style`
 /// (the name the roof's object keeps in its style link) when the document holds that style. The
 /// roof's own thickness overrides stay in `settings`.

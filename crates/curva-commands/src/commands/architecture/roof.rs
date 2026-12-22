@@ -18,6 +18,19 @@ const TYPE: &str = "Type";
 const SLOPE: &str = "Slope";
 const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
+const HEIGHT: &str = "Height";
+const ALIGNMENT: &str = "Alignment";
+const ELEVATION: &str = "Elevation";
+const LOAD_BEARING: &str = "Load bearing";
+const RIDGE: &str = "Ridge";
+
+/// The alignment choices, with OPO's `reference` name for each.
+const ALIGNMENTS: [(&str, &str); 4] = [
+    ("Top", "top"),
+    ("Core top", "core_top"),
+    ("Centre", "centre"),
+    ("Bottom", "bottom"),
+];
 
 /// The `Type` option's names, with OPO's own for each.
 const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
@@ -47,6 +60,11 @@ impl Recipe for Roof {
         OptionDef::name(TYPE, "Gable"),
         OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE),
         OptionDef::name(STYLE, roofs::DEFAULT_STYLE),
+        OptionDef::distance(HEIGHT, 0.0, false),
+        OptionDef::name(ALIGNMENT, "Top"),
+        OptionDef::distance(ELEVATION, 0.0, true),
+        OptionDef::toggle(LOAD_BEARING, true),
+        OptionDef::number(RIDGE, 0.0),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
@@ -55,17 +73,28 @@ impl Recipe for Roof {
         match option {
             TYPE => Some(FORMS.iter().map(|(name, _)| (*name).to_owned()).collect()),
             STYLE => Some(style_names(cx.doc)),
+            ALIGNMENT => Some(
+                ALIGNMENTS
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .collect(),
+            ),
             _ => None,
         }
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         if cx.mode == Some(CURVES) {
-            return vec![
-                StepDef::objects("prompt.roof.curves")
-                    .curves()
-                    .offering(&[TYPE, SLOPE, STYLE]),
-            ];
+            return vec![StepDef::objects("prompt.roof.curves").curves().offering(&[
+                TYPE,
+                SLOPE,
+                STYLE,
+                HEIGHT,
+                ALIGNMENT,
+                ELEVATION,
+                LOAD_BEARING,
+                RIDGE,
+            ])];
         }
         let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
@@ -151,14 +180,34 @@ impl Recipe for Roof {
     }
 }
 
-/// The settings the options ask for.
+/// The settings the options ask for. Lengths are given in metres, as the roof's inputs are.
 fn settings(cx: &Context<'_>) -> Values {
     let typed = cx.name(TYPE);
     let form = FORMS
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed))
         .map_or("gable", |(_, form)| form);
-    roofs::values(form, cx.number(SLOPE))
+    let mut values = roofs::values(form, cx.number(SLOPE));
+    let metres = cx.doc.state().unit.millimetres() / curva_architecture::convert::MM;
+    let placement = roofs::Placement {
+        ridge_height: cx.typed(HEIGHT).then(|| cx.number(HEIGHT) * metres),
+        reference: cx
+            .typed(ALIGNMENT)
+            .then(|| reference_of(&cx.name(ALIGNMENT))),
+        elevation_offset: cx.typed(ELEVATION).then(|| cx.number(ELEVATION) * metres),
+        load_bearing: cx.toggle(LOAD_BEARING),
+        ridge: cx.typed(RIDGE).then(|| cx.number(RIDGE)),
+    };
+    roofs::place(form, &mut values, &placement);
+    values
+}
+
+/// OPO's `reference` for an alignment name; `top` when the name is not one of them.
+fn reference_of(name: &str) -> &'static str {
+    ALIGNMENTS
+        .iter()
+        .find(|(shown, _)| shown.eq_ignore_ascii_case(name.trim()))
+        .map_or("top", |(_, reference)| *reference)
 }
 
 #[cfg(test)]
@@ -349,5 +398,49 @@ mod tests {
         )
         .expect("builds from its style");
         assert_eq!(built["layers"][0]["thickness"], 0.2);
+    }
+
+    #[test]
+    fn a_roof_given_by_height_and_alignment_writes_opo_inputs() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "height",
+                "3000",
+                "alignment",
+                "Centre",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].values["slope_mode"], "height");
+        assert_eq!(roofs[0].values["ridge_height"].as_f64(), Some(3.0));
+        assert_eq!(roofs[0].values["reference"], "centre");
+    }
+
+    #[test]
+    fn a_gable_ridge_snaps_to_the_y_axis_of_the_roof_when_nearer() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "ridge",
+                "80",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert_eq!(roofs(&doc)[0].values["ridge_along"], "y");
     }
 }
