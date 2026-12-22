@@ -2,12 +2,12 @@
 
 **Status:** The plan and the three choices in §6 are approved by the owner in chat · 22 December 2026
 ("approved and agreed with your three points. show me the visual mock up before going through with it").
-The owner accepted the final pictures the same day ("this is good") and asked to test the movements next, so
-§3 now has a Motion part. Building starts when the owner says so after trying them.
+The owner tried and refined it in a working test the same day ("i think this is good"). Every request and decision is
+in [`ui-frame/decisions.md`](ui-frame/decisions.md). Building starts when the owner says so.
 **Covers:** the look and arrangement of Curva's window, and the steps to get there from today's.
 **Builds on:** `panel-system.md`, `ui-floating-panels.md`, `ui-unified-panels.md`, `ui-look-and-layout.md`,
 `command-groups.md` and `layouts-and-views-panels.md`. Section 2 says what each keeps and loses.
-**Pictures:** in `docs/specs/ui-frame/`, one per step, drawn at 1280 × 800.
+**Pictures:** in `docs/specs/ui-frame/`, taken from the working test at 1280 × 800 after the owner's last change.
 
 ## 0. In short
 
@@ -41,13 +41,12 @@ The one shared blur and its speed limit.
 | `command-groups.md` | §2 which command is in which tab, §3 the folders | The bar shows a handful per group, with the rest behind the dots | Nothing |
 | `layouts-and-views-panels.md` | All of it | Nothing | Nothing |
 
-Two decisions change with this spec and get a new decision record: the accent on every active control
+Two decisions change with this spec and get a new decision record, 0050: the accent on every active control
 (decision 0016), and the deep black glass (owner, 23 November 2026).
 
 ## 3. The measurements
 
-One table for the whole interface. They live in `ui_kit/mod.rs`, `layout.rs` and `theme.rs`, and nowhere
-else. Sizes are in points, at 100% interface size.
+One table for the whole interface. In the code each number, colour and time is written once (§3a and step 0). Sizes are in points, at 100% interface size.
 
 ### Spacing and heights
 
@@ -196,6 +195,41 @@ arrive. Zoom extents keeps the angle. Home does not.
 immediate with Reduce motion. After any action, no frame is requested once the longest time has passed. With a
 panel, a menu and the camera moving together, the interface stays within its 1 ms a frame (§7).
 
+## 3a. One place for each thing
+
+The owner asked on 22 December 2026 for a design that is "modular and easy to edit and adjust". The rule is that a change
+of mind is one edit in one file.
+
+| To change | Edit only |
+|---|---|
+| A colour, in any theme | `theme.rs` |
+| A size, gap, corner, text size or least width | `ui_kit/sizes.rs` (new) |
+| A time or a curve | `ui_kit/motion.rs` (new) |
+| How a button, field, chip, row, menu or tab looks | its one drawing in `ui_kit/` |
+| Which panels exist, their icon, name, side and width | the list of panels |
+| What is on a bar, in what order, and what gives way first | the list for that bar |
+| Which commands a group shows, and their descriptions | the command's own entry in `crates/curva-commands` |
+| How the panels start | the Modeling workspace |
+| An icon | its drawing in `icons/` |
+
+**How it is today,** checked in the code at bfc696a. Most of this is already true:
+
+- Every panel is built from `ui_kit`, and a test (`panel_code_uses_the_ui_kit`) fails the build if one paints by itself.
+- Colours are one table in `theme.rs`, used by their role. Sizes of controls and text are named once, in `ui_kit/mod.rs`.
+- A panel does not know where it is. The layout moves it, so no panel changes when another moves.
+
+What is not, and step 0 puts right:
+
+- **Sizes are in six files:** `ui_kit/mod.rs`, `layout.rs`, `layout/widths.rs`, `layout/drop.rs`, `top_bar.rs` and
+  `main.rs`. The two times are in two of them.
+- **A new panel** is written into eight places in three files (`layout.rs`, `panels/frames.rs`, `icons/panels.rs`).
+- **The command bar's groups** are a second list that must stay in the same order as the list of tabs
+  (`GROUP_STARTS` beside `COMMAND_TABS` in `top_bar.rs`).
+- **The test has a gap.** It stops reading a file at the first test marker, so most of `command_line.rs` and the end of
+  `main.rs` are not checked. Eight uses there would fail it.
+- **Drawing in the 3D view** (handles, gumball, snaps) has its own colours. The same yellow is written three times in
+  `grips.rs`.
+
 ## 4. The steps
 
 Each step is one or more small pull requests, and leaves Curva whole. The most visible come first. Paths are
@@ -203,12 +237,29 @@ under `crates/curva-app/src/` unless they say otherwise.
 
 **The picture check, for every step.** `curva --ui-pictures` already saves the window in named states.
 Each step adds its state to `ui_pictures.rs`, in both themes, and the pull request shows it beside the
-picture named here. They will not match dot for dot, since the pictures were drawn by hand. The owner judges
+picture named here. They will not match dot for dot, since the working test is a web page. The owner judges
 the look. The numbers in §3 are what the tests hold.
 
 **Tests that change.** Steps 2 to 6 change numbers that existing layout tests hold (gaps, heights, the
 standard arrangement). Each pull request lists them and says why. None is loosened: the new number is held as
 tightly as the old one.
+
+### Step 0: one place for each thing
+
+Nothing changes on screen, so it can go first and be checked exactly.
+
+- **0a, the test's gap.** It skips the test code only, and the eight uses it then finds move into the kit.
+- **0b, sizes and times.** `ui_kit/sizes.rs` and `ui_kit/motion.rs` take every number of §3 that is now in the six files.
+  An inner corner is worked out from the outer one and the gap, never written.
+- **0c, a list of panels.** One entry for each: name, icon, standard side and width, how it scrolls, whether it closes
+  without asking, and what draws it. A new panel is its own file and one entry.
+- **0d, bars as lists.** The command bar, the top row and the bottom row each become a list of items with the order in
+  which they give way. The two lists of commands become one.
+- **0e, colours in the 3D view** move to `theme.rs`, by role.
+- **Files:** `ui_kit/mod.rs`, `ui_kit/sizes.rs`, `ui_kit/motion.rs`, `layout.rs`, `layout/widths.rs`, `layout/drop.rs`,
+  `panels/frames.rs`, `icons/panels.rs`, `top_bar.rs`, `command_line.rs`, `main.rs`, `theme.rs`, `grips.rs`.
+- **Tested:** `curva --ui-pictures` gives the same pictures before and after. The check fails when a size or a time is
+  written outside its file. Every panel is in the list once.
 
 ### Step 1: colours
 
@@ -316,7 +367,7 @@ The panels, commands, icons and colours are the same on all three. What belongs 
   `crates/curva-commands/src/commands/` (each folder's list says which commands show first), `layout.rs`.
 - **Tested:** every command of a tab is in the open sheet once, and dragging one on and off gives the same bar back. Transform's place is the same
   on every tab. The bar never overlaps a panel, from 1000 points wide up.
-- **Picture:** `command-running.webp`.
+- **Picture:** `command-running.webp`, `customise-bar.webp`.
 
 ### Step 4b: descriptions under the pointer
 
@@ -325,7 +376,7 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - It appears after half a second, or almost at once when one was just showing. It sits under the button, or above
   it near the bottom, always inside the window. It goes on a press, a key, a scroll or when the pointer leaves, and
   never takes a click. It does not show on touch or while something is dragged.
-- **Descriptions on hover** in Settings, Interface, turns them off.
+- **Descriptions on hover** in Settings, General, turns them off.
 - **One place for the words:** each command's line sits beside its name in `crates/curva-commands`, so the bar, the
   open sheet, search and the suggestions all show the same one.
 - **Tested:** no command and no button is without a description, and none is longer than 60 characters.
@@ -385,6 +436,7 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - **6d, dividers in four views.** One each way, and the point where they cross moves both. Each view keeps at least
   15% of the width and 18% of the height, half way holds a little, and a double-click goes back to halves. The model
   follows the pointer at once and settles in its new frame in 350 ms.
+- **Picture:** `side-by-side.webp`, `four-views.webp`, `units.webp`.
 - 6a uses saved views once they exist (`layouts-and-views-panels.md` step 1, being built in #1402). Until
   then it lists the standard views and the layouts.
 - **Files:** `sheets.rs`, `viewports.rs` (`pane_rects`), `pane_drawing.rs`, `panels/view_picker.rs`,
@@ -445,7 +497,7 @@ that was a gap in the drawing, not a decision. The working test shows the whole 
 - **Files:** `panels/layers.rs`, `panels/layer_table.rs`, `panels/layer_tools.rs`.
 - **Tested:** the existing layer checks pass unchanged. Every button, column and menu entry of today is still
   there. The names stay in sight at every scroll position.
-- **Picture:** the working test, Layers.
+- **Picture:** `layers.webp`.
 
 ### Step 7d: Styles
 
@@ -464,6 +516,7 @@ The look of the panel in `styles-panel.md` (#1420), whose rules and steps stand.
 - A thickness is typed in place. The model takes the new thickness over 250 ms, in one undo step.
 - Delete is faint while a style is in use, and says how many objects use it.
 - **Files:** those of `styles-panel.md`, and `ui_kit` for the section drawing.
+- **Picture:** `styles.webp`.
 
 ### Step 7e: Views and Layouts
 
@@ -493,6 +546,7 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 - **Tested:** a view dropped on a row, on the tab and on the sheet lands where expected. The sheet beside a view's
   name is always the one it is on.
 - The data is #1402, #1424, #1426 and #1429.
+- **Picture:** `layouts.webp`.
 
 ### Step 8: collapsing and hiding panels
 
@@ -524,7 +578,7 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 - **Tested:** Focus view and Done return the same window, selection and grid. A wall can be drawn, and undone, without
   leaving it, and Escape never leaves. The arrow collapses each side, and a floating panel to its nearest one. Collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
   saved layout keeps a collapsed side.
-- **Picture:** `collapsed.webp`.
+- **Picture:** `collapsed.webp`, `focus.webp`, `focus-typing.webp`.
 
 ### Step 8b: small windows and larger text
 
