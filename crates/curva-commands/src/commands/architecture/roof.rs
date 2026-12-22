@@ -8,7 +8,7 @@ use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{BOUNDARY, OpoObject};
-use curva_kernel::{Curve, Point};
+use curva_kernel::Curve;
 
 const TYPE: &str = "Type";
 const SLOPE: &str = "Slope";
