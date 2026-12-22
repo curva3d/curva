@@ -89,13 +89,13 @@ fn narrow(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, 
 
 /// The bar: Circle runs from its button, which is then filled; the dots open every command; a
 /// command found there runs and closes the sheet; one put on the bar with a right-click stays on
-/// it, and Reset bar takes it off again.
+/// it. A command dragged from the sheet onto the bar, along it and off it goes where it is let go.
 pub(super) fn command_bar_check() -> Vec<Step> {
     let menu_item = (
         ui_kit::MENU_WIDTH / 2.0,
         ui_kit::ROW / 2.0 + f32::from(ui_kit::MENU_PAD),
     );
-    vec![
+    let mut steps = vec![
         Step::Start,
         Step::Settle,
         Step::Do("make the window 1000 wide", narrow),
@@ -135,6 +135,48 @@ pub(super) fn command_bar_check() -> Vec<Step> {
         Step::Escape,
         Step::Wait(4),
         Step::Check("B5 Escape closes the sheet", sheet_closed),
+    ];
+    steps.extend(command_bar_dragging());
+    steps
+}
+
+/// A command dragged from the sheet onto the bar, along it and off it; and Escape while dragging.
+fn command_bar_dragging() -> Vec<Step> {
+    vec![
+        Step::Do("start from the standard bar", standard_bar),
+        Step::Click(Spot::Noted("dots", "ui.tab.curves", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Drag(
+            Spot::Noted("sheet", "Helix", 0.0, 0.0),
+            Spot::Noted("bar", "Rotate", -4.0, 0.0),
+            egui::PointerButton::Primary,
+        ),
+        Step::Check("B6 Helix dragged onto Transform stands there", helix_third),
+        Step::Picture("bar-dragged-on.png"),
+        Step::Escape,
+        Step::Wait(4),
+        Step::Drag(
+            Spot::Noted("bar", "Helix", 0.0, 0.0),
+            Spot::Noted("bar", "Move", -4.0, 0.0),
+            egui::PointerButton::Primary,
+        ),
+        Step::Check("B7 dragged along the bar it moves", helix_first),
+        Step::Drag(
+            Spot::Noted("bar", "Helix", 0.0, 0.0),
+            Spot::Screen(0.4, 0.5),
+            egui::PointerButton::Primary,
+        ),
+        Step::Check("B8 dragged off the bar it is gone", bar_is_standard),
+        Step::Do("carry Rotate over Scale", carry_rotate),
+        Step::Wait(SETTLE),
+        Step::Picture("bar-carrying.png"),
+        Step::Do("carry it off the bar", carry_away),
+        Step::Wait(SETTLE),
+        Step::Picture("bar-carrying-off.png"),
+        Step::Escape,
+        Step::Do("let go", let_go),
+        Step::Wait(4),
+        Step::Check("B9 Escape leaves the bar as it was", bar_is_standard),
     ]
 }
 
@@ -146,6 +188,60 @@ fn sheet_open(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<Stri
 fn sheet_closed(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let open = c.command_bar.sheet.open;
     verdict(!open, format!("open {open}"))
+}
+
+fn standard_bar(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.bar.reset();
+    Ok("the bar Curva starts with".to_owned())
+}
+
+/// Presses on Rotate and holds it over Scale.
+fn carry_rotate(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let find = |name| c.resolve(ui.ctx(), Spot::Noted("bar", name, 0.0, 0.0));
+    let (Some(from), Some(to)) = (find("Rotate"), find("Scale")) else {
+        return Err("Rotate or Scale is not on the bar".to_owned());
+    };
+    let to = to + egui::vec2(6.0, 0.0);
+    run.drag_at(from, to, egui::PointerButton::Primary);
+    // Held: the release that ends a drag is left for `let_go`.
+    run.timed.pop();
+    Ok(format!("{from:?} to {to:?}"))
+}
+
+fn carry_away(_c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let at = ui.ctx().content_rect().center();
+    run.timed.push((0, egui::Event::PointerMoved(at)));
+    Ok(format!("{at:?}"))
+}
+
+fn let_go(_c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let at = ui.ctx().content_rect().center();
+    let release = super::super::pointer_button(at, egui::PointerButton::Primary, false);
+    run.timed.push((0, release));
+    Ok(format!("{at:?}"))
+}
+
+/// Whether Transform shows Helix at `place`.
+fn helix_at(c: &Curva, place: usize) -> Result<String, String> {
+    let shown = c.settings.bar.shown(command_bar::BarGroup::Transform);
+    verdict(shown.get(place) == Some(&"Helix"), format!("{shown:?}"))
+}
+
+fn helix_third(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    helix_at(c, 2)
+}
+
+fn helix_first(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    helix_at(c, 0)
+}
+
+fn bar_is_standard(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let changed = c.settings.bar.changed();
+    let selected = c.doc.selection().len();
+    verdict(
+        !changed && selected == 0,
+        format!("changed {changed}, selected {selected}"),
+    )
 }
 
 fn helix_on(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {

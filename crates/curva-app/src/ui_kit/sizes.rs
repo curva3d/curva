@@ -48,6 +48,8 @@ pub(crate) const DIVIDER_ROOM: f32 = 13.0;
 pub(crate) const LINE: f32 = 1.0;
 /// The width of drawn marks: chevrons, crosses, glows.
 pub(crate) const MARK: f32 = 1.5;
+/// How much of a dragged command shows where letting go would not put it on the bar.
+pub(crate) const FAINT: f32 = 0.5;
 /// The width of the underline under the chosen tab.
 pub(crate) const UNDERLINE: f32 = 2.0;
 /// How wide a form's labels are, so the controls line up.

@@ -25,7 +25,7 @@ pub(crate) fn command_tile(
     runs: bool,
 ) -> egui::Response {
     let id = ui.scope_id().with(("command", name));
-    let response = ui.interact(rect, id, egui::Sense::click());
+    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
     let ink = if runs {
         ui.painter()
             .rect_filled(rect, CONTROL_RADIUS, colours::tool());
@@ -40,6 +40,17 @@ pub(crate) fn command_tile(
         ui.painter()
             .rect_filled(rect, CONTROL_RADIUS, colours::press());
     }
+    paint_tile(ui, rect, name, named, ink);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    if named {
+        response
+    } else {
+        response.on_hover_text(name)
+    }
+}
+
+/// A command's icon in `rect` with, when `named` or when it has none, its name.
+fn paint_tile(ui: &egui::Ui, rect: egui::Rect, name: &str, named: bool, ink: egui::Color32) {
     let words = super::caption_font();
     let icon = |centre| egui::Rect::from_center_size(centre, egui::Vec2::splat(COMMAND_ICON));
     let has_icon = crate::icons::has(name);
@@ -59,12 +70,6 @@ pub(crate) fn command_tile(
             .text(at, egui::Align2::CENTER_CENTER, name, words, ink);
     } else {
         crate::icons::paint_in(ui.painter(), icon(rect.center()), name, ink);
-    }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    if named {
-        response
-    } else {
-        response.on_hover_text(name)
     }
 }
 
@@ -175,7 +180,7 @@ pub(crate) fn sheet_command(
     on_bar: bool,
 ) -> egui::Response {
     let id = ui.scope_id().with(("sheet command", name));
-    let response = ui.interact(rect, id, egui::Sense::click());
+    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
     if response.hovered() {
         super::hover_wash(ui.painter(), rect);
     }
@@ -201,6 +206,35 @@ pub(crate) fn sheet_command(
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     response
+}
+
+/// The mark between two buttons where a dragged command would go, `y` tall.
+pub(crate) fn landing_mark(ui: &egui::Ui, x: f32, y: egui::Rangef) {
+    ui.painter()
+        .vline(x, y, egui::Stroke::new(super::MARK, colours::tool()));
+}
+
+/// A command being dragged, beside the pointer `at`: faint where letting go would not put it on
+/// the bar.
+pub(crate) fn carried_command(ctx: &egui::Context, at: egui::Pos2, name: &str, lands: bool) {
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    egui::Area::new(egui::Id::NULL.with("carried command"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(at + egui::Vec2::splat(CONTROL_PAD))
+        .interactable(false)
+        .show(ctx, |ui| {
+            if !lands {
+                ui.multiply_opacity(super::FAINT);
+            }
+            egui::Frame::popup(ui.style())
+                .corner_radius(CONTROL_RADIUS)
+                .inner_margin(TIGHT_GAP)
+                .show(ui, |ui| {
+                    let size = egui::vec2(command_width(ui, name), BAR_BUTTON_HEIGHT);
+                    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    paint_tile(ui, rect, name, true, colours::text());
+                });
+        });
 }
 
 /// A sheet that unrolls from the bar at `bar`, under it or, when the bar is low in the `window`,

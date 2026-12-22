@@ -7,6 +7,7 @@
 use crate::*;
 use curva_commands::commands::tabs;
 
+mod carry;
 mod choices;
 mod fit;
 mod sheet;
@@ -199,6 +200,8 @@ struct Pressed {
     off: Option<(BarGroup, &'static str)>,
     /// The dots of this group.
     dots: Option<usize>,
+    /// The groups as they were drawn.
+    standing: Vec<carry::Standing>,
 }
 
 impl CommandBar {
@@ -256,6 +259,7 @@ impl Curva {
         if let Some(name) = pressed.run {
             self.run_from_button(name);
         }
+        self.carry_command(ui, bar, &pressed.standing);
         self.command_sheet(ui.ctx(), bar);
     }
 
@@ -278,6 +282,11 @@ impl Curva {
         let at = (left, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
         let place = fit::place(at, &widths, named, false);
         self.bar_group(ui, (BarGroup::Transform, &names, named), &place, pressed);
+        pressed.standing.push(carry::Standing {
+            group: BarGroup::Transform,
+            place,
+            cut: false,
+        });
         left
     }
 
@@ -314,6 +323,11 @@ impl Curva {
                 }
             }
             left = place.span.max + ui_kit::DIVIDER_ROOM;
+            pressed.standing.push(carry::Standing {
+                group: BarGroup::Tab(tab),
+                place,
+                cut: count < shown[index].len(),
+            });
         }
         left - ui_kit::DIVIDER_ROOM
     }
@@ -330,6 +344,10 @@ impl Curva {
             let runs = self.processor.running() == Some(*name);
             let response = ui_kit::command_tile(ui, *rect, name, named, runs);
             ui_checks::note_spot(ui.ctx(), ("bar", *name), *rect);
+            response.dnd_set_drag_payload(carry::Carried {
+                command: name,
+                from: Some(group),
+            });
             if response.clicked() {
                 pressed.run = Some(*name);
             }

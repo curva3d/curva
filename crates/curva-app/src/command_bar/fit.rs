@@ -73,6 +73,8 @@ pub(super) struct GroupPlace {
     pub(super) dots: Option<egui::Rect>,
     /// From its first button to its last, over which its name is centred.
     pub(super) span: egui::Rangef,
+    /// From the top of its buttons to their foot.
+    pub(super) top: egui::Rangef,
 }
 
 /// The places of one group's buttons from `left`, `height` tall at `top`, with dots or without.
@@ -100,6 +102,7 @@ pub(super) fn place(
         buttons,
         dots,
         span: egui::Rangef::new(left, x - TIGHT_GAP),
+        top: egui::Rangef::new(top, top + height),
     }
 }
 

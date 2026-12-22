@@ -2,6 +2,7 @@
 //! icon and full name, and a dot by those on the bar. It closes on Escape, on a click outside or
 //! when a command starts; the pin keeps it open (`docs/specs/ui-frame.md`, step 4).
 
+use super::carry::Carried;
 use super::{BarGroup, CommandTab, TAB_GROUPS};
 use crate::*;
 
@@ -212,17 +213,21 @@ impl Curva {
         (tab, row, columns): (&'static CommandTab, &[&'static str], usize),
         answer: &mut Answer,
     ) {
-        let group = BarGroup::Tab(tab);
         for (place, name) in ui_kit::sheet_places(ui, columns).into_iter().zip(row) {
-            let on_bar = self.settings.bar.has(group, name);
+            let stands = self.settings.bar.group_of(tab, name);
+            let on_bar = stands.is_some();
             let response = ui_kit::sheet_command(ui, place, name, on_bar);
             ui_checks::note_spot(ui.ctx(), ("sheet", *name), place);
+            response.dnd_set_drag_payload(Carried {
+                command: name,
+                from: None,
+            });
             if response.clicked() {
                 answer.run = Some(*name);
             }
             response.context_menu(|ui| {
                 if self.bar_item(ui, on_bar) {
-                    answer.turned = Some((group, *name));
+                    answer.turned = Some((stands.unwrap_or(BarGroup::Tab(tab)), *name));
                 }
             });
         }

@@ -1,7 +1,7 @@
 //! Which commands stand on the bar: the ones Curva starts with, or those the user has chosen for a
 //! group. The choices are kept with the settings, a list for each group that was changed.
 
-use super::{CommandTab, TRANSFORM};
+use super::{CommandTab, TAB_GROUPS, TRANSFORM};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -56,15 +56,36 @@ impl BarChoices {
         self.shown(group).contains(&command)
     }
 
+    /// The group `command`, one of `tab`'s, stands in: its own tab's, Transform or another tab's.
+    pub(crate) fn group_of(&self, tab: &'static CommandTab, command: &str) -> Option<BarGroup> {
+        let others = TAB_GROUPS.iter().flat_map(|group| group.tabs);
+        [BarGroup::Tab(tab), BarGroup::Transform]
+            .into_iter()
+            .chain(others.map(BarGroup::Tab))
+            .find(|group| self.has(*group, command))
+    }
+
     /// Puts `command` at the end of `group`, if it is not there yet.
     pub(crate) fn add(&mut self, group: BarGroup, command: &str) {
-        let mut shown = self.shown(group);
-        if let Some(command) = curva_commands::commands::resolve(command)
-            && !shown.contains(&command.name)
-        {
-            shown.push(command.name);
-            self.set(group, &shown);
+        if !self.has(group, command) {
+            self.insert(group, command, usize::MAX);
         }
+    }
+
+    /// Puts `command` in `group` before the one now at `before`, or at its end when there are
+    /// fewer; one that is in the group already moves there.
+    pub(crate) fn insert(&mut self, group: BarGroup, command: &str, before: usize) {
+        let Some(command) = curva_commands::commands::resolve(command) else {
+            return;
+        };
+        let mut shown = self.shown(group);
+        let mut before = before.min(shown.len());
+        if let Some(now) = shown.iter().position(|name| *name == command.name) {
+            shown.remove(now);
+            before -= usize::from(now < before);
+        }
+        shown.insert(before, command.name);
+        self.set(group, &shown);
     }
 
     /// Takes `command` off `group`.
@@ -98,7 +119,6 @@ impl BarChoices {
 
 #[cfg(test)]
 mod tests {
-    use super::super::TAB_GROUPS;
     use super::*;
 
     #[test]
@@ -115,6 +135,26 @@ mod tests {
         bar.remove(curves, "Helix");
         assert_eq!(bar.shown(curves), before);
         assert_eq!(bar, BarChoices::default(), "and nothing is kept");
+    }
+
+    #[test]
+    fn a_command_moves_along_its_group_and_can_stand_in_another() {
+        let mut bar = BarChoices::default();
+        bar.insert(BarGroup::Transform, "Move", 3);
+        assert_eq!(
+            bar.shown(BarGroup::Transform),
+            ["Copy", "Rotate", "Move", "Scale", "Trim"]
+        );
+        bar.insert(BarGroup::Transform, "Move", 0);
+        assert_eq!(bar, BarChoices::default(), "back where it was");
+        bar.insert(BarGroup::Transform, "Move", 1);
+        assert_eq!(bar, BarChoices::default(), "let go beside itself");
+        let curves = &TAB_GROUPS[0].tabs[0];
+        assert!(bar.group_of(curves, "Helix").is_none());
+        bar.insert(BarGroup::Transform, "Helix", 2);
+        assert_eq!(bar.shown(BarGroup::Transform)[2], "Helix");
+        let stands = bar.group_of(curves, "Helix").unwrap();
+        assert_eq!(stands.name(), TRANSFORM_KEY);
     }
 
     #[test]
