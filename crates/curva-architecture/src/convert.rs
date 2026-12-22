@@ -97,6 +97,65 @@ fn full_circle(c: &NurbsCurve) -> Option<([f64; 3], f64, [f64; 3], [f64; 3])> {
     Some((centre, radius, x, y))
 }
 
+thread_local! {
+    /// The cylinders built so far, by radius and height in metres (their bit patterns). Each size
+    /// is built once, at the origin; every equal cylinder after it is a copy placed on its circle.
+    static CYLINDERS: std::cell::RefCell<Vec<((u64, u64), Body)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A full circle pulled straight out of its plane, as a true cylinder on that circle: the cylinder
+/// of that size is built once per thread and copies are placed on each circle, so equal balusters
+/// cost one build. Returns the solid and whether it is a copy. `None` when the pull is not along the
+/// circle's normal in the circle's turning sense, or the cylinder cannot be made, and the general
+/// path is used.
+fn cylinder_on(
+    centre: [f64; 3],
+    radius: f64,
+    x: [f64; 3],
+    y: [f64; 3],
+    pull: [f64; 3],
+) -> Option<(Body, bool)> {
+    let height = len(pull);
+    if height <= 0.0 {
+        return None;
+    }
+    // y made exactly across x, so the placement is a turn and a move, with nothing stretched.
+    let across = dot(x, y);
+    let y = unit(sub(y, [across * x[0], across * x[1], across * x[2]]));
+    let normal = [
+        x[1] * y[2] - x[2] * y[1],
+        x[2] * y[0] - x[0] * y[2],
+        x[0] * y[1] - x[1] * y[0],
+    ];
+    if len(sub(unit(pull), normal)) > 1e-6 {
+        return None;
+    }
+    let key = (radius.to_bits(), height.to_bits());
+    let cached = CYLINDERS.with(|c| {
+        c.borrow()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, b)| b.clone())
+    });
+    let (local, reused) = match cached {
+        Some(b) => (b, true),
+        None => {
+            let b = Body::cylinder([0.0; 3], radius * MM, height * MM).ok()?;
+            CYLINDERS.with(|c| c.borrow_mut().push((key, b.clone())));
+            (b, false)
+        }
+    };
+    let c = mm(centre);
+    let map = [
+        [x[0], x[1], x[2], 0.0],
+        [y[0], y[1], y[2], 0.0],
+        [normal[0], normal[1], normal[2], 0.0],
+        [c[0], c[1], c[2], 1.0],
+    ];
+    local.transformed(map).ok().map(|solid| (solid, reused))
+}
+
 /// A closed loop of OPO curves as one closed Curva curve. A full circle, as OPO gives it, is a
 /// true circle; anything else is the curves as they are, joined.
 pub fn loop_curve(l: &Loop) -> Result<Curve, KernelError> {
@@ -144,6 +203,18 @@ fn body_with(
         } => {
             if straight && let Some(solid) = straight_faces(b, &[]) {
                 report.straight_cuts += 1;
+                return Ok(Some(solid));
+            }
+            if holes.is_empty()
+                && let [only] = outer.0.as_slice()
+                && let Some((centre, radius, x, y)) = full_circle(only)
+                && let Some((solid, reused)) = cylinder_on(centre, radius, x, y, *direction)
+            {
+                if reused {
+                    report.reused += 1;
+                } else {
+                    report.extrusions += 1;
+                }
                 return Ok(Some(solid));
             }
             let mut curves = vec![loop_curve(outer)?];
@@ -965,6 +1036,22 @@ mod circle_tests {
         let v = solid.volume().expect("volume");
         let want = std::f64::consts::PI * 8.0 * 8.0 * 1000.0;
         assert!((v - want).abs() <= 1e-6 * want, "{v} vs {want}");
+    }
+
+    #[test]
+    fn equal_balusters_are_one_build_and_copies() {
+        // A size no other test uses, so the cache starts empty for it on this thread.
+        let mut report = Report::default();
+        for x in [0.0, 1.0, 2.0] {
+            let baluster = OpoBody::Extrusion {
+                outer: Loop(vec![circle_spline([x, 0.0, 0.0], 0.0123)]),
+                holes: vec![],
+                direction: [0.0, 0.0, 2.0],
+            };
+            body(&baluster, &mut report).expect("builds");
+        }
+        assert_eq!(report.extrusions, 1, "one build");
+        assert_eq!(report.reused, 2, "two copies");
     }
 
     #[test]
