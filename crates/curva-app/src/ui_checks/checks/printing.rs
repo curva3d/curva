@@ -210,6 +210,12 @@ fn plan_print_steps(
         Step::Command("0,0"),
         Step::Command("5000,0"),
         Step::Command(""),
+        // A second wall from the first one's end, so the plan shows a corner join (its pictures
+        // are for looking at by eye; the checks below read the last wall).
+        Step::Command("wall"),
+        Step::Command("5000,0"),
+        Step::Command("5000,3000"),
+        Step::Command(""),
         Step::Wait(6),
         Step::Do("add plan sheets at 1:50 and 1:100", add_sheets),
         Step::Check("Pl1 the wall prints on both plans", wall_on_both_plans),
