@@ -78,25 +78,7 @@ impl Recipe for SectionDraw {
         let away = [-towards[0], -towards[1], 0.0];
         let depth = depth_mm / unit_mm;
 
-        // The line's two ends: a solid beyond either end is cut away, so the drawing spans the line.
-        let end_cuts = [
-            cut_at(first, along),
-            cut_at(last, [-along[0], -along[1], 0.0]),
-        ];
-        // Behind the cut: only what lies on the far side of the line, and nearer than the depth.
-        let behind_cuts = [
-            cut_at(first, along),
-            cut_at(last, [-along[0], -along[1], 0.0]),
-            cut_at(first, away),
-            cut_at(
-                [
-                    first[0] + away[0] * depth,
-                    first[1] + away[1] * depth,
-                    first[2],
-                ],
-                towards,
-            ),
-        ];
+        let (end_cuts, behind_cuts) = cut_planes(first, last, along, away, towards, depth);
 
         let (mut curves, behind) = cut_solids(state, first, towards, &end_cuts, &behind_cuts);
         let cuts = curves.len();
@@ -343,4 +325,34 @@ fn beyond_lines(behind: &[Body], first: Point, away: [f64; 3]) -> Result<Vec<Cur
         }
     }
     Ok(drawn)
+}
+
+/// The clipping planes of a section line: the two ends of the line (a solid beyond either end is
+/// cut away), and behind the cut the same ends, the side away from the viewer, and the depth.
+fn cut_planes(
+    first: Point,
+    last: Point,
+    along: [f64; 3],
+    away: [f64; 3],
+    towards: [f64; 3],
+    depth: f64,
+) -> ([PlaneCut; 2], [PlaneCut; 4]) {
+    let end_cuts = [
+        cut_at(first, along),
+        cut_at(last, [-along[0], -along[1], 0.0]),
+    ];
+    let behind_cuts = [
+        cut_at(first, along),
+        cut_at(last, [-along[0], -along[1], 0.0]),
+        cut_at(first, away),
+        cut_at(
+            [
+                first[0] + away[0] * depth,
+                first[1] + away[1] * depth,
+                first[2],
+            ],
+            towards,
+        ),
+    ];
+    (end_cuts, behind_cuts)
 }
