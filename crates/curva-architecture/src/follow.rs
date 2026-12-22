@@ -55,14 +55,35 @@ pub fn solids_of(doc: &Document, id: u64) -> Vec<Body> {
         .unwrap_or_default()
 }
 
-/// The vertices of a section piece, in order: a line's ends and a polyline's points exactly, and
-/// a curved piece sampled until the sampling converges. The flag says whether it closes.
+/// The vertices of a section piece, in order: a line's ends, a polyline's points and a compound's
+/// pieces' vertices, all exactly, and a curved piece sampled until the sampling converges. The
+/// flag says whether it closes: a closed polyline, or a piece whose last point is its first.
 fn vertices(curve: &Curve) -> (Vec<Point>, bool) {
     match curve {
         Curve::Line { start, end } => (vec![*start, *end], false),
         Curve::Polyline { points, closed } => (points.clone(), *closed),
+        Curve::Compound { segments } => {
+            let mut points: Vec<Point> = Vec::new();
+            for segment in segments {
+                for p in vertices(segment).0 {
+                    if points.last().is_none_or(|q| gap(*q, p) > TOLERANCE) {
+                        points.push(p);
+                    }
+                }
+            }
+            let closed = points.len() > 2 && gap(points[0], points[points.len() - 1]) <= TOLERANCE;
+            if closed {
+                points.pop();
+            }
+            (points, closed)
+        }
         _ => (sampled(curve), true),
     }
+}
+
+/// The distance between two points, in the model's unit.
+fn gap(a: Point, b: Point) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
 }
 
 /// Points along a curved piece, doubling their number until its length stops changing.
