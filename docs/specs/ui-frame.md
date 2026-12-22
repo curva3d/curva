@@ -57,7 +57,7 @@ else. Sizes are in points, at 100% interface size.
 | Panel to panel, and the snapping grid | 14 | 24 |
 | Top row | 38 tall | |
 | Command bar | 64 tall, 6 inside, 8 between groups | 92 |
-| Command line | 102 tall with three past lines, 17 each; 42 folded or with nothing run yet; 14 from the bottom | 128 |
+| Command line | 102 tall with three past lines, 17 each, up to the command bar when dragged; 42 folded or with nothing run yet; 14 from the bottom | 128 |
 | Aids, status pills | 42 tall, 14 from the bottom | 100 |
 | Command line width | 560 | 720 |
 | Open-view tabs | 32 tall, 3 inside, 10 above the command line | |
@@ -169,6 +169,7 @@ these same numbers, and are used as they are here.
 | A place to drop | slide | ease out | The outline moves to the nearest place, and the panels there make room. | 2 |
 | A side turns into icons | slide | ease out | The panels slide off their edge while the icons slide in. The bars use the room. | 8 |
 | F12 hides and brings back the panels | slide | ease out | Each one leaves by its nearest edge, together. | 8 |
+| Focus view | view | ease in and out | Panels and bars leave by their nearest edge in 200 ms while the view takes the window. | 8 |
 | A folder opens | slide | ease out | The rows unroll and the arrow turns. | 2 |
 | A line joins the command line | slide | ease out | The lines roll up by one. | 5 |
 | The command line folds | slide | ease out | It takes its new height. The view tabs ride on top of it. | 5 |
@@ -335,8 +336,12 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - **The last three lines** show above it, in the same panel (the owner, 22 December 2026). A line is what ran
   and what it made: "Wall, 10000 long, Exterior 300". While a command runs, the answers given so far are lines
   too. The newest line is in the main text colour, the older ones in the quiet one, and errors stay red.
-- Clicking a command's line runs it again. Dragging the panel's top edge shows more lines, as a taller bar does
-  now. The arrow at its right folds it to the one row, and Curva remembers that. A new file starts as one row.
+- Clicking a command's line runs it again.
+- **As tall as you like** (the owner, 22 December 2026: "extend the command up as far as I want"). Its top edge drags
+  until the open-view tabs meet the command bar. F2, Rhino's key for the command history, or a double-click on the
+  edge goes between three lines and the full height. The wheel goes back through older lines. A tall one lies over the
+  model, which keeps its place, and it narrows to stay between the side panels. Curva remembers the height.
+- The arrow at its right folds it to the one row, and Curva remembers that. A new file starts as one row.
 - The open-view tabs and the list of suggestions sit above the panel and move with its height. Zoom extents
   leaves the panel's height clear, so the model does not end up behind it.
 - Notices and updates take a line there, as they do now.
@@ -357,14 +362,20 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 
 ![A plan beside the 3D view](ui-frame/side-by-side.webp)
 
-- **6a, the tabs.** With many open, the longest names shorten first and the one in use keeps its own. The views and sheets that are open, each closable, with plus to open another. Today's
+- **6a, the tabs.** The row is never wider than the command line under it (the owner, 22 December
+  2026). When more are open, an arrow at each end goes to the previous or next view, round to the start again, and the
+  row slides to keep the one in use in sight. The wheel slides it without changing the view, Ctrl+PageUp and
+  Ctrl+PageDown do what the arrows do, and right-click closes one or all the others. The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
-- **6b, display style and navigation** at the bottom right, in place of the Display panel. Three buttons, named on
+- **6b, display style and navigation** at the bottom right, in place of the Display panel. Four buttons, named on
   hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
-  (back to the starting view).
+  (back to the starting view), and Focus view (step 8).
 - **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. Curva opens with one
   view, Perspective. The plus offers four views (Top, Perspective, Front, Right) as one tab, and two side by
   side.
+- **6d, dividers in four views.** One each way, and the point where they cross moves both. Each view keeps at least
+  15% of the width and 18% of the height, half way holds a little, and a double-click goes back to halves. The model
+  follows the pointer at once and settles in its new frame in 350 ms.
 - 6a uses saved views once they exist (`layouts-and-views-panels.md` step 1, being built in #1402). Until
   then it lists the standard views and the layouts.
 - **Files:** `sheets.rs`, `viewports.rs` (`pane_rects`), `pane_drawing.rs`, `panels/view_picker.rs`,
@@ -401,20 +412,30 @@ that was a gap in the drawing, not a decision. The working test shows the whole 
 - **Buttons, in today's order:** New layer, New sublayer, Delete; Change object layer, Copy objects to layer;
   Move up, Move down, Move up one parent; Filters, Tools. The two for objects are faint with nothing selected.
 - **Search** under them, with `*` and `?` as now.
-- **Columns:** Name, On, Lock, Colour, Linetype, Print width. The Detail column still comes first while
-  working inside a detail. All fit at 360 wide with a name of 12 letters in a sublayer; the dividers in the
-  header still drag.
+- **Columns** (the owner, 22 December 2026: options were still missing): Name, On, Lock, Colour, Material, Linetype,
+  Print colour, Print width, Section style, New detail on. On a sheet, "Layout on" and "Detail on" come right after
+  the name, and the sheet's and the detail's own colour, print colour and print width come last. These are Rhino 8's
+  columns. Material, print colour, New detail on and the sheet's own values are new in Curva's layers, so the
+  document gets them first; section style is already there and only lacks its column.
+- **The table scrolls sideways** and the names stay in place, with a shade where more is hidden. This replaces today's
+  rule that columns shrink to fit (`fit_columns`). Dividers size a column and a double-click fits it. Right-click on
+  the header shows or hides columns. A click on a heading sorts up, then down, then back to the list's own order.
+- **Several layers at once:** Shift and Ctrl pick more, and a change in one of them changes them all.
+- **Layer states** in Tools: keep every layer's settings under a name, and restore, update or delete it.
 - **A row:** the arrow for sublayers, the circle that makes it current, the name. A click picks the row, a
-  double-click renames it. The layer of the selected object has a thin outline. A layer that is off, or whose
+  double-click renames it. The layer of the selected object is softly lit. A layer that is off, or whose
   parent is off, is faint. The arrows on Linetype and Print width show under the pointer only.
 - **Lists:** linetypes and print widths show a line drawn that way beside the name.
-- **Right-click, filters and tools** keep their entries, plus Rename and Section style on a right-click.
+- **Right-click, filters and tools** keep their entries. Right-click adds New layer, Duplicate layer (with or without
+  its objects), Rename, Change object layer, Copy objects to layer, One layer on, Match another layer, Section style,
+  Expand and Collapse sublayers. Tools adds Layer states, Select all, Invert, One layer on and Columns. Filters adds
+  Selected layers.
 - **Dragging** a layer onto another makes it a sublayer, and onto the header takes it to the top level.
 - Properties has a Layer field that opens the same list, and so does the layer at the bottom left.
 - **Movement:** sublayers fold in 200 ms, and a layer that changes place glides there in 200 ms.
 - **Files:** `panels/layers.rs`, `panels/layer_table.rs`, `panels/layer_tools.rs`.
 - **Tested:** the existing layer checks pass unchanged. Every button, column and menu entry of today is still
-  there. No name or linetype in the sample file is cut at 360 wide.
+  there. The names stay in sight at every scroll position.
 - **Picture:** the working test, Layers.
 
 ### Step 7d: Styles
@@ -472,8 +493,14 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
   bars move over to use the room.
 - F12 hides everything except the model, the open views, the command line and its aids, and the navigation
   buttons. Show panels, at the top right, or F12, brings the rest back as it was.
+- **Focus view** (the owner, 22 December 2026: a view "where everything is hidden to look at the model in focus or quick
+  presentation"). Shift+F12, the last navigation button, or View, Focus View. Curva fills the screen and only the model
+  is left: no panels, bars, command line, grid or selection. A small bar at the bottom names the view, goes to the
+  previous and next open view, changes the display style and leaves. It and the pointer fade after 2 seconds of
+  stillness and return when the pointer moves. The arrow keys, Page Up, Page Down and Space go through the views, so a
+  presenter's remote works. Turning and zooming work as always. Escape brings everything back, the selection too.
 - **Files:** `layout.rs`, `layout/arrange.rs`, `panels/frames.rs`, `panels/title_row.rs`.
-- **Tested:** collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
+- **Tested:** Focus view and Escape return the same window, selection and grid. Collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
   saved layout keeps a collapsed side.
 - **Picture:** `collapsed.webp`.
 
