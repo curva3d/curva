@@ -20,6 +20,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod detail_size;
 mod grips;
 mod history;
 pub use grips::Grip;
