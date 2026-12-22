@@ -52,6 +52,19 @@ impl PlanPages {
         self.slots[pane] = PageCache::default();
     }
 
+    /// The objects of each page shown, one list for each viewport that shows one. An edit's preview is
+    /// held until every one of these contains the edit (live-plans spec §3).
+    pub(crate) fn shown_objects(&self) -> Vec<&[Arc<curva_document::Object>]> {
+        self.slots
+            .iter()
+            .filter_map(|slot| {
+                slot.built
+                    .as_ref()
+                    .map(|built| built.state.objects.as_slice())
+            })
+            .collect()
+    }
+
     /// Whether any page is being built in the background, so the frames keep coming until it is done.
     pub(crate) fn busy(&self) -> bool {
         self.slots.iter().any(|slot| slot.pending.is_some())
