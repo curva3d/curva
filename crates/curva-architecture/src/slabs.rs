@@ -131,13 +131,14 @@ pub fn read_style(values: &Values) -> StyleSettings {
         load_bearing: values.get(LOAD_BEARING_KEY).and_then(Value::as_bool),
     }
 }
+/// The material of a style layer that has none yet. The styles window shows it as "No material".
+pub const NEUTRAL_MATERIAL: &str = "neutral";
+
 /// The layers a slab is built from, as OPO's `layers` setting, when its style is in the document:
 /// the style's layers, each with the slab's own thickness where it has one. `None` when the slab
 /// has no style or the document does not hold it, so the slab keeps the layers it was saved with.
 ///
-/// # Errors
-///
-/// When a layer of the style has no material.
+/// A layer without a material is built with [`NEUTRAL_MATERIAL`].
 pub fn style_layers(
     styles: &[ObjectStyle],
     settings: &StyleSettings,
@@ -153,9 +154,11 @@ pub fn style_layers(
     };
     let mut layers = Vec::new();
     for layer in &style.layers {
-        let material = layer.material.clone().ok_or_else(|| {
-            WallError(format!("layer {} of style {name} has no material", layer.id))
-        })?;
+        // A layer added before it has a material gets the neutral one, not an error.
+        let material = layer
+            .material
+            .clone()
+            .unwrap_or_else(|| NEUTRAL_MATERIAL.to_owned());
         let thickness = settings
             .own
             .get(&layer.id)
@@ -431,14 +434,18 @@ mod tests {
     }
 
     #[test]
-    fn a_style_layer_without_a_material_is_an_error() {
+    fn a_style_layer_without_a_material_is_built_as_neutral() {
         let mut style = slab_style("Default");
         style.layers[0].material = None;
         let settings = StyleSettings {
             style: Some("Default".into()),
             ..StyleSettings::default()
         };
-        assert!(style_layers(&[style], &settings).is_err());
+        let layers = style_layers(&[style], &settings)
+            .expect("no error")
+            .expect("the layers");
+        assert_eq!(layers[0]["material"], json!(NEUTRAL_MATERIAL));
+        assert_eq!(layers[1]["material"], json!("insulation"));
     }
 
     #[test]
