@@ -2,6 +2,11 @@
 //! They are read from the wall and are temporary: they are drawn over the view and never printed
 //! or saved. The length is the plan distance between the wall's two ends; the height is the
 //! wall's own height; the thickness is the total of its layers, which a style may set.
+//!
+//! A click on the length or the height opens a field to type a new value in (Revit-style). For a
+//! length, the end nearer the click moves and the other stays put; walls joined at the moving end
+//! stay joined. Enter applies it as one undo step; Escape cancels. The thickness is not typed: a
+//! wall that follows a style takes it from the style.
 
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
@@ -21,11 +26,38 @@ pub(crate) fn thickness_mm(layers: &[serde_json::Value]) -> f64 {
         * 1000.0
 }
 
+/// The dimension being typed in: which one, of which wall, and the text so far.
+pub(crate) struct DimEdit {
+    pub(crate) pane: usize,
+    pub(crate) wall: u64,
+    pub(crate) kind: DimKind,
+    pub(crate) text: String,
+    /// For a length: the end that moves (nearer the click) and the end that stays put.
+    pub(crate) moving: Point,
+    pub(crate) fixed: Point,
+}
+
+/// Which dimension a label shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DimKind {
+    Length,
+    Height,
+}
+
+/// Where a dimension's label is on screen, and what a click on it starts.
+struct Label {
+    kind: DimKind,
+    text: String,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+}
+
 impl Curva {
-    /// Draws the length, height and thickness of the one selected wall over the view. Nothing is
-    /// drawn for no selection, several objects or an object that is not a wall.
+    /// Draws the length, height and thickness of the one selected wall over the view, and takes
+    /// the typed value when one is being typed in. Nothing is drawn for no selection, several
+    /// objects or an object that is not a wall.
     pub(crate) fn paint_wall_dimensions(
-        &self,
+        &mut self,
         ui: &egui::Ui,
         pane: usize,
         rect: egui::Rect,
@@ -33,6 +65,7 @@ impl Curva {
     ) {
         let selected = self.doc.selection();
         let [only] = selected.as_slice() else {
+            self.frames.dimension_edit = None;
             return;
         };
         let Some(wall) = self.doc.opo_object(*only) else {
@@ -41,11 +74,13 @@ impl Curva {
         if wall.opo_type != WALL_TYPE {
             return;
         }
-        let ends = crate::wall_edit::corners(&self.doc, *only);
+        let wall_id = *only;
+        let ends = crate::wall_edit::corners(&self.doc, wall_id);
         let [a, b] = ends.as_slice() else {
             return;
         };
-        let length = plan_length(*a, *b);
+        let (a, b) = (*a, *b);
+        let length = plan_length(a, b);
         let height = wall
             .values
             .get("unconnected_height")
@@ -63,39 +98,178 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let (Some(start), Some(end)) = (screen(*a), screen(*b)) else {
+        let (Some(start), Some(end)) = (screen(a), screen(b)) else {
             return;
         };
         let painter = ui.painter_at(rect);
         let colour = ui.visuals().text_color();
         let font = egui::FontId::proportional(13.0);
-        let line = egui::Stroke::new(1.0, colour);
-        painter.line_segment([start, end], line);
+        painter.line_segment([start, end], egui::Stroke::new(1.0, colour));
+
         let middle = egui::pos2((start.x + end.x) / 2.0, (start.y + end.y) / 2.0);
-        painter.text(
-            middle + egui::vec2(0.0, -6.0),
-            egui::Align2::CENTER_BOTTOM,
-            format!("Length {:.0} mm", length),
-            font.clone(),
-            colour,
-        );
+        let mut labels = vec![Label {
+            kind: DimKind::Length,
+            text: format!("Length {length:.0} mm"),
+            at: middle + egui::vec2(0.0, -6.0),
+            anchor: egui::Align2::CENTER_BOTTOM,
+        }];
         if let Some(height) = height {
-            painter.text(
-                start + egui::vec2(0.0, -6.0),
-                egui::Align2::LEFT_BOTTOM,
-                format!("Height {:.0} mm", height),
-                font.clone(),
-                colour,
-            );
+            labels.push(Label {
+                kind: DimKind::Height,
+                text: format!("Height {height:.0} mm"),
+                at: start + egui::vec2(0.0, -6.0),
+                anchor: egui::Align2::LEFT_BOTTOM,
+            });
         }
+        // The thickness is read only: a click on it is for the style, in Properties.
         if let Some(thickness) = thickness {
             painter.text(
                 end + egui::vec2(0.0, 8.0),
                 egui::Align2::LEFT_TOP,
-                format!("Thickness {:.0} mm", thickness),
-                font,
+                format!("Thickness {thickness:.0} mm"),
+                font.clone(),
                 colour,
             );
+        }
+
+        for label in labels {
+            self.wall_label(
+                ui,
+                pane,
+                rect,
+                wall_id,
+                (a, b, start, end),
+                length,
+                height,
+                &font,
+                colour,
+                label,
+            );
+        }
+    }
+
+    /// One typed dimension: a click on its label opens the field, and Enter or Escape closes it.
+    #[allow(clippy::too_many_arguments)]
+    fn wall_label(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        wall: u64,
+        ends: (Point, Point, egui::Pos2, egui::Pos2),
+        length: f64,
+        height: Option<f64>,
+        font: &egui::FontId,
+        colour: egui::Color32,
+        label: Label,
+    ) {
+        let (a, b, start, end) = ends;
+        let editing = self
+            .frames
+            .dimension_edit
+            .as_ref()
+            .filter(|e| e.pane == pane && e.wall == wall && e.kind == label.kind)
+            .is_some();
+        if editing {
+            self.typed_dimension(ui, label.at, label.anchor);
+            return;
+        }
+        let painter = ui.painter_at(rect);
+        let galley = painter.text(label.at, label.anchor, &label.text, font.clone(), colour);
+        let id = ui
+            .id()
+            .with(("wall dimension", wall, label.kind == DimKind::Length));
+        let response = ui.interact(galley, id, egui::Sense::click());
+        if response.clicked() {
+            let pointer = response.interact_pointer_pos().unwrap_or(label.at);
+            // The end nearer the click moves; the other stays put.
+            let near_start = pointer.distance(start) <= pointer.distance(end);
+            let (moving, fixed) = if label.kind == DimKind::Length {
+                if near_start { (a, b) } else { (b, a) }
+            } else {
+                (a, b)
+            };
+            let text = match label.kind {
+                DimKind::Length => format!("{length:.0}"),
+                DimKind::Height => format!("{:.0}", height.unwrap_or(0.0)),
+            };
+            self.frames.dimension_edit = Some(DimEdit {
+                pane,
+                wall,
+                kind: label.kind,
+                text,
+                moving,
+                fixed,
+            });
+        }
+    }
+
+    /// The field a dimension is typed in, at the label's place. Enter applies the value as one
+    /// undo step; Escape leaves the dimension as it was.
+    fn typed_dimension(&mut self, ui: &egui::Ui, at: egui::Pos2, anchor: egui::Align2) {
+        let field = egui::Rect::from_min_size(
+            if anchor == egui::Align2::CENTER_BOTTOM {
+                at - egui::vec2(50.0, 16.0)
+            } else {
+                at - egui::vec2(0.0, 16.0)
+            },
+            egui::vec2(100.0, 18.0),
+        );
+        let Some(edit) = self.frames.dimension_edit.as_mut() else {
+            return;
+        };
+        let response = ui.put(field, egui::TextEdit::singleline(&mut edit.text));
+        response.request_focus();
+        let (enter, escape) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        if escape {
+            self.frames.dimension_edit = None;
+        } else if enter {
+            if let Some(edit) = self.frames.dimension_edit.take() {
+                self.apply_dimension(edit);
+            }
+        }
+    }
+
+    /// Applies a typed dimension to the wall: a length moves the end that was nearer the click,
+    /// and a height sets the wall's own height. Each is one undo step.
+    fn apply_dimension(&mut self, edit: DimEdit) {
+        let Ok(value) = edit.text.trim().parse::<f64>() else {
+            return;
+        };
+        if !value.is_finite() || value <= 0.0 {
+            return;
+        }
+        match edit.kind {
+            DimKind::Length => {
+                let (dx, dy) = (
+                    edit.moving[0] - edit.fixed[0],
+                    edit.moving[1] - edit.fixed[1],
+                );
+                let len = dx.hypot(dy);
+                if len <= f64::EPSILON {
+                    return;
+                }
+                let to = [
+                    edit.fixed[0] + dx / len * value,
+                    edit.fixed[1] + dy / len * value,
+                    edit.moving[2],
+                ];
+                crate::wall_edit::CornerDrag::start(edit.moving)
+                    .drag_to(to)
+                    .commit(&mut self.doc);
+            }
+            DimKind::Height => {
+                let metres = value / 1000.0;
+                self.doc.edit_opo(edit.wall, |wall| {
+                    wall.values
+                        .insert("unconnected_height".to_owned(), serde_json::json!(metres));
+                });
+            }
         }
     }
 }
