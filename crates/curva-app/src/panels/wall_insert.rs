@@ -4,7 +4,7 @@
 //! Properties comes to the front, and the tab that was showing comes back when the command ends
 //! or is cancelled.
 
-use super::opo_properties::{WallEdit, WallRows, draw_wall_rows};
+use super::opo_properties::{FlipRow, WallEdit, WallRows, draw_wall_rows};
 use crate::layout::Piece;
 use crate::*;
 use curva_architecture::wall_types::{total_thickness, wall_type_layers};
@@ -164,7 +164,11 @@ impl Curva {
                 alignment: value("Alignment")
                     .and_then(|v| Alignment::named(&v))
                     .unwrap_or_default(),
-                show_flip: false,
+                offset_mm: value("Offset").and_then(|v| v.parse().ok()),
+                flip: match value("Flip") {
+                    Some(v) => FlipRow::Switch(v == "Yes"),
+                    None => FlipRow::Hidden,
+                },
                 base_offset_mm: value("BaseOffset")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0.0),
@@ -185,6 +189,10 @@ impl Curva {
                     }
                     WallEdit::BaseOffset(mm) => answers.push(format!("BaseOffset={mm}")),
                     // The command shows Flip as its own switch, so the shared button is not used here.
+                    WallEdit::Offset(mm) => answers.push(format!("Offset={mm}")),
+                    WallEdit::SetFlip(on) => {
+                        answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
+                    }
                     WallEdit::Flip => {}
                 }
             }
@@ -196,7 +204,7 @@ impl Curva {
                 !(shared
                     && (matches!(
                         row.option.as_str(),
-                        "Type" | "Height" | "Alignment" | "BaseOffset"
+                        "Type" | "Height" | "Alignment" | "BaseOffset" | "Offset" | "Flip"
                     ) || row.label == "Total thickness"))
             })
             .collect();

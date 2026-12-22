@@ -432,8 +432,19 @@ pub(crate) struct WallRows {
     pub height_by_level: bool,
     pub alignment: Alignment,
     pub base_offset_mm: f64,
-    /// Whether the rows show a Flip button, which swaps the wall's layers over.
-    pub show_flip: bool,
+    /// The command's Offset, in millimetres, which moves its drawn line. `None` for a selected wall.
+    pub offset_mm: Option<f64>,
+    /// How the Flip row shows: not at all, as a button that flips a selected wall's layers, or as
+    /// the command's switch with its current value.
+    pub flip: FlipRow,
+}
+
+/// How the shared rows show Flip.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlipRow {
+    Hidden,
+    Button,
+    Switch(bool),
 }
 
 /// A change the shared rows report, for the caller to apply to its own wall or command.
@@ -443,7 +454,11 @@ pub(crate) enum WallEdit {
     Height(f64),
     Alignment(Alignment),
     BaseOffset(f64),
+    Offset(f64),
+    /// The Flip button: swap a selected wall's layers over.
     Flip,
+    /// The command's Flip switch, set to a value.
+    SetFlip(bool),
 }
 
 /// Draws the wall rows in the command's order: Style, Total thickness, Height, Alignment and Base
@@ -455,6 +470,13 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
     let mut offset = rows.base_offset_mm;
     let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
     let mut flip_clicked = false;
+    let mut command_offset = rows.offset_mm.unwrap_or(0.0);
+    let mut offset_move_changed = false;
+    let mut flip_switch = match rows.flip {
+        FlipRow::Switch(on) => Some(on),
+        _ => None,
+    };
+    let mut flip_switch_changed = false;
     let mut style_pick = None;
     let mut alignment_pick = None;
     let current = rows.alignment;
@@ -519,10 +541,29 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
         let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
         offset_changed = ui.add(drag).changed();
         ui.end_row();
-        if rows.show_flip {
-            ui.label("Flip");
-            flip_clicked = ui.button("Flip layers").clicked();
+        if rows.offset_mm.is_some() {
+            ui.label("Offset");
+            let drag = egui::DragValue::new(&mut command_offset)
+                .speed(10.0)
+                .suffix(" mm");
+            offset_move_changed = ui.add(drag).changed();
             ui.end_row();
+        }
+        match rows.flip {
+            FlipRow::Hidden => {}
+            FlipRow::Button => {
+                ui.label("Flip");
+                flip_clicked = ui.button("Flip layers").clicked();
+                ui.end_row();
+            }
+            FlipRow::Switch(_) => {
+                ui.label("Flip");
+                if let Some(on) = flip_switch.as_mut() {
+                    let text = if *on { "On" } else { "Off" };
+                    flip_switch_changed = crate::ui_kit::toggle(ui, on, text).changed();
+                }
+                ui.end_row();
+            }
         }
     });
 
@@ -542,8 +583,14 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
     if offset_changed {
         edits.push(WallEdit::BaseOffset(offset));
     }
+    if offset_move_changed {
+        edits.push(WallEdit::Offset(command_offset));
+    }
     if flip_clicked {
         edits.push(WallEdit::Flip);
+    }
+    if flip_switch_changed && let Some(on) = flip_switch {
+        edits.push(WallEdit::SetFlip(on));
     }
     edits
 }
@@ -570,7 +617,8 @@ impl Curva {
             height_mm: settings.height,
             height_by_level: set_by_level(&self.doc.state().levels, opo, "unconnected_height"),
             alignment: settings.alignment,
-            show_flip: true,
+            offset_mm: None,
+            flip: FlipRow::Button,
             base_offset_mm: opo
                 .values
                 .get("base_offset")
@@ -593,6 +641,7 @@ impl Curva {
                 WallEdit::Alignment(alignment) => {
                     set_wall_alignment(&mut self.doc, id, alignment);
                 }
+                WallEdit::Offset(_) | WallEdit::SetFlip(_) => {}
                 WallEdit::Flip => {
                     curva_commands::recipe::flip_wall_layers(&mut self.doc, id);
                 }
