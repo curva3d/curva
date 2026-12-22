@@ -5,6 +5,7 @@
 
 use super::layer_tools::name_matches;
 use crate::*;
+use curva_document::LayoutClip;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
@@ -29,6 +30,8 @@ pub(crate) struct LayoutsUi {
     shut: BTreeSet<String>,
     /// The layout whose delete is waiting for an answer (spec §3: Delete asks once).
     asked_delete: Option<u64>,
+    /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
+    clip: Option<LayoutClip>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard.
@@ -57,6 +60,10 @@ enum Asked {
     Fold(String),
     /// A copy of a layout: its details left out, or with their views copied too.
     Duplicate(u64, bool),
+    /// A layout copied to the clipboard.
+    CopyToClip(u64),
+    /// The clipboard's layout pasted in as a new sheet.
+    Paste,
     NewFolder,
 }
 
@@ -120,6 +127,10 @@ impl Curva {
                             }
                         }
                     });
+                }
+                let clip_held = self.frames.layouts_ui.clip.is_some();
+                if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
+                    asked = Some(Asked::Paste);
                 }
             });
         });
@@ -389,6 +400,7 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.copy_to_clip", Asked::CopyToClip(id)),
                 ("ui.layouts.duplicate", Asked::Duplicate(id, false)),
                 ("ui.layouts.duplicate_views", Asked::Duplicate(id, true)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
@@ -445,6 +457,14 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "CopyLayout");
             }
             Asked::Delete(Row::Layout(id)) => self.frames.layouts_ui.asked_delete = Some(id),
+            Asked::CopyToClip(id) => self.frames.layouts_ui.clip = self.doc.clip_layout(id),
+            Asked::Paste => {
+                if let Some(clip) = self.frames.layouts_ui.clip.clone() {
+                    self.undoable(|doc| {
+                        doc.paste_layout(&clip);
+                    });
+                }
+            }
             Asked::Duplicate(id, with_views) => {
                 let name = self
                     .doc

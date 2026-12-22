@@ -67,6 +67,7 @@ impl Curva {
             self.new_folder();
         }
         let mut shown: Option<String> = None;
+        let mut maximise = false;
         let mut action: Option<RowAction> = None;
         for (heading, rows) in groups {
             ui.strong(if heading.is_empty() {
@@ -87,8 +88,12 @@ impl Curva {
                     // A row is dragged onto a sheet, and a click shows its view.
                     let line = self.view_line(row);
                     let id = ui.id().with(("view row", row.name.clone()));
+                    let placed = !row.placed_on.is_empty();
                     ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
-                        ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
+                        ui_kit::list_row(ui, false, false, |ui| {
+                            ui_kit::placed_mark(ui, placed);
+                            ui_kit::row_words(ui, line)
+                        })
                     })
                     .inner
                 };
@@ -143,7 +148,11 @@ impl Curva {
                         }
                     });
                 });
-                if response.clicked() && !renaming {
+                if response.double_clicked() && !renaming {
+                    // A double-click shows the view and fills the viewport with it (spec §2.2).
+                    shown = Some(row.name.clone());
+                    maximise = true;
+                } else if response.clicked() && !renaming {
                     shown = Some(row.name.clone());
                 }
             }
@@ -167,6 +176,9 @@ impl Curva {
         self.ask_delete(ui);
         if let Some(name) = shown {
             self.show_view_row(&name);
+            if maximise {
+                self.maximised = Some(self.active);
+            }
         }
         self.clone_controls(ui);
     }

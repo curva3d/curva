@@ -121,6 +121,39 @@ pub(crate) fn row_words(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
     ui.add(egui::Label::new(words).selectable(false).truncate());
 }
 
+/// The diameter of a row's placed mark, in points.
+const MARK_SIZE: f32 = 8.0;
+
+/// A row's placed mark: a filled dot when the view is on a sheet, a hollow ring when it is not
+/// (spec §2.2). It takes a small square at the start of the row.
+pub(crate) fn placed_mark(ui: &mut egui::Ui, placed: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(MARK_SIZE, MARK_SIZE), egui::Sense::hover());
+    let at = rect.center();
+    let radius = mark_radius();
+    if placed {
+        ui.painter().circle_filled(at, radius, colours::accent());
+    } else {
+        ui.painter()
+            .circle_stroke(at, radius, colours::accent_line(LINE));
+    }
+}
+
+/// The radius of a placed mark: half its diameter.
+fn mark_radius() -> f32 {
+    MARK_SIZE / 2.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MARK_SIZE, mark_radius};
+
+    #[test]
+    fn a_placed_mark_is_a_dot_of_half_its_size_as_a_radius() {
+        assert_eq!(mark_radius(), MARK_SIZE / 2.0);
+        assert!(MARK_SIZE > 0.0);
+    }
+}
+
 /// Words at the right end of a [`list_row`], dropped when there is no room.
 pub(crate) fn row_end(ui: &mut egui::Ui, words: impl Into<egui::WidgetText>) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
