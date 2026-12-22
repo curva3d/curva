@@ -1,5 +1,5 @@
-//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
-//! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
+﻿//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
+//! perimeter (spec `visualarq-documentation.md` Â§2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Text};
@@ -10,6 +10,8 @@ use std::sync::Arc;
 /// The user text keys of a space's label: the outline it names, and the space's name.
 pub const OUTLINE_KEY: &str = ".curva.va.space.outline";
 pub const NAME_KEY: &str = ".curva.va.space.name";
+pub const HEIGHT_KEY: &str = ".curva.va.space.height";
+pub const LEVEL_KEY: &str = ".curva.va.space.level";
 
 /// The area inside a closed outline in its plane, in the outline's own units squared.
 #[must_use]
