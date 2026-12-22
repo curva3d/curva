@@ -1419,6 +1419,7 @@ prompt.sectionline.reference = Reference of the section, such as A
 prompt.sectionline.side = Click the side to look at, or type a depth
 done.sectionline = Section line {0} added.
 error.sectionline = A section line needs at least two points
+error.sectionline.runs_back = A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.
 error.sectionline.taken = The reference {0} is already used by another section line
 prompt.dimarclength.arc = Select an arc
 prompt.dimarclength.first = First point on the arc to measure from

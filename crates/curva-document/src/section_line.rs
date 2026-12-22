@@ -10,6 +10,7 @@ use crate::Document;
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::clipping::PlaneCut;
 use crate::marker_sheet::{MarkerSheet, Placement};
+use curva_kernel::hidden::DrawnLine;
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
@@ -65,6 +66,21 @@ pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3],
 /// Why a section line cannot be drawn: a piece runs back over an earlier one across the view.
 pub const RUNS_BACK: &str = "A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.";
 
+/// Why a section view cannot be drawn: its line runs back over itself, or the drawing failed.
+#[derive(Debug)]
+pub enum SectionDrawingError {
+    /// A piece runs back over an earlier one across the view (`RUNS_BACK`).
+    RunsBack,
+    /// The drawing of a region failed.
+    Kernel(curva_kernel::KernelError),
+}
+
+impl From<curva_kernel::KernelError> for SectionDrawingError {
+    fn from(error: curva_kernel::KernelError) -> Self {
+        Self::Kernel(error)
+    }
+}
+
 /// Below this, two positions along the view's width are the same.
 const SPAN_EPSILON: f64 = 1e-9;
 
@@ -117,6 +133,13 @@ fn section_pieces(points: &[Point], flip: bool) -> Result<Vec<Piece>, &'static s
         });
     }
     Ok(pieces)
+}
+
+/// Whether a section line through `points` cannot be drawn: a piece runs back over an earlier one
+/// across the view (`RUNS_BACK`). A command checks this before it makes the line.
+#[must_use]
+pub fn runs_back(points: &[Point]) -> bool {
+    section_pieces(points, false).is_err()
 }
 
 /// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
@@ -346,30 +369,24 @@ impl Document {
             .collect())
     }
 
-    /// The lines of a section view's drawing that lie in a joint between two of its regions, where
-    /// pieces meet, are left out: a wall crossing a jog has no line at the jog. Other lines stay.
+    /// The positions along the view's right axis where two regions of a section view meet: where
+    /// one piece's end meets another piece's start or end. Empty for a line with one region.
     #[must_use]
-    pub(crate) fn without_joint_lines(&self, view: u64, curves: Vec<Curve>) -> Vec<Curve> {
+    pub(crate) fn section_joints(&self, view: u64) -> Vec<f64> {
         let Some(line) = self
             .state
             .section_lines
             .iter()
             .find(|l| l.view == Some(view))
         else {
-            return curves;
+            return Vec::new();
         };
         let Some(points) = self.section_points(line.object) else {
-            return curves;
+            return Vec::new();
         };
-        let (Ok(pieces), Some((_, [_, right, _], _))) = (
-            section_pieces(&points, line.flip),
-            section_frame(&points, line.flip),
-        ) else {
-            return curves;
+        let Ok(pieces) = section_pieces(&points, line.flip) else {
+            return Vec::new();
         };
-        let front = points[0];
-        let across = |p: Point| (p[0] - front[0]) * right[0] + (p[1] - front[1]) * right[1];
-        // A joint is a position where one piece's end meets another piece's start or end.
         let mut joints: Vec<f64> = Vec::new();
         for p in &pieces {
             for q in &pieces {
@@ -380,18 +397,61 @@ impl Document {
                 }
             }
         }
-        curves
+        joints
+    }
+
+    /// The drawing of a section view: `draw` makes the lines of one region's cut, seen from `look`
+    /// (a parallel view, as the section is), and the drawing is what each region shows, all in the
+    /// view's frame. Lines that lie in a joint between two regions are left out, so a wall crossing
+    /// a jog has no line at the jog. A line with one region is `draw` of its one cut, unchanged.
+    pub(crate) fn section_drawing(
+        &self,
+        view: u64,
+        look: &curva_kernel::hidden::View,
+        draw: &dyn Fn(&[PlaneCut]) -> Result<Vec<DrawnLine>, curva_kernel::KernelError>,
+    ) -> Result<Vec<DrawnLine>, SectionDrawingError> {
+        let regions = self
+            .section_regions(view)
+            .map_err(|_| SectionDrawingError::RunsBack)?;
+        let mut lines = Vec::new();
+        for cuts in &regions {
+            lines.extend(draw(cuts)?);
+        }
+        let joints = self.section_joints(view);
+        if joints.is_empty() {
+            return Ok(lines);
+        }
+        // For a parallel view a point's horizontal position is its position along `look.right`,
+        // less the eye's. The joints are along the section's right axis from its first point.
+        let Some(points) = self
+            .state
+            .section_lines
+            .iter()
+            .find(|l| l.view == Some(view))
+            .and_then(|l| self.section_points(l.object))
+        else {
+            return Ok(lines);
+        };
+        let front = points[0];
+        let offset = (front[0] - look.eye[0]) * look.right[0]
+            + (front[1] - look.eye[1]) * look.right[1]
+            + (front[2] - look.eye[2]) * look.right[2];
+        let joints_in_view: Vec<f64> = joints.iter().map(|j| j + offset).collect();
+        Ok(lines
             .into_iter()
-            .filter(|curve| {
-                let Ok(on) = curve.control_points() else {
+            .filter(|line| {
+                let Ok(on) = line.curve.control_points() else {
                     return true;
                 };
-                let in_joint = on
-                    .iter()
-                    .all(|&p| joints.iter().any(|&j| (across(p) - j).abs() < SPAN_EPSILON));
-                !(in_joint && !on.is_empty())
+                let in_joint = !on.is_empty()
+                    && on.iter().all(|p| {
+                        joints_in_view
+                            .iter()
+                            .any(|j| (p[0] - j).abs() < SPAN_EPSILON)
+                    });
+                !in_joint
             })
-            .collect()
+            .collect())
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -908,19 +968,60 @@ mod tests {
     #[test]
     fn a_wall_crossing_a_jog_has_no_line_at_the_jog() {
         let (doc, view) = jog_doc();
-        let at_jog = curva_kernel::Curve::polyline(
-            vec![[4000.0, -1000.0, 0.0], [4000.0, 1000.0, 0.0]],
-            false,
-        )
-        .expect("a line");
-        let elsewhere = curva_kernel::Curve::polyline(
-            vec![[2000.0, -1000.0, 0.0], [2000.0, 1000.0, 0.0]],
-            false,
-        )
-        .expect("a line");
-        let kept = doc.without_joint_lines(view, vec![at_jog, elsewhere]);
-        assert_eq!(kept.len(), 1, "only the line away from the jog stays");
-        assert_eq!(kept[0].control_points().expect("points")[0][0], 2000.0);
+        // Each region draws the same two lines: one at the jog (x 4000), one away from it (x 2000).
+        let drawn = doc
+            .section_drawing(view, &parallel_look(), &|_| {
+                Ok(vec![drawn_line_at(4000.0), drawn_line_at(2000.0)])
+            })
+            .expect("a drawing");
+        // Two regions, each showing the line away from the jog; the line at the jog is left out.
+        assert_eq!(drawn.len(), 2);
+        for line in &drawn {
+            let x = line.curve.control_points().expect("points")[0][0];
+            assert!((x - 2000.0).abs() < 1e-9, "a line at the jog was drawn");
+        }
+    }
+
+    #[test]
+    fn a_line_with_one_piece_draws_its_one_cut_unchanged() {
+        let (doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        let calls = std::cell::Cell::new(0);
+        let drawn = doc
+            .section_drawing(view, &parallel_look(), &|cuts| {
+                calls.set(calls.get() + 1);
+                assert_eq!(cuts, doc.section_cut(view).as_slice());
+                Ok(vec![drawn_line_at(1000.0)])
+            })
+            .expect("a drawing");
+        assert_eq!(calls.get(), 1, "one region, drawn once");
+        assert_eq!(drawn.len(), 1, "nothing is left out without a joint");
+    }
+
+    /// The view the jog tests draw from: parallel, looking along +y, with x across.
+    fn parallel_look() -> curva_kernel::hidden::View {
+        curva_kernel::hidden::View {
+            eye: [0.0, -10000.0, 0.0],
+            forward: [0.0, 1.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            parallel: true,
+        }
+    }
+
+    /// A drawn line standing up at position `x` across the view.
+    fn drawn_line_at(x: f64) -> curva_kernel::hidden::DrawnLine {
+        curva_kernel::hidden::DrawnLine {
+            curve: curva_kernel::Curve::polyline(vec![[x, -1000.0, 0.0], [x, 1000.0, 0.0]], false)
+                .expect("a line"),
+            visible: true,
+            kind: curva_kernel::hidden::LineKind::Curve,
+            source: 0,
+        }
     }
 
     #[test]
