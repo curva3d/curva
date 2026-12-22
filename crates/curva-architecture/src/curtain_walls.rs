@@ -243,9 +243,96 @@ fn evaluate_path(
     }
     let mut inputs = Map::new();
     inputs.insert("surface".to_owned(), surface);
+    // The bays the user changed (glass, solid or nothing) are the stick's `overrides` slot, which
+    // the engine reads as edits of its cells.
+    inputs.insert("overrides".to_owned(), bay_overrides(values));
     stick
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
+}
+
+/// The bay classes of a curtain wall: one `{"bay", "storey", "class"}` for each cell the user has
+/// changed. `bay` counts from the start of the run (0 is the first), `storey` from the bottom (0 is
+/// the bottom). `class` is `vision` (glass), `spandrel` (solid) or `empty` (nothing).
+pub const BAY_CLASSES: &str = "bay_classes";
+
+/// One changed cell of a curtain wall.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BayClass {
+    /// The bay, counted from the start of the run.
+    pub bay: u32,
+    /// The storey, counted from the bottom.
+    pub storey: u32,
+    /// `vision`, `spandrel` or `empty`.
+    pub class: String,
+}
+
+/// The classes the user has set, read back from a curtain wall's values.
+#[must_use]
+pub fn bay_classes(values: &Map<String, Value>) -> Vec<BayClass> {
+    values
+        .get(BAY_CLASSES)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some(BayClass {
+                bay: u32::try_from(entry.get("bay")?.as_u64()?).ok()?,
+                storey: u32::try_from(entry.get("storey")?.as_u64()?).ok()?,
+                class: entry.get("class")?.as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Sets the classes of some cells in a curtain wall's values: a cell already set is replaced, the
+/// others are kept. Each cell appears once, in bay then storey order.
+pub fn set_bay_classes(values: &mut Map<String, Value>, changes: &[BayClass]) {
+    let mut all = bay_classes(values);
+    for change in changes {
+        all.retain(|c| (c.bay, c.storey) != (change.bay, change.storey));
+        all.push(change.clone());
+    }
+    all.sort_by_key(|c| (c.bay, c.storey));
+    let entries: Vec<Value> = all
+        .into_iter()
+        .map(|c| json!({"bay": c.bay, "storey": c.storey, "class": c.class}))
+        .collect();
+    values.insert(BAY_CLASSES.to_owned(), Value::Array(entries));
+}
+
+/// The changed cells as the engine's `overrides`: each edit names its cell by the engine's id,
+/// `c{bay}.{storey}`, and gives its class.
+#[must_use]
+pub fn bay_overrides(values: &Map<String, Value>) -> Value {
+    Value::Array(
+        bay_classes(values)
+            .into_iter()
+            .map(|c| json!({"cell": format!("c{}.{}", c.bay, c.storey), "cls": c.class}))
+            .collect(),
+    )
+}
+
+/// Removes the changed cells that no longer exist, when the number of bays and storeys is known,
+/// and returns them, so the command can say which were dropped. A changed cell is kept by its
+/// index, so a change in height keeps the bays and storeys that are still there.
+pub fn drop_missing_bays(
+    values: &mut Map<String, Value>,
+    bays: u32,
+    storeys: u32,
+) -> Vec<BayClass> {
+    let all = bay_classes(values);
+    let (kept, dropped): (Vec<_>, Vec<_>) = all
+        .into_iter()
+        .partition(|c| c.bay < bays && c.storey < storeys);
+    if !dropped.is_empty() {
+        let entries: Vec<Value> = kept
+            .into_iter()
+            .map(|c| json!({"bay": c.bay, "storey": c.storey, "class": c.class}))
+            .collect();
+        values.insert(BAY_CLASSES.to_owned(), Value::Array(entries));
+    }
+    dropped
 }
 
 /// OPO's plan at the middle of the wall's height, in the model's frame, as the plan draws it: one
@@ -991,5 +1078,75 @@ mod tests {
         let leaning = glazing(upright.clone(), "front", 10.0);
         // 2700 mm at 10 degrees is about 470 mm of shift at the top.
         assert!(across(&leaning) - across(&upright) > 200.0);
+    }
+}
+
+#[cfg(test)]
+mod bay_tests {
+    use super::*;
+
+    fn change(bay: u32, storey: u32, class: &str) -> BayClass {
+        BayClass {
+            bay,
+            storey,
+            class: class.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_changed_cell_is_stored_once_and_read_back_in_order() {
+        let mut values = Map::new();
+        set_bay_classes(
+            &mut values,
+            &[change(2, 0, "spandrel"), change(0, 1, "empty")],
+        );
+        set_bay_classes(&mut values, &[change(2, 0, "empty")]);
+        assert_eq!(
+            bay_classes(&values),
+            vec![change(0, 1, "empty"), change(2, 0, "empty")],
+            "the cell set again is replaced, and the list is in bay order"
+        );
+    }
+
+    #[test]
+    fn each_changed_cell_becomes_an_engine_override_with_its_cell_id() {
+        let mut values = Map::new();
+        set_bay_classes(&mut values, &[change(1, 2, "spandrel")]);
+        assert_eq!(
+            bay_overrides(&values),
+            json!([{"cell": "c1.2", "cls": "spandrel"}])
+        );
+    }
+
+    #[test]
+    fn a_wall_with_no_changes_passes_an_empty_override_list() {
+        assert_eq!(bay_overrides(&Map::new()), json!([]));
+    }
+
+    #[test]
+    fn cells_past_the_new_count_are_dropped_and_the_others_keep_their_index() {
+        let mut values = Map::new();
+        set_bay_classes(
+            &mut values,
+            &[
+                change(0, 0, "empty"),
+                change(3, 0, "spandrel"),
+                change(1, 2, "spandrel"),
+            ],
+        );
+        let dropped = drop_missing_bays(&mut values, 3, 3);
+        assert_eq!(dropped, vec![change(3, 0, "spandrel")]);
+        assert_eq!(
+            bay_classes(&values),
+            vec![change(0, 0, "empty"), change(1, 2, "spandrel")]
+        );
+    }
+
+    #[test]
+    fn nothing_is_dropped_while_the_count_still_holds_every_cell() {
+        let mut values = Map::new();
+        set_bay_classes(&mut values, &[change(1, 1, "vision")]);
+        assert!(drop_missing_bays(&mut values, 4, 4).is_empty());
+        assert_eq!(bay_classes(&values), vec![change(1, 1, "vision")]);
     }
 }
