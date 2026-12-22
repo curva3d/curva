@@ -6,9 +6,10 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
+use curva_document::ObjectStyle;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH, StyleRef};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
@@ -18,6 +19,9 @@ const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
 const ROLL: &str = "Roll";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
+/// The style the member takes its section from, and the named size of that style.
+const STYLE: &str = "Style";
+const SIZE: &str = "Size";
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -58,6 +62,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(TO_LEVEL_ABOVE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::name(STYLE, ""),
+    OptionDef::name(SIZE, ""),
     OptionDef::undo(),
 ];
 
@@ -67,11 +73,13 @@ const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Top"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::name(STYLE, ""),
+    OptionDef::name(SIZE, ""),
     OptionDef::undo(),
 ];
 
 /// The section the options ask for, in OPO's terms. A name not in the lists keeps `default`'s.
-fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
+fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section {
     let typed_profile = cx.name(PROFILE);
     let profile = PROFILES
         .iter()
@@ -87,19 +95,79 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
                 .find(|(name, _)| name.eq_ignore_ascii_case(default))
         })
         .map_or(("centre", "centre"), |(_, pair)| *pair);
+    // A named size of the style, when the options name one, gives the width and depth; otherwise
+    // the typed numbers do.
+    let (width, depth) =
+        named_size(cx, member).unwrap_or((cx.number(WIDTH) * unit, cx.number(DEPTH) * unit));
     Section {
         profile,
-        width: cx.number(WIDTH) * unit,
-        depth: cx.number(DEPTH) * unit,
+        width,
+        depth,
         justification_h,
         justification_v,
         roll: cx.number(ROLL),
     }
 }
 
-/// The profile and justification choices, for the options that have a list.
-fn choices(option: &str) -> Option<Vec<String>> {
+/// The style of this member's kind that the `Style` option names, if the document has it.
+fn style_named(cx: &Context<'_>, member: &str) -> Option<ObjectStyle> {
+    let name = cx.name(STYLE);
+    if name.is_empty() {
+        return None;
+    }
+    cx.doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == member && s.name == name)
+        .cloned()
+}
+
+/// The width and depth in millimetres of the named size the options ask for, when the style has it.
+fn named_size(cx: &Context<'_>, member: &str) -> Option<(f64, f64)> {
+    let size = cx.name(SIZE);
+    if size.is_empty() {
+        return None;
+    }
+    style_named(cx, member)?
+        .sizes
+        .iter()
+        .find(|s| s.name == size)
+        .map(|s| (s.width, s.height))
+}
+
+/// The style an object made now takes: the style the options name, with the named size when the
+/// style has it, and `Other` (no size) otherwise.
+fn style_ref(cx: &Context<'_>, member: &str) -> Option<StyleRef> {
+    let style = style_named(cx, member)?;
+    let wanted = cx.name(SIZE);
+    let size = style
+        .sizes
+        .iter()
+        .any(|s| s.name == wanted)
+        .then_some(wanted);
+    Some(StyleRef {
+        name: style.name,
+        size,
+    })
+}
+
+/// The profile and justification choices, for the options that have a list; the styles of this
+/// member's kind for `Style`; and the named sizes of the style named by `Style` for `Size`.
+fn choices(cx: &Context<'_>, member: &str, option: &str) -> Option<Vec<String>> {
     match option {
+        STYLE => Some(
+            cx.doc
+                .object_styles()
+                .iter()
+                .filter(|s| s.kind == member)
+                .map(|s| s.name.clone())
+                .collect(),
+        ),
+        SIZE => Some(
+            style_named(cx, member)
+                .map(|s| s.sizes.into_iter().map(|z| z.name).collect())
+                .unwrap_or_default(),
+        ),
         PROFILE => Some(PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()),
         JUSTIFICATION => Some(
             JUSTIFICATIONS
@@ -120,8 +188,8 @@ impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices(cx, "column", option)
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -134,6 +202,8 @@ impl Recipe for Column {
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
+            STYLE,
+            SIZE,
         ];
         vec![StepDef::point("prompt.column.start").offering(&offered)]
     }
@@ -157,12 +227,14 @@ impl Recipe for Column {
             _ => cx.number(HEIGHT),
         };
         let top = [base[0], base[1], base[2] + height];
-        let values = section(cx, unit, "Centre").values();
+        let sec = section(cx, unit, "Centre", "column");
+        let values = sec.values();
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
-            // The plan outline of the column, as a curve, so the preview shows in plan too.
-            let (w, d) = (cx.number(WIDTH) / 2.0, cx.number(DEPTH) / 2.0);
+            // The plan outline of the column, as a curve, so the preview shows in plan too. The
+            // section's width and depth are in millimetres; the outline is in the model's unit.
+            let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
             let (x, y) = (base[0], base[1]);
             let outline = Curve::polyline(
                 vec![
@@ -183,6 +255,7 @@ impl Recipe for Column {
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
         column.values = values;
+        column.style = style_ref(cx, "column");
         column.level = level.map(|l| OnLevel {
             id: l.id,
             reaches_above: to_level_above,
@@ -199,12 +272,12 @@ impl Recipe for Beam {
     const NAME: &'static str = "beam";
     const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices(cx, "beam", option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL];
+        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL, STYLE, SIZE];
         let points = clicks(cx);
         match points.as_slice() {
             [] => vec![StepDef::point("prompt.beam.start").offering(&offered)],
@@ -234,7 +307,7 @@ impl Recipe for Beam {
             p
         };
         let path = [lift(first), lift(second)];
-        let values = section(cx, unit, "Top").values();
+        let values = section(cx, unit, "Top", "beam").values();
         let solids = members::solids(Kind::Beam, path, &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
@@ -248,6 +321,7 @@ impl Recipe for Beam {
         }
         let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
         beam.values = values;
+        beam.style = style_ref(cx, "beam");
         beam.level = level.map(|l| OnLevel {
             id: l.id,
             reaches_above: false,
@@ -263,8 +337,8 @@ impl Recipe for Beam {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
-    use curva_document::Document;
     use curva_document::opo::OpoObject;
+    use curva_document::{Document, ObjectSize, ObjectStyle};
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
         doc.state()
@@ -311,6 +385,61 @@ mod tests {
         assert_eq!(columns.len(), 1);
         assert_eq!(columns[0].values["profile_kind"], "circle");
         assert_eq!(columns[0].inputs["path"][1], [0.0, 0.0, 4000.0]);
+    }
+
+    fn style(kind: &str, name: &str, size: &str, width: f64) -> ObjectStyle {
+        ObjectStyle {
+            kind: kind.into(),
+            name: name.into(),
+            sizes: vec![ObjectSize {
+                name: size.into(),
+                width,
+                height: width,
+            }],
+            layers: vec![],
+            next_layer_id: 0,
+            extra: Default::default(),
+            values: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_column_on_a_named_size_takes_the_size_of_its_style() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+        run(
+            &mut doc,
+            &["column", "style", "Concrete", "size", "Small", "0,0"],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns.len(), 1);
+        let style_ref = columns[0].style.as_ref().expect("styled");
+        assert_eq!(style_ref.name, "Concrete");
+        assert_eq!(style_ref.size.as_deref(), Some("Small"));
+        assert!((columns[0].values["width"].as_f64().expect("width") - 0.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_beam_on_a_style_without_that_size_keeps_its_own_numbers() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("beam", "Steel", "Small", 250.0)));
+        run(&mut doc, &["beam", "style", "Steel", "0,0", "6000,0"]);
+        let beams = members(&doc, "IfcBeam");
+        assert_eq!(beams.len(), 1);
+        let style_ref = beams[0].style.as_ref().expect("styled");
+        assert_eq!(style_ref.name, "Steel");
+        assert_eq!(
+            style_ref.size, None,
+            "the size is not in the style, so it is Other"
+        );
+        assert!((beams[0].values["width"].as_f64().expect("width") - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_member_with_no_style_has_no_style_reference() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "2000,1000"]);
+        assert!(members(&doc, "IfcColumn")[0].style.is_none());
     }
 
     #[test]

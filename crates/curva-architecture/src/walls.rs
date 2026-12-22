@@ -154,6 +154,8 @@ impl WallSettings {
         values.insert("top_mode".into(), json!("unconnected"));
         values.insert("unconnected_height".into(), json!(self.height / MM));
         values.insert("location_line".into(), json!(self.alignment.opo()));
+        // The build-up is kept with the wall, so a saved wall never depends on the library default.
+        values.insert("layers".into(), crate::wall_types::default_build_up());
         values
     }
 
@@ -406,6 +408,7 @@ pub(crate) fn build_runs_on(
             at: p.insertion,
             height: 0.0,
             offset: 0.0,
+            width: None,
         })
         .collect();
     let refs: Vec<_> = walls.iter().collect();
@@ -963,6 +966,7 @@ mod straight_paths {
                 at: p.insertion,
                 height: 0.0,
                 offset: 0.0,
+                width: None,
             })
             .collect();
         let refs: Vec<_> = walls.iter().collect();

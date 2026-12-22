@@ -1,0 +1,840 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/curtain-wall-mullion/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "3a052939-356b-5cb0-8152-3ab752ed539f",
+      "children": {
+        "Model_body_1": "7e00d660-ce25-5ad3-a666-a1a90403462f",
+        "Model_cap_1": "4490a3ec-769a-570c-a673-1f42bb871572",
+        "Plan_cut_1": "eff4cdee-0f74-5860-8c18-f5c702a440a6",
+        "Plan_cut_2": "8e87ec51-40ca-564e-af55-6e9e2730e9de",
+        "Plan_projected": "2d71b35d-b391-5e4f-9834-6b3564c73692"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcMember",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcMember"
+        },
+        "bsi::ifc::prop::Name": "Curtain wall mullion or transom",
+        "bsi::ifc::prop::TypeName": "Curtain wall mullion or transom",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/curtain-wall-mullion",
+          "name": "Curtain wall mullion or transom",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "A stick curtain wall member along one grid segment: a box profile behind the glass and, for captured glazing, a pressure plate and cap in front. Fills the frame interface; trims and the front come from the curtain wall. Defaults are illustrative design values.",
+          "tags": [
+            "curtain wall",
+            "mullion",
+            "transom",
+            "component"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcMember, IfcMemberTypeEnum and its property and quantity set templates",
+              "used": "Class and the MULLION predefined type.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcMember"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "profile_width",
+            "type": "length",
+            "default": 0.05,
+            "label": "Face width",
+            "group": "Profile",
+            "limits": {
+              "min": 0.02,
+              "max": 0.2
+            },
+            "description": "Visible width of the member."
+          },
+          {
+            "name": "profile_depth",
+            "type": "length",
+            "default": 0.15,
+            "label": "Depth behind the glass",
+            "group": "Profile",
+            "limits": {
+              "min": 0.03,
+              "max": 0.6
+            }
+          },
+          {
+            "name": "joint",
+            "type": "choice",
+            "default": "captured",
+            "label": "Glazing joint",
+            "group": "Profile",
+            "options": [
+              "captured",
+              "butt_joint",
+              "ssg"
+            ],
+            "option_labels": {
+              "captured": "Captured (pressure plate and cap)",
+              "butt_joint": "Butt joint (silicone, no cap)",
+              "ssg": "Structural silicone glazing (flush)"
+            }
+          },
+          {
+            "name": "cap_depth",
+            "type": "length",
+            "default": 0.02,
+            "label": "Cap depth",
+            "group": "Profile",
+            "visible": "joint = \"captured\"",
+            "limits": {
+              "min": 0.005,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "profile_turn",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Turn of the profile",
+            "group": "Profile",
+            "limits": {
+              "min": -180.0,
+              "max": 180.0
+            },
+            "description": "Turns the profile around the axis of the member, about the centre of its box. A mullion of 50 x 100 mm turned by 90 degrees is 100 mm wide along the wall and 50 mm deep, with the same volume; a square turned by 45 degrees is 1.414 times as wide. The face width reported to the curtain wall is the width of the turned box along the wall, so glass and transoms stop at it. Corner posts are not turned."
+          },
+          {
+            "name": "glass_thickness",
+            "type": "length",
+            "default": 0.032,
+            "label": "Glass pocket (glass thickness)",
+            "group": "Profile",
+            "limits": {
+              "min": 0.006,
+              "max": 0.08
+            }
+          },
+          {
+            "name": "glass_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Gap from the glass to the mullion face",
+            "group": "Profile",
+            "limits": {
+              "min": 0.0,
+              "max": 0.05
+            },
+            "description": "Gasket or pressure space between the back of the glass and the front of the member."
+          },
+          {
+            "name": "shape",
+            "type": "choice",
+            "default": "straight",
+            "label": "Shape",
+            "group": "Profile",
+            "options": [
+              "straight",
+              "corner_outside",
+              "corner_inside"
+            ],
+            "option_labels": {
+              "straight": "Straight member",
+              "corner_outside": "Outside corner post",
+              "corner_inside": "Inside corner post"
+            },
+            "description": "A corner post takes the directions of the two faces from the cells on either side and follows both glass planes. Outside corner: a post square to both faces, the glass stopping at it. Inside corner: an L-shaped post behind the meeting glass."
+          },
+          {
+            "name": "glass_shift",
+            "type": "length",
+            "default": 0.0,
+            "label": "Glass centre in front of the grid line",
+            "group": "Placement",
+            "limits": {
+              "min": -0.5,
+              "max": 0.5
+            },
+            "description": "Passed by the curtain wall from where its drawn line sits on the glass (outer face, centre or inner face) and its offset; the member moves with the glass."
+          },
+          {
+            "name": "panel_shift",
+            "type": "length",
+            "default": 0.0,
+            "label": "Panel centre in front of the grid line",
+            "group": "Placement",
+            "limits": {
+              "min": -0.5,
+              "max": 0.5
+            },
+            "description": "Passed by the curtain wall when the panels are placed apart from the frame: where the panels sit. At a corner the glass planes meet at the corner moved by this shift, so the corner member stops the panels and transoms by the larger of the frame's shift and this one."
+          },
+          {
+            "name": "cap_on_frame",
+            "type": "boolean",
+            "default": false,
+            "label": "Cap on the frame",
+            "group": "Placement",
+            "visible": "joint = \"captured\"",
+            "description": "Passed by the curtain wall when the panel is placed inside the depth of the frame: the cap sits on the front face of the frame instead of in front of the glass."
+          },
+          {
+            "name": "corner_turn",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Sharpest corner of this kind in the wall",
+            "group": "Placement",
+            "limits": {
+              "min": 0.0,
+              "max": 160.0
+            },
+            "description": "Passed by the curtain wall: the largest turn of the baseline in the direction of this member (to the left for an outside corner, to the right for an inside corner). An outside corner post reaches along each face from the corner at least as far as its depth, and further when the corner turns by more than 90 degrees; every post of the wall uses the same reach, so the glass and the transoms stop where the posts end. Moving the glass off the drawn line moves the corner along both faces, by this turn."
+          },
+          {
+            "name": "trim_start",
+            "type": "length",
+            "default": 0.0,
+            "label": "Trim at the start",
+            "group": "Placement",
+            "limits": {
+              "min": -0.5,
+              "max": 1.0
+            },
+            "description": "Passed by the curtain wall: half the width of the member it stops at, or negative to run past a border."
+          },
+          {
+            "name": "trim_end",
+            "type": "length",
+            "default": 0.0,
+            "label": "Trim at the end",
+            "group": "Placement",
+            "limits": {
+              "min": -0.5,
+              "max": 1.0
+            }
+          },
+          {
+            "name": "material",
+            "type": "material",
+            "default": "aluminium",
+            "label": "Material",
+            "group": "Material",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "path",
+            "type": "polyline3",
+            "default": [[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]],
+            "description": "The grid segment the member runs along (frame interface)."
+          },
+          {
+            "name": "normal",
+            "type": "point",
+            "default": [0.0, -1.0, 0.0],
+            "description": "Front of the façade (frame interface)."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "length",
+              "expr": "sqrt((path[2][1] - path[1][1]) * (path[2][1] - path[1][1]) + (path[2][2] - path[1][2]) * (path[2][2] - path[1][2]) + (path[2][3] - path[1][3]) * (path[2][3] - path[1][3]))"
+            },
+            {
+              "name": "dir",
+              "expr": "for k in 1..3 return (path[2][k] - path[1][k]) / length"
+            },
+            {
+              "name": "p_start",
+              "expr": "for k in 1..3 return path[1][k] + dir[k] * trim_start + normal[k] * glass_shift"
+            },
+            {
+              "name": "p_end",
+              "expr": "for k in 1..3 return path[2][k] - dir[k] * trim_end + normal[k] * glass_shift"
+            },
+            {
+              "name": "turn_cos",
+              "expr": "abs(cos(profile_turn))"
+            },
+            {
+              "name": "turn_sin",
+              "expr": "abs(sin(profile_turn))"
+            },
+            {
+              "name": "turned_width",
+              "expr": "profile_width * turn_cos + profile_depth * turn_sin",
+              "note": "Width of the box of the turned profile across the member (along the wall for a mullion)."
+            },
+            {
+              "name": "turned_depth",
+              "expr": "profile_width * turn_sin + profile_depth * turn_cos",
+              "note": "Depth of the box of the turned profile."
+            },
+            {
+              "name": "centre_u",
+              "expr": "-(glass_offset + glass_thickness / 2) - profile_depth / 2",
+              "note": "Centre of the profile box in front of the glass centre (negative: behind). The profile is turned about it."
+            },
+            {
+              "name": "frame_front",
+              "expr": "centre_u + turned_depth / 2",
+              "note": "The front face of the frame, in front of the glass centre."
+            },
+            {
+              "name": "bp_start",
+              "expr": "for k in 1..3 return p_start[k] + normal[k] * centre_u"
+            },
+            {
+              "name": "bp_end",
+              "expr": "for k in 1..3 return p_end[k] + normal[k] * centre_u"
+            },
+            {
+              "name": "side",
+              "expr": "[dir[2] * normal[3] - dir[3] * normal[2], dir[3] * normal[1] - dir[1] * normal[3], dir[1] * normal[2] - dir[2] * normal[1]]"
+            },
+            {
+              "name": "up_ref",
+              "expr": "if abs(dir[3]) < 0.99 then [0, 0, 1] else [1, 0, 0]"
+            },
+            {
+              "name": "across_raw",
+              "expr": "[up_ref[2] * dir[3] - up_ref[3] * dir[2], up_ref[3] * dir[1] - up_ref[1] * dir[3], up_ref[1] * dir[2] - up_ref[2] * dir[1]]"
+            },
+            {
+              "name": "across",
+              "expr": "for k in 1..3 return across_raw[k] / sqrt(across_raw[1] * across_raw[1] + across_raw[2] * across_raw[2] + across_raw[3] * across_raw[3])"
+            },
+            {
+              "name": "vert",
+              "expr": "[dir[2] * across[3] - dir[3] * across[2], dir[3] * across[1] - dir[1] * across[3], dir[1] * across[2] - dir[2] * across[1]]"
+            },
+            {
+              "name": "roll",
+              "expr": "atan2(normal[1] * vert[1] + normal[2] * vert[2] + normal[3] * vert[3], normal[1] * across[1] + normal[2] * across[2] + normal[3] * across[3])",
+              "note": "Turns the profile so its u axis points to the front (the normal)."
+            },
+            {
+              "name": "vertical",
+              "expr": "abs(dir[3]) > 0.99"
+            },
+            {
+              "name": "is_corner",
+              "expr": "shape != \"straight\" and vertical and left_cell != null and right_cell != null",
+              "note": "A corner post needs the cells on both sides."
+            },
+            {
+              "name": "cap_base",
+              "expr": "if cap_on_frame then (if is_corner then -(glass_offset + glass_thickness / 2) else frame_front) else glass_thickness / 2",
+              "note": "Where the cap starts, in front of the glass centre: the front of the glass, or the front of the frame (a corner post is not turned)."
+            },
+            {
+              "name": "ca",
+              "expr": "if not(is_corner) then null else if (path[1][1] - left_cell.origin[1]) * left_cell.x_axis[1] + (path[1][2] - left_cell.origin[2]) * left_cell.x_axis[2] > 0.000001 then left_cell else right_cell",
+              "note": "The cell before the corner along the baseline."
+            },
+            {
+              "name": "cb",
+              "expr": "if not(is_corner) then null else if ca = left_cell then right_cell else left_cell"
+            },
+            {
+              "name": "da",
+              "expr": "if is_corner then ca.x_axis else [1, 0, 0]"
+            },
+            {
+              "name": "db",
+              "expr": "if is_corner then cb.x_axis else [1, 0, 0]"
+            },
+            {
+              "name": "na",
+              "expr": "if is_corner then ca.normal else normal"
+            },
+            {
+              "name": "nb",
+              "expr": "if is_corner then cb.normal else normal"
+            },
+            {
+              "name": "convex",
+              "expr": "da[1] * db[2] - da[2] * db[1] > 0",
+              "note": "The baseline turns left here: the front of the façade goes round the outside of the corner."
+            },
+            {
+              "name": "mden",
+              "expr": "max(1 + na[1] * nb[1] + na[2] * nb[2], 0.01)",
+              "note": "Mitre: a point offset o from both glass planes is the corner plus o (na + nb) / mden."
+            },
+            {
+              "name": "node",
+              "expr": "if is_corner then [path[1][1] + glass_shift * (na[1] + nb[1]) / mden, path[1][2] + glass_shift * (na[2] + nb[2]) / mden] else [path[1][1] + normal[1] * glass_shift, path[1][2] + normal[2] * glass_shift]",
+              "note": "The grid point moved with the glass (at a corner, the same distance from both glass planes)."
+            },
+            {
+              "name": "cut_pts",
+              "expr": "for c in [[-1, -1], [1, -1], [1, 1], [-1, 1]] return [node[1] + side[1] * (c[1] * profile_width / 2 * cos(profile_turn) + c[2] * profile_depth / 2 * sin(profile_turn)) + normal[1] * (centre_u - c[1] * profile_width / 2 * sin(profile_turn) + c[2] * profile_depth / 2 * cos(profile_turn)), node[2] + side[2] * (c[1] * profile_width / 2 * cos(profile_turn) + c[2] * profile_depth / 2 * sin(profile_turn)) + normal[2] * (centre_u - c[1] * profile_width / 2 * sin(profile_turn) + c[2] * profile_depth / 2 * cos(profile_turn))]",
+              "note": "Plan cut through a vertical member: the profile box, turned about its centre."
+            },
+            {
+              "name": "leg",
+              "expr": "profile_depth + glass_offset + glass_thickness / 2",
+              "note": "How far an outside corner post reaches along each face from the corner."
+            },
+            {
+              "name": "reach",
+              "expr": "leg * max(1, tan(corner_turn / 2))",
+              "note": "How far an outside corner post reaches along each face from the corner: its depth, or more at a corner that turns by more than 90 degrees."
+            },
+            {
+              "name": "cap_leg",
+              "expr": "if convex then reach else profile_width",
+              "note": "Cap legs: to the end of the post outside, one face width inside."
+            },
+            {
+              "name": "q1",
+              "expr": "[node[1] + (-(glass_offset + glass_thickness / 2)) * (na[1] + nb[1]) / mden, node[2] + (-(glass_offset + glass_thickness / 2)) * (na[2] + nb[2]) / mden]"
+            },
+            {
+              "name": "q3",
+              "expr": "[node[1] + (-leg) * (na[1] + nb[1]) / mden, node[2] + (-leg) * (na[2] + nb[2]) / mden]"
+            },
+            {
+              "name": "la",
+              "expr": "(q1[1] - q3[1]) * da[1] + (q1[2] - q3[2]) * da[2]"
+            },
+            {
+              "name": "lb",
+              "expr": "(q3[1] - q1[1]) * db[1] + (q3[2] - q1[2]) * db[2]"
+            },
+            {
+              "name": "corner_body_pts",
+              "expr": "if convex then [q1, [node[1] + reach * db[1] - (glass_offset + glass_thickness / 2) * nb[1], node[2] + reach * db[2] - (glass_offset + glass_thickness / 2) * nb[2]], [node[1] + reach * db[1] - leg * nb[1], node[2] + reach * db[2] - leg * nb[2]], q3, [node[1] - reach * da[1] - leg * na[1], node[2] - reach * da[2] - leg * na[2]], [node[1] - reach * da[1] - (glass_offset + glass_thickness / 2) * na[1], node[2] - reach * da[2] - (glass_offset + glass_thickness / 2) * na[2]]] else [[node[1] - profile_width * da[1] - (glass_offset + glass_thickness / 2) * na[1], node[2] - profile_width * da[2] - (glass_offset + glass_thickness / 2) * na[2]], q1, [node[1] + profile_width * db[1] - (glass_offset + glass_thickness / 2) * nb[1], node[2] + profile_width * db[2] - (glass_offset + glass_thickness / 2) * nb[2]], [node[1] + profile_width * db[1] - leg * nb[1], node[2] + profile_width * db[2] - leg * nb[2]], q3, [node[1] - profile_width * da[1] - leg * na[1], node[2] - profile_width * da[2] - leg * na[2]]]",
+              "note": "Outside: a post behind the glass that reaches the same distance along both faces and ends square to them, as deep as the profile. Inside: an L wrapped round the back of the corner, one face width under each pane."
+            },
+            {
+              "name": "corner_cap_pts",
+              "expr": "[[node[1] - cap_leg * da[1] + cap_base * na[1], node[2] - cap_leg * da[2] + cap_base * na[2]], [node[1] + (cap_base) * (na[1] + nb[1]) / mden, node[2] + (cap_base) * (na[2] + nb[2]) / mden], [node[1] + cap_leg * db[1] + cap_base * nb[1], node[2] + cap_leg * db[2] + cap_base * nb[2]], [node[1] + cap_leg * db[1] + (cap_base + cap_depth) * nb[1], node[2] + cap_leg * db[2] + (cap_base + cap_depth) * nb[2]], [node[1] + (cap_base + cap_depth) * (na[1] + nb[1]) / mden, node[2] + (cap_base + cap_depth) * (na[2] + nb[2]) / mden], [node[1] - cap_leg * da[1] + (cap_base + cap_depth) * na[1], node[2] - cap_leg * da[2] + (cap_base + cap_depth) * na[2]]]",
+              "note": "An L-shaped cap in front of the glass, mitred at the corner."
+            },
+            {
+              "name": "face_width",
+              "expr": "if shape = \"corner_outside\" then 2 * (reach + max(0, -glass_shift, -panel_shift) * tan(corner_turn / 2)) else if shape = \"corner_inside\" then 2 * (profile_width + max(0, glass_shift, panel_shift) * tan(corner_turn / 2)) else turned_width",
+              "note": "Reported to the curtain wall (frame interface). An outside corner post reaches one reach along each face and an inside corner post one face width, each measured from the grid line (the corner moves along the faces when the glass is moved off the drawn line), so the glass and the transoms stop that far from the corner and never run into the post."
+            },
+            {
+              "name": "depth",
+              "expr": "profile_depth + glass_offset + glass_thickness / 2 + (if joint = \"captured\" then cap_depth else 0)",
+              "note": "Reported: overall depth."
+            },
+            {
+              "name": "offset",
+              "expr": "glass_shift + (if joint = \"captured\" then cap_base + cap_depth else glass_thickness / 2)",
+              "note": "Reported: from the grid line to the front face."
+            }
+          ],
+          "checks": [
+            {
+              "id": "length_positive",
+              "expr": "length - trim_start - trim_end > 0.001",
+              "severity": "error",
+              "message": "The member is shorter than its trims."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "body_profile",
+            "op": "rectangle",
+            "plane": "profile",
+            "args": {
+              "min": "[-profile_depth / 2, -profile_width / 2]",
+              "max": "[profile_depth / 2, profile_width / 2]"
+            }
+          },
+          {
+            "id": "cap_profile",
+            "op": "rectangle",
+            "plane": "profile",
+            "when": "joint = \"captured\"",
+            "args": {
+              "min": "[cap_base, -profile_width / 2]",
+              "max": "[cap_base + cap_depth, profile_width / 2]"
+            }
+          },
+          {
+            "id": "body",
+            "op": "sweep",
+            "when": "not(is_corner)",
+            "args": {
+              "profile": "body_profile",
+              "path": "[bp_start, bp_end]",
+              "roll": "roll + profile_turn"
+            }
+          },
+          {
+            "id": "cap",
+            "op": "sweep",
+            "when": "joint = \"captured\" and not(is_corner)",
+            "args": {
+              "profile": "cap_profile",
+              "path": "[p_start, p_end]",
+              "roll": "roll"
+            }
+          },
+          {
+            "id": "plan_cut",
+            "op": "polygon",
+            "plane": "xy",
+            "when": "vertical and not(is_corner)",
+            "args": {
+              "points": "cut_pts"
+            }
+          },
+          {
+            "id": "corner_body_2d",
+            "op": "polygon",
+            "plane": "xy",
+            "when": "is_corner",
+            "args": {
+              "points": "corner_body_pts"
+            }
+          },
+          {
+            "id": "corner_cap_2d",
+            "op": "polygon",
+            "plane": "xy",
+            "when": "is_corner and joint = \"captured\"",
+            "args": {
+              "points": "corner_cap_pts"
+            }
+          },
+          {
+            "id": "corner_body",
+            "op": "extrude",
+            "plane": "xy",
+            "when": "is_corner",
+            "args": {
+              "profile": "corner_body_2d",
+              "from": "p_start[3]",
+              "to": "p_end[3]"
+            }
+          },
+          {
+            "id": "corner_cap",
+            "op": "extrude",
+            "plane": "xy",
+            "when": "is_corner and joint = \"captured\"",
+            "args": {
+              "profile": "corner_cap_2d",
+              "from": "p_start[3]",
+              "to": "p_end[3]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "cap",
+                "material": "material",
+                "part": "Cap"
+              },
+              {
+                "geometry": "corner_body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "corner_cap",
+                "material": "material",
+                "part": "Cap"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "cap",
+                "material": "material",
+                "part": "Cap"
+              },
+              {
+                "geometry": "corner_body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "corner_cap",
+                "material": "material",
+                "part": "Cap"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "cap",
+                "material": "material",
+                "part": "Cap"
+              },
+              {
+                "geometry": "corner_body",
+                "material": "material",
+                "part": "Mullion"
+              },
+              {
+                "geometry": "corner_cap",
+                "material": "material",
+                "part": "Cap"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            }
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            }
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            }
+          }
+        ],
+        "opo::materials": {
+          "aluminium": {
+            "label": "Aluminium",
+            "category": "metal",
+            "colour": "#c9ccd0",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 2700,
+            "ifc_name": "Aluminium"
+          },
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          },
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          },
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcMember",
+          "predefinedType": "\"MULLION\"",
+          "parameter_pset": "OPO_Parameters"
+        },
+        "opo::interface": {
+          "name": "frame",
+          "inputs": [
+            "path",
+            "normal",
+            "trim_start",
+            "trim_end",
+            "left_cell",
+            "right_cell"
+          ],
+          "reports": [
+            "face_width",
+            "depth",
+            "offset"
+          ]
+        }
+      }
+    },
+    {
+      "path": "7e00d660-ce25-5ad3-a666-a1a90403462f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.025, 0.166, 0.0], [-0.025, 0.016, 0.0], [0.025, 0.016, 0.0], [0.025, 0.166, 0.0], [-0.025, 0.166, 3.0], [-0.025, 0.016, 3.0], [0.025, 0.016, 3.0], [0.025, 0.166, 3.0]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "aluminium",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "4490a3ec-769a-570c-a673-1f42bb871572",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.025, -0.016, 0.0], [-0.025, -0.036, 0.0], [0.025, -0.036, 0.0], [0.025, -0.016, 0.0], [-0.025, -0.016, 3.0], [-0.025, -0.036, 3.0], [0.025, -0.036, 3.0], [0.025, -0.016, 3.0]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "aluminium",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "eff4cdee-0f74-5860-8c18-f5c702a440a6",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.025, 0.166, 0.0], [-0.025, 0.016, 0.0], [0.025, 0.016, 0.0], [0.025, 0.166, 0.0], [-0.025, 0.166, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "aluminium",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8e87ec51-40ca-564e-af55-6e9e2730e9de",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.025, -0.016, 0.0], [-0.025, -0.036, 0.0], [0.025, -0.036, 0.0], [0.025, -0.016, 0.0], [-0.025, -0.016, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "aluminium",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "2d71b35d-b391-5e4f-9834-6b3564c73692",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.025, 0.016, 0.0], [-0.025, 0.166, 0.0], [-0.025, 0.166, 0.0], [0.025, 0.166, 0.0], [0.025, 0.016, 0.0], [-0.025, 0.016, 0.0], [0.025, 0.166, 0.0], [0.025, 0.016, 0.0], [-0.025, -0.036, 0.0], [-0.025, -0.016, 0.0], [-0.025, -0.016, 0.0], [0.025, -0.016, 0.0], [0.025, -0.036, 0.0], [-0.025, -0.036, 0.0], [0.025, -0.016, 0.0], [0.025, -0.036, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

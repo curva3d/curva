@@ -4,7 +4,7 @@
     "ifcxVersion": "ifcx_alpha",
     "dataVersion": "0.1.0",
     "author": "opo-format.org",
-    "timestamp": "2026-12-15"
+    "timestamp": "2026-12-22"
   },
   "imports": [
     {
@@ -46,7 +46,7 @@
           "opo": "0.1",
           "license": "CC0-1.0",
           "author": "OPO format contributors",
-          "description": "Layered slab from a boundary with holes: build-up from the top down with materials and hatches, reference face, offset from the storey.",
+          "description": "Layered slab from a boundary with holes: build-up from the top down with materials and hatches, reference face, offset from the storey. Optionally sloped (angle and direction), with plumb, square or level edges; holes are cut straight down.",
           "tags": [
             "IfcSlab",
             "area",
@@ -137,6 +137,7 @@
             "options": [
               "top",
               "core_top",
+              "centre",
               "bottom"
             ]
           },
@@ -164,6 +165,45 @@
             "default": false,
             "label": "External",
             "group": "Data"
+          },
+          {
+            "name": "slope_angle",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Slope",
+            "group": "Construction",
+            "description": "Slope of the top face in degrees from level. 0 is a level slab. The layers and the reference face are measured square to the slope. The boundary is the plan outline (seen from above).",
+            "limits": {
+              "min": 0,
+              "max": 60
+            }
+          },
+          {
+            "name": "slope_direction",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Slope direction",
+            "group": "Construction",
+            "description": "Direction in plan in which the slab rises, in degrees counter-clockwise from +x. The sloped plane passes through the object origin at the reference height.",
+            "visible": "slope_angle > 0",
+            "limits": {
+              "min": -360,
+              "max": 360
+            }
+          },
+          {
+            "name": "edge",
+            "type": "choice",
+            "default": "plumb",
+            "label": "Edge cut",
+            "group": "Construction",
+            "description": "Cut of the slab edge: plumb (upright), square to the slope, or level (the underside at a low edge is cut horizontal and ends at the top edge; only an edge that faces down the slope and runs level can be level, every other edge stays plumb). Level needs a slope of about 10 degrees or more to give a face of reasonable width.",
+            "visible": "slope_angle > 0",
+            "options": [
+              "plumb",
+              "square",
+              "level"
+            ]
           },
           {
             "name": "Pset_ConcreteElementGeneral",
@@ -549,7 +589,7 @@
         "opo::slots": [
           {
             "name": "boundary",
-            "type": "polygon",
+            "type": "curve_loop",
             "plane": "xy",
             "default": [[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]],
             "rules": {
@@ -559,7 +599,7 @@
           },
           {
             "name": "holes",
-            "type": "polygon_list",
+            "type": "curve_loop_list",
             "plane": "xy",
             "default": [],
             "rules": {
@@ -584,31 +624,122 @@
             },
             {
               "name": "top_z",
-              "expr": "if reference = \"top\" then elevation_offset else if reference = \"core_top\" then elevation_offset + layer_start[core_index] else elevation_offset + total_thickness"
+              "expr": "if reference = \"top\" then elevation_offset / cos(slope_angle) else if reference = \"core_top\" then (elevation_offset + layer_start[core_index]) / cos(slope_angle) else if reference = \"centre\" then (elevation_offset + total_thickness / 2) / cos(slope_angle) else (elevation_offset + total_thickness) / cos(slope_angle)",
+              "note": "Height of the top face at the object origin. Distances from the reference face are measured square to the slope, so the vertical distance is that divided by cos(slope)."
             },
             {
               "name": "bottom_z",
-              "expr": "top_z - total_thickness"
+              "expr": "top_z - total_thickness / cos(slope_angle)",
+              "note": "Height of the bottom face at the object origin (vertical distance for a plumb edge)."
             },
             {
               "name": "gross_area",
-              "expr": "abs(sum(for i in 1..count(boundary) return boundary[i][1] * boundary[modulo(i, count(boundary)) + 1][2] - boundary[modulo(i, count(boundary)) + 1][1] * boundary[i][2])) / 2"
+              "expr": "area(boundary)"
             },
             {
               "name": "holes_area",
-              "expr": "sum(append(for h in holes return abs(sum(for i in 1..count(h) return h[i][1] * h[modulo(i, count(h)) + 1][2] - h[modulo(i, count(h)) + 1][1] * h[i][2])) / 2, 0))"
+              "expr": "sum(append(for h in holes return area(h), 0))"
             },
             {
               "name": "net_area",
               "expr": "gross_area - holes_area"
             },
             {
-              "name": "closed_boundary",
-              "expr": "append(boundary, boundary[1])"
+              "name": "perimeter",
+              "expr": "perimeter(boundary)"
             },
             {
-              "name": "perimeter",
-              "expr": "sum(for i in 1..count(closed_boundary) - 1 return sqrt((closed_boundary[i + 1][1] - closed_boundary[i][1]) ** 2 + (closed_boundary[i + 1][2] - closed_boundary[i][2]) ** 2))"
+              "name": "cos_slope",
+              "expr": "cos(slope_angle)"
+            },
+            {
+              "name": "sin_slope",
+              "expr": "sin(slope_angle)"
+            },
+            {
+              "name": "tan_slope",
+              "expr": "tan(slope_angle)"
+            },
+            {
+              "name": "dir_x",
+              "expr": "cos(slope_direction)"
+            },
+            {
+              "name": "dir_y",
+              "expr": "sin(slope_direction)"
+            },
+            {
+              "name": "down_h",
+              "expr": "if edge = \"square\" then sin_slope else 0",
+              "note": "Horizontal shift of the bottom edge per metre of thickness, towards the high side (square edge)."
+            },
+            {
+              "name": "down_v",
+              "expr": "if edge = \"square\" then cos_slope else 1 / cos_slope",
+              "note": "Vertical drop of the bottom edge per metre of thickness."
+            },
+            {
+              "name": "plan_to_slope",
+              "expr": "1 / cos_slope"
+            },
+            {
+              "name": "top_face_area",
+              "expr": "net_area / cos_slope"
+            },
+            {
+              "name": "slope_gross_area",
+              "expr": "gross_area / cos_slope"
+            },
+            {
+              "name": "slope_volume",
+              "expr": "net_area * total_thickness / cos_slope"
+            },
+            {
+              "name": "edge_dx",
+              "expr": "for i in 1..count(boundary) return boundary[modulo(i, count(boundary)) + 1][1] - boundary[i][1]"
+            },
+            {
+              "name": "edge_dy",
+              "expr": "for i in 1..count(boundary) return boundary[modulo(i, count(boundary)) + 1][2] - boundary[i][2]"
+            },
+            {
+              "name": "edge_len",
+              "expr": "for i in 1..count(boundary) return sqrt(edge_dx[i] * edge_dx[i] + edge_dy[i] * edge_dy[i])"
+            },
+            {
+              "name": "boundary_turn",
+              "expr": "if sum(for i in 1..count(boundary) return boundary[i][1] * boundary[modulo(i, count(boundary)) + 1][2] - boundary[modulo(i, count(boundary)) + 1][1] * boundary[i][2]) >= 0 then 1 else -1",
+              "note": "+1 if the boundary runs counter-clockwise in plan, -1 if clockwise: the interior is to the left (right) of each edge."
+            },
+            {
+              "name": "level_edge",
+              "expr": "for i in 1..count(boundary) return slope_angle > 0 and edge = \"level\" and edge_len[i] > 0 and abs(edge_dx[i] * dir_x + edge_dy[i] * dir_y) <= sin(0.1) * edge_len[i] and boundary_turn * (edge_dy[i] * dir_x - edge_dx[i] * dir_y) < 0",
+              "note": "Per edge of the boundary: true if the edge is cut level (proposal 0017). Only a low edge, whose outward normal points down the slope, that runs level (square to the slope direction within 0.1 degrees). Every other edge of a slab with edge level stays plumb."
+            },
+            {
+              "name": "level_edge_length",
+              "expr": "sum(append(for i in 1..count(boundary) return if level_edge[i] then edge_len[i] else 0, 0))"
+            },
+            {
+              "name": "level_face_width",
+              "expr": "if slope_angle > 0 then total_thickness / sin_slope else 0"
+            },
+            {
+              "name": "level_drop",
+              "expr": "total_thickness / cos_slope"
+            },
+            {
+              "name": "level_cut_volume",
+              "expr": "level_edge_length * level_face_width * level_drop / 2",
+              "note": "Volume of the wedges taken off the level edges: a triangle of face width and plumb drop along the edge. Exact where no hole reaches a wedge."
+            },
+            {
+              "name": "cut_low",
+              "expr": "bottom_z + min(for p in boundary return tan_slope * (p[1] * dir_x + p[2] * dir_y)) - 1"
+            },
+            {
+              "name": "cut_high",
+              "expr": "top_z + max(for p in boundary return tan_slope * (p[1] * dir_x + p[2] * dir_y)) + 1"
             }
           ],
           "checks": [
@@ -625,10 +756,22 @@
               "message": "Every layer needs a thickness above zero."
             },
             {
-              "id": "boundary_points",
-              "expr": "count(boundary) >= 3",
+              "id": "boundary_area",
+              "expr": "area(boundary) > 0",
               "severity": "error",
-              "message": "The boundary needs at least three points."
+              "message": "The boundary needs an area above zero."
+            },
+            {
+              "id": "level_edge_found",
+              "expr": "edge != \"level\" or slope_angle = 0 or count(index_of(level_edge, true)) > 0",
+              "severity": "warning",
+              "message": "No edge of the boundary is a low edge square to the slope direction, so every edge of this slab stays plumb."
+            },
+            {
+              "id": "level_edge_wide",
+              "expr": "edge != \"level\" or slope_angle = 0 or slope_angle >= 10",
+              "severity": "warning",
+              "message": "A level edge on a shallow slope gives a very wide level face and a sharp point at the top edge."
             }
           ],
           "rulesets": []
@@ -639,8 +782,8 @@
             "op": "difference",
             "plane": "xy",
             "args": {
-              "a": "polygon(boundary)",
-              "b": "for h in holes return polygon(h)"
+              "a": "region(boundary)",
+              "b": "region(holes)"
             }
           },
           {
@@ -652,7 +795,8 @@
               "as": "layer",
               "index": "i",
               "do": "extrude(region, top_z - layer_start[i] - layer.thickness, top_z - layer_start[i])"
-            }
+            },
+            "when": "slope_angle = 0"
           },
           {
             "id": "body",
@@ -662,7 +806,8 @@
               "profile": "region",
               "from": "bottom_z",
               "to": "top_z"
-            }
+            },
+            "when": "slope_angle = 0"
           },
           {
             "id": "edges",
@@ -670,6 +815,46 @@
             "plane": "xy",
             "args": {
               "region": "region"
+            }
+          },
+          {
+            "id": "hole_cutters",
+            "op": "for_each",
+            "when": "slope_angle > 0 and count(holes) > 0",
+            "args": {
+              "items": "holes",
+              "as": "hole",
+              "do": "extrude(region(hole), cut_low, cut_high)"
+            }
+          },
+          {
+            "id": "level_wedges",
+            "op": "for_each",
+            "when": "slope_angle > 0 and count(index_of(level_edge, true)) > 0",
+            "args": {
+              "items": "for i in 1..count(boundary) return i",
+              "as": "k",
+              "do": "if level_edge[k] then loft([[[boundary[k][1], boundary[k][2], top_z + tan_slope * (boundary[k][1] * dir_x + boundary[k][2] * dir_y)], [boundary[k][1], boundary[k][2], top_z + tan_slope * (boundary[k][1] * dir_x + boundary[k][2] * dir_y) - level_drop], [boundary[k][1] - boundary_turn * edge_dy[k] / edge_len[k] * level_face_width, boundary[k][2] + boundary_turn * edge_dx[k] / edge_len[k] * level_face_width, top_z + tan_slope * (boundary[k][1] * dir_x + boundary[k][2] * dir_y)]], [[boundary[modulo(k, count(boundary)) + 1][1], boundary[modulo(k, count(boundary)) + 1][2], top_z + tan_slope * (boundary[modulo(k, count(boundary)) + 1][1] * dir_x + boundary[modulo(k, count(boundary)) + 1][2] * dir_y)], [boundary[modulo(k, count(boundary)) + 1][1], boundary[modulo(k, count(boundary)) + 1][2], top_z + tan_slope * (boundary[modulo(k, count(boundary)) + 1][1] * dir_x + boundary[modulo(k, count(boundary)) + 1][2] * dir_y) - level_drop], [boundary[modulo(k, count(boundary)) + 1][1] - boundary_turn * edge_dy[k] / edge_len[k] * level_face_width, boundary[modulo(k, count(boundary)) + 1][2] + boundary_turn * edge_dx[k] / edge_len[k] * level_face_width, top_z + tan_slope * (boundary[modulo(k, count(boundary)) + 1][1] * dir_x + boundary[modulo(k, count(boundary)) + 1][2] * dir_y)]]]) else null"
+            }
+          },
+          {
+            "id": "sloped_layer_solids",
+            "op": "for_each",
+            "when": "slope_angle > 0",
+            "args": {
+              "items": "layers",
+              "as": "layer",
+              "index": "i",
+              "do": "difference(loft([for p in boundary return [p[1] + layer_start[i] * down_h * dir_x, p[2] + layer_start[i] * down_h * dir_y, top_z + tan_slope * (p[1] * dir_x + p[2] * dir_y) - layer_start[i] * down_v], for p in boundary return [p[1] + (layer_start[i] + layer.thickness) * down_h * dir_x, p[2] + (layer_start[i] + layer.thickness) * down_h * dir_y, top_z + tan_slope * (p[1] * dir_x + p[2] * dir_y) - (layer_start[i] + layer.thickness) * down_v]]), [if count(holes) > 0 then hole_cutters else [], if count(index_of(level_edge, true)) > 0 then level_wedges else []])"
+            }
+          },
+          {
+            "id": "sloped_body",
+            "op": "difference",
+            "when": "slope_angle > 0",
+            "args": {
+              "a": "loft([for p in boundary return [p[1], p[2], top_z + tan_slope * (p[1] * dir_x + p[2] * dir_y)], for p in boundary return [p[1] + total_thickness * down_h * dir_x, p[2] + total_thickness * down_h * dir_y, top_z + tan_slope * (p[1] * dir_x + p[2] * dir_y) - total_thickness * down_v]])",
+              "b": "[if count(holes) > 0 then hole_cutters else [], if count(index_of(level_edge, true)) > 0 then level_wedges else []]"
             }
           }
         ],
@@ -689,6 +874,10 @@
             "items": [
               {
                 "geometry": "body",
+                "material": "layers[core_index].material"
+              },
+              {
+                "geometry": "sloped_body",
                 "material": "layers[core_index].material"
               }
             ]
@@ -711,6 +900,11 @@
                 "geometry": "layer_solids",
                 "material": "each.material",
                 "part": "Layer"
+              },
+              {
+                "geometry": "sloped_layer_solids",
+                "material": "each.material",
+                "part": "Layer"
               }
             ]
           },
@@ -729,6 +923,11 @@
             "items": [
               {
                 "geometry": "layer_solids",
+                "material": "each.material",
+                "part": "Layer"
+              },
+              {
+                "geometry": "sloped_layer_solids",
                 "material": "each.material",
                 "part": "Layer"
               }
@@ -1018,10 +1217,10 @@
                 "Width": "total_thickness",
                 "Depth": "total_thickness",
                 "Perimeter": "perimeter",
-                "GrossArea": "gross_area",
-                "NetArea": "net_area",
-                "GrossVolume": "gross_area * total_thickness",
-                "NetVolume": "net_area * total_thickness"
+                "GrossArea": "gross_area / cos_slope",
+                "NetArea": "net_area / cos_slope",
+                "GrossVolume": "gross_area * total_thickness / cos_slope - level_cut_volume",
+                "NetVolume": "net_area * total_thickness / cos_slope - level_cut_volume"
               },
               "from_geometry": [
                 "Length",
