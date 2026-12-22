@@ -18,11 +18,15 @@ review rather than several.
    model allows several core layers; whether VisualARQ allows several is pending the test notes. The style
    rules come from the shared styles mechanism in `docs/specs/columns-and-beams.md` (see the columns thread),
    not a second one.
-2. **Corners.** Each wall has a corner rule: `None`, `Miter` or `Butt`, with a sort order that decides which
-   wall is cut by which when two meet. Today's joins are mitre only; `Miter` keeps that behaviour as the
-   default. `Butt` is a new geometry rule in `corner_geometry.rs`.
-3. **Wrapping is a setting.** Whether normal layers wrap around the core at a wall's ends and at openings is
-   a setting of the wall, not a fixed rule. The default follows the test notes.
+2. **Corners follow the walls' styles, as tried in VisualARQ 3.2** (`docs/commands/visualarq-tests/behaviour/03-layered-walls.md`).
+   Walls of one style meet with a mitre, layer to layer. Walls of different styles meet with a butt, core to core.
+   Which wall runs through is decided by three rules in order: the wall with a core when the other's middle layer is
+   a finish; otherwise the thicker wall; otherwise the wall drawn first. No per-wall corner choice (none, mitre,
+   butt) is built: VisualARQ's public list says so, but the tests show the choice follows the style. A per-corner
+   choice waits on a setting of ours. OPO's butt (issue 69, closed) is used for different styles.
+3. **Wrapping is a setting per layer.** Each finish layer says where it wraps: `none`, `openings`, `ends` or `both`.
+   VisualARQ's first style wraps at both ends and openings (tried); our starting styles do not wrap. OPO draws the
+   wrap at ends; we draw it at round openings (`wrap_openings.rs`).
 4. **Extend.** `WallExtend` extends a wall up or down to picked geometry. It records how far it moved so
    that `Undo` puts it back.
 5. **From solid.** `WallFromSolid` makes a wall from a picked solid, kept as the wall's own solid.
@@ -33,8 +37,9 @@ review rather than several.
 
 ## What this spec does not decide
 
-- All default values: height, width, sill and so on. They wait for the test notes, and are marked pending in
-  code until then.
+- Defaults now settled from the notes (tried in VisualARQ 3.2): wall height starts at the style's height, 2700 mm
+  (`behaviour/01`). Our Generic 300 mm style is the starting style. Still open: how many core layers VisualARQ allows
+  per wall (the notes never show two), and the top and bottom offset of a layer, which waits on opo-format/library#154.
 - Curved walls and corners on curved paths (OPO). Filed as opo-format/library#255.
 - Styles' command set. That belongs to the shared styles PR.
 
