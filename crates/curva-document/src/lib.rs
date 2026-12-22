@@ -6,6 +6,14 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
+fn id_set(ids: &[u64]) -> BTreeSet<u64> {
+    ids.iter().copied().collect()
+}
+
+#[cfg(test)]
+mod bulk_tests;
+
 mod edges;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
@@ -534,6 +542,7 @@ impl Document {
 
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
+        let ids = id_set(ids);
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -542,6 +551,7 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -553,6 +563,7 @@ impl Document {
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -564,6 +575,7 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
+        let ids = id_set(ids);
         let copies: Vec<(Shape, u64)> = self
             .state
             .objects
@@ -579,6 +591,7 @@ impl Document {
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        let ids = id_set(ids);
         let copies: Vec<(Shape, u64)> = self
             .state
             .objects
@@ -601,10 +614,11 @@ impl Document {
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);
+        let existing: BTreeSet<u64> = self.state.objects.iter().map(|object| object.id).collect();
         self.selection = ids
             .iter()
             .copied()
-            .filter(|id| self.state.objects.iter().any(|object| object.id == *id))
+            .filter(|id| existing.contains(id))
             .collect();
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
