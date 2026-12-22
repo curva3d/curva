@@ -37,13 +37,16 @@ const POST_SPACING: &str = "PostSpacing";
 const RAIL_DIAMETER: &str = "RailDiameter";
 const BALUSTER_DIAMETER: &str = "BalusterDiameter";
 const BALUSTER_SPACING: &str = "BalusterSpacing";
+const RAIL_LIFT: &str = "RailLift";
+const RAIL_STOP_START: &str = "RailStopStart";
+const RAIL_STOP_END: &str = "RailStopEnd";
 const DELETE_INPUT: &str = "DeleteInput";
 
 /// The alignments VisualARQ offers for a railing on its path.
 const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
 
 /// The options a path point or a curve pick offers.
-const SETTINGS: [&str; 10] = [
+const SETTINGS: [&str; 13] = [
     HEIGHT,
     ELEVATION,
     ALIGNMENT,
@@ -54,6 +57,9 @@ const SETTINGS: [&str; 10] = [
     POST_SPACING,
     RAIL_DIAMETER,
     BALUSTER_DIAMETER,
+    RAIL_LIFT,
+    RAIL_STOP_START,
+    RAIL_STOP_END,
 ];
 
 /// The recipe.
@@ -74,6 +80,9 @@ impl Recipe for Railing {
         OptionDef::distance(RAIL_DIAMETER, 50.0, false),
         OptionDef::distance(BALUSTER_DIAMETER, 16.0, false),
         OptionDef::distance(BALUSTER_SPACING, 120.0, false),
+        OptionDef::signed_distance(RAIL_LIFT, 0.0),
+        OptionDef::distance(RAIL_STOP_START, 0.0, true),
+        OptionDef::distance(RAIL_STOP_END, 0.0, true),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::mode(FROM_CURVES),
         OptionDef::undo(),
@@ -226,6 +235,9 @@ fn settings(cx: &Context<'_>) -> RailingSettings {
         baluster_diameter: typed(BALUSTER_DIAMETER),
         baluster_spacing: typed(BALUSTER_SPACING),
         post_spacing: typed(POST_SPACING),
+        rail_lift: typed(RAIL_LIFT),
+        rail_stop_start: typed(RAIL_STOP_START),
+        rail_stop_end: typed(RAIL_STOP_END),
     }
 }
 
