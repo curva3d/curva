@@ -1,22 +1,25 @@
-//! `SectionDraw`: cuts one section from a section line (first slice of spec
-//! `docs/specs/plan-and-section-drawings.md`). The cut outlines of the solids the line cuts, between
-//! its two ends, go on the `Sections::Cuts` layer. What lies beyond the cut, up to the line's depth,
-//! is the next slice.
+//! `SectionDraw`: cuts one section from a section line (spec `docs/specs/plan-and-section-drawings.md`).
+//! The solids the line cuts, between its two ends, give their cut outlines. Behind the cut, up to
+//! the line's depth, the visible edges of what lies beyond are drawn too. All of it goes on the
+//! `Sections::Drawing` layer, in one undo step, and each piece remembers the section line it came
+//! from.
 //!
-//! The section is cut in the plane through the line, standing up. Its depth does not change where a
-//! solid is cut, only what lies beyond, so the depth is read here and not yet used.
+//! The section is the plane through the line, standing up. Beyond it, what is drawn is seen from the
+//! viewer's side, looking away from the line; what lies on the viewer's side of the plane is left
+//! out. Materials per layer and the redraw on a model change are not done yet.
 
-use super::section_line::VIEWER_KEY;
+use super::section_line::{DEPTH_DEFAULT_MM, DEPTH_KEY, VIEWER_KEY};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::clipping::{PlaneCut, SectionFill};
 use curva_document::cutting::{clipped_body, cut_outlines};
-use curva_kernel::Point;
+use curva_kernel::hidden::{Options, View, hidden_lines};
+use curva_kernel::{Body, Curve, Point};
 
-/// The layer the cut outlines go on, under the section lines' layer.
-pub const CUT_LAYER: &str = "Sections::Cuts";
-/// The user-text key on each cut outline: the id of the section line it came from, so the drawing
+/// The layer the section drawing goes on, under the section lines' layer.
+pub const DRAWING_LAYER: &str = "Sections::Drawing";
+/// The user-text key on each drawn line: the id of the section line it came from, so the drawing
 /// can be cut again when the model changes.
 pub const SOURCE_KEY: &str = "curva.va.section.source";
 
@@ -37,16 +40,17 @@ impl Recipe for SectionDraw {
             return Ok(Made::default());
         };
         let state = cx.doc.state();
+        let not_a_line = || Message::with("error.sectiondraw.notline", Vec::new());
         let line = state
             .objects
             .iter()
             .find(|o| ids.contains(&o.id) && o.user_text.contains_key(VIEWER_KEY))
-            .ok_or_else(|| Message::with("error.sectiondraw.notline", Vec::new()))?;
+            .ok_or_else(not_a_line)?;
         let not_made =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let sample = line
             .curve()
-            .ok_or_else(|| Message::with("error.sectiondraw.notline", Vec::new()))?
+            .ok_or_else(not_a_line)?
             .sample()
             .map_err(not_made)?;
         let (Some(&first), Some(&last)) = (sample.first(), sample.last()) else {
@@ -57,9 +61,15 @@ impl Recipe for SectionDraw {
             .get(VIEWER_KEY)
             .and_then(|v| v.parse().ok())
             .unwrap_or(1.0);
+        let unit_mm = state.unit.millimetres();
+        let depth_mm: f64 = line
+            .user_text
+            .get(DEPTH_KEY)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(DEPTH_DEFAULT_MM);
 
         // The line lies flat in plan. Along it, and the horizontal normal towards the viewer, as
-        // the arrows on the line point.
+        // the arrows on the line point; away from the viewer is the way the section looks.
         let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
         let length = dx.hypot(dy);
         if length < 1e-9 {
@@ -67,15 +77,31 @@ impl Recipe for SectionDraw {
         }
         let along = [dx / length, dy / length, 0.0];
         let towards = [-along[1] * viewer, along[0] * viewer, 0.0];
+        let away = [-towards[0], -towards[1], 0.0];
+        let depth = depth_mm / unit_mm;
 
-        // The line's two ends, as clipping planes: a solid beyond either end is cut away, so the
-        // section only spans the line.
+        // The line's two ends: a solid beyond either end is cut away, so the drawing spans the line.
         let end_cuts = [
             cut_at(first, along),
             cut_at(last, [-along[0], -along[1], 0.0]),
         ];
+        // Behind the cut: only what lies on the far side of the line, and nearer than the depth.
+        let behind_cuts = [
+            cut_at(first, along),
+            cut_at(last, [-along[0], -along[1], 0.0]),
+            cut_at(first, away),
+            cut_at(
+                [
+                    first[0] + away[0] * depth,
+                    first[1] + away[1] * depth,
+                    first[2],
+                ],
+                towards,
+            ),
+        ];
 
-        let mut shapes = Vec::new();
+        let mut curves: Vec<Curve> = Vec::new();
+        let mut behind: Vec<Body> = Vec::new();
         for object in state
             .objects
             .iter()
@@ -84,23 +110,82 @@ impl Recipe for SectionDraw {
             let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
                 continue;
             };
-            shapes.extend(
-                cut_outlines(body, first, towards, &end_cuts)
-                    .into_iter()
-                    .map(Shape::Curve),
-            );
+            curves.extend(cut_outlines(body, first, towards, &end_cuts));
+            if let Some(kept) = clip_all(body, &behind_cuts) {
+                behind.push(kept);
+            }
         }
-        let drawn = shapes.len();
+        let cuts = curves.len();
+
+        // The visible edges beyond the cut, seen from the viewer's side. Viewed flat: right along
+        // the section, up as up, and the eye far back on the viewer's side. Each drawn line comes
+        // back in that flat view; it is placed on the section plane through the line.
+        let beyond_count = if behind.is_empty() {
+            0
+        } else {
+            let right = [away[1], -away[0], 0.0];
+            let view = View {
+                eye: away.map(|c| -c * 1e9),
+                forward: away,
+                right,
+                up: [0.0, 0.0, 1.0],
+                parallel: true,
+            };
+            let offset = first[0] * away[0] + first[1] * away[1];
+            let place = |p: Point| -> Point {
+                [
+                    right[0] * p[0] + away[0] * offset,
+                    right[1] * p[0] + away[1] * offset,
+                    p[1],
+                ]
+            };
+            let lines = hidden_lines(
+                &behind,
+                &[],
+                &view,
+                Options {
+                    tangent_edges: false,
+                    first_from: None,
+                },
+            )
+            .map_err(not_made)?;
+            let mut count = 0;
+            for line in lines.iter().filter(|l| l.visible) {
+                if let Ok(points) = line.curve.sample() {
+                    let placed: Vec<Point> = points.into_iter().map(place).collect();
+                    if let Ok(curve) = Curve::polyline(placed, false) {
+                        curves.push(curve);
+                        count += 1;
+                    }
+                }
+            }
+            count
+        };
+
+        let shapes: Vec<Shape> = curves.into_iter().map(Shape::Curve).collect();
         Ok(Made {
             add: shapes,
             edits: vec![
-                Edit::LayerNew(CUT_LAYER.to_owned()),
+                Edit::LayerNew(DRAWING_LAYER.to_owned()),
                 Edit::UserTextNew(SOURCE_KEY.to_owned(), line.id.to_string()),
             ],
-            message: Some(Message::with("done.sectiondraw", vec![drawn.to_string()])),
+            message: Some(Message::with(
+                "done.sectiondraw",
+                vec![cuts.to_string(), beyond_count.to_string()],
+            )),
             ..Made::default()
         })
     }
+}
+
+/// The body with every clipping plane's cut-away part taken off, or nothing when it lies wholly
+/// cut away or the engine cannot cut it.
+fn clip_all(body: &Body, cuts: &[PlaneCut]) -> Option<Body> {
+    let mut kept = Some(body.clone());
+    for cut in cuts {
+        kept = kept.and_then(|b| clipped_body(&b, cut).ok().flatten());
+    }
+    kept
 }
 
 /// A clipping plane through `at`, keeping the side `keep` points to.
