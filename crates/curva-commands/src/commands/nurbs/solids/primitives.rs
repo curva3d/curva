@@ -18,6 +18,8 @@ const BOTH_SIDES: &str = "BothSides";
 const DIRECTION_CONSTRAINT: &str = "DirectionConstraint";
 /// The ways a cylinder's or cone's height direction is set, as Rhino 8 lists them.
 const DIRECTIONS: [&str; 3] = ["None", "Vertical", "AroundCurve"];
+/// Torus's `AroundCurve`: the ring goes round a picked curve, as the smallest circle round it.
+const AROUND_CURVE: &str = "AroundCurve";
 
 fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
     cx.values.get(index).and_then(Value::point)
@@ -504,15 +506,24 @@ impl Recipe for Torus {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
+        OptionDef::mode(AROUND_CURVE),
         OptionDef::toggle(DIAMETER, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(AROUND_CURVE) {
+            // The curve, then the tube's radius, as the second answer after the centre's.
+            let mut steps = vec![StepDef::objects("prompt.torus.around").curves().one()];
+            if around_curve(cx).is_some() {
+                steps.push(StepDef::number("prompt.torus.second").offering(&[]));
+            }
+            return steps;
+        }
         let mut steps = base_steps(
             cx,
             "prompt.torus.centre",
             "prompt.torus.radius",
-            &[TWO_POINT, THREE_POINT],
+            &[TWO_POINT, THREE_POINT, AROUND_CURVE],
         );
         if let Some((base, _)) = whole_base(cx) {
             let on_ring = plus(base.centre, base.x, base.r);
@@ -526,7 +537,12 @@ impl Recipe for Torus {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let Some((base, next)) = round_base(cx) else {
+        let found = if cx.mode == Some(AROUND_CURVE) {
+            around_curve(cx).map(|base| (base, 1))
+        } else {
+            round_base(cx)
+        };
+        let Some((base, next)) = found else {
             return Ok(Made::default());
         };
         let Some(tube) = number(cx, next) else {
@@ -561,6 +577,21 @@ impl Recipe for Torus {
             "done.torus",
         )
     }
+}
+
+/// The ring's base for `AroundCurve`: the smallest circle round the picked curve's points, in the
+/// plane being drawn on. Not confirmed in Rhino for an open curve (see `support::around_points`).
+fn around_curve(cx: &Context<'_>) -> Option<Base> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return None;
+    };
+    let (_, curve) = crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()?;
+    let points = curve.sample().ok()?;
+    let [x, y] = cx.plane();
+    let (centre, r) = crate::commands::support::around_points(&points, [x, y])?;
+    Some(Base { centre, r, x, y })
 }
 
 /// `Tube`: the base's centre, two radii and the height. `Diameter` takes the sizes as diameters.
@@ -921,5 +952,26 @@ mod tests {
                 "{lines:?}: {made} against {expected}"
             );
         }
+    }
+
+    #[test]
+    fn a_torus_around_a_curve_takes_the_curve_as_its_ring() {
+        let mut doc = Document::default();
+        // a circle of radius 5 is the ring; a tube of radius 1 gives the torus 2 pi^2 R r^2
+        let ring =
+            doc.add(Curve::circle_on([0.0; 3], 5.0, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[ring]);
+        run(&mut doc, &["torus", "AroundCurve", "", "1"]);
+        let volume = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 2.0 * PI * PI * 5.0).abs() < 1e-2, "{volume}");
     }
 }

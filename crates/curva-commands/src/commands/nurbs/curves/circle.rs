@@ -4,12 +4,14 @@
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, gap};
 
 const TWO_POINT: &str = "2Point";
 const THREE_POINT: &str = "3Point";
+const AROUND_CURVE: &str = "AroundCurve";
+const FIT_POINTS: &str = "FitPoints";
 const DIAMETER: &str = "Diameter";
 
 /// The recipe.
@@ -20,17 +22,34 @@ fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
     cx.values.get(index).and_then(Value::point)
 }
 
+/// The curve picked for `AroundCurve`, if the first answer is one.
+fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return None;
+    };
+    crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()
+        .map(|(_, curve)| curve)
+}
+
 impl Recipe for Circle {
     const NAME: &'static str = "circle";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
+        OptionDef::mode(AROUND_CURVE),
+        OptionDef::mode(FIT_POINTS),
         OptionDef::toggle(DIAMETER, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = point(cx, 0);
         match cx.mode {
+            Some(AROUND_CURVE) => vec![StepDef::objects("prompt.circle.around").curves().one()],
+            Some(FIT_POINTS) => {
+                point_run(cx, "prompt.circle.fit_first", "prompt.circle.fit_next", 3)
+            }
             Some(TWO_POINT) => {
                 let mut steps = vec![StepDef::point("prompt.circle.diameter_start").offering(&[])];
                 steps.extend(first.map(|a| {
@@ -51,9 +70,12 @@ impl Recipe for Circle {
                 steps
             }
             _ => {
-                let mut steps = vec![
-                    StepDef::point("prompt.circle.centre").offering(&[TWO_POINT, THREE_POINT]),
-                ];
+                let mut steps = vec![StepDef::point("prompt.circle.centre").offering(&[
+                    TWO_POINT,
+                    THREE_POINT,
+                    AROUND_CURVE,
+                    FIT_POINTS,
+                ])];
                 if let Some(centre) = first {
                     let prompt = if cx.toggle(DIAMETER) {
                         "prompt.circle.diameter"
@@ -96,6 +118,26 @@ impl Recipe for Circle {
                 }
                 _ => return Ok(Made::default()),
             },
+            Some(AROUND_CURVE) => {
+                let Some(curve) = picked_curve(cx) else {
+                    return Ok(Made::default());
+                };
+                let points = curve
+                    .sample()
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                let (centre, radius) = crate::commands::support::around_points(&points, [x, y])
+                    .ok_or_else(|| Message::new("error.around_points"))?;
+                (centre, radius, Vec::new())
+            }
+            Some(FIT_POINTS) => {
+                let points = run_points(cx);
+                if points.len() < 3 {
+                    return Ok(Made::default());
+                }
+                let (centre, radius) = crate::commands::support::fit_points(&points, [x, y])
+                    .ok_or_else(|| Message::new("error.fit_points"))?;
+                (centre, radius, Vec::new())
+            }
             _ => match (point(cx, 0), cx.values.get(1).and_then(Value::number)) {
                 (Some(centre), Some(size)) => {
                     let radius = if cx.toggle(DIAMETER) {
@@ -187,5 +229,41 @@ mod tests {
         assert!((length(&doc) - TAU * 4.0).abs() < 1e-9);
         let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
         assert!(points.iter().all(|p| (p[0].hypot(p[1]) - 4.0).abs() < 1e-6));
+    }
+
+    #[test]
+    fn around_a_curve_goes_round_its_points() {
+        let mut doc = Document::default();
+        // a square of side 4: the smallest circle round it has its centre in the middle, and
+        // radius half its diagonal
+        let ring = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [4.0, 0.0, 0.0],
+                    [4.0, 4.0, 0.0],
+                    [0.0, 4.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.select(&[ring]);
+        run(&mut doc, &["circle", "AroundCurve", ""]);
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - TAU * 8f64.sqrt()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fit_points_is_a_circle_through_points_on_one() {
+        let mut doc = Document::default();
+        // points on a circle of radius 5 about 1,2: the fit gives it back
+        // Enter ends the points
+        run(
+            &mut doc,
+            &["circle", "fitpoints", "6,2", "1,7", "-4,2", "1,-3", ""],
+        );
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - TAU * 5.0).abs() < 1e-6);
     }
 }

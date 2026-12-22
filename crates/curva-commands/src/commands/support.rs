@@ -71,6 +71,121 @@ pub(crate) fn circle_through(
     Some((centre, u.hypot(v)))
 }
 
+/// The points as the plane with axes `[x, y]` sees them: 2D coordinates from `origin`.
+fn plane_coords(points: &[Point], origin: Point, [x, y]: [Point; 2]) -> Vec<[f64; 2]> {
+    points
+        .iter()
+        .map(|p| {
+            let d = curva_kernel::sub(*p, origin);
+            [curva_kernel::dot(d, x), curva_kernel::dot(d, y)]
+        })
+        .collect()
+}
+
+fn to_plane(origin: Point, [x, y]: [Point; 2], [u, v]: [f64; 2]) -> Point {
+    std::array::from_fn(|i| origin[i] + u * x[i] + v * y[i])
+}
+
+/// The centre and radius of the smallest circle round `points`, in the plane with axes `[x, y]`
+/// through the first point (`AroundCurve` for Circle, Cylinder and Torus). Not confirmed in Rhino
+/// for an open curve: the circle goes round its points, as the plain meaning of the option says.
+/// `None` when there are no points.
+pub(crate) fn around_points(points: &[Point], plane: [Point; 2]) -> Option<(Point, f64)> {
+    let origin = *points.first()?;
+    let pts = plane_coords(points, origin, plane);
+    let dist = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let inside = |c: &([f64; 2], f64), p: [f64; 2]| dist(c.0, p) <= c.1 + 1e-9 * (1.0 + c.1);
+    let mut circle = (pts[0], 0.0);
+    for i in 1..pts.len() {
+        if inside(&circle, pts[i]) {
+            continue;
+        }
+        circle = (pts[i], 0.0);
+        for j in 0..i {
+            if inside(&circle, pts[j]) {
+                continue;
+            }
+            circle = (midpoint(pts[i], pts[j]), dist(pts[i], pts[j]) / 2.0);
+            for k in 0..j {
+                if !inside(&circle, pts[k]) {
+                    circle = match circumcircle(pts[i], pts[j], pts[k]) {
+                        Some(c) => c,
+                        // Three points in a line: the widest pair spans them.
+                        None => widest_pair(&[pts[i], pts[j], pts[k]]),
+                    };
+                }
+            }
+        }
+    }
+    Some((to_plane(origin, plane, circle.0), circle.1))
+}
+
+fn midpoint(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+}
+
+fn circumcircle(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let (bx, by) = (b[0] - a[0], b[1] - a[1]);
+    let (cx, cy) = (c[0] - a[0], c[1] - a[1]);
+    let d = 2.0 * (bx * cy - by * cx);
+    if d.abs() < 1e-12 {
+        return None;
+    }
+    let (b2, c2) = (bx * bx + by * by, cx * cx + cy * cy);
+    let (u, v) = ((cy * b2 - by * c2) / d, (bx * c2 - cx * b2) / d);
+    Some(([a[0] + u, a[1] + v], u.hypot(v)))
+}
+
+fn widest_pair(points: &[[f64; 2]; 3]) -> ([f64; 2], f64) {
+    let mut best = ([0.0, 0.0], -1.0);
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let (a, b) = (points[i], points[j]);
+        let r = (a[0] - b[0]).hypot(a[1] - b[1]) / 2.0;
+        if r > best.1 {
+            best = (midpoint(a, b), r);
+        }
+    }
+    best
+}
+
+/// The centre and radius of the least-squares circle through `points`, in the plane with axes
+/// `[x, y]` (`FitPoints`). Not confirmed in Rhino: the plain meaning of a best fit is used.
+/// `None` when the points lie in a line, or there are fewer than three.
+pub(crate) fn fit_points(points: &[Point], plane: [Point; 2]) -> Option<(Point, f64)> {
+    if points.len() < 3 {
+        return None;
+    }
+    let origin = points[0];
+    let pts = plane_coords(points, origin, plane);
+    let n = pts.len() as f64;
+    let mean = pts
+        .iter()
+        .fold([0.0, 0.0], |m, p| [m[0] + p[0] / n, m[1] + p[1] / n]);
+    let (mut suu, mut suv, mut svv, mut suuu, mut svvv, mut suvv, mut svuu) =
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for p in &pts {
+        let (u, v) = (p[0] - mean[0], p[1] - mean[1]);
+        suu += u * u;
+        suv += u * v;
+        svv += v * v;
+        suuu += u * u * u;
+        svvv += v * v * v;
+        suvv += u * v * v;
+        svuu += v * u * u;
+    }
+    // Kasa's algebraic fit: the centre solves a 2 by 2 system in the centred coordinates.
+    let det = suu * svv - suv * suv;
+    if det.abs() < 1e-12 * (1.0 + suu + svv) {
+        return None;
+    }
+    let (rhs_u, rhs_v) = ((suuu + suvv) / 2.0, (svvv + svuu) / 2.0);
+    let uc = (svv * rhs_u - suv * rhs_v) / det;
+    let vc = (suu * rhs_v - suv * rhs_u) / det;
+    let radius = (uc * uc + vc * vc + (suu + svv) / n).sqrt();
+    let centre = to_plane(origin, plane, [mean[0] + uc, mean[1] + vc]);
+    Some((centre, radius))
+}
+
 /// Whether the on/off option kept under `key` in the document is on. Commands keep their options
 /// there, so they are remembered from one run to the next, as Rhino does.
 pub(crate) fn option_on(doc: &curva_document::Document, key: &str) -> bool {
