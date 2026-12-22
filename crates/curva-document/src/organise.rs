@@ -415,10 +415,7 @@ mod tests {
             path(target),
             Some(vec![[0.0, 5000.0, 0.0], [3000.0, 5000.0, 0.0]])
         );
-        let kept = doc
-            .opo_object(hosted)
-            .and_then(|o| o.host)
-            .expect("a host");
+        let kept = doc.opo_object(hosted).and_then(|o| o.host).expect("a host");
         assert_eq!(kept.wall, target, "the door stays on its own wall");
         assert!((kept.distance - 500.0).abs() < 1e-9, "at its own distance");
         assert!(kept.swing_flipped, "and on its own side");
