@@ -8,8 +8,14 @@ fn main() {
     let out = std::env::args().nth(1).expect("an output path");
     let a = Body::cuboid([0.0, 0.0, 0.0], [4000.0, 230.0, 2700.0]).expect("box");
     let b = Body::cuboid([1000.0, -100.0, 0.0], [800.0, 430.0, 2200.0]).expect("box");
-    let u = a.combined(&b, Combine::Union).expect("union").expect("some");
-    let d = a.combined(&b, Combine::Difference).expect("diff").expect("some");
+    let u = a
+        .combined(&b, Combine::Union)
+        .expect("union")
+        .expect("some");
+    let d = a
+        .combined(&b, Combine::Difference)
+        .expect("diff")
+        .expect("some");
     let l = curva_architecture::convert::loop_curve(&Loop::polygon(&[
         [0.0, 0.0, 0.0],
         [4.0, 0.0, 0.0],
