@@ -26,8 +26,8 @@ mod slabs;
 mod snapping;
 mod solids;
 mod typing;
-mod walls;
 mod wall_insert;
+mod walls;
 mod windows;
 
 use architecture::*;
@@ -43,8 +43,8 @@ use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
-use walls::*;
 use wall_insert::*;
+use walls::*;
 use windows::*;
 
 /// The viewport the checks drive: the perspective view, the one the starting layout shows.
