@@ -1,6 +1,6 @@
 # Roofs
 
-Status: **draft, rewritten for review, not yet approved by the owner**. Replaces the draft of
+Status: **approved by the coordinator with the additions below, for the owner's review**. Replaces the draft of
 `docs/specs/roofs.md` (#1361). Milestone M4 (`docs/architecture.md`). Follows `slabs.md`,
 `opo-walls-and-doors.md` and `levels.md`. Covers the roof behaviour in
 `docs/commands/visualarq-tests/parity/14-roofs.md` (PR #1381).
@@ -34,6 +34,14 @@ broken.
 A rectangle drawn at any angle works. `roof-pitched` is axis-aligned, so Curva places it and
 rotates it to the drawn angle. Step 1 tests this at an odd angle, not only at 0 and 90 degrees.
 
+## In plan and section
+
+- In plan, a roof shows its eaves outline, its ridge, and its hip and valley lines as curves, as a
+  slab shows its outline. Each slope's area is labelled in Properties, not in the plan.
+- In a section, each layer of the roof is cut, from the top down, with the low edge and the eaves
+  visible. A roof with a cut hole shows the hole through every layer.
+- These follow the same drawing rules as curtain walls, so the drawing code is shared, not rewritten.
+
 ## Files
 
 - `.curva` saves roofs, and they come back from a `.3dm` Curva wrote.
@@ -45,7 +53,8 @@ rotates it to the drawn angle. Step 1 tests this at an odd angle, not only at 0 
 
 A roof has a style, as VisualARQ does. The style holds its layers, edge cut and alignment, and
 its named sizes do not apply. It uses the shared styles module (`crates/curva-architecture/src/style.rs`,
-the styles PR, not yet pushed). A change to a style changes every roof that uses it.
+PR #1400, stacked on #1392 and #1390). A change to a style changes every roof that uses it. A roof
+style is a kind on top of #1400, and it appears in the shared Styles panel with the other kinds.
 
 ## Not in this step
 
@@ -60,12 +69,17 @@ Later steps, each with its own line in the spec, since the goal is every VisualA
 
 ## Steps, each a small pull request
 
+Steps 1, 2 and 3 do not need OPO #136. #136 blocks only the shapes `roof-pitched` cannot make.
+
 1. Cut `roof-pitched` for a rectangle, shed, gable or hip, and test it: volume, area of each slope,
-   the ridge and hip lines, the low edge.
+   the ridge and hip lines, the low edge, a rectangle at an odd angle as well as 0 and 90 degrees.
 2. The `Roof` command with its preview, for a rectangle drawn by its corners.
-3. Roofs from closed curves with straight edges, when OPO #136 has the boundary.
-4. Levels, Properties, grips and the style.
-5. IFC export as `IfcRoof`.
+3. A hip on an L with two arms of the same width, and holes cut through every layer. `roof-pitched`
+   covers both, so no #136 is needed. Tests: the six slopes and the valley of the L-shaped hip, and a
+   hole through every layer.
+4. Roofs from closed curves with straight edges, when OPO #136 has the boundary.
+5. Levels, Properties, grips, the style (on #1400) and the plan and section drawing.
+6. IFC export as `IfcRoof`.
 
 ## Decisions (easy to revisit)
 
