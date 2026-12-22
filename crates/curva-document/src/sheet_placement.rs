@@ -73,6 +73,9 @@ impl Document {
             },
         );
         self.state.detail_views.insert(frame, view);
+        // A mark shows the sheet number of its view, so every mark follows: this view's, and the
+        // view that was on this frame before, if it was another.
+        self.redraw_section_marks();
         Ok(())
     }
 
