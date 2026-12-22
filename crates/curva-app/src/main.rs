@@ -86,6 +86,7 @@ mod side_dimensions;
 mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
+mod stair_grips;
 mod status_bar;
 mod style_panel;
 mod styles;
