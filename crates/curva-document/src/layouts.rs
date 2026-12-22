@@ -324,6 +324,15 @@ impl Document {
 
     /// Copies a layout and everything on it, after it, named `name`; returns the copy's id.
     pub fn copy_layout(&mut self, id: u64, name: String) -> Option<u64> {
+        self.copy_layout_frames(id, name).map(|(copy, _)| copy)
+    }
+
+    /// `copy_layout`, also giving the copy of each object on the layout by its old id.
+    pub(crate) fn copy_layout_frames(
+        &mut self,
+        id: u64,
+        name: String,
+    ) -> Option<(u64, std::collections::BTreeMap<u64, u64>)> {
         let index = self.state.layouts.iter().position(|l| l.id == id)?;
         let copy = self.state.next_layout;
         self.state.next_layout += 1;
@@ -360,7 +369,7 @@ impl Document {
                     None => false,
                 });
         }
-        Some(copy)
+        Some((copy, renamed))
     }
 
     /// Renames a layout.
