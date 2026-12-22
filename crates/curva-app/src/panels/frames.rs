@@ -25,6 +25,8 @@ pub(crate) struct Frames {
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
+    /// The tab the wall command pushed Properties over, until the command ends.
+    pub(crate) wall_tab: Option<super::wall_insert::WallTab>,
 }
 
 /// What happened to a panel this frame.
@@ -172,6 +174,7 @@ impl Curva {
         let full_window = window;
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
+        self.follow_wall_command();
         let (placed, free) = self.layout.arrange(window);
         // While a panel is dragged over another, that one lights up to show they would merge.
         let merge_into = self.frames.panel_drag.and_then(|drag| {

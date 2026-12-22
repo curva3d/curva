@@ -147,7 +147,7 @@ impl Recipe for Wall {
         let single = !cx.toggle(CHAIN) && run_points(cx).len() >= 2;
         if single || closes_on_start(&run_points(cx)) {
             steps.pop();
-            return steps;
+            return with_panel(steps);
         }
         let offered: &[&'static str] = match run_points(cx).len() {
             0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, CHAIN],
@@ -166,7 +166,7 @@ impl Recipe for Wall {
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(&with_above(cx, offered));
         }
-        steps
+        with_panel(steps)
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -331,6 +331,14 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         message,
         ..Made::default()
     })
+}
+
+/// The point steps of the wall command show the wall insert panel while they ask.
+fn with_panel(steps: Vec<StepDef>) -> Vec<StepDef> {
+    steps
+        .into_iter()
+        .map(|s| s.panel(crate::Panel::WallInsert))
+        .collect()
 }
 
 #[cfg(test)]

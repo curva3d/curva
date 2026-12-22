@@ -132,6 +132,9 @@ pub enum Panel {
     /// SketchUp's import options. OK keeps them in the model, as the format reads them, and
     /// answers the step with Enter; Cancel ends the command.
     Format(curva_document::formats::Panel),
+    /// The wall insert panel, shown while the wall command asks for its points. It does not
+    /// answer the step; the points do, and the options it shows are the command's own.
+    WallInsert,
 }
 
 /// A kind of file, as a file dialog lists it: the key of its name in `locales/en.txt`, and its
