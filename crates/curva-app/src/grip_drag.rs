@@ -99,17 +99,6 @@ pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str, signed: bool) -> String
     })
 }
 
-/// Draws a grip's square, centred at `centre`.
-pub(crate) fn grip_square(
-    painter: &egui::Painter,
-    centre: egui::Pos2,
-    colour: egui::Color32,
-) -> egui::Rect {
-    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
-    painter.rect_filled(square, 0.0, colour);
-    square
-}
-
 /// The value's label, drawn beside a grip while it is dragged: its value in millimetres.
 pub(crate) fn value_label(
     painter: &egui::Painter,
@@ -140,14 +129,18 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
     clamp: &dyn Fn(f64) -> f64,
     snap: Option<&dyn Fn(egui::Pos2) -> Option<f64>>,
 ) -> Option<f64> {
-    let square = if spot.handle {
-        crate::grips::handle_square(painter, spot.drawn, GRIP);
-        egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP))
-    } else {
-        grip_square(painter, spot.drawn, spot.colour)
-    };
+    let square = egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP));
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
     let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+    if spot.handle {
+        let lit = response.hovered() || response.dragged();
+        let colour = if lit {
+            crate::theme::ACCENT
+        } else {
+            crate::grips::GRIP_COLOUR
+        };
+        crate::grips::handle_square_in(painter, spot.drawn, GRIP, colour);
+    }
     let (pane, object, grip) = (spot.pane, spot.object, spot.key);
     if ui.input(|i| i.key_pressed(egui::Key::Escape))
         && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
@@ -170,6 +163,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
         }
         if current.typed.is_empty()
             && let Some(snap) = snap
+            && !ui.input(|i| i.modifiers.alt)
             && let Some(cursor) = ui.input(|i| i.pointer.interact_pos())
             && let Some(mm) = snap(cursor)
         {
@@ -185,7 +179,11 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
         *slot = Some(current);
     }
     let mut committed = None;
-    if response.drag_stopped()
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
+        && slot
+            .as_ref()
+            .is_some_and(|d| d.is(pane, object, grip) && !d.typed.is_empty());
+    if (response.drag_stopped() || enter)
         && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
         && let Some(done) = slot.take()
         && (done.now - done.start).abs() > f64::EPSILON

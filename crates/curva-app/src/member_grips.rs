@@ -251,7 +251,7 @@ impl Curva {
                 per_metre: up - at,
                 colour: theme::ACCENT,
                 signed: false,
-                handle: false,
+                handle: true,
                 label: true,
             };
             let clamp = |mm: f64| clamp_height(&member, end, mm);
