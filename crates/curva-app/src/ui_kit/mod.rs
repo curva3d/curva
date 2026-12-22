@@ -330,4 +330,35 @@ mod tests {
             found.join("\n")
         );
     }
+
+    /// Every colour picked by hand is in the theme, by what it is for, also those of the 3D view
+    /// and the icons: a change of mind about one is one edit there. The kit's own washes and
+    /// shadows are worked out from the theme in `colours.rs` and the kit's drawings.
+    #[test]
+    fn colours_are_picked_in_the_theme() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &src, &mut files);
+        let mut found = Vec::new();
+        for (path, text) in &files {
+            if path == "theme.rs" || path.starts_with("ui_kit/") || path.starts_with("ui_checks") {
+                continue;
+            }
+            for (number, line) in without_tests(text) {
+                let line = line.split("//").next().unwrap_or(line);
+                let picked = line.split("Color32::from_").skip(1).any(|rest| {
+                    rest.split_once('(')
+                        .is_some_and(|(_, value)| value.starts_with(|c: char| c.is_ascii_digit()))
+                });
+                if picked {
+                    found.push(format!("{path}:{number}: {}", line.trim()));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "colours go in theme.rs, by what they are for:\n{}",
+            found.join("\n")
+        );
+    }
 }

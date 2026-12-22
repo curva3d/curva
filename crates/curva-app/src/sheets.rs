@@ -5,16 +5,8 @@
 
 use crate::*;
 
-/// The colour of a sheet, and of the lines drawn on it.
-const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 250, 247);
-
-/// The Massing display mode's background (#551): light blue at the top shading to a light,
-/// slightly warm grey at the bottom, behind the model as every display mode's background is.
-pub(crate) const MASSING_SKY: (egui::Color32, egui::Color32) = (
-    egui::Color32::from_rgb(170, 204, 232),
-    egui::Color32::from_rgb(184, 184, 179),
-);
-pub(crate) const PAPER_INK: [f32; 3] = [0.12, 0.12, 0.14];
+use theme::SHEET;
+pub(crate) use theme::{MASSING_SKY, PAPER_INK};
 
 /// A display mode's background, shading from the first colour at the top to the second at the
 /// bottom, as its built-in style says: white paper in Hidden and Technical, the sky in Massing,
@@ -343,8 +335,8 @@ impl Curva {
             style,
             area: shown,
             frame: ui.ctx().cumulative_frame_nr(),
-            background: PAPER,
-            background_low: PAPER,
+            background: SHEET,
+            background_low: SHEET,
             camera,
             over: Vec::new(),
         }
@@ -461,7 +453,7 @@ impl Curva {
     /// detail as a viewport of the model (measured 6 December 2026, #1003).
     pub(crate) fn pane_background(&self, pane: usize) -> (egui::Color32, egui::Color32) {
         if self.shows_sheet(pane) {
-            (PAPER, PAPER)
+            (SHEET, SHEET)
         } else {
             crate::styles::style_background(&self.pane_view_style(pane))
         }
