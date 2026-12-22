@@ -14,7 +14,7 @@ use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Body, Curve, Point};
-use opo_engine::{Evaluated, Library, Object};
+use opo_engine::{Context, Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -225,6 +225,17 @@ fn evaluate(
     values: &Values,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    evaluate_on(opo_type, path, values, unit, None)
+}
+
+/// [`evaluate`], with the plan cut at `context` when one is given (the view from the level above).
+fn evaluate_on(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+    context: Option<&Context>,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, object) = stair_type(opo_type)?;
     let (origin, _) = frame(path)?;
     let mut inputs = Map::new();
@@ -259,9 +270,11 @@ fn evaluate(
             own.insert("going".to_owned(), json!(length / treads));
         }
     }
-    object
-        .evaluate(library, &own, &inputs, None)
-        .map_err(failed)
+    match context {
+        Some(context) => object.evaluate_in(library, &own, &inputs, None, context),
+        None => object.evaluate(library, &own, &inputs, None),
+    }
+    .map_err(failed)
 }
 
 /// One value OPO derives for the stair, such as `risers`, `riser`, `tread_going` or `step_rule`
@@ -368,6 +381,41 @@ pub fn plan_curves(
     unit: f64,
 ) -> Result<Vec<PlanCurve>, WallError> {
     let evaluated = evaluate(opo_type, path, values, unit)?;
+    curves_of(&evaluated, opo_type, path, values, unit)
+}
+
+/// The plan lines of a stair from the level above: the whole flight, cut one metre above its rise,
+/// so no break line is drawn and the treads read DN from the top.
+///
+/// # Errors
+///
+/// When OPO cannot give the plan, as for [`plan_curves`].
+pub fn plan_from_above(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    let rise = values
+        .get("rise_value")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let context = Context {
+        cut_height: rise + 1.0,
+        ..Context::default()
+    };
+    let evaluated = evaluate_on(opo_type, path, values, unit, Some(&context))?;
+    curves_of(&evaluated, opo_type, path, values, unit)
+}
+
+/// The plan lines of an evaluated stair, placed where the stair stands.
+fn curves_of(
+    evaluated: &Evaluated<'_>,
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
     let (origin, angle) = frame_of(opo_type, path, values, unit)?;
     let to_model = model_map(origin, angle, unit);
     let mut plan = Vec::new();
@@ -570,11 +618,13 @@ fn plan_of(
     unit: f64,
 ) -> Result<PlanData, WallError> {
     let curves = plan_curves(opo_type, path, values, unit)?;
+    let from_above = plan_from_above(opo_type, path, values, unit)?;
     let mut texts = plan_texts(path, unit);
     texts.extend(plan_numbers(opo_type, path, values, unit)?);
     Ok(PlanData {
         curves,
         texts,
+        from_above,
         ..PlanData::default()
     })
 }

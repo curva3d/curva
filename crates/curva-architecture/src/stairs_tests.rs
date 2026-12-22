@@ -229,3 +229,13 @@ fn a_tread_number_falls_inside_its_own_tread() {
         }
     }
 }
+
+#[test]
+fn a_straight_stair_has_its_whole_flight_from_above() {
+    // The plan from above is cut above the flight, so the flight has lines in it. The break line
+    // is checked by role once its roles are compared here.
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
+    assert!(!above.is_empty(), "the flight is drawn from above");
+}

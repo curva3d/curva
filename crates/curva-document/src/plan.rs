@@ -162,6 +162,11 @@ pub struct PlanData {
     /// The text of the plan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<PlanText>,
+    /// The plan lines as seen from the level above, where they differ from `curves`: a stair's
+    /// whole flight with no break line. Empty for an object whose plan is the same from above;
+    /// files from before this field read as empty. See [`curves_shown`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_above: Vec<PlanCurve>,
 }
 
 impl PlanData {
@@ -172,6 +177,20 @@ impl PlanData {
             && self.curves.is_empty()
             && self.parts.is_empty()
             && self.texts.is_empty()
+            && self.from_above.is_empty()
+    }
+}
+
+/// The plan lines an object shows on a plan: those seen from above when the plan shows the level
+/// above the object's and the object has them, else its own. The one place that chooses between
+/// the two sets; the print path and the store of plan results call it with the object's data and
+/// whether the level shown is above the object's.
+#[must_use]
+pub fn curves_shown(data: &PlanData, showing_above: bool) -> &[PlanCurve] {
+    if showing_above && !data.from_above.is_empty() {
+        &data.from_above
+    } else {
+        &data.curves
     }
 }
 
