@@ -135,6 +135,24 @@ mod tests {
     }
 
     #[test]
+    fn an_object_that_is_not_a_subd_mesh_or_curve_is_counted_in_the_reply() {
+        let mut doc = Document::default();
+        let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1.0; 3]).unwrap());
+        let line = doc.add(Curve::line([0.0, 5.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        doc.select(&[solid, line]);
+        let processor = run(&mut doc, &["tonurbs"]);
+        assert!(
+            processor.log().iter().any(|line| line
+                .contains("Made 1 NURBS objects; 1 objects were not SubDs, meshes or curves")),
+            "{:?}",
+            processor.log()
+        );
+        // The solid is left as it is, and the line is the one object converted.
+        assert_eq!(doc.state().objects.len(), 3);
+        assert!(doc.state().objects[0].shape.body().is_some());
+    }
+
+    #[test]
     fn curves_become_rhinos_nurbs_curves() {
         // Rhino 8's ToNURBS with Enter (21 November 2026): a line becomes degree 1 with 2 points,
         // a circle degree 2 with 9, and a line joined to a half circle one degree-2 curve of 7.

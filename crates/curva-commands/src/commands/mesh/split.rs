@@ -327,6 +327,20 @@ mod tests {
     }
 
     #[test]
+    fn a_cutting_curve_with_one_point_is_reported_as_no_wall() {
+        // A point has no two distinct points to stand a wall on, so nothing is cut, and the
+        // reply says that the cutting curve was the reason.
+        let mut doc = Document::default();
+        let sheet = doc.add_shape(Shape::Mesh(sheet(0.0)));
+        let cutter = doc.add_shape(Shape::Curve(Curve::Point {
+            at: [1.0, 0.5, 0.0],
+        }));
+        let log = split(&mut doc, &[sheet], &[], &[cutter]);
+        assert!(said(&log, "could not be used as a wall"), "{log:?}");
+        assert_eq!(counts(&doc), [(16, 9)], "nothing was cut");
+    }
+
+    #[test]
     fn a_wall_splits_a_sheet_in_place_and_stays() {
         // S2 and A1: a named red sheet on its own layer, cut by a wall at y = 1.5.
         let mut doc = Document::default();

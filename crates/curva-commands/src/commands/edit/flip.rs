@@ -78,6 +78,25 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_solid_cannot_be_turned_over_and_is_left_unchanged() {
+        let mut doc = Document::default();
+        let solid = curva_kernel::Body::cuboid([0.0; 3], [1.0, 2.0, 3.0]).unwrap();
+        let id = doc.add_body(solid);
+        let before = doc.state().objects[0].shape.clone();
+        doc.select(&[id]);
+        let processor = crate::commands::run(&mut doc, &["flip"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("could not be turned over")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects[0].shape, before);
+    }
+
+    #[test]
     fn it_can_be_undone() {
         let mut doc = Document::default();
         let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
