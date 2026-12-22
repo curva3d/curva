@@ -225,13 +225,13 @@ fn spawn(
     receiver
 }
 
+/// A viewport's page as drawn: its lines, then its faces.
+type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
+
 impl Curva {
     /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
     /// off, the pane is not a top view, it shows a sheet, or there is no level to cut at.
-    pub(crate) fn plan_page_drawing(
-        &self,
-        pane: usize,
-    ) -> Option<(Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>)> {
+    pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
         if !self.settings.plan_pages
             || self.shows_sheet(pane)
