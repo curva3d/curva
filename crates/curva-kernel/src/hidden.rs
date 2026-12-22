@@ -759,20 +759,9 @@ mod tests {
             true,
         )
         .unwrap();
-        // A wall in front of the cylinder, from the eye's side, hiding part of it.
-        let profile = Curve::polyline(
-            vec![
-                [-20.0, -18.0, 0.0],
-                [20.0, -18.0, 0.0],
-                [20.0, -18.0, 20.0],
-                [-20.0, -18.0, 20.0],
-            ],
-            true,
-        )
-        .unwrap();
-        // The profile runs counter-clockwise about -y, so the wall is extruded toward -y to be a
-        // solid, from y = -18 to -20: in front of the cylinder, from the eye at -y.
-        let wall = Body::extruded(&[profile], [0.0, -1.0, 0.0], 2.0, true).unwrap();
+        // A solid wall in front of the cylinder, from the eye at -y: it covers the cylinder's left
+        // half and its lower part (z up to 12), so part of each silhouette is hidden and part shown.
+        let wall = Body::cuboid([-20.0, -20.0, -5.0], [20.0, 2.0, 17.0]).unwrap();
         // Far away: it changes the model's box, not what hides the cylinder.
         let far = Body::extruded(
             &[Curve::circle([500.0, 0.0, 0.0], 5.0).unwrap()],
@@ -784,18 +773,35 @@ mod tests {
         let whole = [cylinder.clone(), wall.clone(), far];
         let scene = scene_box(&whole, &[]).unwrap().unwrap();
         let all = hidden_lines_in_scene(&whole, &[], &side, Options::default(), scene).unwrap();
-        let part = hidden_lines_in_scene(&[cylinder, wall], &[], &side, Options::default(), scene)
-            .unwrap();
+        let part = hidden_lines_in_scene(
+            &[cylinder.clone(), wall.clone()],
+            &[],
+            &side,
+            Options::default(),
+            scene,
+        )
+        .unwrap();
+        // Plain hidden lines on the same bodies, with the scale of their own box.
+        let plain = hidden_lines(&whole, &[], &side, Options::default()).unwrap();
         let (n_all, shown_all, hidden_all) = totals_of(&all, 0);
         let (n_part, shown_part, hidden_part) = totals_of(&part, 0);
+        let (_, shown_plain, hidden_plain) = totals_of(&plain, 0);
         assert!(
-            n_all > 0 && hidden_all > 0.0,
-            "the wall should hide some of the cylinder: {all:?}"
+            shown_all > 0.0 && hidden_all > 0.0,
+            "the wall should hide part of the cylinder and leave part shown: {all:?}"
+        );
+        assert!(
+            hidden_plain > 0.0,
+            "plain hidden_lines does not hide it either: {plain:?}"
         );
         assert_eq!(n_all, n_part);
         assert!(
             (shown_all - shown_part).abs() < 1e-6 && (hidden_all - hidden_part).abs() < 1e-6,
             "{all:?} vs {part:?}"
+        );
+        assert!(
+            (shown_all - shown_plain).abs() < 1e-3 && (hidden_all - hidden_plain).abs() < 1e-3,
+            "the scale changed the lines: {all:?} vs {plain:?}"
         );
     }
 

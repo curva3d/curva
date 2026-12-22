@@ -511,11 +511,11 @@ mod tests {
         let mut shown: HashMap<u64, (Prism, Vec<(Viewpoint, Footprint)>)> = HashMap::new();
         let place = |rng: &mut Lcg| {
             let prism = Prism {
-                x: rng.range(1200) as f64 - 600.0,
-                y: rng.range(1200) as f64 - 600.0,
-                w: rng.range(200) as f64 + 20.0,
-                h: rng.range(200) as f64 + 20.0,
-                height: rng.range(300) as f64 + 50.0,
+                x: rng.range(1200) - 600.0,
+                y: rng.range(1200) - 600.0,
+                w: rng.range(200) + 20.0,
+                h: rng.range(200) + 20.0,
+                height: rng.range(300) + 50.0,
             };
             let now = vec![
                 (camera, prism.camera()),
