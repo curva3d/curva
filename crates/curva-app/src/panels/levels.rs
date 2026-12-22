@@ -79,7 +79,9 @@ impl Curva {
                 {
                     plan = Some(*id);
                 }
-                // The plan's cut above this level, in metres: the style's when none is set.
+                // The plan's cut above this level, shown in the model's unit like the heights; the
+                // style's cut when none is set.
+                let per_metre = 1000.0 / unit.millimetres();
                 let cut_key = ui.make_persistent_id(("level-cut", *id));
                 let cut_now = self
                     .doc
@@ -87,10 +89,14 @@ impl Curva {
                     .levels
                     .cut_of(*id)
                     .unwrap_or(STYLE_CUT_METRES);
-                if let Some(cut) = committed_number(ui, cut_key, cut_now, 0.0..=10.0, 0.05) {
-                    change = Some(Change::Cut(*id, Some(cut)));
+                ui.label(self.text.render(&Message::new("ui.levels.cut")));
+                let range = 0.0..=10.0 * per_metre;
+                let shown_cut = cut_now * per_metre;
+                if let Some(cut) = committed_number(ui, cut_key, shown_cut, range, 0.05 * per_metre)
+                {
+                    change = Some(Change::Cut(*id, Some(cut / per_metre)));
                 }
-                ui.label(self.text.render(&Message::new("ui.levels.cut_m")));
+                ui.label(unit.symbol());
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
                     .data(|d| d.get_temp::<String>(key))
