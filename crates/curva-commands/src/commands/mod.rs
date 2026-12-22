@@ -501,6 +501,7 @@ mod tests {
         "DupBorder",
         "MergeAllFaces",
         "SimplifyCrv",
+        "FitCrv",
         "MakeUniform",
         "SelColor",
         "SelClosedPolysrf",

@@ -142,6 +142,7 @@ pub(super) const ORDER: &[&str] = &[
     "CurveBoolean",
     "Match",
     "SimplifyCrv",
+    "FitCrv",
     "Reparameterize",
     "MakeUniform",
     "CrvSeam",

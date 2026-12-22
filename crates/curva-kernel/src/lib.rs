@@ -65,6 +65,7 @@ mod offset_loops;
 mod offset_parts;
 mod parts_moved;
 mod rebuild;
+mod refit;
 mod rebuild_closed;
 mod record_io;
 mod revolve_direction;

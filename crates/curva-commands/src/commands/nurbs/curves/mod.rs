@@ -33,6 +33,7 @@ pub(crate) mod polygon;
 pub(crate) mod polyline;
 pub(crate) mod rectangle;
 pub(crate) mod reparameterize;
+pub(crate) mod fit_crv;
 pub(crate) mod simplify_crv;
 pub(crate) mod sketch;
 pub(crate) mod slot;
@@ -84,6 +85,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("CurveBoolean", [], true, curve_boolean::CurveBoolean),
     recipe!("Match", ["matchcrv"], true, match_curve::Match),
     recipe!("SimplifyCrv", [], true, simplify_crv::SimplifyCrv),
+    recipe!("FitCrv", [], true, fit_crv::FitCrv),
     recipe!("Reparameterize", [], true, reparameterize::Reparameterize),
     recipe!("MakeUniform", [], true, make_uniform::MakeUniform),
     recipe!("CrvSeam", [], true, crv_seam::CrvSeam),
@@ -124,6 +126,7 @@ pub(crate) const TAB: &[&str] = &[
     "Match",
     "Fair",
     "SimplifyCrv",
+    "FitCrv",
     "CurveBoolean",
     "MakeUniform",
     "Reparameterize",

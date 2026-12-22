@@ -256,6 +256,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | CurveBoolean | Curves; clicks inside regions | `DeleteInput` `CombineRegions` `AllRegions` | `CombineRegions` `DeleteInput` | partly |
 | Match | Curve to change; curve to match | `Position` `Tangency` `Curvature` `AverageCurves` `PreserveOtherEnd` | `Position` `Tangency` `Curvature` | partly |
 | SimplifyCrv | Select curves | none | none | done |
+| FitCrv | Select curves | `Degree` `DeleteInput` `OutputLayer` `AngleTolerance` `SubCrv` (help page, prompt wording not checked in Rhino) | `Tolerance` (0 at first: the document's), `Degree` (3), `DeleteInput` (off) | Each curve is refitted as a NURBS curve of the degree with the fewest control points whose curve stays within the tolerance of the old one both ways, closed when the old one is closed, with its corners kept sharp (each run of segments between corners is refitted alone). A curve no refit reaches the tolerance for is left alone, and the message says how many. Rhino's control point counts from `Curve.Fit(3, 0.01, 0)` (598, 10 and 21 for the three test curves) are not matched; the tests check tolerance, closure and kinks | partly |
 | Reparameterize | Curves or surfaces; start and end (U and V for surfaces) | `Automatic` | `Automatic` | partly |
 | MakeUniform | Select curves | none | none | done |
 | CrvSeam | Select closed curves; drag seam points; Enter | `Flip` `Automatic` `Natural` `SnapToKnots` | `Flip` `Automatic` `Natural` `SnapToKnots` | partly |
