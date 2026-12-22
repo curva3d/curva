@@ -55,8 +55,10 @@ impl Curva {
             return;
         }
 
-        // Escape drops the pick; a Delete removes the picked corner, unless a text field has the keys.
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Escape during a drag only cancels the drag; a second Escape drops the pick. A Delete removes
+        // the picked corner, unless a text field has the keys.
+        let dragging = ui.input(|i| i.pointer.any_down());
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) && !dragging {
             ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
         }
         let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id(ui)));
@@ -144,9 +146,20 @@ impl Curva {
                 ui.scope_id().with(("outline edge", id, edge)),
                 egui::Sense::click_and_drag(),
             );
+            // Escape during the drag cancels it: an edge moves only on release, so a cancel leaves the
+            // slab as it was.
+            let cancel = ui.scope_id().with(("outline edge cancel", id, edge));
+            if response.dragged() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                ui.ctx().data_mut(|d| d.insert_temp(cancel, true));
+            }
+            let cancelled = response.drag_stopped()
+                && ui
+                    .ctx()
+                    .data_mut(|d| d.remove_temp::<bool>(cancel))
+                    .unwrap_or(false);
             if response.double_clicked() {
                 add_corner(&mut self.doc, id, slot, edge, mid);
-            } else if response.drag_stopped() {
+            } else if response.drag_stopped() && !cancelled {
                 let level = |h: f64| CPlane {
                     origin: [0.0, 0.0, h],
                     ..CPlane::WORLD_XY
