@@ -725,12 +725,36 @@ mod tests {
 
     #[test]
     fn a_size_from_the_centre_is_even_about_the_middle() {
-        // Stations 0, 400, 1700, 3000, 4300, 5600 and 6000: the middle one at 3000.
+        // OPO centres a glass bay on the middle of the run, so the mullions sit either side of
+        // 3000 at half a bay, not on it: 2350 and 3650, then 1050 and 4950, and the ends.
         let size = Bays::Size {
             size: 1300.0,
             from: Anchor::Centre,
         };
-        assert_eq!(frames_and_glass(size), (7, 6));
+        assert_eq!(frames_and_glass(size), (6, 5));
+        let values = settings(
+            "Left",
+            0.0,
+            2700.0,
+            Bays::Size {
+                size: 1300.0,
+                from: Anchor::Centre,
+            },
+            rows(),
+        );
+        let plan = plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("plan");
+        let mut x: Vec<f64> = plan
+            .iter()
+            .filter(|c| c.category == "frame")
+            .map(|c| {
+                let b = bounds(&c.curve).expect("bounds");
+                (b[0] + b[1]) / 2.0
+            })
+            .collect();
+        x.sort_by(f64::total_cmp);
+        for (got, want) in x.iter().zip([0.0, 1050.0, 2350.0, 3650.0, 4950.0, 6000.0]) {
+            assert!((got - want).abs() < 1.0, "mullions at {x:?}");
+        }
     }
 
     #[test]
