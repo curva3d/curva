@@ -6,6 +6,7 @@
 use crate::dimension_layout::{self, place_dimension_at};
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::settings;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::opo::OpoObject;
 use curva_document::{Document, Shape};
@@ -37,13 +38,8 @@ pub(crate) struct OpeningEdit {
     pub(crate) text: String,
 }
 
-/// The width of an opening in millimetres: a window's `width`, a door's `nominal_width`.
-pub(crate) fn width_mm(opening: &OpoObject) -> Option<f64> {
-    let key = if opening.opo_type == WINDOW_TYPE {
-        "width"
-    } else {
-        "nominal_width"
-    };
+/// The number a stored value gives, in millimetres (values are kept in metres).
+fn stored_mm(opening: &OpoObject, key: &str) -> Option<f64> {
     opening
         .values
         .get(key)
@@ -51,16 +47,73 @@ pub(crate) fn width_mm(opening: &OpoObject) -> Option<f64> {
         .map(|metres| metres * 1000.0)
 }
 
-/// A window's sill height in millimetres; a door has none.
+/// The type's own default for a parameter, in millimetres. An object stores only what differs
+/// from it, so this is what it has when a value is not stored.
+fn default_mm(opening: &OpoObject, key: &str) -> Option<f64> {
+    settings::parameters(&opening.opo_type)
+        .iter()
+        .find(|p| p.name == key)
+        .and_then(|p| p.default.as_f64())
+        .map(|metres| metres * 1000.0)
+}
+
+/// The named size of the opening's style, in millimetres, as (width, height), when the style is
+/// still there and still has that size.
+fn style_size_mm(doc: &Document, opening: &OpoObject) -> Option<(f64, f64)> {
+    let style = opening.style.as_ref()?;
+    let kind = if opening.opo_type == WINDOW_TYPE {
+        "window"
+    } else {
+        "door"
+    };
+    let size = style.size.as_deref()?;
+    doc.object_styles()
+        .iter()
+        .filter(|s| s.kind == kind && s.name == style.name)
+        .flat_map(|s| s.sizes.iter())
+        .find(|s| s.name == size)
+        .map(|s| (s.width, s.height))
+}
+
+/// A length of an opening, in millimetres, the way the builder reads it: the object's own value,
+/// then its style's named size, then the type's default.
+fn length_mm(
+    doc: &Document,
+    opening: &OpoObject,
+    key: &str,
+    pick: fn((f64, f64)) -> f64,
+) -> Option<f64> {
+    stored_mm(opening, key)
+        .or_else(|| style_size_mm(doc, opening).map(pick))
+        .or_else(|| default_mm(opening, key))
+}
+
+/// The width of an opening in millimetres: a window's `width`, a door's `nominal_width`.
+pub(crate) fn width_mm(doc: &Document, opening: &OpoObject) -> Option<f64> {
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "width"
+    } else {
+        "nominal_width"
+    };
+    length_mm(doc, opening, key, |(w, _)| w)
+}
+
+/// The height of an opening in millimetres: a window's `height`, a door's `nominal_height`.
+pub(crate) fn height_mm(doc: &Document, opening: &OpoObject) -> Option<f64> {
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "height"
+    } else {
+        "nominal_height"
+    };
+    length_mm(doc, opening, key, |(_, h)| h)
+}
+
+/// A window's sill height in millimetres, from its own value or the type's; a door has none.
 pub(crate) fn sill_mm(opening: &OpoObject) -> Option<f64> {
     if opening.opo_type != WINDOW_TYPE {
         return None;
     }
-    opening
-        .values
-        .get("sill_height")
-        .and_then(serde_json::Value::as_f64)
-        .map(|metres| metres * 1000.0)
+    stored_mm(opening, "sill_height").or_else(|| default_mm(opening, "sill_height"))
 }
 
 /// The other openings of a wall, as (distance, width) in millimetres, leaving out `this`.
@@ -71,7 +124,7 @@ pub(crate) fn others_in(doc: &Document, wall: u64, this: u64) -> Vec<(f64, f64)>
         .filter_map(|o| match &o.shape {
             Shape::Opo(x) if o.id != this && is_opening(&x.opo_type) => {
                 let host = x.host.as_ref().filter(|h| h.wall == wall)?;
-                Some((host.distance, width_mm(x)?))
+                Some((host.distance, width_mm(doc, x)?))
             }
             _ => None,
         })
@@ -127,7 +180,7 @@ pub(crate) fn set_gap(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool 
     let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
         return false;
     };
-    let (Some(host), Some(width)) = (opening.host.clone(), width_mm(opening)) else {
+    let (Some(host), Some(width)) = (opening.host, width_mm(doc, opening)) else {
         return false;
     };
     let Some(wall_length) = wall_length_mm(doc, host.wall) else {
@@ -160,20 +213,6 @@ fn wall_length_mm(doc: &Document, wall: u64) -> Option<f64> {
     Some(crate::wall_dimensions::plan_length(*a, *b))
 }
 
-/// The height of an opening in millimetres: a window's `height`, a door's `nominal_height`.
-pub(crate) fn height_mm(opening: &OpoObject) -> Option<f64> {
-    let key = if opening.opo_type == WINDOW_TYPE {
-        "height"
-    } else {
-        "nominal_height"
-    };
-    opening
-        .values
-        .get(key)
-        .and_then(serde_json::Value::as_f64)
-        .map(|metres| metres * 1000.0)
-}
-
 /// One number of a selected opening, with the marks that carry it.
 pub(crate) struct Number {
     pub(crate) part: Part,
@@ -197,7 +236,7 @@ pub(crate) fn opening_numbers(
     let Some(host) = opening.host else {
         return Vec::new();
     };
-    let Some(width) = width_mm(opening) else {
+    let Some(width) = width_mm(doc, opening) else {
         return Vec::new();
     };
     let sill = sill_mm(opening);
@@ -220,7 +259,7 @@ pub(crate) fn opening_numbers(
 
     // The opening's own longest side on screen: its width, or its height from the sill up.
     let base = sill.unwrap_or(0.0);
-    let top = base + height_mm(opening).unwrap_or(0.0);
+    let top = base + height_mm(doc, opening).unwrap_or(0.0);
     let corners: Vec<egui::Pos2> = [
         point(distance, base),
         point(distance + width, base),
@@ -386,15 +425,16 @@ impl Curva {
         });
         if escape {
             self.frames.opening_edit = None;
-        } else if enter && let Some(edit) = self.frames.opening_edit.take() {
-            if let Ok(value) = edit.text.trim().parse::<f64>() {
-                match edit.part {
-                    Part::Width | Part::Sill => {
-                        set_size(&mut self.doc, edit.opening, edit.part, value);
-                    }
-                    Part::Start | Part::End => {
-                        set_gap(&mut self.doc, edit.opening, edit.part, value);
-                    }
+        } else if enter
+            && let Some(edit) = self.frames.opening_edit.take()
+            && let Ok(value) = edit.text.trim().parse::<f64>()
+        {
+            match edit.part {
+                Part::Width | Part::Sill => {
+                    set_size(&mut self.doc, edit.opening, edit.part, value);
+                }
+                Part::Start | Part::End => {
+                    set_gap(&mut self.doc, edit.opening, edit.part, value);
                 }
             }
         }
@@ -503,9 +543,9 @@ mod numbers_tests {
             OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
         );
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1000.0));
-        window.values.insert("width".to_owned(), json!(1.0));
-        window.values.insert("height".to_owned(), json!(1.2));
-        window.values.insert("sill_height".to_owned(), json!(0.9));
+        window
+            .values
+            .insert("panel_1_operation".to_owned(), json!("fixed"));
         let window = doc.add_opo(window);
         (doc, wall, window)
     }
@@ -526,7 +566,10 @@ mod numbers_tests {
             .iter()
             .find(|n| n.part == Part::Width)
             .expect("width");
-        assert_eq!(width.text, "1000");
+        assert_eq!(
+            width.text, "1200",
+            "the type's width, as the command places it"
+        );
         let end = numbers.iter().find(|n| n.part == Part::End).expect("end");
         assert_eq!(
             end.text, "4000",
