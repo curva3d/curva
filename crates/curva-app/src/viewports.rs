@@ -298,54 +298,8 @@ impl Curva {
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
         if !model_same {
-            // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = self.standard_ink();
-            let mut seen = self.state_to_draw().into_owned();
-            // The shown view's hidden layers are out of sight in its own pane only.
-            for layer in &mut seen.layers {
-                if self.current_scene.0.hidden_layers.contains(&layer.id) {
-                    layer.visible = false;
-                }
-            }
-            self.outlines = if hidden_only {
-                // A cache of their own, so the model's meshes are still held when the step ends:
-                // the model's cache drops every object missing from the state it is given.
-                let mut meshes = MeshCache::default();
-                meshes.fields = self.drawing.meshes.fields.clone();
-                Outlines::of_space_in_view(
-                    &only_hidden(&self.doc, &seen),
-                    self.doc.space(),
-                    self.current_scene.0.shown,
-                    &mut meshes,
-                )
-            } else {
-                Outlines::of_space_in_view(
-                    &seen,
-                    self.doc.space(),
-                    self.current_scene.0.shown,
-                    &mut self.drawing.meshes,
-                )
-            }
-            .inked(ink);
-            // The trees snapping searches, made away from the frame (#130).
-            self.outlines.prepare_snapping();
-            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-        if !model_same {
-            let parts = curva_viewport::SceneParts::shared(&self.outlines);
-            self.scene = Arc::new(parts.lines);
-            self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
-            self.drawing.faces = Arc::new(parts.faces);
-            self.drawing.shapes = Arc::new(parts.shapes);
-            self.drawing.circles = Arc::new(parts.circles);
-            self.drawing.turns = Arc::new(parts.turns);
-            self.drawing.big_turns = Arc::new(parts.big_turns);
-            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
-            self.drawing.origin = parts.origin;
-            self.drawing.objects = Arc::new(parts.objects);
-            self.drawing.faces_without.0.clear();
+            self.redraw_outlines(hidden_only);
+            self.upload_scene();
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
@@ -363,6 +317,62 @@ impl Curva {
             locked_only,
             ..PickFilter::default()
         });
+    }
+
+    /// Draws the model's outlines again from its state, with the shown view's hidden layers out
+    /// of sight, and the trees snapping searches use.
+    fn redraw_outlines(&mut self, hidden_only: bool) {
+        // Text fields read the file and the time as well as the model.
+        self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+        let ink = self.standard_ink();
+        let mut seen = self.state_to_draw().into_owned();
+        // The shown view's hidden layers are out of sight in its own pane only.
+        for layer in &mut seen.layers {
+            if self.current_scene.0.hidden_layers.contains(&layer.id) {
+                layer.visible = false;
+            }
+        }
+        self.outlines = if hidden_only {
+            // A cache of their own, so the model's meshes are still held when the step ends:
+            // the model's cache drops every object missing from the state it is given.
+            let mut meshes = MeshCache::default();
+            meshes.fields = self.drawing.meshes.fields.clone();
+            Outlines::of_space_in_view(
+                &only_hidden(&self.doc, &seen),
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut meshes,
+            )
+        } else {
+            Outlines::of_space_in_view(
+                &seen,
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut self.drawing.meshes,
+            )
+        }
+        .inked(ink);
+        // The trees snapping searches, made away from the frame (#130).
+        self.outlines.prepare_snapping();
+        curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Hands the outlines to the drawing: the scene's parts, and with them the objects and the
+    /// origin they were drawn from.
+    fn upload_scene(&mut self) {
+        let parts = curva_viewport::SceneParts::shared(&self.outlines);
+        self.scene = Arc::new(parts.lines);
+        self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
+        self.drawing.faces = Arc::new(parts.faces);
+        self.drawing.shapes = Arc::new(parts.shapes);
+        self.drawing.circles = Arc::new(parts.circles);
+        self.drawing.turns = Arc::new(parts.turns);
+        self.drawing.big_turns = Arc::new(parts.big_turns);
+        self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
+        forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
+        self.drawing.origin = parts.origin;
+        self.drawing.objects = Arc::new(parts.objects);
+        self.drawing.faces_without.0.clear();
     }
 
     /// The surfaces and solids the running command would make, as ghosted triangles. The meshes
@@ -455,6 +465,33 @@ impl Curva {
                 self.panes[self.active] = Pane::new(standard_view(name));
                 self.panes[self.active].set_drawn(drawn);
             }
+            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
+            ViewRequest::Plan => {
+                let pane = &mut self.panes[self.active];
+                let plane = pane.plane;
+                pane.camera.plan(&plane);
+            }
+            ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
+            request @ (ViewRequest::ShowBlocks
+            | ViewRequest::ShowLayouts
+            | ViewRequest::ShowViews
+            | ViewRequest::ShowAnnotationStyles
+            | ViewRequest::ShowStyles
+            | ViewRequest::Print(_)
+            | ViewRequest::ShowPrint
+            | ViewRequest::ShowNotes
+            | ViewRequest::ShowLevels
+            | ViewRequest::DraftAnalysis
+            | ViewRequest::Zebra
+            | ViewRequest::ShowSelectionFilter
+            | ViewRequest::ToggleSelectionFilter) => self.apply_panel_request(request),
+        }
+    }
+
+    /// The requests that open a panel or print, set a command aside, or show or hide the
+    /// selection filter. `apply_view` sends only these here.
+    fn apply_panel_request(&mut self, request: ViewRequest) {
+        match request {
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
             ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
@@ -464,22 +501,16 @@ impl Curva {
             ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
             ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
             ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
-            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
             // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
             // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
                 .processor
                 .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
-            ViewRequest::Plan => {
-                let pane = &mut self.panes[self.active];
-                let plane = pane.plane;
-                pane.camera.plan(&plane);
-            }
-            ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
             ViewRequest::ShowSelectionFilter => self.filter_row = !self.filter_row,
             ViewRequest::ToggleSelectionFilter => {
                 self.pick_filter.disable = !self.pick_filter.disable;
             }
+            _ => {}
         }
     }
 

@@ -395,24 +395,6 @@ impl Document {
         id
     }
 
-    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
-    /// and not part of undo.
-    pub fn set_active_view(&mut self, view: Option<u64>) {
-        self.active_view = view;
-    }
-
-    /// The saved view the active viewport shows, if any.
-    #[must_use]
-    pub fn active_view(&self) -> Option<u64> {
-        self.active_view
-    }
-
-    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
-    pub fn set_entered_view(&mut self, view: Option<u64>) {
-        self.entered_view = view;
-    }
-
-    /// Adds a curve on a given layer, or the current one if `None`, and returns its id.
     pub fn add_on(&mut self, curve: Curve, layer: Option<u64>) -> u64 {
         self.add_shape_on(Shape::Curve(curve), layer)
     }

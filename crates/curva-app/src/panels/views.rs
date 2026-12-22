@@ -15,13 +15,52 @@ impl Curva {
             self.clone_controls(ui);
             return;
         }
-        // The search narrows the list; the chosen grouping sets its headings (spec §2.2).
+        self.views_toolbar(ui);
+        let search = self.frames.views_ui.search.clone();
+        let groups = self
+            .doc
+            .view_rows_grouped(self.frames.views_ui.grouping, &search);
+        if groups.is_empty() {
+            ui.label(self.text.render(&Message::new("ui.views.no_match")));
+        }
+        let menu = RowMenu::new(self);
+        let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
+        let mut shown: Option<(String, bool)> = None;
+        let mut action: Option<RowAction> = None;
+        for (heading, rows) in groups {
+            ui.strong(if heading.is_empty() {
+                no_folder.clone()
+            } else {
+                heading
+            });
+            for row in &rows {
+                if let Some(pick) = self.view_row(ui, row, &menu, &mut action) {
+                    shown = Some(pick);
+                }
+            }
+        }
+        if let Some(row_action) = action {
+            self.run_row_action(row_action);
+        }
+        self.ask_delete(ui);
+        if let Some((name, maximise)) = shown {
+            self.show_view_row(&name);
+            if maximise {
+                self.maximised = Some(self.active);
+            }
+        }
+        self.clone_controls(ui);
+    }
+
+    /// The search box, the grouping control, and the buttons that make a view or a folder.
+    fn views_toolbar(&mut self, ui: &mut egui::Ui) {
         let hint = self.text.render(&Message::new("ui.views.search"));
         ui.add(
             egui::TextEdit::singleline(&mut self.frames.views_ui.search)
                 .hint_text(hint)
                 .desired_width(f32::INFINITY),
         );
+        // The search narrows the list; the chosen grouping sets its headings (spec §2.2).
         let names = [
             "ui.views.by_folder",
             "ui.views.by_kind",
@@ -40,147 +79,72 @@ impl Curva {
         if ui.button(new_view).clicked() {
             self.new_view();
         }
-        let search = self.frames.views_ui.search.clone();
-        let groups = self
-            .doc
-            .view_rows_grouped(self.frames.views_ui.grouping, &search);
-        if groups.is_empty() {
-            ui.label(self.text.render(&Message::new("ui.views.no_match")));
-        }
-        let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
-        let words = MenuWords::new(self);
-        let folders = self.doc.view_folders();
-        let sheets: Vec<(u64, String)> = self
-            .doc
-            .layouts()
-            .iter()
-            .map(|sheet| {
-                let number = sheet.number().unwrap_or_default();
-                (
-                    sheet.id,
-                    format!("{number} {}", sheet.name).trim().to_owned(),
-                )
-            })
-            .collect();
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.new_folder();
         }
-        let mut shown: Option<String> = None;
-        let mut maximise = false;
-        let mut action: Option<RowAction> = None;
-        for (heading, rows) in groups {
-            ui.strong(if heading.is_empty() {
-                no_folder.clone()
-            } else {
-                heading
-            });
-            for row in &rows {
-                let renaming = self
-                    .frames
-                    .views_ui
-                    .renaming
-                    .as_ref()
-                    .is_some_and(|(old, _)| *old == row.name);
-                let response = if renaming {
-                    self.rename_view_row(ui, &row.name)
-                } else {
-                    // A row is dragged onto a sheet, and a click shows its view.
-                    let line = self.view_line(row);
-                    let id = ui.id().with(("view row", row.name.clone()));
-                    let placed = !row.placed_on.is_empty();
-                    ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
-                        ui_kit::list_row(ui, false, false, |ui| {
-                            ui_kit::placed_mark(ui, placed);
-                            ui_kit::row_words(ui, line)
-                        })
-                    })
-                    .inner
-                };
-                let name = row.name.clone();
-                let lock = if row.locked {
-                    words.unlock.clone()
-                } else {
-                    words.lock.clone()
-                };
-                response.context_menu(|ui| {
-                    if ui.button(words.rename.clone()).clicked() {
-                        action = Some(RowAction::Rename(name.clone()));
-                        ui.close();
-                    }
-                    if ui.button(words.duplicate.clone()).clicked() {
-                        action = Some(RowAction::Duplicate(name.clone()));
-                        ui.close();
-                    }
-                    if ui.button(words.duplicate_annotation.clone()).clicked() {
-                        action = Some(RowAction::DuplicateWithAnnotation(name.clone()));
-                        ui.close();
-                    }
-                    if ui.button(lock).clicked() {
-                        action = Some(RowAction::ToggleLock(name.clone()));
-                        ui.close();
-                    }
-                    if ui.button(words.delete.clone()).clicked() {
-                        action = Some(RowAction::Delete(name.clone()));
-                        ui.close();
-                    }
-                    ui.menu_button(words.place_on.clone(), |ui| {
-                        if sheets.is_empty() {
-                            ui.label(words.no_sheet.clone());
-                        }
-                        for (id, label) in &sheets {
-                            if ui.button(label.as_str()).clicked() {
-                                action = Some(RowAction::Place(name.clone(), *id));
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.menu_button(words.move_to.clone(), |ui| {
-                        if ui.button(words.no_folder.clone()).clicked() {
-                            action = Some(RowAction::Move(name.clone(), None));
-                            ui.close();
-                        }
-                        for folder in &folders {
-                            if ui.button(folder.as_str()).clicked() {
-                                action = Some(RowAction::Move(name.clone(), Some(folder.clone())));
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-                if response.double_clicked() && !renaming {
-                    // A double-click shows the view and fills the viewport with it (spec §2.2).
-                    shown = Some(row.name.clone());
-                    maximise = true;
-                } else if response.clicked() && !renaming {
-                    shown = Some(row.name.clone());
-                }
-            }
+    }
+
+    /// One row of the list, or its name field while it is being renamed. Returns the row's name
+    /// when it was clicked, and whether it was double-clicked (which fills the viewport with it).
+    fn view_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: &ViewRow,
+        menu: &RowMenu,
+        action: &mut Option<RowAction>,
+    ) -> Option<(String, bool)> {
+        let renaming = self
+            .frames
+            .views_ui
+            .renaming
+            .as_ref()
+            .is_some_and(|(old, _)| *old == row.name);
+        let response = if renaming {
+            self.rename_view_row(ui, &row.name)
+        } else {
+            // A row is dragged onto a sheet, and a click shows its view.
+            let line = self.view_line(row);
+            let id = ui.id().with(("view row", row.name.clone()));
+            let placed = !row.placed_on.is_empty();
+            ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
+                ui_kit::list_row(ui, false, false, |ui| {
+                    ui_kit::placed_mark(ui, placed);
+                    ui_kit::row_words(ui, line)
+                })
+            })
+            .inner
+        };
+        row_menu(&response, &row.name, row.locked, menu, action);
+        if renaming {
+            None
+        } else if response.double_clicked() {
+            // A double-click shows the view and fills the viewport with it (spec §2.2).
+            Some((row.name.clone(), true))
+        } else if response.clicked() {
+            Some((row.name.clone(), false))
+        } else {
+            None
         }
+    }
+
+    /// Carries out what a row's menu asked for.
+    fn run_row_action(&mut self, action: RowAction) {
         match action {
-            Some(RowAction::Rename(name)) => {
+            RowAction::Rename(name) => {
                 self.frames.views_ui.renaming = Some((name.clone(), name));
             }
-            Some(RowAction::Delete(name)) => self.ask_or_delete(name),
-            Some(RowAction::Duplicate(name)) => self.duplicate_undoable(&name, false),
-            Some(RowAction::DuplicateWithAnnotation(name)) => {
+            RowAction::Delete(name) => self.ask_or_delete(name),
+            RowAction::Duplicate(name) => self.duplicate_undoable(&name, false),
+            RowAction::DuplicateWithAnnotation(name) => {
                 self.duplicate_undoable(&name, true);
             }
-            Some(RowAction::ToggleLock(name)) => self.toggle_lock(&name),
-            Some(RowAction::Move(name, folder)) => {
+            RowAction::ToggleLock(name) => self.toggle_lock(&name),
+            RowAction::Move(name, folder) => {
                 self.move_undoable(&name, folder.as_deref());
             }
-            Some(RowAction::Place(name, sheet)) => self.place_view_on_row(sheet, &name),
-            None => {}
+            RowAction::Place(name, sheet) => self.place_view_on_row(sheet, &name),
         }
-        self.ask_delete(ui);
-        if let Some(name) = shown {
-            self.show_view_row(&name);
-            if maximise {
-                self.maximised = Some(self.active);
-            }
-        }
-        self.clone_controls(ui);
     }
 
     /// A row's text: its name, its scale, whether it is locked, and where it is placed.
@@ -411,6 +375,98 @@ enum RowAction {
     Move(String, Option<String>),
     /// Places a view on a sheet, at the first clear space on it.
     Place(String, u64),
+}
+
+/// What a row's menu offers: its words, the sheets a view can be placed on, and the folders it can
+/// be moved to. Read once a frame.
+struct RowMenu {
+    words: MenuWords,
+    sheets: Vec<(u64, String)>,
+    folders: Vec<String>,
+}
+
+impl RowMenu {
+    fn new(app: &Curva) -> Self {
+        let sheets = app
+            .doc
+            .layouts()
+            .iter()
+            .map(|sheet| {
+                let number = sheet.number().unwrap_or_default();
+                (
+                    sheet.id,
+                    format!("{number} {}", sheet.name).trim().to_owned(),
+                )
+            })
+            .collect();
+        Self {
+            words: MenuWords::new(app),
+            sheets,
+            folders: app.doc.view_folders(),
+        }
+    }
+}
+
+/// A row's menu, opened by a right click: rename, duplicate, lock, delete, place on a sheet, and
+/// move to a folder. Each item records what it asked for in `action`.
+fn row_menu(
+    response: &egui::Response,
+    name: &str,
+    locked: bool,
+    menu: &RowMenu,
+    action: &mut Option<RowAction>,
+) {
+    let words = &menu.words;
+    let lock = if locked {
+        words.unlock.clone()
+    } else {
+        words.lock.clone()
+    };
+    response.context_menu(|ui| {
+        if ui.button(words.rename.clone()).clicked() {
+            *action = Some(RowAction::Rename(name.to_owned()));
+            ui.close();
+        }
+        if ui.button(words.duplicate.clone()).clicked() {
+            *action = Some(RowAction::Duplicate(name.to_owned()));
+            ui.close();
+        }
+        if ui.button(words.duplicate_annotation.clone()).clicked() {
+            *action = Some(RowAction::DuplicateWithAnnotation(name.to_owned()));
+            ui.close();
+        }
+        if ui.button(lock).clicked() {
+            *action = Some(RowAction::ToggleLock(name.to_owned()));
+            ui.close();
+        }
+        if ui.button(words.delete.clone()).clicked() {
+            *action = Some(RowAction::Delete(name.to_owned()));
+            ui.close();
+        }
+        ui.menu_button(words.place_on.clone(), |ui| {
+            if menu.sheets.is_empty() {
+                ui.label(words.no_sheet.clone());
+            }
+            for (id, label) in &menu.sheets {
+                if ui.button(label.as_str()).clicked() {
+                    *action = Some(RowAction::Place(name.to_owned(), *id));
+                    ui.close();
+                }
+            }
+        });
+        ui.menu_button(words.move_to.clone(), |ui| {
+            if ui.button(words.no_folder.clone()).clicked() {
+                *action = Some(RowAction::Move(name.to_owned(), None));
+                ui.close();
+            }
+            for folder in &menu.folders {
+                if ui.button(folder.as_str()).clicked() {
+                    *action = Some(RowAction::Move(name.to_owned(), Some(folder.clone())));
+                    ui.close();
+                }
+            }
+        });
+    });
 }
 
 /// The words of a row's menu, read once a frame.
