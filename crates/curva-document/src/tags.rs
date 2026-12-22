@@ -9,9 +9,11 @@ use curva_kernel::Point;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The user text keys a tag keeps: the object it tags, the field it shows, and the parameter's name.
+/// The user text key a tag keeps the id of the object it tags under.
 pub const SOURCE_KEY: &str = ".curva.va.tag.source";
+/// The user text key a tag keeps the field it shows under: `type`, `style` or `parameter`.
 pub const FIELD_KEY: &str = ".curva.va.tag.field";
+/// The user text key a tag keeps the name of the object value it shows under, when it shows one.
 pub const PARAMETER_KEY: &str = ".curva.va.tag.parameter";
 
 /// The words a tag shows when its object is gone.
