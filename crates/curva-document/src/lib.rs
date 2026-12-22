@@ -517,6 +517,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Turns, mirrors or resizes objects.
@@ -529,6 +530,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
@@ -645,6 +647,7 @@ impl Document {
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
+        self.follow_section_views();
         self.drop_missing_selection();
         self.follow_levels();
         true
@@ -667,6 +670,7 @@ impl Document {
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
+        self.follow_section_views();
         self.drop_missing_selection();
         self.follow_levels();
         true
