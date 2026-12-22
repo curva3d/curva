@@ -14,6 +14,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::library_inputs;
+use curva_architecture::library_versions;
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
@@ -86,8 +87,6 @@ impl Recipe for Door {
         }
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
-        door.values
-            .extend(library_inputs::picked_values(DOOR_TYPE, &picks(cx)));
         Ok(Made {
             add: vec![Shape::Opo(door)],
             message: Some(Message::new("done.door")),
@@ -121,6 +120,9 @@ fn size(cx: &Context<'_>) -> DoorSize {
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
+        // A new door is the newest version, with the choices the options make.
+        choices: library_inputs::picked_values(DOOR_TYPE, &picks(cx)),
+        version: Some(library_versions::CURRENT.to_owned()),
         ..DoorSize::default()
     }
 }

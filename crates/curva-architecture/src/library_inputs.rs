@@ -36,11 +36,26 @@ impl Group {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     /// A length, in metres, between `min` and `max`.
-    Length { min: f64, max: f64 },
+    Length {
+        /// The least it can be.
+        min: f64,
+        /// The most it can be.
+        max: f64,
+    },
     /// An angle, in degrees, between `min` and `max`.
-    Angle { min: f64, max: f64 },
+    Angle {
+        /// The least it can be.
+        min: f64,
+        /// The most it can be.
+        max: f64,
+    },
     /// A whole number between `min` and `max`.
-    Count { min: u32, max: u32 },
+    Count {
+        /// The least it can be.
+        min: u32,
+        /// The most it can be.
+        max: u32,
+    },
     /// One of these option values.
     Choice(&'static [&'static str]),
     /// On or off.
@@ -267,7 +282,7 @@ pub fn value_of_label(label: &str) -> String {
 /// has no effect until an object that has that input is bundled.
 #[must_use]
 pub fn picked_values(opo_type: &str, picks: &[(&str, String)]) -> Map<String, Value> {
-    let declared = crate::settings::parameters(opo_type);
+    let declared = crate::settings::current_parameters(opo_type);
     let offered = of(opo_type);
     let mut values = Map::new();
     for (name, value) in picks {
@@ -416,15 +431,18 @@ mod tests {
     }
 
     #[test]
-    fn a_pick_is_set_only_when_the_object_declares_it() {
-        // The bundled 0.2.0 door declares frame_type, not top_shape.
+    fn a_pick_is_set_only_when_the_newest_object_declares_it() {
+        // The newest door declares its table inputs; a name it does not declare, or the table does
+        // not offer, is left out.
         let picks = [
             ("frame_type", "block".to_owned()),
             ("top_shape", "arch".to_owned()),
+            ("nominal_width", "1".to_owned()),
         ];
         let values = picked_values(crate::doors::DOOR_TYPE, &picks);
         assert_eq!(values.get("frame_type"), Some(&json!("block")));
-        assert!(!values.contains_key("top_shape"));
+        assert_eq!(values.get("top_shape"), Some(&json!("arch")));
+        assert!(!values.contains_key("nominal_width"));
     }
 
     #[test]

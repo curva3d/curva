@@ -11,6 +11,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::library_inputs;
+use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
@@ -84,11 +85,6 @@ impl Recipe for Window {
         }
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
         window.values = size.values();
-        let shape = library_inputs::value_of_label(&cx.name(SHAPE));
-        window.values.extend(library_inputs::picked_values(
-            WINDOW_TYPE,
-            &[("outline_mode", shape)],
-        ));
         Ok(Made {
             add: vec![Shape::Opo(window)],
             message: Some(Message::new("done.window")),
@@ -121,6 +117,15 @@ fn size(cx: &Context<'_>) -> DoorSize {
                 .flatten(),
             opens: Some(opens),
         }),
+        // A new window is the newest version, with the shape the option makes.
+        choices: library_inputs::picked_values(
+            WINDOW_TYPE,
+            &[(
+                "outline_mode",
+                library_inputs::value_of_label(&cx.name(SHAPE)),
+            )],
+        ),
+        version: Some(library_versions::CURRENT.to_owned()),
     }
 }
 
