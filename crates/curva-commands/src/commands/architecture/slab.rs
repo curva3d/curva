@@ -380,7 +380,8 @@ mod tests {
     fn the_slab_style_choices_are_the_document_s_slab_styles_with_default_first() {
         let mut doc = Document::default();
         assert_eq!(style_names(&doc), vec!["Default".to_owned()]);
-        doc.set_object_styles(vec![style("wall", "Brick"), style("slab", "Oak")]);
+        assert!(doc.add_object_style(style("wall", "Brick")));
+        assert!(doc.add_object_style(style("slab", "Oak")));
         assert_eq!(
             style_names(&doc),
             vec!["Default".to_owned(), "Oak".to_owned()]
