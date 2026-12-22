@@ -164,10 +164,10 @@ impl<T> SceneChunks<T> {
             .map(crate::lines::chunk_of)
             .collect();
         for &(id, print) in prints {
-            if self.prints.get(&id) != Some(&print) {
-                if let Some(row) = self.numbers.number_of(id) {
-                    dirty.insert(crate::lines::chunk_of(row));
-                }
+            if let Some(row) = self.numbers.number_of(id)
+                && self.prints.get(&id) != Some(&print)
+            {
+                dirty.insert(crate::lines::chunk_of(row));
             }
         }
         self.prints = prints.iter().copied().collect();
