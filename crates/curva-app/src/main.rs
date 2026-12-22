@@ -59,6 +59,7 @@ mod mouse;
 mod named_views;
 mod navigation;
 mod notices;
+mod opening_dimensions;
 mod opo_select;
 mod outline_handles;
 mod pan;

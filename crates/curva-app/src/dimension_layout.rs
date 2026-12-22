@@ -29,6 +29,12 @@ pub(crate) struct Placement {
 /// outside the object, on the side `prefer` points to, so a length goes below its base and a
 /// height beside its end. None when the ends are one point.
 pub(crate) fn place_dimension(a: Pos2, b: Pos2, prefer: Vec2) -> Option<Placement> {
+    place_dimension_at(a, b, prefer, OFFSET)
+}
+
+/// As [`place_dimension`], with the line at `offset` pixels outside the object, for a dimension
+/// that sits outside another.
+pub(crate) fn place_dimension_at(a: Pos2, b: Pos2, prefer: Vec2, offset: f32) -> Option<Placement> {
     let along = b - a;
     let length = along.length();
     if length < f32::EPSILON {
@@ -39,9 +45,9 @@ pub(crate) fn place_dimension(a: Pos2, b: Pos2, prefer: Vec2) -> Option<Placemen
     if normal.dot(prefer) < 0.0 {
         normal = -normal;
     }
-    let shift = normal * OFFSET;
+    let shift = normal * offset;
     let (p, q) = (a + shift, b + shift);
-    let reach = normal * (OFFSET + 2.0);
+    let reach = normal * (offset + 2.0);
     let tick = (dir + normal).normalized() * TICK;
     Some(Placement {
         line: [p, q],
