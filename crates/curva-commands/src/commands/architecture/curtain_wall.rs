@@ -1,8 +1,9 @@
 //! `CurtainWall` (spec `docs/specs/curtain-walls.md`, step 2): click the start and the end of a
 //! straight line, then Enter; the command asks for the next start until Enter, and each pair of
 //! corners makes a wall. Options: `Height`, `Alignment` (Left, Centre or Right: which side of the
-//! drawn line the wall lies on), `Offset` (moves the glass from the drawn line), and `Undo`. The
-//! plan and section drawing of the cut mullions and glass lines come in the next step.
+//! drawn line the wall lies on), `Offset` (moves the glass from the drawn line), `Across` (the
+//! mullion spacing along the wall), `Up` (the row height between transoms), and `Undo`. The plan
+//! draws the mullions and the glass lines; the section drawing comes later.
 
 use super::wall::OFFSET;
 use crate::Message;
@@ -16,6 +17,10 @@ use curva_kernel::Point;
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 
+/// The spacing of the mullions along the wall, and the row height up it, as the options name them.
+const ACROSS: &str = "Across";
+const UP: &str = "Up";
+
 /// The recipe.
 #[derive(Default)]
 pub struct CurtainWall;
@@ -26,6 +31,8 @@ impl Recipe for CurtainWall {
         OptionDef::distance(HEIGHT, curtain_walls::DEFAULT_HEIGHT, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
+        OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
         OptionDef::undo(),
     ];
 
@@ -36,7 +43,9 @@ impl Recipe for CurtainWall {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(&[HEIGHT, ALIGNMENT, OFFSET, "Undo"]);
+            *last = last
+                .clone()
+                .offering(&[HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, "Undo"]);
         }
         steps
     }
@@ -79,13 +88,15 @@ impl Recipe for CurtainWall {
     }
 }
 
-/// The settings the options ask for: the alignment, the glass offset and the height, in
-/// millimetres.
+/// The settings the options ask for: the alignment, the glass offset, the height and the mullion
+/// spacing across and up, in millimetres.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
+        cx.number(ACROSS) * unit,
+        cx.number(UP) * unit,
     )
 }
 
