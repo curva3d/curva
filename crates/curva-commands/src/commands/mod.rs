@@ -580,6 +580,8 @@ mod tests {
         "RoofOpening",
         // Needs a roof to pick, tested in its own file.
         "RoofChangeSlopeAngle",
+        // Needs a roof to pick, tested in its own file.
+        "RoofExplode",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -929,6 +931,7 @@ mod tests {
             "Roof",
             "RoofOpening",
             "RoofChangeSlopeAngle",
+            "RoofExplode",
             "Window",
             "Column",
             "Beam",
