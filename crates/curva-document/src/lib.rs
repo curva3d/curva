@@ -403,6 +403,19 @@ impl Document {
             .collect()
     }
 
+    /// The objects that can be snapped to: as [`Self::selectable`], but locked objects too, since Rhino
+    /// snaps to what it cannot pick.
+    #[must_use]
+    pub fn snappable(&self) -> Vec<u64> {
+        let open = |layer: u64| self.state.layer_shown(layer);
+        self.state
+            .objects
+            .iter()
+            .filter(|object| !object.hidden && object.space == self.space && open(object.layer))
+            .map(|object| object.id)
+            .collect()
+    }
+
     /// Takes objects out of sight and out of the selection.
     pub fn hide(&mut self, ids: &[u64]) {
         for object in &mut self.state.objects {
