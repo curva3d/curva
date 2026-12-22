@@ -162,6 +162,30 @@ pub struct PlanData {
     /// The text of the plan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<PlanText>,
+    /// The plan as seen from the level above, where it differs from the plan on its own level: a
+    /// stair's whole flight with no break line, and its DN. Empty for an object whose plan is the
+    /// same from above; files from before this field read as empty. See [`shown_on_plan`].
+    #[serde(default, skip_serializing_if = "PlanAbove::is_empty")]
+    pub from_above: PlanAbove,
+}
+
+/// An object's plan as seen from the level above: its own lines and texts, picked together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanAbove {
+    /// The plan lines seen from above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<PlanCurve>,
+    /// The texts seen from above, such as a stair's DN.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<PlanText>,
+}
+
+impl PlanAbove {
+    /// Whether there is nothing seen from above.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.curves.is_empty() && self.texts.is_empty()
+    }
 }
 
 impl PlanData {
@@ -172,6 +196,57 @@ impl PlanData {
             && self.curves.is_empty()
             && self.parts.is_empty()
             && self.texts.is_empty()
+            && self.from_above.is_empty()
+    }
+}
+
+/// The lines and texts an object shows on a plan of `shown_level`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanShown<'a> {
+    /// The lines shown.
+    pub curves: &'a [PlanCurve],
+    /// The texts shown.
+    pub texts: &'a [PlanText],
+}
+
+/// What an object shows on a plan of `shown_level`, given its own `object_level` and the storeys.
+/// An object with a set from above (a stair) shows its own plan on its own level, the set from
+/// above on the next level up only, and nothing on any other level. An object without one shows its
+/// own plan on every level, as before. When either level is not known (a stair with no level, or a
+/// model with no levels), the object shows its own plan, so nothing is hidden for want of a level.
+/// The one place that chooses between the sets; the print path and the store of plan results call
+/// it with the object's data, its level and the level shown.
+#[must_use]
+pub fn shown_on_plan<'a>(
+    data: &'a PlanData,
+    object_level: Option<u64>,
+    shown_level: Option<u64>,
+    levels: &crate::levels::Levels,
+) -> PlanShown<'a> {
+    let own = PlanShown {
+        curves: &data.curves,
+        texts: &data.texts,
+    };
+    let (Some(object_level), Some(shown_level)) = (object_level, shown_level) else {
+        return own;
+    };
+    if data.from_above.is_empty() {
+        return own;
+    }
+    if shown_level == object_level {
+        return own;
+    }
+    let next_up = levels.above(object_level).map(|level| level.id);
+    if next_up == Some(shown_level) {
+        PlanShown {
+            curves: &data.from_above.curves,
+            texts: &data.from_above.texts,
+        }
+    } else {
+        PlanShown {
+            curves: &[],
+            texts: &[],
+        }
     }
 }
 
@@ -232,6 +307,7 @@ mod tests {
 
     fn sample() -> PlanData {
         PlanData {
+            from_above: Default::default(),
             hatches: vec![PlanHatch {
                 loops: Vec::new(),
                 layer: 2,
@@ -376,5 +452,69 @@ mod level_and_file_tests {
             .find(|b| b.id == 9)
             .expect("the block is saved");
         assert_eq!(block.plan, Some(sample));
+    }
+}
+
+#[cfg(test)]
+mod shown_on_plan_tests {
+    use super::*;
+    use crate::Document;
+
+    fn line(category: &str) -> PlanCurve {
+        PlanCurve {
+            curve: Curve::polyline(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], false).expect("a line"),
+            role: PlanRole::Projected,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }
+    }
+
+    fn stair() -> PlanData {
+        PlanData {
+            curves: vec![line("own")],
+            from_above: PlanAbove {
+                curves: vec![line("above")],
+                texts: Vec::new(),
+            },
+            ..PlanData::default()
+        }
+    }
+
+    fn storeys() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("ground");
+        let first = doc.add_level("First", 3000.0).expect("first");
+        let second = doc.add_level("Second", 6000.0).expect("second");
+        (doc, ground, first, second)
+    }
+
+    #[test]
+    fn a_stair_with_no_level_shows_its_own_plan() {
+        let (doc, _, first, _) = storeys();
+        let stair = stair();
+        let shown = shown_on_plan(&stair, None, Some(first), &doc.state.levels);
+        assert_eq!(shown.curves[0].category, "own");
+    }
+
+    #[test]
+    fn a_plan_with_no_level_shown_shows_the_objects_own_plan() {
+        let (doc, ground, _, _) = storeys();
+        let stair = stair();
+        let shown = shown_on_plan(&stair, Some(ground), None, &doc.state.levels);
+        assert_eq!(shown.curves[0].category, "own");
+    }
+
+    #[test]
+    fn a_stair_is_seen_from_above_on_the_next_level_only() {
+        let (doc, ground, first, second) = storeys();
+        let stair = stair();
+        let next = shown_on_plan(&stair, Some(ground), Some(first), &doc.state.levels);
+        assert_eq!(next.curves[0].category, "above");
+        let higher = shown_on_plan(&stair, Some(ground), Some(second), &doc.state.levels);
+        assert!(
+            higher.curves.is_empty(),
+            "a stair two floors up is not drawn"
+        );
     }
 }

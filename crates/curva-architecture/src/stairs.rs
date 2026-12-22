@@ -12,9 +12,9 @@ use curva_document::Shape;
 use curva_document::annotation::{Text, TextAlign};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
-use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
+use curva_document::plan::{Level, PlanAbove, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Body, Curve, Point};
-use opo_engine::{Evaluated, Library, Object};
+use opo_engine::{Context, Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -115,6 +115,25 @@ pub(crate) fn stair_type(opo_type: &str) -> Result<(&'static Library, &'static O
 /// A stair's own settings.
 pub type Values = Map<String, Value>;
 
+/// The railing switches OPO reads, on the left, right, outer or inner side of a stair.
+const RAILING_SWITCHES: [&str; 4] = [
+    "railing_left",
+    "railing_right",
+    "railing_outer",
+    "railing_inner",
+];
+
+/// The values of a stair with its railings left out: the preview, which is built on each move,
+/// leaves them out, and the finished stair keeps them. Railings take most of the time to build.
+#[must_use]
+pub fn without_railings(values: &Values) -> Values {
+    let mut plain = values.clone();
+    for key in RAILING_SWITCHES {
+        plain.insert(key.to_owned(), json!(false));
+    }
+    plain
+}
+
 /// The size a stair is drawn at, for the settings it keeps: its rise, and its going when the
 /// drawn run does not set it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -206,6 +225,17 @@ fn evaluate(
     values: &Values,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    evaluate_on(opo_type, path, values, unit, None)
+}
+
+/// [`evaluate`], with the plan cut at `context` when one is given (the view from the level above).
+fn evaluate_on(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+    context: Option<&Context>,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, object) = stair_type(opo_type)?;
     let (origin, _) = frame(path)?;
     let mut inputs = Map::new();
@@ -240,9 +270,11 @@ fn evaluate(
             own.insert("going".to_owned(), json!(length / treads));
         }
     }
-    object
-        .evaluate(library, &own, &inputs, None)
-        .map_err(failed)
+    match context {
+        Some(context) => object.evaluate_in(library, &own, &inputs, None, context),
+        None => object.evaluate(library, &own, &inputs, None),
+    }
+    .map_err(failed)
 }
 
 /// One value OPO derives for the stair, such as `risers`, `riser`, `tread_going` or `step_rule`
@@ -349,6 +381,101 @@ pub fn plan_curves(
     unit: f64,
 ) -> Result<Vec<PlanCurve>, WallError> {
     let evaluated = evaluate(opo_type, path, values, unit)?;
+    curves_of(&evaluated, opo_type, path, values, unit, false)
+}
+
+/// The plan lines of a stair seen from the level above: the whole flight, cut one metre above its
+/// rise, so no break line is drawn. OPO's walkline carries the UP arrow, which this view does not
+/// show, so the walkline and a DN arrow are drawn from the path instead (see [`walkline_down`]).
+///
+/// # Errors
+///
+/// When OPO cannot give the plan, as for [`plan_curves`].
+pub fn plan_from_above(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<PlanAbove, WallError> {
+    let rise = values
+        .get("rise_value")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let context = Context {
+        cut_height: rise + 1.0,
+        ..Context::default()
+    };
+    let evaluated = evaluate_on(opo_type, path, values, unit, Some(&context))?;
+    let mut curves = curves_of(&evaluated, opo_type, path, values, unit, true)?;
+    curves.extend(walkline_down(path, unit));
+    Ok(PlanAbove {
+        curves,
+        texts: plan_text_down(path, unit),
+    })
+}
+
+/// The walkline of a stair and a DN arrow on it, from its path: the arrow points down, from the top
+/// of the flight to its foot, which is the first point of the path. The arrow is 200 mm long with a
+/// head 90 mm wide each side, in the model's unit.
+fn walkline_down(path: &[Point], unit: f64) -> Vec<PlanCurve> {
+    let plan_line = |curve: Curve, category: &str| PlanCurve {
+        curve,
+        role: role_of(Some("walking_line")),
+        category: category.to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    };
+    let mut lines = Vec::new();
+    if let Ok(walkline) = Curve::polyline(path.to_vec(), false) {
+        lines.push(plan_line(walkline, "walking_line"));
+    }
+    let (Some(a), Some(b)) = (path.first(), path.get(1)) else {
+        return lines;
+    };
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return lines;
+    }
+    // Travel is from the top towards the foot: the direction from the second point to the first.
+    let travel = [dx / length, dy / length];
+    let side = [-travel[1], travel[0]];
+    let head = 200.0 / unit;
+    let half = 90.0 / unit;
+    let back = |s: f64| {
+        [
+            a[0] - travel[0] * head + side[0] * half * s,
+            a[1] - travel[1] * head + side[1] * half * s,
+            a[2],
+        ]
+    };
+    let tail = [
+        a[0] - travel[0] * 4.0 * head,
+        a[1] - travel[1] * 4.0 * head,
+        a[2],
+    ];
+    for curve in [
+        Curve::polyline(vec![tail, *a], false),
+        Curve::polyline(vec![back(1.0), *a, back(-1.0)], false),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        lines.push(plan_line(curve, "arrow"));
+    }
+    lines
+}
+
+/// The plan lines of an evaluated stair, placed where the stair stands. From above, OPO's break
+/// line and walkline are left out: the first is not seen from above, the second has the UP arrow.
+fn curves_of(
+    evaluated: &Evaluated<'_>,
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+    from_above: bool,
+) -> Result<Vec<PlanCurve>, WallError> {
     let (origin, angle) = frame_of(opo_type, path, values, unit)?;
     let to_model = model_map(origin, angle, unit);
     let mut plan = Vec::new();
@@ -358,6 +485,9 @@ pub fn plan_curves(
     {
         let role = role_of(item.class.as_deref());
         let category = item.role.clone().unwrap_or_else(|| "symbol".to_owned());
+        if from_above && matches!(category.as_str(), "break_line" | "walking_line") {
+            continue;
+        }
         for nurbs in &item.curves {
             let curve = convert::curve(nurbs).map_err(failed)?;
             let points: Vec<Point> = curve
@@ -387,6 +517,17 @@ const PLAN_TEXT_PAPER_MM: f64 = 2.5;
 /// not carry yet (opo-format/opo-rs#200).
 #[must_use]
 pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
+    stair_label(path, unit, "UP")
+}
+
+/// The DN text of a stair seen from above: the same place as its UP, read the same way.
+#[must_use]
+fn plan_text_down(path: &[Point], unit: f64) -> Vec<PlanText> {
+    stair_label(path, unit, "DN")
+}
+
+/// A stair's direction word at the start of its walkline, 150 mm to its left.
+fn stair_label(path: &[Point], unit: f64, content: &str) -> Vec<PlanText> {
     let Some((a, (x, y))) = path.first().zip(run_axes(path)) else {
         return Vec::new();
     };
@@ -395,7 +536,7 @@ pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
     let origin = [a[0] + y[0] * side, a[1] + y[1] * side, a[2]];
     vec![PlanText {
         text: Text {
-            content: "UP".to_owned(),
+            content: content.to_owned(),
             origin,
             x,
             y,
@@ -551,11 +692,13 @@ fn plan_of(
     unit: f64,
 ) -> Result<PlanData, WallError> {
     let curves = plan_curves(opo_type, path, values, unit)?;
+    let from_above = plan_from_above(opo_type, path, values, unit)?;
     let mut texts = plan_texts(path, unit);
     texts.extend(plan_numbers(opo_type, path, values, unit)?);
     Ok(PlanData {
         curves,
         texts,
+        from_above,
         ..PlanData::default()
     })
 }

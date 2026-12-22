@@ -53,13 +53,14 @@ fn a_clearance_the_stair_never_reaches_draws_nothing() {
     run(&mut doc, &["stair", "0,0", "4500,0", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     let before = doc.state().objects.len();
-    doc.select(&[stair]);
+    // The options are set with nothing selected, then the stair is picked and Enter runs the command.
     let mut processor = crate::Processor::default();
     processor.submit(&mut doc, "stairclearancecontour");
     processor.submit(&mut doc, "clearanceheight");
     processor.submit(&mut doc, "100");
     processor.submit(&mut doc, "slabthickness");
     processor.submit(&mut doc, "50");
+    doc.select(&[stair]);
     processor.submit(&mut doc, "");
     assert_eq!(
         doc.state().objects.len(),

@@ -229,3 +229,40 @@ fn a_tread_number_falls_inside_its_own_tread() {
         }
     }
 }
+
+#[test]
+fn a_straight_stair_has_its_whole_flight_from_above() {
+    // The plan from above is cut above the flight, so the flight has lines in it. The break line
+    // is checked by role once its roles are compared here.
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
+    assert!(!above.curves.is_empty(), "the flight is drawn from above");
+}
+
+#[test]
+fn a_stair_from_above_points_its_arrow_down() {
+    // The arrow is a shaft and a head; the walkline carries no UP arrow from OPO in this view.
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
+    let arrows = above
+        .curves
+        .iter()
+        .filter(|line| line.category == "arrow")
+        .count();
+    assert_eq!(arrows, 2, "the shaft and the head of the DN arrow");
+}
+
+#[test]
+fn a_stair_from_above_says_dn_and_no_up() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
+    let words: Vec<&str> = above
+        .texts
+        .iter()
+        .map(|t| t.text.content.as_str())
+        .collect();
+    assert_eq!(words, ["DN"], "the view from above reads DN, not UP");
+}

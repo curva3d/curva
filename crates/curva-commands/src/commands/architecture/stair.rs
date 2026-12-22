@@ -1,6 +1,6 @@
 //! `Stair` (spec `docs/specs/stairs.md`): click where the first riser is and where the stair
 //! goes; each point after that bends it, with a landing at the corner or, in the `Balanced` style,
-//! winders. The preview is the real stair. Options: `Height` (the rise), `Tread` (0 shares the
+//! winders. The preview is the real stair, without its railings. Options: `Height` (the rise), `Tread` (0 shares the
 //! drawn run between the treads), `Width`, `Elevation` (the bottom above the level), `Alignment`
 //! (which part of the stair the drawn line is) and `Style`.
 //!
@@ -129,7 +129,14 @@ impl Recipe for Stair {
         if matches!(set.style, Style::Balanced) && stair.opo_type == WALKLINE {
             return Err(Message::new("error.stair.balanced_walkline"));
         }
-        let built = stairs::solids(&stair.opo_type, &stair.inputs[PATH], &stair.values, unit)
+        // The preview is built on every mouse move, so it leaves the railings out; the stair made
+        // keeps them.
+        let values = if cx.previewing {
+            stairs::without_railings(&stair.values)
+        } else {
+            stair.values.clone()
+        };
+        let built = stairs::solids(&stair.opo_type, &stair.inputs[PATH], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
             return Ok(Made {
