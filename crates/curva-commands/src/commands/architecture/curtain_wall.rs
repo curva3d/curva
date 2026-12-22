@@ -1,18 +1,19 @@
-//! `CurtainWall` (spec `docs/specs/curtain-walls.md`, step 2): click the start and the end of a
-//! straight line, then Enter; the command asks for the next start until Enter, and each pair of
-//! corners makes a wall. Options: `Height`, `Alignment` (Left, Centre or Right: which side of the
-//! drawn line the wall lies on), `Offset` (moves the glass from the drawn line), `Across` (the
+//! `CurtainWall` (spec `docs/specs/curtain-walls.md`, step 2): click the corners of a run, then
+//! Enter; the command asks for the next point until Enter, and the whole run makes one wall, which
+//! OPO builds around its corners. Options: `Height`, `Alignment` (Left, Centre or Right: which side
+//! of the drawn line the wall lies on), `Offset` (moves the glass from the drawn line), `Across` (the
 //! mullion spacing along the wall), `Up` (the row height between transoms), and `Undo`. The plan
 //! draws the mullions and the glass lines; the section drawing comes later.
 
 use super::wall::OFFSET;
+use super::wall_shapes::straight_run;
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::curtain_walls::{self, Anchor, Bays, CURTAIN_TYPE, Rows};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
-use curva_kernel::Point;
 
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
@@ -111,6 +112,15 @@ impl Recipe for CurtainWall {
             // One corner is not a wall yet; the preview shows nothing until the line is drawn.
             return Ok(Made::default());
         }
+        // A closed run would need OPO to take a ring as its baseline, which is not checked yet, so
+        // it is refused with the reason rather than drawn wrongly.
+        let (first, last) = (points[0], points[points.len() - 1]);
+        if points.len() > 2 && (first[0] - last[0]).hypot(first[1] - last[1]) < 1e-6 {
+            return Err(Message::with(
+                "error.geometry",
+                vec!["A closed run isn't supported yet. Leave one side open.".to_owned()],
+            ));
+        }
         // Curtain walls are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
         if let Some(level) = level {
@@ -118,16 +128,14 @@ impl Recipe for CurtainWall {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
+        // The whole run is one wall: OPO builds its corners where the run turns.
         let mut add = Vec::new();
-        for pair in points.windows(2) {
-            let (start, end): (Point, Point) = (pair[0], pair[1]);
-            if cx.previewing {
-                let bodies = curtain_walls::solids(start, end, &values, unit)
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-                add.extend(bodies.into_iter().map(Shape::Body));
-                continue;
-            }
-            let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, vec![start, end]);
+        if cx.previewing {
+            let bodies = curtain_walls::solids_path(&points, &values, unit)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            add.extend(bodies.into_iter().map(Shape::Body));
+        } else {
+            let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, points.clone());
             wall.values.clone_from(&values);
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
@@ -140,6 +148,87 @@ impl Recipe for CurtainWall {
             message: None,
             ..Made::default()
         })
+    }
+}
+
+/// `CurtainWallFromCurves`: a curtain wall along each picked line or polyline, as `WallFromCurves`
+/// does for walls. `DeleteInput` takes the curves away. Curves that are not straight (arcs) are
+/// not taken yet: OPO takes straight segments, and the arc's joints are not wired in.
+#[derive(Default)]
+pub struct CurtainWallFromCurves;
+
+impl Recipe for CurtainWallFromCurves {
+    const NAME: &'static str = "curtainwallfromcurves";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::distance(HEIGHT_OPTION, curtain_walls::DEFAULT_HEIGHT, false),
+        OptionDef::name(ALIGNMENT_OPTION, "Centre"),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::toggle(DELETE_INPUT, false),
+    ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == ALIGNMENT_OPTION).then(|| ALIGNMENTS.iter().map(|w| (*w).to_owned()).collect())
+    }
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::objects("prompt.curtainwallfromcurves.curves")
+                .curves()
+                .offering(&[HEIGHT_OPTION, ALIGNMENT_OPTION, OFFSET, DELETE_INPUT]),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let level = cx.doc.state().levels.current();
+        let unit = cx.doc.state().unit.millimetres();
+        let values = settings(cx, unit);
+        let mut add = Vec::new();
+        let mut used = Vec::new();
+        for &id in objects(cx, 0) {
+            let curve = cx
+                .doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.shape.curve());
+            let Some(mut run) = curve.and_then(straight_run) else {
+                continue;
+            };
+            used.push(id);
+            if let Some(level) = level {
+                run.iter_mut().for_each(|p| p[2] = level.elevation);
+            }
+            if cx.previewing {
+                let bodies = curtain_walls::solids_path(&run, &values, unit)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                add.extend(bodies.into_iter().map(Shape::Body));
+                continue;
+            }
+            let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, run);
+            wall.values.clone_from(&values);
+            wall.level = level.map(|level| OnLevel {
+                id: level.id,
+                reaches_above: false,
+            });
+            add.push(Shape::Opo(wall));
+        }
+        if used.is_empty() {
+            return if objects(cx, 0).is_empty() {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.wallfromcurves.straight"))
+            };
+        }
+        let mut made = Made {
+            add,
+            message: None,
+            ..Made::default()
+        };
+        if cx.toggle(DELETE_INPUT) && !cx.previewing {
+            made.remove = used;
+        }
+        Ok(made)
     }
 }
 
@@ -272,9 +361,22 @@ mod tests {
     }
 
     #[test]
-    fn each_pair_of_corners_makes_its_own_curtain_wall() {
+    fn a_closed_rectangle_is_refused_with_its_reason() {
+        // A closed run is refused until OPO takes a ring as its baseline, so no wall is made.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["curtainwall", "0,0", "6000,0", "6000,3000", "0,3000", "0,0", ""],
+        );
+        assert!(walls(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_run_of_corners_makes_one_curtain_wall_along_all_of_them() {
         let mut doc = Document::default();
         run(&mut doc, &["curtainwall", "0,0", "6000,0", "6000,3000", ""]);
-        assert_eq!(walls(&doc).len(), 2);
+        let made = walls(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].inputs[PATH].len(), 3);
     }
 }

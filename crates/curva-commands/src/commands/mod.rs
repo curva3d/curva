@@ -1268,7 +1268,8 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
-                "CurtainWall"
+                "CurtainWall",
+                "CurtainWallFromCurves"
             ]
         );
         assert_eq!(

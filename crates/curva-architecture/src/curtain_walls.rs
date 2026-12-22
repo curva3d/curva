@@ -148,6 +148,29 @@ pub fn line_path(
     evaluate_path(points, height, values, unit, -target * unit / MM)
 }
 
+/// The joints of an arc split into `bays` equal chords, in the plane: `bays + 1` points from
+/// `start_deg` through `sweep_deg` degrees about `centre`. Each chord is one bay, so the joints,
+/// where OPO puts its corner posts, stand on the arc and the bays are equally wide. OPO takes
+/// straight segments only, so the arc is given to it as these chords.
+pub fn arc_joints(
+    centre: [f64; 2],
+    radius: f64,
+    start_deg: f64,
+    sweep_deg: f64,
+    bays: u32,
+) -> Vec<[f64; 2]> {
+    let bays = bays.max(1);
+    (0..=bays)
+        .map(|i| {
+            let angle = (start_deg + sweep_deg * f64::from(i) / f64::from(bays)).to_radians();
+            [
+                centre[0] + radius * angle.cos(),
+                centre[1] + radius * angle.sin(),
+            ]
+        })
+        .collect()
+}
+
 /// The distance between two points in the plane.
 fn distance(a: Point, b: Point) -> f64 {
     (b[0] - a[0]).hypot(b[1] - a[1])
@@ -831,6 +854,28 @@ mod tests {
         assert!((offset[0][0] - 0.0).abs() < 1e-9 && (offset[0][1] - 100.0).abs() < 1e-9);
         assert!((offset[1][0] - 900.0).abs() < 1e-9 && (offset[1][1] - 100.0).abs() < 1e-9);
         assert!((offset[2][0] - 900.0).abs() < 1e-9 && (offset[2][1] - 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_quarter_circle_with_six_bays_has_seven_joints_on_the_arc_and_equal_bays() {
+        let joints = arc_joints([0.0, 0.0], 6000.0, 0.0, 90.0, 6);
+        // Seven posts: one at each joint, none doubled.
+        assert_eq!(joints.len(), 7);
+        for pair in joints.windows(2) {
+            assert!(distance([pair[0][0], pair[0][1], 0.0], [pair[1][0], pair[1][1], 0.0]) > 1.0);
+        }
+        // Every joint is on the arc.
+        for p in &joints {
+            assert!((p[0].hypot(p[1]) - 6000.0).abs() < 1e-6);
+        }
+        // All six bays are equally wide.
+        let lengths: Vec<f64> = joints
+            .windows(2)
+            .map(|w| distance([w[0][0], w[0][1], 0.0], [w[1][0], w[1][1], 0.0]))
+            .collect();
+        for l in &lengths {
+            assert!((l - lengths[0]).abs() < 1e-6);
+        }
     }
 
     #[test]
