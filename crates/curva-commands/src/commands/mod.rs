@@ -420,6 +420,7 @@ mod tests {
         "SectionDraw",
         "WallSetPath",
         "WallSplit",
+        "WallJoin",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",

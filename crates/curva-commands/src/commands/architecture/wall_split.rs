@@ -199,4 +199,102 @@ mod tests {
         assert_eq!(second, vec![[4000.0, 1000.0, 0.0], [4000.0, 3000.0, 0.0]]);
         assert!((total_length(&path) - 7000.0).abs() < 1e-9);
     }
+
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE as WALL;
+    use curva_document::Document;
+    use curva_document::opo::Host;
+
+    /// A straight wall 6 m long, with a door 900 mm wide at 1 m and another at 4 m.
+    fn wall_with_doors() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let hosted = |distance: f64| {
+            let mut door = OpoObject::new(DOOR_TYPE);
+            door.host = Some(Host::new(wall, distance));
+            door
+        };
+        let near = doc.add_opo(hosted(1000.0));
+        let far = doc.add_opo(hosted(4000.0));
+        (doc, wall, near, far)
+    }
+
+    fn walls(doc: &Document) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == WALL))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    fn host_of(doc: &Document, id: u64) -> Host {
+        doc.opo_object(id)
+            .and_then(|o| o.host.clone())
+            .expect("a host")
+    }
+
+    #[test]
+    fn a_split_keeps_each_door_with_the_half_it_stands_in() {
+        let (mut doc, wall, near, far) = wall_with_doors();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallsplit");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "2500,0");
+        let made: Vec<u64> = walls(&doc).into_iter().filter(|&w| w != wall).collect();
+        assert_eq!(made.len(), 1, "one new wall takes the far half");
+        let new = made[0];
+        assert_eq!(host_of(&doc, near).wall, wall);
+        assert!((host_of(&doc, near).distance - 1000.0).abs() < 1e-9);
+        assert_eq!(
+            host_of(&doc, far).wall,
+            new,
+            "the far door moves to the new wall"
+        );
+        assert!(
+            (host_of(&doc, far).distance - 1500.0).abs() < 1e-9,
+            "measured from its start"
+        );
+    }
+
+    #[test]
+    fn a_point_inside_a_door_is_refused_and_nothing_changes() {
+        let (mut doc, wall, _, _) = wall_with_doors();
+        let before = walls(&doc).len();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallsplit");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        // 1 m is the middle of the near door, which spans 550 to 1450 mm.
+        processor.submit(&mut doc, "1000,0");
+        assert_eq!(walls(&doc).len(), before);
+        assert_eq!(
+            doc.opo_object(wall)
+                .and_then(|o| o.inputs.get(PATH).cloned())
+                .map(|p| p.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn one_undo_takes_the_split_back_to_the_first_wall() {
+        let (mut doc, wall, near, far) = wall_with_doors();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallsplit");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "2500,0");
+        assert_eq!(walls(&doc).len(), 2);
+        assert!(doc.undo(), "one undo step");
+        assert_eq!(walls(&doc), vec![wall]);
+        assert_eq!(
+            host_of(&doc, far).wall,
+            wall,
+            "the far door is back on the wall"
+        );
+        assert!((host_of(&doc, near).distance - 1000.0).abs() < 1e-9);
+    }
 }
