@@ -11,7 +11,7 @@
 use super::section_line::{DEPTH_DEFAULT_MM, DEPTH_KEY, VIEWER_KEY};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::slabs::{SLAB_TYPE, read_style};
+use curva_architecture::slabs::SLAB_TYPE;
 use curva_document::clipping::{PlaneCut, SectionFill};
 use curva_document::cutting::{clipped_body, cut_outlines, layer_material};
 use curva_document::{Document, Object, Shape};
@@ -49,8 +49,9 @@ fn parts_of(doc: &Document, object: &Object) -> Vec<(Body, Tags)> {
     let Some(copy) = doc.state().blocks.iter().find(|d| d.id == built) else {
         return Vec::new();
     };
+    // The slab's style is its object's `style`, not its values (since #1407).
     let style = (opo.opo_type == SLAB_TYPE)
-        .then(|| read_style(&opo.values).style)
+        .then(|| opo.style.as_ref().map(|s| s.name.clone()))
         .flatten();
     // The parts are numbered in the order the build gave them, one for each layer of the style.
     // If the style and the copy disagree (a layer the build dropped), the parts are drawn with no
