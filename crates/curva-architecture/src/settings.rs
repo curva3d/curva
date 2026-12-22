@@ -5,7 +5,10 @@
 use crate::doors::{DOOR_TYPE, door_type};
 use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
-use crate::windows::{WINDOW_TYPE, window_type};
+use crate::windows::{OPENING_TYPE, WINDOW_TYPE, window_type};
+
+/// What an opening keeps of the window object's parameters.
+const OPENING_PARAMETERS: [&str; 4] = ["width", "height", "sill_height", "reveal_offset"];
 
 pub use opo_engine::Parameter;
 
@@ -16,10 +19,18 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         WALL_TYPE => wall_type(),
         SLAB_TYPE => slab_type(),
         DOOR_TYPE => door_type(),
-        WINDOW_TYPE => window_type(),
+        WINDOW_TYPE | OPENING_TYPE => window_type(),
         _ => return Vec::new(),
     };
-    loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+    let all = loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters());
+    if opo_type == OPENING_TYPE {
+        // An opening has no panels, frame or sills: only its size and where it sits.
+        return all
+            .into_iter()
+            .filter(|p| OPENING_PARAMETERS.contains(&p.name.as_str()))
+            .collect();
+    }
+    all
 }
 
 #[cfg(test)]

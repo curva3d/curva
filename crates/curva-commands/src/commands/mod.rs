@@ -389,6 +389,10 @@ mod tests {
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
+        "DoorFromCurves",
+        "WindowFromCurves",
+        "OpeningFromCurves",
+        "OpeningArray",
         "WallSetPath",
         "ApplyMesh",
         "DupMeshEdge",
@@ -575,6 +579,7 @@ mod tests {
         "Slab",
         // Needs a wall to place the window in.
         "Window",
+        "Opening",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",

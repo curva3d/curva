@@ -6,14 +6,16 @@
 //!
 //! The window belongs to its wall, as a door does.
 
+use super::openings::{
+    ALIGNMENT, HORIZONTAL, OFFSET, VERTICAL, frame_offset, place, shared_choices, sill_mm,
+};
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::builder::{door_preview, wall_near};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::builder::door_preview;
 use curva_architecture::doors::DoorSize;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
-use curva_document::opo::{Host, OpoObject, PATH};
-use curva_kernel::Point;
+use curva_document::opo::{Host, OpoObject};
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
@@ -26,9 +28,6 @@ const FLIP: &str = "Flip";
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
 const TYPE_PANELS: u32 = 2;
-
-/// How far from a wall's drawn line, in millimetres, the pointer still picks it.
-const REACH: f64 = 1000.0;
 
 /// The recipe.
 #[derive(Default)]
@@ -44,30 +43,45 @@ impl Recipe for Window {
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(ALIGNMENT, "Center"),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::name(HORIZONTAL, "Center"),
+        OptionDef::name(VERTICAL, "Bottom"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
-            OPENS => &["Fixed", "Side", "TiltTurn"],
+            // The names VisualARQ uses for a window's leaves. TiltTurn is not one of them.
+            OPENS => &["Fixed", "Side", "Sliding", "Awning", "Hopper"],
             HINGE => &["Left", "Right"],
-            _ => return None,
+            _ => return shared_choices(option),
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP];
+        let offered = &[
+            WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, ALIGNMENT, OFFSET, HORIZONTAL,
+            VERTICAL,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let size = size(cx);
-        let Some(host) = host(cx, &size) else {
+        let width = cx.number(WIDTH) * cx.doc.state().unit.millimetres();
+        let Some((pick, distance)) = place(cx, width) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.door.no_wall"))
             };
+        };
+        let size = size(cx, pick.wall);
+        let host = Host {
+            hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+            // Not flipped, a window faces the left of its wall's path.
+            swing_flipped: (!pick.left) != cx.toggle(FLIP),
+            ..Host::new(pick.wall, distance)
         };
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
@@ -88,62 +102,34 @@ impl Recipe for Window {
 }
 
 /// The size and make the options ask for, in millimetres: what differs from the type's, and always
-/// how it opens, as the type's two panels differ from each other.
-fn size(cx: &Context<'_>) -> DoorSize {
+/// how it opens, as the type's two panels differ from each other. `wall` is the wall it goes in,
+/// whose thickness `Alignment` needs.
+fn size(cx: &Context<'_>, wall: u64) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
-    let own = |option: &str, of_type: f64| {
-        let mm = cx.number(option) * unit;
-        ((mm - of_type).abs() > 1e-6).then_some(mm)
-    };
+    let own = |mm: f64, of_type: f64| ((mm - of_type).abs() > 1e-6).then_some(mm);
     let panels = cx.number(PANELS).round() as u32;
     let opens = match cx.name(OPENS).to_ascii_lowercase().as_str() {
         "fixed" => Opens::Fixed,
         "tiltturn" => Opens::TiltTurn,
+        "sliding" => Opens::Sliding,
+        "awning" => Opens::Awning,
+        "hopper" => Opens::Hopper,
         _ => Opens::Side,
     };
+    let height = cx.number(HEIGHT) * unit;
     DoorSize {
-        width: own(WIDTH, TYPE_SIZE[0]),
-        height: own(HEIGHT, TYPE_SIZE[1]),
+        width: own(cx.number(WIDTH) * unit, TYPE_SIZE[0]),
+        height: own(height, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
-            sill: own(SILL, TYPE_SIZE[2]),
+            sill: own(sill_mm(cx, height), TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
                 .then(|| u8::try_from(panels).ok())
                 .flatten(),
             opens: Some(opens),
+            offset: frame_offset(cx, wall),
         }),
+        ..DoorSize::default()
     }
-}
-
-/// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
-/// which way it faces.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
-    let unit = cx.doc.state().unit.millimetres();
-    let (at, typed) = match cx.values.first() {
-        Some(Value::Point(p)) => (*p, None),
-        Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
-        _ => (cx.cursor()?, None),
-    };
-    let pick = wall_near(cx.doc, at, REACH / unit)?;
-    let path: &Vec<Point> = cx.doc.opo_object(pick.wall)?.inputs.get(PATH)?;
-    let length: f64 = path
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .sum();
-    let distance = match typed {
-        // From the nearer end, as in Archicad and Revit.
-        Some(n) if pick.distance <= length / 2.0 => n,
-        Some(n) => length - n,
-        None => pick.distance,
-    };
-    // Half its width from either end, so it stays whole in the wall.
-    let half = size.width.unwrap_or(TYPE_SIZE[0]) / 2.0 + 50.0;
-    let margin = (half / unit).min(length / 2.0);
-    Some(Host {
-        hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
-        // Not flipped, a window faces the left of its wall's path.
-        swing_flipped: (!pick.left) != cx.toggle(FLIP),
-        ..Host::new(pick.wall, distance.clamp(margin, length - margin))
-    })
 }
 
 #[cfg(test)]

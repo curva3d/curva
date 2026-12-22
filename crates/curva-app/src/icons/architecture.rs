@@ -43,6 +43,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((5.0, 13.0), (17.0, 13.0));
             pen.line_in((5.0, 11.0), (17.0, 11.0), pen.accent());
         }
+        "windowfromcurves" => {
+            // A thin polyline, dashed, with a window laid along it: its glass line in accent.
+            pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
+            pen.line_in((2.0, 4.0), (13.0, 4.0), pen.accent());
+            pen.line_in((13.0, 4.0), (13.0, 14.0), pen.accent());
+            pen.line_in((13.0, 14.0), (20.0, 14.0), pen.accent());
+        }
         "wallrectangle" => {
             // A room from above: thick walls all round, its two corners marked.
             pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
