@@ -524,75 +524,22 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
     let mut thickness = rows.own_layer_mm.or(rows.thickness_mm).unwrap_or(0.0);
     let mut height = rows.height_mm;
     let mut offset = rows.base_offset_mm;
-    let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
-    let mut flip_clicked = false;
     let mut command_offset = rows.offset_mm.unwrap_or(0.0);
-    let mut offset_move_changed = false;
     let mut flip_switch = match rows.flip {
         FlipRow::Switch(on) => Some(on),
         _ => None,
     };
-    let mut flip_switch_changed = false;
-    let mut style_pick = None;
-    let mut alignment_pick = None;
-    let current = rows.alignment;
+    let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
+    let (mut offset_move_changed, mut flip_clicked, mut flip_switch_changed) =
+        (false, false, false);
+    let mut style_pick: Option<String> = None;
+    let mut alignment_pick: Option<Alignment> = None;
 
     egui::Grid::new(salt).show(ui, |ui| {
-        ui.label("Style");
-        ui_kit::dropdown(ui, ("wall rows style", salt), style_text.as_str(), |ui| {
-            for wall in wall_types() {
-                let on = wall.name == style_text;
-                if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
-                    style_pick = Some(wall.name);
-                }
-            }
-        });
-        ui.end_row();
-
-        ui.label("Total thickness");
-        if rows.own_layer_mm.is_some() {
-            let drag = egui::DragValue::new(&mut thickness)
-                .speed(1.0)
-                .range(0.0..=f64::MAX)
-                .suffix(" mm");
-            thickness_changed = ui
-                .add(drag)
-                .on_hover_text("This wall's own layer. The style keeps its own.")
-                .changed();
-        } else {
-            let text = rows
-                .thickness_mm
-                .map_or("—".to_owned(), |mm| format!("{mm:.0} mm"));
-            let hint = match &rows.style {
-                Some(name) => format!("The layers of the style {name} set it."),
-                None => "The wall's own layers set it.".to_owned(),
-            };
-            ui.label(text).on_hover_text(hint);
-        }
-        ui.end_row();
-
-        ui.label("Height");
-        if rows.height_by_level {
-            ui.label("Set by the level above");
-        } else {
-            let drag = egui::DragValue::new(&mut height)
-                .speed(10.0)
-                .range(0.0..=f64::MAX)
-                .suffix(" mm");
-            height_changed = ui.add(drag).changed();
-        }
-        ui.end_row();
-
-        ui.label("Alignment");
-        ui_kit::dropdown(ui, ("wall rows alignment", salt), current.name(), |ui| {
-            for alignment in Alignment::ALL {
-                if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
-                    alignment_pick = Some(alignment);
-                }
-            }
-        });
-        ui.end_row();
-
+        style_pick = style_row(ui, salt, &style_text);
+        thickness_changed = thickness_row(ui, rows, &mut thickness);
+        height_changed = height_row(ui, rows, &mut height);
+        alignment_pick = alignment_row(ui, salt, rows.alignment);
         ui.label("Base offset");
         let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
         offset_changed = ui.add(drag).changed();
@@ -605,22 +552,7 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
             offset_move_changed = ui.add(drag).changed();
             ui.end_row();
         }
-        match rows.flip {
-            FlipRow::Hidden => {}
-            FlipRow::Button => {
-                ui.label("Flip");
-                flip_clicked = ui.button("Flip layers").clicked();
-                ui.end_row();
-            }
-            FlipRow::Switch(_) => {
-                ui.label("Flip");
-                if let Some(on) = flip_switch.as_mut() {
-                    let text = if *on { "On" } else { "Off" };
-                    flip_switch_changed = crate::ui_kit::toggle(ui, on, text).changed();
-                }
-                ui.end_row();
-            }
-        }
+        (flip_clicked, flip_switch_changed) = flip_row(ui, &rows.flip, &mut flip_switch);
     });
 
     let mut edits = Vec::new();
@@ -649,6 +581,106 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
         edits.push(WallEdit::SetFlip(on));
     }
     edits
+}
+
+/// The Style row: a dropdown of the wall types. Returns the style picked, if any.
+fn style_row(ui: &mut egui::Ui, salt: egui::Id, style_text: &str) -> Option<String> {
+    let mut pick = None;
+    ui.label("Style");
+    ui_kit::dropdown(ui, ("wall rows style", salt), style_text, |ui| {
+        for wall in wall_types() {
+            let on = wall.name == style_text;
+            if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
+                pick = Some(wall.name);
+            }
+        }
+    });
+    ui.end_row();
+    pick
+}
+
+/// The Total thickness row: an own layer's thickness can be typed; a style's total only reads.
+/// Returns whether the typed value changed.
+fn thickness_row(ui: &mut egui::Ui, rows: &WallRows, thickness: &mut f64) -> bool {
+    ui.label("Total thickness");
+    let mut changed = false;
+    if rows.own_layer_mm.is_some() {
+        let drag = egui::DragValue::new(thickness)
+            .speed(1.0)
+            .range(0.0..=f64::MAX)
+            .suffix(" mm");
+        changed = ui
+            .add(drag)
+            .on_hover_text("This wall's own layer. The style keeps its own.")
+            .changed();
+    } else {
+        let text = rows
+            .thickness_mm
+            .map_or("—".to_owned(), |mm| format!("{mm:.0} mm"));
+        let hint = match &rows.style {
+            Some(name) => format!("The layers of the style {name} set it."),
+            None => "The wall's own layers set it.".to_owned(),
+        };
+        ui.label(text).on_hover_text(hint);
+    }
+    ui.end_row();
+    changed
+}
+
+/// The Height row: typed, or said to be set by the level above. Returns whether it changed.
+fn height_row(ui: &mut egui::Ui, rows: &WallRows, height: &mut f64) -> bool {
+    ui.label("Height");
+    let mut changed = false;
+    if rows.height_by_level {
+        ui.label("Set by the level above");
+    } else {
+        let drag = egui::DragValue::new(height)
+            .speed(10.0)
+            .range(0.0..=f64::MAX)
+            .suffix(" mm");
+        changed = ui.add(drag).changed();
+    }
+    ui.end_row();
+    changed
+}
+
+/// The Alignment row: a dropdown of the alignments. Returns the alignment picked, if any.
+fn alignment_row(ui: &mut egui::Ui, salt: egui::Id, current: Alignment) -> Option<Alignment> {
+    let mut pick = None;
+    ui.label("Alignment");
+    ui_kit::dropdown(ui, ("wall rows alignment", salt), current.name(), |ui| {
+        for alignment in Alignment::ALL {
+            if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
+                pick = Some(alignment);
+            }
+        }
+    });
+    ui.end_row();
+    pick
+}
+
+/// The Flip row: a button, a switch, or nothing. Returns whether the button was clicked and
+/// whether the switch changed.
+fn flip_row(ui: &mut egui::Ui, flip: &FlipRow, switch: &mut Option<bool>) -> (bool, bool) {
+    match flip {
+        FlipRow::Hidden => (false, false),
+        FlipRow::Button => {
+            ui.label("Flip");
+            let clicked = ui.button("Flip layers").clicked();
+            ui.end_row();
+            (clicked, false)
+        }
+        FlipRow::Switch(_) => {
+            ui.label("Flip");
+            let mut changed = false;
+            if let Some(on) = switch.as_mut() {
+                let text = if *on { "On" } else { "Off" };
+                changed = crate::ui_kit::toggle(ui, on, text).changed();
+            }
+            ui.end_row();
+            (false, changed)
+        }
+    }
 }
 
 impl Curva {
