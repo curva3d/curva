@@ -7,11 +7,10 @@
 //! block's own base point (the first click, the default), or one of nine points of the outline's
 //! box (corners, middles of the sides, centre). Sizes (`Scale`) and styles come later.
 
-use crate::commands::edit::support::{bounds_of, middle};
-use crate::commands::{ghosts, unexpected};
+use crate::commands::{base_outline, turn_outline, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
-use curva_kernel::{Curve, Point, Similarity, sub};
+use curva_kernel::{Curve, Point, Similarity};
 
 /// The layer elements go on, made the first time one is needed.
 const ELEMENTS: &str = "Elements";
@@ -172,39 +171,11 @@ impl Command for Element {
             return Vec::new();
         };
         match &self.stage {
-            Stage::Base(ids) => match centre_of(doc, ids) {
-                Some(centre) => {
-                    let by = sub(at, centre);
-                    ghosts(doc, ids, |curve| curve.translated(by))
-                }
-                None => Vec::new(),
-            },
-            Stage::Turn(ids, base) => {
-                let turned = Similarity::rotation(*base, [0.0, 0.0, 1.0], turn_angle(*base, at));
-                let mut shown = ghosts(doc, ids, |curve| curve.mapped(&turned));
-                shown.extend(Curve::line(*base, at).ok());
-                shown
-            }
+            Stage::Base(ids) => base_outline(doc, ids, at),
+            Stage::Turn(ids, base) => turn_outline(doc, ids, *base, at),
             _ => Vec::new(),
         }
     }
-}
-
-/// The middle of the chosen objects' extent, which the base outline is centred on.
-fn centre_of(doc: &Document, ids: &[u64]) -> Option<Point> {
-    let (low, high) = doc
-        .state()
-        .objects
-        .iter()
-        .filter(|object| ids.contains(&object.id))
-        .filter_map(|object| bounds_of(doc, object))
-        .reduce(|(lo, hi), (a, b)| {
-            (
-                std::array::from_fn(|i| lo[i].min(a[i])),
-                std::array::from_fn(|i| hi[i].max(b[i])),
-            )
-        })?;
-    Some(middle((low, high)))
 }
 
 impl Element {
