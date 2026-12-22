@@ -204,6 +204,31 @@ impl Document {
         added
     }
 
+    /// The views of a clone folder whose level is no longer in `levels`: named "<template> <level>"
+    /// in the folder, for a level that is gone. Nothing is removed here: a folder's own view with a
+    /// similar name would be taken too, so the caller shows these and removes them only if asked.
+    #[must_use]
+    pub fn stale_clone_views(
+        &self,
+        template: &str,
+        folder: &str,
+        levels: &[(String, f64)],
+    ) -> Vec<String> {
+        let Some(base) = self.saved_view(template) else {
+            return Vec::new();
+        };
+        let prefix = format!("{} ", base.name);
+        let current: Vec<String> = levels
+            .iter()
+            .map(|(level, _)| format!("{prefix}{level}"))
+            .collect();
+        self.views_in_folder(tidy(Some(folder)).as_deref())
+            .into_iter()
+            .map(|view| view.name.clone())
+            .filter(|name| name.starts_with(&prefix) && !current.contains(name))
+            .collect()
+    }
+
     /// Makes a detail show a saved view (by its id), or its own camera again (`None`). False if no
     /// detail has that frame, or no view has that id.
     pub fn link_detail_to_view(&mut self, frame: u64, view: Option<u64>) -> bool {
@@ -416,6 +441,23 @@ mod tests {
         assert_eq!(second.target, [0.0, 0.0, 6.5]);
         assert_eq!(second.folder.as_deref(), Some("Floors"));
         assert!(doc.add_clone_views("Missing", "Floors", &levels).is_empty());
+    }
+
+    #[test]
+    fn a_clone_folder_reports_the_views_of_levels_that_are_gone_and_removes_nothing() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", None));
+        let both = vec![("Level 1".to_owned(), 3.0), ("Level 2".to_owned(), 6.5)];
+        doc.add_clone_views("Plan", "Floors", &both);
+        let one = vec![("Level 1".to_owned(), 3.0)];
+        assert_eq!(
+            doc.stale_clone_views("Plan", "Floors", &one),
+            vec!["Plan Level 2"]
+        );
+        assert!(doc.stale_clone_views("Plan", "Floors", &both).is_empty());
+        // Reporting removes nothing: the view is still there until the caller deletes it.
+        assert!(doc.saved_view("Plan Level 2").is_some());
+        assert!(doc.stale_clone_views("Missing", "Floors", &one).is_empty());
     }
 
     #[test]
