@@ -245,6 +245,87 @@ fn add_paper_plan_sheets(
     add_sheets_shown(c, ui, run, "Paper")
 }
 
+// ---- Checks: a joint at 1:50, 1:100 and 1:20, for the corner pictures (#1399) ----
+
+/// The sheets of a joint, at 1:50, 1:100 and 1:20.
+const JOINT_SCALES: [(&str, f64); 3] = [("Plan 50", 0.02), ("Plan 100", 0.01), ("Plan 20", 0.05)];
+
+/// An L joint: two walls meeting at (5000, 0), for the pictures.
+pub(super) fn joint_l_check() -> Vec<Step> {
+    joint_steps(
+        &["wall", "0,0", "5000,0", "", "wall", "5000,0", "5000,3000", ""],
+        add_joint_l_sheets,
+    )
+}
+
+/// A T joint: a short wall standing on the middle of a long one, at (3000, 0), for the pictures.
+pub(super) fn joint_t_check() -> Vec<Step> {
+    joint_steps(
+        &["wall", "0,0", "6000,0", "", "wall", "3000,0", "3000,2000", ""],
+        add_joint_t_sheets,
+    )
+}
+
+/// Two walls end to end with no overlap: the shared end is a butt joint, for the pictures.
+pub(super) fn joint_butt_check() -> Vec<Step> {
+    joint_steps(
+        &["wall", "0,0", "5000,0", "", "wall", "5000,0", "10000,0", ""],
+        add_joint_butt_sheets,
+    )
+}
+
+fn joint_steps(
+    commands: &[&'static str],
+    add_sheets: fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>,
+) -> Vec<Step> {
+    let mut steps = vec![Step::Start, Step::Settle];
+    steps.extend(commands.iter().map(|command| Step::Command(*command)));
+    steps.push(Step::Wait(6));
+    steps.push(Step::Do("add plan sheets at 1:50, 1:100 and 1:20", add_sheets));
+    steps.push(Step::Check("J1 the joint's three plans write PNG pictures", joint_pictures));
+    steps
+}
+
+fn add_joint_l_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [5000.0, 0.0, 0.0])
+}
+
+fn add_joint_t_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [3000.0, 0.0, 0.0])
+}
+
+fn add_joint_butt_sheets(
+    c: &mut Curva,
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [5000.0, 0.0, 0.0])
+}
+
+/// The joint's sheets in Paper, each looking at `target`.
+fn add_joint_sheets(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+    target: [f64; 3],
+) -> Result<String, String> {
+    let wall = add_sheets_at(c, run, "Paper", target, &JOINT_SCALES)?;
+    Ok(format!("last wall {wall}, three plan sheets"))
+}
+
+/// Writes the joint's three plans as PNG pictures at 300 dpi, named by scale, for looking at by eye.
+fn joint_pictures(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut written = Vec::new();
+    for (number, label) in ["1-50", "1-100", "1-20"].into_iter().enumerate() {
+        let drawing = plan_drawing(c, run, number)?;
+        let bytes = curva_viewport::print::page_png(&drawing.page, 300.0)?;
+        let name = format!("join-{label}.png");
+        std::fs::write(run.folder.join(&name), &bytes).map_err(debug_text)?;
+        written.push(format!("{name}, {} bytes", bytes.len()));
+    }
+    verdict(written.len() == 3, written.join("; "))
+}
+
 /// Writes both plans as PNG pictures at 300 dpi to the check's folder, for looking at by eye.
 fn plans_to_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let mut written = Vec::new();
@@ -265,10 +346,29 @@ fn add_sheets_shown(
     run: &mut UiChecks,
     display: &str,
 ) -> Result<String, String> {
+    let wall = add_sheets_at(
+        c,
+        run,
+        display,
+        [2500.0, 0.0, 0.0],
+        &[("Plan 50", 0.02), ("Plan 100", 0.01)],
+    )?;
+    Ok(format!("wall {wall}, two plan sheets"))
+}
+
+/// Adds one A4 plan sheet per `scales` entry, each looking down at `target`, after the last object
+/// (its id is the first of `run.ids`, then the sheets). Returns that object's id.
+fn add_sheets_at(
+    c: &mut Curva,
+    run: &mut UiChecks,
+    display: &str,
+    target: [f64; 3],
+    scales: &[(&str, f64)],
+) -> Result<u64, String> {
     let wall = c.doc.state().objects.last().ok_or("no wall was made")?.id;
     let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
     run.ids = vec![wall];
-    for (name, scale) in [("Plan 50", 0.02), ("Plan 100", 0.01)] {
+    for &(name, scale) in scales {
         let sheet = c.doc.add_layout(name.to_owned(), paper, true);
         c.doc.set_space(Some(sheet));
         let corners = vec![
@@ -285,7 +385,7 @@ fn add_sheets_shown(
             Detail {
                 frame,
                 projection: "Top".to_owned(),
-                target: [2500.0, 0.0, 0.0],
+                target,
                 distance: 8000.0,
                 scale: Some(scale),
                 display: display.to_owned(),
@@ -319,7 +419,7 @@ fn add_sheets_shown(
         }
         run.ids.push(sheet);
     }
-    Ok(format!("wall {wall}, two plan sheets"))
+    Ok(wall)
 }
 
 /// Plan sheet `number` (0 or 1) as it prints.
