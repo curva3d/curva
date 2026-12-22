@@ -11,6 +11,14 @@ use lyon_tessellation::math::point;
 use lyon_tessellation::path::Path;
 use lyon_tessellation::{BuffersBuilder, FillOptions, FillTessellator, FillVertex, VertexBuffers};
 
+/// The object a page line or fill carries to the screen, so the selection can colour it. A mark from no
+/// object, or an id too big for the screen, carries none.
+fn screen_object(source: Option<u64>) -> u32 {
+    source
+        .and_then(|id| u32::try_from(id).ok())
+        .unwrap_or(NO_OBJECT)
+}
+
 /// The vertices of a page's lines, two to a segment, each end placed by `to_screen` (the caller's
 /// map from the page's millimetres to model units). Dashes the graphics card holds are drawn by
 /// it; the others are cut here, in millimetres on the page, before they are placed. Fills are not
@@ -25,6 +33,7 @@ pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -
             colour,
             width,
             dashes,
+            source,
             ..
         } = mark
         else {
@@ -48,7 +57,7 @@ pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -
                         position: to_screen(*end),
                         colour: *colour,
                         width: line_width(Some(*width), false),
-                        object: NO_OBJECT,
+                        object: screen_object(*source),
                         kind: LineKind::Given,
                         pattern,
                     });
@@ -115,7 +124,10 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
     let mut faces = Vec::new();
     for mark in marks {
         let Mark::Fill {
-            contours, colour, ..
+            contours,
+            colour,
+            source,
+            ..
         } = mark
         else {
             continue;
@@ -152,7 +164,7 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
                 position: to_screen([f64::from(x), f64::from(y)]),
                 normal: [0.0, 0.0, 1.0],
                 colour: *colour,
-                object: NO_OBJECT,
+                object: screen_object(*source),
                 kind: FaceKind::Given,
             });
         }
@@ -217,6 +229,15 @@ mod tests {
         let vertices = page_vertices(&marks, &flat);
         assert_eq!(vertices.len(), 6);
         assert_eq!(vertices[5].position, [0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_line_from_an_object_carries_its_id_to_the_screen() {
+        let mut marks = [line(vec![[0.0, 0.0], [1.0, 0.0]], false, Vec::new())];
+        if let Mark::Line { source, .. } = &mut marks[0] {
+            *source = Some(7);
+        }
+        assert_eq!(page_vertices(&marks, &flat)[0].object, 7);
     }
 
     #[test]

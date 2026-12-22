@@ -6,18 +6,21 @@
 //! reads changes, and the old page stays on screen until the new one is ready (spec §3).
 
 use crate::*;
+use curva_document::State;
 use curva_document::style::ViewStyle;
-use curva_document::{Object, State};
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::print::{PrintColour, plan_page};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
-use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 /// The plan pages of the viewports, one entry per viewport slot, so two plans side by side each keep
-/// their own page.
+/// their own page. The slots belong to one document. When another document is open (a new or opened
+/// file), they are all forgotten, so nothing built from the old file shows in the new one, not even
+/// for a frame.
 #[derive(Default)]
 pub(crate) struct PlanPages {
+    /// The document the slots were built for.
+    identity: Option<u64>,
     slots: [PageCache; VIEW_SLOTS],
 }
 
@@ -28,11 +31,18 @@ impl PlanPages {
         &mut self,
         pane: usize,
         state: &State,
+        identity: u64,
         cut: f64,
         style: &ViewStyle,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
+        if self.identity != Some(identity) {
+            *self = Self {
+                identity: Some(identity),
+                slots: Default::default(),
+            };
+        }
         // Layer hiding is not drawn from this view yet, so no layer is left out.
-        self.slots[pane].page(state, &[], cut, style)
+        self.slots[pane].page(state, identity, &[], cut, style)
     }
 
     /// Forgets viewport `pane`'s page, when it no longer shows a plan.
@@ -56,6 +66,7 @@ pub(crate) struct PageCache {
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
 /// is edited (or undone or redone) is a new one, which shows by one pointer comparison.
 struct Built {
+    identity: u64,
     state: State,
     hidden: Vec<u64>,
     cut: f64,
@@ -67,7 +78,7 @@ struct Built {
 impl Built {
     /// The page for these inputs. Pure, so it can run on another thread.
     #[allow(clippy::cast_possible_truncation)]
-    fn build(state: State, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Self {
+    fn build(state: State, identity: u64, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Self {
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
         let marks = plan_page(
@@ -85,6 +96,7 @@ impl Built {
         let lines = plan_screen::page_vertices(&marks, &to_screen);
         let faces = plan_screen::page_faces(&marks, &to_screen);
         Self {
+            identity,
             state,
             hidden,
             cut,
@@ -99,10 +111,18 @@ impl Built {
     }
 
     /// Whether this page is still the one for these inputs. Every input the page reads is compared:
-    /// the cut, the hidden layers, the whole plan style (its widths, colours, hatches and heights),
-    /// and the document parts that set how objects draw.
-    fn matches(&self, state: &State, hidden: &[u64], cut: f64, style: &ViewStyle) -> bool {
-        self.cut.to_bits() == cut.to_bits()
+    /// the document, the cut, the hidden layers, the whole plan style (its widths, colours, hatches and
+    /// heights), and the document parts that set how objects draw.
+    fn matches(
+        &self,
+        state: &State,
+        identity: u64,
+        hidden: &[u64],
+        cut: f64,
+        style: &ViewStyle,
+    ) -> bool {
+        self.identity == identity
+            && self.cut.to_bits() == cut.to_bits()
             && self.hidden == hidden
             && self.style == *style
             && same_document_parts(&self.state, state)
@@ -132,14 +152,15 @@ impl PageCache {
     fn page(
         &mut self,
         state: &State,
+        identity: u64,
         hidden: &[u64],
         cut: f64,
         style: &ViewStyle,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
-        self.take_finished();
+        self.take_finished(state, identity, hidden, cut, style);
         if self.built.is_none() {
             // Nothing is on screen yet, so the first page is built here rather than shown empty.
-            let built = Built::build(state.clone(), hidden.to_vec(), cut, style.clone());
+            let built = Built::build(state.clone(), identity, hidden.to_vec(), cut, style.clone());
             let pages = built.pages();
             self.built = Some(built);
             return pages;
@@ -147,23 +168,39 @@ impl PageCache {
         let current = self
             .built
             .as_ref()
-            .is_some_and(|built| built.matches(state, hidden, cut, style));
+            .is_some_and(|built| built.matches(state, identity, hidden, cut, style));
         if !current && self.pending.is_none() {
             // The old page stays on screen while the new one is built.
-            self.pending = Some(spawn(state.clone(), hidden.to_vec(), cut, style.clone()));
+            self.pending = Some(spawn(
+                state.clone(),
+                identity,
+                hidden.to_vec(),
+                cut,
+                style.clone(),
+            ));
         }
         self.built.as_ref().map(Built::pages).unwrap_or_default()
     }
 
-    /// Takes the page a background build has finished, if it has.
-    fn take_finished(&mut self) {
+    /// Takes the page a background build has finished, if it has. A page begun for other inputs, or for
+    /// another document, is dropped rather than shown; the next frame asks again if it is needed.
+    fn take_finished(
+        &mut self,
+        state: &State,
+        identity: u64,
+        hidden: &[u64],
+        cut: f64,
+        style: &ViewStyle,
+    ) {
         let Some(receiver) = &self.pending else {
             return;
         };
         match receiver.try_recv() {
             Ok(built) => {
-                self.built = Some(built);
                 self.pending = None;
+                if built.matches(state, identity, hidden, cut, style) {
+                    self.built = Some(built);
+                }
             }
             Err(TryRecvError::Empty) => {}
             // The build stopped without a page; the next frame asks for it again.
@@ -173,43 +210,19 @@ impl PageCache {
 }
 
 /// Builds a page on its own thread, so the frames keep drawing the old page meanwhile.
-fn spawn(state: State, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Receiver<Built> {
+fn spawn(
+    state: State,
+    identity: u64,
+    hidden: Vec<u64>,
+    cut: f64,
+    style: ViewStyle,
+) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, hidden, cut, style));
+        let _ = sender.send(Built::build(state, identity, hidden, cut, style));
     });
     receiver
-}
-
-/// The objects that changed between two states: those edited or added, by id, and those removed.
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct Changes {
-    pub(crate) edited: Vec<u64>,
-    pub(crate) removed: Vec<u64>,
-}
-
-/// The objects of `after` that are new or changed since `before`, and those of `before` that are gone.
-/// An object is unchanged when its `Arc` is the same one.
-#[allow(dead_code)] // The background step reads this list; until then only the tests do.
-pub(crate) fn changed_objects(before: &[Arc<Object>], after: &[Arc<Object>]) -> Changes {
-    let old: HashMap<u64, &Arc<Object>> = before.iter().map(|object| (object.id, object)).collect();
-    let now: HashSet<u64> = after.iter().map(|object| object.id).collect();
-    Changes {
-        edited: after
-            .iter()
-            .filter(|object| {
-                old.get(&object.id)
-                    .is_none_or(|was| !Arc::ptr_eq(*was, object))
-            })
-            .map(|object| object.id)
-            .collect(),
-        removed: before
-            .iter()
-            .map(|object| object.id)
-            .filter(|id| !now.contains(id))
-            .collect(),
-    }
 }
 
 impl Curva {
@@ -240,7 +253,7 @@ impl Curva {
             pages.forget(pane);
             return None;
         };
-        Some(pages.page(pane, state, cut, &style))
+        Some(pages.page(pane, state, self.doc.identity(), cut, &style))
     }
 }
 
@@ -257,14 +270,20 @@ mod tests {
     }
 
     fn built(doc: &Document, style: &ViewStyle) -> Built {
-        Built::build(doc.state().clone(), Vec::new(), 1200.0, style.clone())
+        Built::build(
+            doc.state().clone(),
+            doc.identity(),
+            Vec::new(),
+            1200.0,
+            style.clone(),
+        )
     }
 
     #[test]
     fn nothing_changed_keeps_the_page() {
         let doc = sample();
         let style = ViewStyle::default();
-        assert!(built(&doc, &style).matches(doc.state(), &[], 1200.0, &style));
+        assert!(built(&doc, &style).matches(doc.state(), doc.identity(), &[], 1200.0, &style));
     }
 
     #[test]
@@ -273,7 +292,7 @@ mod tests {
         let style = ViewStyle::default();
         let page = built(&doc, &style);
         doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
-        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
     }
 
     #[test]
@@ -283,7 +302,7 @@ mod tests {
         let page = built(&doc, &style);
         let layer = doc.state().current_layer;
         doc.set_layer_colour(layer, [1.0, 0.0, 0.0]);
-        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
     }
 
     #[test]
@@ -298,7 +317,7 @@ mod tests {
             .map(|level| level.id)
             .unwrap_or_default();
         doc.set_level_elevation(level, 300.0);
-        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
     }
 
     #[test]
@@ -306,8 +325,8 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let page = built(&doc, &style);
-        assert!(!page.matches(doc.state(), &[], 1300.0, &style));
-        assert!(!page.matches(doc.state(), &[3], 1200.0, &style));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1300.0, &style));
+        assert!(!page.matches(doc.state(), doc.identity(), &[3], 1200.0, &style));
     }
 
     #[test]
@@ -317,7 +336,7 @@ mod tests {
         let page = built(&doc, &style);
         let mut taller = style.clone();
         taller.drawings.cut.plan_height += 0.3;
-        assert!(!page.matches(doc.state(), &[], 1200.0, &taller));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &taller));
     }
 
     #[test]
@@ -327,7 +346,7 @@ mod tests {
         let page = built(&doc, &style);
         let mut thicker = style.clone();
         thicker.drawings.cut.width += 0.5;
-        assert!(!page.matches(doc.state(), &[], 1200.0, &thicker));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &thicker));
     }
 
     #[test]
@@ -337,7 +356,16 @@ mod tests {
         let page = built(&doc, &style);
         let mut scaled = style.clone();
         scaled.drawings.cut.hatch_scale += 1.0;
-        assert!(!page.matches(doc.state(), &[], 1200.0, &scaled));
+        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &scaled));
+    }
+
+    #[test]
+    fn another_document_changes_the_page_even_when_its_contents_match() {
+        let doc = sample();
+        let other = sample();
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        assert!(!page.matches(other.state(), other.identity(), &[], 1200.0, &style));
     }
 
     #[test]
@@ -345,9 +373,9 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), 1200.0, &style);
-        pages.page(1, doc.state(), 1300.0, &style);
-        let (again, _) = pages.page(0, doc.state(), 1200.0, &style);
+        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
+        pages.page(1, doc.state(), doc.identity(), 1300.0, &style);
+        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
         assert!(
             Arc::ptr_eq(&first, &again),
             "pane 0 keeps its page while pane 1 shows another"
@@ -355,51 +383,61 @@ mod tests {
     }
 
     #[test]
+    fn a_new_document_clears_every_pane() {
+        let first = sample();
+        let second = sample();
+        let style = ViewStyle::default();
+        let mut pages = PlanPages::default();
+        let (old, _) = pages.page(0, first.state(), first.identity(), 1200.0, &style);
+        let (new, _) = pages.page(0, second.state(), second.identity(), 1200.0, &style);
+        assert!(
+            !Arc::ptr_eq(&old, &new),
+            "nothing built from the old file is shown"
+        );
+    }
+
+    #[test]
+    fn a_build_for_older_inputs_or_another_document_is_dropped() {
+        let doc = sample();
+        let other = sample();
+        let style = ViewStyle::default();
+        let mut cache = PageCache::default();
+        let (current, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        // A build begun for another cut, and one begun for another document, both finish now.
+        let stale = [
+            Built::build(
+                doc.state().clone(),
+                doc.identity(),
+                Vec::new(),
+                1300.0,
+                style.clone(),
+            ),
+            Built::build(
+                other.state().clone(),
+                other.identity(),
+                Vec::new(),
+                1200.0,
+                style.clone(),
+            ),
+        ];
+        for finished in stale {
+            let (sender, receiver) = mpsc::channel();
+            let _ = sender.send(finished);
+            cache.pending = Some(receiver);
+            let (again, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+            assert!(Arc::ptr_eq(&current, &again), "the stale page is not shown");
+            assert!(cache.pending.is_none(), "and is not kept");
+        }
+    }
+
+    #[test]
     fn a_pane_that_stops_showing_a_plan_forgets_its_page() {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), 1200.0, &style);
+        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
         pages.forget(0);
-        let (again, _) = pages.page(0, doc.state(), 1200.0, &style);
+        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
         assert!(!Arc::ptr_eq(&first, &again));
-    }
-
-    #[test]
-    fn changed_objects_are_only_the_ones_replaced_or_added_or_removed() {
-        let mut doc = sample();
-        let first = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
-        let second = doc.add(Curve::line([0.0; 3], [2000.0, 0.0, 0.0]).unwrap());
-        let before = doc.state().objects.clone();
-        assert_eq!(changed_objects(&before, &before), Changes::default());
-
-        let mut after = before.clone();
-        Arc::make_mut(&mut after[1]).hidden = true;
-        assert_eq!(
-            changed_objects(&before, &after),
-            Changes {
-                edited: vec![second],
-                removed: Vec::new()
-            }
-        );
-
-        let added = changed_objects(&before[..1], &before);
-        assert_eq!(
-            added,
-            Changes {
-                edited: vec![second],
-                removed: Vec::new()
-            }
-        );
-
-        let removed = changed_objects(&before, &before[..1]);
-        assert_eq!(
-            removed,
-            Changes {
-                edited: Vec::new(),
-                removed: vec![second]
-            }
-        );
-        assert_ne!(first, second);
     }
 }
