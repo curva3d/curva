@@ -463,8 +463,9 @@ impl Curva {
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;
         }
-        // A right-click that does not move the view is Enter, as in Rhino (#697).
-        if response.secondary_clicked() {
+        // A short right-click that does not move the view is Enter, as in Rhino (#697); holding it
+        // still over an object opens that object's menu instead.
+        if self.object_menu_mouse(ui, pane, response, size) {
             self.enter_requested = true;
         }
         self.navigate(ui, pane, response, size);
