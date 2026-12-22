@@ -377,6 +377,99 @@ fn metre_in_model_units(state: &State) -> f64 {
     1000.0 / state.unit.millimetres()
 }
 
+/// What drawing a placed plan needs: the state, the cut planes, where points land and the look.
+/// The paper and the screen both draw a plan this way, each with its own placing.
+struct PlanLook<'a> {
+    state: &'a State,
+    cuts: &'a [PlaneCut],
+    placing: &'a Placing<'a>,
+    denominator: f64,
+    colour_mode: PrintColour,
+}
+
+/// The plane a plan is cut at: its highest plane, which keeps what lies below it.
+fn plan_cut(cuts: &[PlaneCut]) -> f64 {
+    let cut = cuts
+        .iter()
+        .map(|plane| plane.origin[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    if cut.is_finite() { cut } else { 0.0 }
+}
+
+/// The placed plans of `objects` on the cut at `cut`, from the kept results when `KEPT_PLANS` is on.
+fn placed_plans(
+    state: &State,
+    objects: &[&Object],
+    cut: f64,
+    in_frame: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<plan::Placed>> {
+    let shown_level = plan::shown_level(&state.levels, cut);
+    if KEPT_PLANS {
+        // A keeper for this sheet alone: it gives what the full run gives, and is the path a
+        // print keeps between sheets once the store has been used for a while.
+        let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
+        plan::placed_sheet_kept(
+            &mut keeper,
+            Viewpoint::plan_on(cut, shown_level),
+            state,
+            objects,
+            in_frame,
+        )
+    } else {
+        plan::placed_sheet(state, shown_level, objects, in_frame)
+    }
+}
+
+/// The marks of one object's placed plan, each with the object as its source.
+fn plan_marks_of(
+    look: &PlanLook<'_>,
+    object: &Object,
+    style: &Style,
+    plan: &plan::Placed,
+    marks: &mut Vec<Mark>,
+) {
+    plan::region_marks(
+        &plan.regions,
+        look.placing,
+        look.denominator,
+        look.colour_mode,
+        style,
+        object.id,
+        marks,
+    );
+    // Layer lines and cut outlines, each in its Paper weight.
+    let layer_look = Style {
+        colour: style.colour,
+        width: super::paper_weights::LAYER_MM,
+        dashes: style.dashes.clone(),
+    };
+    let cut_look = Style {
+        colour: style.colour,
+        width: super::paper_weights::CUT_OUTLINE_MM,
+        dashes: style.dashes.clone(),
+    };
+    for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
+        for line in curves {
+            for piece in clipped_curve(line, look.cuts, None) {
+                for points in shape_lines(&Shape::Curve(piece)) {
+                    push_lines(look.placing.line(&points), object.id, line_look, marks);
+                }
+            }
+        }
+    }
+    // The object's text, at the height it has on paper whatever the plan's scale.
+    for text in &plan.texts {
+        let model = plan::text_at_scale(text, look.denominator, look.state.unit.millimetres());
+        let drawing =
+            curva_document::shape::annotation_drawing(&Annotation::Text(model), look.state, None);
+        for glyph in &drawing.lines {
+            if let Ok(points) = glyph.sample() {
+                push_lines(look.placing.line(&points), object.id, style, marks);
+            }
+        }
+    }
+}
+
 fn plan_marks(
     state: &State,
     detail: &Detail,
@@ -385,7 +478,6 @@ fn plan_marks(
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let mut unhatched = Vec::new();
     let denominator = detail
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
@@ -404,74 +496,22 @@ fn plan_marks(
     // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
     // remove a line from its neighbour.
     let in_frame = |points: &[Point]| inside_frame(points, placing);
-    // The plan's cut is its highest plane, which keeps what lies below it; the level it shows is the
-    // highest level at or below that cut.
-    let cut = cuts
-        .iter()
-        .map(|plane| plane.origin[2])
-        .fold(f64::NEG_INFINITY, f64::max);
-    let cut = if cut.is_finite() { cut } else { 0.0 };
-    let shown_level = plan::shown_level(&state.levels, cut);
-    let placed = if KEPT_PLANS {
-        // A keeper for this sheet alone: it gives what the full run gives, and is the path a
-        // print keeps between sheets once the store has been used for a while.
-        let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
-        plan::placed_sheet_kept(
-            &mut keeper,
-            Viewpoint::plan_on(cut, shown_level),
-            state,
-            &objects,
-            &in_frame,
-        )
-    } else {
-        plan::placed_sheet(state, shown_level, &objects, &in_frame)
+    let placed = placed_plans(state, &objects, plan_cut(cuts), &in_frame);
+    let look = PlanLook {
+        state,
+        cuts,
+        placing,
+        denominator,
+        colour_mode,
     };
+    let mut unhatched = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
         let Some(plan) = plan else {
             continue;
         };
         plan::unhatched(&plan.regions, &mut unhatched);
         let style = style_of(state, object, layer, colour_mode);
-        plan::region_marks(
-            &plan.regions,
-            placing,
-            denominator,
-            colour_mode,
-            &style,
-            object.id,
-            marks,
-        );
-        // Layer lines and cut outlines, each in its Paper weight.
-        let layer = Style {
-            colour: style.colour,
-            width: super::paper_weights::LAYER_MM,
-            dashes: style.dashes.clone(),
-        };
-        let cut = Style {
-            colour: style.colour,
-            width: super::paper_weights::CUT_OUTLINE_MM,
-            dashes: style.dashes.clone(),
-        };
-        for (curves, look) in [(&plan.lines, &layer), (&plan.cut_outlines, &cut)] {
-            for line in curves {
-                for piece in clipped_curve(line, cuts, None) {
-                    for points in shape_lines(&Shape::Curve(piece)) {
-                        push_lines(placing.line(&points), object.id, look, marks);
-                    }
-                }
-            }
-        }
-        // The object's text, at the height it has on paper whatever the plan's scale.
-        for text in &plan.texts {
-            let model = plan::text_at_scale(text, denominator, state.unit.millimetres());
-            let drawing =
-                curva_document::shape::annotation_drawing(&Annotation::Text(model), state, None);
-            for glyph in &drawing.lines {
-                if let Ok(points) = glyph.sample() {
-                    push_lines(placing.line(&points), object.id, &style, marks);
-                }
-            }
-        }
+        plan_marks_of(&look, object, &style, &plan, marks);
     }
     unhatched
 }
