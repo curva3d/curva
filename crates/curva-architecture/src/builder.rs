@@ -13,7 +13,7 @@ use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
-use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs_wanted_on};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
@@ -28,12 +28,40 @@ const TOUCHING: f64 = 1.0;
 /// in the catalogue of `curva-commands`).
 pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
 
+/// The notice that a wall was built without its joins, so it is shown with a square end.
+pub const NOT_JOINED: &str = "ui.wall_not_joined";
+
 thread_local! {
     /// The objects of the groups that failed in the last rebuild. Kept per thread: the app
     /// rebuilds on its interface thread, for the one document open there. A second document
     /// rebuilt on the same thread would share this list, so its ids could quieten or say a
     /// failure of the first; the app has one document open at a time.
     static FAILING: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The walls the last rebuild built without their joins, kept as `FAILING` is, so that the
+    /// notice is said once and not on every drag step.
+    static UNJOINED: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Tells the user about the walls built without their joins in this rebuild, once: a wall already
+/// in the last rebuild's list is not said again. The reasons go to the log.
+fn report_unjoined(unjoined: &[(u64, String)]) {
+    let now: Vec<u64> = unjoined.iter().map(|(id, _)| *id).collect();
+    let before = UNJOINED.with(|list| std::mem::replace(&mut *list.borrow_mut(), now));
+    let lines: Vec<String> = unjoined
+        .iter()
+        .filter(|(id, _)| !before.contains(id))
+        .map(|(id, reason)| format!("object {id}: {reason}"))
+        .collect();
+    if !lines.is_empty() {
+        curva_document::log_file::say(
+            NOT_JOINED,
+            Vec::new(),
+            &format!(
+                "A wall was built without its joins and is shown with a square end; {}",
+                lines.join("; ")
+            ),
+        );
+    }
 }
 
 /// Tells the user about the groups that failed in this rebuild, and keeps their objects for the
@@ -74,6 +102,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
     if stale.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
+        UNJOINED.with(|list| list.borrow_mut().clear());
         return Vec::new();
     }
     let mut walls = BTreeSet::new();
@@ -114,21 +143,20 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
+    let grid = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
-    let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
-        .into_iter()
-        // A group that cannot be built keeps its old copies; the user is told, once.
-        .filter_map(|group| match rebuild_group(doc, &group, unit, None, &[]) {
-            Ok(made) => Some(made),
-            Err(error) => {
-                failed.push((group, error.to_string()));
-                None
-            }
-        })
-        .flatten()
-        .collect();
+    let mut unjoined: Vec<(u64, String)> = Vec::new();
+    let mut out = build_affected(
+        doc,
+        &grid,
+        &grid.affected(&walls, &was),
+        unit,
+        &mut failed,
+        &mut unjoined,
+    );
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     report(&failed);
+    report_unjoined(&unjoined);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
     // A copy kept without its plan data (from before #987) is made again, not taken as it is.
@@ -143,7 +171,99 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             made.plan = None;
         }
     }
+    crate::timing::report();
     out
+}
+
+/// The most affected walls built together. A batch can fail to build as a whole, so a batch that
+/// fails is split in halves. With the outlines tidied (`convert`), batches of this size build.
+const BATCH: usize = 48;
+
+/// The copies of the affected walls, and of the doors in them. They are built in batches of walls
+/// near each other, each with the walls they meet. A wall that builds only without its neighbours
+/// is `unjoined`; one that cannot be built even alone is reported and keeps its copy, so no wall
+/// loses its body because another one failed.
+fn build_affected(
+    doc: &Document,
+    grid: &joins::Grid<'_>,
+    affected: &BTreeSet<u64>,
+    unit: f64,
+    failed: &mut Vec<(Vec<u64>, String)>,
+    unjoined: &mut Vec<(u64, String)>,
+) -> Vec<Rebuilt> {
+    // Ordered by their grid cells, row by row, so that a batch is a strip of neighbouring walls.
+    let mut order: Vec<((i64, i64), u64)> = affected
+        .iter()
+        .map(|&id| {
+            let (x, y) = grid.place(id);
+            ((y, x), id)
+        })
+        .collect();
+    order.sort_unstable();
+    let ordered: Vec<u64> = order.into_iter().map(|(_, id)| id).collect();
+    let mut out = Vec::new();
+    for batch in ordered.chunks(BATCH) {
+        build_batch(doc, grid, batch, unit, failed, unjoined, &mut out);
+    }
+    out
+}
+
+/// Builds `walls` with the walls they meet. When that fails, the batch is halved, down to one wall.
+/// A lone wall that fails with its neighbours is built alone and `unjoined`, or reported when it
+/// fails alone too.
+fn build_batch(
+    doc: &Document,
+    grid: &joins::Grid<'_>,
+    walls: &[u64],
+    unit: f64,
+    failed: &mut Vec<(Vec<u64>, String)>,
+    unjoined: &mut Vec<(u64, String)>,
+    out: &mut Vec<Rebuilt>,
+) {
+    let keep: BTreeSet<u64> = walls.iter().copied().collect();
+    let context = grid.context(&keep);
+    crate::timing::batch(keep.len(), context.len().saturating_sub(keep.len()));
+    let reason = match build_kept(doc, &context, &keep, unit) {
+        Ok(made) => {
+            out.extend(made);
+            return;
+        }
+        Err(reason) => reason,
+    };
+    if let [wall] = walls {
+        match build_kept(doc, &[*wall], &keep, unit) {
+            Ok(made) => {
+                unjoined.push((*wall, reason.to_string()));
+                out.extend(made);
+            }
+            Err(error) => failed.push((vec![*wall], error.to_string())),
+        }
+        return;
+    }
+    crate::timing::halved();
+    let (left, right) = walls.split_at(walls.len() / 2);
+    build_batch(doc, grid, left, unit, failed, unjoined, out);
+    build_batch(doc, grid, right, unit, failed, unjoined, out);
+}
+
+/// The copies of the walls in `keep`, and of the doors in them, built with the walls in `context`.
+fn build_kept(
+    doc: &Document,
+    context: &[u64],
+    keep: &BTreeSet<u64>,
+    unit: f64,
+) -> Result<Vec<Rebuilt>, WallError> {
+    Ok(rebuild_group(doc, context, Some(keep), unit, None, &[])?
+        .into_iter()
+        .filter(|made| keep.contains(&owner(doc, made.object)))
+        .collect())
+}
+
+/// The wall a built object belongs to: a door's wall, or the wall itself.
+fn owner(doc: &Document, object: u64) -> u64 {
+    doc.opo_object(object)
+        .and_then(|o| o.host)
+        .map_or(object, |host| host.wall)
 }
 
 /// A wall near a point, for placing a door in.
@@ -206,17 +326,11 @@ pub fn door_preview(
     let frame =
         host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
     // The walls it meets too, so the corners show joined as they will be.
-    let group = joins::groups(
-        &joins::walls(doc),
-        &BTreeSet::from([wall]),
-        &[],
-        TOUCHING / unit,
-    )
-    .into_iter()
-    .next()
-    .unwrap_or_else(|| vec![wall]);
+    let all = joins::walls(doc);
+    let group = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit)
+        .context(&BTreeSet::from([wall]));
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[])? {
+    for made in rebuild_group(doc, &group, None, unit, Some((door, size)), &[])? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -249,12 +363,16 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
 fn rebuild_group(
     doc: &Document,
     walls: &[u64],
+    keep: Option<&BTreeSet<u64>>,
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
     let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
-    let built = build_runs(&runs, &doors, Detail::Medium)?;
+    // The walls that are not kept only join the others: their solids are not made.
+    let wanted = wanted_solids(&starts, keep);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let built = build_runs_wanted_on(&runs, &doors, Detail::Medium, threads, wanted.as_deref())?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
     for (id, range) in starts {
@@ -283,6 +401,25 @@ fn rebuild_group(
         out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
     }
     Ok(out)
+}
+
+/// The solids of the walls in `keep`, by solid index, from each wall's range in `starts`; `None`
+/// when every solid is wanted.
+fn wanted_solids(
+    starts: &[(u64, std::ops::Range<usize>)],
+    keep: Option<&BTreeSet<u64>>,
+) -> Option<Vec<bool>> {
+    let keep = keep?;
+    let total = starts.last().map_or(0, |(_, range)| range.end);
+    let mut wanted = vec![false; total];
+    for (id, range) in starts {
+        if keep.contains(id) {
+            for solid in range.clone() {
+                wanted[solid] = true;
+            }
+        }
+    }
+    Some(wanted)
 }
 
 /// A door's copy in the frame the document places it in. That frame mirrors a door opening the
@@ -535,7 +672,7 @@ pub fn preview_moved(
     moved: &[(u64, Vec<Point>)],
 ) -> Vec<curva_kernel::Body> {
     let unit = doc.state().unit.millimetres();
-    rebuild_group(doc, walls, unit, None, moved)
+    rebuild_group(doc, walls, None, unit, None, moved)
         .map(|rebuilt| {
             rebuilt
                 .into_iter()

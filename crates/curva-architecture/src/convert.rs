@@ -85,7 +85,10 @@ fn body_with(
             }
             let dir = direction.map(|d| d / len);
             report.extrusions += 1;
-            Body::extruded(&curves, dir, len * MM, true).map(Some)
+            let started = crate::timing::start();
+            let solid = Body::extruded(&curves, dir, len * MM, true);
+            crate::timing::add(crate::timing::Phase::Extrude, started);
+            solid.map(Some)
         }
         OpoBody::Union { of } => {
             let mut acc: Option<Body> = None;
@@ -97,7 +100,10 @@ fn body_with(
                     None => next,
                     Some(a) => {
                         report.booleans += 1;
-                        match a.combined(&next, Combine::Union)? {
+                        let started = crate::timing::start();
+                        let joined = a.combined(&next, Combine::Union);
+                        crate::timing::add(crate::timing::Phase::Boolean, started);
+                        match joined? {
                             Some(joined) => joined,
                             None => next,
                         }
@@ -119,7 +125,10 @@ fn body_with(
                     continue;
                 };
                 report.booleans += 1;
-                match acc.combined(&cut, Combine::Difference) {
+                let started = crate::timing::start();
+                let cut_done = acc.combined(&cut, Combine::Difference);
+                crate::timing::add(crate::timing::Phase::Boolean, started);
+                match cut_done {
                     Ok(Some(left)) => acc = left,
                     Ok(None) => return Ok(None),
                     Err(e) => report.failed.push(e.to_string()),
@@ -197,12 +206,88 @@ pub fn hatch_loops(p: &Profile) -> Vec<Curve> {
 /// notches and holes) extruded across the thickness: one solid, no boolean. Anything else is cut
 /// by booleans, as [`body_by_booleans`] does.
 pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
-    body_with(b, report, true)
+    tidied_body(b, report, true)
 }
 
 /// As [`body`], with every cut made by booleans: the path the straight walls are checked against.
 pub fn body_by_booleans(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
-    body_with(b, report, false)
+    tidied_body(b, report, false)
+}
+
+/// A solid from `b` as [`body_with`] makes it, with its hairline edges tidied first.
+fn tidied_body(
+    b: &OpoBody,
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    tidied(b).map_or(Ok(None), |b| body_with(&b, report, straight))
+}
+
+/// Two points this close, in metres, are one point; an outline this thin compared with its length
+/// is flat. OPO's joined outlines carry edges of a few billionths of a millimetre, which the kernel
+/// refuses to sew into a solid.
+const HAIRLINE: f64 = 1e-7;
+
+/// The loop with its hairline edges and points removed. `None` when what is left has fewer than
+/// three points or no area. A loop with a curved edge is returned as it is.
+fn tidy(l: &Loop) -> Option<Loop> {
+    if !l.0.iter().all(|c| c.degree == 1 && c.points.len() == 2) {
+        return Some(l.clone());
+    }
+    let mut kept: Vec<[f64; 3]> = Vec::new();
+    for c in &l.0 {
+        let p = c.points[0];
+        if kept.last().is_none_or(|q| len(sub(p, *q)) >= HAIRLINE) {
+            kept.push(p);
+        }
+    }
+    while kept.len() > 1 && len(sub(kept[kept.len() - 1], kept[0])) < HAIRLINE {
+        kept.pop();
+    }
+    if kept.len() < 3 {
+        return None;
+    }
+    let n = kept.len();
+    // The area in 3D, so an upright outline (a door's cutter or lining) keeps its area too.
+    let mut area = [0.0_f64; 3];
+    for i in 0..n {
+        let (a, b) = (sub(kept[i], kept[0]), sub(kept[(i + 1) % n], kept[0]));
+        area[0] += a[1] * b[2] - a[2] * b[1];
+        area[1] += a[2] * b[0] - a[0] * b[2];
+        area[2] += a[0] * b[1] - a[1] * b[0];
+    }
+    let twice_area = len(area);
+    let length: f64 = (0..n).map(|i| len(sub(kept[(i + 1) % n], kept[i]))).sum();
+    if twice_area <= HAIRLINE * length {
+        return None;
+    }
+    if kept.len() == l.0.len() {
+        Some(l.clone())
+    } else {
+        Some(Loop::polygon(&kept))
+    }
+}
+
+/// `b` with the hairline edges of its loops tidied (see [`tidy`]); `None` when nothing is left.
+fn tidied(b: &OpoBody) -> Option<OpoBody> {
+    match b {
+        OpoBody::Extrusion {
+            outer,
+            holes,
+            direction,
+        } => Some(OpoBody::Extrusion {
+            outer: tidy(outer)?,
+            holes: holes.iter().filter_map(tidy).collect(),
+            direction: *direction,
+        }),
+        OpoBody::Union { of } => Some(OpoBody::Union {
+            of: of.iter().filter_map(tidied).collect(),
+        }),
+        OpoBody::Difference { from, minus } => Some(OpoBody::Difference {
+            from: Box::new(tidied(from)?),
+            minus: minus.iter().filter_map(tidied).collect(),
+        }),
+    }
 }
 
 /// The tolerance for comparing corners, in metres: a micrometre, a thousandth of the sewing
@@ -348,6 +433,7 @@ fn outline_points(l: &Loop) -> Option<Vec<[f64; 3]>> {
 /// their openings cut out, each end edge, the top, the bottom with the door gaps, and the reveals
 /// and sills of the openings. `None` for anything else, which the booleans cut.
 fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
+    let faces_started = crate::timing::start();
     let (pts, zb, height) = straight_outline(from)?;
     let (i, j) = long_sides(&pts)?;
     let m = pts.len();
@@ -375,8 +461,12 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
     faces.extend(end_faces(&frame, &pts, (i, j))?);
     faces.extend(floor_and_top(&frame, &pts, (n_lo, n_hi), &openings)?);
     faces.extend(reveal_faces(&frame, (n_lo, n_hi), &openings)?);
+    crate::timing::add(crate::timing::Phase::Faces, faces_started);
+    let sew_started = crate::timing::start();
     let solid = Body::assembled(&faces).ok()?;
-    solid.is_solid().then_some(solid)
+    let solid = solid.is_solid().then_some(solid);
+    crate::timing::add(crate::timing::Phase::Sew, sew_started);
+    solid
 }
 
 /// A plain straight wall's outline: its points, the height of its base, and its height. Anything
@@ -835,6 +925,57 @@ mod tests {
                     "the straight path was not taken for {length} m, door {door}, window {window}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_hairline_edge_is_dropped_and_the_square_keeps_its_four_corners() {
+        // A corner doubled by a point a billionth of a metre from it.
+        let l = Loop::polygon(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0 + 1e-9, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ]);
+        assert_eq!(tidy(&l).expect("a square").0.len(), 4);
+    }
+
+    #[test]
+    fn an_upright_rectangle_keeps_its_area_and_its_corners() {
+        // A door's cutter stands in the XZ plane, so it has no area seen from above.
+        let l = Loop::polygon(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 2.0],
+            [0.0, 0.0, 2.0],
+        ]);
+        assert_eq!(tidy(&l).expect("an upright rectangle").0.len(), 4);
+    }
+
+    #[test]
+    fn a_flat_outline_has_no_area_and_is_dropped() {
+        let l = Loop::polygon(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]);
+        assert!(tidy(&l).is_none());
+    }
+
+    #[test]
+    fn a_real_triangle_stays_as_it_is() {
+        let l = Loop::polygon(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert_eq!(tidy(&l).expect("a triangle").0.len(), 3);
+    }
+
+    #[test]
+    fn a_flat_hole_is_dropped_and_the_wall_is_kept() {
+        let flat = Loop::polygon(&[[0.5, 0.25, 0.0], [1.0, 0.25, 0.0], [0.75, 0.25, 0.0]]);
+        let b = OpoBody::Extrusion {
+            outer: rect(0.0, 0.0, 2.0, 1.0),
+            holes: vec![flat],
+            direction: [0.0, 0.0, 3.0],
+        };
+        match tidied(&b) {
+            Some(OpoBody::Extrusion { holes, .. }) => assert!(holes.is_empty()),
+            _ => panic!("the wall was not kept"),
         }
     }
 }
