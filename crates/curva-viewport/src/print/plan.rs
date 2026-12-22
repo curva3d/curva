@@ -361,6 +361,12 @@ thread_local! {
     static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// The stale and the needed object ids of the last kept sheet, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static STALE_LOG: std::cell::RefCell<(Vec<u64>, Vec<u64>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
 // The phases of the kept sheet being timed, when recording; see `record_phases`.
 thread_local! {
     static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
@@ -429,6 +435,8 @@ pub fn placed_sheet_kept(
         .collect();
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + stale.len()));
+    #[cfg(test)]
+    STALE_LOG.with(|log| log.borrow_mut().0 = stale.iter().map(|&i| objects[i].id).collect());
     phase("stale lookup (ms)", &mut clock);
     record("stale objects (count)", stale.len() as f64);
     if !stale.is_empty() {
@@ -442,6 +450,13 @@ pub fn placed_sheet_kept(
                 }
             }
         }
+        #[cfg(test)]
+        STALE_LOG.with(|log| {
+            log.borrow_mut().1 = (0..objects.len())
+                .filter(|&i| needed[i])
+                .map(|i| objects[i].id)
+                .collect()
+        });
         let mut slot = vec![0; objects.len()];
         let mut subset: Vec<Option<Parts>> = Vec::new();
         for i in 0..objects.len() {
