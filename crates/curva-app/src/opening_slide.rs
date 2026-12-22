@@ -8,13 +8,11 @@
 //! a digit. Release commits the move as one undo step. Escape ends the drag and leaves the opening
 //! where it was.
 
+use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_document::Document;
 use curva_kernel::Point;
-
-/// The side of the slide grip, in pixels.
-const GRIP: f32 = 9.0;
 
 /// `mm` kept between `lo` and `hi`, where `hi` is never below `lo`.
 fn keep(mm: f64, lo: f64, hi: f64) -> f64 {
@@ -24,7 +22,7 @@ fn keep(mm: f64, lo: f64, hi: f64) -> f64 {
 /// Where the grip goes while the pointer moves by `offset` on screen: the start, moved by the
 /// movement along the wall, which is `per_metre` on screen for each 1000 mm. None for a wall with
 /// no length on screen.
-pub(crate) fn dragged_distance(
+pub(crate) fn dragged(
     start: f64,
     offset: egui::Vec2,
     per_metre: egui::Vec2,
@@ -57,7 +55,7 @@ pub(crate) fn snapped_distance(
 }
 
 /// The distance a typed number gives, kept on the wall; None when it is not a number.
-pub(crate) fn typed_distance(text: &str, lo: f64, hi: f64) -> Option<f64> {
+pub(crate) fn typed(text: &str, lo: f64, hi: f64) -> Option<f64> {
     text.parse::<f64>()
         .ok()
         .filter(|mm| mm.is_finite())
@@ -81,20 +79,50 @@ pub(crate) fn commit_slide(doc: &mut Document, id: u64, distance: f64) -> bool {
     true
 }
 
-/// A slide being dragged: the opening, where it began, where it is now and what is typed.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SlideDrag {
-    pub(crate) pane: usize,
-    pub(crate) object: u64,
-    pub(crate) start: f64,
-    pub(crate) now: f64,
-    pub(crate) offset: egui::Vec2,
-    pub(crate) typed: String,
+/// A slide being dragged: the opening's grip, where it began, where it is now and what is typed.
+pub(crate) type SlideDrag = Drag<usize>;
+
+/// The opening's wall and its room to slide: the wall's first point `a` and its end `b`, the unit
+/// direction `u`, the opening's width and distance now, and its lowest and highest distance.
+struct Frame {
+    a: Point,
+    b: Point,
+    u: [f64; 2],
+    width: f64,
+    distance: f64,
+    lo: f64,
+    hi: f64,
+}
+
+/// The frame of an opening in a wall with a length; None for anything else.
+fn slide_frame(doc: &Document, id: u64) -> Option<Frame> {
+    let opening = doc.opo_object(id).filter(|o| is_opening(&o.opo_type))?;
+    let host = opening.host?;
+    let width = crate::opening_dimensions::width_mm(doc, opening)?;
+    let ends = crate::wall_edit::corners(doc, host.wall);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    let length = crate::wall_dimensions::plan_length(*a, *b);
+    if length <= f64::EPSILON {
+        return None;
+    }
+    let u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    let others = crate::opening_dimensions::others_in(doc, host.wall, id);
+    let (left, right) = crate::opening_dimensions::bounds(host.distance, width, &others, length);
+    Some(Frame {
+        a: *a,
+        b: *b,
+        u,
+        width,
+        distance: host.distance,
+        lo: left,
+        hi: (right - width).max(left),
+    })
 }
 
 impl Curva {
-    /// Draws the slide grip of the one selected door or window, and runs its drag. Nothing for no
-    /// selection, several objects, or an object that is not an opening in a wall.
+    /// Draws the three base grips of the one selected opening, and slides it by their drags.
     pub(crate) fn paint_opening_slide(
         &mut self,
         ui: &egui::Ui,
@@ -108,47 +136,13 @@ impl Curva {
             return;
         };
         let id = *id;
-        let Some(opening) = self.doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        let Some(frame) = slide_frame(&self.doc, id) else {
             return;
         };
-        let Some(host) = opening.host else {
-            return;
-        };
-        let Some(width) = crate::opening_dimensions::width_mm(&self.doc, opening) else {
-            return;
-        };
-        let ends = crate::wall_edit::corners(&self.doc, host.wall);
-        let [a, b] = ends.as_slice() else {
-            return;
-        };
-        let (a, b) = (*a, *b);
-        let length = crate::wall_dimensions::plan_length(a, b);
-        if length <= f64::EPSILON {
-            return;
-        }
-        let u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-        let others = crate::opening_dimensions::others_in(&self.doc, host.wall, id);
-        let (left, right) =
-            crate::opening_dimensions::bounds(host.distance, width, &others, length);
-        let (lo, hi) = (left, (right - width).max(left));
-
+        let (a, b, u, width, lo, hi) = (frame.a, frame.b, frame.u, frame.width, frame.lo, frame.hi);
         // Escape ends a slide and leaves the opening where it was.
-        if ui.input(|i| i.key_pressed(egui::Key::Escape))
-            && self
-                .frames
-                .slide_drag
-                .as_ref()
-                .is_some_and(|d| d.pane == pane && d.object == id)
-        {
-            self.frames.slide_drag = None;
-        }
-        let drag = self
-            .frames
-            .slide_drag
-            .clone()
-            .filter(|d| d.pane == pane && d.object == id);
-        let shown = drag.as_ref().map_or(host.distance, |d| d.now);
-
+        cancel_on_escape(ui, &mut self.frames.slide_drag, pane, id);
+        let shown = shown_distance(self.frames.slide_drag.as_ref(), pane, id, frame.distance);
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
@@ -156,9 +150,7 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         // The wall's own ends on screen: a wall too small shows no grips.
-        if let (Some(p), Some(q)) = (screen(a), screen(b))
-            && !crate::dimension_layout::shows_handles(p.distance(q))
-        {
+        if wall_too_small(&screen, a, b) {
             return;
         }
         let along_wall = |d: f64| -> Point { [a[0] + u[0] * d, a[1] + u[1] * d, a[2]] };
@@ -179,103 +171,37 @@ impl Curva {
             let Some(at) = screen(along_wall(shown + from_start)) else {
                 continue;
             };
-            grips::handle_square(&painter, at, GRIP);
-
-            let key = ui.scope_id().with(("opening slide", id, index));
-            let response = ui.interact(
-                egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP)),
-                key,
-                egui::Sense::drag(),
-            );
-            if response.drag_started() {
-                self.frames.slide_drag = Some(SlideDrag {
-                    pane,
-                    object: id,
-                    start: host.distance,
-                    now: host.distance,
-                    offset: egui::Vec2::ZERO,
-                    typed: String::new(),
-                });
-            }
-            if response.dragged()
-                && let Some(mut current) = self.frames.slide_drag.clone()
-                && current.pane == pane
-                && current.object == id
-            {
-                current.offset += response.drag_delta();
-                if current.typed.is_empty()
-                    && let Some(mm) =
-                        dragged_distance(current.start, current.offset, per_metre, lo, hi)
-                {
-                    current.now = mm;
+            let spot = slide_spot(pane, id, index, at, per_metre, colour);
+            let clamp = |mm: f64| keep(mm, lo, hi);
+            // A pointer on a snap point takes that point's place along the wall, as the scene's own
+            // snap does. Alt turns snapping off.
+            let snap = |cursor: egui::Pos2| -> Option<f64> {
+                if ui.input(|i| i.modifiers.alt) {
+                    return None;
                 }
-                // A pointer on a snap point takes that point's place along the wall, as the scene's own
-                // snap does. Alt turns snapping off.
-                let snapping = !ui.input(|i| i.modifiers.alt);
-                if let Some(cursor) = ui.input(|i| i.pointer.interact_pos()).filter(|_| snapping)
-                    && current.typed.is_empty()
-                {
-                    let local = [
-                        f64::from(cursor.x - rect.min.x),
-                        f64::from(cursor.y - rect.min.y),
-                    ];
-                    if let Some(hit) = self.outlines.snap(camera, local, size, &self.snaps, None) {
-                        current.now = snapped_distance(hit.point, a, u, from_start, lo, hi);
-                    }
-                }
-                // Digits typed while the grip is held set the distance, and Backspace takes one away.
-                let typed = ui.input(|i| {
-                    let mut text = current.typed.clone();
-                    for event in &i.events {
-                        match event {
-                            egui::Event::Text(s) => {
-                                text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
-                            }
-                            egui::Event::Key {
-                                key: egui::Key::Backspace,
-                                pressed: true,
-                                ..
-                            } => {
-                                text.pop();
-                            }
-                            _ => {}
-                        }
-                    }
-                    text
-                });
-                if typed != current.typed {
-                    current.typed = typed;
-                    if let Some(mm) = typed_distance(&current.typed, lo, hi) {
-                        current.now = mm;
-                    }
-                }
-                self.frames.slide_drag = Some(current);
-            }
-            if response.drag_stopped()
-                && let Some(done) = self.frames.slide_drag.take()
-                && done.pane == pane
-                && done.object == id
-                && (done.now - done.start).abs() > f64::EPSILON
-            {
-                commit_slide(&mut self.doc, id, done.now);
+                let local = [cursor.x - rect.min.x, cursor.y - rect.min.y].map(f64::from);
+                self.outlines
+                    .snap(camera, local, size, &self.snaps, None)
+                    .map(|hit| snapped_distance(hit.point, a, u, from_start, lo, hi))
+            };
+            if let Some(now) = grip_drag::run_grip(
+                ui,
+                &painter,
+                &mut self.frames.slide_drag,
+                &spot,
+                frame.distance,
+                &clamp,
+                Some(&snap),
+            ) {
+                commit_slide(&mut self.doc, id, now);
             }
         }
-        if let Some(drag) = self
+        let dragging = self
             .frames
             .slide_drag
             .as_ref()
-            .filter(|d| d.pane == pane && d.object == id)
-        {
-            let label = format!("Distance {:.0} mm", drag.now);
-            grips::dimension_text(
-                &painter,
-                centre + egui::vec2(10.0, -10.0),
-                egui::Align2::LEFT_BOTTOM,
-                &label,
-                &grips::dimension_font(),
-                colour,
-            );
-        }
+            .filter(|d| d.pane == pane && d.object == id);
+        paint_slide_label(&painter, centre, dragging, colour);
     }
 }
 
@@ -299,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_drag_stops_at_a_neighbour_and_at_the_wall_end() {
-        let right = dragged_distance(
+        let right = dragged(
             2000.0,
             egui::vec2(10_000.0, 0.0),
             egui::vec2(100.0, 0.0),
@@ -307,7 +233,7 @@ mod tests {
             3000.0,
         );
         assert_eq!(right, Some(3000.0), "stops at the neighbour's gap");
-        let left = dragged_distance(
+        let left = dragged(
             2000.0,
             egui::vec2(-10_000.0, 0.0),
             egui::vec2(100.0, 0.0),
@@ -319,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_drag_moves_by_the_pointer_along_the_wall_and_a_wall_with_no_length_does_not() {
-        let moved = dragged_distance(
+        let moved = dragged(
             2000.0,
             egui::vec2(50.0, 0.0),
             egui::vec2(100.0, 0.0),
@@ -332,7 +258,7 @@ mod tests {
             "50 px of 100 px per metre is half a metre"
         );
         assert_eq!(
-            dragged_distance(2000.0, egui::vec2(50.0, 0.0), egui::Vec2::ZERO, 0.0, 9000.0),
+            dragged(2000.0, egui::vec2(50.0, 0.0), egui::Vec2::ZERO, 0.0, 9000.0),
             None
         );
     }
@@ -370,10 +296,10 @@ mod tests {
 
     #[test]
     fn a_typed_distance_is_a_number_kept_on_the_wall() {
-        assert_eq!(typed_distance("2400", 0.0, 9000.0), Some(2400.0));
-        assert_eq!(typed_distance("99999", 0.0, 9000.0), Some(9000.0));
-        assert_eq!(typed_distance("", 0.0, 9000.0), None);
-        assert_eq!(typed_distance("inf", 0.0, 9000.0), None);
+        assert_eq!(typed("2400", 0.0, 9000.0), Some(2400.0));
+        assert_eq!(typed("99999", 0.0, 9000.0), Some(9000.0));
+        assert_eq!(typed("", 0.0, 9000.0), None);
+        assert_eq!(typed("inf", 0.0, 9000.0), None);
     }
 
     #[test]
@@ -397,5 +323,73 @@ mod tests {
         let mut doc = Document::default();
         let plain = doc.add_opo(OpoObject::new(WINDOW_TYPE));
         assert!(!commit_slide(&mut doc, plain, 3000.0));
+    }
+}
+
+/// The distance label, written beside the centre of the opening while its slide is dragged.
+fn paint_slide_label(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    dragging: Option<&SlideDrag>,
+    colour: egui::Color32,
+) {
+    if let Some(drag) = dragging {
+        let label = format!("Distance {:.0} mm", drag.now);
+        grips::dimension_text(
+            painter,
+            centre + egui::vec2(10.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            &label,
+            &grips::dimension_font(),
+            colour,
+        );
+    }
+}
+
+/// The grip of one base point of an opening, as the slide draws it: a handle, with no label.
+fn slide_spot(
+    pane: usize,
+    id: u64,
+    index: usize,
+    at: egui::Pos2,
+    per_metre: egui::Vec2,
+    colour: egui::Color32,
+) -> GripSpot<usize> {
+    GripSpot {
+        name: "opening slide",
+        pane,
+        object: id,
+        key: index,
+        drawn: at,
+        per_metre,
+        colour,
+        signed: false,
+        handle: true,
+        label: false,
+    }
+}
+
+/// Ends a slide on Escape, which leaves the opening where it was.
+fn cancel_on_escape(ui: &egui::Ui, slot: &mut Option<SlideDrag>, pane: usize, id: u64) {
+    if ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && slot
+            .as_ref()
+            .is_some_and(|d| d.pane == pane && d.object == id)
+    {
+        *slot = None;
+    }
+}
+
+/// The distance the opening is shown at: where its slide has got to, or where it stands.
+fn shown_distance(slot: Option<&SlideDrag>, pane: usize, id: u64, distance: f64) -> f64 {
+    slot.filter(|d| d.pane == pane && d.object == id)
+        .map_or(distance, |d| d.now)
+}
+
+/// Whether a wall is too small on screen to show its grips.
+fn wall_too_small(screen: &dyn Fn(Point) -> Option<egui::Pos2>, a: Point, b: Point) -> bool {
+    match (screen(a), screen(b)) {
+        (Some(p), Some(q)) => !crate::dimension_layout::shows_handles(p.distance(q)),
+        _ => false,
     }
 }
