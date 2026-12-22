@@ -139,9 +139,9 @@ Measured through RhinoCommon where the option can be reached from the API. Optio
 | Command and option | Rhino 8 result | Curva (read) | Difference |
 |---|---|---|---|
 | Join, six faces of a 2 box | one closed solid, volume 8.0 | `Join` in the reference is "partly", missing `Undo` only | `Undo` not measured (command-prompt option) |
-| OffsetSrf, `Solid` (10 x 10 plane, distance 1) | one solid, `IsSolid` true; `GetVolume` gives -100, i.e. a 10 x 10 x 1 slab with the sign reversed | the reference lists `Solid` as missing from Curva (`OffsetSrf`, "partly") | **Curva has no `Solid` option**; Rhino's result is a slab of volume 100 in magnitude |
+| OffsetSrf, `Solid` (10 x 10 plane, distance 1) | one solid, `IsSolid` true; `GetVolume` gives -100, i.e. a 10 x 10 x 1 slab with the sign reversed | the reference's fourth column for OffsetSrf is `Solid` `DeleteInput`, so Curva has `Solid` | none for `Solid`; Curva lacks Corner, ThroughPoint, FlipAll, Loose, Tolerance and BothSides (reference, fourth column) |
 | OffsetSrf, without `Solid` | one open surface, area 100, `IsSolid` false | reference: the other options are present | none recorded |
-| OffsetSrf, `DeleteInput` | not measured: a command-prompt option | reference: missing in Curva | not measured |
+| OffsetSrf, `DeleteInput` | not measured yet: a command-prompt option | reference, fourth column: Curva has it | not measured |
 | Split (`Point`, `Isocurve`, `Shrink`) | not measured: these are prompt options, not reachable from `Brep.Split` | reference: missing | not measured |
 | Trim (`ExtendCuttingLines`, `ApparentIntersections`, `Line`) | not measured: these are prompt options | reference: missing | not measured |
 | FilletEdge (`ChainEdges`, `FaceEdges`, radius handles, `RailType`, etc.) | not measured: `Brep.CreateFilletEdges` takes an edge list only | reference: missing | not measured |
