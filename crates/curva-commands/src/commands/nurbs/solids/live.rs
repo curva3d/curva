@@ -5,10 +5,11 @@ use crate::{Answer, Command, Message, Step};
 use curva_document::Document;
 
 fn live_results(doc: &Document, chosen: &[u64]) -> Vec<u64> {
+    let chosen_set = curva_document::id_set(chosen);
     doc.state()
         .objects
         .iter()
-        .filter(|o| chosen.contains(&o.id) && o.live.is_some())
+        .filter(|o| chosen_set.contains(&o.id) && o.live.is_some())
         .map(|o| o.id)
         .collect()
 }

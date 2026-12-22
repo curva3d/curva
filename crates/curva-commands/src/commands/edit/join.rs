@@ -56,12 +56,13 @@ impl Recipe for Join {
 /// Two or more meshes among `chosen` made one, nothing welded, on the first one's layer, as
 /// Rhino's `Join` does for meshes (#414); curves and others are left to the rest.
 fn join_meshes(cx: &Context<'_>, chosen: &[u64], result: &mut Made) -> Result<(), Message> {
+    let chosen_set = curva_document::id_set(chosen);
     let meshes: Vec<(u64, &curva_mesh::Mesh)> = cx
         .doc
         .state()
         .objects
         .iter()
-        .filter(|o| chosen.contains(&o.id))
+        .filter(|o| chosen_set.contains(&o.id))
         .filter_map(|o| o.shape.mesh().map(|m| (o.id, m)))
         .collect();
     if meshes.len() < 2 {

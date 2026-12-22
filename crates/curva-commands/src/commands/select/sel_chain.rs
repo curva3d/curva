@@ -127,6 +127,7 @@ impl Rules {
 /// The curves that carry on a chain ending at `from`, by index into `pieces`, each with the end
 /// it meets the chain at: once each, so a closed curve met at its seam is one curve.
 fn carrying_on(pieces: &[Piece], taken: &[u64], rules: &Rules, from: &End) -> Vec<(usize, usize)> {
+    let taken_set = curva_document::id_set(taken);
     pieces
         .iter()
         .enumerate()
@@ -136,7 +137,7 @@ fn carrying_on(pieces: &[Piece], taken: &[u64], rules: &Rules, from: &End) -> Ve
                 .map(|side| (i, side))
         })
         // After the ends are compared, so the chain is searched for only the few near it.
-        .filter(|(i, _)| !taken.contains(&pieces[*i].id))
+        .filter(|(i, _)| !taken_set.contains(&pieces[*i].id))
         .collect()
 }
 
