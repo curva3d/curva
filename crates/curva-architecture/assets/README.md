@@ -17,3 +17,4 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `curtain-wall/library/objects/`: OPO's stick curtain wall (`curtain-wall-stick`) with the mullion and panel it refers to (`curtain-wall-mullion`, `curtain-wall-panel`), built with `opo build` (folder layout kept so the references resolve) from `opo-format/library` at HEAD (the same pin as IfcWall and IfcSlab in #1394's templates) with the 17ca219 tool. CC0-1.0.
