@@ -203,10 +203,10 @@ mod tests {
         let bytes = page_png(&page, 150.0).expect("encodes");
         let decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
         let mut reader = decoder.read_info().expect("reads");
-        let mut buffer = vec![0; reader.output_buffer_size()];
+        let mut buffer = vec![0_u8; reader.output_buffer_size().expect("a size")];
         let info = reader.next_frame(&mut buffer).expect("frame");
         let (width, height) = (info.width as usize, info.height as usize);
-        let line_row = ((40.0 - 20.0) * 150.0 / 25.4).round() as usize;
+        let line_row = ((40.0_f64 - 20.0) * 150.0 / 25.4).round() as usize;
         for x in 2..width - 2 {
             let inked = (line_row - 2..=line_row + 2).any(|y| buffer[(y * width + x) * 3] < 200);
             assert!(
