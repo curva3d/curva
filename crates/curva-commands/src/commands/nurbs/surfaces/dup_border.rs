@@ -20,8 +20,13 @@ impl Recipe for DupBorder {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut made = Made::default();
+        let mut closed = 0;
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let edges = body.naked_edges().map_err(|e| failed(&e))?;
+            if edges.is_empty() {
+                closed += 1;
+                continue;
+            }
             let curves = edges
                 .into_iter()
                 .map(|edge| body.edge_curve(edge))
@@ -35,6 +40,9 @@ impl Recipe for DupBorder {
                     history: None,
                 });
             }
+        }
+        if made.derived.is_empty() && closed > 0 {
+            return Err(Message::new("error.dupborder_closed"));
         }
         made.message = Some(Message::with(
             "done.dupborder",
@@ -63,5 +71,19 @@ mod tests {
         let border = only_curve(&doc);
         assert!(border.is_closed().unwrap());
         assert!((border.length().unwrap() - 14.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_closed_solid_has_no_border_and_nothing_is_added() {
+        let mut doc = Document::default();
+        let cube = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[cube]);
+        let processor = run(&mut doc, &["dupborder"]);
+        assert_eq!(doc.state().objects.len(), 1, "a curve was added");
+        assert!(
+            processor.log().iter().any(|l| l.contains("A closed solid has no border")),
+            "{:?}",
+            processor.log()
+        );
     }
 }
