@@ -53,7 +53,7 @@ impl Recipe for CageEdit {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let ids = objects(cx, 0);
-        let (low, high, unmeasured) = box_of(cx, &ids);
+        let (low, high, unmeasured) = box_of(cx, ids);
         if low[0] > high[0] {
             if unmeasured > 0 {
                 return Err(Message::new("error.cage_unmeasured"));
@@ -99,39 +99,41 @@ impl Recipe for CageEdit {
                 ..Made::default()
             });
         }
-        // Both counts go in the one reply: the objects that cannot be measured, and the ones the
-        // cage cannot edit (a block, text or an OPO object).
         let mut made = deform_all(cx, ids, &map, "done.cageedit")?;
-        let edited = made.replace.len().to_string();
-        let not_editable = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id))
-            .filter(|o| {
-                matches!(
-                    o.shape,
-                    Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_)
-                )
-            })
-            .count();
-        let note = match (unmeasured > 0, not_editable > 0) {
-            (true, true) => Some(Message::with(
-                "done.cageedit_both",
-                vec![edited, unmeasured.to_string(), not_editable.to_string()],
-            )),
-            (true, false) => Some(Message::with(
-                "done.cageedit_left_out",
-                vec![edited, unmeasured.to_string()],
-            )),
-            // Only the deformation's own note, already set by deform_all.
-            (false, _) => None,
-        };
-        if let Some(note) = note {
+        if let Some(note) = cage_note(cx, ids, made.replace.len(), unmeasured) {
             made.message = Some(note);
         }
         Ok(made)
+    }
+}
+
+/// The reply's note when the cage left objects out: the ones that cannot be measured, and the
+/// ones the cage cannot edit (a block, text or an OPO object). `None` leaves deform's own note.
+fn cage_note(cx: &Context<'_>, ids: &[u64], edited: usize, unmeasured: usize) -> Option<Message> {
+    let not_editable = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+        .filter(|o| {
+            matches!(
+                o.shape,
+                Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_)
+            )
+        })
+        .count();
+    let edited = edited.to_string();
+    match (unmeasured > 0, not_editable > 0) {
+        (true, true) => Some(Message::with(
+            "done.cageedit_both",
+            vec![edited, unmeasured.to_string(), not_editable.to_string()],
+        )),
+        (true, false) => Some(Message::with(
+            "done.cageedit_left_out",
+            vec![edited, unmeasured.to_string()],
+        )),
+        (false, _) => None,
     }
 }
 
