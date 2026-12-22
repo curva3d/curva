@@ -109,16 +109,32 @@ pub fn line(
 ) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
-    // OPO puts the frame behind the glass on the side of the baseline's normal, so a wall on the
-    // right of the drawn line is drawn the other way round.
-    let mut points = vec![
-        json!([metres(start[0]), metres(start[1])]),
-        json!([metres(end[0]), metres(end[1])]),
-    ];
-    if values.get(ALIGNMENT).and_then(Value::as_str) == Some("Right") {
-        points.reverse();
-    }
-    let baseline = Value::Array(points);
+    // OPO draws the frame from the baseline out to its depth on the left of the path. To put the
+    // frame on the side the alignment names, the baseline moves sideways by that share of the
+    // depth: none for Left, half for Centre and all of it for Right (to the right of the path).
+    let depth = values
+        .get("mullion_depth")
+        .and_then(Value::as_f64)
+        .unwrap_or(MULLION_DEPTH);
+    let length = (end[0] - start[0]).hypot(end[1] - start[1]);
+    let normal = if length > 0.0 {
+        [-(end[1] - start[1]) / length, (end[0] - start[0]) / length]
+    } else {
+        [0.0, 0.0]
+    };
+    let share = match values.get(ALIGNMENT).and_then(Value::as_str) {
+        Some("Right") => 1.0,
+        Some("Centre") => 0.5,
+        _ => 0.0,
+    };
+    let shift = -share * depth;
+    let moved = |p: Point| {
+        json!([
+            metres(p[0]) + shift * normal[0],
+            metres(p[1]) + shift * normal[1]
+        ])
+    };
+    let baseline = Value::Array(vec![moved(start), moved(end)]);
     let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
     // The lean is a setting of the wall, which OPO takes on its surface.
     if let Some(lean) = values.get("lean").and_then(Value::as_f64) {
@@ -326,7 +342,8 @@ pub fn plan_lines(
     };
     let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
     let width = to_doc(number("mullion_width", MULLION_WIDTH));
-    let glass = to_doc(number("glass_plane_offset", 0.0));
+    // OPO's offset is + to the outside, which is the right of the path: the plan's + is left.
+    let glass = -to_doc(number("glass_plane_offset", 0.0));
     // Left is on the left as one walks along the drawn line, the positive side of its normal, as
     // OPO's solids are; Right on the other side.
     let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
@@ -538,11 +555,52 @@ mod tests {
                     && (solid_hi - frame_hi).abs() <= tolerance,
                 "{alignment} at {offset}: the solids span {solid_lo}..{solid_hi} but the plan's frame {frame_lo}..{frame_hi}"
             );
-            // The glass line lies within the solids, at the glass plane.
+            // The glass lies within the solids, at the glass plane: a + offset is to the right.
+            let glass = -offset;
             assert!(
-                solid_lo - tolerance <= offset && offset <= solid_hi + tolerance,
-                "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
+                solid_lo - tolerance <= glass && glass <= solid_hi + tolerance,
+                "{alignment} at {offset}: the glass at {glass} is outside the solids {solid_lo}..{solid_hi}"
             );
+        }
+    }
+
+    fn x_span<'a>(curves: impl Iterator<Item = &'a Curve>) -> (f64, f64) {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for curve in curves {
+            for p in curve.divided(16).expect("points along the curve") {
+                lo = lo.min(p[0]);
+                hi = hi.max(p[0]);
+            }
+        }
+        (lo, hi)
+    }
+
+    #[test]
+    fn the_glass_stays_on_the_line_and_in_order_for_every_alignment() {
+        // The glass is on the drawn line whatever the alignment, and the bays run from the start
+        // to the end in the same order, so the wall's outside does not change with its alignment.
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let tolerance = MULLION_DEPTH * MM / 2.0;
+        for alignment in ["Left", "Centre", "Right"] {
+            let values = settings(alignment, 0.0, 2700.0, Bays::Module(1500.0), rows());
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            let glass: Vec<&Curve> = plan
+                .iter()
+                .filter(|c| c.category == "glass")
+                .map(|c| &c.curve)
+                .collect();
+            let (lo, hi) = y_span(glass.iter().copied());
+            assert!(
+                lo.abs() <= tolerance && hi.abs() <= tolerance,
+                "{alignment}: the glass lies at {lo}..{hi}, not on the line"
+            );
+            let mut last = f64::NEG_INFINITY;
+            for curve in glass {
+                let (x_lo, x_hi) = x_span(std::iter::once(curve));
+                assert!(x_lo >= last - 1e-6, "{alignment}: the bays are out of order");
+                last = x_hi;
+            }
         }
     }
 
