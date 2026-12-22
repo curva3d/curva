@@ -10,6 +10,7 @@ mod corner_geometry;
 mod corner_heights;
 pub mod doors;
 mod hatch_defs;
+pub mod roofs;
 pub mod ifc;
 pub mod ifc_format;
 mod ifc_slabs;
