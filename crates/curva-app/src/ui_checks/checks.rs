@@ -20,6 +20,7 @@ mod dimensions;
 mod layouts;
 mod levels;
 mod panels;
+mod plan;
 mod previews;
 mod printing;
 mod slabs;
@@ -36,6 +37,7 @@ use dimensions::*;
 use layouts::*;
 use levels::*;
 use panels::*;
+use plan::*;
 use previews::*;
 use printing::*;
 use slabs::*;
@@ -71,6 +73,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "print" => print_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "plan" => plan_check(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
