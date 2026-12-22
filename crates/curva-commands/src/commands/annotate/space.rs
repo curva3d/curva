@@ -270,10 +270,12 @@ mod tests {
         doc.select(&[outline]);
         run(&mut doc, &["Space"]);
         assert_eq!(hatches(&doc), 1);
-        doc.undo();
-        doc.select(&[outline]);
-        run(&mut doc, &["Space", "Pattern", "None"]);
-        assert_eq!(hatches(&doc), 0);
+
+        let mut plain = Document::default();
+        let outline = rectangle(&mut plain, 6000.0, 4000.0);
+        plain.select(&[outline]);
+        run(&mut plain, &["Space", "Pattern", "None"]);
+        assert_eq!(hatches(&plain), 0);
     }
 
     #[test]

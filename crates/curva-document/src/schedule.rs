@@ -282,9 +282,12 @@ fn sum(doc: &Document, ids: &[u64], kind: &str, field: &str) -> f64 {
         .sum()
 }
 
+/// A schedule's drawn cells (each a point and its text) and grid lines (each a pair of points).
+type Grid = (Vec<(Point, String)>, Vec<(Point, Point)>);
+
 /// The cells and grid lines of a schedule's rows, drawn in the plane of its title: the grid starts
 /// one row below the title's origin, and each column is as wide as its longest cell.
-fn grid(title: &Text, rows: &[Vec<String>]) -> (Vec<(Point, String)>, Vec<(Point, Point)>) {
+fn grid(title: &Text, rows: &[Vec<String>]) -> Grid {
     let height = title.height;
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     let mut widths = vec![height; columns];
@@ -318,11 +321,13 @@ fn grid(title: &Text, rows: &[Vec<String>]) -> (Vec<(Point, String)>, Vec<(Point
         lines.push((at(0.0, down), at(width, down)));
     }
     let mut across = 0.0;
-    for c in 0..=columns {
+    let mut edges = vec![across];
+    for width in &widths {
+        across += width;
+        edges.push(across);
+    }
+    for across in edges {
         lines.push((at(across, top), at(across, top - depth)));
-        if c < columns {
-            across += widths[c];
-        }
     }
     (cells, lines)
 }
