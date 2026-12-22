@@ -187,3 +187,40 @@ fn the_tread_numbers_are_off_unless_set() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_tread_number_falls_inside_its_own_tread() {
+    // Checked against OPO's own tread lengths, in millimetres and in a metre model: a number that
+    // is off by a factor of a thousand falls outside its tread.
+    for unit in [1.0, 1000.0] {
+        let run = 4000.0 / unit;
+        let path = [[0.0, 0.0, 0.0], [run, 0.0, 0.0]];
+        let mut v = values(size(), Style::Default, None);
+        set_plan_numbers(&mut v, 1.0);
+        let numbers = plan_numbers(STRAIGHT, &path, &v, unit).expect("numbers");
+        let evaluated = evaluate(STRAIGHT, &path, &v, unit).expect("evaluates");
+        let starts = evaluated.value("tread_x").expect("starts");
+        let goings = evaluated.value("tread_d").expect("goings");
+        let (starts, goings) = (
+            starts.as_array().expect("list"),
+            goings.as_array().expect("list"),
+        );
+        let half_width = 500.0 / unit;
+        assert!(!numbers.is_empty(), "unit {unit}");
+        for (i, number) in numbers.iter().enumerate() {
+            // OPO's lengths are in metres; the model's units are millimetres over `unit`.
+            let start = starts[i].as_f64().expect("start");
+            let from = start * 1000.0 / unit;
+            let to = (start + goings[i].as_f64().expect("going")) * 1000.0 / unit;
+            let [x, y, _] = number.text.origin;
+            assert!(
+                x > from && x < to,
+                "unit {unit}: number {i} at {x}, tread {from}..{to}"
+            );
+            assert!(
+                y.abs() < half_width,
+                "unit {unit}: number {i} at {y}, width {half_width}"
+            );
+        }
+    }
+}
