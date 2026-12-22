@@ -69,6 +69,14 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
             pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
         }
+        "wallflip" => {
+            // A thick wall with its accent face on one side, and an arrow turning it over.
+            pen.path(&[(2.0, 8.0), (20.0, 8.0)], false);
+            pen.line_in((2.0, 12.0), (20.0, 12.0), pen.accent());
+            pen.line((4.0, 18.0), (18.0, 18.0));
+            pen.line((18.0, 18.0), (15.0, 15.0));
+            pen.line((18.0, 18.0), (15.0, 21.0));
+        }
         "levels" => {
             // Three floors seen from the side, the current one marked.
             pen.line((2.0, 5.0), (20.0, 5.0));
