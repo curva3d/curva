@@ -285,3 +285,71 @@ mod tests {
         assert!(doc.state().objects[0].shape.body().is_some());
     }
 }
+
+#[cfg(test)]
+mod awkward_inputs {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    fn square(doc: &mut Document, origin: [f64; 3], side: f64) -> u64 {
+        let [x, y, z] = origin;
+        let id = doc.add(
+            Curve::polyline(
+                vec![
+                    [x, y, z],
+                    [x + side, y, z],
+                    [x + side, y + side, z],
+                    [x, y + side, z],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.select(&[id]);
+        id
+    }
+
+    fn rel_close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-6 * b.abs().max(1e-300)
+    }
+
+    #[test]
+    fn a_tiny_square_extrudes_to_its_tiny_volume() {
+        let mut doc = Document::default();
+        square(&mut doc, [0.0; 3], 1e-4);
+        run(&mut doc, &["extrudecrv", "1e-4"]);
+        let body = doc.state().objects.last().unwrap().shape.body().unwrap();
+        assert!(
+            rel_close(body.volume().unwrap(), 1e-12),
+            "{:?}",
+            body.volume()
+        );
+    }
+
+    #[test]
+    fn a_huge_square_extrudes_to_its_huge_volume() {
+        let mut doc = Document::default();
+        square(&mut doc, [0.0; 3], 1e5);
+        run(&mut doc, &["extrudecrv", "1e5"]);
+        let body = doc.state().objects.last().unwrap().shape.body().unwrap();
+        assert!(
+            rel_close(body.volume().unwrap(), 1e15),
+            "{:?}",
+            body.volume()
+        );
+    }
+
+    #[test]
+    fn a_square_far_from_the_origin_keeps_its_volume() {
+        let mut doc = Document::default();
+        square(&mut doc, [1e6, 1e6, 0.0], 10.0);
+        run(&mut doc, &["extrudecrv", "5"]);
+        let body = doc.state().objects.last().unwrap().shape.body().unwrap();
+        assert!(
+            rel_close(body.volume().unwrap(), 500.0),
+            "{:?}",
+            body.volume()
+        );
+    }
+}
