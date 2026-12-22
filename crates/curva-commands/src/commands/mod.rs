@@ -348,6 +348,8 @@ mod tests {
         ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
+        ("Element", &["0,0"]),
+        ("Furniture", &["0,0"]),
         ("Wall", &["0,0", "3000,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
