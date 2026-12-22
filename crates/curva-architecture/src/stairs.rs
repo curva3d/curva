@@ -519,19 +519,33 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .into_iter()
         .map(Shape::Body)
         .collect();
-    let mut texts = plan_texts(path, unit);
-    texts.extend(plan_numbers(&object.opo_type, path, &object.values, unit)?);
+    // The plan is extra: if OPO cannot give it, the stair is still made, without its plan.
+    let plan = plan_of(&object.opo_type, path, &object.values, unit).ok();
     Ok(Rebuilt {
         object: id,
         key: format!("stair {id}"),
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: Some(PlanData {
-            curves: plan_curves(&object.opo_type, path, &object.values, unit)?,
-            texts,
-            ..PlanData::default()
-        }),
+        plan,
+    })
+}
+
+/// A stair's plan: its curves from OPO's plan symbols, and its texts (the UP, and the tread
+/// numbers when they are on).
+fn plan_of(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<PlanData, WallError> {
+    let curves = plan_curves(opo_type, path, values, unit)?;
+    let mut texts = plan_texts(path, unit);
+    texts.extend(plan_numbers(opo_type, path, values, unit)?);
+    Ok(PlanData {
+        curves,
+        texts,
+        ..PlanData::default()
     })
 }
 
