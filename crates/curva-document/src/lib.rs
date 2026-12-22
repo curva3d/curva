@@ -60,6 +60,8 @@ mod groups;
 mod linetype;
 mod object;
 mod state;
+#[cfg(test)]
+mod view_links_round_trip;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
