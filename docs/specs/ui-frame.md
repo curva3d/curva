@@ -1,0 +1,329 @@
+# Spec: the Frame interface, and how it gets built
+
+**Status:** Draft for the owner's approval · 22 December 2026. Not approved yet, and no code follows from it
+until it is. The mockups it describes are the owner's direction B, "Frame", refined with the owner since.
+**Covers:** the look and arrangement of Curva's window, and the steps to get there from today's.
+**Builds on:** `panel-system.md`, `ui-floating-panels.md`, `ui-unified-panels.md`, `ui-look-and-layout.md`,
+`command-groups.md` and `layouts-and-views-panels.md`. Section 2 says what each keeps and loses.
+**Pictures:** in `docs/specs/ui-frame/`, one per step, drawn at 1280 × 800.
+
+## 0. In short
+
+![The main window, dark](ui-frame/main-dark.webp)
+
+| What you will notice | Today |
+|---|---|
+| A mid-grey 3D view and grey panels in dark mode | A near-black view and black glass |
+| One top row: File, Edit, View, Help, then the tabs of the specialization | A top bar, and a separate Commands panel under it |
+| A short command bar with names under the icons, and Move, Copy, Rotate, Scale and Trim always in the same place | Rows of up to 40 icons that change with the tab |
+| A command line one row tall at the bottom, with Ortho, Grid, Gumball, Planar and Snap beside it | A command panel 128 points tall, and a status panel beside it |
+| Tabs for the views and sheets you have open | Tabs for the model and each layout |
+| Orange only for what is selected and the tool in use | Orange for every active control, and in the icons |
+| Named workspaces, and a command bar you can change | One arrangement, remembered |
+
+## 1. What does not change
+
+Every command, its name, options and keys. The layout model (`layout.rs`): pieces, panels, docking, merging
+and pulling out. The UI kit rule that no code outside `ui_kit` paints, enforced by
+`panel_code_uses_the_ui_kit`. The glass or solid choice, Increase contrast, Reduce motion and interface size.
+The one shared blur and its speed limit.
+
+## 2. Earlier specs: kept, changed, replaced
+
+| Spec | Kept | Changed | Replaced |
+|---|---|---|---|
+| `panel-system.md` | §1 pieces and panels, §2 titles as grips, §4 merging and pulling out, no overlaps | §4 the merge glow and §2 the active tab are neutral, not orange. §5 the grid is 14 points, not 24 | §3 edge tabs with the name written along the edge: a collapsed side is a strip of icons |
+| `ui-floating-panels.md` | Panels floating over viewports that fill the window. F12 | Focus mode keeps the open-view tabs, the command line, the aids and the navigation buttons | The arrow tab at the top centre and the strips of hidden panels: one Show panels button |
+| `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: in the title bar |
+| `ui-look-and-layout.md` | §1 two themes, Inter, glass or solid, the blur; §3 resizing and pointers; §6 suggestions; §7 units; §8 the grid's spacing | §1 colours. §2 the command bar is 560 wide and gaps are 14. §4 File is a menu. §11 rows are 26 points, corners as in §3 below | §12 deep black glass, and the accent on every chosen thing. Icon strokes lose their accent |
+| `command-groups.md` | §2 which command is in which tab, §3 the folders | The bar shows a handful per group, with the rest behind the dots | Nothing |
+| `layouts-and-views-panels.md` | All of it | Nothing | Nothing |
+
+Two decisions change with this spec and get a new decision record: the accent on every active control
+(decision 0016), and the deep black glass (owner, 23 November 2026).
+
+## 3. The measurements
+
+One table for the whole interface. They live in `ui_kit/mod.rs`, `layout.rs` and `theme.rs`, and nowhere
+else. Sizes are in points, at 100% interface size.
+
+### Spacing and heights
+
+| Thing | Size | Today |
+|---|---|---|
+| Window edge to panel | 14 | 24 |
+| Panel to panel, and the snapping grid | 14 | 24 |
+| Top row | 38 tall | |
+| Command bar | 64 tall, 6 inside, 8 between groups | 92 |
+| Command line, aids, status pills | 42 tall, 14 from the bottom | 128 and 100 |
+| Command line width | 560 | 720 |
+| Open-view tabs | 32 tall, 3 inside, 10 above the command line | |
+| Controls: buttons, fields, chips, tabs, list rows with a value | 26 tall | 20 |
+| Plain list rows | 24 tall | 20 |
+| Inside a panel | 8 | 8 |
+| Between fields | 4 | 4 |
+| Side panel width | 208, or 264 for Properties with fields, and Layers | |
+| Collapsed strip | 44 wide, 32 buttons, 6 inside | |
+
+The pictures draw the title bar inside the window, 28 tall. In the app that is the system's own bar (step 3), so
+the top row starts 14 below the window's top like everything else.
+
+### Corners
+
+The rule: **an inner corner's radius is the outer radius minus the gap between them.** Anything that touches
+a rounded end follows it.
+
+| Thing | Radius |
+|---|---|
+| Panels | 18 |
+| Fields and rows inside a panel (8 in from its edge) | 10 |
+| Command bar and collapsed strip | 22 |
+| Selected tool, and strip buttons (6 in) | 16 |
+| Menus | 16, their rows 10 (6 in) |
+| Top row, command line, pills, open-view tabs, chips | half their height |
+
+### Text
+
+| Use | Size | Weight |
+|---|---|---|
+| Body, menus, fields | 13 | 400, titles 600 |
+| Rows in lists | 12 | 400 |
+| Section labels, the title bar | 11 | 600 for labels |
+| Names under command icons | 11 | 400, 600 when the tool is in use |
+
+The pictures use 12, 11 and 10. The approved sizes stay (`ui-look-and-layout.md` §12), so real panels come
+out slightly fuller than the pictures.
+
+### Colours
+
+| Role | Dark | Light |
+|---|---|---|
+| 3D view, top to bottom | `#5f626c` to `#454750` | `#ffffff` to `#e4e7ec` |
+| Glass panel | `#3c3e46` at 94% | `#ffffff` at 90% |
+| Solid panel, menus, command line | `#43454d` | `#ffffff` |
+| Panel edge | white at 8% | black at 6% |
+| Command line edge, split divider | white at 22% | black at 14% |
+| Text | `#f2f3f5` | `#1c1d21` |
+| Quiet text | `#d6d8de` | `#575a64` |
+| Title bar text | `#eceef2` | `#4a4d56` |
+| Field, button | white at 8% | black at 5% |
+| Chosen: tab, row, menu item | white at 16% | black at 10% |
+| Switched on: Ortho, Grid, Done | `#f2f3f5` with `#2f3138` text | `#1c1d21` with white text |
+| Accent: selection and tool in use | `#e0782f` with `#1c1d21` text | the same |
+| Warning | `#ffb8ae` | `#c2352b` |
+| Grid lines | white at 9% | black at 7% |
+
+Rules that go with them:
+
+- **Text has a contrast of at least 4.5** against what is behind it, at the worst place a panel can float.
+  Dark quiet text over a field is the closest, at 4.97 with white paper behind the glass.
+- **On a chosen row the words use the text colour,** never the quiet one, which would fall to 3.98 there.
+- **Text on orange is dark** (5.53). White on orange is 3.04, so it is not used.
+- **On and off never rest on colour alone:** on is filled, off is outlined.
+- Increase contrast keeps its own set, checked against the same rule.
+
+## 4. The steps
+
+Each step is one or more small pull requests, and leaves Curva whole. The most visible come first. Paths are
+under `crates/curva-app/src/` unless they say otherwise.
+
+**The picture check, for every step.** `curva --ui-pictures` already saves the window in named states.
+Each step adds its state to `ui_pictures.rs`, in both themes, and the pull request shows it beside the
+picture named here. They will not match dot for dot, since the pictures were drawn by hand. The owner judges
+the look. The numbers in §3 are what the tests hold.
+
+**Tests that change.** Steps 2 to 6 change numbers that existing layout tests hold (gaps, heights, the
+standard arrangement). Each pull request lists them and says why. None is loosened: the new number is held as
+tightly as the old one.
+
+### Step 1: colours
+
+![Light](ui-frame/main-light.webp)
+
+- **1a, the greys.** The new values in both themes, glass and solid. Files: `theme.rs`,
+  `ui_kit/colours.rs`. The grid and the background behind the model are in
+  `crates/curva-viewport/src/palette.rs`, which the display stream owns, so that half goes to it as an issue.
+- **1b, orange only for selection and the tool in use.** `chosen_shape` becomes neutral, switched-on chips
+  are filled with the text colour, and text on orange is dark. Files: `ui_kit/shapes.rs`, `controls.rs`,
+  `colours.rs`, `glow.rs`.
+- **1c, icons in the text colour.** The painters in `icons/` lose their accent strokes.
+- **Tested:** a new test calculates the contrast of every text and background pair of §3 in all four
+  themes, over the lightest and darkest things a panel can float on. Another lists the few places allowed to
+  use the accent. The icon tests stay.
+- **Picture:** `main-dark.webp`, `main-light.webp`.
+
+### Step 2: floating panels, spacing and corners
+
+- The 14-point gap, 26-point controls, the corner rule and the neutral tabs, on every panel at once.
+- **Files:** `ui_kit/mod.rs`, `ui_kit/panel_parts.rs`, `ui_kit/controls.rs`, `layout.rs` (`GAP`),
+  `layout/arrange.rs`, `panels/title_row.rs`.
+- **Tested:** panels keep 14 points from each other and from the window's edges, at several window sizes.
+  A test holds each inner radius to its outer radius minus the gap. A saved layout from 0.2.0 still opens,
+  with every piece in a panel.
+- **Picture:** `main-dark.webp`, the side panels.
+
+### Step 3: the top row and the title bar
+
+- One row: the bare mark, File, Edit, View, Help, the specialization's tabs, Search, the specialization menu
+  and Workspaces (which offers only Reset until step 9).
+- The specialization menu lists all five of decision 0041. Urban is still missing from the app.
+- The file's name, short folder path and Curva's version go in **the system's own title bar**, so Windows and
+  Linux do not get two. "Copy file path" moves to the File menu.
+- Search runs the command it finds and shows its key. It uses the command line's matching.
+- **Files:** `top_bar.rs`, `menus.rs`, `main.rs` (`native_options`), `command_line.rs` (sharing the
+  matching), `layout.rs`.
+- **Tested:** the tabs hold every command once, as now. The title text for a new, a saved, a changed and a
+  deeply nested file. Search and the command line give the same list. At 1000 points wide nothing overlaps.
+- **Picture:** `main-dark.webp`, the top row.
+
+### Step 4: the command bar
+
+![A command in progress](ui-frame/command-running.webp)
+
+- Groups with their names, a handful of commands each, and the dots for the rest of the group. Transform
+  (Move, Copy, Rotate, Scale, Trim) sits at the right and does not change with the tab.
+- The tool in use is filled orange until its command ends.
+- In a narrow window, groups move commands behind the dots first, then the names under the icons go.
+- Until the other specializations have commands of their own, their tabs show what they have today.
+- **Files:** `top_bar.rs` (`command_buttons_row`, `buttons_that_fit`, `GROUP_STARTS`),
+  `crates/curva-commands/src/commands/` (each folder's list says which commands show first), `layout.rs`.
+- **Tested:** every command of a tab is on the bar or behind the dots, once. Transform's place is the same
+  on every tab. The bar never overlaps a panel, from 1000 points wide up.
+- **Picture:** `command-running.webp`.
+
+### Step 5: the command line and the aids
+
+- One row: the command, what it asks, the options as buttons, then cancel and done.
+- The history opens upwards from the arrow at its left, and closes again. Notices and updates show as one
+  row above it, as they do now.
+- Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
+- The status panel becomes two pills: the level at the left, the unit at the right (see §6, question 3).
+- **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
+- **Tested:** the existing typing and snapping checks pass unchanged. The options of every command fit or
+  scroll inside 560 points. Escape and Enter do what cancel and done do.
+- **Picture:** `command-running.webp`, the bottom row.
+
+### Step 6: open views, display style and navigation
+
+![A plan beside the 3D view](ui-frame/side-by-side.webp)
+
+- **6a, the tabs.** The views and sheets that are open, each closable, with plus to open another. Today's
+  tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
+- **6b, display style and navigation** at the bottom right, in place of the Display panel.
+- **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. The four-view
+  arrangement stays, as one more thing a tab can hold (see §6, question 2).
+- 6a uses saved views once they exist (`layouts-and-views-panels.md` step 1, being built in #1402). Until
+  then it lists the standard views and the layouts.
+- **Files:** `sheets.rs`, `viewports.rs` (`pane_rects`), `pane_drawing.rs`, `panels/view_picker.rs`,
+  `settings.rs` (`display_piece`).
+- **Tested:** opening, closing and reopening keeps each view's camera and style. A selection shows in both
+  halves. Dragging the divider keeps a usable minimum on both sides. The existing viewport tests pass.
+- **Picture:** `side-by-side.webp`.
+
+### Step 7: Properties
+
+![Object memory in Properties](ui-frame/properties-memory.webp)
+
+- **7a, the frame of the panel:** a title, fields, sections and two buttons at the foot. With nothing
+  selected it shows the view's own settings. With several objects it counts them by kind and shows shared
+  values, with "Varies" for the rest.
+- **7b, memory:** "Made by", "Made from" and "Used by", once object memory exists (§5).
+- **Files:** `panels/properties.rs`, `panels/opo_properties.rs`, `ui_kit/form.rs`, `ui_kit/panel_parts.rs`.
+- **Tested:** every kind of object shows the fields it shows today. Changing a shared value changes every
+  selected object in one undo step. Clicking a kind leaves only that kind selected.
+- **Picture:** `several-objects.webp`, then `properties-memory.webp`.
+
+### Step 8: collapsing and hiding panels
+
+![Collapsed panels](ui-frame/collapsed.webp)
+
+- Double-clicking a title collapses that side to icons. An icon opens its panel, and closes it again. The
+  bars move over to use the room.
+- F12 hides everything except the model, the open views, the command line and its aids, and the navigation
+  buttons. Show panels, at the top right, or F12, brings the rest back as it was.
+- **Files:** `layout.rs`, `layout/arrange.rs`, `panels/frames.rs`, `panels/title_row.rs`.
+- **Tested:** collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
+  saved layout keeps a collapsed side.
+- **Picture:** `collapsed.webp`.
+
+### Step 9: workspaces and changing the bar
+
+![Workspaces](ui-frame/workspaces.webp)
+![Changing the bar](ui-frame/customise-bar.webp)
+
+- **9a, workspaces.** Save the arrangement under a name, switch, rename, delete, and reset to the one it
+  came with. A workspace holds the panels and the bar, not the specialization or anything in the model.
+- **9b, changing the bar.** Drag commands on and off, for the tab's groups and for Transform. Names can be
+  hidden. The result belongs to the workspace.
+- **Files:** `layout.rs` and a new `workspaces.rs` (saved beside today's layout file), `top_bar.rs`,
+  `menus.rs`.
+- **Tested:** a workspace saves and reads back the same. Today's single layout file becomes the first
+  workspace. A saved bar naming a command that no longer exists opens without it. Reset gives the standard
+  bar.
+- **Picture:** `workspaces.webp`, `customise-bar.webp`.
+
+### Step 10: the sheet tab
+
+![A sheet](ui-frame/sheet.webp)
+
+- With a sheet open, a Sheet tab replaces the specialization's own tab, with Detail, Title block, Text,
+  Dimension and Leader. The Views panel highlights the view that the selected detail shows.
+- **Files:** `top_bar.rs`, `sheets.rs`. The highlight waits for the Views panel.
+- **Tested:** opening a sheet shows the tab and leaving it returns the tab that was open. Every button names
+  a real command.
+- **Picture:** `sheet.webp`.
+
+### Step 11: the empty file
+
+![An empty file](ui-frame/empty-file.webp)
+
+- One card on a new model: Add ground floor, Import, Open, and the recent files. It leaves with the first
+  object and never takes a click meant for the model beside it.
+- Curva keeps no list of recent files today, so this adds one, beside the settings. It stays on the
+  computer.
+- **Files:** a new `start_card.rs`, `file_dialogs.rs`, `theme.rs` (`Settings`), `notices.rs`.
+- **Tested:** the card shows only on an empty, unsaved model. A file that has moved leaves the list when
+  clicked, with a message. Drawing anything closes the card, and undoing back to empty does not bring it
+  back.
+- **Picture:** `empty-file.webp`.
+
+## 5. Built elsewhere
+
+These are not planned again here. This spec gives them their place and look.
+
+| Piece | Where | What this spec needs from it |
+|---|---|---|
+| Command settings panel, and dimensions you click and type into | The on-screen editing work (#1382, #1391, #1396) | It uses the fields of step 7 and the colours of step 1 |
+| Grabbing details on a sheet | The layouts work, under `layouts-and-views-panels.md` | Handles in the accent, as in `sheet.webp` |
+| Saved views and the Views panel | `layouts-and-views-panels.md` steps 1 and 5 (#1402, #1156) | Step 6a and the highlight in step 10 |
+| Object memory | `object-memory.md`, draft in #1395 | The maker, inputs and users of an object, for step 7b |
+
+Two things to settle with #1395, since the mockups and that draft differ. The mockups say "Make plain" where
+the draft says **Bake**, and this spec takes Bake. When an input is deleted, the mockups offer "Restore it"
+or "Pick another", while the draft drops the link.
+
+## 6. Questions for the owner
+
+The mockups leave these open. Each has a recommendation, which the steps above assume.
+
+1. **Where do the AI Assistant and the agent connection go?** The mockups show neither.
+   Recommended: one icon beside Search, with a dot when an agent is connected. It opens the assistant as a
+   panel like any other. A request that needs your approval still appears by itself. This goes in step 3.
+2. **One view or four when Curva opens?** Today it opens with four, as Rhino does. The mockups show one.
+   Recommended: one, with four a click away on the plus.
+3. **Where do the pointer's coordinates and the current layer show?** The mockups show only the level and
+   the unit. Recommended: both in the left pill, after the level, since the layer decides where new objects
+   go.
+
+## 7. How the whole is checked
+
+- The interface checks in `ui_checks/` pass after every step.
+- Orbiting with every panel shown stays within 1 ms a frame of solid panels, measured by the display stream
+  after steps 1 and 6.
+- At 100% and 200% interface size, and from 1000 points wide, no text is cut and no bar overlaps another.
+- **The owner's check:** each step by hand, against its picture.
+
+## 8. Not in this spec
+
+New commands. Touch screens. The website. The icons' shapes, which keep today's drawings. Merging the Views
+and Viewpoints tabs into one list, which was suggested and not decided, so the approved two tabs stay.
