@@ -109,7 +109,7 @@ fn fill(
             .map(|(a, b)| a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
             .collect();
         crossings.sort_by(f64::total_cmp);
-        for span in crossings.chunks_exact(2) {
+        for span in crossings.windows(2).step_by(2) {
             let from = span[0].round().max(0.0) as i64;
             let to = span[1].round().min(width as f64) as i64;
             for x in from..to {
