@@ -34,8 +34,7 @@ impl Recipe for Intersect {
         }
         for (i, (_, a)) in curves.iter().enumerate() {
             for (_, b) in &curves[i + 1..] {
-                let found = curva_kernel::crossings(a, b)
-                    .map_err(|e| failed(&e))?;
+                let found = curva_kernel::crossings(a, b).map_err(|e| failed(&e))?;
                 for at in found {
                     made.add.push(Shape::Curve(Curve::Point { at }));
                 }

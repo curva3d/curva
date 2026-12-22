@@ -99,12 +99,37 @@ impl Recipe for CageEdit {
                 ..Made::default()
             });
         }
+        // Both counts go in the one reply: the objects that cannot be measured, and the ones the
+        // cage cannot edit (a block, text or an OPO object).
         let mut made = deform_all(cx, ids, &map, "done.cageedit")?;
-        if unmeasured > 0 {
-            made.message = Some(Message::with(
+        let edited = made.replace.len().to_string();
+        let not_editable = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| ids.contains(&o.id))
+            .filter(|o| {
+                matches!(
+                    o.shape,
+                    Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_)
+                )
+            })
+            .count();
+        let note = match (unmeasured > 0, not_editable > 0) {
+            (true, true) => Some(Message::with(
+                "done.cageedit_both",
+                vec![edited, unmeasured.to_string(), not_editable.to_string()],
+            )),
+            (true, false) => Some(Message::with(
                 "done.cageedit_left_out",
-                vec![made.replace.len().to_string(), unmeasured.to_string()],
-            ));
+                vec![edited, unmeasured.to_string()],
+            )),
+            // Only the deformation's own note, already set by deform_all.
+            (false, _) => None,
+        };
+        if let Some(note) = note {
+            made.message = Some(note);
         }
         Ok(made)
     }

@@ -224,7 +224,9 @@ impl Hatch {
             match c.is_closed() {
                 Ok(true) => curves.push(c),
                 Ok(false) => {}
-                Err(e) => return Step::Failed(Message::with("error.geometry", vec![e.to_string()])),
+                Err(e) => {
+                    return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+                }
             }
         }
         if let Some(e) = curves.iter().find_map(|c| c.sample().err()) {

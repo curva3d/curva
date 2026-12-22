@@ -79,7 +79,10 @@ impl Measure {
     }
 
     fn done(&self, doc: &mut Document, annotation: Annotation, id: u64) -> Step {
-        let shown = self.shown(doc, id).unwrap_or_default();
+        // A label that cannot be read is an error, not a dimension with an empty value.
+        let Some(shown) = self.shown(doc, id) else {
+            return Step::Failed(Message::new("error.dimension_label"));
+        };
         doc.add_annotation(annotation);
         Step::Done(Some(Message::with("done.dimmeasure", vec![shown])))
     }

@@ -25,6 +25,7 @@ impl Recipe for ShowEdges {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut guides = Vec::new();
         let (mut all, mut naked) = (0, 0);
+        let mut unshown = 0;
         for (_, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let open = body.naked_edges().map_err(|e| failed(&e))?;
             let mesh = body.mesh().map_err(|e| failed(&e))?;
@@ -36,17 +37,23 @@ impl Recipe for ShowEdges {
                 mesh.edge_ids.clone()
             };
             for edge in shown {
-                if let Ok(curve) = body.edge_curve(edge) {
-                    guides.push(curve);
+                match body.edge_curve(edge) {
+                    Ok(curve) => guides.push(curve),
+                    Err(_) => unshown += 1,
                 }
             }
         }
+        let message = if unshown > 0 {
+            Message::with(
+                "done.showedges_unshown",
+                vec![all.to_string(), naked.to_string(), unshown.to_string()],
+            )
+        } else {
+            Message::with("done.showedges", vec![all.to_string(), naked.to_string()])
+        };
         Ok(Made {
             guides,
-            message: Some(Message::with(
-                "done.showedges",
-                vec![all.to_string(), naked.to_string()],
-            )),
+            message: Some(message),
             ..Made::default()
         })
     }
