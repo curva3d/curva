@@ -372,7 +372,7 @@ impl Curva {
             let (set, _, _) = aiming::snaps_for(request, self.snaps);
             self.page_snap(pane, screen, size, &set)
         };
-        aim_at(&Aiming {
+        let aimed = aim_at(&Aiming {
             outlines: &self.outlines,
             request,
             camera: &view.camera,
@@ -390,7 +390,8 @@ impl Curva {
             page,
             screen,
             size,
-        })
+        });
+        self.plan_floor(pane, aimed)
     }
 
     /// Sketch draws while the mouse button is held: a point each few pixels the pointer moves,
