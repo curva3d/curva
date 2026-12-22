@@ -181,9 +181,15 @@ impl Document {
         }
     }
 
-    /// Copies layer, print width, linetype and name from one object to others. When the source is
-    /// an architecture object, its own settings (its values, such as a wall's layers and height or
-    /// a door's size) go to the objects of its own type; objects of other types keep theirs.
+    /// Copies layer, colour, print width, linetype and name from one object to others. When the
+    /// source is an architecture object, its own settings (its values, such as a wall's layers and
+    /// height or a door's size) go to the objects of its own type; objects of other types keep
+    /// theirs.
+    ///
+    /// Never copied, because they are positions or placement: an object's inputs (a wall's path,
+    /// a slab's boundary and holes, a stair's points), its host (a door's distance along its wall
+    /// and the side it opens to), its level and its built copy. The style is not on main yet;
+    /// when it lands it is a setting and joins the copied list.
     pub fn match_properties(&mut self, from: u64, to: &[u64]) -> usize {
         let Some(source) = self.state.objects.iter().find(|o| o.id == from).cloned() else {
             return 0;
@@ -382,5 +388,39 @@ mod tests {
         };
         assert_eq!(height(other_wall), Some(serde_json::json!(3000.0)));
         assert_eq!(height(door), None, "a door keeps its own settings");
+    }
+
+    #[test]
+    fn matching_never_moves_a_position_a_path_or_a_host() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        use crate::opo::{Host, OpoObject, PATH};
+        let mut doc = Document::default();
+        let source = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]])
+                .with_value("height", serde_json::json!(3000.0)),
+        );
+        let target = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 5000.0, 0.0], [3000.0, 5000.0, 0.0]]),
+        );
+        let mut door = OpoObject::new("door-single-swing");
+        let mut host = Host::new(target, 500.0);
+        host.swing_flipped = true;
+        door.host = Some(host);
+        let hosted = doc.add_opo(door);
+        doc.match_properties(source, &[target, hosted]);
+        let path = |id: u64| doc.opo_object(id).and_then(|o| o.inputs.get(PATH).cloned());
+        assert_eq!(
+            path(target),
+            Some(vec![[0.0, 5000.0, 0.0], [3000.0, 5000.0, 0.0]])
+        );
+        let kept = doc
+            .opo_object(hosted)
+            .and_then(|o| o.host.clone())
+            .expect("a host");
+        assert_eq!(kept.wall, target, "the door stays on its own wall");
+        assert!((kept.distance - 500.0).abs() < 1e-9, "at its own distance");
+        assert!(kept.swing_flipped, "and on its own side");
     }
 }
