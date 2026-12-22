@@ -364,6 +364,7 @@ mod tests {
             kind: kind.into(),
             name: name.into(),
             sizes: Vec::new(),
+            values: Default::default(),
             layers: vec![ObjectLayer {
                 id: 1,
                 thickness: 0.2,

@@ -405,6 +405,7 @@ mod tests {
             kind: "slab".into(),
             name: name.into(),
             sizes: Vec::new(),
+            values: Default::default(),
             layers: vec![
                 layer(1, 0.060, "finish", false, "cement_screed"),
                 layer(2, 0.030, "insulation", false, "insulation"),
