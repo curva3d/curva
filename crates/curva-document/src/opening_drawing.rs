@@ -7,6 +7,7 @@
 //! the end of the row. The drawing stays with the members that still match.
 
 use crate::Document;
+use crate::Shape;
 use crate::annotation::{Annotation, Dimension, DimensionKind, Text, TextAlign};
 use crate::blocks::{Placement, shape_placed};
 use crate::opo::{self, OpoObject};
@@ -16,6 +17,10 @@ use serde::{Deserialize, Serialize};
 
 /// The user text each elevation's tag is kept under, on its curves.
 pub const TAG_KEY: &str = ".curva.va.opening.tag";
+
+/// The user text an opening's plan label is recorded under: the label's object id, a tab, and the
+/// opening's kind.
+pub const PLAN_KEY: &str = ".curva.va.opening.plan";
 
 /// The gap between two elevations in the row, and between a drawing and its dimensions, in
 /// millimetres.
@@ -515,6 +520,59 @@ impl Document {
             .collect();
         for i in empty.into_iter().rev() {
             self.state.opening_drawings.remove(i);
+        }
+    }
+
+    /// Keeps the plan label of each opening among `moved` in step with its drawing's size. A label
+    /// someone typed over (its text is not the tag) is left alone, and so is its opening's tag.
+    pub(crate) fn refresh_plan_tags(&mut self, moved: &[u64]) {
+        let unit_mm = self.state.unit.millimetres();
+        for &id in moved {
+            let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+                continue;
+            };
+            let Some(record) = object.user_text.get(PLAN_KEY).cloned() else {
+                continue;
+            };
+            let Some((label, kind)) = record.split_once('\t') else {
+                continue;
+            };
+            let Ok(label) = label.parse::<u64>() else {
+                continue;
+            };
+            let kind = kind.to_owned();
+            let old = object.user_text.get(TAG_KEY).cloned().unwrap_or_default();
+            let new = {
+                let Some(drawing) = self
+                    .state
+                    .opening_drawings
+                    .iter()
+                    .find(|d| d.members.iter().any(|m| m.opening == id))
+                else {
+                    continue;
+                };
+                format!(
+                    "{kind} {:.0} x {:.0}",
+                    drawing.width * unit_mm,
+                    drawing.height * unit_mm
+                )
+            };
+            if new == old {
+                continue;
+            }
+            let Some(label_object) = self.state.objects.iter().find(|o| o.id == label) else {
+                continue;
+            };
+            let Shape::Annotation(Annotation::Text(text)) = &label_object.shape else {
+                continue;
+            };
+            if text.content != old {
+                continue;
+            }
+            let mut text = text.clone();
+            text.content = new.clone();
+            self.replace_shape(label, Shape::Annotation(Annotation::Text(text)));
+            self.set_user_text(&[id], TAG_KEY, &new);
         }
     }
 }
