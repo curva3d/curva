@@ -6,7 +6,7 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -86,48 +86,108 @@ impl Recipe for Slab {
                 holes: Vec::new(),
             }]
         };
-        if floors.is_empty() {
-            return Ok(Made::default());
-        }
-        // Slabs are drawn on the current level, at its height.
-        let level = cx.doc.state().levels.current();
-        let mut floors = floors;
-        if let Some(level) = level {
-            let points = floors.iter_mut().flat_map(|floor| {
-                floor
-                    .outline
-                    .iter_mut()
-                    .chain(floor.holes.iter_mut().flatten())
-            });
-            points.for_each(|p| p[2] = level.elevation);
-        }
-        let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
-        let mut add = Vec::new();
-        for floor in &floors {
-            let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-            if cx.previewing {
-                add.extend(solids.into_iter().map(Shape::Body));
-                continue;
-            }
-            let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, floor.outline.clone());
-            for (n, hole) in floor.holes.iter().enumerate() {
-                slab = slab.with_input(&slabs::hole(n), hole.clone());
-            }
-            slab.values.clone_from(&values);
-            slab.level = level.map(|level| OnLevel {
-                id: level.id,
-                reaches_above: false,
-            });
-            add.push(Shape::Opo(slab));
-        }
-        Ok(Made {
-            add,
-            message: (!cx.previewing).then(|| Message::new("done.slab")),
-            ..Made::default()
-        })
+        made(cx, floors)
     }
+}
+
+/// The slabs of these floors, drawn on the current level, with the settings the options give.
+fn made(cx: &Context<'_>, mut floors: Vec<Floor>) -> Result<Made, Message> {
+    if floors.is_empty() {
+        return Ok(Made::default());
+    }
+    // Slabs are drawn on the current level, at its height.
+    let level = cx.doc.state().levels.current();
+    if let Some(level) = level {
+        let points = floors.iter_mut().flat_map(|floor| {
+            floor
+                .outline
+                .iter_mut()
+                .chain(floor.holes.iter_mut().flatten())
+        });
+        points.for_each(|p| p[2] = level.elevation);
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let values = settings(cx, unit);
+    let mut add = Vec::new();
+    for floor in &floors {
+        let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        if cx.previewing {
+            add.extend(solids.into_iter().map(Shape::Body));
+            continue;
+        }
+        let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, floor.outline.clone());
+        for (n, hole) in floor.holes.iter().enumerate() {
+            slab = slab.with_input(&slabs::hole(n), hole.clone());
+        }
+        slab.values.clone_from(&values);
+        slab.level = level.map(|level| OnLevel {
+            id: level.id,
+            reaches_above: false,
+        });
+        add.push(Shape::Opo(slab));
+    }
+    Ok(Made {
+        add,
+        message: (!cx.previewing).then(|| Message::new("done.slab")),
+        ..Made::default()
+    })
+}
+
+/// `SlabRectangle`: two opposite corners make a slab on the rectangle between them, on the current
+/// level, with the same `Offset` and `Reference` as `Slab`.
+#[derive(Default)]
+pub struct SlabRectangle;
+
+impl Recipe for SlabRectangle {
+    const NAME: &'static str = "slabrectangle";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::name(REFERENCE, "Top"),
+    ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
+    }
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        let offered: &[&'static str] = &[OFFSET, REFERENCE];
+        vec![
+            StepDef::point("prompt.slabrectangle.first").offering(offered),
+            StepDef::point("prompt.slabrectangle.opposite").offering(offered),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(Made::default());
+        };
+        let Some(outline) = rectangle(a, b) else {
+            return Ok(Made::default());
+        };
+        made(
+            cx,
+            vec![Floor {
+                outline,
+                holes: Vec::new(),
+            }],
+        )
+    }
+}
+
+/// The corners of the rectangle with opposite corners `a` and `b` in plan, at `a`'s height, not
+/// repeating the first; `None` when it has no area.
+fn rectangle(a: Point, b: Point) -> Option<Vec<Point>> {
+    let (x0, x1) = (a[0].min(b[0]), a[0].max(b[0]));
+    let (y0, y1) = (a[1].min(b[1]), a[1].max(b[1]));
+    if x1 - x0 <= f64::EPSILON || y1 - y0 <= f64::EPSILON {
+        return None;
+    }
+    let z = a[2];
+    Some(vec![[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]])
 }
 
 /// The settings the options ask for: only what differs from the type's own.
@@ -295,6 +355,20 @@ mod tests {
         assert!(doc.put_on_level(id, Some(ground)));
         assert_eq!(slabs(&doc)[0].inputs["boundary"][1][2], 0.0);
         assert!(!slabs(&doc)[0].values.contains_key("elevation_offset"));
+    }
+
+    #[test]
+    fn two_opposite_corners_make_a_slab_of_the_rectangle_between_them() {
+        let mut doc = Document::default();
+        run(&mut doc, &["slabrectangle", "6000,4000", "0,0"]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        assert_eq!(slabs[0].opo_type, "IfcSlab");
+        let boundary = &slabs[0].inputs["boundary"];
+        assert_eq!(boundary.len(), 4);
+        assert!(boundary.contains(&[0.0, 0.0, 0.0]));
+        assert!(boundary.contains(&[6000.0, 4000.0, 0.0]));
+        assert!(slabs[0].built.is_some());
     }
 
     #[test]
