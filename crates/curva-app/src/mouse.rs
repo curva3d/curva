@@ -118,6 +118,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) plane: &'a CPlane,
     pub(crate) display: DisplayMode,
     pub(crate) snaps: SnapSet,
+    /// The snap on the plan page under the cursor, if the viewport shows a plan; the 3D snaps come after.
+    pub(crate) page: Option<SnapHit>,
     pub(crate) guides: curva_viewport::Guides,
     pub(crate) ortho: bool,
     /// Rhino's Planar: the pointer stays level with the last point.
@@ -160,8 +162,9 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             ),
             ..set
         };
-        let hit = outlines
-            .snap_while_drawing(camera, screen, size, &set, base, drawing)
+        let hit = aiming
+            .page
+            .or_else(|| outlines.snap_while_drawing(camera, screen, size, &set, base, drawing))
             .or_else(|| {
                 guides
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
@@ -362,6 +365,13 @@ impl Curva {
         let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
         let request = self.processor.current_request()?;
         let view = &self.panes[pane];
+        // The plan page's snap comes first, where the viewport shows a plan and Alt is not held.
+        let page = if alt {
+            None
+        } else {
+            let (set, _, _) = aiming::snaps_for(request, self.snaps);
+            self.page_snap(pane, screen, size, &set)
+        };
         aim_at(&Aiming {
             outlines: &self.outlines,
             request,
@@ -377,6 +387,7 @@ impl Curva {
             square: shift && request.corner,
             grid_snap: self.grid_snap,
             snaps_off: alt,
+            page,
             screen,
             size,
         })
@@ -1011,6 +1022,7 @@ mod tests {
                     plane: &pane.plane,
                     display,
                     snaps: SnapSet::default(),
+                    page: None,
                     guides: curva_viewport::Guides::default(),
                     ortho: false,
                     planar: false,
@@ -1036,6 +1048,7 @@ mod tests {
                 plane: &pane.plane,
                 display,
                 snaps: SnapSet::default(),
+                page: None,
                 guides: curva_viewport::Guides::default(),
                 ortho: false,
                 planar: false,

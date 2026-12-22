@@ -66,6 +66,7 @@ mod panels;
 mod part_picking;
 mod plan_pages;
 mod plan_picks;
+mod plan_snaps;
 mod printing;
 mod recovery;
 mod screen_lines;
