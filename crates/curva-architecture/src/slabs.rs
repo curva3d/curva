@@ -67,10 +67,9 @@ pub fn values(reference: &str, offset: f64) -> Values {
     values
 }
 
-/// The keys of a slab's style settings, kept with its values: the style it uses, its own
-/// thicknesses by layer id (metres), and whether it is load bearing.
-/// The key of the name of a slab's style.
-pub const STYLE_KEY: &str = "style";
+/// The keys of a slab's style settings, kept with its values: its own thicknesses by layer id
+/// (metres), and whether it is load bearing. The style it uses is the object's `style`
+/// ([`OpoObject::style`]), as columns and beams keep theirs, so that a renamed style finds it.
 /// The key of a slab's own thicknesses (an object of layer id to metres).
 pub const OWN_KEY: &str = "own_thicknesses";
 /// The key of a slab's load-bearing flag.
@@ -81,7 +80,8 @@ pub const LOAD_BEARING_KEY: &str = "load_bearing";
 /// `None`: IFC then writes no property).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StyleSettings {
-    /// The name of the style the slab uses; `None` for a slab from before styles.
+    /// The name of the style the slab uses, from the object's `style`; `None` for a slab from
+    /// before styles. Not kept in the values (see [`style_values`]).
     pub style: Option<String>,
     /// Own thicknesses in metres, by the style's layer id.
     pub own: crate::slab_layers::Overrides,
@@ -89,13 +89,11 @@ pub struct StyleSettings {
     pub load_bearing: Option<bool>,
 }
 
-/// The style settings as slab values: only what the slab sets.
+/// The style settings as slab values: only what the slab sets. The style's name is not among
+/// them; it goes in the object's `style`.
 #[must_use]
 pub fn style_values(settings: &StyleSettings) -> Values {
     let mut values = Map::new();
-    if let Some(style) = &settings.style {
-        values.insert(STYLE_KEY.to_owned(), json!(style));
-    }
     if !settings.own.is_empty() {
         let own: Map<String, Value> = settings
             .own
@@ -123,10 +121,7 @@ pub fn read_style(values: &Values) -> StyleSettings {
         })
         .unwrap_or_default();
     StyleSettings {
-        style: values
-            .get(STYLE_KEY)
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        style: None,
         own,
         load_bearing: values.get(LOAD_BEARING_KEY).and_then(Value::as_bool),
     }
@@ -146,10 +141,7 @@ pub fn style_layers(
     let Some(name) = &settings.style else {
         return Ok(None);
     };
-    let Some(style) = styles
-        .iter()
-        .find(|s| s.kind == "slab" && &s.name == name)
-    else {
+    let Some(style) = styles.iter().find(|s| s.kind == "slab" && &s.name == name) else {
         return Ok(None);
     };
     let mut layers = Vec::new();
@@ -245,7 +237,9 @@ pub(crate) fn rebuild_each(
 ) {
     let styles = doc.object_styles();
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit, styles));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, styles));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -274,7 +268,11 @@ fn rebuild(
         .map_while(|n| object.inputs.get(&hole(n)).cloned())
         .collect();
     let mut values = object.values.clone();
-    if let Some(layers) = style_layers(styles, &read_style(&values))? {
+    let settings = StyleSettings {
+        style: object.style.as_ref().map(|style| style.name.clone()),
+        ..read_style(&values)
+    };
+    if let Some(layers) = style_layers(styles, &settings)? {
         values.insert("layers".to_owned(), layers);
     }
     let shapes = solids(outline, &holes, &values, unit)?
@@ -362,8 +360,9 @@ mod tests {
 
     #[test]
     fn a_slabs_style_settings_are_kept_with_it_and_read_back() {
+        // The style's name is the object's, not the values', so it is not among what reads back.
         let settings = StyleSettings {
-            style: Some("Default".into()),
+            style: None,
             own: crate::slab_layers::Overrides::from([(2, 0.05)]),
             load_bearing: Some(true),
         };
@@ -452,10 +451,7 @@ mod tests {
     fn an_own_thickness_changes_the_volume_of_the_slab_as_its_layer_does() {
         let outline = square(5000.0, 4000.0);
         let volume = |bodies: Vec<Body>| -> f64 {
-            bodies
-                .iter()
-                .map(|b| b.volume().expect("a volume"))
-                .sum()
+            bodies.iter().map(|b| b.volume().expect("a volume")).sum()
         };
         let plain_settings = StyleSettings {
             style: Some("Default".into()),
@@ -469,17 +465,24 @@ mod tests {
         let mut plain = values("top", 0.0);
         plain.insert(
             "layers".into(),
-            style_layers(&styles, &plain_settings).expect("no error").expect("layers"),
+            style_layers(&styles, &plain_settings)
+                .expect("no error")
+                .expect("layers"),
         );
         let mut own = values("top", 0.0);
         own.insert(
             "layers".into(),
-            style_layers(&styles, &own_settings).expect("no error").expect("layers"),
+            style_layers(&styles, &own_settings)
+                .expect("no error")
+                .expect("layers"),
         );
         let before = volume(solids(&outline, &[], &plain, 1.0).expect("builds"));
         let after = volume(solids(&outline, &[], &own, 1.0).expect("builds"));
         // 290 mm before, 310 mm after: the slab is 310/290 times as much.
-        assert!((after / before - 310.0 / 290.0).abs() < 1e-6, "{after} vs {before}");
+        assert!(
+            (after / before - 310.0 / 290.0).abs() < 1e-6,
+            "{after} vs {before}"
+        );
     }
 
     #[test]
@@ -490,7 +493,7 @@ mod tests {
         let plain = solids(&outline, &[], &values("top", 0.0), 1.0).expect("builds");
         let mut with_style = values("top", 0.0);
         with_style.extend(style_values(&StyleSettings {
-            style: Some("Default".into()),
+            style: None,
             own: crate::slab_layers::Overrides::from([(2, 0.05)]),
             load_bearing: Some(true),
         }));

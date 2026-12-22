@@ -951,7 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn a_layer_style_changes_its_layers_for_every_user() {
+    fn a_wall_layer_style_changes_its_layers_for_every_user() {
         let mut styles = wall_with(vec![layer(0.2, true)]);
         styles
             .set_layer(Kind::Wall, "Wall", 1, layer(0.1, true))
