@@ -37,6 +37,10 @@ pub(super) fn curves_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.dot(11.0, 11.0);
         }
         "rectangle" => pen.rect(4.0, 6.0, 14.0, 10.0),
+        "openingelevation" => {
+            pen.rect(5.0, 4.0, 13.0, 16.0);
+            pen.line((5.0, 12.0), (13.0, 12.0));
+        }
         // A sheet, landscape, with a detail on it.
         "layout" => {
             pen.rect(2.0, 5.0, 18.0, 12.0);

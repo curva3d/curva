@@ -12,6 +12,7 @@ pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
 pub(crate) mod leader;
 pub(crate) mod measure;
+pub(crate) mod opening_elevation;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod styles;
@@ -52,6 +53,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         options: &[],
         recipe: false,
     },
+    listed!(
+        "OpeningElevation",
+        [],
+        true,
+        true,
+        opening_elevation::OpeningElevation
+    ),
     listed!("Hatch", [], true, true, hatch::Hatch),
     listed!(
         "SetHatchBasePoint",
