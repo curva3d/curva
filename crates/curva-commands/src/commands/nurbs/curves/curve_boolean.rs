@@ -62,23 +62,7 @@ pub(crate) fn regions(
     if wanted.is_empty() {
         return Err(Message::new("error.curveboolean_outside"));
     }
-    // Every curve cut where the others cross it.
-    let mut pieces = Vec::new();
-    for (i, curve) in curves.iter().enumerate() {
-        let mut cuts = Vec::new();
-        for (j, other) in curves.iter().enumerate() {
-            if i != j {
-                // A failed crossing would leave this curve uncut: report it, do not guess.
-                cuts.extend(
-                    curva_kernel::crossings(curve, other)
-                        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?,
-                );
-            }
-        }
-        // Left as it was in main: a cut that fails keeps the whole curve. Not changed here, since
-        // cuts at ends and on closed curves may fail on purpose; to be checked with a test.
-        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
-    }
+    let pieces = cut_where_they_cross(&curves)?;
     let size = rings
         .iter()
         .flatten()
@@ -116,6 +100,25 @@ pub(crate) fn regions(
         found.push(curva_kernel::join_all(&edges).map_err(|e| failed(&e))?);
     }
     Ok(found)
+}
+
+/// Every curve cut where the others cross it. A failed crossing is an error, not "no crossing",
+/// which would leave the curve uncut.
+fn cut_where_they_cross(curves: &[Curve]) -> Result<Vec<Curve>, Message> {
+    let mut pieces = Vec::new();
+    for (i, curve) in curves.iter().enumerate() {
+        let mut cuts = Vec::new();
+        for (j, other) in curves.iter().enumerate() {
+            if i != j {
+                let found = curva_kernel::crossings(curve, other)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                cuts.extend(found);
+            }
+        }
+        // A cut that fails keeps the whole curve, as before this change.
+        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
+    }
+    Ok(pieces)
 }
 
 /// `CurveBoolean`: closed flat curves that overlap, then clicks inside the regions to keep; Enter

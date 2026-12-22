@@ -81,7 +81,10 @@ mod tests {
         let processor = run(&mut doc, &["dupborder"]);
         assert_eq!(doc.state().objects.len(), 1, "a curve was added");
         assert!(
-            processor.log().iter().any(|l| l.contains("A closed solid has no border")),
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("A closed solid has no border")),
             "{:?}",
             processor.log()
         );
