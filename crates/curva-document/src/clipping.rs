@@ -169,25 +169,39 @@ impl Document {
     /// the others no longer do. Used when a view is saved or updated from a pane.
     pub fn save_pane_cut_to_view(&mut self, view: u64, pane: usize) {
         let (pane, view) = (ClipView::Viewport(pane), ClipView::View(view));
-        for plane in &mut self.state.clipping_planes {
+        self.edit_cuts(|plane| {
             let cuts_pane = plane.views.contains(&pane);
             plane.views.retain(|v| *v != view);
             if cuts_pane {
                 plane.views.push(view);
             }
-        }
+        });
     }
 
     /// Gives a pane the cut of a saved view: the pane cuts what the view cuts, and nothing more.
     /// Its own later edits change only the pane until the view is updated.
     pub fn pane_takes_view_cut(&mut self, view: u64, pane: usize) {
         let (pane, view) = (ClipView::Viewport(pane), ClipView::View(view));
-        for plane in &mut self.state.clipping_planes {
+        self.edit_cuts(|plane| {
             let cuts_view = plane.views.contains(&view);
             plane.views.retain(|v| *v != pane);
             if cuts_view {
                 plane.views.push(pane);
             }
+        });
+    }
+
+    /// Changes the cut of every plane that `edit` changes, as one undo step, and only when a
+    /// plane really changes: undo then brings back the cut before it, and no earlier change.
+    fn edit_cuts(&mut self, edit: impl Fn(&mut ClippingPlane)) {
+        let mut planes = self.state.clipping_planes.clone();
+        for plane in &mut planes {
+            edit(plane);
+        }
+        if planes != self.state.clipping_planes {
+            let before = self.state.clone();
+            self.record_change(before);
+            self.state.clipping_planes = planes;
         }
     }
 
@@ -370,5 +384,35 @@ mod tests {
         assert_eq!(doc.planes_cutting(ClipView::Detail(42)).len(), 1);
         // Another detail, showing no view, takes no cut from it.
         assert!(doc.planes_cutting(ClipView::Detail(43)).is_empty());
+    }
+
+    #[test]
+    fn a_view_cut_change_is_one_undo_step_and_leaves_the_earlier_change_alone() {
+        let mut doc = Document::default();
+        let frame = doc.add(square(5.0));
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        doc.save_view(view("Plan"));
+        let id = doc.saved_view("Plan").unwrap().id;
+        let steps = doc.undo_held().0;
+        doc.save_pane_cut_to_view(id, 0);
+        assert_eq!(doc.undo_held().0, steps + 1);
+        // Saving the same cut again changes nothing, so it adds no step.
+        doc.save_pane_cut_to_view(id, 0);
+        assert_eq!(doc.undo_held().0, steps + 1);
+        // A pane taking the view's cut is one step; undo takes it back and nothing else.
+        doc.pane_takes_view_cut(id, 1);
+        assert_eq!(doc.planes_cutting(ClipView::Viewport(1)).len(), 1);
+        assert!(doc.undo());
+        assert!(doc.planes_cutting(ClipView::Viewport(1)).is_empty());
+        assert_eq!(doc.planes_cutting(ClipView::View(id)).len(), 1);
+        assert_eq!(doc.planes_cutting(ClipView::Viewport(0)).len(), 1);
+        assert!(doc.undo());
+        assert_eq!(doc.undo_held().0, steps);
     }
 }
