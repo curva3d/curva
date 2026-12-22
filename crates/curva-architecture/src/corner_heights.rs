@@ -226,6 +226,9 @@ impl Build<'_, '_> {
                     } else {
                         d.at
                     },
+                    height: 0.0,
+                    offset: 0.0,
+                    width: None,
                 })
             })
             .collect();

@@ -522,6 +522,9 @@ pub enum DisplayMode {
     /// black edges and thick black outlines, on a background shading from light blue at the top
     /// to grey at the bottom.
     Massing,
+    /// Paper: a model or drawing as printed on paper or PDF, as Massing but on a white background,
+    /// with no shadows and no grid.
+    Paper,
 }
 
 /// What a preview can follow while a command waits for its next answer.

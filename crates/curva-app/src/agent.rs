@@ -89,6 +89,9 @@ fn save_bevy_view(picture: Picture, camera: &Camera, path: &std::path::Path) -> 
     // The Hidden and Technical display modes draw on white paper, as their faces are (#164).
     let background = if picture.style.light() == Some(curva_viewport::Light::Flat) {
         (theme::PAPER, theme::PAPER)
+    } else if let Some(one) = picture.style.backdrop {
+        // A style that fills its background with one colour (Paper's white) draws on it.
+        crate::styles::one_colour_backdrop(one)
     } else if picture.style.light() == Some(curva_viewport::Light::Sun) {
         crate::sheets::MASSING_SKY
     } else {
