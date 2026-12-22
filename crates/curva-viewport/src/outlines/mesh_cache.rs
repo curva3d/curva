@@ -14,6 +14,9 @@ type TurnsMemo = std::collections::HashMap<
     ),
 >;
 
+/// An object as last drawn: the object, its layer chain then, and its shared part.
+pub(crate) type DrawnPart = (std::sync::Arc<Object>, Vec<Layer>, std::sync::Arc<Outlines>);
+
 /// Meshes of bodies already worked out, so a body is meshed again only when it changes.
 #[derive(Debug, Default)]
 pub struct MeshCache {
@@ -39,10 +42,7 @@ pub struct MeshCache {
     /// has not changed is not sampled again (`docs/reviews/code-health-2026-11-14.md`, fix 3).
     /// The part is shared: an unchanged object's part is kept by pointer, not copied, and the
     /// combined arrays of the space are made from these parts ([`Outlines::combined`]).
-    pub(crate) drawn: std::collections::HashMap<
-        u64,
-        (std::sync::Arc<Object>, Vec<Layer>, std::sync::Arc<Outlines>),
-    >,
+    pub(crate) drawn: std::collections::HashMap<u64, DrawnPart>,
     /// The model as last drawn, without its objects: what blocks draw from besides themselves,
     /// so unchanged instances are not drawn again while it stays the same.
     pub(crate) context: Option<State>,
