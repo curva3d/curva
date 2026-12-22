@@ -70,6 +70,10 @@ const COMMON: &[Item] = &[
         run: Run::Panel,
     },
     Item {
+        key: "ui.object_menu.select_kind",
+        run: Run::Command("SelKind"),
+    },
+    Item {
         key: "ui.object_menu.hide",
         run: Run::Command("Hide"),
     },
@@ -286,6 +290,7 @@ mod tests {
             keys,
             [
                 "ui.object_menu.properties",
+                "ui.object_menu.select_kind",
                 "ui.object_menu.hide",
                 "ui.object_menu.lock",
                 "ui.object_menu.flip",

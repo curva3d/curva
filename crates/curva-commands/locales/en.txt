@@ -2007,3 +2007,4 @@ ui.object_menu.lock = Lock
 ui.object_menu.flip = Flip
 ui.object_menu.split = Split
 ui.object_menu.flip_side = Flip side
+ui.object_menu.select_kind = Select all of this kind
