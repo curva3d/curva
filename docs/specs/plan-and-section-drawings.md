@@ -29,6 +29,10 @@ A drawing is one flat object: the linework and fills of a plan or a section, mad
 | View depth | Plans only: Level, Level below, Unlimited, No projection | Unlimited (our choice; VisualARQ's start is **(to confirm)**) |
 | Show boundary | Plans only: the area outline | on (as VisualARQ 3.2) |
 
+## Line weights
+
+The VisualARQ notes (`docs/commands/visualarq-tests/behaviour/08-plan-and-section-drawings.md`, PR #1381) do not set line weights. The widths available are in `docs/specs/line-weights.md`. The three weights the coordinator named are 0.35, 0.18 and 0.13 mm. Which one is the cut, the beyond-the-cut edges and the fill edge is **(to confirm)**: the notes give a heavier cut and a thinner beyond-the-cut line, not the values. Until that is tested, the spec uses 0.35 for the cut, 0.18 for beyond the cut, and 0.13 for fill edges, marked to confirm.
+
 ## Gaps against the current code
 
 Not written yet in this branch. The plan and section drawing commands are the next PRs; this spec is their starting point. Show boundary is on in the first version, not off as one of the earlier notes had it.
