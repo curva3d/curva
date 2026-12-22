@@ -302,7 +302,9 @@ fn every_mesh_and_subd_command_keeps_its_promises_on_awkward_meshes() {
             for script in scripts(name, shape) {
                 runs += 1;
                 if std::env::var_os("HARNESS_TRACE").is_some() {
-                    eprintln!("RUN {name} | {fixture} | {}", script.label);
+                    let rss = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+                    let rss = rss.lines().find(|l| l.starts_with("VmRSS")).unwrap_or("").to_owned();
+                    eprintln!("RUN {name} | {fixture} | {} | {rss}", script.label);
                 }
                 failures.extend(run_script(name, fixture, shape, &script));
             }
