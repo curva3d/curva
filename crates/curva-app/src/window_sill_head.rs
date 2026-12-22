@@ -189,9 +189,9 @@ impl Curva {
             else {
                 continue;
             };
-            // The sill sits a little above its own place, so that it can be picked beside the base grip
-            // when the sill is at the floor.
-            let at = if grip == Grip::Sill {
+            // A sill at the floor sits a little above its own place, so that it can be picked beside the
+            // base grip; a sill raised from the floor stays exactly where it is.
+            let at = if grip == Grip::Sill && span.sill < 50.0 {
                 at + egui::vec2(0.0, -12.0)
             } else {
                 at
