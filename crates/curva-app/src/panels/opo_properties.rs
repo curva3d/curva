@@ -136,7 +136,7 @@ impl Curva {
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
-            if drawn.iter().any(|name| *name == parameter.name) {
+            if drawn.contains(&parameter.name) {
                 continue;
             }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -337,20 +337,32 @@ impl Curva {
                 }
             }
         });
-        if value != current {
-            let (name, default) = (parameter.name.clone(), parameter.default.clone());
-            // A library input changed on an object saved before versions moves it to the newest
-            // version, keeping the meaning it was drawn with.
-            let library = library_inputs::of(&opo.opo_type)
-                .iter()
-                .any(|input| input.name == name);
-            self.doc.edit_opo(id, |object| {
-                if library {
-                    library_versions::switch_to_current(&object.opo_type, &mut object.values);
-                }
-                store(&mut object.values, &name, value, &default);
-            });
+        self.commit_setting(id, opo, parameter, value, &current);
+    }
+
+    /// Stores a changed setting as one undo step. A library input changed on an object saved
+    /// before versions moves it to the newest version, keeping the meaning it was drawn with.
+    fn commit_setting(
+        &mut self,
+        id: u64,
+        opo: &OpoObject,
+        parameter: &Parameter,
+        value: Value,
+        current: &Value,
+    ) {
+        if value == *current {
+            return;
         }
+        let (name, default) = (parameter.name.clone(), parameter.default.clone());
+        let library = library_inputs::of(&opo.opo_type)
+            .iter()
+            .any(|input| input.name == name);
+        self.doc.edit_opo(id, |object| {
+            if library {
+                library_versions::switch_to_current(&object.opo_type, &mut object.values);
+            }
+            store(&mut object.values, &name, value, &default);
+        });
     }
 
     /// A wall's layers, each with its thickness in metres. Returns the whole list when one of
