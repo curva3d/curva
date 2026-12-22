@@ -454,6 +454,10 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // A single click on a detail selects it; a double-click (handled above) enters it.
+        if self.sheet_click_selects_detail(pane, response, size) {
+            return;
+        }
         // Double-clicking a wall or door selects it, so its settings show in Properties.
         if self.opo_double_click(pane, response, size) {
             self.panes[pane].gestures.drop_press();
