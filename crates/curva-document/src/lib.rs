@@ -62,6 +62,7 @@ mod detail_views_on_open;
 mod layout_clipboard;
 pub use layout_clipboard::LayoutClip;
 mod layout_views;
+pub mod marker_sheet;
 mod sheet_numbers;
 mod sheet_placement;
 pub use sheet_placement::{PlaceError, Placed};
