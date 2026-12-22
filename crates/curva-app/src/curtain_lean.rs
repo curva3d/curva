@@ -105,10 +105,12 @@ pub(crate) fn commit_lean(doc: &mut Document, id: u64, degrees: f64) -> bool {
 fn lean_frame(doc: &Document, id: u64) -> Option<LeanFrame> {
     let object = doc.opo_object(id).filter(|o| o.opo_type == CURTAIN_TYPE)?;
     let path = object.inputs.get(PATH)?;
-    let (a, b) = (*path.first()?, *path.last()?);
-    if path.len() < 2 {
+    // A wall with corners has a front on each segment, and the lean reads one chord for the whole
+    // wall: so a wall with corners gets no lean grip until the lean works per segment.
+    if path.len() != 2 {
         return None;
     }
+    let (a, b) = (path[0], path[1]);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length = dx.hypot(dy);
     if length <= f64::EPSILON {
@@ -367,5 +369,24 @@ mod tests {
         assert_eq!(lean(&doc), Some(0.0));
         let plain = doc.add_opo(OpoObject::new("IfcWall"));
         assert!(!commit_lean(&mut doc, plain, 5.0));
+    }
+
+    #[test]
+    fn a_wall_with_corners_has_no_lean_grip_until_the_lean_works_per_segment() {
+        let mut doc = Document::default();
+        let id = curtain(&mut doc, 0.0);
+        if let Some(wall) = doc.opo_object(id).cloned() {
+            let mut bent = wall;
+            bent.inputs.insert(
+                PATH.to_owned(),
+                vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]],
+            );
+            let bent_id = doc.add_opo(bent);
+            assert_eq!(lean_frame(&doc, bent_id), None);
+        }
+        assert!(
+            lean_frame(&doc, id).is_some(),
+            "a straight wall still leans"
+        );
     }
 }
