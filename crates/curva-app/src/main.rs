@@ -320,10 +320,7 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
