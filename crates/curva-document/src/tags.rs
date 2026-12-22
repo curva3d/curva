@@ -84,10 +84,11 @@ impl Document {
     fn tagged_bounds(&self, id: u64) -> Option<(Point, Point)> {
         let object = self.state.objects.iter().find(|o| o.id == id)?;
         match &object.shape {
-            Shape::Opo(opo) => {
-                let copy = self.state.blocks.iter().find(|d| Some(d.id) == opo.built)?;
-                union(copy.objects.iter().filter_map(|o| o.shape.bounds()))
-            }
+            Shape::Opo(opo) => match self.state.blocks.iter().find(|d| Some(d.id) == opo.built) {
+                Some(copy) => union(copy.objects.iter().filter_map(|o| o.shape.bounds())),
+                // Not built yet: the box of the points the object is given by.
+                None => union(opo.inputs.values().flatten().map(|p| (*p, *p))),
+            },
             shape => shape.bounds(),
         }
     }
