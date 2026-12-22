@@ -131,3 +131,17 @@ The batch 6 rows above used only the first piece of `Mesh.CreateFromBrep`, which
 | Unweld (angle, 30 degrees) | same cube | 48 vertices, 36 faces | `Unweld` by angle is done in Curva (`curva-mesh/src/mesh_unweld_angle.rs`, reference row "Unweld", status done) | none found; not re-run in Curva |
 
 Summary: the three "not reliable" rows are now measured on closed meshes. The MeshBoolean open result shows only where faces of the two inputs lie in the same plane; with no shared planes, Rhino's union and difference are closed and exact. The Curva mesh boolean is not built here, so its answer is not measured. The weld and unweld by angle are done in Curva, so there is no gap there.
+
+## Batch 8: "partly" rows (Join, Split, Trim, OffsetSrf, FilletEdge)
+
+Measured through RhinoCommon where the option can be reached from the API. Options that only exist as a command prompt or a viewport click are marked not measured.
+
+| Command and option | Rhino 8 result | Curva (read) | Difference |
+|---|---|---|---|
+| Join, six faces of a 2 box | one closed solid, volume 8.0 | `Join` in the reference is "partly", missing `Undo` only | `Undo` not measured (command-prompt option) |
+| OffsetSrf, `Solid` (10 x 10 plane, distance 1) | one solid, `IsSolid` true; `GetVolume` gives -100, i.e. a 10 x 10 x 1 slab with the sign reversed | the reference lists `Solid` as missing from Curva (`OffsetSrf`, "partly") | **Curva has no `Solid` option**; Rhino's result is a slab of volume 100 in magnitude |
+| OffsetSrf, without `Solid` | one open surface, area 100, `IsSolid` false | reference: the other options are present | none recorded |
+| OffsetSrf, `DeleteInput` | not measured: a command-prompt option | reference: missing in Curva | not measured |
+| Split (`Point`, `Isocurve`, `Shrink`) | not measured: these are prompt options, not reachable from `Brep.Split` | reference: missing | not measured |
+| Trim (`ExtendCuttingLines`, `ApparentIntersections`, `Line`) | not measured: these are prompt options | reference: missing | not measured |
+| FilletEdge (`ChainEdges`, `FaceEdges`, radius handles, `RailType`, etc.) | not measured: `Brep.CreateFilletEdges` takes an edge list only | reference: missing | not measured |
