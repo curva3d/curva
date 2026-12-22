@@ -9,13 +9,19 @@ use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
-use curva_document::{Document, Shape};
+use curva_document::{Document, ObjectStyle, Shape};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 
 /// The type key of the built-in slab.
 pub const SLAB_TYPE: &str = "IfcSlab";
+
+/// The name of the style that is the template's own layers, when the document holds no style of
+/// that name: a slab that uses it keeps the layers it was saved with.
+pub const DEFAULT_STYLE: &str = "Default";
+
+pub use crate::slab_layers::Overrides;
 
 pub use curva_document::opo::BOUNDARY;
 
@@ -65,6 +71,123 @@ pub fn values(reference: &str, offset: f64) -> Values {
         values.insert("elevation_offset".to_owned(), json!(offset / MM));
     }
     values
+}
+
+/// The keys of a slab's style settings, kept with its values: the style it uses, its own
+/// thicknesses by layer id (metres), and whether it is load bearing.
+/// The key of the name of a slab's style.
+pub const STYLE_KEY: &str = "style";
+/// The key of a slab's own thicknesses (an object of layer id to metres).
+pub const OWN_KEY: &str = "own_thicknesses";
+/// The key of a slab's load-bearing flag.
+pub const LOAD_BEARING_KEY: &str = "load_bearing";
+
+/// A slab's style settings: the style's name, its own thicknesses, and whether it is load bearing.
+/// A slab from a file before styles has none of them (`style` is `None`, and `load_bearing` is
+/// `None`: IFC then writes no property).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StyleSettings {
+    /// The name of the style the slab uses; `None` for a slab from before styles.
+    pub style: Option<String>,
+    /// Own thicknesses in metres, by the style's layer id.
+    pub own: crate::slab_layers::Overrides,
+    /// Whether the slab is load bearing; `None` when the file did not say.
+    pub load_bearing: Option<bool>,
+}
+
+/// The style settings as slab values: only what the slab sets.
+#[must_use]
+pub fn style_values(settings: &StyleSettings) -> Values {
+    let mut values = Map::new();
+    if let Some(style) = &settings.style {
+        values.insert(STYLE_KEY.to_owned(), json!(style));
+    }
+    if !settings.own.is_empty() {
+        let own: Map<String, Value> = settings
+            .own
+            .iter()
+            .map(|(id, t)| (id.to_string(), json!(t)))
+            .collect();
+        values.insert(OWN_KEY.to_owned(), Value::Object(own));
+    }
+    if let Some(load_bearing) = settings.load_bearing {
+        values.insert(LOAD_BEARING_KEY.to_owned(), json!(load_bearing));
+    }
+    values
+}
+
+/// The style settings a slab's values hold. Keys it lacks are `None` or empty.
+#[must_use]
+pub fn read_style(values: &Values) -> StyleSettings {
+    let own = values
+        .get(OWN_KEY)
+        .and_then(Value::as_object)
+        .map(|map| {
+            map.iter()
+                .filter_map(|(id, t)| Some((id.parse::<u32>().ok()?, t.as_f64()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    StyleSettings {
+        style: values
+            .get(STYLE_KEY)
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        own,
+        load_bearing: values.get(LOAD_BEARING_KEY).and_then(Value::as_bool),
+    }
+}
+/// The material of a style layer that has none yet. The styles window shows it as "No material".
+pub const NEUTRAL_MATERIAL: &str = "neutral";
+
+/// The layers a slab is built from, as OPO's `layers` setting, when its style is in the document:
+/// the style's layers, each with the slab's own thickness where it has one. `None` when the slab
+/// has no style or the document does not hold it, so the slab keeps the layers it was saved with.
+///
+/// A layer without a material is built with [`NEUTRAL_MATERIAL`].
+pub fn style_layers(
+    styles: &[ObjectStyle],
+    settings: &StyleSettings,
+) -> Result<Option<Value>, WallError> {
+    layers_of("slab", styles, settings)
+}
+
+/// The layers a style of `kind` gives an object of that kind: [`style_layers`] for slabs, and the
+/// same for roofs.
+pub fn layers_of(
+    kind: &str,
+    styles: &[ObjectStyle],
+    settings: &StyleSettings,
+) -> Result<Option<Value>, WallError> {
+    let Some(name) = &settings.style else {
+        return Ok(None);
+    };
+    let Some(style) = styles.iter().find(|s| s.kind == kind && &s.name == name) else {
+        return Ok(None);
+    };
+    let mut layers = Vec::new();
+    for layer in &style.layers {
+        // A layer added before it has a material gets the neutral one, not an error.
+        let material = layer
+            .material
+            .clone()
+            .unwrap_or_else(|| NEUTRAL_MATERIAL.to_owned());
+        let thickness = settings
+            .own
+            .get(&layer.id)
+            .copied()
+            .unwrap_or(layer.thickness);
+        let mut value = json!({
+            "material": material,
+            "thickness": thickness,
+            "function": layer.function,
+        });
+        if layer.core {
+            value["core"] = json!(true);
+        }
+        layers.push(value);
+    }
+    Ok(Some(Value::Array(layers)))
 }
 
 /// OPO's slab for this outline, these holes and these settings.
@@ -133,8 +256,11 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let styles = doc.object_styles();
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, styles));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -148,7 +274,12 @@ pub(crate) fn rebuild_each(
 /// # Errors
 ///
 /// When the object has no outline, or as [`solids`].
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+fn rebuild(
+    id: u64,
+    object: &OpoObject,
+    unit: f64,
+    styles: &[ObjectStyle],
+) -> Result<Rebuilt, WallError> {
     let outline = object
         .inputs
         .get(BOUNDARY)
@@ -157,7 +288,11 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&hole(n)).cloned())
         .collect();
-    let shapes = solids(outline, &holes, &object.values, unit)?
+    let mut values = object.values.clone();
+    if let Some(layers) = style_layers(styles, &read_style(&values))? {
+        values.insert("layers".to_owned(), layers);
+    }
+    let shapes = solids(outline, &holes, &values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
@@ -229,5 +364,157 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    fn square(metres_x: f64, metres_y: f64) -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [metres_x, 0.0, 0.0],
+            [metres_x, metres_y, 0.0],
+            [0.0, metres_y, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_slabs_style_settings_are_kept_with_it_and_read_back() {
+        let settings = StyleSettings {
+            style: Some("Default".into()),
+            own: crate::slab_layers::Overrides::from([(2, 0.05)]),
+            load_bearing: Some(true),
+        };
+        assert_eq!(read_style(&style_values(&settings)), settings);
+    }
+
+    #[test]
+    fn a_slab_from_before_styles_reads_no_style_settings() {
+        let old = values("top", 0.0);
+        assert_eq!(read_style(&old), StyleSettings::default());
+    }
+
+    fn slab_style(name: &str) -> ObjectStyle {
+        let layer = |id: u32, thickness: f64, function: &str, core: bool, material: &str| {
+            curva_document::ObjectLayer {
+                id,
+                thickness,
+                function: function.into(),
+                core,
+                material: Some(material.into()),
+            }
+        };
+        ObjectStyle {
+            kind: "slab".into(),
+            name: name.into(),
+            sizes: Vec::new(),
+            values: Default::default(),
+            layers: vec![
+                layer(1, 0.060, "finish", false, "cement_screed"),
+                layer(2, 0.030, "insulation", false, "insulation"),
+                layer(3, 0.200, "structure", true, "concrete"),
+            ],
+            next_layer_id: 4,
+            extra: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_slab_with_no_style_in_the_document_keeps_its_saved_layers() {
+        let settings = StyleSettings {
+            style: Some("Default".into()),
+            ..StyleSettings::default()
+        };
+        assert_eq!(style_layers(&[], &settings).expect("no error"), None);
+        assert_eq!(
+            style_layers(&[slab_style("Other")], &settings).expect("no error"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_slab_takes_its_style_layers_with_its_own_thickness_where_it_has_one() {
+        let settings = StyleSettings {
+            style: Some("Default".into()),
+            own: crate::slab_layers::Overrides::from([(2, 0.05)]),
+            load_bearing: None,
+        };
+        let layers = style_layers(&[slab_style("Default")], &settings)
+            .expect("no error")
+            .expect("the layers");
+        let got: Vec<f64> = layers
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|l| l["thickness"].as_f64().expect("a thickness"))
+            .collect();
+        assert_eq!(got, vec![0.060, 0.05, 0.200]);
+        assert_eq!(layers[2]["core"], json!(true));
+    }
+
+    #[test]
+    fn a_style_layer_without_a_material_is_built_as_neutral() {
+        let mut style = slab_style("Default");
+        style.layers[0].material = None;
+        let settings = StyleSettings {
+            style: Some("Default".into()),
+            ..StyleSettings::default()
+        };
+        let layers = style_layers(&[style], &settings)
+            .expect("no error")
+            .expect("the layers");
+        assert_eq!(layers[0]["material"], json!(NEUTRAL_MATERIAL));
+        assert_eq!(layers[1]["material"], json!("insulation"));
+    }
+
+    #[test]
+    fn an_own_thickness_changes_the_volume_of_the_slab_as_its_layer_does() {
+        let outline = square(5000.0, 4000.0);
+        let volume = |bodies: Vec<Body>| -> f64 {
+            bodies.iter().map(|b| b.volume().expect("a volume")).sum()
+        };
+        let plain_settings = StyleSettings {
+            style: Some("Default".into()),
+            ..StyleSettings::default()
+        };
+        let own_settings = StyleSettings {
+            own: crate::slab_layers::Overrides::from([(2, 0.05)]),
+            ..plain_settings.clone()
+        };
+        let styles = [slab_style("Default")];
+        let mut plain = values("top", 0.0);
+        plain.insert(
+            "layers".into(),
+            style_layers(&styles, &plain_settings)
+                .expect("no error")
+                .expect("layers"),
+        );
+        let mut own = values("top", 0.0);
+        own.insert(
+            "layers".into(),
+            style_layers(&styles, &own_settings)
+                .expect("no error")
+                .expect("layers"),
+        );
+        let before = volume(solids(&outline, &[], &plain, 1.0).expect("builds"));
+        let after = volume(solids(&outline, &[], &own, 1.0).expect("builds"));
+        // 290 mm before, 310 mm after: the slab is 310/290 times as much.
+        assert!(
+            (after / before - 310.0 / 290.0).abs() < 1e-6,
+            "{after} vs {before}"
+        );
+    }
+
+    #[test]
+    fn the_style_keys_do_not_change_what_a_slab_is_built_as() {
+        // OPO ignores settings it does not know, so a slab with its style keys builds the same
+        // solids as one without them. The layers come from the document's style (see style_layers).
+        let outline = square(5000.0, 4000.0);
+        let plain = solids(&outline, &[], &values("top", 0.0), 1.0).expect("builds");
+        let mut with_style = values("top", 0.0);
+        with_style.extend(style_values(&StyleSettings {
+            style: Some("Default".into()),
+            own: crate::slab_layers::Overrides::from([(2, 0.05)]),
+            load_bearing: Some(true),
+        }));
+        let styled = solids(&outline, &[], &with_style, 1.0).expect("builds");
+        assert_eq!(plain.len(), styled.len());
     }
 }

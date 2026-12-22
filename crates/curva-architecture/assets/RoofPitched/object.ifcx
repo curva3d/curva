@@ -1,0 +1,1028 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/roof-pitched/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.3.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "49173b14-131b-558f-9318-f985e5fc3b13",
+      "children": {
+        "Model_layer_solids_1": "ef821df8-ac71-513e-a50a-ddd22b56ccfa",
+        "Model_layer_solids_2": "1adce252-d6d7-5619-8e75-793649d27cc7",
+        "Model_layer_solids_3": "2f4c272c-bc15-5840-8672-5fd12686ea92",
+        "Model_layer_solids_4": "bc679618-24e5-5de4-a9c2-a87e34a7b7a8",
+        "Model_layer_solids_5": "26cc52a8-a9b7-5ec1-b3ad-028a4059bb57",
+        "Model_layer_solids_6": "f9ef7579-55d1-51a8-8b02-d7f8a4c14a0a",
+        "Plan_edges_1": "c9297d9d-6387-5837-a859-c8aca9d585d3",
+        "Plan_edges_2": "c69e731b-9e51-5287-be55-07e375807c6b"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcRoof",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcRoof"
+        },
+        "bsi::ifc::prop::Name": "Pitched roof (shed, gable, hip)",
+        "bsi::ifc::prop::TypeName": "Pitched roof (shed, gable, hip)",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/roof-pitched",
+          "name": "Pitched roof (shed, gable, hip)",
+          "version": "0.3.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Pitched roof on a rectangular plan boundary: shed (one slope), gable (two slopes, ridge along the longer or a chosen side) or hip (four slopes, ridge along the longer side). One slope angle, or the height of the ridge. Layers are measured square to the slope. The boundary is the outline of the eaves, seen from above, and lies on the top, core top, centre or bottom of the roof. Edges are cut plumb (upright). Slice of issue 136: rectangles, and for the hip form an L-shaped boundary with two arms of the same width; holes are cut straight down through every layer (exact solid difference, proposal 0017); other boundaries, a slope per edge, level and square edge cuts, a flat cut-off for hips and curved edges are not done yet.",
+          "tags": [
+            "roof",
+            "pitched",
+            "shed",
+            "gable",
+            "hip"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcRoof, IfcRoofTypeEnum and its property and quantity set templates",
+              "used": "Class and predefined types SHED_ROOF, GABLE_ROOF and HIP_ROOF.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcRoof"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "layers",
+            "type": "layers",
+            "default": [
+              {
+                "material": "bituminous_membrane",
+                "thickness": 0.005,
+                "function": "membrane"
+              },
+              {
+                "material": "rigid_insulation",
+                "thickness": 0.16,
+                "function": "insulation"
+              },
+              {
+                "material": "reinforced_concrete",
+                "thickness": 0.2,
+                "function": "structure",
+                "core": true
+              }
+            ],
+            "label": "Layers (top to bottom)",
+            "group": "Construction",
+            "description": "Layer build-up: list of {material, thickness, function, core}. Each material carries its cut hatch (opo::materials, opo::hatches), so the type keeps its look when shared.",
+            "limits": {
+              "thickness": {
+                "min": 0.001,
+                "max": 3.0
+              }
+            }
+          },
+          {
+            "name": "reference",
+            "type": "choice",
+            "default": "top",
+            "label": "Reference face at the boundary",
+            "group": "Construction",
+            "options": [
+              "top",
+              "core_top",
+              "centre",
+              "bottom"
+            ]
+          },
+          {
+            "name": "elevation_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Offset from storey",
+            "group": "Construction",
+            "limits": {
+              "min": -20,
+              "max": 20
+            }
+          },
+          {
+            "name": "load_bearing",
+            "type": "boolean",
+            "default": true,
+            "label": "Load bearing",
+            "group": "Data"
+          },
+          {
+            "name": "is_external",
+            "type": "boolean",
+            "default": true,
+            "label": "External",
+            "group": "Data"
+          },
+          {
+            "name": "form",
+            "type": "choice",
+            "default": "gable",
+            "label": "Form",
+            "group": "Roof",
+            "options": [
+              "shed",
+              "gable",
+              "hip"
+            ],
+            "option_labels": {
+              "shed": "Shed",
+              "gable": "Gable",
+              "hip": "Hip"
+            }
+          },
+          {
+            "name": "slope_mode",
+            "type": "choice",
+            "default": "angle",
+            "label": "Slope given by",
+            "group": "Roof",
+            "options": [
+              "angle",
+              "height"
+            ],
+            "option_labels": {
+              "angle": "Angle",
+              "height": "Height of the ridge (or of the high side)"
+            }
+          },
+          {
+            "name": "slope",
+            "type": "angle",
+            "default": 30.0,
+            "label": "Slope",
+            "group": "Roof",
+            "visible": "slope_mode = \"angle\"",
+            "limits": {
+              "min": 1,
+              "max": 80
+            }
+          },
+          {
+            "name": "ridge_height",
+            "type": "length",
+            "default": 1.732,
+            "label": "Ridge height above the boundary",
+            "group": "Roof",
+            "visible": "slope_mode = \"height\"",
+            "description": "Gable and hip: height of the ridge above the eaves. Shed: height of the high side above the low side.",
+            "limits": {
+              "min": 0.05,
+              "max": 20
+            }
+          },
+          {
+            "name": "ridge_along",
+            "type": "choice",
+            "default": "auto",
+            "label": "Ridge along",
+            "group": "Roof",
+            "visible": "form = \"gable\"",
+            "options": [
+              "auto",
+              "x",
+              "y"
+            ],
+            "option_labels": {
+              "auto": "The longer side",
+              "x": "x",
+              "y": "y"
+            }
+          },
+          {
+            "name": "shed_direction",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Direction the shed roof rises",
+            "group": "Roof",
+            "visible": "form = \"shed\"",
+            "description": "In plan, degrees counter-clockwise from +x.",
+            "limits": {
+              "min": -360,
+              "max": 360
+            }
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "boundary",
+            "type": "polygon",
+            "plane": "xy",
+            "default": [[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            }
+          },
+          {
+            "name": "holes",
+            "type": "polygon_list",
+            "plane": "xy",
+            "default": [],
+            "rules": {
+              "inside": "boundary"
+            }
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "total_thickness",
+              "expr": "sum(layers.thickness)"
+            },
+            {
+              "name": "layer_start",
+              "expr": "for i in 1..count(layers) return sum(sublist(layers.thickness, 1, i)) - layers[i].thickness",
+              "note": "Depth of each layer's top face below the slab top."
+            },
+            {
+              "name": "core_index",
+              "expr": "if count(index_of(layers.core, true)) > 0 then index_of(layers.core, true)[1] else ceiling(count(layers) / 2)"
+            },
+            {
+              "name": "gross_area",
+              "expr": "abs(sum(for i in 1..count(boundary) return boundary[i][1] * boundary[modulo(i, count(boundary)) + 1][2] - boundary[modulo(i, count(boundary)) + 1][1] * boundary[i][2])) / 2"
+            },
+            {
+              "name": "holes_area",
+              "expr": "sum(append(for h in holes return abs(sum(for i in 1..count(h) return h[i][1] * h[modulo(i, count(h)) + 1][2] - h[modulo(i, count(h)) + 1][1] * h[i][2])) / 2, 0))"
+            },
+            {
+              "name": "net_area",
+              "expr": "gross_area - holes_area"
+            },
+            {
+              "name": "closed_boundary",
+              "expr": "append(boundary, boundary[1])"
+            },
+            {
+              "name": "perimeter",
+              "expr": "sum(for i in 1..count(closed_boundary) - 1 return sqrt((closed_boundary[i + 1][1] - closed_boundary[i][1]) ** 2 + (closed_boundary[i + 1][2] - closed_boundary[i][2]) ** 2))"
+            },
+            {
+              "name": "x0",
+              "expr": "min(for p in boundary return p[1])"
+            },
+            {
+              "name": "x1",
+              "expr": "max(for p in boundary return p[1])"
+            },
+            {
+              "name": "y0",
+              "expr": "min(for p in boundary return p[2])"
+            },
+            {
+              "name": "y1",
+              "expr": "max(for p in boundary return p[2])"
+            },
+            {
+              "name": "n_pts",
+              "expr": "count(boundary)"
+            },
+            {
+              "name": "corner_count",
+              "expr": "count(index_of(for p in boundary return (p[1] = x0 or p[1] = x1) and (p[2] = y0 or p[2] = y1), true))",
+              "note": "How many boundary points are corners of the box around the boundary."
+            },
+            {
+              "name": "straight_sides",
+              "expr": "count(index_of(for i in 1..count(boundary) return boundary[i][1] = boundary[modulo(i, count(boundary)) + 1][1] or boundary[i][2] = boundary[modulo(i, count(boundary)) + 1][2], false)) = 0",
+              "note": "Every side runs along x or y."
+            },
+            {
+              "name": "l_candidate",
+              "expr": "n_pts = 6 and corner_count = 3 and straight_sides"
+            },
+            {
+              "name": "l_reflex",
+              "expr": "if l_candidate then boundary[index_of(for p in boundary return p[1] != x0 and p[1] != x1 and p[2] != y0 and p[2] != y1, true)[1]] else null",
+              "note": "The inner corner of the L: the one point that is not on the box around the boundary."
+            },
+            {
+              "name": "l_miss_x",
+              "expr": "if l_candidate and l_reflex != null then (if l_reflex[1] - x0 < x1 - l_reflex[1] then x1 else x0) else null"
+            },
+            {
+              "name": "l_miss_y",
+              "expr": "if l_candidate and l_reflex != null then (if l_reflex[2] - y0 < y1 - l_reflex[2] then y1 else y0) else null"
+            },
+            {
+              "name": "l_sx",
+              "expr": "if l_miss_x = x1 then 1 else -1"
+            },
+            {
+              "name": "l_sy",
+              "expr": "if l_miss_y = y1 then 1 else -1"
+            },
+            {
+              "name": "l_w_x",
+              "expr": "if l_reflex = null then null else (if l_sx = 1 then l_reflex[1] - x0 else x1 - l_reflex[1])"
+            },
+            {
+              "name": "l_w_y",
+              "expr": "if l_reflex = null then null else (if l_sy = 1 then l_reflex[2] - y0 else y1 - l_reflex[2])"
+            },
+            {
+              "name": "size_x",
+              "expr": "x1 - x0"
+            },
+            {
+              "name": "size_y",
+              "expr": "y1 - y0"
+            },
+            {
+              "name": "is_l",
+              "expr": "l_candidate and l_reflex != null and abs(l_w_x - l_w_y) < 0.000001 and size_x - l_w_x > 0.000001 and size_y - l_w_y > 0.000001",
+              "note": "An L whose two arms have the same width w. Its hip roof has one ridge along each arm, a hip at the end of each arm, and a valley from the inner corner."
+            },
+            {
+              "name": "l_w",
+              "expr": "if is_l then l_w_x else null"
+            },
+            {
+              "name": "along_x",
+              "expr": "if form = \"gable\" then (if ridge_along = \"x\" then true else if ridge_along = \"y\" then false else size_x >= size_y) else size_x >= size_y",
+              "note": "True when the ridge runs along x."
+            },
+            {
+              "name": "len_u",
+              "expr": "if along_x then size_x else size_y"
+            },
+            {
+              "name": "span_v",
+              "expr": "if along_x then size_y else size_x"
+            },
+            {
+              "name": "dir_x",
+              "expr": "cos(shed_direction)"
+            },
+            {
+              "name": "dir_y",
+              "expr": "sin(shed_direction)"
+            },
+            {
+              "name": "shed_run",
+              "expr": "abs(dir_x) * size_x + abs(dir_y) * size_y"
+            },
+            {
+              "name": "run",
+              "expr": "if form = \"shed\" then shed_run else if is_l then l_w / 2 else span_v / 2"
+            },
+            {
+              "name": "pitch",
+              "expr": "if slope_mode = \"angle\" then slope else atan2(ridge_height, run)",
+              "note": "Slope angle in degrees."
+            },
+            {
+              "name": "rise",
+              "expr": "run * tan(pitch)"
+            },
+            {
+              "name": "cos_pitch",
+              "expr": "cos(pitch)"
+            },
+            {
+              "name": "half",
+              "expr": "span_v / 2"
+            },
+            {
+              "name": "pieces_uv",
+              "expr": "if form = \"gable\" then [{pts: [[0, 0], [len_u, 0], [len_u, half], [0, half]], hz: [0, 0, rise, rise]}, {pts: [[len_u, span_v], [0, span_v], [0, half], [len_u, half]], hz: [0, 0, rise, rise]}] else if form = \"hip\" then [{pts: [[0, 0], [len_u, 0], [len_u - half, half], [half, half]], hz: [0, 0, rise, rise]}, {pts: [[len_u, span_v], [0, span_v], [half, half], [len_u - half, half]], hz: [0, 0, rise, rise]}, {pts: [[0, span_v], [0, 0], [half, half]], hz: [0, 0, rise]}, {pts: [[len_u, 0], [len_u, span_v], [len_u - half, half]], hz: [0, 0, rise]}] else []",
+              "note": "Slopes of a gable or hip in a frame u along the ridge, v across it; hz is the height of each corner above the eaves."
+            },
+            {
+              "name": "l_pieces_uv",
+              "expr": "if is_l then [{pts: [[0, 0], [size_x, 0], [size_x - l_w / 2, l_w / 2], [l_w / 2, l_w / 2]], hz: [0, 0, rise, rise]}, {pts: [[0, 0], [l_w / 2, l_w / 2], [l_w / 2, size_y - l_w / 2], [0, size_y]], hz: [0, rise, rise, 0]}, {pts: [[size_x, 0], [size_x, l_w], [size_x - l_w / 2, l_w / 2]], hz: [0, 0, rise]}, {pts: [[size_x, l_w], [l_w, l_w], [l_w / 2, l_w / 2], [size_x - l_w / 2, l_w / 2]], hz: [0, 0, rise, rise]}, {pts: [[l_w, l_w], [l_w, size_y], [l_w / 2, size_y - l_w / 2], [l_w / 2, l_w / 2]], hz: [0, 0, rise, rise]}, {pts: [[0, size_y], [l_w / 2, size_y - l_w / 2], [l_w, size_y]], hz: [0, rise, 0]}] else []",
+              "note": "The six slopes of the L-shaped hip roof in a frame u, v with the missing corner at (size_x, size_y): south slope, west slope, end of the arm along x, inner slope of that arm, inner slope of the other arm, end of the arm along y. hz is the height above the eaves."
+            },
+            {
+              "name": "pieces",
+              "expr": "if is_l and form = \"hip\" then for q in l_pieces_uv return {pts: for p in q.pts return [if l_sx = 1 then x0 + p[1] else x1 - p[1], if l_sy = 1 then y0 + p[2] else y1 - p[2]], hz: q.hz} else if form = \"shed\" then [{pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], hz: for p in [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] return tan(pitch) * ((p[1] - (if dir_x >= 0 then x0 else x1)) * dir_x + (p[2] - (if dir_y >= 0 then y0 else y1)) * dir_y)}] else for q in pieces_uv return {pts: for p in q.pts return (if along_x then [x0 + p[1], y0 + p[2]] else [x0 + p[2], y0 + p[1]]), hz: q.hz}",
+              "note": "Each slope as a plan polygon with the height of its corners."
+            },
+            {
+              "name": "slope_areas",
+              "expr": "for q in pieces return abs(sum(for i in 1..count(q.pts) return q.pts[i][1] * q.pts[modulo(i, count(q.pts)) + 1][2] - q.pts[modulo(i, count(q.pts)) + 1][1] * q.pts[i][2])) / 2 / cos_pitch",
+              "note": "Area of each slope, measured on the slope."
+            },
+            {
+              "name": "slopes_area",
+              "expr": "sum(slope_areas)"
+            },
+            {
+              "name": "ridge_length",
+              "expr": "if form = \"gable\" then len_u else if form = \"hip\" then (if is_l then size_x + size_y - 2 * l_w else len_u - span_v) else 0"
+            },
+            {
+              "name": "valley_length",
+              "expr": "if form = \"hip\" and is_l then l_w * sqrt(2) / 2 else 0",
+              "note": "Length in plan of the valley from the inner corner of an L-shaped hip roof."
+            },
+            {
+              "name": "ridge_rise",
+              "expr": "if form = \"shed\" then 0 else rise"
+            },
+            {
+              "name": "top_z",
+              "expr": "elevation_offset + (if reference = \"top\" then 0 else if reference = \"core_top\" then layer_start[core_index] else if reference = \"centre\" then total_thickness / 2 else total_thickness) / cos_pitch"
+            },
+            {
+              "name": "bottom_z",
+              "expr": "top_z - total_thickness / cos_pitch"
+            },
+            {
+              "name": "roof_volume",
+              "expr": "net_area * total_thickness / cos_pitch"
+            },
+            {
+              "name": "cut_low",
+              "expr": "top_z - total_thickness / cos_pitch - 1"
+            },
+            {
+              "name": "cut_high",
+              "expr": "top_z + rise + 1"
+            }
+          ],
+          "checks": [
+            {
+              "id": "has_layers",
+              "expr": "count(layers) >= 1",
+              "severity": "error",
+              "message": "A slab needs at least one layer."
+            },
+            {
+              "id": "layer_thickness",
+              "expr": "min(layers.thickness) > 0",
+              "severity": "error",
+              "message": "Every layer needs a thickness above zero."
+            },
+            {
+              "id": "boundary_points",
+              "expr": "count(boundary) >= 3",
+              "severity": "error",
+              "message": "The boundary needs at least three points."
+            },
+            {
+              "id": "rectangle_boundary",
+              "expr": "abs(gross_area - size_x * size_y) < 0.000001 * max(1, gross_area) or (form = \"hip\" and is_l)",
+              "severity": "error",
+              "message": "This slice of the pitched roof needs an axis-aligned rectangular boundary, or for a hip roof an L with two arms of the same width."
+            }
+          ],
+          "rulesets": []
+        },
+        "opo::recipe": [
+          {
+            "id": "region",
+            "op": "difference",
+            "plane": "xy",
+            "args": {
+              "a": "polygon(boundary)",
+              "b": "for h in holes return polygon(h)"
+            }
+          },
+          {
+            "id": "hole_cutters",
+            "op": "for_each",
+            "args": {
+              "items": "holes",
+              "as": "hole",
+              "do": "extrude(region(hole), cut_low, cut_high)"
+            },
+            "note": "Each hole as a vertical prism from below the lowest face to above the highest."
+          },
+          {
+            "id": "layer_solids",
+            "op": "for_each",
+            "args": {
+              "items": "layers",
+              "as": "layer",
+              "index": "i",
+              "do": "for q in pieces return difference(loft([for k in 1..count(q.pts) return [q.pts[k][1], q.pts[k][2], top_z + q.hz[k] - layer_start[i] / cos_pitch], for k in 1..count(q.pts) return [q.pts[k][1], q.pts[k][2], top_z + q.hz[k] - (layer_start[i] + layer.thickness) / cos_pitch]]), hole_cutters)"
+            },
+            "note": "Each layer, slope by slope. Slopes meet exactly along ridges and hips because the edges are cut plumb."
+          },
+          {
+            "id": "body",
+            "op": "for_each",
+            "args": {
+              "items": "pieces",
+              "as": "q",
+              "do": "difference(loft([for k in 1..count(q.pts) return [q.pts[k][1], q.pts[k][2], top_z + q.hz[k]], for k in 1..count(q.pts) return [q.pts[k][1], q.pts[k][2], top_z + q.hz[k] - total_thickness / cos_pitch]]), hole_cutters)"
+            }
+          },
+          {
+            "id": "edges",
+            "op": "for_each",
+            "args": {
+              "items": "pieces",
+              "as": "q",
+              "do": "polyline(append(q.pts, q.pts[1]))"
+            },
+            "note": "Outline of every slope: eaves, ridge, hips."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "layers[core_index].material"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "layer_solids",
+                "material": "each.material",
+                "part": "Layer"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "layer_solids",
+                "material": "each.material",
+                "part": "Layer"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              }
+            ],
+            "note": "A floor slab lies below the plan cut: its edges and holes are drawn as projected lines. Cut slabs (e.g. in a section or a split-level plan) take the derived cut with layer hatches."
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            },
+            "note": "Each cut layer hatched with its material's cut hatch."
+          }
+        ],
+        "opo::host": {
+          "is_host": true,
+          "accepts": [
+            "IfcOpeningElement",
+            "IfcVoidingFeature",
+            "IfcStair",
+            "IfcRamp"
+          ],
+          "provides": {
+            "thickness": "total_thickness",
+            "top": "top_z",
+            "bottom": "bottom_z"
+          },
+          "joins": {
+            "by": "material",
+            "rule": "Layers of the same material join with walls and other slabs without a line."
+          },
+          "level": "Placed on a storey; z = 0 is the storey elevation."
+        },
+        "opo::handles": [
+          {
+            "slot": "boundary",
+            "kind": "points",
+            "view": [
+              "plan"
+            ]
+          },
+          {
+            "slot": "holes",
+            "kind": "points",
+            "view": [
+              "plan"
+            ]
+          }
+        ],
+        "opo::materials": {
+          "cement_screed": {
+            "label": "Cement screed",
+            "category": "finish",
+            "colour": "#c8c4bb",
+            "cut": {
+              "hatch": "screed"
+            },
+            "ifc_name": "Cement screed"
+          },
+          "ceramic_tile": {
+            "label": "Ceramic tile",
+            "category": "finish",
+            "colour": "#e8e4dc",
+            "cut": {
+              "hatch": "solid_light"
+            },
+            "ifc_name": "Ceramic tile"
+          },
+          "plaster": {
+            "label": "Gypsum plaster",
+            "category": "finish",
+            "colour": "#efece5",
+            "cut": {
+              "hatch": "plaster"
+            },
+            "ifc_name": "Gypsum plaster"
+          },
+          "plasterboard": {
+            "label": "Plasterboard",
+            "category": "finish",
+            "colour": "#f2f2f2",
+            "cut": {
+              "hatch": "solid_light"
+            },
+            "ifc_name": "Plasterboard"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "category": "concrete",
+            "colour": "#a9a69c",
+            "cut": {
+              "hatch": "reinforced_concrete"
+            },
+            "density": 2500,
+            "ifc_name": "Reinforced concrete"
+          },
+          "rigid_insulation": {
+            "label": "Rigid insulation board",
+            "category": "insulation",
+            "colour": "#e3e3e3",
+            "cut": {
+              "hatch": "insulation_rigid"
+            },
+            "ifc_name": "Rigid insulation board"
+          },
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          },
+          "bituminous_membrane": {
+            "label": "Bituminous membrane",
+            "category": "membrane",
+            "colour": "#2f2f2f",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Bituminous membrane"
+          }
+        },
+        "opo::hatches": {
+          "screed": {
+            "label": "Screed",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0009, 0.0013],
+                "dashes": [0, -0.0019]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0004, 0.0006],
+                "offset": [0.0015, 0.0026],
+                "dashes": [0.0004, -0.0026]
+              }
+            ]
+          },
+          "solid_light": {
+            "label": "Solid, light grey",
+            "kind": "solid",
+            "colour": "#d4d4d4"
+          },
+          "plaster": {
+            "label": "Plaster / render",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0006, 0.0009],
+                "dashes": [0, -0.0013]
+              }
+            ]
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0024]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0011, 0.0019],
+                "dashes": [0, -0.0027]
+              }
+            ]
+          },
+          "insulation_rigid": {
+            "label": "Insulation, rigid",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035]
+              },
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035],
+                "dashes": [0.0005, -0.003]
+              }
+            ]
+          },
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "properties": {
+            "Pset_RoofCommon.LoadBearing": "load_bearing",
+            "Pset_RoofCommon.IsExternal": "is_external"
+          },
+          "quantities": {
+            "Qto_RoofBaseQuantities": {
+              "values": {
+                "GrossArea": "slopes_area",
+                "NetArea": "slopes_area - holes_area / cos_pitch"
+              },
+              "from_geometry": [
+                "ProjectedArea"
+              ]
+            }
+          },
+          "material_layer_set": {
+            "layers": "layers",
+            "LayerSetDirection": "\"AXIS3\"",
+            "DirectionSense": "\"NEGATIVE\"",
+            "OffsetFromReferenceLine": "top_z",
+            "note": "First layer = top."
+          },
+          "class": "IfcRoof",
+          "predefinedType": "if form = \"shed\" then \"SHED_ROOF\" else if form = \"hip\" then \"HIP_ROOF\" else \"GABLE_ROOF\"",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "ef821df8-ac71-513e-a50a-ddd22b56ccfa",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, 2.0, 1.154700538], [6.0, 2.0, 1.154700538], [6.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 2.0, 1.148927036], [6.0, 2.0, 1.148927036], [6.0, 0.0, -0.005773503], [0.0, 0.0, -0.005773503]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1adce252-d6d7-5619-8e75-793649d27cc7",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[6.0, 2.0, 1.154700538], [0.0, 2.0, 1.154700538], [0.0, 4.0, 0.0], [6.0, 4.0, 0.0], [6.0, 2.0, 1.148927036], [0.0, 2.0, 1.148927036], [0.0, 4.0, -0.005773503], [6.0, 4.0, -0.005773503]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "2f4c272c-bc15-5840-8672-5fd12686ea92",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, 2.0, 1.148927036], [6.0, 2.0, 1.148927036], [6.0, 0.0, -0.005773503], [0.0, 0.0, -0.005773503], [0.0, 2.0, 0.96417495], [6.0, 2.0, 0.96417495], [6.0, 0.0, -0.190525589], [0.0, 0.0, -0.190525589]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "rigid_insulation",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "bc679618-24e5-5de4-a9c2-a87e34a7b7a8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[6.0, 2.0, 1.148927036], [0.0, 2.0, 1.148927036], [0.0, 4.0, -0.005773503], [6.0, 4.0, -0.005773503], [6.0, 2.0, 0.96417495], [0.0, 2.0, 0.96417495], [0.0, 4.0, -0.190525589], [6.0, 4.0, -0.190525589]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "rigid_insulation",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "26cc52a8-a9b7-5ec1-b3ad-028a4059bb57",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, 2.0, 0.96417495], [6.0, 2.0, 0.96417495], [6.0, 0.0, -0.190525589], [0.0, 0.0, -0.190525589], [0.0, 2.0, 0.733234842], [6.0, 2.0, 0.733234842], [6.0, 0.0, -0.421465697], [0.0, 0.0, -0.421465697]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "reinforced_concrete",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "f9ef7579-55d1-51a8-8b02-d7f8a4c14a0a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[6.0, 2.0, 0.96417495], [0.0, 2.0, 0.96417495], [0.0, 4.0, -0.190525589], [6.0, 4.0, -0.190525589], [6.0, 2.0, 0.733234842], [0.0, 2.0, 0.733234842], [0.0, 4.0, -0.421465697], [6.0, 4.0, -0.421465697]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "reinforced_concrete",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "c9297d9d-6387-5837-a859-c8aca9d585d3",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.0, 0.0, 0.0], [6.0, 0.0, 0.0], [6.0, 2.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "c69e731b-9e51-5287-be55-07e375807c6b",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[6.0, 4.0, 0.0], [0.0, 4.0, 0.0], [0.0, 2.0, 0.0], [6.0, 2.0, 0.0], [6.0, 4.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

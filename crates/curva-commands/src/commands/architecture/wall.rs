@@ -185,7 +185,7 @@ impl Recipe for Wall {
 /// (its layers and others) with the command's own on top. The type's location line applies
 /// unless an alignment has been typed; a typed alignment wins.
 fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
-    let mut values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
+    let values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
     let mut alignment = Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default();
     if !cx.typed(ALIGNMENT) {
         let line = values
@@ -201,7 +201,7 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         alignment,
         flip,
     };
-    values.extend(settings.values());
+    let mut values = settings.over(values);
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
