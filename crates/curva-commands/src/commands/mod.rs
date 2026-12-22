@@ -844,23 +844,55 @@ mod tests {
         }
     }
 
-    /// Every option a command declares is offered at its first step, so it can be set while
-    /// drawing. A pair in `NOT_OFFERED` is an option that is set another way by design. All the
-    /// misses are reported at once.
+    /// Every option a command declares is offered at some step of it, so it can be set while
+    /// drawing. The steps are reached by typing points and Enter, on a model without levels and on
+    /// one with two levels (for the options that show only with levels). A pair in `NOT_OFFERED`
+    /// is an option that is set another way by design. All the misses are reported at once.
     #[test]
-    fn every_option_a_command_declares_is_offered_at_its_first_step() {
+    fn every_option_a_command_declares_is_offered_at_some_step() {
         const NOT_OFFERED: &[(&str, &str)] = &[];
-        let fresh = || {
+        // Points, Enter, then points again: enough to reach the later steps of most commands.
+        const INPUTS: [&str; 8] = [
+            "0,0",
+            "6000,0",
+            "6000,4000",
+            "0,4000",
+            "3000,2000",
+            "",
+            "0,0",
+            "6000,0",
+        ];
+        let plain = || {
             let mut doc = curva_document::Document::default();
             let id = doc.add(curva_kernel::Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap());
             doc.select(&[id]);
             doc
         };
+        let levelled = || {
+            let mut doc = plain();
+            doc.add_level("Ground floor", 0.0);
+            doc.add_level("First floor", 3000.0);
+            doc
+        };
+        // The options offered at each step of `name`, as its inputs are typed into `doc`.
+        let offered_at_steps = |name: &str, doc: &mut curva_document::Document| {
+            let mut processor = crate::Processor::default();
+            processor.submit(doc, name);
+            let mut seen: Vec<&'static str> = Vec::new();
+            for input in INPUTS {
+                seen.extend(processor.options().iter().map(|(option, _)| *option));
+                if !processor.is_running() {
+                    break;
+                }
+                processor.submit(doc, input);
+            }
+            seen.extend(processor.options().iter().map(|(option, _)| *option));
+            seen
+        };
         let mut missed = Vec::new();
         for def in COMMANDS.iter().filter(|def| def.recipe) {
-            let mut probe = crate::Processor::default();
-            probe.submit(&mut fresh(), def.name);
-            let offered: Vec<&str> = probe.options().iter().map(|(name, _)| *name).collect();
+            let mut offered = offered_at_steps(def.name, &mut plain());
+            offered.extend(offered_at_steps(def.name, &mut levelled()));
             for option in def.options {
                 let exempt = NOT_OFFERED.contains(&(def.name, option.name));
                 if !exempt && !offered.contains(&option.name) {
@@ -870,7 +902,7 @@ mod tests {
         }
         assert!(
             missed.is_empty(),
-            "declared but not offered at the first step: {missed:?}"
+            "declared but not offered at any step: {missed:?}"
         );
     }
 
