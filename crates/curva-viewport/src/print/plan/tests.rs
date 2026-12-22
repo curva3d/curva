@@ -464,40 +464,40 @@ fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 }
 
 thread_local! {
-    /// How far the third wall of `chained_walls` is moved along x, in model units.
-    static SHIFT: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
-    /// The colour of the second wall of `chained_walls`.
-    static COLOUR_B: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// The rectangles `rect_walls` draws, one for each object, as [x0, y0, x1, y1].
     static RECTS: std::cell::RefCell<Vec<[f64; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Sets the chain's shift and the second wall's colour, for the next build.
-fn set_chain(shift: f64, colour: &str) {
-    SHIFT.with(|s| s.set(shift));
-    COLOUR_B.with(|c| *c.borrow_mut() = colour.to_owned());
+/// A chain wall: 1000 mm long from x `x0`, with its tint: 0 white, 1 red. Its path and tint are its
+/// own inputs, so the builder finds them by object id, and moving or restyling one wall rebuilds
+/// only that wall.
+fn chain_wall(x0: f64, tint: f64) -> OpoObject {
+    OpoObject::new("wall")
+        .with_input("path", chain_path(x0))
+        .with_input("tint", vec![[tint, 0.0, 0.0]])
 }
 
-/// Three 1000 mm walls in a row, 100 mm tall, each overlapping the next by 100 mm: A from x 0, B
-/// from 900, C from 1800 moved along x by `SHIFT`. A key holds the shift and colours, so a change
-/// makes the object be built again.
-fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
-    let shift = SHIFT.with(std::cell::Cell::get);
-    let colour_b = COLOUR_B.with(|c| c.borrow().clone());
+fn chain_path(x0: f64) -> Vec<[f64; 3]> {
+    vec![[x0, 0.0, 0.0], [x0 + 1000.0, 0.0, 0.0]]
+}
+
+/// Sets one input of a wall, and so changes what the builder makes of it.
+fn set_input(doc: &mut Document, id: u64, slot: &str, points: Vec<[f64; 3]>) {
+    let slot = slot.to_owned();
+    doc.edit_opo(id, |o| {
+        o.inputs.insert(slot, points);
+    });
+}
+
+/// Builds each chain wall from its own inputs, found by its id.
+fn chained_walls(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     objects
         .iter()
-        .enumerate()
-        .map(|(i, &object)| {
-            let x0 = match i {
-                0 => 0.0,
-                1 => 900.0,
-                _ => 1800.0 + shift,
-            };
-            let colour = if i == 1 {
-                colour_b.clone()
-            } else {
-                "#ffffff".to_owned()
-            };
+        .map(|&object| {
+            let found = doc.opo_object(object).unwrap();
+            let x0 = found.inputs["path"][0][0];
+            let tint = found.inputs["tint"][0][0];
+            let colour = if tint > 0.5 { "#ff0000" } else { "#ffffff" };
             let plaster = PlanHatch {
                 loops: vec![
                     Curve::polyline(
@@ -516,13 +516,13 @@ fn chained_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
                 hatch: HatchDef {
                     material: "plaster".to_owned(),
                     spec: Some(HatchSpec::Solid {
-                        colour: colour.clone(),
+                        colour: colour.to_owned(),
                     }),
                 },
             };
             Rebuilt {
                 object,
-                key: format!("chain {i} {shift} {colour}"),
+                key: format!("chain {object} {x0} {tint}"),
                 shapes: Some(Vec::new()),
                 plan: Some(PlanData {
                     hatches: vec![plaster],
@@ -602,19 +602,19 @@ fn b_text(state: &State, ids: &[u64]) -> String {
 /// must match the full run, with A and B both.
 #[test]
 fn a_chain_of_walls_keeps_what_a_full_run_gives_as_it_changes() {
-    set_chain(0.0, "#ffffff");
     let mut doc = Document::default();
     doc.set_opo_builder(Some(chained_walls));
-    let ids: Vec<u64> = (0..3)
-        .map(|_| doc.add_opo(OpoObject::new("wall")))
+    let ids: Vec<u64> = [(0.0, 0.0), (900.0, 0.0), (1800.0, 0.0)]
+        .iter()
+        .map(|&(x0, tint)| doc.add_opo(chain_wall(x0, tint)))
         .collect();
     doc.refresh_history();
     let mut keeper = ShapeKeeper::new(1000.0);
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
     let before = b_text(doc.state(), &ids);
 
-    // C moves 50 mm, less than the 100 mm it overlapped B by: the corner changes shape.
-    set_chain(50.0, "#ffffff");
+    // C moves to 1850: it overlaps B by 50 mm now, less than the 100 mm before: the corner changes.
+    set_input(&mut doc, ids[2], "path", chain_path(1850.0));
     doc.refresh_history();
     let partial = b_text(doc.state(), &ids);
     assert_ne!(
@@ -623,15 +623,15 @@ fn a_chain_of_walls_keeps_what_a_full_run_gives_as_it_changes() {
     );
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
 
-    // C moves 300 mm: clear of B, so their joint goes.
-    set_chain(300.0, "#ffffff");
+    // C moves to 2100: clear of B, so their joint goes.
+    set_input(&mut doc, ids[2], "path", chain_path(2100.0));
     doc.refresh_history();
     let clear = b_text(doc.state(), &ids);
     assert_ne!(partial, clear, "B's full run must change when C clears it");
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
 
-    // B changes colour: a material change alone changes its own result.
-    set_chain(300.0, "#ff0000");
+    // B turns red: a material change alone changes its own result.
+    set_input(&mut doc, ids[1], "tint", vec![[1.0, 0.0, 0.0]]);
     doc.refresh_history();
     assert_ne!(
         clear,
