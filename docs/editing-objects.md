@@ -9,13 +9,19 @@ Some controls are on main today. Others are on branches waiting for review. Each
 
 - **Drag a handle** to change its value. The object follows as you move. Letting go commits the
   change as one undo step.
-- **Type while you hold a handle** and digits set its value, in millimetres unless the entry says
-  otherwise. Letting go commits what you typed. Enter does not commit a handle's value.
-- **Escape** while you drag ends the drag and keeps the object as it was. On main, each object checks
-  Escape on its own. On `check/shared-grips` the shared handle does it for every object.
-- **Alt** turns snapping off while you drag the wall height and the door or window slide. Other
-  handles do not snap through Alt yet.
-- **Shift** keeps a beam's end on the beam's own axis (`check/shared-grips`).
+- **Type while you hold a handle.** Digits set its value, in millimetres unless the entry says
+  otherwise. Enter, or letting go, commits the typed value and ends the drag. Enter with nothing
+  typed does nothing.
+- **Escape** while you drag ends the drag and keeps the object as it was.
+- **Alt** turns snapping off while you drag any handle that snaps: wall heights, the door and window
+  slide, and beam ends.
+- **Shift** keeps a beam's end on the beam's own axis.
+
+All value handles share one look: a grey square that turns accent while you hover or drag it. Arrows
+keep their own shape.
+
+These keys and the shared look are on `check/shared-grips` until it merges. Slab corners and edges
+are the exception: Escape drops the picked corner, and Alt does not turn off their snapping yet.
 
 ## Walls
 
