@@ -4,16 +4,20 @@
 //! where they were, turned to the second click. Its layer is Furniture. Several can be made in a
 //! run, until Enter.
 //!
-//! A piece can also come from OPO's furniture library (`Library`, the bed, chair, desk, shelving,
-//! sofa, storage or table), at the library's own default sizes, which are not yet checked. Its
-//! solids are placed where the first click is, as the objects picked would be.
+//! A piece can also come from OPO's furniture library (`Library`: bed, chair, desk, shelving,
+//! sofa, storage or table). That piece is an OPO object of its type, with its base point and turn
+//! as inputs, so it keeps its kind and values, shows them in Properties, and is built again when
+//! they change. Its sizes are the library's defaults, which are not yet checked.
 //!
 //! This is the shape only: styles, the settings panel and the plan drawings come later.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::{Document, Shape};
-use curva_kernel::{Body, Curve, Point, Similarity};
+use curva_architecture::furniture::{BASE_POINT, TURN_POINT};
+use curva_document::Document;
+use curva_document::opo::{OpoObject, OpoType};
+use curva_kernel::{Curve, Point, Similarity};
+use std::sync::Arc;
 
 /// The layer furniture goes on, made the first time one is needed.
 const FURNITURE: &str = "Furniture";
@@ -42,8 +46,8 @@ enum Stage {
 #[derive(Default)]
 pub struct Furniture {
     stage: Stage,
-    /// The solids of a library piece, until its base point is placed.
-    library: Vec<Body>,
+    /// The library type being placed, from its base point on.
+    library: Option<&'static str>,
     /// How many furniture this run has made.
     added: usize,
 }
@@ -78,6 +82,28 @@ fn make(doc: &mut Document, ids: &[u64], base: Point, turn: Point) -> bool {
     true
 }
 
+/// Makes a library piece of type `key`: an OPO object with its base point and turn as inputs, in
+/// the Furniture layer. Its type is kept in the document the first time it is used.
+fn make_library(doc: &mut Document, key: &'static str, base: Point, turn: Point) -> bool {
+    let Some(bytes) = curva_architecture::furniture::type_file(key) else {
+        return false;
+    };
+    if doc.opo_type(key).is_none() {
+        doc.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    let object = OpoObject::new(key)
+        .with_input(BASE_POINT, vec![base])
+        .with_input(TURN_POINT, vec![turn]);
+    let id = doc.add_opo(object);
+    let layer = furniture_layer(doc);
+    doc.move_to_layer(&[id], layer);
+    doc.set_user_text(&[id], KIND_KEY, "furniture");
+    true
+}
+
 impl Command for Furniture {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let stage = self.stage.clone();
@@ -87,16 +113,16 @@ impl Command for Furniture {
                 self.stage = Stage::Base(ids);
                 self.ask(self.stage.clone())
             }
-            (Stage::Base(mut ids), Some(Answer::Point(base))) => {
-                // A library piece's solids join the model here, as the objects picked would.
-                for body in std::mem::take(&mut self.library) {
-                    ids.push(doc.add_shape_on(Shape::Body(body), None));
-                }
+            (Stage::Base(ids), Some(Answer::Point(base))) => {
                 self.stage = Stage::Turn(ids, base);
                 self.ask(self.stage.clone())
             }
             (Stage::Turn(ids, base), Some(Answer::Point(turn))) => {
-                if make(doc, &ids, base, turn) {
+                let made = match self.library.take() {
+                    Some(key) => make_library(doc, key, base, turn),
+                    None => make(doc, &ids, base, turn),
+                };
+                if made {
                     self.added += 1;
                 }
                 self.stage = Stage::Objects;
@@ -108,17 +134,14 @@ impl Command for Furniture {
                 self.ask(self.stage.clone())
             }
             (Stage::Library, Some(Answer::Path(word))) => {
-                let unit = doc.state().unit.millimetres();
-                match curva_architecture::furniture::solids(&word, unit) {
-                    Ok(Some(bodies)) if !bodies.is_empty() => {
-                        // Kept until the base point is placed, so a cancelled command leaves
-                        // nothing in the model.
-                        self.library = bodies;
+                match curva_architecture::furniture::key_named(&word) {
+                    Some(key) => {
+                        self.library = Some(key);
                         self.stage = Stage::Base(Vec::new());
                         self.ask(self.stage.clone())
                     }
-                    // Not a library object, or one that made nothing: asked again.
-                    _ => self.ask(Stage::Library),
+                    // Not a library object: asked again.
+                    None => self.ask(Stage::Library),
                 }
             }
             (Stage::Objects, Some(Answer::Empty)) => self.finish(),
@@ -172,6 +195,7 @@ impl Furniture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::Shape;
 
     /// A made furniture leaves its objects out of the model as one instance on the Furniture layer,
     /// with its kind kept; and it stands turned to the second click.
@@ -193,6 +217,35 @@ mod tests {
             Some("furniture")
         );
         assert_eq!(state.layer_named(FURNITURE), Some(instance.layer));
+    }
+
+    /// A library piece is an OPO object of its type, in the Furniture layer, with its kind kept.
+    #[test]
+    fn a_library_piece_is_an_opo_object_of_its_type() {
+        let mut doc = Document::default();
+        assert!(make_library(
+            &mut doc,
+            "furniture-chair",
+            [1000.0, 2000.0, 0.0],
+            [1000.0, 3000.0, 0.0]
+        ));
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Opo(object) => Some((object.clone(), o.layer, o.user_text.clone())),
+                _ => None,
+            })
+            .expect("one OPO object");
+        assert_eq!(object.0.opo_type, "furniture-chair");
+        assert_eq!(object.0.inputs[BASE_POINT], vec![[1000.0, 2000.0, 0.0]]);
+        assert_eq!(
+            object.2.get(KIND_KEY).map(String::as_str),
+            Some("furniture")
+        );
+        assert_eq!(doc.state().layer_named(FURNITURE), Some(object.1));
+        assert!(doc.opo_type("furniture-chair").is_some());
     }
 
     /// The turn angle is measured from the base point towards the turn point.
