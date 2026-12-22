@@ -72,7 +72,7 @@ pub fn paste_style(
 /// turns to `Other`. Empty when nothing differs, so the object is not rebuilt.
 #[derive(Default)]
 struct Refresh {
-    values: Vec<(&'static str, Value)>,
+    values: Vec<(String, Value)>,
     style: Option<StyleRef>,
 }
 
@@ -102,10 +102,15 @@ fn refresh_of(
                 let width = json!(size.width / crate::convert::MM);
                 let depth = json!(size.height / crate::convert::MM);
                 if object.values.get("width") != Some(&width) {
-                    refresh.values.push(("width", width));
+                    refresh.values.push(("width".to_owned(), width));
                 }
                 if object.values.get("depth") != Some(&depth) {
-                    refresh.values.push(("depth", depth));
+                    refresh.values.push(("depth".to_owned(), depth));
+                }
+                for (key, value) in crate::members::taken_from_style(record, Some(size)) {
+                    if object.values.get(&key) != Some(&value) {
+                        refresh.values.push((key, value));
+                    }
                 }
             }
             None => {
@@ -124,7 +129,7 @@ fn refresh_of(
             .flatten()
             && object.values.get("layers") != Some(&layers)
         {
-            refresh.values.push(("layers", layers));
+            refresh.values.push(("layers".to_owned(), layers));
         }
     }
     refresh
@@ -164,7 +169,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         }
         doc.edit_opo(id, |object| {
             for (key, value) in refresh.values {
-                object.values.insert(key.into(), value);
+                object.values.insert(key, value);
             }
             if let Some(style) = refresh.style {
                 object.style = Some(style);

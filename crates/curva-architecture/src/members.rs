@@ -61,6 +61,10 @@ pub struct Section {
     pub justification_v: &'static str,
     /// Rotation about the member's axis, in degrees.
     pub roll: f64,
+    /// Whether the member is load bearing. OPO's default is yes.
+    pub load_bearing: bool,
+    /// The values taken from its style and named size; see [`taken_from_style`].
+    pub taken: Map<String, Value>,
 }
 
 impl Section {
@@ -74,8 +78,44 @@ impl Section {
         values.insert("justification_h".into(), json!(self.justification_h));
         values.insert("justification_v".into(), json!(self.justification_v));
         values.insert("roll".into(), json!(self.roll));
+        if !self.load_bearing {
+            values.insert("load_bearing".into(), json!(false));
+        }
+        for (key, value) in &self.taken {
+            values.insert(key.clone(), value.clone());
+        }
         values
     }
+}
+
+/// The keys a member takes from its style: the style's profile and material, and the sizes' own
+/// thicknesses. Its own height, side and mount are never taken from a style.
+const TAKEN_FROM_STYLE: [&str; 5] = [
+    "profile_kind",
+    "material",
+    "web_thickness",
+    "flange_thickness",
+    "wall_thickness",
+];
+
+/// The values a member takes from its style and the named size it takes (`None` for `Other`): the
+/// keys of [`TAKEN_FROM_STYLE`] from the style, then from the size, which wins.
+#[must_use]
+pub fn taken_from_style(
+    style: &curva_document::ObjectStyle,
+    size: Option<&curva_document::ObjectSize>,
+) -> Map<String, Value> {
+    let mut taken = Map::new();
+    let from = style
+        .values
+        .iter()
+        .chain(size.into_iter().flat_map(|s| s.values.iter()));
+    for (key, value) in from {
+        if TAKEN_FROM_STYLE.contains(&key.as_str()) {
+            taken.insert(key.clone(), value.clone());
+        }
+    }
+    taken
 }
 
 /// The built-in beam type, loaded once.
