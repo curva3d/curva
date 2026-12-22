@@ -62,6 +62,20 @@ fn vertices(curve: &Curve) -> (Vec<Point>, bool) {
     match curve {
         Curve::Line { start, end } => (vec![*start, *end], false),
         Curve::Polyline { points, closed } => (points.clone(), *closed),
+        // A straight cut can come back as a degree-1 spline: its control points are its corners.
+        Curve::Nurbs {
+            degree: 1,
+            points,
+            weights,
+            ..
+        } if weights.is_empty() => {
+            let mut points = points.clone();
+            let closed = points.len() > 2 && gap(points[0], points[points.len() - 1]) <= TOLERANCE;
+            if closed {
+                points.pop();
+            }
+            (points, closed)
+        }
         Curve::Compound { segments } => {
             let mut points: Vec<Point> = Vec::new();
             for segment in segments {
