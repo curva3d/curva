@@ -12,16 +12,16 @@ workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
 # The engine's body operations, its portable record of bodies (which files store) and its
 # display meshes. Same project and licence as solidcore. Upstream at 57878b9 runs calls side by
 # side on a kernel pool, so the patched copy (decision 0037) is no longer needed.
-solidcore-ops = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
-solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
-solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore-ops = { git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
+solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
+solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
 # STEP export (spec `export-formats.md` §4). Same project and licence as solidcore.
-solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
-step-export = { package = "solidcore-step-export", git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
+step-export = { package = "solidcore-step-export", git = "https://github.com/tangency-labs/solidcore", rev = "79abadee2b9f809c4a414c7090f6e3e67b4780bb" }
 skrifa = "0.50.0"
 
 [dev-dependencies]
