@@ -4,8 +4,9 @@
 
 use crate::{Curve, KernelError, gap};
 
-/// The most control points a refit tries before it gives up.
-const MOST_POINTS: usize = 64;
+/// The most control points a refit tries for a curve with no sample count to follow (a limit
+/// that is never more points than the input had, capped here).
+const MOST_POINTS: usize = 1_000;
 
 impl Curve {
     /// The largest distance from a sample of this curve to the nearest point of `other`.
@@ -23,7 +24,9 @@ impl Curve {
     /// count up to a sensible most does, such as for a negative tolerance.
     pub fn refit(&self, degree: usize, tolerance: f64) -> Result<Option<Curve>, KernelError> {
         let closed = self.is_closed()?;
-        for count in (degree + 1)..=MOST_POINTS {
+        // Never more points than the curve had (its samples count as its points), capped.
+        let most = self.sample()?.len().clamp(degree + 1, MOST_POINTS);
+        for count in (degree + 1)..=most {
             let Ok(fit) = self.rebuilt(count, degree, false) else {
                 continue;
             };
