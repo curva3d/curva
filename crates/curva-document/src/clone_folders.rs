@@ -73,6 +73,8 @@ pub enum CloneError {
     NameTaken,
     /// There is no set-up view with that id, or it is itself made by a clone folder.
     NoView,
+    /// There is no clone folder with that name.
+    NoFolder,
 }
 
 impl Document {
@@ -145,6 +147,62 @@ impl Document {
             self.delete_view_by_id(*view);
         }
         self.delete_view_folder(&clones.folder);
+    }
+
+    /// The names of the views a change of `levels` would take out of the folder `name` that sit on
+    /// sheets. The change asks before it removes them.
+    #[must_use]
+    pub fn clone_views_on_sheets(&self, name: &str, levels: &[u64]) -> Vec<String> {
+        let Some(clones) = self.clone_folder(name) else {
+            return Vec::new();
+        };
+        let left_out = self.levels_beside(levels);
+        clones
+            .views
+            .iter()
+            .filter(|(level, _)| left_out.contains(level))
+            .filter(|(_, view)| !self.sheets_using_view(**view).is_empty())
+            .filter_map(|(_, view)| self.view_by_id(*view))
+            .map(|view| view.name.clone())
+            .collect()
+    }
+
+    /// Changes a clone folder's set-up view and its levels. The view of a level taken out is
+    /// removed; one that sits on a sheet is removed only when `remove_on_sheets` is set, and
+    /// otherwise stays as an ordinary view. A level put back is made as the folder makes them.
+    pub fn change_clone_folder(
+        &mut self,
+        name: &str,
+        from: u64,
+        levels: &[u64],
+        remove_on_sheets: bool,
+    ) -> Result<(), CloneError> {
+        let Some(place) = self
+            .clone_folders()
+            .iter()
+            .position(|c| c.folder.eq_ignore_ascii_case(name))
+        else {
+            return Err(CloneError::NoFolder);
+        };
+        self.set_up_view(from)?;
+        let left_out = self.levels_beside(levels);
+        let taken_out: Vec<(u64, u64)> = self.view_extras.clone_folders[place]
+            .views
+            .iter()
+            .filter(|(level, _)| left_out.contains(level))
+            .map(|(level, view)| (*level, *view))
+            .collect();
+        for (level, view) in taken_out {
+            if remove_on_sheets || self.sheets_using_view(view).is_empty() {
+                self.delete_view_by_id(view);
+            }
+            self.view_extras.clone_folders[place].views.remove(&level);
+        }
+        let clones = &mut self.view_extras.clone_folders[place];
+        clones.from = from;
+        clones.left_out = left_out;
+        self.follow_levels();
+        Ok(())
     }
 
     /// Brings every clone folder up to date with the levels and with its set-up view. Returns
@@ -462,5 +520,51 @@ mod tests {
         assert_eq!(back.clone_folders(), doc.clone_folders());
         assert!(!back.follow_levels(), "it opens in step");
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A folder over both levels, with the upper level's view placed on a sheet.
+    fn folder_with_a_view_on_a_sheet() -> (Document, u64, u64, u64, u64) {
+        let (mut doc, from, [ground, first]) = two_levels();
+        doc.add_clone_folder("Area plans", from, &[ground, first])
+            .unwrap();
+        let upper = doc.saved_view("Area plans, Level 1").unwrap().id;
+        let paper = crate::layouts::PaperUnit::Millimetres;
+        let sheet = doc.add_layout_sized("A-101".to_owned(), [297.0, 210.0], paper);
+        doc.place_view_in_free_space(upper, sheet, None, None)
+            .unwrap();
+        (doc, from, ground, first, upper)
+    }
+
+    #[test]
+    fn a_level_taken_out_asks_about_its_view_on_a_sheet_and_removes_it_when_told() {
+        let (mut doc, from, ground, _, upper) = folder_with_a_view_on_a_sheet();
+        assert_eq!(
+            doc.clone_views_on_sheets("Area plans", &[ground]),
+            ["Area plans, Level 1"]
+        );
+        doc.change_clone_folder("Area plans", from, &[ground], true)
+            .unwrap();
+        assert!(doc.view_by_id(upper).is_none());
+        assert!(doc.saved_view("Area plans, Ground floor").is_some());
+    }
+
+    #[test]
+    fn a_view_on_a_sheet_stays_when_its_level_is_taken_out_and_told_to_keep_it() {
+        let (mut doc, from, ground, _, upper) = folder_with_a_view_on_a_sheet();
+        doc.change_clone_folder("Area plans", from, &[ground], false)
+            .unwrap();
+        assert!(doc.view_by_id(upper).is_some());
+        assert_eq!(doc.sheets_using_view(upper).len(), 1);
+    }
+
+    #[test]
+    fn a_view_not_on_a_sheet_goes_when_its_level_is_taken_out() {
+        let (mut doc, from, _, first, _) = folder_with_a_view_on_a_sheet();
+        let ground_view = doc.saved_view("Area plans, Ground floor").unwrap().id;
+        assert!(doc.clone_views_on_sheets("Area plans", &[first]).is_empty());
+        doc.change_clone_folder("Area plans", from, &[first], false)
+            .unwrap();
+        assert!(doc.view_by_id(ground_view).is_none());
+        assert!(doc.saved_view("Area plans, Level 1").is_some());
     }
 }

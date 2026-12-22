@@ -33,11 +33,21 @@ impl Curva {
         let mut shown: Option<(String, bool)> = None;
         let mut action: Option<RowAction> = None;
         for (heading, rows) in groups {
-            ui.strong(if heading.is_empty() {
+            let title = if heading.is_empty() {
                 no_folder.clone()
             } else {
-                heading
-            });
+                heading.clone()
+            };
+            let response = ui.strong(title);
+            if self.doc.clone_folder(&heading).is_some() {
+                let change = self.text.render(&Message::new("ui.views.change_clone"));
+                response.context_menu(|ui| {
+                    if ui.button(change).clicked() {
+                        self.start_clone_change(&heading);
+                        ui.close();
+                    }
+                });
+            }
             for row in &rows {
                 if let Some(pick) = self.view_row(ui, row, &menu, &mut action) {
                     shown = Some(pick);
@@ -55,6 +65,7 @@ impl Curva {
             }
         }
         self.clone_controls(ui);
+        self.clone_change_form(ui);
         self.viewpoints_controls(ui);
     }
 
@@ -670,7 +681,20 @@ impl Curva {
 /// The Views panel's own state: what the clone folder controls hold, and the copies found for
 /// levels that are gone.
 #[derive(Default)]
+/// A clone folder being changed while its form is open.
+#[derive(Default)]
+pub(crate) struct CloneChange {
+    folder: String,
+    template: String,
+    /// Each level, its name, and whether it stays in the folder.
+    levels: Vec<(u64, String, bool)>,
+    /// The views on sheets that the change would remove, while the user is asked.
+    asking: Option<Vec<String>>,
+}
+
 pub(crate) struct ViewsUi {
+    /// The clone folder being changed, while its form is open.
+    change: Option<CloneChange>,
     /// The view to copy, one for each level.
     template: String,
     /// The folder the copies go in.
@@ -758,5 +782,141 @@ impl Curva {
             String::new()
         };
         (scale, lock)
+    }
+}
+
+impl Curva {
+    /// Opens the change form of the clone folder `folder`: its set-up view and its levels, each
+    /// in or out as the folder has them now.
+    fn start_clone_change(&mut self, folder: &str) {
+        let Some(clones) = self.doc.clone_folder(folder) else {
+            return;
+        };
+        let template = self
+            .doc
+            .view_by_id(clones.from)
+            .map(|view| view.name.clone())
+            .unwrap_or_default();
+        let levels = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| {
+                (
+                    level.id,
+                    level.name.clone(),
+                    !clones.left_out.contains(&level.id),
+                )
+            })
+            .collect();
+        self.frames.views_ui.change = Some(CloneChange {
+            folder: folder.to_owned(),
+            template,
+            levels,
+            asking: None,
+        });
+    }
+
+    /// The change form of the clone folder being changed, when one is open. It asks first when the
+    /// change would remove views that sit on sheets.
+    fn clone_change_form(&mut self, ui: &mut egui::Ui) {
+        let Some(mut change) = self.frames.views_ui.change.take() else {
+            return;
+        };
+        let hint = self.text.render(&Message::new("ui.views.clone_template"));
+        let apply_label = self
+            .text
+            .render(&Message::new("ui.views.change_clone_apply"));
+        let cancel = self
+            .text
+            .render(&Message::new("ui.views.change_clone_cancel"));
+        let ask = self.text.render(&Message::new("ui.views.change_clone_ask"));
+        let remove = self
+            .text
+            .render(&Message::new("ui.views.change_clone_remove"));
+        let keep = self
+            .text
+            .render(&Message::new("ui.views.change_clone_keep"));
+        let (mut apply, mut close, mut answer) = (false, false, None);
+        ui.separator();
+        ui.strong(change.folder.clone());
+        ui.add(
+            egui::TextEdit::singleline(&mut change.template)
+                .hint_text(hint)
+                .desired_width(f32::INFINITY),
+        );
+        for (_, name, included) in &mut change.levels {
+            ui.checkbox(included, name.as_str());
+        }
+        if let Some(names) = change.asking.clone() {
+            ui.label(format!("{} {}", ask, names.join(", ")));
+            ui.horizontal(|ui| {
+                if ui.button(remove).clicked() {
+                    answer = Some(true);
+                }
+                if ui.button(keep).clicked() {
+                    answer = Some(false);
+                }
+                if ui.button(cancel).clicked() {
+                    close = true;
+                }
+            });
+        } else {
+            ui.horizontal(|ui| {
+                if ui.button(apply_label).clicked() {
+                    apply = true;
+                }
+                if ui.button(cancel).clicked() {
+                    close = true;
+                }
+            });
+        }
+        let chosen: Vec<u64> = change
+            .levels
+            .iter()
+            .filter(|(_, _, included)| *included)
+            .map(|(id, _, _)| *id)
+            .collect();
+        match answer {
+            Some(remove_on_sheets) => {
+                close |= self.apply_clone_change(&change, &chosen, remove_on_sheets);
+            }
+            None if apply => {
+                let on_sheets = self.doc.clone_views_on_sheets(&change.folder, &chosen);
+                if on_sheets.is_empty() {
+                    close |= self.apply_clone_change(&change, &chosen, false);
+                } else {
+                    change.asking = Some(on_sheets);
+                }
+            }
+            None => {}
+        }
+        if !close {
+            self.frames.views_ui.change = Some(change);
+        }
+    }
+
+    /// Makes the change to the clone folder, one undo step. False when the set-up view is gone.
+    fn apply_clone_change(
+        &mut self,
+        change: &CloneChange,
+        chosen: &[u64],
+        remove_on_sheets: bool,
+    ) -> bool {
+        let Some(from) = self.doc.saved_view(&change.template).map(|view| view.id) else {
+            return false;
+        };
+        let before = self.doc.state().clone();
+        if self
+            .doc
+            .change_clone_folder(&change.folder, from, chosen, remove_on_sheets)
+            .is_err()
+        {
+            return false;
+        }
+        self.doc.record_change(before);
+        true
     }
 }
