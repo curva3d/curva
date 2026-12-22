@@ -205,8 +205,8 @@ pub fn grid(
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
 /// a frame at each mullion and the glass in each bay between them. The frame lies behind the glass
-/// on the side `alignment` gives: `Left` on the negative side of the line, `Right` on the positive
-/// side, `Centre` either side. The mullions divide the line into bays of about the module, as OPO
+/// on the side `alignment` gives: `Left` on the positive side of the line (its left, as the line
+/// runs from `start` to `end`), `Right` on the negative side, `Centre` either side. The mullions divide the line into bays of about the module, as OPO
 /// divides a run.
 ///
 /// # Errors
@@ -243,8 +243,8 @@ pub fn plan_lines(
     let lean = -to_doc(PLAN_CUT_MM / MM) * number(LEAN, 0.0).to_radians().tan();
     let glass = to_doc(number("glass_plane_offset", 0.0)) + lean;
     let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
-        Some("Left") => (glass - depth, glass),
-        Some("Right") => (glass, glass + depth),
+        Some("Left") => (glass, glass + depth),
+        Some("Right") => (glass - depth, glass),
         _ => (glass - depth / 2.0, glass + depth / 2.0),
     };
     let counted = values.get("columns_mode").and_then(Value::as_str) == Some("count");

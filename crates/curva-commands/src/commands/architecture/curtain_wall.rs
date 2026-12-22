@@ -5,11 +5,10 @@
 //! mullion spacing along the wall), `Up` (the row height between transoms), and `Undo`. The plan
 //! draws the mullions and the glass lines; the section drawing comes later.
 
-use super::wall::OFFSET;
-use super::wall::{TO_ABOVE, with_above};
+use super::wall::{ALIGNMENT, HEIGHT, OFFSET, TO_ABOVE, with_above};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::curtain_walls::{self, ALIGNMENT, CURTAIN_TYPE, HEIGHT};
+use curva_architecture::curtain_walls::{self, CURTAIN_TYPE};
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH, StyleRef};
 use curva_document::{Document, ObjectStyle, Shape};

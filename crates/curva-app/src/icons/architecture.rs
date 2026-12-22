@@ -28,6 +28,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.dashed(&[(4.0, 10.0), (4.0, 4.0)], 1.0);
             pen.line((2.0, 4.0), (20.0, 4.0));
         }
+        "curtainwall" => curtain_wall(pen),
         _ => return false,
     }
     true
@@ -99,6 +100,15 @@ fn wall_from_curves(pen: &Pen<'_>) {
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
     pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
+}
+
+/// A curtain wall in plan: a frame with the glass line between its mullions.
+fn curtain_wall(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 8.0), (20.0, 8.0), (20.0, 12.0), (2.0, 12.0)], true);
+    pen.line_in((2.0, 10.0), (20.0, 10.0), pen.accent());
+    for x in [6.0, 12.0, 18.0] {
+        pen.line((x, 5.0), (x, 15.0));
+    }
 }
 
 /// Three floors seen from the side, the current one marked.
