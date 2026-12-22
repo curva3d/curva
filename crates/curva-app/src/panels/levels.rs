@@ -35,7 +35,8 @@ impl Curva {
             .highest_first()
             .iter()
             .map(|l| {
-                let walls = self.doc.walls_on_level(l.id).len();
+                let walls =
+                    self.doc.walls_on_level(l.id).len() + self.doc.plain_on_level(l.id).len();
                 (l.id, l.name.clone(), l.elevation, walls)
             })
             .collect();

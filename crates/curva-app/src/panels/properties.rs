@@ -356,6 +356,7 @@ impl Curva {
             self.shape_properties(ui, *only);
         }
         self.layer_property(ui, &selection);
+        self.plain_level_property(ui, &selection);
         self.colour_property(ui, &selection);
         self.width_property(ui, &selection);
         self.linetype_property(ui, &selection);
@@ -478,6 +479,65 @@ impl Curva {
             self.text
                 .render(&Message::with(key, vec![format!("{value:.3}")])),
         );
+    }
+
+    /// The level the selected plain objects stand on, to put them on another, or on none. Nothing
+    /// in a model with no levels; walls and slabs keep their own row.
+    fn plain_level_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        let plain: Vec<u64> = selection
+            .iter()
+            .copied()
+            .filter(|id| self.doc.opo_object(*id).is_none())
+            .collect();
+        let Some(&first) = plain.first() else {
+            return;
+        };
+        let levels = &self.doc.state().levels;
+        if levels.is_empty() {
+            return;
+        }
+        let none = self.text.render(&Message::new("ui.levels.none"));
+        let names: Vec<(u64, String)> = levels
+            .highest_first()
+            .iter()
+            .map(|l| (l.id, l.name.clone()))
+            .collect();
+        let stands = |id: u64| {
+            self.doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.level)
+                .map(|l| l.id)
+        };
+        let was = stands(first);
+        let shown = if plain.iter().all(|id| stands(*id) == was) {
+            names
+                .iter()
+                .find(|(level, _)| Some(*level) == was)
+                .map_or_else(|| none.clone(), |(_, name)| name.clone())
+        } else {
+            self.text.render(&Message::new("ui.levels.several"))
+        };
+        let mut chosen = was;
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.levels.level")));
+            ui_kit::dropdown(ui, ("plain-level", first), shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, None, &none);
+                for (level, name) in &names {
+                    ui_kit::pick(ui, &mut chosen, Some(*level), name);
+                }
+            });
+        });
+        if chosen != was {
+            self.undoable(|doc| {
+                for id in &plain {
+                    doc.put_object_on_level(*id, chosen);
+                }
+                doc.refresh_history();
+            });
+        }
     }
 
     /// The selected objects' layer, or "mixed", to move them to another.
