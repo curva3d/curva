@@ -1,6 +1,7 @@
 //! The panels' contents and their frames.
 
 pub(crate) mod annotation_styles;
+pub(crate) mod beam_rows;
 pub(crate) mod blocks;
 pub(crate) mod column_rows;
 pub(crate) mod frames;
