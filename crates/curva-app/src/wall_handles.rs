@@ -206,6 +206,62 @@ impl Curva {
     }
 }
 
+impl Curva {
+    /// The style row of a selected wall in Properties: the document's wall styles, from the same
+    /// records slabs use. Choosing one gives the wall that style's layers, as one undo step. Only
+    /// this wall changes; the style itself is not edited.
+    pub(crate) fn wall_style_row(&mut self, ui: &mut egui::Ui, wall: u64) {
+        let styles: Vec<(String, Vec<curva_document::ObjectLayer>)> = self
+            .doc
+            .object_styles()
+            .iter()
+            .filter(|style| style.kind == "wall")
+            .map(|style| (style.name.clone(), style.layers.clone()))
+            .collect();
+        if styles.is_empty() {
+            return;
+        }
+        let current = self
+            .doc
+            .opo_object(wall)
+            .and_then(|o| o.style.as_ref())
+            .map(|style| style.name.as_str())
+            .unwrap_or("Choose")
+            .to_owned();
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            ui.label("Style");
+            crate::ui_kit::dropdown(ui, ("wall style row", wall), current.as_str(), |ui| {
+                for (name, layers) in &styles {
+                    if crate::ui_kit::choice(ui, *name == current, name.as_str()) {
+                        picked = Some((name.clone(), layers.clone()));
+                    }
+                }
+            });
+        });
+        if let Some((name, layers)) = picked {
+            let layers: Vec<serde_json::Value> = layers
+                .iter()
+                .map(|layer| {
+                    let mut map = serde_json::Map::new();
+                    map.insert("thickness".to_owned(), json!(layer.thickness));
+                    map.insert("function".to_owned(), json!(layer.function));
+                    map.insert("core".to_owned(), json!(layer.core));
+                    if let Some(material) = &layer.material {
+                        map.insert("material".to_owned(), json!(material));
+                    }
+                    serde_json::Value::Object(map)
+                })
+                .collect();
+            self.doc.edit_opo(wall, |w| {
+                w.values
+                    .insert("layers".to_owned(), serde_json::Value::Array(layers));
+                w.style = Some(curva_document::opo::StyleRef { name, size: None });
+            });
+        }
+    }
+}
+
 /// Flips a wall as one undo step. Its path is reversed, so the build-up lies the other way across
 /// the drawn line. Each door or window in it keeps its place in the building: its distance along
 /// the wall becomes the wall's length less the old one, and its hinge and swing turn with the
