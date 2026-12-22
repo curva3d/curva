@@ -216,7 +216,7 @@ impl Curva {
             ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
         });
         let mut flip = line.flip;
-        ui.checkbox(&mut flip, say("ui.sectionline.flip"));
+        ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
         let depth = depth_mm / 1000.0;
         if flip != line.flip {
             self.undoable(|doc| {

@@ -725,7 +725,9 @@ mod tests {
         assert!(!line.flip);
         assert_eq!(line.depth, 3000.0);
         assert_eq!(line.reference, "A");
-        assert!(line.view.is_none() && line.placement.is_none());
+        // A line makes its view when it is drawn, so the view survives a save; it is not yet on a
+        // sheet, so it has no placement.
+        assert!(line.view.is_some() && line.placement.is_none());
     }
 
     #[test]
@@ -1043,20 +1045,25 @@ mod tests {
 
     #[test]
     fn a_renamed_view_is_still_found_after_undo_brings_back_its_old_name() {
+        // The line makes its own view, "Section A".
         let (mut doc, object) = line_doc();
-        let id = link(&mut doc, object, "A-view");
+        let id = doc
+            .section_line(object)
+            .expect("the line")
+            .view
+            .expect("its view");
         // An earlier step, taken before the rename.
         let before = doc.state().clone();
         assert!(doc.flip_section_line(object));
         doc.record_change(before);
         // The view is renamed; views are outside undo, so it keeps the new name.
-        assert!(doc.rename_view("A-view", "Section A"));
+        assert!(doc.rename_view("Section A", "A-view"));
         // Undo brings back the line's state from before the flip.
         assert!(doc.undo());
         let line = doc.section_line(object).expect("the line");
         assert!(!line.flip);
         assert_eq!(line.view, Some(id));
-        assert_eq!(doc.section_view_name(line), Some("Section A"));
+        assert_eq!(doc.section_view_name(line), Some("A-view"));
     }
 
     #[test]
