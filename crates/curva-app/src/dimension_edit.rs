@@ -4,26 +4,6 @@
 //! module only does the field, its keys and the reading of the number.
 
 use crate::*;
-use curva_kernel::Point;
-
-/// The dimension being typed in: which pane and object, which dimension, and the text so far.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct DimEdit {
-    pub(crate) pane: usize,
-    pub(crate) object: u64,
-    pub(crate) kind: DimKind,
-    pub(crate) text: String,
-    /// For a length: the end that moves (nearer the click) and the end that stays put.
-    pub(crate) moving: Point,
-    pub(crate) fixed: Point,
-}
-
-/// Which dimension a label shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DimKind {
-    Length,
-    Height,
-}
 
 /// What the field did this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

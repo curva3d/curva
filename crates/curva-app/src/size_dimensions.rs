@@ -1,16 +1,22 @@
 //! The sizes of a selected object, drawn over the view as dimensions, each clicked to type a new
-//! value. An object type says which sizes it has: a line from one point to another, its value in
-//! millimetres, and how a typed value sets it. This module draws them and takes the typed value, so
-//! a new object type needs only its list in [`size_lines`].
+//! value. An object type says which sizes it has: a line from one point to another, the side of
+//! the screen its number goes on, its value in millimetres, and how a typed value sets it. This
+//! module draws them and takes the typed value, so a new object type needs only its list in
+//! [`size_lines`].
+//!
+//! A typed value sets a size from the end of its line nearer the click (`near`, 0 for the start and
+//! 1 for the end). The end that moves is that one; the other stays put, where a setter needs it.
 
 use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout;
 use crate::grips;
 use crate::*;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
+use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
+use serde_json::json;
 
 /// A typed size for one dimension of a selected object, in the pane it was clicked in.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,17 +24,25 @@ pub(crate) struct SizeEdit {
     pub(crate) pane: usize,
     pub(crate) object: u64,
     pub(crate) index: usize,
+    /// The end of the line nearer the click: 0 for its start, 1 for its end.
+    pub(crate) near: usize,
     pub(crate) text: String,
 }
 
-/// One size of an object: the line it is drawn along, its value in millimetres, and the setter
-/// that a typed value calls.
+/// The setter of one size: the object, the typed value in millimetres, and the end that moves (see
+/// the module's notes). Returns false when the value is not taken.
+pub(crate) type SizeSetter = fn(&mut Document, u64, f64, usize) -> bool;
+
+/// One size of an object: the line it is drawn along, the side of the screen its number goes on,
+/// its value in millimetres, and the setter that a typed value calls.
 pub(crate) struct SizeLine {
     pub(crate) name: &'static str,
     pub(crate) from: Point,
     pub(crate) to: Point,
+    /// Which side of the line its number goes on, on screen.
+    pub(crate) prefer: egui::Vec2,
     pub(crate) mm: f64,
-    pub(crate) set: fn(&mut Document, u64, f64) -> bool,
+    pub(crate) set: SizeSetter,
 }
 
 /// The sizes an object has, in the order they are numbered. Empty for an object with none.
@@ -37,10 +51,85 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
         return Vec::new();
     };
     match object.opo_type.as_str() {
+        WALL_TYPE => wall_lines(doc, id, object),
         COLUMN_TYPE => column_lines(doc, object),
         BEAM_TYPE => beam_lines(doc, object),
         _ => Vec::new(),
     }
+}
+
+/// A wall's length along its plan line, and its height above its start.
+fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
+    let ends = crate::wall_edit::corners(doc, id);
+    let [a, b] = ends.as_slice() else {
+        return Vec::new();
+    };
+    let (a, b) = (*a, *b);
+    let length = crate::wall_dimensions::plan_length(a, b);
+    let mut lines = vec![SizeLine {
+        name: "Length",
+        from: a,
+        to: b,
+        prefer: egui::vec2(0.0, 1.0),
+        mm: length,
+        set: set_wall_length,
+    }];
+    if let Some(height) = wall
+        .values
+        .get("unconnected_height")
+        .and_then(serde_json::Value::as_f64)
+    {
+        lines.push(SizeLine {
+            name: "Height",
+            from: a,
+            to: [a[0], a[1], a[2] + height * 1000.0],
+            prefer: egui::vec2(-1.0, 0.0),
+            mm: height * 1000.0,
+            set: set_wall_height,
+        });
+    }
+    lines
+}
+
+/// Sets a wall's length: the end `near` moves along the wall, the other end stays, and any wall
+/// joined at the moving end stays joined. False for a wall with no two ends, or a length that is
+/// not positive.
+fn set_wall_length(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let ends = crate::wall_edit::corners(doc, id);
+    let [a, b] = ends.as_slice() else {
+        return false;
+    };
+    let (moving, fixed) = if near == 0 { (*a, *b) } else { (*b, *a) };
+    let (dx, dy) = (moving[0] - fixed[0], moving[1] - fixed[1]);
+    let len = dx.hypot(dy);
+    if len <= f64::EPSILON {
+        return false;
+    }
+    let to = [
+        fixed[0] + dx / len * mm,
+        fixed[1] + dy / len * mm,
+        moving[2],
+    ];
+    let mut drag = crate::wall_edit::CornerDrag::start(moving);
+    drag.drag_to(to);
+    drag.commit(doc);
+    true
+}
+
+/// Sets a wall's own height, in millimetres, as its `unconnected_height` in metres.
+fn set_wall_height(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 || !doc.opo_object(id).is_some_and(|w| w.opo_type == WALL_TYPE)
+    {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("unconnected_height".to_owned(), json!(mm / 1000.0));
+    });
+    true
 }
 
 /// A column's width and depth, across its foot, and its height from the foot to its top.
@@ -62,22 +151,25 @@ fn column_lines(doc: &Document, column: &OpoObject) -> Vec<SizeLine> {
             name: "Width",
             from: [foot[0] - half(size.width_mm), foot[1], foot[2]],
             to: [foot[0] + half(size.width_mm), foot[1], foot[2]],
+            prefer: egui::vec2(0.0, 1.0),
             mm: size.width_mm,
-            set: crate::panels::column_rows::set_column_width,
+            set: |doc, id, mm, _| crate::panels::column_rows::set_column_width(doc, id, mm),
         },
         SizeLine {
             name: "Depth",
             from: [foot[0], foot[1] - half(size.depth_mm), foot[2]],
             to: [foot[0], foot[1] + half(size.depth_mm), foot[2]],
+            prefer: egui::vec2(0.0, 1.0),
             mm: size.depth_mm,
-            set: crate::panels::column_rows::set_column_depth,
+            set: |doc, id, mm, _| crate::panels::column_rows::set_column_depth(doc, id, mm),
         },
         SizeLine {
             name: "Height",
             from: foot,
             to: top,
+            prefer: egui::vec2(0.0, 1.0),
             mm: size.height_mm,
-            set: crate::panels::column_rows::set_column_height,
+            set: |doc, id, mm, _| crate::panels::column_rows::set_column_height(doc, id, mm),
         },
     ]
 }
@@ -97,8 +189,9 @@ fn beam_lines(doc: &Document, beam: &OpoObject) -> Vec<SizeLine> {
         name: "Length",
         from: first,
         to: last,
+        prefer: egui::vec2(0.0, 1.0),
         mm: size.length_mm,
-        set: crate::panels::beam_rows::set_beam_length,
+        set: |doc, id, mm, _| crate::panels::beam_rows::set_beam_length(doc, id, mm),
     }]
 }
 
@@ -144,8 +237,7 @@ impl crate::Curva {
             if !dimension_layout::shows_handles(dimension_layout::screen_extent(&[start, end])) {
                 continue;
             }
-            let Some(place) = dimension_layout::place_dimension(start, end, egui::vec2(0.0, 1.0))
-            else {
+            let Some(place) = dimension_layout::place_dimension(start, end, line.prefer) else {
                 continue;
             };
             grips::dimension_marks(&painter, &place, colour);
@@ -170,7 +262,7 @@ impl crate::Curva {
                         if let Some(edit) = self.frames.size_edit.take()
                             && let Some(mm) = typed_value(&edit.text)
                         {
-                            self.apply_size(edit.object, edit.index, mm);
+                            self.apply_size(edit.object, edit.index, edit.near, mm);
                         }
                     }
                 }
@@ -193,10 +285,12 @@ impl crate::Curva {
                 )
                 .on_hover_text(format!("{} {:.0} mm", line.name, line.mm));
             if response.clicked() {
+                let pointer = response.interact_pointer_pos().unwrap_or(place.label);
                 self.frames.size_edit = Some(SizeEdit {
                     pane,
                     object: id,
                     index,
+                    near: usize::from(pointer.distance(end) < pointer.distance(start)),
                     text: format!("{:.0}", line.mm),
                 });
             }
@@ -204,10 +298,10 @@ impl crate::Curva {
     }
 
     /// Sets one size of an object to a typed value, as one undo step.
-    fn apply_size(&mut self, id: u64, index: usize, mm: f64) {
+    fn apply_size(&mut self, id: u64, index: usize, near: usize, mm: f64) {
         let lines = size_lines(&self.doc, id);
         if let Some(line) = lines.get(index) {
-            (line.set)(&mut self.doc, id, mm);
+            (line.set)(&mut self.doc, id, mm, near);
         }
     }
 }
@@ -231,7 +325,7 @@ mod tests {
         let names: Vec<&str> = lines.iter().map(|l| l.name).collect();
         assert_eq!(names, ["Width", "Depth", "Height"]);
         let set = lines[2].set;
-        assert!(set(&mut doc, id, 2500.0));
+        assert!(set(&mut doc, id, 2500.0, 1));
         let height = size_lines(&doc, id)[2].mm;
         assert!((height - 2500.0).abs() < 1e-6);
     }
