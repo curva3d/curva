@@ -330,7 +330,92 @@ pub(super) fn plan_edit_check() -> Vec<Step> {
             plan_edit_released,
         ),
         Step::Picture("plan-edit-wall-made.png"),
+        Step::Do("select the wall", plan_select_wall),
+        Step::Settle,
+        Step::Check(
+            "the gumball sits at the wall's middle",
+            plan_gumball_at_wall,
+        ),
+        Step::Drag(
+            Spot::Model(VIEW, [2500.0, 0.0, 0.0]),
+            Spot::Model(VIEW, [2500.0, 1500.0, 0.0]),
+            egui::PointerButton::Primary,
+        ),
+        Step::Wait(1),
+        Step::Check(
+            "the dragged wall's preview is held over the plan",
+            plan_edit_held,
+        ),
+        Step::Settle,
+        Step::Check(
+            "the hold is released once the plan shows the moved wall",
+            plan_edit_released,
+        ),
+        Step::Command(""),
+        Step::Command("move"),
+        Step::Command(""),
+        Step::Command("0,0"),
+        Step::Wait(1),
+        Step::Check("Move's preview is drawn over the plan", plan_preview_shown),
+        Step::Escape,
+        Step::Command("copy"),
+        Step::Command(""),
+        Step::Command("0,0"),
+        Step::Wait(1),
+        Step::Check("Copy's preview is drawn over the plan", plan_preview_shown),
+        Step::Escape,
+        Step::Command("rotate"),
+        Step::Command(""),
+        Step::Command("0,0"),
+        Step::Wait(1),
+        Step::Check(
+            "Rotate's preview is drawn over the plan",
+            plan_preview_shown,
+        ),
+        Step::Escape,
     ]
+}
+
+fn plan_select_wall(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let id = c
+        .doc
+        .state()
+        .objects
+        .last()
+        .map(|object| object.id)
+        .ok_or_else(|| "no wall to select".to_owned())?;
+    c.doc.select(&[id]);
+    Ok(format!("wall {id} selected"))
+}
+
+fn plan_gumball_at_wall(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let Some(gumball) = c.natural_gumball() else {
+        return verdict(false, "no gumball on the selected wall".to_owned());
+    };
+    let [x, y, _] = gumball.centre;
+    verdict(
+        (x - 2500.0).abs() < 1.0 && y.abs() < 200.0,
+        format!("gumball at ({x:.0}, {y:.0}); the wall's middle is (2500, 0)"),
+    )
+}
+
+fn plan_preview_shown(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let shown = c
+        .processor
+        .preview(&c.doc, Some([0.0, 500.0, 0.0]), "")
+        .len();
+    verdict(
+        shown > 0,
+        format!("{shown} preview curve(s) drawn over the plan while the command waits"),
+    )
 }
 
 fn plan_edit_held(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
