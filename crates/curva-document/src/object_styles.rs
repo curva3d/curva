@@ -25,6 +25,11 @@ pub struct ObjectStyle {
     /// deleted, so an object that refers to a layer by id never finds another layer under it.
     #[serde(default)]
     pub next_layer_id: u32,
+    /// The values the style holds besides its sizes and layers, keyed as the object's own inputs
+    /// (metres and degrees, as OPO has them). Files leave out an empty map, so a style with none
+    /// is written as it was before this field existed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
     /// Fields this version does not know, kept exactly as read. A kind this version does not know
     /// (such as a curtain wall from a newer version) keeps its own fields this way, so opening and
     /// saving the file again does not lose them.
@@ -89,6 +94,7 @@ mod tests {
             layers: vec![],
             next_layer_id: 0,
             extra: Default::default(),
+            values: Default::default(),
         };
         let json = serde_json::to_string(&style).expect("serialises");
         assert!(
@@ -111,6 +117,7 @@ mod tests {
             layers: vec![],
             next_layer_id: 0,
             extra: Default::default(),
+            values: Default::default(),
         }
     }
 
@@ -141,6 +148,7 @@ mod tests {
             ],
             next_layer_id: 4,
             extra: Default::default(),
+            values: Default::default(),
         };
         let mut doc = crate::Document::default();
         doc.set_object_styles(vec![wall.clone()]);

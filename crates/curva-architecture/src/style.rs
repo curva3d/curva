@@ -33,9 +33,12 @@
 //! ([`Styles::to_records`], [`Styles::from_records`]). Commands and the Insert dialog come later.
 
 use crate::wall_types::{WallLayer, total_thickness};
+use std::collections::BTreeMap;
 use std::fmt;
 
 mod records;
+#[cfg(test)]
+mod values_tests;
 
 /// The kinds of object a style can belong to. Each kind has its own styles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -143,6 +146,10 @@ pub struct Style {
     pub content: Content,
     /// The id the next layer added to this style gets. It only goes up, so ids are not reused.
     next_layer_id: u32,
+    /// Values the style holds besides its sizes and layers, keyed as the object's own inputs
+    /// (metres and degrees). Only an object of the same kind takes them, and only the ones it
+    /// asks for: the object's own values (its height, side, mount) are never taken from a style.
+    pub values: BTreeMap<String, serde_json::Value>,
 }
 
 /// Why a style change was refused.
@@ -267,6 +274,7 @@ impl Styles {
             name: name.to_owned(),
             content,
             next_layer_id,
+            values: BTreeMap::new(),
         });
         Ok(())
     }
@@ -318,6 +326,23 @@ impl Styles {
     }
 
     /// The sizes of style `name`, mutable. Refused for a style that holds layers.
+    /// Sets the values a style holds besides its sizes and layers, replacing any it held. An empty
+    /// map leaves none, and a file then leaves the field out.
+    ///
+    /// # Errors
+    ///
+    /// When no style of `kind` has `name`.
+    pub fn set_values(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        values: BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), Error> {
+        let at = self.index(kind, name)?;
+        self.styles[at].values = values;
+        Ok(())
+    }
+
     fn sizes_mut(&mut self, kind: Kind, name: &str) -> Result<&mut Vec<Size>, Error> {
         let at = self.index(kind, name)?;
         match &mut self.styles[at].content {
@@ -1181,6 +1206,7 @@ mod tests {
             layers: vec![],
             next_layer_id: 0,
             extra: Default::default(),
+            values: Default::default(),
         };
         assert_eq!(
             Styles::from_records(&[unknown]),
