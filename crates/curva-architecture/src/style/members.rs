@@ -84,7 +84,6 @@ impl Refresh {
 /// What the member `object` must change to follow `record`, its style, for `kind`.
 fn refresh_of(
     kind: &str,
-    styles: &[ObjectStyle],
     record: &ObjectStyle,
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
@@ -151,7 +150,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         let Some(record) = styles.iter().find(|s| s.kind == kind && s.name == style) else {
             continue;
         };
-        let refresh = refresh_of(kind, styles, record, object);
+        let refresh = refresh_of(kind, record, object);
         if refresh.is_empty() {
             continue;
         }
