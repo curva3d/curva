@@ -208,7 +208,7 @@ impl Processor {
     }
 
     /// Whether the running command is asking whether to overwrite a file another window or program
-    /// changed. A script or agent cannot answer that, so it is refused rather than asked (#1467).
+    /// changed. A script or agent cannot answer that, so it is refused rather than asked.
     #[must_use]
     pub fn waiting_on_overwrite_question(&self) -> bool {
         self.request()
