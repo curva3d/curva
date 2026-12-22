@@ -163,7 +163,11 @@ impl Curva {
     }
 
     /// One label for each measure that is there.
-    fn show_measures(&mut self, ui: &mut egui::Ui, measures: curva_architecture::measures::Measures) {
+    fn show_measures(
+        &mut self,
+        ui: &mut egui::Ui,
+        measures: curva_architecture::measures::Measures,
+    ) {
         let lines = [
             ("ui.properties.volume", measures.volume),
             ("ui.properties.length", measures.length),
