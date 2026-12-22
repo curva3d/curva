@@ -48,6 +48,7 @@ mod dots;
 mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
+mod focus_view;
 mod gestures;
 mod grid;
 mod grips;
@@ -529,6 +530,7 @@ impl Curva {
             .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
         self.view_frames(ui.ctx(), free);
+        self.rest_pointer(ui.ctx());
         if self.processor.take_typed_used() {
             self.typed.clear();
         }

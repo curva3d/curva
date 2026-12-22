@@ -97,14 +97,20 @@ impl Curva {
         if done.cancel {
             self.escape();
         }
-        if done.fold {
+        if done.fold && self.is_focused() {
+            self.focus_history(Some(false));
+        } else if done.fold {
             self.layout.command_folded = !self.layout.command_folded;
             self.save_layout();
         }
         self.command_keys(ui);
         if ui.input(|input| input.key_pressed(egui::Key::F2)) {
-            self.layout = self.layout.stretched(self.window_rect);
-            self.save_layout();
+            if self.is_focused() {
+                self.focus_history(None);
+            } else {
+                self.layout = self.layout.stretched(self.window_rect);
+                self.save_layout();
+            }
         }
     }
 

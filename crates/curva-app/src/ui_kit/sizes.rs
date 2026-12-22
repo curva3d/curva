@@ -164,7 +164,7 @@ pub(crate) const LAYER_DOT_ROOM: f32 = 2.0 * LAYER_DOT + CONTROL_PAD;
 pub(crate) const CORNER_WIDTH: f32 = 250.0;
 /// The view's buttons over that bar: how tall and wide theirs is, and the gap under it.
 pub(crate) const NAVIGATION_HEIGHT: f32 = ROW + 2.0 * NAVIGATION_PAD;
-pub(crate) const NAVIGATION_WIDTH: f32 = 3.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_WIDTH: f32 = 4.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PAD;
 pub(crate) const NAVIGATION_PAD: f32 = 6.0;
 pub(crate) const VIEW_BUTTON: f32 = 40.0;
 pub(crate) const CORNER_GAP: f32 = 8.0;

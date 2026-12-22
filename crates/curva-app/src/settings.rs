@@ -215,6 +215,7 @@ impl Curva {
     /// window, or to the front of the panel holding it.
     pub(crate) fn open_settings(&mut self, tab: SettingsTab) {
         self.settings_ui.settings_tab = tab;
+        self.show_panels_again();
         let window = self.window_rect;
         self.layout = self.layout.restored(layout::Piece::Settings, window);
         if let Some(panel) = self.layout.panel_of(layout::Piece::Settings)

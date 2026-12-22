@@ -327,6 +327,18 @@ pub(crate) fn extents(ink: &Ink<'_>) {
     ink.outline(&[(7.0, 7.0), (13.0, 7.0), (13.0, 13.0), (7.0, 13.0)]);
 }
 
+/// The window's four corners, round, for the Focus view.
+pub(crate) fn focus(ink: &Ink<'_>) {
+    for (x, dx) in [(2.5, 1.0), (17.5, -1.0)] {
+        for (y, dy) in [(2.5, 1.0), (17.5, -1.0)] {
+            ink.line((x + 5.0 * dx, y), (x + 2.0 * dx, y));
+            ink.line((x + 2.0 * dx, y), (x + 0.6 * dx, y + 0.6 * dy));
+            ink.line((x + 0.6 * dx, y + 0.6 * dy), (x, y + 2.0 * dy));
+            ink.line((x, y + 2.0 * dy), (x, y + 5.0 * dy));
+        }
+    }
+}
+
 /// A house, for the view as it started.
 pub(crate) fn home(ink: &Ink<'_>) {
     ink.line((1.5, 10.0), (10.0, 2.5));

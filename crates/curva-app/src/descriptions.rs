@@ -61,6 +61,7 @@ mod tests {
             "ui.panel.fold",
             "ui.panel.unfold",
             "ui.panels.show",
+            "ui.focus.done",
             "ui.osnap",
             "ui.snaps",
             "ui.filter",

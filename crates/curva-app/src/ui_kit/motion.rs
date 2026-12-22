@@ -17,6 +17,11 @@ pub(crate) const SLIDE_TIME: f32 = 0.2;
 
 // How long things stay, and how long the pointer waits.
 
+/// How long the pointer rests in the Focus view before it and the small bar fade, in seconds.
+pub(crate) const FOCUS_REST: f64 = 2.0;
+/// How long the Focus view shows what a command did, in seconds.
+pub(crate) const FOCUS_TOLD: f64 = 2.6;
+
 /// How long the command bar's opening lines glow, in seconds.
 pub(crate) const NOTICE_GLOW: f32 = 2.0;
 /// How long the glow and the note show after the path is copied, in seconds.

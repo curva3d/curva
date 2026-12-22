@@ -104,7 +104,7 @@ impl Curva {
 
     /// The button at the top right that brings the panels back.
     pub(super) fn show_panels_button(&mut self, ctx: &egui::Context, window: egui::Rect) {
-        if !self.frames.bare {
+        if !self.frames.bare || self.is_focused() {
             return;
         }
         let corner = window.right_top() + egui::vec2(-GAP, GAP);

@@ -128,6 +128,9 @@ impl Curva {
             return;
         }
         self.dividers(ctx, area);
+        if self.is_focused() {
+            return;
+        }
         for (pane, rect) in pane_rects(area, self.shown, self.drawn_split(ctx)) {
             let mut at = rect.min;
             if rect.min.x > area.min.x + 1.0 {

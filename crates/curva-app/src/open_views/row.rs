@@ -34,6 +34,13 @@ impl Curva {
     /// Draws the row where the command line is now, in a window whose panels leave `free`.
     pub(crate) fn open_views_row(&mut self, ctx: &egui::Context, free: egui::Rect) {
         self.follow_tabs();
+        let focused = self.is_focused();
+        let gone = ui_kit::glide(
+            ctx,
+            egui::Id::NULL.with("open views away"),
+            f32::from(u8::from(focused)),
+            ui_kit::SLIDE_TIME,
+        );
         let mut asked = None;
         ctx.input_mut(|input| {
             if input.consume_shortcut(&NEXT) {
@@ -42,7 +49,15 @@ impl Curva {
                 asked = Some(Asked::Step(-1));
             }
         });
+        if gone >= 1.0 {
+            // In the Focus view the keys still go through them.
+            if let Some(asked) = asked {
+                self.tabs_asked(asked);
+            }
+            return;
+        }
         let place = self.tabs_place(ctx, free);
+        let place = place.translate(egui::vec2(0.0, gone * VIEW_TABS_HEIGHT));
         let titles = self.tab_titles();
         let showing = self.open_views.showing;
         let on = titles.iter().position(|(id, ..)| *id == showing);

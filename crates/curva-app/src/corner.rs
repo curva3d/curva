@@ -14,7 +14,8 @@ pub(crate) const UNITS: [(Unit, &str); 4] = [
 ];
 
 /// What the buttons over the bar do, by the keys of their names.
-pub(crate) const VIEW_BUTTONS: [&str; 3] = ["ui.nav.orbit", "ui.nav.extents", "ui.nav.home"];
+pub(crate) const VIEW_BUTTONS: [&str; 4] =
+    ["ui.nav.orbit", "ui.nav.extents", "ui.nav.home", "ui.focus"];
 
 impl Curva {
     /// The display style, the unit and the version, with the view's buttons over them.
@@ -116,7 +117,7 @@ impl Curva {
         }
     }
 
-    /// Orbit, Zoom extents and Home, in a bar of their own over the one at `bar`.
+    /// Orbit, Zoom extents, Home and Focus view, in a bar of their own over the one at `bar`.
     fn view_buttons(&mut self, ctx: &egui::Context, bar: egui::Rect) {
         let place = egui::Rect::from_min_size(
             egui::pos2(
@@ -132,6 +133,7 @@ impl Curva {
             icons::panels::orbit as icons::panels::PanelIcon,
             icons::panels::extents,
             icons::panels::home,
+            icons::panels::focus,
         ];
         let buttons = VIEW_BUTTONS.into_iter().zip(icons).zip(about);
         let shown: Vec<egui::Response> =
@@ -145,7 +147,7 @@ impl Curva {
                     })
                     .collect()
             });
-        let [orbit, extents, home] = shown.as_slice() else {
+        let [orbit, extents, home, focus] = shown.as_slice() else {
             return;
         };
         let turned = orbit.drag_delta();
@@ -158,6 +160,9 @@ impl Curva {
         }
         if home.clicked() {
             self.view_home();
+        }
+        if focus.clicked() {
+            self.ask_focus(true);
         }
     }
 

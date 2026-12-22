@@ -206,6 +206,9 @@ impl Curva {
     /// goes. With nothing running and nothing typed the selection is cleared.
     pub(crate) fn escape(&mut self) {
         if !self.processor.is_running() && self.typed.is_empty() {
+            if self.doc.selection().is_empty() {
+                self.wake_focus();
+            }
             self.select_nothing();
         }
         self.typed.clear();

@@ -9,6 +9,9 @@ pub(crate) struct Frames {
     /// Whether the panels are out of the way (F12), all but the command line, the drawing aids and
     /// the corner.
     pub(crate) bare: bool,
+    /// The Focus view, while only the model shows, and whether it was asked for or asked to end.
+    pub(crate) focus: Option<crate::focus_view::FocusView>,
+    pub(crate) focus_asked: Option<bool>,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
     /// The command whose settings Properties shows.
@@ -144,9 +147,7 @@ impl Curva {
         ctx: &egui::Context,
         window: egui::Rect,
     ) -> (egui::Rect, egui::Rect) {
-        if ctx.input(|input| input.key_pressed(egui::Key::F12)) {
-            self.toggle_panels();
-        }
+        self.panel_keys(ctx);
         self.history_keys(ctx);
         self.window_rect = window;
         let full_window = window;
@@ -157,7 +158,8 @@ impl Curva {
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);
         }
-        let bare = self.frames.bare;
+        let focused = self.is_focused();
+        let bare = self.frames.bare || focused;
         let arranged = bare.then(|| self.layout.bare());
         let arranged = arranged.as_ref().unwrap_or(&self.layout);
         let (placed, mut free) = arranged.arrange(window);
@@ -187,7 +189,10 @@ impl Curva {
                 || self.frames.laid_out_in.replace(full_window) != Some(full_window),
         };
         for (panel, rect) in placed {
-            self.one_panel(ctx, panel, rect, &pass);
+            let typed_in = |place: &layout::Place| place.pieces.contains(&layout::Piece::Command);
+            if !(focused && self.layout.place(panel).is_some_and(typed_in)) {
+                self.one_panel(ctx, panel, rect, &pass);
+            }
         }
         // A resize is kept once its edge is let go.
         if pass.released && self.frames.resize_from.take().is_some() {
@@ -196,6 +201,10 @@ impl Curva {
         self.side_strips(ctx, window, bare);
         self.show_panels_button(ctx, full_window);
         self.open_views_row(ctx, free);
+        if focused {
+            self.focus_pieces(ctx, full_window);
+            return (full_window, full_window);
+        }
         // What a view frames stays clear of the open views' tabs too.
         let tabs = ui_kit::VIEW_TABS_HEIGHT + ui_kit::VIEW_TABS_GAP;
         let free = free.with_max_y((free.max.y - tabs).max(free.min.y));
@@ -220,7 +229,7 @@ impl Curva {
         let lift = ui_kit::glide(
             ctx,
             egui::Id::NULL.with("top bar slide"),
-            if self.frames.bare {
+            if self.frames.bare || self.is_focused() {
                 bar.max.y - window.min.y + SHADOW_ROOM
             } else {
                 0.0
@@ -244,8 +253,11 @@ impl Curva {
         let Some(place) = self.layout.place(panel).cloned() else {
             return;
         };
-        let bare = self.frames.bare;
-        let away = if bare {
+        let focused = self.is_focused();
+        let bare = self.frames.bare || focused;
+        let away = if focused {
+            true
+        } else if bare {
             self.layout.bare().place(panel).is_none_or(|p| p.hidden)
         } else {
             place.hidden || self.layout.is_tucked(&place)
@@ -272,7 +284,13 @@ impl Curva {
             } else {
                 0.0
             };
-            layout::slid(rect, edge, pass.edges, visible)
+            // The view's buttons stand over the corner, and leave with it.
+            let more = if focused && place.pieces.contains(&layout::Piece::Corner) {
+                ui_kit::CORNER_GAP + ui_kit::NAVIGATION_HEIGHT
+            } else {
+                0.0
+            };
+            layout::slid(rect, edge, pass.edges, visible).translate(egui::vec2(0.0, more))
         };
         // It follows the pointer at once, and finds its place gently when let go.
         let id = egui::Id::NULL.with(("panel place", panel));
@@ -539,6 +557,28 @@ impl Curva {
                 }
             });
         event
+    }
+
+    /// F12 hides the panels, brings them back, or leaves the Focus view; Shift+F12 goes into that
+    /// and out of it. Then the drawing aids' keys.
+    fn panel_keys(&mut self, ctx: &egui::Context) {
+        let (pressed, shift) =
+            ctx.input(|input| (input.key_pressed(egui::Key::F12), input.modifiers.shift));
+        if pressed && (shift || self.is_focused()) {
+            self.ask_focus(!self.is_focused());
+        } else if pressed {
+            self.toggle_panels();
+        }
+        self.aid_keys(ctx);
+        self.follow_focus(ctx);
+    }
+
+    /// Ends the Focus view and brings hidden panels back, for a panel that is asked for.
+    pub(crate) fn show_panels_again(&mut self) {
+        self.frames.bare = false;
+        if self.is_focused() {
+            self.ask_focus(false);
+        }
     }
 
     /// Hides the panels, or brings back those that were showing.

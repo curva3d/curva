@@ -157,7 +157,7 @@ impl Curva {
     }
 
     /// What each tab is called, with its icon.
-    fn tab_titles(&self) -> Vec<(u64, String, PanelIcon)> {
+    pub(crate) fn tab_titles(&self) -> Vec<(u64, String, PanelIcon)> {
         let title = |tab: &OpenView| match tab.shows {
             Shows::Sheet(id) => {
                 let index = self.doc.layouts().iter().position(|l| l.id == id)?;

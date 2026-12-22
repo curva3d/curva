@@ -128,7 +128,7 @@ impl Curva {
         chosen
     }
 
-    /// View: the panels to bring back, focus mode, and Zoom Extents.
+    /// View: the panels to bring back, Hide Panels, Focus View, and Zoom Extents.
     fn view_menu(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         for piece in SHOWN_PIECES.iter().copied() {
             let name = self.text.render(&Message::new(piece.name_key()));
@@ -141,6 +141,11 @@ impl Curva {
         let focus = self.text.render(&Message::new("ui.menu.focus"));
         if ui_kit::menu_item(ui, true, focus, Some("F12")).clicked() {
             self.toggle_panels();
+            ui.close();
+        }
+        let focus = self.text.render(&Message::new("ui.menu.focus_view"));
+        if ui_kit::menu_item(ui, true, focus, Some("Shift+F12")).clicked() {
+            self.ask_focus(true);
             ui.close();
         }
         let items: [(&str, &str, Option<&str>, bool); 1] =
