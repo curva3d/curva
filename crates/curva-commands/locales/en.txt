@@ -37,6 +37,7 @@ prompt.roofopening.roof = Pick the roof whose openings change, then closed curve
 prompt.roofopening.curves = Pick closed curves inside the roof; they become its openings
 prompt.roofopening.remove = Pick a point in the opening to remove
 prompt.roofslope.roofs = Pick the roofs whose slope changes, then type the Slope in degrees
+prompt.roofslope.slope = Type the slope in degrees, or Enter for the last one used
 prompt.roofexplode.roofs = Pick the roofs to explode into their solids
 prompt.roofsubtract.roof = Pick the roof to cut
 prompt.roofsubtract.cutters = Pick the solids to cut it with

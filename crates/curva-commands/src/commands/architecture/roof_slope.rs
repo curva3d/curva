@@ -5,7 +5,7 @@
 
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::roofs::{self, ROOF_TYPE};
 use curva_document::Shape;
 
@@ -26,14 +26,26 @@ impl Recipe for RoofChangeSlopeAngle {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.roofslope.roofs").offering(&[SLOPE])]
+        // The roofs first, then the slope: a selection made beforehand answers the first step
+        // at once, and the slope is still asked. Enter takes the last slope used.
+        vec![
+            StepDef::objects("prompt.roofslope.roofs"),
+            StepDef::number("prompt.roofslope.slope")
+                .remembered(SLOPE, roofs::DEFAULT_SLOPE)
+                .offering(&[SLOPE]),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.previewing {
             return Ok(Made::default());
         }
-        let slope = cx.number(SLOPE);
+        // A slope typed at the second step is the answer; Enter there leaves the last one used.
+        let slope = cx
+            .values
+            .get(1)
+            .and_then(Value::number)
+            .unwrap_or_else(|| cx.number(SLOPE));
         if !slope_ok(slope) {
             return Err(Message::new("error.roofslope.range"));
         }
