@@ -216,77 +216,78 @@ pub(super) enum Made3 {
 /// bounding rectangle gives the width, height and sill, and the wall nearest its middle holds it.
 /// A curve that is not closed or has no wall near is left. Curves that are not rectangles take
 /// their bounding rectangle: shaped openings wait for OPO (opo-format/library#153).
+/// The opening that a closed curve in a wall stands for, or `None` when the curve is not a closed
+/// one in reach of a wall, or is not a rectangle of some width and height.
+fn opening_of_curve(cx: &Context<'_>, id: u64, what: Made3, unit: f64) -> Option<Shape> {
+    let shape = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .map(|o| &o.shape)?;
+    if !shape
+        .curve()
+        .is_some_and(|c| c.is_closed().unwrap_or(false))
+    {
+        return None;
+    }
+    let (lo, hi) = shape.bounds()?;
+    let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, 0.0];
+    let pick = wall_near(cx.doc, middle, REACH / unit)?;
+    let base = cx
+        .doc
+        .opo_object(pick.wall)
+        .and_then(|o| o.inputs.get(PATH))
+        .and_then(|p| p.first())
+        .map_or(0.0, |p| p[2]);
+    let width = (hi[0] - lo[0]).hypot(hi[1] - lo[1]) * unit;
+    let height = (hi[2] - lo[2]) * unit;
+    if width <= 1.0 || height <= 1.0 {
+        return None;
+    }
+    let sill = (lo[2] - base) * unit;
+    let host = Host {
+        swing_flipped: !pick.left,
+        ..Host::new(pick.wall, pick.distance)
+    };
+    let (opo_type, kind) = match what {
+        Made3::Opening => (
+            OPENING_TYPE,
+            Kind::Opening(Shaped {
+                sill: Some(sill),
+                ..Shaped::default()
+            }),
+        ),
+        Made3::Window => (
+            WINDOW_TYPE,
+            Kind::Window(Shaped {
+                sill: Some(sill),
+                ..Shaped::default()
+            }),
+        ),
+        Made3::Door => (DOOR_TYPE, Kind::Door),
+    };
+    let mut object = OpoObject::new(opo_type).hosted(host);
+    object.values = DoorSize {
+        width: Some(width),
+        height: Some(height),
+        kind,
+        ..DoorSize::default()
+    }
+    .values();
+    Some(Shape::Opo(object))
+}
+
 pub(super) fn from_curves(cx: &Context<'_>, what: Made3) -> Result<Made, Message> {
     let unit = cx.doc.state().unit.millimetres();
     let mut add = Vec::new();
     let mut used = Vec::new();
     for &id in objects(cx, 0) {
-        let Some(shape) = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .map(|o| &o.shape)
-        else {
-            continue;
-        };
-        if !shape
-            .curve()
-            .is_some_and(|c| c.is_closed().unwrap_or(false))
-        {
-            continue;
+        if let Some(object) = opening_of_curve(cx, id, what, unit) {
+            add.push(object);
+            used.push(id);
         }
-        let Some((lo, hi)) = shape.bounds() else {
-            continue;
-        };
-        let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, 0.0];
-        let Some(pick) = wall_near(cx.doc, middle, REACH / unit) else {
-            continue;
-        };
-        let base = cx
-            .doc
-            .opo_object(pick.wall)
-            .and_then(|o| o.inputs.get(PATH))
-            .and_then(|p| p.first())
-            .map_or(0.0, |p| p[2]);
-        let width = (hi[0] - lo[0]).hypot(hi[1] - lo[1]) * unit;
-        let height = (hi[2] - lo[2]) * unit;
-        if width <= 1.0 || height <= 1.0 {
-            continue;
-        }
-        let sill = (lo[2] - base) * unit;
-        let host = Host {
-            swing_flipped: !pick.left,
-            ..Host::new(pick.wall, pick.distance)
-        };
-        let (opo_type, kind) = match what {
-            Made3::Opening => (
-                OPENING_TYPE,
-                Kind::Opening(Shaped {
-                    sill: Some(sill),
-                    ..Shaped::default()
-                }),
-            ),
-            Made3::Window => (
-                WINDOW_TYPE,
-                Kind::Window(Shaped {
-                    sill: Some(sill),
-                    ..Shaped::default()
-                }),
-            ),
-            Made3::Door => (DOOR_TYPE, Kind::Door),
-        };
-        let mut object = OpoObject::new(opo_type).hosted(host);
-        object.values = DoorSize {
-            width: Some(width),
-            height: Some(height),
-            kind,
-            ..DoorSize::default()
-        }
-        .values();
-        add.push(Shape::Opo(object));
-        used.push(id);
     }
     if add.is_empty() {
         return if objects(cx, 0).is_empty() {
