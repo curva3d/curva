@@ -130,6 +130,9 @@ fn trimmed_to(
     end: Point,
     traced: &[Point],
 ) -> Result<Curve, KernelError> {
+    if runs_the_whole_curve(whole, start, end) {
+        return Ok(whole.clone());
+    }
     let closed_edge = crate::gap(start, end) < 1e-9;
     let pieces = if closed_edge {
         whole.cut_at(&[start])?
@@ -164,6 +167,52 @@ fn trimmed_to(
         .filter(ends_match)
         .min_by(|a, b| off(a).total_cmp(&off(b)))
         .ok_or_else(|| KernelError("could not trim the edge's curve".to_owned()))
+}
+
+/// Whether `whole` already runs from one of the edge's ends to the other, so the edge is the
+/// whole curve and nothing needs cutting or sampling (#1349). A stretched sphere's seam — a
+/// rational quadratic from pole to pole — is the common case: it arrives as the record's own
+/// curve, and cutting and sampling it cost 13–17 ms every pointer move.
+fn runs_the_whole_curve(whole: &Curve, start: Point, end: Point) -> bool {
+    let Some((first, last)) = ends_of(whole) else {
+        return false;
+    };
+    let reach = 1e-6 * (1.0 + crate::gap(start, end));
+    let near = |a: Point, b: Point| crate::gap(a, b) < reach;
+    (near(first, start) && near(last, end)) || (near(first, end) && near(last, start))
+}
+
+/// The start and end of a curve whose ends can be read without working it out: a clamped NURBS
+/// begins and ends at its first and last control points (weights do not move them), an open
+/// interpolated curve or polyline at its first and last points. `None` for kinds whose ends
+/// are not held that way; those are trimmed the long way.
+fn ends_of(curve: &Curve) -> Option<(Point, Point)> {
+    match curve {
+        Curve::Nurbs {
+            degree,
+            knots,
+            points,
+            ..
+        } => clamped_ends(*degree, knots, points),
+        Curve::Interpolated { points, closed } | Curve::Polyline { points, closed } => {
+            let (first, last) = (*points.first()?, *points.last()?);
+            (!closed).then_some((first, last))
+        }
+        _ => None,
+    }
+}
+
+/// A NURBS curve's first and last control points when the knot vector clamps both ends and the
+/// curve has at least one span: the curve's own start and end.
+fn clamped_ends(degree: usize, knots: &[f64], points: &[Point]) -> Option<(Point, Point)> {
+    let count = points.len();
+    if degree == 0 || count <= degree || knots.len() != count + degree + 1 {
+        return None;
+    }
+    let (low, high) = (knots[0], knots[knots.len() - 1]);
+    let starts = knots[..=degree].iter().all(|k| *k == low) && knots[degree + 1] > low;
+    let ends = knots[count..].iter().all(|k| *k == high) && knots[count - 1] < high;
+    (starts && ends).then(|| (points[0], points[count - 1]))
 }
 impl Body {
     /// The body's edges as their exact curves (lines between their vertices, circles and
@@ -200,7 +249,63 @@ impl Body {
 #[cfg(test)]
 mod tests {
     use super::{exact_edge, meshed_run};
-    use crate::{Body, Curve, Similarity, gap};
+
+    /// #1349: a stretched sphere's seam is one rational quadratic from pole to pole; the edge
+    /// is that whole curve, so it comes back as the record's own curve, not cut or sampled.
+    #[test]
+    fn a_stretched_sphere_s_seam_edge_is_its_whole_record_curve() {
+        use solidcore_record::brep::Curve as RecordCurve;
+        let sphere = Body::sphere([0.0; 3], 10.0).unwrap();
+        for factor in [0.2, 0.4, 1.5] {
+            let body = sphere.stretched([0.0; 3], [0.0, 0.0, 1.0], factor).unwrap();
+            let record = body.record().unwrap();
+            let made = body.edge_curves().unwrap();
+            assert_eq!(made.len(), 1);
+            let RecordCurve::RationalSpline {
+                knots: record_knots,
+                homogeneous,
+            } = &record.edges[0].curve
+            else {
+                panic!("the seam is no longer a rational spline");
+            };
+            let Curve::Nurbs {
+                knots,
+                points,
+                weights,
+                ..
+            } = &made[0]
+            else {
+                panic!("the seam should stay a NURBS curve: {:?}", made[0]);
+            };
+            assert_eq!(knots, record_knots, "the record's knots, untouched");
+            let record_points: Vec<Point> = homogeneous
+                .iter()
+                .map(|h| [h[0] / h[3], h[1] / h[3], h[2] / h[3]])
+                .collect();
+            let record_weights: Vec<f64> = homogeneous.iter().map(|h| h[3]).collect();
+            for (a, b) in points.iter().zip(&record_points) {
+                assert!(gap(*a, *b) < 1e-12, "{a:?} against record {b:?}");
+            }
+            for (a, b) in weights.iter().zip(&record_weights) {
+                assert!((a - b).abs() < 1e-12, "weight {a} against record {b}");
+            }
+            // Pole to pole, through the equator at the sphere's own radius.
+            let pole = 10.0 * factor;
+            assert!(gap(points[0], [0.0, 0.0, -pole]) < 1e-9, "{:?}", points[0]);
+            assert!(
+                gap(points[points.len() - 1], [0.0, 0.0, pole]) < 1e-9,
+                "{:?}",
+                points[points.len() - 1]
+            );
+            let sampled = made[0].sample().unwrap();
+            let middle = sampled[sampled.len() / 2];
+            assert!(
+                gap(middle, [10.0, 0.0, 0.0]) < 1e-6,
+                "equator midpoint {middle:?}"
+            );
+        }
+    }
+    use crate::{Body, Curve, Point, Similarity, gap};
 
     /// The edges worked out from the copy's own placed record and mesh, as before #963.
     fn afresh(body: &Body) -> Vec<Curve> {
