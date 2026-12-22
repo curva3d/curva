@@ -48,8 +48,6 @@ pub(crate) fn kind_of(opo_type: &str) -> Kind {
 /// What an item does once it is chosen, after the object is selected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Run {
-    /// Only selects the object.
-    Select,
     /// Brings the Properties panel out, if it is closed or behind another tab.
     Panel,
     /// Runs this command.
@@ -130,15 +128,15 @@ struct Open {
 }
 
 fn press_id() -> egui::Id {
-    egui::Id::new("object menu press")
+    egui::Id::unique(("object-menu", "press"))
 }
 
 fn open_id() -> egui::Id {
-    egui::Id::new("object menu open")
+    egui::Id::unique(("object-menu", "open"))
 }
 
 fn items_id() -> egui::Id {
-    egui::Id::new("object menu items")
+    egui::Id::unique(("object-menu", "items"))
 }
 
 /// The object the open menu is for, if one is open.
@@ -243,7 +241,7 @@ impl Curva {
             .collect();
         let mut chosen: Option<Item> = None;
         let mut rects: Vec<(&'static str, egui::Rect)> = Vec::new();
-        let area = egui::Area::new(egui::Id::new("object menu panel"))
+        let area = egui::Area::new(egui::Id::unique(("object-menu", "panel")))
             .order(egui::Order::Foreground)
             .fixed_pos(open.at + egui::vec2(8.0, 8.0))
             .show(&ctx, |ui| {
@@ -266,7 +264,6 @@ impl Curva {
         if let Some(item) = chosen {
             self.doc.select(&[open.object]);
             match item.run {
-                Run::Select => {}
                 Run::Panel => self.open_piece(crate::layout::Piece::Properties),
                 Run::Command(command) => self.processor.submit(&mut self.doc, command),
             }
