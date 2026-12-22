@@ -53,6 +53,10 @@ pub struct State {
     /// entry shows its own camera. Undone with the layouts. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub detail_views: std::collections::BTreeMap<u64, u64>,
+    /// The viewpoint each saved view looks from, by the view's id (spec `layouts-and-views-panels.md`
+    /// §2.2); a view with no entry is a free camera. Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub view_viewpoints: std::collections::BTreeMap<u64, crate::viewpoints::Viewpoint>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -313,6 +317,7 @@ impl State {
             layout_folders,
             view_folders,
             detail_views,
+            view_viewpoints,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -342,6 +347,7 @@ impl State {
             && *layouts == other.layouts
             && *view_folders == other.view_folders
             && *detail_views == other.detail_views
+            && *view_viewpoints == other.view_viewpoints
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
@@ -428,6 +434,7 @@ impl Default for State {
             layout_folders: Vec::new(),
             view_folders: Vec::new(),
             detail_views: std::collections::BTreeMap::new(),
+            view_viewpoints: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

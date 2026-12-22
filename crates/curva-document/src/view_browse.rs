@@ -25,6 +25,9 @@ pub enum Grouping {
     Folder,
     /// By kind: Top, Front, Perspective and so on.
     Kind,
+    /// By level: the level a view's plan cut is on; views with no level, or whose level is gone,
+    /// are grouped apart.
+    Level,
 }
 
 impl Document {
@@ -45,10 +48,20 @@ impl Document {
         let key_of = |view: &SavedView| match by {
             Grouping::Folder => self.shown_folder(view).unwrap_or_default(),
             Grouping::Kind => view.kind.clone(),
+            Grouping::Level => self.level_name_of(view.id).map_or_else(
+                || {
+                    if self.viewpoint_gone(view.id) {
+                        "Level removed".to_owned()
+                    } else {
+                        "No level".to_owned()
+                    }
+                },
+                str::to_owned,
+            ),
         };
         let mut keys: Vec<String> = match by {
             Grouping::Folder => self.view_folders(),
-            Grouping::Kind => Vec::new(),
+            Grouping::Kind | Grouping::Level => Vec::new(),
         };
         for view in self.views() {
             let key = key_of(view);
@@ -56,7 +69,7 @@ impl Document {
                 keys.push(key);
             }
         }
-        if by == Grouping::Kind {
+        if by != Grouping::Folder {
             keys.sort_by_key(|k| k.to_lowercase());
         }
         // Views in no folder go last, as the spec's list of folders does.
