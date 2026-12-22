@@ -43,6 +43,7 @@ mod desktop;
 mod dots;
 mod file_dialogs;
 mod flat_space;
+mod furniture_grips;
 mod gestures;
 mod grid;
 mod grips;
