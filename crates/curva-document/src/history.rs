@@ -160,8 +160,11 @@ impl Document {
         self.refresh_ties();
     }
 
-    /// Remakes the objects made with History from the objects they follow.
-    fn refresh_curve_history(&mut self) {
+    /// Remembers the objects made with History as they are in a file just opened, so that opening
+    /// does not remake them: the stored results stand until an input changes (spec
+    /// `object-memory.md` §9).
+    pub(crate) fn remember_history_as_opened(&mut self) {
+        self.history_made.clear();
         for index in 0..self.state.objects.len() {
             let Some(recipe) = self.state.objects[index].recipe else {
                 continue;
@@ -171,16 +174,58 @@ impl Document {
                 .objects
                 .iter()
                 .find(|object| object.id == recipe.source())
-                .map(|object| object.shape.clone())
-                .filter(|shape| recipe.takes(shape));
-            match source {
-                None => std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None,
-                Some(shape) => {
-                    if let Some(made) = recipe.make(&shape) {
-                        std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
-                    }
-                }
+                .filter(|object| recipe.takes(&object.shape))
+                .cloned();
+            if let Some(source) = source {
+                let id = self.state.objects[index].id;
+                let made = std::sync::Arc::downgrade(&self.state.objects[index]);
+                self.history_made
+                    .insert(id, (std::sync::Arc::downgrade(&source), made));
             }
+        }
+    }
+
+    /// Remakes the objects made with History from the objects they follow, but only those whose
+    /// source or own copy is a different object from the one the last refresh left. Holding a
+    /// weak reference makes any later change to an object a new allocation, so "same allocation"
+    /// means "unchanged since" (#912).
+    fn refresh_curve_history(&mut self) {
+        self.history_made
+            .retain(|_, (_, made)| made.strong_count() > 0);
+        for index in 0..self.state.objects.len() {
+            let id = self.state.objects[index].id;
+            let Some(recipe) = self.state.objects[index].recipe else {
+                self.history_made.remove(&id);
+                continue;
+            };
+            let source = self
+                .state
+                .objects
+                .iter()
+                .find(|object| object.id == recipe.source())
+                .filter(|object| recipe.takes(&object.shape))
+                .cloned();
+            let Some(source) = source else {
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
+                self.history_made.remove(&id);
+                continue;
+            };
+            let current = &self.state.objects[index];
+            let unchanged = self.history_made.get(&id).is_some_and(|(from, made)| {
+                from.ptr_eq(&std::sync::Arc::downgrade(&source))
+                    && made.ptr_eq(&std::sync::Arc::downgrade(current))
+            });
+            if unchanged {
+                continue;
+            }
+            if let Some(made) = recipe.make(&source.shape) {
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
+            }
+            // A source that cannot give a result leaves the object as it was; its outcome is
+            // still remembered, since the same inputs give the same result.
+            let made = std::sync::Arc::downgrade(&self.state.objects[index]);
+            self.history_made
+                .insert(id, (std::sync::Arc::downgrade(&source), made));
         }
     }
 }
@@ -227,6 +272,90 @@ mod tests {
         doc.translate(&[source], [3.0, 1.0, 0.0]);
         doc.refresh_history();
         assert_eq!(start_of(&doc, child), [-4.0, 1.0, 0.0]);
+    }
+
+    /// Each object as it is now, held weakly so that a change to it shows as a new allocation.
+    fn snapshot(doc: &Document) -> Vec<std::sync::Weak<crate::Object>> {
+        doc.state()
+            .objects
+            .iter()
+            .map(std::sync::Arc::downgrade)
+            .collect()
+    }
+
+    /// How many objects are not the allocation the snapshot holds for them.
+    fn replaced(doc: &Document, before: &[std::sync::Weak<crate::Object>]) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .zip(before)
+            .filter(|(now, was)| !was.ptr_eq(&std::sync::Arc::downgrade(now)))
+            .count()
+    }
+
+    #[test]
+    fn a_refresh_remakes_only_what_changed() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let mut sources = Vec::new();
+        for i in 0..20 {
+            let x = f64::from(i) * 3.0;
+            let source = doc.add(Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap());
+            let child = doc.copy_transformed(&[source], &mirror())[0];
+            doc.record_recipe(
+                child,
+                Recipe::Mirror {
+                    source,
+                    change: mirror(),
+                },
+            );
+            sources.push(source);
+        }
+        doc.refresh_history();
+        let before = snapshot(&doc);
+        doc.refresh_history();
+        assert_eq!(
+            replaced(&doc, &before),
+            0,
+            "nothing changed, so nothing is remade"
+        );
+
+        // Moving one source changes it and the one mirror image that follows it, and no other.
+        let before = snapshot(&doc);
+        doc.translate(&[sources[7]], [0.0, 2.0, 0.0]);
+        doc.refresh_history();
+        assert_eq!(replaced(&doc, &before), 2);
+    }
+
+    #[test]
+    fn opening_a_file_keeps_stored_results_until_an_input_changes() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        // A stored result that the mirror of the source would not give today.
+        let child = doc.add(Curve::line([9.0, 9.0, 0.0], [10.0, 9.0, 0.0]).unwrap());
+        doc.record_recipe(
+            child,
+            Recipe::Mirror {
+                source,
+                change: mirror(),
+            },
+        );
+        let path = std::env::temp_dir().join(format!("curva-open-{}.curva", std::process::id()));
+        doc.save(&path).unwrap();
+        let mut opened = Document::open(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+
+        opened.refresh_history();
+        assert_eq!(
+            start_of(&opened, child),
+            [9.0, 9.0, 0.0],
+            "opening and refreshing must not change the stored result"
+        );
+
+        opened.translate(&[source], [0.0, 1.0, 0.0]);
+        opened.refresh_history();
+        assert_eq!(start_of(&opened, child), [-1.0, 1.0, 0.0]);
     }
 
     #[test]
