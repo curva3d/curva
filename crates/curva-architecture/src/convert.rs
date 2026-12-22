@@ -238,11 +238,17 @@ fn tidy(l: &Loop) -> Option<Loop> {
         return None;
     }
     let n = kept.len();
-    let twice_area: f64 = (0..n)
-        .map(|i| cross2(sub(kept[i], kept[0]), sub(kept[(i + 1) % n], kept[0])))
-        .sum();
+    // The area in 3D, so an upright outline (a door's cutter or lining) keeps its area too.
+    let mut area = [0.0_f64; 3];
+    for i in 0..n {
+        let (a, b) = (sub(kept[i], kept[0]), sub(kept[(i + 1) % n], kept[0]));
+        area[0] += a[1] * b[2] - a[2] * b[1];
+        area[1] += a[2] * b[0] - a[0] * b[2];
+        area[2] += a[0] * b[1] - a[1] * b[0];
+    }
+    let twice_area = len(area);
     let length: f64 = (0..n).map(|i| len(sub(kept[(i + 1) % n], kept[i]))).sum();
-    if twice_area.abs() <= HAIRLINE * length {
+    if twice_area <= HAIRLINE * length {
         return None;
     }
     if kept.len() == l.0.len() {
@@ -918,6 +924,18 @@ mod tests {
             [0.0, 1.0, 0.0],
         ]);
         assert_eq!(tidy(&l).expect("a square").0.len(), 4);
+    }
+
+    #[test]
+    fn an_upright_rectangle_keeps_its_area_and_its_corners() {
+        // A door's cutter stands in the XZ plane, so it has no area seen from above.
+        let l = Loop::polygon(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 2.0],
+            [0.0, 0.0, 2.0],
+        ]);
+        assert_eq!(tidy(&l).expect("an upright rectangle").0.len(), 4);
     }
 
     #[test]
