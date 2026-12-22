@@ -48,6 +48,9 @@ pub struct State {
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
+    /// The section lines (spec `layouts.md` §3); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
     /// The document's own annotation styles; empty means the standard ones for its unit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotation_styles: Vec<annotation::AnnotationStyle>,

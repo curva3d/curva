@@ -166,6 +166,7 @@ impl Curva {
         // What the rows look up about layers (a parent's visibility, lock and parent), without
         // copying the whole model every frame: that took most of a frame on large files.
         let state = curva_document::State {
+            section_lines: Vec::new(),
             layers: layers.to_vec(),
             ..curva_document::State::default()
         };

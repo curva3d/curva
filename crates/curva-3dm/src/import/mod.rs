@@ -124,6 +124,7 @@ fn unit_name(unit: u32) -> &'static str {
 pub fn open(model: &Model) -> (Document, Report) {
     let mut report = Report::default();
     let mut state = State {
+        section_lines: Vec::new(),
         layers: Vec::new(),
         next_layer: 0,
         ..State::default()
