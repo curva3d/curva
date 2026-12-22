@@ -20,7 +20,6 @@ pub mod members;
 pub mod settings;
 pub mod slabs;
 pub mod style;
-pub mod wall_insert;
 pub mod wall_style_picker;
 pub mod wall_types;
 pub mod walls;

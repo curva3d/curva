@@ -14,5 +14,8 @@ pub(super) fn wall_insert() -> Vec<Step> {
         Step::Click(Spot::Pane(VIEW, 0.40, 0.50), false),
         Step::Wait(2),
         Step::Picture("wall-insert.png"),
+        Step::Click(Spot::Pane(VIEW, 0.55, 0.50), false),
+        Step::Wait(2),
+        Step::Picture("wall-insert-preview.png"),
     ]
 }
