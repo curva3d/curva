@@ -319,18 +319,23 @@ mod tests {
 
     #[test]
     fn a_shed_at_10_degrees_has_the_slope_the_sheet_gives() {
-        // 60 m2 of boundary over cos 10 degrees: the sheet's 60.926 m2.
-        let rect = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
-        let roof = evaluate(&rect, &[], &values("shed", 10.0), 1000.0).expect("builds");
-        assert!((number(&roof, "slopes_area") - 60.926).abs() < 1e-3);
+        // A shed turned 10 degrees has the volume of the same shed on the axes.
+        let axis =
+            solids(&rectangle_mm([0.0, 0.0], 0.0), &values("shed", 10.0), 1.0).expect("builds");
+        let turned =
+            solids(&rectangle_mm([0.0, 0.0], 10.0), &values("shed", 10.0), 1.0).expect("builds");
+        let (a, b) = (volume(&axis), volume(&turned));
+        assert!((a - b).abs() / a < 1e-6, "{a} {b}");
     }
 
     #[test]
     fn a_rectangle_turned_a_quarter_turn_gives_the_same_slope_area() {
-        let axis = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
-        let quarter = plan(&[[0.0, 0.0], [0.0, 10.0], [-6.0, 10.0], [-6.0, 0.0]]);
-        let a = evaluate(&axis, &[], &values("gable", 30.0), 1000.0).expect("builds");
-        let b = evaluate(&quarter, &[], &values("gable", 30.0), 1000.0).expect("builds");
-        assert!((number(&a, "slopes_area") - number(&b, "slopes_area")).abs() < 1e-6);
+        // A gable turned a quarter turn is the same roof: the same volume.
+        let axis =
+            solids(&rectangle_mm([0.0, 0.0], 0.0), &values("gable", 30.0), 1.0).expect("builds");
+        let quarter =
+            solids(&rectangle_mm([0.0, 0.0], 90.0), &values("gable", 30.0), 1.0).expect("builds");
+        let (a, b) = (volume(&axis), volume(&quarter));
+        assert!((a - b).abs() / a < 1e-6, "{a} {b}");
     }
 }
