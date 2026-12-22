@@ -57,6 +57,52 @@ pub fn placed_sheet_kept(
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
     let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
     phase("fingerprint (ms)", &mut clock);
+    update_footprints(keeper, view, objects, &parts, &planned, &prints);
+    let stale: Vec<usize> = (0..objects.len())
+        .filter(|&i| planned[i])
+        .filter(|&i| {
+            !keeper
+                .get(view, objects[i].id)
+                .is_some_and(|(seen, _)| *seen == prints[i])
+        })
+        .collect();
+    #[cfg(test)]
+    MADE.with(|made| made.set(made.get() + stale.len()));
+    #[cfg(test)]
+    STALE_LOG.with(|log| log.borrow_mut().0 = stale.iter().map(|&i| objects[i].id).collect());
+    phase("stale lookup (ms)", &mut clock);
+    record("stale objects (count)", stale.len() as f64);
+    if !stale.is_empty() {
+        make_stale(
+            keeper, view, objects, &parts, compare, &stale, &prints, &mut clock,
+        );
+    }
+    let out = objects
+        .iter()
+        .enumerate()
+        .map(|(i, object)| {
+            if !planned[i] {
+                return None;
+            }
+            keeper
+                .get(view, object.id)
+                .and_then(|(_, placed)| placed.clone())
+        })
+        .collect();
+    phase("output (ms)", &mut clock);
+    out
+}
+
+/// Brings the kept store up to date with the objects. An object that left the sheet, or lost its
+/// plan, is dropped; one that moved or changed style is set again with its new footprint.
+fn update_footprints(
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
+    view: Viewpoint,
+    objects: &[&Object],
+    parts: &[Option<Parts>],
+    planned: &[bool],
+    prints: &[u128],
+) {
     let index: std::collections::HashMap<u64, usize> = objects
         .iter()
         .enumerate()
@@ -84,53 +130,36 @@ pub fn placed_sheet_kept(
             keeper.set(view, object.id, Some(footprint));
         }
     }
-    let stale: Vec<usize> = (0..objects.len())
-        .filter(|&i| planned[i])
-        .filter(|&i| {
-            !keeper
-                .get(view, objects[i].id)
-                .is_some_and(|(seen, _)| *seen == prints[i])
-        })
-        .collect();
-    #[cfg(test)]
-    MADE.with(|made| made.set(made.get() + stale.len()));
-    #[cfg(test)]
-    STALE_LOG.with(|log| log.borrow_mut().0 = stale.iter().map(|&i| objects[i].id).collect());
-    phase("stale lookup (ms)", &mut clock);
-    record("stale objects (count)", stale.len() as f64);
-    if !stale.is_empty() {
-        // Only the stale objects are made again. Every object's parts are built already, and they
-        // give the edges the joints are looked up in, so a neighbour that is not stale is only read.
-        // A neighbour whose result could change is stale itself, through its revisions.
-        let compared = compared_of(&parts, compare);
-        let (offsets, sheet_edges) = sheet_index(&parts, &compared);
-        let made: Vec<Option<Placed>> = stale
-            .iter()
-            .map(|&i| {
-                parts[i]
-                    .as_ref()
-                    .map(|part| placed_of(part, offsets[i], &sheet_edges))
-            })
-            .collect();
-        let sheet_ms = phase("sheet run (ms)", &mut clock);
-        record("objects made (count)", stale.len() as f64);
-        record("per object (ms)", sheet_ms / stale.len() as f64);
-        for (&i, placed) in stale.iter().zip(made) {
-            keeper.put(view, objects[i].id, (prints[i], placed));
-        }
-    }
-    let out = objects
+}
+
+/// Makes the stale objects again, all together, and puts each result in the store. Every object's
+/// parts are built already and give the edges the joints are looked up in, so a neighbour that is
+/// not stale is only read; a neighbour whose result could change is stale itself, through revisions.
+#[allow(clippy::too_many_arguments)]
+fn make_stale(
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
+    view: Viewpoint,
+    objects: &[&Object],
+    parts: &[Option<Parts>],
+    compare: &dyn Fn(&[Point]) -> bool,
+    stale: &[usize],
+    prints: &[u128],
+    clock: &mut std::time::Instant,
+) {
+    let compared = compared_of(parts, compare);
+    let (offsets, sheet_edges) = sheet_index(parts, &compared);
+    let made: Vec<Option<Placed>> = stale
         .iter()
-        .enumerate()
-        .map(|(i, object)| {
-            if !planned[i] {
-                return None;
-            }
-            keeper
-                .get(view, object.id)
-                .and_then(|(_, placed)| placed.clone())
+        .map(|&i| {
+            parts[i]
+                .as_ref()
+                .map(|part| placed_of(part, offsets[i], &sheet_edges))
         })
         .collect();
-    phase("output (ms)", &mut clock);
-    out
+    let sheet_ms = phase("sheet run (ms)", clock);
+    record("objects made (count)", stale.len() as f64);
+    record("per object (ms)", sheet_ms / stale.len() as f64);
+    for (&i, placed) in stale.iter().zip(made) {
+        keeper.put(view, objects[i].id, (prints[i], placed));
+    }
 }

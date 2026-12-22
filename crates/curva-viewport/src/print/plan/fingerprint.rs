@@ -184,26 +184,45 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash.word(1);
     hash.count(regions.len());
     for region in regions {
-        let PlanHatch {
-            loops,
-            layer,
-            level,
-            hatch,
-        } = region;
-        hash.count(loops.len());
-        for outline in loops {
-            hash_curve(&mut hash, outline);
-        }
-        hash.word(u64::from(*layer));
-        hash.word(match level {
-            Level::Low => 0,
-            Level::Medium => 1,
-            Level::High => 2,
-        });
-        let HatchDef { material, spec } = hatch;
-        hash.text(material);
-        hash_spec(&mut hash, spec);
+        hash_region(&mut hash, region);
     }
+    hash_samples(&mut hash, samples);
+    hash.count(lines.len());
+    for line in lines {
+        hash_curve(&mut hash, line);
+    }
+    hash.count(texts.len());
+    for text in texts {
+        hash_text(&mut hash, text);
+    }
+    hash.finish()
+}
+
+/// One region's loops, level, layer, material and hatch, in that order.
+fn hash_region(hash: &mut PlanHash, region: &PlanHatch) {
+    let PlanHatch {
+        loops,
+        layer,
+        level,
+        hatch,
+    } = region;
+    hash.count(loops.len());
+    for outline in loops {
+        hash_curve(hash, outline);
+    }
+    hash.word(u64::from(*layer));
+    hash.word(match level {
+        Level::Low => 0,
+        Level::Medium => 1,
+        Level::High => 2,
+    });
+    let HatchDef { material, spec } = hatch;
+    hash.text(material);
+    hash_spec(hash, spec);
+}
+
+/// Each object's sampled loops: whether each loop was sampled, and its points if so.
+fn hash_samples(hash: &mut PlanHash, samples: &[Vec<Option<Vec<Point>>>]) {
     hash.count(samples.len());
     for loops in samples {
         hash.count(loops.len());
@@ -217,42 +236,38 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
             }
         }
     }
-    hash.count(lines.len());
-    for line in lines {
-        hash_curve(&mut hash, line);
-    }
-    hash.count(texts.len());
-    for text in texts {
-        let Text {
-            content,
-            origin,
-            x,
-            y,
-            height,
-            font,
-            align,
-            style,
-        } = text;
-        hash.text(content);
-        hash.point(origin);
-        hash.point(x);
-        hash.point(y);
-        hash.number(*height);
-        match font {
-            None => hash.word(0),
-            Some(name) => {
-                hash.word(1);
-                hash.text(name);
-            }
+}
+
+/// One label: its text, its anchor and axes, its height, font, alignment and style.
+fn hash_text(hash: &mut PlanHash, text: &Text) {
+    let Text {
+        content,
+        origin,
+        x,
+        y,
+        height,
+        font,
+        align,
+        style,
+    } = text;
+    hash.text(content);
+    hash.point(origin);
+    hash.point(x);
+    hash.point(y);
+    hash.number(*height);
+    match font {
+        None => hash.word(0),
+        Some(name) => {
+            hash.word(1);
+            hash.text(name);
         }
-        hash.word(match align {
-            TextAlign::Left => 0,
-            TextAlign::Centre => 1,
-            TextAlign::Right => 2,
-        });
-        hash.word(*style);
     }
-    hash.finish()
+    hash.word(match align {
+        TextAlign::Left => 0,
+        TextAlign::Centre => 1,
+        TextAlign::Right => 2,
+    });
+    hash.word(*style);
 }
 
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it

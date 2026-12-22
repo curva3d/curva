@@ -50,20 +50,9 @@ pub(super) fn parts_of(
 ) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
-    let medium = plan.at(Level::Medium).ok()?;
-    // What the object shows on the shown level: its own plan, or the set seen from above on the
-    // level above it, or nothing. A stair's cut-through hatches show only on its own level.
     let object_level = level_of(object);
     let set = shown_on_plan(plan, object_level, shown, &state.levels);
-    let own_only = !plan.from_above.is_empty()
-        && shown.is_some()
-        && object_level.is_some()
-        && shown != object_level;
-    let hatches: Vec<PlanHatch> = if own_only {
-        Vec::new()
-    } else {
-        medium.hatches.iter().map(|h| (*h).clone()).collect()
-    };
+    let hatches = hatches_on(plan, object_level, shown)?;
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {
             Some(Shape::Curve(placed)) => Some(placed),
@@ -84,34 +73,7 @@ pub(super) fn parts_of(
         "place regions (ms)",
         placing.elapsed().as_secs_f64() * 1000.0,
     );
-    let sampling = std::time::Instant::now();
-    let key = sample_key(object.id, &regions);
-    let known = cached
-        .then(|| SAMPLES.with(|known| known.borrow().get(&key).cloned()))
-        .flatten();
-    let samples: Samples = match known {
-        Some(samples) => samples,
-        None => {
-            let samples: Samples = regions
-                .iter()
-                .map(|region| {
-                    region
-                        .loops
-                        .iter()
-                        .map(|outline| outline.sample().ok())
-                        .collect()
-                })
-                .collect();
-            if cached {
-                SAMPLES.with(|known| known.borrow_mut().insert(key, samples.clone()));
-            }
-            samples
-        }
-    };
-    add(
-        "sample outlines (ms)",
-        sampling.elapsed().as_secs_f64() * 1000.0,
-    );
+    let samples = sampled_loops(object.id, &regions, cached);
     let mut lines: Vec<Curve> = Vec::new();
     for curve in set
         .curves
@@ -140,6 +102,60 @@ pub(super) fn parts_of(
         lines,
         texts,
     })
+}
+
+/// The hatches an object shows on the shown level: its own plan, or nothing where a stair's
+/// cut-through hatches belong to another level. `None` for an object with no medium plan.
+fn hatches_on(
+    plan: &PlanData,
+    object_level: Option<u64>,
+    shown: Option<u64>,
+) -> Option<Vec<PlanHatch>> {
+    let medium = plan.at(Level::Medium).ok()?;
+    // What the object shows on the shown level: its own plan, or the set seen from above on the
+    // level above it, or nothing. A stair's cut-through hatches show only on its own level.
+    let own_only = !plan.from_above.is_empty()
+        && shown.is_some()
+        && object_level.is_some()
+        && shown != object_level;
+    Some(if own_only {
+        Vec::new()
+    } else {
+        medium.hatches.iter().map(|h| (*h).clone()).collect()
+    })
+}
+
+/// The sampled outlines of an object's placed regions, from the cache when `cached` and it is there.
+fn sampled_loops(id: u64, regions: &[PlanHatch], cached: bool) -> Samples {
+    let sampling = std::time::Instant::now();
+    let key = sample_key(id, regions);
+    let known = cached
+        .then(|| SAMPLES.with(|known| known.borrow().get(&key).cloned()))
+        .flatten();
+    let samples: Samples = match known {
+        Some(samples) => samples,
+        None => {
+            let samples: Samples = regions
+                .iter()
+                .map(|region| {
+                    region
+                        .loops
+                        .iter()
+                        .map(|outline| outline.sample().ok())
+                        .collect()
+                })
+                .collect();
+            if cached {
+                SAMPLES.with(|known| known.borrow_mut().insert(key, samples.clone()));
+            }
+            samples
+        }
+    };
+    add(
+        "sample outlines (ms)",
+        sampling.elapsed().as_secs_f64() * 1000.0,
+    );
+    samples
 }
 
 /// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
