@@ -419,4 +419,21 @@ mod tests {
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
     }
+
+    #[test]
+    fn a_shed_at_10_degrees_has_the_slope_the_sheet_gives() {
+        // 60 m2 of boundary over cos 10 degrees: the sheet's 60.926 m2.
+        let rect = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
+        let roof = evaluate(&rect, &[], &values("shed", 10.0), 1000.0).expect("builds");
+        assert!((number(&roof, "slopes_area") - 60.926).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_rectangle_turned_a_quarter_turn_gives_the_same_slope_area() {
+        let axis = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
+        let quarter = plan(&[[0.0, 0.0], [0.0, 10.0], [-6.0, 10.0], [-6.0, 0.0]]);
+        let a = evaluate(&axis, &[], &values("gable", 30.0), 1000.0).expect("builds");
+        let b = evaluate(&quarter, &[], &values("gable", 30.0), 1000.0).expect("builds");
+        assert!((number(&a, "slopes_area") - number(&b, "slopes_area")).abs() < 1e-6);
+    }
 }
