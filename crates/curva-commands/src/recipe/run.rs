@@ -471,7 +471,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UserText(tags) => {
                     for (index, pairs) in tags {
                         if let Some(&id) = added.get(index) {
-                            doc.set_user_text(id, &pairs);
+                            doc.add_user_text(id, &pairs);
                         }
                     }
                 }
