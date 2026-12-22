@@ -397,7 +397,7 @@ mod tests {
         );
         assert_eq!(doc.sheets_using_view(view_id), vec![layout]);
         assert_eq!(doc.details_on(layout).len(), 1);
-        // A view can sit on several sheets (the owner's answer of 26 November 2026): the panel
+        // A view can sit on several sheets: the panel
         // lists every one, and each detail shows the view.
         let other_sheet = doc.add_layout_sized(
             "A-103".to_owned(),
