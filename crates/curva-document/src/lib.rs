@@ -236,6 +236,9 @@ pub struct Document {
     work_origin: Point,
     /// The view being drawn in, which a new clipping plane cuts (#813). Not saved.
     drawing_in: Option<clipping::ClipView>,
+    /// The section view each pane took the cut of, by pane, so the pane cuts as the section does.
+    /// Not saved, and not part of undo.
+    pane_section_views: std::collections::BTreeMap<usize, u64>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
     /// For each object made with History: the source and the object as the last refresh left

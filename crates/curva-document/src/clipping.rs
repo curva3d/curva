@@ -171,6 +171,10 @@ impl Document {
             .find_map(|v| match v {
                 ClipView::View(id) => Some(id),
                 _ => None,
+            })
+            .or(match view {
+                ClipView::Viewport(pane) => self.pane_section_views.get(&pane).copied(),
+                _ => None,
             });
         if let Some(id) = section {
             cuts.extend(self.section_cut(id));
@@ -194,6 +198,7 @@ impl Document {
     /// Gives a pane the cut of a saved view: the pane cuts what the view cuts, and nothing more.
     /// Its own later edits change only the pane until the view is updated.
     pub fn pane_takes_view_cut(&mut self, view: u64, pane: usize) {
+        self.pane_section_views.insert(pane, view);
         let (pane, view) = (ClipView::Viewport(pane), ClipView::View(view));
         self.edit_cuts(|plane| {
             let cuts_view = plane.views.contains(&view);
