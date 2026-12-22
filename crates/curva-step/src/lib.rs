@@ -7,6 +7,7 @@
 use curva_document::formats::{Done, Format};
 use curva_document::{Document, Shape};
 use curva_kernel::step::{StepPart, StepSchema, write_step};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// STEP files, as the list holds them: written only, in the default schema.
@@ -46,7 +47,7 @@ pub fn write_step_file(
     schema: StepSchema,
 ) -> Result<String, String> {
     let mut parts = Vec::new();
-    let mut other = 0usize;
+    let mut other: BTreeMap<&'static str, usize> = BTreeMap::new();
     for object in &doc.state().objects {
         if only.is_some_and(|ids| !ids.contains(&object.id))
             || (only.is_none() && (object.space.is_some() || object.hidden))
@@ -58,12 +59,11 @@ pub fn write_step_file(
                 body,
                 name: (!object.name.is_empty()).then_some(object.name.as_str()),
             }),
-            Shape::Curve(_)
-            | Shape::Instance(_)
-            | Shape::Opo(_)
-            | Shape::Annotation(_)
-            | Shape::Mesh(_)
-            | Shape::SubD(_) => other += 1,
+            Shape::Curve(_) => count(&mut other, "curves"),
+            Shape::Instance(_) | Shape::Opo(_) => count(&mut other, "blocks and OPO objects"),
+            Shape::Annotation(_) => count(&mut other, "annotation"),
+            Shape::Mesh(_) => count(&mut other, "meshes"),
+            Shape::SubD(_) => count(&mut other, "SubDs"),
         }
     }
     if parts.is_empty() {
@@ -75,15 +75,29 @@ pub fn write_step_file(
     let partial = path.with_extension("partial");
     std::fs::write(&partial, file.text.as_bytes()).map_err(|e| e.to_string())?;
     std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
-    let left_out = other + file.left_out.len();
-    Ok(if left_out == 0 {
+    let refused = file.left_out.len();
+    let mut left_out: Vec<String> = other
+        .iter()
+        .map(|(kind, n)| format!("{n} {kind}"))
+        .collect();
+    if refused > 0 {
+        left_out.push(format!("{refused} surfaces and solids the kernel refused"));
+    }
+    Ok(if left_out.is_empty() {
         format!("{} surfaces and solids", file.written)
     } else {
+        // Say what was left out, so a file without it is never taken for a complete one (#1153).
         format!(
-            "{} surfaces and solids; {left_out} other objects left out",
-            file.written
+            "{} surfaces and solids; left out: {}",
+            file.written,
+            left_out.join(", ")
         )
     })
+}
+
+/// Counts one more object of `kind` left out of the file.
+fn count(other: &mut BTreeMap<&'static str, usize>, kind: &'static str) {
+    *other.entry(kind).or_default() += 1;
 }
 
 #[cfg(test)]
@@ -114,6 +128,22 @@ mod tests {
         write_step_file(&doc, Some(&[a]), &one, StepSchema::Ap214).unwrap();
         let text = std::fs::read_to_string(&one).unwrap();
         assert_eq!(text.matches("MANIFOLD_SOLID_BREP(").count(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn objects_a_step_file_cannot_hold_are_named_in_the_summary() {
+        use curva_kernel::Curve;
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let line = Curve::line([0.0; 3], [5.0, 0.0, 0.0]).unwrap();
+        doc.add_on(line.clone(), None);
+        doc.add_on(line, None);
+        let dir = std::env::temp_dir().join(format!("curva-step-named-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("named.stp");
+        let summary = write_step_file(&doc, None, &path, StepSchema::Ap214).unwrap();
+        assert_eq!(summary, "1 surfaces and solids; left out: 2 curves");
         std::fs::remove_dir_all(&dir).ok();
     }
 }
