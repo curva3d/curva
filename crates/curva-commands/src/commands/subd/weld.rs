@@ -55,6 +55,8 @@ impl<const WELD: bool> Recipe for Welding<WELD> {
             }
         }
         let mut made = Made::default();
+        let mut skipped = 0;
+        let mut first_error: Option<String> = None;
         for (id, edges) in picked {
             let Some(object) = cx.doc.state().objects.iter().find(|o| o.id == id) else {
                 continue;
@@ -65,8 +67,13 @@ impl<const WELD: bool> Recipe for Welding<WELD> {
                 } else {
                     mesh.with_edges_unwelded(&edges, cx.toggle(MODIFY_NORMALS))
                 };
-                if let Ok(changed) = changed {
-                    made.replace.push((id, Shape::Mesh(changed)));
+                match changed {
+                    Ok(changed) => made.replace.push((id, Shape::Mesh(changed))),
+                    // Kept, and reported below, rather than dropped without a word.
+                    Err(error) => {
+                        skipped += 1;
+                        first_error.get_or_insert(error.to_string());
+                    }
                 }
                 continue;
             }
@@ -78,16 +85,29 @@ impl<const WELD: bool> Recipe for Welding<WELD> {
             } else {
                 subd.unwelded(&edges)
             };
-            if let Ok(changed) = changed {
-                made.replace.push((id, Shape::SubD(changed)));
+            match changed {
+                Ok(changed) => made.replace.push((id, Shape::SubD(changed))),
+                Err(error) => {
+                    skipped += 1;
+                    first_error.get_or_insert(error.to_string());
+                }
             }
         }
         if made.replace.is_empty() {
-            return Err(Message::new(if WELD {
-                "error.weldedge_none"
-            } else {
-                "error.unweldedge_none"
-            }));
+            return Err(match first_error {
+                Some(error) => Message::with("error.geometry", vec![error]),
+                None => Message::new(if WELD {
+                    "error.weldedge_none"
+                } else {
+                    "error.unweldedge_none"
+                }),
+            });
+        }
+        if skipped > 0 {
+            made.message = Some(Message::with(
+                "done.weldedge_skipped",
+                vec![made.replace.len().to_string(), skipped.to_string()],
+            ));
         }
         Ok(made)
     }

@@ -41,6 +41,8 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
             }
         }
         let mut made = Made::default();
+        let mut skipped = 0;
+        let mut first_error: Option<String> = None;
         for (id, edges) in picked {
             let Some(object) = cx.doc.state().objects.iter().find(|o| o.id == id) else {
                 continue;
@@ -51,8 +53,13 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
                 } else {
                     mesh.with_edges_welded(&edges)
                 };
-                if let Ok(changed) = changed {
-                    made.replace.push((id, Shape::Mesh(changed)));
+                match changed {
+                    Ok(changed) => made.replace.push((id, Shape::Mesh(changed))),
+                    // Kept, and reported below, rather than dropped without a word.
+                    Err(error) => {
+                        skipped += 1;
+                        first_error.get_or_insert(error.to_string());
+                    }
                 }
                 continue;
             }
@@ -68,7 +75,17 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
         }
         let count = made.replace.len();
         if count == 0 {
-            return Err(Message::new("error.crease_none"));
+            return match first_error {
+                Some(error) => Err(Message::with("error.geometry", vec![error])),
+                None => Err(Message::new("error.crease_none")),
+            };
+        }
+        if skipped > 0 {
+            made.message = Some(Message::with(
+                "done.crease_skipped",
+                vec![count.to_string(), skipped.to_string()],
+            ));
+            return Ok(made);
         }
         let key = match (ADD, count) {
             (true, 1) => "done.crease_one",
