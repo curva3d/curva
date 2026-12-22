@@ -66,6 +66,10 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 7c | A print colour beside each layer's colour | Drawn faintly while it follows the layer's colour | It shows at a glance which layers print in another colour |
 | 7c | Column widths kept from before | They go back to the standard widths once | The columns are new, so the old widths no longer fit them |
 | 7e | One view on one layout, asking to duplicate or move | A view can sit on several layouts | The owner's own answer of 26 November 2026, which the plan had wrong |
+| 7e | One list of folders | "List by" in the plus lists the views by folder, kind or level | From the layouts work; a tall building has many plans, found quickest by level |
+| 7e | Deleting is an item in the menu | A layout, or a view that is on one, asks first and names what is on it. Keep is the main answer | The approved layouts spec asks once |
+| 7e | The plus makes a layout or a folder | It also makes one from a template and pastes a copied one; a template says so in its row and has no number | From the layouts work; a template is not a sheet of the set |
+| 7e | A view's drawing larger than its sheet | It takes the next smaller usual scale that fits, and says so | Nothing is cropped without a word |
 | 8 | A small tab hanging from the edge opens a side that is folded away | No tab: the arrow in its icons, or the icon of a panel | One way to do it, and nothing over the 3D view |
 | 8 | Opening a panel while everything is hidden with F12 | The other panels come back with it | Otherwise the panel asked for would stand alone, with no sign of the rest |
 | 8 | Focus view hides all but the model | The dividers between views stay, without the views' names, and the pointer keeps its signs while a command runs | Views can still be resized, and a command still shows what it waits for |
