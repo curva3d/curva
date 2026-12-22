@@ -30,6 +30,8 @@ pub(crate) struct Frames {
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
+    /// The door or window being slid along its wall, if any.
+    pub(crate) slide_drag: Option<crate::opening_slide::SlideDrag>,
     /// The wall height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
 }
