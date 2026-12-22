@@ -441,7 +441,7 @@ fn above_the_cut(state: &State, object: &Object, cut: f64) -> bool {
         return false;
     };
     let low = state
-        .instance_shapes(instance)
+        .instance_shapes(&instance)
         .iter()
         .filter_map(|(shape, _)| shape.bounds())
         .map(|(low, _)| low[2])
@@ -563,16 +563,11 @@ fn plan_marks_of(
     // An opening above the cut is drawn dashed, and clipped only by the planes that are not the
     // level plane, so it shows over the wall, which the cut leaves whole there.
     let above = above_the_cut(look.state, object, look.cut);
-    let kept = if above {
-        without_level_planes(look.cuts)
+    let (cuts, dashes) = if above {
+        let hidden = curva_document::Linetype::Hidden.pattern().to_vec();
+        (without_level_planes(look.cuts), hidden)
     } else {
-        Vec::new()
-    };
-    let cuts: &[PlaneCut] = if above { &kept } else { look.cuts };
-    let dashes = if above {
-        curva_document::Linetype::Hidden.pattern().to_vec()
-    } else {
-        style.dashes.clone()
+        (look.cuts.to_vec(), style.dashes.clone())
     };
     // Layer lines and cut outlines, each in its Paper weight.
     let layer_look = Style {
@@ -594,7 +589,7 @@ fn plan_marks_of(
     };
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
-            for piece in clipped_curve(line, cuts, None) {
+            for piece in clipped_curve(line, &cuts, None) {
                 for points in shape_lines(&Shape::Curve(piece)) {
                     push_lines(look.placing.line(&points), object.id, line_look, marks);
                 }
