@@ -65,7 +65,7 @@ else. Sizes are in points, at 100% interface size.
 | Plain list rows | 24 tall | 20 |
 | Inside a panel | 8 | 8 |
 | Between fields | 4 | 4 |
-| Side panel width | left 208, right 360. The inner edge drags: left 200 to 480, right 264 to 480; double-click resets | |
+| Side panel width | left 228, right 360. The inner edge drags: left 200 to 480, right 264 to 480; double-click resets | |
 | Collapsed strip | 44 wide, 32 buttons, 6 inside | |
 
 There is no title bar: the top row starts 14 below the window's top and carries the file's name and the window's
@@ -358,6 +358,13 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - **7a, the frame of the panel:** a title, fields, sections and two buttons at the foot. With nothing
   selected it shows the view's own settings. With several objects it counts them by kind and shows shared
   values, with "Varies" for the rest.
+- **Style** is the first field, with **Edit style** beside it, which opens the Styles panel (step 7d) on that style.
+- **While a command runs, Properties shows its settings.** They are the fields the finished object will have:
+  for a wall, Style with its thickness, Top, Height, Alignment, Flip, Offset, Base offset and Layer, then
+  Cancel and Done. A field shows its value alone ("3000", never "Height=3000"). Changing one changes the wall
+  being drawn at once. If another tab was in front, such as Layers, it comes back when the command ends,
+  unless the user changed tabs meanwhile. If the side is folded, Properties slides out beside the icons and
+  goes back after. No separate window opens. The command line keeps the same options.
 - **7b, memory:** "Made by", "Made from" and "Used by", once object memory exists (§5).
 - **Files:** `panels/properties.rs`, `panels/opo_properties.rs`, `ui_kit/form.rs`, `ui_kit/panel_parts.rs`.
 - **Tested:** every kind of object shows the fields it shows today. Changing a shared value changes every
@@ -388,6 +395,36 @@ that was a gap in the drawing, not a decision. The working test shows the whole 
   there. No name or linetype in the sample file is cut at 360 wide.
 - **Picture:** the working test, Layers.
 
+### Step 7d: Styles
+
+The look of the panel in `styles-panel.md` (#1420), whose rules and steps stand.
+
+- A floating panel, 330 wide, opened beside Properties by "Edit style", by a kind's style command or from the
+  View menu. It docks as a tab like any other and has a close button.
+- From the top: the kind, with Add, Duplicate and Delete; the list with each style's thickness or number of
+  sizes and how many objects use it; the chosen style.
+- **With layers** (wall, slab, roof): the section to scale with each material's hatch, "Outside" and "Inside" at its
+  ends ("Top" and "Bottom" lying flat), then a row for each layer: material, function, core, thickness.
+  Clicking a layer in the section picks its row. Under them: add, remove, move out, move in, and how many
+  objects follow the style.
+- **With sizes** (door, window, column, beam): a row for each size with how many objects are on it. The foot
+  says how many have their own size.
+- A thickness is typed in place. The model takes the new thickness over 250 ms, in one undo step.
+- Delete is faint while a style is in use, and says how many objects use it.
+- **Files:** those of `styles-panel.md`, and `ui_kit` for the section drawing.
+
+### Step 7e: Views
+
+One list. Viewpoints are not a tab of their own: they fold under the view they belong to, with their number
+beside its name. This is the coordinator's proposal, drawn for the owner to judge.
+
+- The search field, then a plus: save this view, save a viewpoint, new folder, new clone folder.
+- A row: the kind's icon, the name, the scale, and the sheet it is on, or a ring when it is on none.
+- **Clone folders** have their own icon and the number of levels. The window that makes one asks for a name, the
+  set-up view and the levels, and says what it will make. Right-click changes the levels, opens the set-up
+  view, or places each view on its own layout.
+- The data is #1402, #1424 and #1426.
+
 ### Step 8: collapsing and hiding panels
 
 ![Collapsed panels](ui-frame/collapsed.webp)
@@ -400,6 +437,29 @@ that was a gap in the drawing, not a decision. The working test shows the whole 
 - **Tested:** collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
   saved layout keeps a collapsed side.
 - **Picture:** `collapsed.webp`.
+
+### Step 8b: small windows and larger text
+
+- Under 1240 points wide, which is also what a larger interface size makes, the right side folds to icons by
+  itself and comes back when there is room. A side the user folded stays folded.
+- There, the command line is 400 wide, the version under "mm" goes, Workspaces shows its icon only, and the
+  file's name shortens. Everything else keeps its size. The least width is 1040.
+- A side panel that would reach the command line stops above it.
+- **Files:** `layout.rs`, `layout/arrange.rs`, `top_bar.rs`.
+- **Tested:** at 1040, 1240 and 1440 wide and at 115% nothing overlaps, and the window's buttons are inside.
+
+### Step 8c: Settings, Print and closing with changes
+
+These keep what they do today (`settings.rs`, `shortcut_settings.rs`, `panels/print.rs`, `close_prompt.rs`) and take the
+new look. Export and Import use the system's own file window, so there is nothing to draw.
+
+- **Settings:** the five tabs down the left, General, Interface, Shortcuts, AI Assistant and About; rows in rounded
+  groups, with segmented choices and switches. Interface size changes the window at once.
+- **Print:** the sheets to tick at the left with colour and destination under them, the page at the right with its
+  steps. The button says what it will do: "Save 2 sheets as PDF".
+- **Closing with changes:** one question and three buttons, in the order of the system: Save, Don't save, Cancel on
+  Windows; Don't Save apart at the left on a Mac; Cancel, Discard, Save on Linux.
+- Escape closes each of them, and Enter presses the filled button.
 
 ### Step 9: workspaces and changing the bar
 
@@ -451,6 +511,7 @@ These are not planned again here. This spec gives them their place and look.
 | Command settings panel, and dimensions you click and type into | The on-screen editing work (#1382, #1391, #1396) | It uses the fields of step 7 and the colours of step 1 |
 | Grabbing details on a sheet | The layouts work, under `layouts-and-views-panels.md` | Handles in the accent, as in `sheet.webp` |
 | Saved views and the Views panel | `layouts-and-views-panels.md` steps 1 and 5 (#1402, #1156) | Step 6a and the highlight in step 10 |
+| Styles | `styles-panel.md`, draft in #1420 | The styles, their use and their edits, for step 7d |
 | Object memory | `object-memory.md`, draft in #1395 | The maker, inputs and users of an object, for step 7b |
 
 Two things to settle with #1395, since the mockups and that draft differ. The mockups say "Make plain" where
