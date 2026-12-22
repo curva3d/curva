@@ -400,14 +400,7 @@ pub(crate) fn build_runs_on(
     let placements: Vec<Placement<'_, '_>> = placed
         .iter()
         .zip(&door_objects)
-        .map(|(p, object)| Placement {
-            object,
-            wall: p.wall,
-            at: p.insertion,
-            height: 0.0,
-            offset: 0.0,
-            width: None,
-        })
+        .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
         .collect();
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
@@ -958,14 +951,7 @@ mod straight_paths {
         let placements: Vec<Placement<'_, '_>> = placed
             .iter()
             .zip(&door_objects)
-            .map(|(p, object)| Placement {
-                object,
-                wall: p.wall,
-                at: p.insertion,
-                height: 0.0,
-                offset: 0.0,
-                width: None,
-            })
+            .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
             .collect();
         let refs: Vec<_> = walls.iter().collect();
         let scene =
