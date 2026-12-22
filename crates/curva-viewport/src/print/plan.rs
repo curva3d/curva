@@ -573,6 +573,7 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
             Some(Shape::Curve(placed)) => Some(placed),
             _ => None,
         };
+    let placing = std::time::Instant::now();
     let regions: Vec<PlanHatch> = hatches
         .iter()
         .map(|region| {
@@ -583,6 +584,11 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
             }
         })
         .collect();
+    add(
+        "place regions (ms)",
+        placing.elapsed().as_secs_f64() * 1000.0,
+    );
+    let sampling = std::time::Instant::now();
     let samples: Vec<Vec<Option<Vec<Point>>>> = regions
         .iter()
         .map(|region| {
@@ -593,6 +599,10 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
                 .collect()
         })
         .collect();
+    add(
+        "sample outlines (ms)",
+        sampling.elapsed().as_secs_f64() * 1000.0,
+    );
     let mut lines: Vec<Curve> = Vec::new();
     for curve in set
         .curves
@@ -660,7 +670,12 @@ fn placed_from_parts(
             })
         })
         .collect();
+    let indexing = std::time::Instant::now();
     let (offsets, sheet_edges) = sheet_index(&parts, &compared);
+    add(
+        "sheet index (ms)",
+        indexing.elapsed().as_secs_f64() * 1000.0,
+    );
     parts
         .into_iter()
         .zip(offsets)
@@ -716,9 +731,14 @@ fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<
     let mut cut_outlines: Vec<Curve> = Vec::new();
     for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
         for (outline, points) in region.loops.iter().zip(samples) {
+            let searching = std::time::Instant::now();
             let runs = points.as_ref().and_then(|points| {
                 open_runs(points, offset + index, &region.hatch.material, sheet_edges)
             });
+            add(
+                "joint search (ms)",
+                searching.elapsed().as_secs_f64() * 1000.0,
+            );
             match runs {
                 None => push_line(&mut cut_outlines, outline.clone()),
                 Some(runs) => {
@@ -1451,4 +1471,17 @@ mod joins {
         assert!(open_runs(&square(0.0), 0, "brick", &all).is_none());
         assert!(open_runs(&square(1.0), 1, "concrete", &all).is_none());
     }
+}
+
+/// Adds `value` to the phase `name`, when recording. A phase that happens once for each object is
+/// summed over them, so the total for the sheet is one line.
+fn add(name: &'static str, value: f64) {
+    PHASES.with(|phases| {
+        if let Some(list) = phases.borrow_mut().as_mut() {
+            match list.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, total)) => *total += value,
+                None => list.push((name, value)),
+            }
+        }
+    });
 }

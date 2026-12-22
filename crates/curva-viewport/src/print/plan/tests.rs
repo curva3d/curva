@@ -1490,3 +1490,25 @@ fn a_change_to_any_field_changes_the_fingerprint() {
         "no plan is not the same as a plan"
     );
 }
+
+#[test]
+fn the_kept_sheet_matches_the_full_run_when_a_join_appears_and_goes() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    let rect = |x0: f64| vec![[x0, 0.0, 0.0], [x0 + 1000.0, 1000.0, 0.0]];
+    let a = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(0.0)));
+    let b = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(1200.0)));
+    let c = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(2200.0)));
+    doc.refresh_history();
+    let ids = [a, b, c];
+    let mut keeper = ShapeKeeper::new(1000.0);
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves against a: a join appears, and a's result must show it.
+    set_input(&mut doc, b, "rect", rect(1000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves away from a: the join goes, and a's result must lose it.
+    set_input(&mut doc, b, "rect", rect(5000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+}
