@@ -1,11 +1,11 @@
 //! Leaning a selected curtain wall's top, by a grip over the top of its middle.
 //!
 //! Dragging the grip across the wall leans the top: the glazing's `lean` value, in degrees, takes
-//! the angle the top's offset makes over the wall's height. The lean is towards the front, which
-//! is the left of the path as one walks along it. A drag moves the grip by the pointer's movement
-//! across the wall; a typed number sets the lean in degrees while the grip is held; Backspace
-//! removes a character. Release commits the lean as one undo step, and Escape ends the drag and
-//! leaves the lean where it was.
+//! the angle the top's offset makes over the wall's height. The lean is towards the front, which is
+//! the right of the path (the outside) as one walks along it. A drag moves the grip by the
+//! pointer's movement across the wall; a typed number sets the lean in degrees while the grip is
+//! held; Backspace removes a character. Release commits the lean as one undo step, and Escape ends
+//! the drag and leaves the lean where it was.
 
 use crate::*;
 use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT};
@@ -37,7 +37,7 @@ pub(crate) struct LeanDrag {
 struct LeanFrame {
     /// The middle of the base line.
     mid: Point,
-    /// The front, in plan: the left of the path, as a unit vector.
+    /// The front, in plan: the right of the path, which is the outside, as a unit vector.
     normal: [f64; 2],
     height: f64,
     lean: f64,
@@ -127,7 +127,7 @@ fn lean_frame(doc: &Document, id: u64) -> Option<LeanFrame> {
             (a[1] + b[1]) / 2.0,
             (a[2] + b[2]) / 2.0,
         ],
-        normal: [-uy, ux],
+        normal: [uy, -ux],
         height,
         lean,
     })
@@ -338,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn the_front_is_the_left_of_the_path_and_the_lean_is_read_from_the_wall() {
+    fn the_front_is_the_right_of_the_path_and_the_lean_is_read_from_the_wall() {
         let mut doc = Document::default();
         let id = curtain(&mut doc, 10.0);
         let frame = lean_frame(&doc, id).expect("a curtain wall with a path and height");
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(
             frame.normal,
             [0.0, 1.0],
-            "the path runs along +x: its left is +y"
+            "the path runs along +x: its right is -y"
         );
         assert_eq!(frame.height, 3000.0);
         assert_eq!(frame.lean, 10.0);
