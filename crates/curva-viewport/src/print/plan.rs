@@ -572,11 +572,36 @@ mod joins {
         assert!(!has_piece(&runs, [5.1, -0.1, 0.0], [4.9, 0.1, 0.0]));
         assert!(has_piece(&runs, [4.9, 0.1, 0.0], [0.0, 0.1, 0.0]));
         // The bottom edge stays where it is outside the vertical wall.
-        assert!(has_piece(&runs, [0.0, -0.1, 0.0], [4.9, -0.1, 0.0]));
+        // Its end is where the vertical wall's edge meets it: 4.9 up to rounding, within the tolerance.
+        let near = |p: Point, q: Point| (0..3).all(|i| (p[i] - q[i]).abs() < COLLINEAR_TOLERANCE);
+        assert!(runs.iter().any(|run| run
+            .windows(2)
+            .any(|w| near(w[0], [0.0, -0.1, 0.0]) && near(w[1], [4.9, -0.1, 0.0]))));
         // The vertical wall's inner side, inside the horizontal one, is gone too.
         let runs = open_runs(&up, 1, "brick", &all).expect("a shared part");
         assert!(!has_piece(&runs, [4.9, 0.1, 0.0], [4.9, -0.1, 0.0]));
         assert!(has_piece(&runs, [5.1, 3.0, 0.0], [4.9, 3.0, 0.0]));
+    }
+
+    #[test]
+    fn an_l_of_two_materials_keeps_the_line_at_its_mitre() {
+        // The same mitred corner, the vertical wall of another material: the mitre stays an outline,
+        // since the joint is between materials.
+        let across = vec![
+            [0.0, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [4.9, 0.1, 0.0],
+            [0.0, 0.1, 0.0],
+        ];
+        let up = vec![
+            [4.9, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [5.1, 3.0, 0.0],
+            [4.9, 3.0, 0.0],
+        ];
+        let all = edges(&[("brick", across.clone()), ("concrete", up.clone())]);
+        assert!(open_runs(&across, 0, "brick", &all).is_none());
+        assert!(open_runs(&up, 1, "concrete", &all).is_none());
     }
 
     #[test]
