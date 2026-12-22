@@ -10,6 +10,7 @@ use curva_document::Document;
 use curva_document::Shape;
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
 use opo_engine::Parameter;
 use serde_json::{Map, Value};
@@ -189,18 +190,60 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         [0.0, 0.0, 1.0, 0.0],
         [base[0], base[1], base[2], 1.0],
     ];
-    let shapes = solids_of(&object.opo_type, &object.values, unit)?
+    let bodies = solids_of(&object.opo_type, &object.values, unit)?
         .into_iter()
-        .map(|body| body.transformed(place).map(Shape::Body).map_err(failed))
+        .map(|body| body.transformed(place).map_err(failed))
         .collect::<Result<Vec<_>, _>>()?;
+    let plan = plan_of(&bodies, base[2], unit);
+    let shapes = bodies.into_iter().map(Shape::Body).collect();
     Ok(Rebuilt {
         object: id,
         key: format!("furniture {id}"),
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(plan),
     })
+}
+
+/// The plan's cut height above a piece's base, in millimetres.
+const PLAN_CUT_MM: f64 = 1200.0;
+
+/// A piece's plan lines, in the model: where a solid is cut by the plan's cut height, its cut
+/// (`Cut`) at that height; where it lies wholly below, its outline seen from above (`Below`),
+/// drawn in full; a solid wholly above is not drawn. `base_z` is the piece's base height and
+/// `unit` the model's unit in millimetres.
+fn plan_of(bodies: &[Body], base_z: f64, unit: f64) -> PlanData {
+    let cut = base_z + PLAN_CUT_MM / unit;
+    let mut curves = Vec::new();
+    for body in bodies {
+        let Ok((lo, hi)) = body.bounds() else {
+            continue;
+        };
+        if lo[2] >= cut {
+            continue;
+        }
+        let made = if hi[2] > cut {
+            body.section([0.0, 0.0, cut], [0.0, 0.0, 1.0])
+                .map(|lines| (lines, PlanRole::Cut))
+        } else {
+            body.silhouette([0.0, 0.0, 1.0])
+                .map(|lines| (lines, PlanRole::Below))
+        };
+        if let Ok((lines, role)) = made {
+            curves.extend(lines.into_iter().map(|curve| PlanCurve {
+                curve,
+                role,
+                category: "furniture".to_owned(),
+                level: Level::Medium,
+                hatch: None,
+            }));
+        }
+    }
+    PlanData {
+        curves,
+        ..PlanData::default()
+    }
 }
 
 #[cfg(test)]
@@ -232,6 +275,20 @@ mod tests {
             assert!(!made.is_empty(), "{name} made no solids");
         }
         assert!(solids("tree", 1.0).unwrap().is_none());
+    }
+
+    /// A chair in plan has lines: a chair lower than the cut height is drawn in full, as its
+    /// outline seen from above.
+    #[test]
+    fn a_chair_has_plan_lines() {
+        let bodies = solids_of("furniture-chair", &Map::new(), 1.0).unwrap();
+        let plan = plan_of(&bodies, 0.0, 1.0);
+        assert!(!plan.curves.is_empty());
+        assert!(
+            plan.curves
+                .iter()
+                .all(|c| c.role == PlanRole::Below || c.role == PlanRole::Cut)
+        );
     }
 
     /// A chair placed in a document is an OPO object of its type, built where it was placed.
