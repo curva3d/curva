@@ -140,9 +140,7 @@ mod tests {
         styles
             .create(Kind::Wall, "Brick", layers())
             .expect("a style");
-        styles
-            .create(Kind::Slab, "Oak", layers())
-            .expect("a style");
+        styles.create(Kind::Slab, "Oak", layers()).expect("a style");
         styles
             .create(Kind::Column, "Steel", sizes())
             .expect("a style");
@@ -152,7 +150,11 @@ mod tests {
     #[test]
     fn the_list_shows_only_the_kind_with_its_users_and_marks_the_built_in_style() {
         let styles = styles();
-        let rows = list(&styles, Kind::Wall, |name| if name == "Brick" { 2 } else { 0 });
+        let rows = list(
+            &styles,
+            Kind::Wall,
+            |name| if name == "Brick" { 2 } else { 0 },
+        );
         assert_eq!(
             rows,
             vec![
@@ -173,8 +175,14 @@ mod tests {
     #[test]
     fn a_duplicate_gets_a_free_name_and_the_next_one_after_it() {
         let mut styles = styles();
-        assert_eq!(duplicate(&mut styles, Kind::Wall, "Brick"), Ok("Brick (2)".into()));
-        assert_eq!(duplicate(&mut styles, Kind::Wall, "Brick"), Ok("Brick (3)".into()));
+        assert_eq!(
+            duplicate(&mut styles, Kind::Wall, "Brick"),
+            Ok("Brick (2)".into())
+        );
+        assert_eq!(
+            duplicate(&mut styles, Kind::Wall, "Brick"),
+            Ok("Brick (3)".into())
+        );
         assert!(styles.get(Kind::Wall, "Brick (3)").is_some());
     }
 
