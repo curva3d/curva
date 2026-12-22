@@ -318,6 +318,7 @@ impl Curva {
         pane: usize,
         size: [f64; 2],
         height: f64,
+        avoid: Point,
     ) -> Option<Point> {
         let pos = ui.input(|i| i.pointer.interact_pos())?;
         let local = pos - response.rect.min;
@@ -325,9 +326,19 @@ impl Curva {
             origin: [0.0, 0.0, height],
             ..CPlane::WORLD_XY
         };
-        self.panes[pane]
-            .camera
-            .plane_point([f64::from(local.x), f64::from(local.y)], size, &level)
+        let cursor = [f64::from(local.x), f64::from(local.y)];
+        // The scene's own snap first, as the settings have it on; Alt turns it off. A snap onto the
+        // corner being dragged is not taken, or that corner would hold itself in place.
+        let snapping = !ui.input(|i| i.modifiers.alt);
+        if snapping
+            && let Some(hit) =
+                self.outlines
+                    .snap(&self.panes[pane].camera, cursor, size, &self.snaps, None)
+            && (hit.point[0] - avoid[0]).hypot(hit.point[1] - avoid[1]) >= 1.0
+        {
+            return Some(hit.point);
+        }
+        self.panes[pane].camera.plane_point(cursor, size, &level)
     }
 
     /// Wall editing in a pane: a press on a corner starts a drag that ends in a commit; Esc
@@ -345,7 +356,7 @@ impl Curva {
                 drag.cancel();
                 return true;
             }
-            if let Some(at) = self.point_under(ui, response, pane, size, drag.from[2]) {
+            if let Some(at) = self.point_under(ui, response, pane, size, drag.from[2], drag.from) {
                 drag.drag_to(at);
             }
             if response.drag_stopped() {

@@ -29,6 +29,8 @@ pub(crate) struct Frames {
     pub(crate) wall_tab: Option<super::wall_insert::WallTab>,
     /// The selected wall dimension being typed in, if any.
     pub(crate) dimension_edit: Option<crate::wall_dimensions::DimEdit>,
+    /// The wall height grip being dragged, if any.
+    pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
 }
 
 /// What happened to a panel this frame.

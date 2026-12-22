@@ -89,6 +89,7 @@ mod updates;
 mod viewports;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
 
 #[allow(clippy::wildcard_imports)]
 use {
