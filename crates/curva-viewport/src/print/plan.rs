@@ -1198,6 +1198,19 @@ fn opo_line(family: &LineFamily) -> OpoLine {
 #[cfg(test)]
 mod tests;
 
+/// Adds `value` to the phase `name`, when recording. A phase that happens once for each object is
+/// summed over them, so the total for the sheet is one line.
+fn add(name: &'static str, value: f64) {
+    PHASES.with(|phases| {
+        if let Some(list) = phases.borrow_mut().as_mut() {
+            match list.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, total)) => *total += value,
+                None => list.push((name, value)),
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod joins {
     use super::*;
@@ -1475,17 +1488,4 @@ mod joins {
         assert!(open_runs(&square(0.0), 0, "brick", &all).is_none());
         assert!(open_runs(&square(1.0), 1, "concrete", &all).is_none());
     }
-}
-
-/// Adds `value` to the phase `name`, when recording. A phase that happens once for each object is
-/// summed over them, so the total for the sheet is one line.
-fn add(name: &'static str, value: f64) {
-    PHASES.with(|phases| {
-        if let Some(list) = phases.borrow_mut().as_mut() {
-            match list.iter_mut().find(|(known, _)| *known == name) {
-                Some((_, total)) => *total += value,
-                None => list.push((name, value)),
-            }
-        }
-    });
 }

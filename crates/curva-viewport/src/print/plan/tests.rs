@@ -1435,7 +1435,8 @@ fn parts_with_every_field() -> Parts {
 fn a_change_to_any_field_changes_the_fingerprint() {
     use curva_document::annotation::TextAlign;
     let base = fingerprint(&Some(parts_with_every_field()));
-    let changes: &[(&str, fn(&mut Parts))] = &[
+    type Change = fn(&mut Parts);
+    let changes: &[(&str, Change)] = &[
         ("hatch material", |p| {
             p.regions[0].hatch.material = "brick".to_owned()
         }),
