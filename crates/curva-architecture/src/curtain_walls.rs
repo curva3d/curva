@@ -312,6 +312,26 @@ pub fn style_profile(styles: &[ObjectStyle], name: &str) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// The spacing a curtain wall's style gives, in millimetres: across (its `module`) and up (its
+/// `row_size`), each where the style holds it. Used when the person did not type the option.
+#[must_use]
+pub fn style_spacing(styles: &[ObjectStyle], name: &str) -> (Option<f64>, Option<f64>) {
+    let Some(style) = styles
+        .iter()
+        .find(|style| style.kind == STYLE_KIND && style.name == name)
+    else {
+        return (None, None);
+    };
+    let mm = |key: &str| {
+        style
+            .values
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|metres| metres * MM)
+    };
+    (mm("module"), mm("row_size"))
+}
+
 /// The values a curtain wall is built from: its own, and where it has none of a profile input,
 /// its style's. The wall's own values (height, alignment, spacing) are never taken from a style.
 #[must_use]
@@ -460,6 +480,25 @@ mod tests {
             extra: Default::default(),
             values: std::collections::BTreeMap::from([("mullion_width".to_owned(), json!(width))]),
         }
+    }
+
+    #[test]
+    fn a_style_gives_its_spacing_in_millimetres() {
+        let style = ObjectStyle {
+            kind: STYLE_KIND.into(),
+            name: "Wide".into(),
+            sizes: Default::default(),
+            layers: Default::default(),
+            next_layer_id: Default::default(),
+            extra: Default::default(),
+            values: std::collections::BTreeMap::from([
+                ("module".to_owned(), json!(2.0)),
+                ("row_size".to_owned(), json!(1.5)),
+            ]),
+        };
+        let styles = [style];
+        assert_eq!(style_spacing(&styles, "Wide"), (Some(2000.0), Some(1500.0)));
+        assert_eq!(style_spacing(&styles, "Missing"), (None, None));
     }
 
     #[test]

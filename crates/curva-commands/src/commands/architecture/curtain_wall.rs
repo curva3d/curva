@@ -11,7 +11,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_po
 use curva_architecture::curtain_walls::{self, ALIGNMENT, CURTAIN_TYPE, HEIGHT};
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH, StyleRef};
-use curva_document::{Document, Shape};
+use curva_document::{Document, ObjectStyle, Shape};
 use curva_kernel::Point;
 
 /// The alignments, as the command lists them.
@@ -82,9 +82,9 @@ impl Recipe for CurtainWall {
             points.iter_mut().for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
-        // The frame profiles the style gives, where the settings do not; the solids are built from them.
         let style = cx.name(STYLE);
+        let values = settings(cx, unit, cx.doc.object_styles(), &style);
+        // The frame profiles the style gives, where the settings do not; the solids are built from them.
         let mut built = values.clone();
         for (key, value) in curtain_walls::style_profile(cx.doc.object_styles(), &style) {
             built.entry(key).or_insert(value);
@@ -119,14 +119,31 @@ impl Recipe for CurtainWall {
 }
 
 /// The settings the options ask for: the alignment, the glass offset, the height and the mullion
-/// spacing across and up, in millimetres.
-fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
+/// spacing across and up, in millimetres. A spacing the person typed wins; otherwise the style's,
+/// where it holds one; otherwise the default.
+fn settings(
+    cx: &Context<'_>,
+    unit: f64,
+    styles: &[ObjectStyle],
+    style: &str,
+) -> curva_architecture::slabs::Values {
+    let (module, row) = curtain_walls::style_spacing(styles, style);
+    let across = if cx.typed(ACROSS) {
+        cx.number(ACROSS) * unit
+    } else {
+        module.unwrap_or(cx.number(ACROSS) * unit)
+    };
+    let up = if cx.typed(UP) {
+        cx.number(UP) * unit
+    } else {
+        row.unwrap_or(cx.number(UP) * unit)
+    };
     curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
-        cx.number(ACROSS) * unit,
-        cx.number(UP) * unit,
+        across,
+        up,
     )
 }
 
