@@ -6,9 +6,7 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
-use curva_architecture::wall_types::{
-    total_thickness, wall_type_layers, wall_type_values, wall_types,
-};
+use curva_architecture::wall_types::{wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, WALL_TYPE, WallSettings};
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Document;
