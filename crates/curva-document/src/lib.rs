@@ -21,6 +21,7 @@ pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod layers;
 mod live;
 mod migrate;
+mod package;
 pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod clipping;
@@ -198,6 +199,10 @@ pub struct Document {
     drawing_in: Option<clipping::ClipView>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
+    /// For each object made with History: the source and the object as the last refresh left
+    /// them, so a refresh remakes only what changed since (#912). Not saved, and not part of undo.
+    history_made:
+        std::collections::BTreeMap<u64, (std::sync::Weak<Object>, std::sync::Weak<Object>)>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -726,19 +731,14 @@ impl Document {
         let partial = std::path::PathBuf::from(partial);
         // A zip package holding the model as JSON (decision 0015). Fast compression: the file is
         // about 13 times smaller than the JSON, and saving stays as quick.
-        let file = std::fs::File::create(&partial).map_err(|e| failed(&e))?;
-        let mut package = zip::ZipWriter::new(std::io::BufWriter::new(file));
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .compression_level(Some(1));
-        package
-            .start_file(MODEL_ENTRY, options)
-            .map_err(|e| failed(&e))?;
-        std::io::Write::write_all(&mut package, &json).map_err(|e| failed(&e))?;
-        let mut written = package.finish().map_err(|e| failed(&e))?;
-        std::io::Write::flush(&mut written).map_err(|e| failed(&e))?;
-        drop(written);
-        std::fs::rename(&partial, path).map_err(|e| failed(&e))
+        // Any failure leaves the user's file as it was and removes the half-written copy, so a
+        // full disk or a read-only folder never leaves junk beside the model.
+        let result = package::write(&partial, &json)
+            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+        result
     }
 
     /// Reads a document from a file. The undo history starts empty.
@@ -791,6 +791,23 @@ mod tests {
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_partial_copy_behind() {
+        let folder = std::env::temp_dir().join(format!("curva-save-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        // A folder where the file should go makes the final rename fail, as a full or locked
+        // disk would make the write fail.
+        let target = folder.join("model.curva");
+        std::fs::create_dir_all(&target).unwrap();
+        let doc = Document::default();
+        assert!(doc.write_copy(&target).is_err());
+        let mut partial = target.as_os_str().to_owned();
+        partial.push(".partial");
+        assert!(!std::path::Path::new(&partial).exists());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// Adds an object as one undoable change, the way the command layer does.
