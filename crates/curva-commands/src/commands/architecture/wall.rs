@@ -133,7 +133,7 @@ impl Recipe for Wall {
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         if option == STYLE {
-            return Some(type_names());
+            return Some(style_names(cx));
         }
         (option == ALIGNMENT).then(|| Alignment::ALL.iter().map(|a| a.name().to_owned()).collect())
     }
