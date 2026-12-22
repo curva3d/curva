@@ -251,7 +251,7 @@ fn hidden_lines_at(
         let mut lines = Vec::new();
         let edges = body.exact_edges()?;
         edge_lines(body, index, &edges, options, &mut lines);
-        silhouette_lines(body, index, &edges, view, &scale, &mut lines)?;
+        silhouette_lines(body, index, &edges, view, scale, &mut lines)?;
         Ok(lines)
     })?;
     let mut models: Vec<ModelLine> = per_body.into_iter().flatten().collect();
@@ -262,13 +262,13 @@ fn hidden_lines_at(
     }
 
     // 2. Projected; lines seen end-on are dropped.
-    let sources = projected(models, view, &scale);
+    let sources = projected(models, view, scale);
 
     // 3. Where they cross.
     let cuts = crossing_points(&sources, scale.flat)?;
 
     // 4. Each piece's visibility; 5. runs of the same visibility joined.
-    let drawn = visible_lines(&sources, &cuts, bodies, view, &scale)?;
+    let drawn = visible_lines(&sources, &cuts, bodies, view, scale)?;
     let drawn = without_overlaps(drawn, options, scale.flat);
     Ok(joined_again(drawn, curves, bodies.len(), scale.flat))
 }
@@ -762,15 +762,17 @@ mod tests {
         // A wall in front of the cylinder, from the eye's side, hiding part of it.
         let profile = Curve::polyline(
             vec![
-                [-20.0, -20.0, 0.0],
-                [20.0, -20.0, 0.0],
-                [20.0, -20.0, 20.0],
-                [-20.0, -20.0, 20.0],
+                [-20.0, -18.0, 0.0],
+                [20.0, -18.0, 0.0],
+                [20.0, -18.0, 20.0],
+                [-20.0, -18.0, 20.0],
             ],
             true,
         )
         .unwrap();
-        let wall = Body::extruded(&[profile], [0.0, 1.0, 0.0], 2.0, true).unwrap();
+        // The profile runs counter-clockwise about -y, so the wall is extruded toward -y to be a
+        // solid, from y = -18 to -20: in front of the cylinder, from the eye at -y.
+        let wall = Body::extruded(&[profile], [0.0, -1.0, 0.0], 2.0, true).unwrap();
         // Far away: it changes the model's box, not what hides the cylinder.
         let far = Body::extruded(
             &[Curve::circle([500.0, 0.0, 0.0], 5.0).unwrap()],

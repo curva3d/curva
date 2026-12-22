@@ -13,7 +13,9 @@ pub type Box2 = [[f64; 2]; 2];
 /// unbounded and every object in its box may be in front.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Footprint {
+    /// The box in the viewpoint's picture plane.
     pub bx: Box2,
+    /// The nearest and farthest depth along the view.
     pub depth: [f64; 2],
 }
 
