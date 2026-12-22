@@ -148,6 +148,11 @@ pub fn line_path(
     evaluate_path(points, height, values, unit, -target * unit / MM)
 }
 
+/// The distance between two points in the plane.
+fn distance(a: Point, b: Point) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
+}
+
 /// The points of a baseline moved `shift` metres to the left of the path at each segment, with
 /// each interior corner at the mitre of its two segments. `points` are in metres, in the plane.
 fn offset_path(points: &[[f64; 2]], shift: f64) -> Vec<[f64; 2]> {
@@ -468,7 +473,20 @@ pub fn plan_lines(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<PlanCurve>, WallError> {
-    if (end[0] - start[0]).hypot(end[1] - start[1]) <= 0.0 {
+    plan_path(&[start, end], values, unit)
+}
+
+/// The plan lines of a curtain wall along the polyline `points`, as [`plan_lines`] for a line.
+///
+/// # Errors
+///
+/// As [`line_path`].
+pub fn plan_path(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    if points.len() < 2 || points.windows(2).all(|w| distance(w[0], w[1]) <= 0.0) {
         return Ok(Vec::new());
     }
     let height_mm = values
@@ -476,7 +494,8 @@ pub fn plan_lines(
         .and_then(Value::as_f64)
         .unwrap_or(DEFAULT_HEIGHT);
     let height = height_mm / unit;
-    let evaluated = line(start, end, height, values, unit)?;
+    let evaluated = line_path(points, height, values, unit)?;
+    let start = points[0];
     Ok(plan_items(&evaluated, start, height, unit)?
         .into_iter()
         .flat_map(|(category, curves)| {
@@ -510,16 +529,32 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    solids_path(&[start, end], values, unit)
+}
+
+/// The solids of the curtain wall along the polyline `points`, as [`solids`] for a line.
+///
+/// # Errors
+///
+/// As [`line_path`], and when a solid cannot be made.
+pub fn solids_path(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    if points.len() < 2 {
+        return Ok(Vec::new());
+    }
     let height_mm = values
         .get(HEIGHT)
         .and_then(Value::as_f64)
         .unwrap_or(DEFAULT_HEIGHT);
-    let evaluated = line(start, end, height_mm / unit, values, unit)?;
+    let evaluated = line_path(points, height_mm / unit, values, unit)?;
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
         row[i] = 1.0 / unit;
     }
-    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    to_model[3] = [0.0, 0.0, points[0][2], 1.0];
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
@@ -555,14 +590,14 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let line = object
         .inputs
         .get(PATH)
-        .filter(|line| line.len() == 2)
+        .filter(|line| line.len() >= 2)
         .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
-    let shapes = solids(line[0], line[1], &object.values, unit)?
+    let shapes = solids_path(line, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
     let plan = PlanData {
-        curves: plan_lines(line[0], line[1], &object.values, unit)?,
+        curves: plan_path(line, &object.values, unit)?,
         ..PlanData::default()
     };
     Ok(Rebuilt {
@@ -796,6 +831,14 @@ mod tests {
         assert!((offset[0][0] - 0.0).abs() < 1e-9 && (offset[0][1] - 100.0).abs() < 1e-9);
         assert!((offset[1][0] - 900.0).abs() < 1e-9 && (offset[1][1] - 100.0).abs() < 1e-9);
         assert!((offset[2][0] - 900.0).abs() < 1e-9 && (offset[2][1] - 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_two_point_wall_keeps_its_old_baseline() {
+        // Walls saved with two points (and the rule's marker or not) must open as they did: the
+        // baseline of a two-point run is its two ends moved along the left, as before.
+        let offset = offset_path(&[[0.0, 0.0], [6.0, 0.0]], 0.5);
+        assert_eq!(offset, vec![[0.0, 0.5], [6.0, 0.5]]);
     }
 
     #[test]
