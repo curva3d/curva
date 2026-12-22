@@ -466,22 +466,28 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                let (id, line) = (object.id, self.doc.section_line(object.id).cloned());
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
-                if let Ok(length) = curve.length() {
-                    ui.label(self.text.render(&Message::with(
-                        "ui.properties.length",
-                        vec![format!("{length:.3}")],
-                    )));
-                }
-                if let Some(line) = line {
-                    self.section_line_properties(ui, id, &line);
-                }
+                let (id, curve) = (object.id, curve.clone());
+                self.curve_properties(ui, id, &curve);
             }
             Shape::Body(_) => {
                 let id = object.id;
                 self.body_properties(ui, id);
             }
+        }
+    }
+
+    /// A curve's kind and length, and, for a section line, its rows (see `section_line_properties`).
+    fn curve_properties(&mut self, ui: &mut egui::Ui, id: u64, curve: &Curve) {
+        ui.label(self.text.render(&Message::new(curve_kind(curve))));
+        if let Ok(length) = curve.length() {
+            ui.label(self.text.render(&Message::with(
+                "ui.properties.length",
+                vec![format!("{length:.3}")],
+            )));
+        }
+        let line = self.doc.section_line(id).cloned();
+        if let Some(line) = line {
+            self.section_line_properties(ui, id, &line);
         }
     }
 
