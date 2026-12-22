@@ -5,9 +5,7 @@ use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
-use curva_viewport::print::{
-    CutStyle, LayoutDrawing, PrintColour, layout_drawing_styled, layout_page,
-};
+use curva_viewport::print::{LayoutDrawing, PrintColour, layout_drawing_styled, layout_page};
 
 // ---- Check: clipped and shaded details in print ----
 
@@ -454,14 +452,8 @@ fn plan_drawing(c: &Curva, run: &UiChecks, number: usize) -> Result<LayoutDrawin
     let fields = FieldContext::default();
     // The cut lines take the same style as the screen's plan of the first pane, from one function.
     let style = crate::styles::style_of(&c.doc, &c.panes[0]);
-    layout_drawing_styled(
-        &c.doc,
-        sheet,
-        &fields,
-        PrintColour::Display,
-        Some(CutStyle::of_view(&style)),
-    )
-    .ok_or_else(|| "the sheet has no page".to_owned())
+    layout_drawing_styled(&c.doc, sheet, &fields, PrintColour::Display, Some(&*style))
+        .ok_or_else(|| "the sheet has no page".to_owned())
 }
 
 /// How many lines and fills the wall prints.

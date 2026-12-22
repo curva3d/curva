@@ -961,33 +961,110 @@ fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 
 /// A view's cut style, as the screen and the sheet both take it, reaches the printed cut lines: every
 /// line in the cut colour takes the cut width, not a paper weight (live-plans spec §1).
+/// A view whose cut lines are 0.7 mm and blue, the colour of [`CUT_BLUE`].
+fn blue_cut_view() -> curva_document::style::ViewStyle {
+    let mut view = curva_document::style::ViewStyle::default();
+    view.drawings.cut.width = 0.7;
+    view.drawings.cut.colour = curva_document::style::Colour([0, 0, 255]);
+    view
+}
+
+/// The colour [`blue_cut_view`] gives its cut lines, as a page draws it.
+const CUT_BLUE: [f32; 3] = [0.0, 0.0, 1.0];
+
+/// The widths of the lines of `marks` in `colour`.
+fn cut_line_widths(marks: &[curva_document::drawing::Mark], colour: [f32; 3]) -> Vec<f64> {
+    marks
+        .iter()
+        .filter_map(|mark| match mark {
+            curva_document::drawing::Mark::Line {
+                colour: line_colour,
+                width,
+                ..
+            } if *line_colour == colour => Some(*width),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A printed cut line takes the view's cut width, not a paper weight. The fixture is a wall, which
+/// draws cut outlines: the test first checks that there are cut lines in the view's colour at all,
+/// so it cannot pass on a page with none (live-plans spec §1).
 #[test]
 fn a_printed_cut_line_takes_the_views_cut_style() {
+    let view = blue_cut_view();
     let mut doc = Document::default();
-    doc.set_opo_builder(Some(swing_and_jamb));
-    doc.add_opo(OpoObject::new("door"));
+    doc.set_opo_builder(Some(wall_layers));
+    doc.add_opo(OpoObject::new("wall"));
     doc.refresh_history();
     let (sheet, frame) = sheet_with_detail(&mut doc);
     level_plane(&mut doc, frame, 500.0);
-    let cut = crate::print::CutStyle {
-        width: 0.7,
-        colour: [1.0, 0.0, 0.0],
-    };
     let page = crate::print::layout_drawing_styled(
         &doc,
         sheet,
         &FieldContext::default(),
         crate::print::PrintColour::Display,
-        Some(cut),
+        Some(&view),
     )
     .expect("the sheet has a page");
-    for mark in &page.page.marks {
-        if let curva_document::drawing::Mark::Line { colour, width, .. } = mark
-            && *colour == cut.colour
-        {
-            assert!((width - 0.7).abs() < 1e-9, "a cut line of width {width}");
-        }
-    }
+    let widths = cut_line_widths(&page.page.marks, CUT_BLUE);
+    assert!(
+        !widths.is_empty(),
+        "the wall prints no cut line in the view's colour: {:?}",
+        page.page.marks
+    );
+    assert!(
+        widths.iter().all(|width| (width - 0.7).abs() < 1e-9),
+        "{widths:?}"
+    );
+}
+
+/// The screen and the PDF of one view draw its cut lines alike: the same colour and the same width,
+/// both taken from the one style by [`crate::print::CutStyle::of_view`].
+#[test]
+fn the_screen_and_the_pdf_draw_the_cut_lines_alike() {
+    let view = blue_cut_view();
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(wall_layers));
+    doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let printed = crate::print::layout_drawing_styled(
+        &doc,
+        sheet,
+        &FieldContext::default(),
+        crate::print::PrintColour::Display,
+        Some(&view),
+    )
+    .expect("the sheet has a page");
+    let state = doc.state();
+    let mut keeper = crate::print::plan_keeper(state);
+    let project = |point: curva_kernel::Point| Some([point[0], point[1]]);
+    let shown = crate::print::plan_page(
+        &mut keeper,
+        state,
+        500.0,
+        &[],
+        &project,
+        None,
+        crate::page_hatch::MODEL_VIEW_DENOMINATOR,
+        crate::print::PrintColour::Display,
+        Some(crate::print::CutStyle::of_view(&view)),
+    );
+    let on_paper = cut_line_widths(&printed.page.marks, CUT_BLUE);
+    let on_screen = cut_line_widths(&shown, CUT_BLUE);
+    assert!(
+        !on_paper.is_empty() && !on_screen.is_empty(),
+        "paper {on_paper:?}, screen {on_screen:?}"
+    );
+    assert!(
+        on_paper
+            .iter()
+            .chain(&on_screen)
+            .all(|width| (width - 0.7).abs() < 1e-9),
+        "paper {on_paper:?}, screen {on_screen:?}"
+    );
 }
 
 #[test]

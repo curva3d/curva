@@ -411,6 +411,13 @@ impl CutStyle {
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
         }
     }
+
+    /// The cut style of an optional view: `None` where there is no view, which keeps the paper weights.
+    /// A sheet's detail passes its view here once details have one, so connecting it is one line.
+    #[must_use]
+    pub fn for_view(view: Option<&curva_document::style::ViewStyle>) -> Option<Self> {
+        view.map(Self::of_view)
+    }
 }
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.

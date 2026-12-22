@@ -291,15 +291,16 @@ pub fn layout_drawing(
     layout_drawing_styled(doc, layout, fields, colour_mode, None)
 }
 
-/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in `cut_style` when it is
-/// given. A view's style gives the same cut lines on the screen and on paper (live-plans spec §1).
+/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
+/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
+/// spec §1).
 #[must_use]
 pub fn layout_drawing_styled(
     doc: &Document,
     layout: u64,
     fields: &FieldContext,
     colour_mode: PrintColour,
-    cut_style: Option<CutStyle>,
+    view: Option<&curva_document::style::ViewStyle>,
 ) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
     let state = doc.state();
@@ -338,7 +339,7 @@ pub fn layout_drawing_styled(
             &placing,
             fields,
             colour_mode,
-            cut_style,
+            CutStyle::for_view(view),
             &mut marks,
         ));
     }
