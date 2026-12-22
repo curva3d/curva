@@ -10,9 +10,9 @@ use std::collections::BTreeSet;
 /// the camera it changed, so that undo puts it back without touching the rest of the views.
 #[derive(Debug)]
 pub(crate) struct Step {
-    state: State,
-    selection: BTreeSet<u64>,
-    bytes: usize,
+    pub(crate) state: State,
+    pub(crate) selection: BTreeSet<u64>,
+    pub(crate) bytes: usize,
     view: Option<ViewCameraChange>,
 }
 
