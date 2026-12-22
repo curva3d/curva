@@ -41,14 +41,25 @@ over earlier ones. New decisions are added at the end, never by changing an old 
 | 14:02 | The arrow that opens a minimised side points away from the nearest edge | Agreed | Step 8 |
 | 14:02 | The longer bar, with Shaded, mm and the version, at the bottom, and the four icons above it | Agreed. This settles the 13:43 request to swap the two | Step 6b |
 | 14:20 | "I think this is good." Document everything, and keep the design modular, clean and easy to adjust | This list, §3a and step 0 | §3a, step 0 |
+| 14:24 | "Approved, lets go with your recommendations" | Building starts with step 0, then a step at a time | Status |
+| 18:59 | Away for some days: keep going as fast as possible, and the coordinator's decisions count as the owner's | Steps are built one on the other and sent in turn. Whatever differs from the accepted look is listed below | |
 
 ## Proposed by us, and seen by the owner in the working test
 
 Not asked for in words, so they are the first to change if they feel wrong in use.
 
 - A running command's settings show in Properties, not in a window of their own (step 7).
-- Viewpoints fold under the view they belong to, and one view sits on one layout (step 7e, `layouts-and-views-panels.md`).
+- Viewpoints fold under the view they belong to (step 7e, `layouts-and-views-panels.md`).
 - The right side folds to icons by itself on a window under 1240 wide (step 8b).
 - The arrow on a floating panel sends it to its nearest side, and that side turns into icons (step 8).
 - On a window under about 1510 wide the command line gets shorter, so the bars at its two ends keep their size (§3).
 - In feet, the layers of a style are shown in inches (step 6b).
+
+## Changed since the working test
+
+What was built differently from the pictures, and why. Added to as each step is sent.
+
+| Step | In the working test or the plan | In Curva | Why |
+|---|---|---|---|
+| 1 | The light mode's live green and red, and the dark mode's red | A little stronger: `#156b2b`, `#a6281f` and `#ffc6be` | Words in them reach a contrast of 4.5 |
+| 7e | One view on one layout, asking to duplicate or move | A view can sit on several layouts | The owner's own answer of 26 November 2026, which the plan had wrong |
