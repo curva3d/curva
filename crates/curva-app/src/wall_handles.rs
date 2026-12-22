@@ -10,6 +10,7 @@
 
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
+use curva_document::Shape;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
 use serde_json::json;
@@ -20,6 +21,8 @@ const GRIP: f32 = 9.0;
 const FLIP_OFFSET: f64 = 400.0;
 /// The height is rounded to this step, in millimetres, as the drag goes.
 const HEIGHT_STEP: f64 = 10.0;
+/// The key of a wall's style name, kept with its values, as slabs keep theirs.
+pub const WALL_STYLE_KEY: &str = "style";
 
 /// A height grip being dragged: the wall, the height it began at and the height now.
 #[derive(Clone, Copy)]
@@ -181,12 +184,7 @@ impl Curva {
                 let response = ui.interact(area, id, egui::Sense::click());
                 painter.circle_stroke(at, GRIP * 0.8, egui::Stroke::new(1.5, grip_colour));
                 if response.clicked() {
-                    // Reversing the path lays the build-up the other way across the drawn line.
-                    self.doc.edit_opo(wall_id, |wall| {
-                        if let Some(path) = wall.inputs.get_mut(PATH) {
-                            path.reverse();
-                        }
-                    });
+                    flip_wall(&mut self.doc, wall_id);
                 }
             }
         }
@@ -208,20 +206,30 @@ impl Curva {
         if styles.is_empty() {
             return;
         }
+        let current = self
+            .doc
+            .opo_object(wall)
+            .and_then(|o| o.values.get(WALL_STYLE_KEY))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Choose")
+            .to_owned();
         let mut picked = None;
         ui.horizontal(|ui| {
             ui.label("Style");
             egui::ComboBox::from_id_salt(("wall style row", wall))
-                .selected_text("Choose")
+                .selected_text(current.as_str())
                 .show_ui(ui, |ui| {
                     for (name, layers) in &styles {
-                        if ui.selectable_label(false, name.as_str()).clicked() {
-                            picked = Some(layers.clone());
+                        if ui
+                            .selectable_label(*name == current, name.as_str())
+                            .clicked()
+                        {
+                            picked = Some((name.clone(), layers.clone()));
                         }
                     }
                 });
         });
-        if let Some(layers) = picked {
+        if let Some((name, layers)) = picked {
             let layers: Vec<serde_json::Value> = layers
                 .iter()
                 .map(|layer| {
@@ -238,7 +246,79 @@ impl Curva {
             self.doc.edit_opo(wall, |w| {
                 w.values
                     .insert("layers".to_owned(), serde_json::Value::Array(layers));
+                w.values
+                    .insert(WALL_STYLE_KEY.to_owned(), serde_json::json!(name));
             });
         }
+    }
+}
+
+/// Flips a wall as one undo step. Its path is reversed, so the build-up lies the other way across
+/// the drawn line. Each door or window in it keeps its place in the building: its distance along
+/// the wall becomes the wall's length less the old one, and its hinge and swing turn with the
+/// path. A wall aligned to one face or core keeps its footprint, so its alignment mirrors too.
+pub(crate) fn flip_wall(doc: &mut Document, wall: u64) {
+    let Some(path) = doc
+        .opo_object(wall)
+        .and_then(|o| o.inputs.get(PATH))
+        .cloned()
+    else {
+        return;
+    };
+    let length: f64 = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .sum();
+    let doors: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if opo.host.as_ref().is_some_and(|h| h.wall == wall) => Some(object.id),
+            _ => None,
+        })
+        .collect();
+
+    let mark = doc.undo_mark();
+    let before = doc.state().clone();
+    doc.edit_opo(wall, |o| {
+        if let Some(path) = o.inputs.get_mut(PATH) {
+            path.reverse();
+        }
+        let mirrored = o
+            .values
+            .get("location_line")
+            .and_then(serde_json::Value::as_str)
+            .and_then(curva_architecture::walls::Alignment::from_opo)
+            .map(mirror_alignment);
+        if let Some(alignment) = mirrored {
+            o.values
+                .insert("location_line".to_owned(), json!(alignment.opo()));
+        }
+    });
+    for door in doors {
+        doc.edit_opo(door, |o| {
+            if let Some(host) = o.host.as_mut() {
+                host.distance = length - host.distance;
+                host.hinge_flipped = !host.hinge_flipped;
+                host.swing_flipped = !host.swing_flipped;
+            }
+        });
+    }
+    doc.squash_undo(mark, before);
+}
+
+/// The alignment as it reads from the other side of the path: a face or core on the left is one
+/// on the right, and the centres stay.
+fn mirror_alignment(
+    alignment: curva_architecture::walls::Alignment,
+) -> curva_architecture::walls::Alignment {
+    use curva_architecture::walls::Alignment;
+    match alignment {
+        Alignment::LeftFace => Alignment::RightFace,
+        Alignment::RightFace => Alignment::LeftFace,
+        Alignment::LeftCore => Alignment::RightCore,
+        Alignment::RightCore => Alignment::LeftCore,
+        other => other,
     }
 }
