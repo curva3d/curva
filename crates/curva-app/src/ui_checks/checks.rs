@@ -21,6 +21,7 @@ mod layout_names;
 mod layouts;
 mod levels;
 mod panels;
+mod plan;
 mod plan_hatch;
 mod previews;
 mod printing;
@@ -39,6 +40,7 @@ use dimensions::*;
 use layouts::*;
 use levels::*;
 use panels::*;
+use plan::*;
 use plan_hatch::*;
 use previews::*;
 use printing::*;
@@ -82,6 +84,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "panels" => panels(),
         "print" => print_check(),
         "plan-hatch" => plan_hatch_check(),
+        "plan" => plan_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
         "paper-plan-print" => paper_plan_print_check(),
