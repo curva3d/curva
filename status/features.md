@@ -899,3 +899,10 @@ required check, and pull requests that touch no website files merge without it.
 - The owner has not approved merging. The pull request stays a draft until he does.
 
 - **What, as Rhino 8 describes each object** (curva3d/curva#842): the What text gives no volume, area or length, since Rhino 8 does not show them there, and a circle or an arc gives its start and end. The change is committed locally; its tests run once builds resume.
+
+## 22 December 2026: stop crashes and data loss (first batch)
+
+- Saves are flushed to disk before they replace the old file; a failed save removes its half-written copy.
+- Restoring a recovery file saves the restored model to a new recovery file before the old one is deleted.
+- A curve read from a `.curva` file gets the same checks as a new one (audit F-04, #914); a damaged file is refused with a message.
+- Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
