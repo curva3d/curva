@@ -97,7 +97,10 @@ fn body_with(
                     None => next,
                     Some(a) => {
                         report.booleans += 1;
-                        match a.combined(&next, Combine::Union)? {
+                        let started = crate::timing::start();
+                        let joined = a.combined(&next, Combine::Union);
+                        crate::timing::add(crate::timing::Phase::Boolean, started);
+                        match joined? {
                             Some(joined) => joined,
                             None => next,
                         }
@@ -119,7 +122,10 @@ fn body_with(
                     continue;
                 };
                 report.booleans += 1;
-                match acc.combined(&cut, Combine::Difference) {
+                let started = crate::timing::start();
+                let cut_done = acc.combined(&cut, Combine::Difference);
+                crate::timing::add(crate::timing::Phase::Boolean, started);
+                match cut_done {
                     Ok(Some(left)) => acc = left,
                     Ok(None) => return Ok(None),
                     Err(e) => report.failed.push(e.to_string()),

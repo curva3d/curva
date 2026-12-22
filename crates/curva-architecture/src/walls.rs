@@ -409,7 +409,9 @@ pub(crate) fn build_runs_on(
         })
         .collect();
     let refs: Vec<_> = walls.iter().collect();
+    let started = crate::timing::start();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
+    crate::timing::add(crate::timing::Phase::Opo, started);
     let mut built = Built::default();
     let wall_bases: Vec<f64> = bases.iter().zip(&lifts).map(|(b, l)| b + l).collect();
     add_walls(&scene, &wall_bases, &mut built, threads)?;
@@ -512,9 +514,10 @@ fn add_walls(
                             .map(|(w, base)| {
                                 let lift = [0.0, 0.0, *base];
                                 let mut report = Report::default();
-                                let body = convert::body(&w.body, &mut report)
-                                    .map_err(failed)?
-                                    .map(|body| body.translated(lift));
+                                let started = crate::timing::start();
+                                let body = convert::body(&w.body, &mut report);
+                                crate::timing::add(crate::timing::Phase::Solid, started);
+                                let body = body.map_err(failed)?.map(|body| body.translated(lift));
                                 let mut hatches = Vec::new();
                                 for (layer, (area, material)) in w.layers.iter().enumerate() {
                                     let loops: Vec<Curve> = convert::hatch_loops(area)

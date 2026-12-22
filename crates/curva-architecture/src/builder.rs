@@ -171,6 +171,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             made.plan = None;
         }
     }
+    crate::timing::report();
     out
 }
 
@@ -220,7 +221,9 @@ fn build_batch(
     out: &mut Vec<Rebuilt>,
 ) {
     let keep: BTreeSet<u64> = walls.iter().copied().collect();
-    let reason = match build_kept(doc, &grid.context(&keep), &keep, unit) {
+    let context = grid.context(&keep);
+    crate::timing::batch(keep.len(), context.len().saturating_sub(keep.len()));
+    let reason = match build_kept(doc, &context, &keep, unit) {
         Ok(made) => {
             out.extend(made);
             return;
@@ -237,6 +240,7 @@ fn build_batch(
         }
         return;
     }
+    crate::timing::halved();
     let (left, right) = walls.split_at(walls.len() / 2);
     build_batch(doc, grid, left, unit, failed, unjoined, out);
     build_batch(doc, grid, right, unit, failed, unjoined, out);
