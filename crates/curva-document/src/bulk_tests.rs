@@ -1,0 +1,58 @@
+//! Bulk edits on many objects at once: selecting, removing, moving and copying must each give
+//! the same result as they did one object at a time (#913).
+
+use crate::Document;
+use curva_kernel::Curve;
+
+/// A document of `count` short lines along x, and their ids.
+fn lines(count: u32) -> (Document, Vec<u64>) {
+    let mut doc = Document::default();
+    let ids = (0..count)
+        .map(|i| {
+            let x = f64::from(i);
+            doc.add(Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap())
+        })
+        .collect();
+    (doc, ids)
+}
+
+#[test]
+fn bulk_select_remove_move_and_copy_on_many_objects() {
+    let (mut doc, ids) = lines(20_000);
+
+    doc.select(&ids);
+    assert_eq!(doc.selection().len(), 20_000);
+    doc.select(&[ids[0], 999_999_999]);
+    assert_eq!(
+        doc.selection(),
+        vec![ids[0]],
+        "ids that do not exist are ignored"
+    );
+
+    let before: Vec<_> = doc
+        .state()
+        .objects
+        .iter()
+        .map(|o| o.shape.clone())
+        .collect();
+    doc.translate(&ids[10_000..], [0.0, 5.0, 0.0]);
+    let moved = doc
+        .state()
+        .objects
+        .iter()
+        .zip(&before)
+        .enumerate()
+        .filter(|(_, (now, was))| now.shape != **was)
+        .map(|(i, _)| i)
+        .collect::<Vec<_>>();
+    assert_eq!(moved, (10_000..20_000).collect::<Vec<_>>());
+
+    doc.select(&ids);
+    doc.remove(&ids[..10_000]);
+    assert_eq!(doc.state().objects.len(), 10_000);
+    assert_eq!(doc.selection().len(), 10_000);
+
+    let copies = doc.copy(&ids[10_000..11_000], [0.0, 0.0, 1.0]);
+    assert_eq!(copies.len(), 1_000);
+    assert_eq!(doc.state().objects.len(), 11_000);
+}
