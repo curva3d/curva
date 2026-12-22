@@ -10,7 +10,7 @@ use crate::corner_geometry::{
 };
 use crate::walls::{Built, Detail, WallError, failed, wall_type};
 use curva_kernel::{Body, Combine};
-use opo_engine::{Anchor, Evaluated, Placement, build_scene};
+use opo_engine::{Evaluated, Placement, build_scene};
 use serde_json::{Map, Value, json};
 
 /// Corners flatter or sharper than this (the sine of their angle) are left as OPO builds them.
@@ -218,19 +218,15 @@ impl Build<'_, '_> {
             .iter()
             .filter_map(|d| {
                 let k = beside.iter().position(|&j| j == d.wall)?;
-                Some(Placement {
-                    object: d.object,
-                    wall: k,
-                    at: if k == 0 {
+                Some(Placement::new(
+                    d.object,
+                    k,
+                    if k == 0 {
                         d.at + before_start / mm
                     } else {
                         d.at
                     },
-                    height: 0.0,
-                    offset: 0.0,
-                    width: None,
-                    from: Anchor::Start,
-                })
+                ))
             })
             .collect();
         let scene = build_scene(&refs, &doors, self.detail.lod()).map_err(failed)?;
