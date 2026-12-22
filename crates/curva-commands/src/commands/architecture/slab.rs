@@ -413,7 +413,7 @@ fn contains(ring: &[Point], p: Point) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_horizontal;
+    use super::{SLAB_TYPE, is_horizontal};
     use crate::commands::run;
     use curva_document::Document;
     use curva_document::opo::OpoObject;
