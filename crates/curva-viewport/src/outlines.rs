@@ -197,9 +197,11 @@ fn parts_of(state: &State, object: &Object) -> Vec<(Shape, u64)> {
     }
 }
 
-/// Whether what blocks draw from besides their own objects is the same in `held` as in `now`:
-/// the definitions, and for annotations inside them the unit, length display, layouts, hatch
-/// patterns and annotation styles.
+/// Whether everything the outlines read besides an object itself is the same in `held` as in
+/// `now`: the block definitions, the unit and length display, layouts, hatch patterns, annotation
+/// styles, and the document's linetypes (an object's dashes come from them when its own linetype
+/// is by layer or by block) and OPO types. While it is, an object that has not changed draws as
+/// it did; when it is not, every object is drawn again.
 fn same_context(held: &State, now: &State) -> bool {
     held.blocks == now.blocks
         && held.unit == now.unit
@@ -207,6 +209,8 @@ fn same_context(held: &State, now: &State) -> bool {
         && held.layouts == now.layouts
         && held.hatch_patterns == now.hatch_patterns
         && held.annotation_styles == now.annotation_styles
+        && held.linetypes == now.linetypes
+        && held.opo_types == now.opo_types
 }
 
 /// Whether a block, or a block placed in it, holds a shape drawn again each time ([`has_fields`]).
@@ -281,6 +285,17 @@ impl Outlines {
             (low, high)
         });
         std::array::from_fn(|k| ((low[k] + high[k]) / 2000.0).round() * 1000.0)
+    }
+
+    /// The combined arrays every consumer reads, made from a space's objects' parts in the
+    /// model's order. The only place the parts are joined, so the arrays a consumer sees are the
+    /// same whether the parts were kept or drawn again.
+    pub(crate) fn combined(parts: &[std::sync::Arc<Self>]) -> Self {
+        let mut outlines = Self::default();
+        for part in parts {
+            outlines.append(part);
+        }
+        outlines
     }
 
     pub(crate) fn append(&mut self, other: &Self) {

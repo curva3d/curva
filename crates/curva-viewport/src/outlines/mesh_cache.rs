@@ -37,8 +37,12 @@ pub struct MeshCache {
     /// Each object as last drawn, with its layer and that layer's parents then (spec
     /// `sublayers.md`) and what it drew as, so an object that
     /// has not changed is not sampled again (`docs/reviews/code-health-2026-11-14.md`, fix 3).
-    pub(crate) drawn:
-        std::collections::HashMap<u64, (std::sync::Arc<Object>, Vec<Layer>, Outlines)>,
+    /// The part is shared: an unchanged object's part is kept by pointer, not copied, and the
+    /// combined arrays of the space are made from these parts ([`Outlines::combined`]).
+    pub(crate) drawn: std::collections::HashMap<
+        u64,
+        (std::sync::Arc<Object>, Vec<Layer>, std::sync::Arc<Outlines>),
+    >,
     /// The model as last drawn, without its objects: what blocks draw from besides themselves,
     /// so unchanged instances are not drawn again while it stays the same.
     pub(crate) context: Option<State>,
