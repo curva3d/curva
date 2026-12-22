@@ -156,6 +156,14 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Puts the objects just made on the layer at this path, made if there is none (for
+    /// VisualARQ's Sections layer).
+    LayerNew(String),
+    /// Sets this user text on the objects just made.
+    UserTextNew(String, String),
+    /// Sets these user texts on each object just made, in turn: the first list on the first
+    /// object, and so on, for lists in the order the objects were made.
+    UserTextEach(Vec<Vec<(String, String)>>),
 }
 
 /// A new object made from an existing one, such as an offset.

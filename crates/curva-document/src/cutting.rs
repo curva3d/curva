@@ -5,13 +5,27 @@
 use crate::annotation::Hatch;
 use crate::clipping::{PlaneCut, SectionFill};
 use crate::section::{SectionHatch, SectionStyle};
-use crate::{Object, State};
+use crate::{Object, ObjectStyle, State};
 use curva_kernel::{Body, Curve, KernelError, Point};
 
 /// How far a point lies on the side a cut keeps (below zero: cut away).
 #[must_use]
 pub fn ahead(cut: &PlaneCut, p: Point) -> f64 {
     (0..3).map(|i| cut.keep[i] * (p[i] - cut.origin[i])).sum()
+}
+
+/// The cut outlines of one solid by a plane through `at` with normal `normal`, kept only where the
+/// `ends` clipping planes keep it (a solid beyond an end is cut away first). Empty when the plane
+/// misses the solid or the engine cannot cut it. Printing, architecture objects and the section
+/// drawings all call this, so they cut the same way.
+#[must_use]
+pub fn cut_outlines(body: &Body, at: Point, normal: Point, ends: &[PlaneCut]) -> Vec<Curve> {
+    let mut kept = Some(body.clone());
+    for cut in ends {
+        kept = kept.and_then(|b| clipped_body(&b, cut).ok().flatten());
+    }
+    kept.and_then(|b| b.section(at, normal).ok())
+        .unwrap_or_default()
 }
 
 /// The cross product of `a` and `b`.
@@ -263,6 +277,26 @@ fn hatch_lines(
         y,
     };
     Some(drawn.pieces(&pattern, 1.0 / state.unit.millimetres()))
+}
+
+/// The material of a layer of a style, by its position in the style, or `None` when the style or
+/// the layer is not there or the layer has no material. Cut regions look the material up here at
+/// drawing time, so a changed material shows the next time they are drawn.
+#[must_use]
+pub fn layer_material(
+    styles: &[ObjectStyle],
+    kind: &str,
+    name: &str,
+    position: u64,
+) -> Option<String> {
+    let index = usize::try_from(position).ok()?;
+    styles
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)?
+        .layers
+        .get(index)?
+        .material
+        .clone()
 }
 
 #[cfg(test)]
