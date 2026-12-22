@@ -1,35 +1,58 @@
 //! Shared styles (spec `docs/specs/columns-and-beams.md`, the styles step): a named style for one
-//! kind of object holds the sizes its objects can take, and changing a style changes every object
-//! that uses it. Behaviour follows VisualARQ 3.2 as the test notes in `docs/commands/visualarq-tests/`
-//! record it (`behaviour/29-door-and-opening-styles.md`, `parity/08-common.md`).
+//! kind of object, changed once for every object that uses it. Behaviour follows VisualARQ 3.2 as
+//! the test notes in `docs/commands/visualarq-tests/` record it (`behaviour/29-door-and-opening-styles.md`,
+//! `parity/08-common.md`).
 //!
-//! The rules, all checked by the tests below:
+//! What a style holds depends on its kind:
+//! - Sizes, for columns, beams, openings, doors and windows: a list of named sizes.
+//! - Layers, for walls, slabs and roofs: the build-up, from the inside outwards. The layer type is
+//!   `wall_types::WallLayer`, shared with the wall types, so layers are not defined twice.
+//!
+//! The rules common to every kind, all checked by the tests below:
+//! - Names are unique within a kind of object, and a style can be deleted only when no object uses it.
+//! - A style can be duplicated and renamed.
+//! - Units: scaling the model scales a style's numbers (sizes and layer thicknesses) only when asked.
+//!
+//! The rules for sizes, all checked by the tests below:
 //! - A style has a list of named sizes. A size can be added, renamed, changed and deleted, but the
 //!   last one cannot be deleted.
 //! - An object takes one of the style's sizes by name, or `Other`, with numbers of its own.
 //! - An object keeps the numbers it had. When its named size is deleted or the style is gone, it
 //!   turns to `Other` with those same numbers, without a question.
-//! - A style can be deleted only when no object uses it.
-//! - Names are unique within a kind of object.
 //!
 //! This module holds the rules only. Storage in the `.curva` document, the commands and the Insert
 //! dialog come in the following commits of the styles PR.
 
+use crate::wall_types::{WallLayer, total_thickness};
 use std::fmt;
 
 /// The kinds of object a style can belong to. Each kind has its own styles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// A wall.
+    /// A wall. Holds layers.
     Wall,
-    /// An opening (a hole with an optional frame).
-    Opening,
-    /// A slab.
+    /// A slab. Holds layers.
     Slab,
-    /// A column.
+    /// A roof. Holds layers.
+    Roof,
+    /// A column. Holds sizes.
     Column,
-    /// A beam.
+    /// A beam. Holds sizes.
     Beam,
+    /// An opening (a hole with an optional frame). Holds sizes.
+    Opening,
+    /// A door. Holds sizes.
+    Door,
+    /// A window. Holds sizes.
+    Window,
+}
+
+impl Kind {
+    /// True when a style of this kind holds layers, and false when it holds named sizes.
+    #[must_use]
+    pub fn holds_layers(self) -> bool {
+        matches!(self, Kind::Wall | Kind::Slab | Kind::Roof)
+    }
 }
 
 /// A named size in millimetres: a column's width and depth, a door's width and height.
@@ -41,6 +64,15 @@ pub struct Size {
     pub width: f64,
     /// The second number, in millimetres.
     pub height: f64,
+}
+
+/// What a style holds. It matches its kind: sizes for the size kinds, layers for the layer kinds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Content {
+    /// Named sizes, in the order the list shows them. Never empty.
+    Sizes(Vec<Size>),
+    /// The build-up, from the inside outwards. Never empty.
+    Layers(Vec<WallLayer>),
 }
 
 /// The size an object takes: a named size of its style, or `Other`, with numbers of its own.
@@ -59,16 +91,15 @@ pub struct Choice {
     pub height: f64,
 }
 
-/// One style: its kind, name, sizes and the values its objects share (OPO parameters, as wall
-/// types keep them).
+/// One style: its kind, name and what it holds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
     /// Which kind of object it is for.
     pub kind: Kind,
     /// The name, unique within its kind.
     pub name: String,
-    /// The named sizes, in the order the list shows them. Never empty.
-    pub sizes: Vec<Size>,
+    /// The sizes or layers it holds, matching its kind.
+    pub content: Content,
 }
 
 /// Why a style change was refused.
@@ -86,8 +117,14 @@ pub enum Error {
     SizeNameTaken(String),
     /// The last size of a style cannot be deleted.
     LastSize,
-    /// A size's numbers must be above zero.
+    /// A size's numbers, or a layer's thickness, must be above zero.
     NotPositive,
+    /// The style is for a kind that holds layers, so it has no sizes.
+    HoldsLayers(String),
+    /// The style is for a kind that holds sizes, so it has no layers.
+    HoldsSizes(String),
+    /// A style holding sizes or layers needs at least one of them.
+    Empty,
 }
 
 impl fmt::Display for Error {
@@ -99,7 +136,10 @@ impl fmt::Display for Error {
             Error::NoSuchSize(name) => write!(f, "there is no size named {name}"),
             Error::SizeNameTaken(name) => write!(f, "a size named {name} already exists"),
             Error::LastSize => write!(f, "a style keeps at least one size"),
-            Error::NotPositive => write!(f, "a size must be larger than zero"),
+            Error::NotPositive => write!(f, "a size or a layer must be larger than zero"),
+            Error::HoldsLayers(name) => write!(f, "{name} holds layers, not sizes"),
+            Error::HoldsSizes(name) => write!(f, "{name} holds sizes, not layers"),
+            Error::Empty => write!(f, "a style needs at least one size or layer"),
         }
     }
 }
@@ -137,25 +177,27 @@ impl Styles {
             .ok_or_else(|| Error::NoSuchStyle(name.to_owned()))
     }
 
-    /// Makes a style of `kind` named `name`, with one size of its own: `first`.
+    /// Makes a style of `kind` named `name`, holding `content`. The content must match the kind:
+    /// sizes for the size kinds, layers for the layer kinds.
     ///
     /// # Errors
     ///
-    /// When the name is taken for this kind, or the size's numbers are not above zero.
-    pub fn create(&mut self, kind: Kind, name: &str, first: Size) -> Result<(), Error> {
+    /// When the name is taken for this kind, the content is for the other kind of style, the
+    /// content is empty, or a number is not above zero.
+    pub fn create(&mut self, kind: Kind, name: &str, content: Content) -> Result<(), Error> {
         if self.get(kind, name).is_some() {
             return Err(Error::NameTaken(name.to_owned()));
         }
-        check_size(&first)?;
+        check_content(kind, name, &content)?;
         self.styles.push(Style {
             kind,
             name: name.to_owned(),
-            sizes: vec![first],
+            content,
         });
         Ok(())
     }
 
-    /// Makes a copy of style `from` named `to`, with the same sizes.
+    /// Makes a copy of style `from` named `to`, with the same content.
     ///
     /// # Errors
     ///
@@ -172,8 +214,8 @@ impl Styles {
         Ok(())
     }
 
-    /// Renames a style. Objects that use it follow, since they keep the style's name only as a
-    /// reference the caller updates with the same name.
+    /// Renames a style. Objects that use it keep the style's name as a reference the caller
+    /// updates with the same name.
     ///
     /// # Errors
     ///
@@ -201,19 +243,43 @@ impl Styles {
         Ok(())
     }
 
+    /// Replaces the layers of style `name`. Every wall, slab or roof that uses it follows.
+    ///
+    /// # Errors
+    ///
+    /// When the style does not exist, it holds sizes, or the layers are empty or not positive.
+    pub fn set_layers(&mut self, kind: Kind, name: &str, layers: Vec<WallLayer>) -> Result<(), Error> {
+        let at = self.index(kind, name)?;
+        if !kind.holds_layers() {
+            return Err(Error::HoldsSizes(name.to_owned()));
+        }
+        check_layers(&layers)?;
+        self.styles[at].content = Content::Layers(layers);
+        Ok(())
+    }
+
+    /// The sizes of style `name`, mutable. Refused for a style that holds layers.
+    fn sizes_mut(&mut self, kind: Kind, name: &str) -> Result<&mut Vec<Size>, Error> {
+        let at = self.index(kind, name)?;
+        match &mut self.styles[at].content {
+            Content::Sizes(sizes) => Ok(sizes),
+            Content::Layers(_) => Err(Error::HoldsLayers(name.to_owned())),
+        }
+    }
+
     /// Adds a size to style `name`.
     ///
     /// # Errors
     ///
-    /// When the style does not exist, the size name is taken in it, or the numbers are not above
-    /// zero.
+    /// When the style does not exist or holds layers, the size name is taken in it, or the
+    /// numbers are not above zero.
     pub fn add_size(&mut self, kind: Kind, name: &str, size: Size) -> Result<(), Error> {
-        let at = self.index(kind, name)?;
         check_size(&size)?;
-        if self.styles[at].sizes.iter().any(|s| s.name == size.name) {
+        let sizes = self.sizes_mut(kind, name)?;
+        if sizes.iter().any(|s| s.name == size.name) {
             return Err(Error::SizeNameTaken(size.name));
         }
-        self.styles[at].sizes.push(size);
+        sizes.push(size);
         Ok(())
     }
 
@@ -221,10 +287,9 @@ impl Styles {
     ///
     /// # Errors
     ///
-    /// When the style or the size does not exist, or `to` is taken in the style.
+    /// When the style or the size does not exist, the style holds layers, or `to` is taken.
     pub fn rename_size(&mut self, kind: Kind, name: &str, from: &str, to: &str) -> Result<(), Error> {
-        let at = self.index(kind, name)?;
-        let sizes = &mut self.styles[at].sizes;
+        let sizes = self.sizes_mut(kind, name)?;
         if from != to && sizes.iter().any(|s| s.name == to) {
             return Err(Error::SizeNameTaken(to.to_owned()));
         }
@@ -240,7 +305,8 @@ impl Styles {
     ///
     /// # Errors
     ///
-    /// When the style or the size does not exist, or the numbers are not above zero.
+    /// When the style or the size does not exist, the style holds layers, or the numbers are not
+    /// above zero.
     pub fn set_size_numbers(
         &mut self,
         kind: Kind,
@@ -250,9 +316,8 @@ impl Styles {
         height: f64,
     ) -> Result<(), Error> {
         check_numbers(width, height)?;
-        let at = self.index(kind, name)?;
-        let size = self.styles[at]
-            .sizes
+        let sizes = self.sizes_mut(kind, name)?;
+        let size = sizes
             .iter_mut()
             .find(|s| s.name == size_name)
             .ok_or_else(|| Error::NoSuchSize(size_name.to_owned()))?;
@@ -266,10 +331,9 @@ impl Styles {
     ///
     /// # Errors
     ///
-    /// When the style or the size does not exist, or it is the last size.
+    /// When the style or the size does not exist, the style holds layers, or it is the last size.
     pub fn delete_size(&mut self, kind: Kind, name: &str, size_name: &str) -> Result<(), Error> {
-        let at = self.index(kind, name)?;
-        let sizes = &mut self.styles[at].sizes;
+        let sizes = self.sizes_mut(kind, name)?;
         if sizes.len() == 1 {
             return Err(Error::LastSize);
         }
@@ -288,22 +352,42 @@ impl Styles {
         let Some(size_name) = &choice.named else {
             return (choice.width, choice.height);
         };
-        self.get(kind, &choice.style)
-            .and_then(|style| style.sizes.iter().find(|s| &s.name == size_name))
-            .map_or((choice.width, choice.height), |s| (s.width, s.height))
+        let found = self.get(kind, &choice.style).and_then(|style| match &style.content {
+            Content::Sizes(sizes) => sizes.iter().find(|s| &s.name == size_name),
+            Content::Layers(_) => None,
+        });
+        found.map_or((choice.width, choice.height), |s| (s.width, s.height))
     }
 
-    /// Multiplies every size of every style by `factor`, for a change of unit when the styles are
-    /// scaled with it. With `scale_styles` false the numbers stay as they are, as VisualARQ does
-    /// when asked not to scale them.
+    /// The total thickness of a layer style, in metres, or `None` when `name` is not a layer style.
+    #[must_use]
+    pub fn layers_thickness(&self, kind: Kind, name: &str) -> Option<f64> {
+        match &self.get(kind, name)?.content {
+            Content::Layers(layers) => Some(total_thickness(layers)),
+            Content::Sizes(_) => None,
+        }
+    }
+
+    /// Multiplies every number of every style by `factor`, for a change of unit when the styles
+    /// are scaled with it: sizes, and layer thicknesses. With `scale_styles` false the numbers
+    /// stay as they are, as VisualARQ does when asked not to scale them.
     pub fn rescale(&mut self, factor: f64, scale_styles: bool) {
         if !scale_styles {
             return;
         }
         for style in &mut self.styles {
-            for size in &mut style.sizes {
-                size.width *= factor;
-                size.height *= factor;
+            match &mut style.content {
+                Content::Sizes(sizes) => {
+                    for size in sizes {
+                        size.width *= factor;
+                        size.height *= factor;
+                    }
+                }
+                Content::Layers(layers) => {
+                    for layer in layers {
+                        layer.thickness *= factor;
+                    }
+                }
             }
         }
     }
@@ -321,6 +405,32 @@ fn check_size(size: &Size) -> Result<(), Error> {
     check_numbers(size.width, size.height)
 }
 
+fn check_layers(layers: &[WallLayer]) -> Result<(), Error> {
+    if layers.is_empty() {
+        return Err(Error::Empty);
+    }
+    if layers.iter().all(|l| l.thickness > 0.0) {
+        Ok(())
+    } else {
+        Err(Error::NotPositive)
+    }
+}
+
+/// Checks that `content` is the kind of content `kind` holds, and that it is valid.
+fn check_content(kind: Kind, name: &str, content: &Content) -> Result<(), Error> {
+    match (kind.holds_layers(), content) {
+        (true, Content::Layers(layers)) => check_layers(layers),
+        (true, Content::Sizes(_)) => Err(Error::HoldsLayers(name.to_owned())),
+        (false, Content::Sizes(sizes)) => {
+            if sizes.is_empty() {
+                return Err(Error::Empty);
+            }
+            sizes.iter().try_for_each(check_size)
+        }
+        (false, Content::Layers(_)) => Err(Error::HoldsSizes(name.to_owned())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,19 +443,37 @@ mod tests {
         }
     }
 
+    fn sizes(first: Size) -> Content {
+        Content::Sizes(vec![first])
+    }
+
+    fn layer(thickness: f64, core: bool) -> WallLayer {
+        WallLayer {
+            thickness,
+            function: "structure".to_owned(),
+            core,
+        }
+    }
+
     fn column_styles() -> Styles {
         let mut styles = Styles::new();
         styles
-            .create(Kind::Column, "Concrete", size("300 x 300", 300.0, 300.0))
+            .create(Kind::Column, "Concrete", sizes(size("300 x 300", 300.0, 300.0)))
             .expect("created");
         styles
+    }
+
+    fn sizes_of(styles: &Styles, kind: Kind, name: &str) -> Vec<Size> {
+        match &styles.get(kind, name).expect("there").content {
+            Content::Sizes(sizes) => sizes.clone(),
+            Content::Layers(_) => panic!("expected sizes"),
+        }
     }
 
     #[test]
     fn a_style_starts_with_its_first_size() {
         let styles = column_styles();
-        let style = styles.get(Kind::Column, "Concrete").expect("there");
-        assert_eq!(style.sizes, vec![size("300 x 300", 300.0, 300.0)]);
+        assert_eq!(sizes_of(&styles, Kind::Column, "Concrete"), vec![size("300 x 300", 300.0, 300.0)]);
     }
 
     #[test]
@@ -354,12 +482,9 @@ mod tests {
         styles
             .add_size(Kind::Column, "Concrete", size("400 x 400", 400.0, 400.0))
             .expect("added");
-        let names: Vec<_> = styles
-            .get(Kind::Column, "Concrete")
-            .expect("there")
-            .sizes
-            .iter()
-            .map(|s| s.name.clone())
+        let names: Vec<_> = sizes_of(&styles, Kind::Column, "Concrete")
+            .into_iter()
+            .map(|s| s.name)
             .collect();
         assert_eq!(names, vec!["300 x 300", "400 x 400"]);
     }
@@ -377,10 +502,10 @@ mod tests {
     fn a_style_name_is_unique_within_its_kind_but_not_across_kinds() {
         let mut styles = column_styles();
         assert_eq!(
-            styles.create(Kind::Column, "Concrete", size("A", 1.0, 1.0)),
+            styles.create(Kind::Column, "Concrete", sizes(size("A", 1.0, 1.0))),
             Err(Error::NameTaken("Concrete".into()))
         );
-        assert!(styles.create(Kind::Beam, "Concrete", size("B", 1.0, 1.0)).is_ok());
+        assert!(styles.create(Kind::Beam, "Concrete", sizes(size("B", 1.0, 1.0))).is_ok());
     }
 
     #[test]
@@ -401,7 +526,7 @@ mod tests {
         styles
             .set_size_numbers(Kind::Column, "Concrete", "Small", 320.0, 320.0)
             .expect("changed");
-        let only = &styles.get(Kind::Column, "Concrete").expect("there").sizes[0];
+        let only = &sizes_of(&styles, Kind::Column, "Concrete")[0];
         assert_eq!((only.name.as_str(), only.width, only.height), ("Small", 320.0, 320.0));
     }
 
@@ -490,20 +615,93 @@ mod tests {
     fn scaling_the_styles_scales_every_size_and_keeping_them_leaves_them() {
         let mut styles = column_styles();
         styles.rescale(1000.0, false);
-        assert_eq!(styles.get(Kind::Column, "Concrete").expect("there").sizes[0].width, 300.0);
+        assert_eq!(sizes_of(&styles, Kind::Column, "Concrete")[0].width, 300.0);
         styles.rescale(1000.0, true);
-        assert_eq!(
-            styles.get(Kind::Column, "Concrete").expect("there").sizes[0].width,
-            300_000.0
-        );
+        assert_eq!(sizes_of(&styles, Kind::Column, "Concrete")[0].width, 300_000.0);
     }
 
     #[test]
     fn a_size_must_be_larger_than_zero() {
         let mut styles = Styles::new();
         assert_eq!(
-            styles.create(Kind::Wall, "Bad", size("0", 0.0, 100.0)),
+            styles.create(Kind::Column, "Bad", sizes(size("0", 0.0, 100.0))),
             Err(Error::NotPositive)
         );
+    }
+
+    #[test]
+    fn a_wall_style_holds_layers_and_not_sizes() {
+        let mut styles = Styles::new();
+        styles
+            .create(Kind::Wall, "Concrete 200", Content::Layers(vec![layer(0.2, true)]))
+            .expect("created");
+        assert_eq!(
+            styles.add_size(Kind::Wall, "Concrete 200", size("A", 1.0, 1.0)),
+            Err(Error::HoldsLayers("Concrete 200".into()))
+        );
+        assert_eq!(styles.layers_thickness(Kind::Wall, "Concrete 200"), Some(0.2));
+    }
+
+    #[test]
+    fn a_column_style_holds_sizes_and_not_layers() {
+        let mut styles = column_styles();
+        assert_eq!(
+            styles.set_layers(Kind::Column, "Concrete", vec![layer(0.2, true)]),
+            Err(Error::HoldsSizes("Concrete".into()))
+        );
+        assert_eq!(
+            styles.create(Kind::Column, "Layered", Content::Layers(vec![layer(0.2, true)])),
+            Err(Error::HoldsSizes("Layered".into()))
+        );
+    }
+
+    #[test]
+    fn a_wall_layer_style_changes_its_layers_for_every_user() {
+        let mut styles = Styles::new();
+        styles
+            .create(Kind::Slab, "Slab 200", Content::Layers(vec![layer(0.2, true)]))
+            .expect("created");
+        styles
+            .set_layers(Kind::Slab, "Slab 200", vec![layer(0.1, true), layer(0.05, false)])
+            .expect("changed");
+        assert!((styles.layers_thickness(Kind::Slab, "Slab 200").expect("layers") - 0.15).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_layer_style_must_have_layers_and_positive_thicknesses() {
+        let mut styles = Styles::new();
+        assert_eq!(
+            styles.create(Kind::Roof, "Empty", Content::Layers(vec![])),
+            Err(Error::Empty)
+        );
+        assert_eq!(
+            styles.create(Kind::Roof, "Zero", Content::Layers(vec![layer(0.0, true)])),
+            Err(Error::NotPositive)
+        );
+    }
+
+    #[test]
+    fn scaling_the_styles_scales_layer_thicknesses_too() {
+        let mut styles = Styles::new();
+        styles
+            .create(Kind::Wall, "Wall", Content::Layers(vec![layer(0.2, true)]))
+            .expect("created");
+        styles.rescale(2.0, true);
+        assert!((styles.layers_thickness(Kind::Wall, "Wall").expect("layers") - 0.4).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_common_rules_hold_for_a_layer_style_too() {
+        let mut styles = Styles::new();
+        styles
+            .create(Kind::Wall, "Wall", Content::Layers(vec![layer(0.2, true)]))
+            .expect("created");
+        styles.duplicate(Kind::Wall, "Wall", "Wall copy").expect("duplicated");
+        assert_eq!(
+            styles.delete(Kind::Wall, "Wall", 1),
+            Err(Error::InUse("Wall".into()))
+        );
+        styles.rename(Kind::Wall, "Wall copy", "Brick").expect("renamed");
+        assert!(styles.get(Kind::Wall, "Brick").is_some());
     }
 }
