@@ -77,6 +77,18 @@ impl Autosave {
         if doc.state() == &self.written {
             return false;
         }
+        self.write(doc)
+    }
+
+    /// Writes the recovery file now, whatever the interval, if the model differs from the last
+    /// copy. Used when a recovered model replaces the one on screen, so it is safe before the old
+    /// recovery file is deleted.
+    pub fn write_now(&mut self, doc: &Document) -> bool {
+        self.last = Instant::now();
+        self.write(doc)
+    }
+
+    fn write(&mut self, doc: &Document) -> bool {
         if let Some(folder) = self.file.parent() {
             // A folder that cannot be made leaves the write below to fail, which is reported
             // as not written; autosave never stops the user working.
@@ -114,14 +126,14 @@ pub fn left_behind(folder: &Path) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
-/// Opens a recovery file as the model it was made from, saving back to that model's own file,
-/// then deletes it; the running Curva autosaves the model afresh under its own name.
+/// Opens a recovery file as the model it was made from, saving back to that model's own file.
+/// The file is kept: the caller deletes it with [`discard`] only once the running Curva has
+/// written the restored model to its own recovery file, so a crash in between loses nothing.
 pub fn restore(file: &Path) -> Result<Document, String> {
     let mut doc = Document::open(file).map_err(|error| error.0)?;
     let source = file.with_extension(SOURCE_EXTENSION);
     let original = std::fs::read_to_string(&source).ok().map(PathBuf::from);
     doc.set_path(original);
-    discard(file);
     Ok(doc)
 }
 
@@ -179,6 +191,9 @@ mod tests {
         let restored = restore(&found).unwrap();
         assert_eq!(restored.state().objects, doc.state().objects);
         assert_eq!(restored.path(), Some(original.as_path()));
+        // Restoring keeps the recovery file until the caller has saved the model afresh.
+        assert!(found.exists());
+        discard(&found);
         assert!(left_behind(&folder.join("recovery")).is_none());
         let _ = std::fs::remove_dir_all(&folder);
     }

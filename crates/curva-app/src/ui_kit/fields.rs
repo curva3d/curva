@@ -219,8 +219,12 @@ pub(crate) fn value_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_>
 pub(crate) fn typed_value(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Option<String> {
     let held = ui.data(|data| data.get_temp::<String>(key));
     let mut text = held.unwrap_or_else(|| shown.to_owned());
-    let response = ui.add(value_field(&mut text).id(key.with("field")));
-    if response.has_focus() {
+    let mut shows = value_field(&mut text).id(key.with("field")).show(ui);
+    choose_all_once(ui, key, &mut shows);
+    let response = shows.response.response;
+    // Asked of the memory: `has_focus` is false while another window is in front, and what was typed
+    // is still there on coming back.
+    if ui.memory(|memory| memory.has_focus(response.id)) {
         ui.data_mut(|data| data.insert_temp(key, text));
         return None;
     }
@@ -228,6 +232,28 @@ pub(crate) fn typed_value(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Opti
     let left = ui.input(|input| input.key_pressed(egui::Key::Escape));
     let done = response.lost_focus() && !left;
     (done && text.trim() != shown).then(|| text.trim().to_owned())
+}
+
+/// Chooses all a field holds when a click or Tab comes to it, so that typing replaces it; a part
+/// dragged over stays chosen instead.
+fn choose_all_once(ui: &egui::Ui, key: egui::Id, field: &mut egui::text_edit::TextEditOutput) {
+    use egui::text::{CCursor, CCursorRange};
+    let id = field.response.response.id;
+    let (come, came) = (key.with("come to"), field.response.response.gained_focus());
+    let waiting = came || ui.data(|data| data.get_temp(come).unwrap_or(false));
+    let pressed = ui.input(|input| input.pointer.any_down());
+    ui.data_mut(|data| data.insert_temp(come, waiting && pressed));
+    let part = field
+        .state
+        .cursor
+        .char_range()
+        .is_some_and(|range| !range.is_empty());
+    if waiting && !pressed && !part {
+        let end = CCursor::new(field.galley.text().chars().count());
+        let all = CCursorRange::two(CCursor::default(), end);
+        field.state.cursor.set_char_range(Some(all));
+        field.state.clone().store(ui.ctx(), id);
+    }
 }
 
 /// A row across the panel, `height` tall.
