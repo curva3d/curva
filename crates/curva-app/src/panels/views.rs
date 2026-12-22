@@ -186,23 +186,6 @@ impl Curva {
                 }
                 true
             }
-            // A view sits on one sheet: offer a copy of it on this one, as spec §4 says.
-            Err(PlaceError::AlreadyPlaced(sheets)) => {
-                let on = sheets
-                    .first()
-                    .and_then(|id| self.doc.layout(*id))
-                    .map(|l| l.name.clone())
-                    .unwrap_or_default();
-                let line = self.text.render(&Message::with(
-                    "ui.views.already_on",
-                    vec![name.clone(), on, sheet.clone()],
-                ));
-                self.notices.push(crate::notices::Notice::new(
-                    line,
-                    crate::notices::NoticeAction::DuplicateOn { view: name, layout },
-                ));
-                false
-            }
             Err(PlaceError::NoSpace) => {
                 let line = self
                     .text
@@ -214,18 +197,6 @@ impl Curva {
                 false
             }
             Err(_) => false,
-        }
-    }
-
-    /// A copy of a view, made and placed on a sheet: the offer a refused placement makes.
-    pub(crate) fn duplicate_onto_sheet(&mut self, view: &str, layout: u64) {
-        let before = self.doc.state().clone();
-        let Some(copy) = self.doc.duplicate_view(view) else {
-            return;
-        };
-        self.doc.record_change(before);
-        if let Some(id) = self.doc.saved_view(&copy).map(|saved| saved.id) {
-            self.place_view_at(layout, id, None);
         }
     }
 

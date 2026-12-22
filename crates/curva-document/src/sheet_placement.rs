@@ -1,6 +1,6 @@
 //! Placing a view on a sheet, and the Duplicates of a sheet (spec `layouts-and-views-panels.md`
-//! §3 and §4). One view sits on one sheet, so placing a view that is already placed is refused
-//! and the caller offers Duplicate instead. Duplicate copies a sheet with its title block and its
+//! §3 and §4). A view can sit on several sheets (the owner's answer of 26 November 2026); each
+//! marker points to one of its placements. Duplicate copies a sheet with its title block and its
 //! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
 
 use super::layouts::{Detail, DetailLook};
@@ -34,8 +34,6 @@ pub enum PlaceError {
     NoLayout,
     /// The frame is not an object on that layout, or already frames a detail there.
     NoFrame,
-    /// The view is already on these layouts; Duplicate it to place a copy.
-    AlreadyPlaced(Vec<u64>),
     /// No clear space on the sheet fits the view's frame at its scale.
     NoSpace,
 }
@@ -66,10 +64,6 @@ impl Document {
             .any(|l| l.id == layout && l.details.iter().any(|d| d.frame == frame));
         if !on_layout || framed {
             return Err(PlaceError::NoFrame);
-        }
-        let placed = self.sheets_using_view(view);
-        if !placed.is_empty() {
-            return Err(PlaceError::AlreadyPlaced(placed));
         }
         self.add_detail(
             layout,
@@ -103,10 +97,6 @@ impl Document {
     ) -> Result<Placed, PlaceError> {
         let saved = self.view_by_id(view).cloned().ok_or(PlaceError::NoView)?;
         let sheet = self.layout(layout).ok_or(PlaceError::NoLayout)?;
-        let placed = self.sheets_using_view(view);
-        if !placed.is_empty() {
-            return Err(PlaceError::AlreadyPlaced(placed));
-        }
         let (paper, mm) = (sheet.size, sheet.unit.millimetres());
         let (width_mm, height_mm) = frame_size_mm(&saved);
         // The full frame first; when no clear space holds it, a smaller frame at the same scale,
@@ -306,8 +296,10 @@ mod tests {
         doc.saved_view(name).unwrap().id
     }
 
+    /// The owner's answer of 26 November 2026: a view can sit on several layouts, each marker
+    /// pointing to one of its placements.
     #[test]
-    fn a_view_is_placed_on_one_sheet_only() {
+    fn a_view_can_sit_on_several_sheets() {
         let mut doc = Document::default();
         let a = sheet(&mut doc, "A");
         let b = sheet(&mut doc, "B");
@@ -315,12 +307,10 @@ mod tests {
         let fa = frame_on(&mut doc, a);
         let fb = frame_on(&mut doc, b);
         assert_eq!(doc.place_view_on_layout(plan, a, fa), Ok(()));
+        assert_eq!(doc.place_view_on_layout(plan, b, fb), Ok(()));
         assert_eq!(doc.detail_view(fa).unwrap().name, "Plan");
-        assert_eq!(doc.sheets_using_view(plan), vec![a]);
-        assert_eq!(
-            doc.place_view_on_layout(plan, b, fb),
-            Err(PlaceError::AlreadyPlaced(vec![a]))
-        );
+        assert_eq!(doc.detail_view(fb).unwrap().name, "Plan");
+        assert_eq!(doc.sheets_using_view(plan), vec![a, b]);
     }
 
     #[test]

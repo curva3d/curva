@@ -480,13 +480,18 @@ mod tests {
         );
         assert_eq!(doc.sheets_using_view(view_id), vec![layout]);
         assert_eq!(doc.details_on(layout).len(), 1);
-        // Placed once: a second place is refused and adds nothing.
-        let before = doc.state().objects.len();
-        assert!(matches!(
-            doc.place_view_in_free_space(view_id, layout, None),
-            Err(crate::sheet_placement::PlaceError::AlreadyPlaced(_))
-        ));
-        assert_eq!(doc.state().objects.len(), before);
+        // A view can sit on several sheets (the owner's answer of 26 November 2026): the panel
+        // lists every one, and each detail shows the view.
+        let other_sheet = doc.add_layout_sized(
+            "A-103".to_owned(),
+            [297.0, 210.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        assert!(
+            doc.place_view_in_free_space(view_id, other_sheet, None)
+                .is_ok()
+        );
+        assert_eq!(doc.sheets_using_view(view_id), vec![layout, other_sheet]);
         // A view that is not there places nothing.
         assert_eq!(
             doc.place_view_in_free_space(999_999, layout, None),

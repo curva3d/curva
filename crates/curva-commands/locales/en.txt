@@ -1313,7 +1313,6 @@ ui.views.locked = Locked
 ui.views.not_placed = Not placed
 ui.views.placed = On {0} layout(s)
 ui.views.placed_cropped = {0} is on {1}, cropped at its scale to fit the free space.
-ui.views.already_on = {0} is already on {1}. Click to put a copy of it on {2}.
 ui.views.no_space = There is no clear space on {1} for {0}.
 ui.views.search = Search views
 ui.views.no_match = No view matches the search.

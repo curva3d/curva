@@ -34,8 +34,6 @@ pub(crate) enum NoticeAction {
     Open(String),
     /// Add Curva to the Linux desktop's applications (spec `feedback-0.4.2.md` §2).
     AddToApplications,
-    /// Put a copy of a view on a sheet, where the view is already on another (spec §4: Duplicate).
-    DuplicateOn { view: String, layout: u64 },
 }
 
 /// One of the command bar's own lines, above the command history.
@@ -167,10 +165,7 @@ impl Curva {
                 NoticeAction::None => {
                     ui.label(text);
                 }
-                NoticeAction::Update
-                | NoticeAction::Open(_)
-                | NoticeAction::AddToApplications
-                | NoticeAction::DuplicateOn { .. } => {
+                NoticeAction::Update | NoticeAction::Open(_) | NoticeAction::AddToApplications => {
                     if ui.link(text).clicked() {
                         clicked = Some(index);
                     }
@@ -181,9 +176,6 @@ impl Curva {
             match self.notices[index].action.clone() {
                 NoticeAction::Update => self.start_update(ui.ctx()),
                 NoticeAction::Open(url) => open_link(&url),
-                NoticeAction::DuplicateOn { view, layout } => {
-                    self.duplicate_onto_sheet(&view, layout)
-                }
                 NoticeAction::AddToApplications => {
                     let line = self
                         .text
