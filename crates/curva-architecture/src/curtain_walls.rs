@@ -4,13 +4,45 @@
 //! written together under one cache folder, in the layout the references resolve in
 //! (`library/objects/<name>/object.ifcx`), and the stick is loaded from there.
 
-use crate::walls::{WallError, cached, failed, fingerprint};
-use opo_engine::{Library, Object};
+use crate::convert::{self, MM, Report};
+use crate::walls::{Detail, WallError, cached, failed, fingerprint};
+use curva_document::blocks::PLACED_AS_IS;
+use curva_document::opo::{OpoObject, PATH, Rebuilt};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
+use curva_document::{Document, Shape};
+use curva_kernel::{Body, Curve, Point};
+use opo_engine::{Evaluated, Library, Object};
+use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// The stick curtain wall's object id, as its folder is named.
 pub const STICK: &str = "curtain-wall-stick";
+
+/// The type a curtain wall has in the document: the stick, built from its line and settings.
+pub const CURTAIN_TYPE: &str = "IfcCurtainWall";
+
+/// The setting that keeps the wall's height, in millimetres. OPO ignores it, as it ignores the
+/// other keys Curva keeps with an object.
+pub const HEIGHT: &str = "height";
+
+/// The setting that keeps the wall's alignment on the drawn line: `Left`, `Centre` or `Right`.
+pub const ALIGNMENT: &str = "alignment";
+
+/// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
+pub const DEFAULT_HEIGHT: f64 = 2700.0;
+
+/// The spacing of the mullions along the line, in millimetres, a new curtain wall gets.
+pub const DEFAULT_ACROSS: f64 = 1500.0;
+
+/// The height of each row between transoms, in millimetres, a new curtain wall gets.
+pub const DEFAULT_UP: f64 = 1200.0;
+
+/// The library's mullion depth, mullion width and module, in metres, used when the values do not
+/// give them: the plan is drawn from these.
+const MULLION_DEPTH: f64 = 0.15;
+const MULLION_WIDTH: f64 = 0.05;
+const MODULE: f64 = 1.5;
 
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
@@ -60,11 +92,222 @@ fn load(base: &Path, name: &str) -> Result<(Library, Object), WallError> {
     Ok((library, object))
 }
 
+/// OPO's stick curtain wall on the straight line from `start` to `end`, `height` high from the
+/// ground, with `values` as its own settings. Points and height are in the model's unit, and
+/// `unit` is that unit in millimetres.
+///
+/// # Errors
+///
+/// When the built-in stick cannot be loaded, or OPO refuses the line (for example a run too short
+/// for its end members).
+pub fn line(
+    start: Point,
+    end: Point,
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
+    let (library, stick) = stick()?;
+    let metres = |v: f64| v * unit / MM;
+    let baseline = Value::Array(vec![
+        json!([metres(start[0]), metres(start[1])]),
+        json!([metres(end[0]), metres(end[1])]),
+    ]);
+    let mut inputs = Map::new();
+    inputs.insert(
+        "surface".to_owned(),
+        json!({"baseline": baseline, "base": 0.0, "top": metres(height)}),
+    );
+    stick
+        .evaluate(library, values, &inputs, None)
+        .map_err(failed)
+}
+
+/// The settings of a curtain wall: the glass plane and its offset as OPO gives them, the height and
+/// alignment Curva keeps, and the spacing of the mullions across (`across_mm`, the module the bays
+/// divide into) and up (`up_mm`, the row height between transoms). The wall lies on the drawn line
+/// as `alignment` says: `Left` puts the drawn line on the outer face, `Right` on the inner face,
+/// `Centre` in the middle. `offset_mm` moves the glass from the drawn line.
+pub fn settings(
+    alignment: &str,
+    offset_mm: f64,
+    height_mm: f64,
+    across_mm: f64,
+    up_mm: f64,
+) -> Map<String, Value> {
+    let plane = match alignment {
+        "Left" => "outer",
+        "Right" => "inner",
+        _ => "centre",
+    };
+    let mut values = Map::new();
+    values.insert("glass_plane".to_owned(), json!(plane));
+    values.insert("glass_plane_offset".to_owned(), json!(offset_mm / MM));
+    values.insert("columns_mode".to_owned(), json!("module"));
+    values.insert("module".to_owned(), json!(across_mm / MM));
+    values.insert("rows_mode".to_owned(), json!("size"));
+    values.insert("row_size".to_owned(), json!(up_mm / MM));
+    values.insert(HEIGHT.to_owned(), json!(height_mm));
+    values.insert(ALIGNMENT.to_owned(), json!(alignment));
+    values
+}
+
+/// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
+/// a frame at each mullion and the glass in each bay between them. The frame lies behind the glass
+/// on the side `alignment` gives: `Left` on the negative side of the line, `Right` on the positive
+/// side, `Centre` either side. The mullions divide the line into bays of about the module, as OPO
+/// divides a run.
+///
+/// # Errors
+///
+/// When a line cannot be made.
+pub fn plan_lines(
+    start: Point,
+    end: Point,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    let number =
+        |key: &str, default: f64| values.get(key).and_then(Value::as_f64).unwrap_or(default);
+    // The values are in metres; the plan is in the document's units.
+    let to_doc = |metres: f64| metres * MM / unit;
+    let length = (end[0] - start[0]).hypot(end[1] - start[1]);
+    if length <= 0.0 {
+        return Ok(Vec::new());
+    }
+    let dir = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+    let normal = [-dir[1], dir[0]];
+    let at = |along: f64, across: f64| {
+        [
+            start[0] + dir[0] * along + normal[0] * across,
+            start[1] + dir[1] * along + normal[1] * across,
+            start[2],
+        ]
+    };
+    let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
+    let width = to_doc(number("mullion_width", MULLION_WIDTH));
+    let module = to_doc(number("module", MODULE)).max(f64::EPSILON);
+    let glass = to_doc(number("glass_plane_offset", 0.0));
+    let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
+        Some("Left") => (glass - depth, glass),
+        Some("Right") => (glass, glass + depth),
+        _ => (glass - depth / 2.0, glass + depth / 2.0),
+    };
+    let bays = (length / module).round().max(1.0);
+    let bay = length / bays;
+    let mut curves = Vec::new();
+    for i in 0..=bays as usize {
+        let station = i as f64 * bay;
+        let (a, b) = (station - width / 2.0, station + width / 2.0);
+        let outline = vec![at(a, back), at(b, back), at(b, front), at(a, front)];
+        curves.push(plan_curve(
+            Curve::polyline(outline, true).map_err(failed)?,
+            "frame",
+        ));
+    }
+    for i in 0..bays as usize {
+        let a = i as f64 * bay + width / 2.0;
+        let b = (i + 1) as f64 * bay - width / 2.0;
+        if b > a {
+            let glass_line = Curve::line(at(a, glass), at(b, glass)).map_err(failed)?;
+            curves.push(plan_curve(glass_line, "glass"));
+        }
+    }
+    Ok(curves)
+}
+
+/// A plan line of a curtain wall: cut, at the medium level of detail.
+fn plan_curve(curve: Curve, category: &str) -> PlanCurve {
+    PlanCurve {
+        curve,
+        role: PlanRole::Cut,
+        category: category.to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    }
+}
+
+/// The solids of the curtain wall on the line from `start` to `end`, at `start`'s height, in the
+/// model's frame. `unit` is the model's unit in millimetres, and the height comes from `values`.
+///
+/// # Errors
+///
+/// As [`line`], and when a solid cannot be made.
+pub fn solids(
+    start: Point,
+    end: Point,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    let height_mm = values
+        .get(HEIGHT)
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_HEIGHT);
+    let evaluated = line(start, end, height_mm / unit, values, unit)?;
+    let mut to_model = [[0.0; 4]; 4];
+    for (i, row) in to_model.iter_mut().enumerate().take(3) {
+        row[i] = 1.0 / unit;
+    }
+    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
+        if let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? {
+            solids.push(body.transformed(to_model).map_err(failed)?);
+        }
+    }
+    Ok(solids)
+}
+
+/// Rebuilds each curtain wall of `ids`, adding its copy to `out`, or its id and the reason to
+/// `failed`.
+pub(crate) fn rebuild_each(
+    doc: &Document,
+    ids: &[u64],
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    for &id in ids {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match rebuild(id, object, unit) {
+            Ok(made) => out.push(made),
+            Err(error) => failed.push((vec![id], error.to_string())),
+        }
+    }
+}
+
+/// A curtain wall's copy, as the document keeps it, from its line and settings.
+fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+    let line = object
+        .inputs
+        .get(PATH)
+        .filter(|line| line.len() == 2)
+        .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
+    let shapes = solids(line[0], line[1], &object.values, unit)?
+        .into_iter()
+        .map(Shape::Body)
+        .collect();
+    let plan = PlanData {
+        curves: plan_lines(line[0], line[1], &object.values, unit)?,
+        ..PlanData::default()
+    };
+    Ok(Rebuilt {
+        object: id,
+        key: format!("curtain wall {id}"),
+        shapes: Some(shapes),
+        placement: Some(PLACED_AS_IS),
+        opo_type: None,
+        plan: Some(plan),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use opo_model::Lod;
-    use serde_json::Map;
 
     #[test]
     fn the_stick_curtain_wall_builds_at_its_defaults() {
@@ -74,5 +317,93 @@ mod tests {
             .expect("the stick evaluates at its defaults");
         let parts = evaluated.model(Lod::Medium).expect("the medium model");
         assert!(!parts.is_empty(), "the defaults give geometry");
+    }
+
+    #[test]
+    fn a_straight_line_gives_a_stick_curtain_wall_with_geometry() {
+        let evaluated = line(
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            2700.0,
+            &Map::new(),
+            1.0,
+        )
+        .expect("a 6 m line builds");
+        let parts = evaluated.model(Lod::Medium).expect("the medium model");
+        assert!(!parts.is_empty(), "a 6 m wall gives geometry");
+    }
+
+    #[test]
+    fn a_6_m_line_at_1500_across_is_four_bays_of_frame_and_glass() {
+        let values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+        let plan =
+            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
+        // Five frames (four bays and two ends, each mullion once) and four glass lines.
+        assert_eq!(plan.len(), 9);
+        assert_eq!(plan.iter().filter(|c| c.category == "glass").count(), 4);
+    }
+
+    /// The lowest and highest `y` of the points of `curves`, sampled along each.
+    fn y_span<'a>(curves: impl Iterator<Item = &'a Curve>) -> (f64, f64) {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for curve in curves {
+            for p in curve.divided(16).expect("points along the curve") {
+                lo = lo.min(p[1]);
+                hi = hi.max(p[1]);
+            }
+        }
+        (lo, hi)
+    }
+
+    #[test]
+    fn the_plan_lines_sit_where_the_solids_are_at_the_cut_height() {
+        // A 6 m wall along x, in millimetres; the plan's frame and glass are in the same units.
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let tolerance = MULLION_DEPTH * MM / 2.0;
+        for (alignment, offset) in [
+            ("Left", 0.0),
+            ("Right", 0.0),
+            ("Centre", 0.0),
+            ("Centre", 50.0),
+            ("Left", 40.0),
+            ("Right", -30.0),
+        ] {
+            let values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
+            let solids = solids(start, end, &values, 1.0).expect("the solids");
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            // The solids cut at mid height, in the same plane the plan is drawn in.
+            let at = [0.0, 0.0, 1350.0];
+            let normal = [0.0, 0.0, 1.0];
+            let cut: Vec<Curve> = solids
+                .iter()
+                .flat_map(|body| body.section(at, normal).expect("the section"))
+                .collect();
+            let (solid_lo, solid_hi) = y_span(cut.iter());
+            let (frame_lo, frame_hi) = y_span(
+                plan.iter()
+                    .filter(|c| c.category == "frame")
+                    .map(|c| &c.curve),
+            );
+            assert!(
+                (solid_lo - frame_lo).abs() <= tolerance
+                    && (solid_hi - frame_hi).abs() <= tolerance,
+                "{alignment} at {offset}: the solids span {solid_lo}..{solid_hi} but the plan's frame {frame_lo}..{frame_hi}"
+            );
+            // The glass line lies within the solids, at the glass plane.
+            assert!(
+                solid_lo - tolerance <= offset && offset <= solid_hi + tolerance,
+                "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
+            );
+        }
+    }
+
+    #[test]
+    fn spacing_across_sets_the_bays_of_the_plan() {
+        let values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
+        let plan =
+            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
+        // Two bays: three frames and two glass lines.
+        assert_eq!(plan.len(), 5);
     }
 }
