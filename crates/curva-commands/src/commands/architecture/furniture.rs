@@ -11,7 +11,7 @@
 //!
 //! This is the shape only: styles, the settings panel and the plan drawings come later.
 
-use crate::commands::unexpected;
+use crate::commands::{base_outline, turn_outline, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::furniture::{BASE_POINT, TURN_POINT};
 use curva_document::Document;
@@ -149,13 +149,17 @@ impl Command for Furniture {
         }
     }
 
-    /// While the turn is asked for, the line from the base point to the pointer, which is the
-    /// direction the furniture will face.
-    fn preview(&self, _doc: &Document, live: &Live) -> Vec<Curve> {
-        match (&self.stage, live.cursor) {
-            (Stage::Turn(_, base), Some(turn)) => {
-                Curve::line(*base, turn).ok().into_iter().collect()
-            }
+    /// While the base is asked for, the chosen objects' outline with its middle at the pointer.
+    /// While the turn is asked for, the outline turned about the base, and the line from the base
+    /// point to the pointer, which is the direction the furniture will face. A library piece has
+    /// no objects to outline, so only the line shows for it.
+    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
+        let Some(at) = live.cursor else {
+            return Vec::new();
+        };
+        match &self.stage {
+            Stage::Base(ids) => base_outline(doc, ids, at),
+            Stage::Turn(ids, base) => turn_outline(doc, ids, *base, at),
             _ => Vec::new(),
         }
     }
