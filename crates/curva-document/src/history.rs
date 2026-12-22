@@ -250,6 +250,63 @@ impl Document {
         }
     }
 
+    /// The memory a copy of object `id` takes, when it is a loft: its curves as its own copies,
+    /// so the copy is independent of the original (#loft memory).
+    #[must_use]
+    pub fn copy_memory_of(&self, id: u64) -> Option<Recipe> {
+        let Recipe::Loft { inputs } = self.recipe_of(id)? else {
+            return None;
+        };
+        let inputs = inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Linked(source) => self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == *source)
+                    .and_then(|o| o.shape.curve().cloned())
+                    .map(LoftInput::Copied),
+                LoftInput::Copied(curve) => Some(LoftInput::Copied(curve.clone())),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Recipe::Loft { inputs })
+    }
+
+    /// Adds a shape that takes the memory a copy took from [`Self::copy_memory_of`] (#loft memory).
+    pub fn add_shape_with_memory(
+        &mut self,
+        shape: Shape,
+        layer: Option<u64>,
+        memory: Option<Recipe>,
+    ) -> u64 {
+        let id = self.add_shape_on(shape, layer);
+        if let Some(recipe) = memory
+            && let Some(kept) = self.inputs_now(&recipe)
+            && let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id)
+        {
+            std::sync::Arc::make_mut(object).recipe = Some(recipe);
+            self.made_from.insert(id, kept);
+        }
+        id
+    }
+
+    /// What object `id` is made from, if it remembers: the ids of its curves that are still
+    /// objects, and how many of its curves are kept copies in the record (#loft memory).
+    #[must_use]
+    pub fn made_from_of(&self, id: u64) -> Option<(Vec<u64>, usize)> {
+        let recipe = self.recipe_of(id)?;
+        let mut linked = Vec::new();
+        let mut copies = 0;
+        for input in recipe.inputs() {
+            match input {
+                LoftInput::Linked(source) => linked.push(source),
+                LoftInput::Copied(_) => copies += 1,
+            }
+        }
+        Some((linked, copies))
+    }
+
     /// The recipe an object remembers, if any.
     #[must_use]
     pub fn recipe_of(&self, id: u64) -> Option<Recipe> {
@@ -751,6 +808,33 @@ mod tests {
             area_of(&doc, copy),
             before,
             "editing the original's curve leaves the copy"
+        );
+    }
+
+    #[test]
+    fn a_loft_pasted_owns_its_curves() {
+        let (mut doc, a, _, loft) = with_loft();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == loft)
+            .unwrap()
+            .shape
+            .clone();
+        let memory = doc.copy_memory_of(loft);
+        let pasted = doc.add_shape_with_memory(shape, None, memory);
+        assert!(matches!(
+            doc.recipe_of(pasted),
+            Some(Recipe::Loft { inputs }) if inputs.iter().all(|i| matches!(i, LoftInput::Copied(_)))
+        ));
+        let before = area_of(&doc, pasted);
+        doc.replace(a, Curve::circle([0.0; 3], 6.0).unwrap());
+        doc.refresh_history();
+        assert_eq!(
+            area_of(&doc, pasted),
+            before,
+            "the paste does not follow the original"
         );
     }
 }
