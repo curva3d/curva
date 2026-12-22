@@ -47,11 +47,12 @@ fn factors_of(cx: &Context<'_>, origin: Point) -> Vec<f64> {
 /// Each object's move as the middle of its box is resized, keeping its own shape and size, as
 /// Rhino's `Rigid` moves them (measured in Rhino 8).
 fn rigid_moves(cx: &Context<'_>, ids: &[u64], scaling: &Similarity) -> Vec<(u64, Change)> {
+    let ids_set = curva_document::id_set(ids);
     cx.doc
         .state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
         .filter_map(|o| {
             let centre = middle(bounds_of(cx.doc, o)?);
             Some((o.id, Change::Move(sub(scaling.point(centre), centre))))

@@ -7,7 +7,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
+pub fn id_set(ids: &[u64]) -> BTreeSet<u64> {
     ids.iter().copied().collect()
 }
 

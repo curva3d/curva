@@ -580,10 +580,11 @@ struct Inputs {
 
 /// The chosen annotation, to copy flat into the drawing, each with its layer's path.
 fn notes_of(doc: &Document, ids: &[u64]) -> Vec<(Annotation, String)> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
         .filter_map(|o| match &o.shape {
             Shape::Annotation(a) => Some((a.clone(), doc.state().layer_path(o.layer))),
             _ => None,

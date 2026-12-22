@@ -100,10 +100,11 @@ impl Place {
 
 /// The middle of the box round the objects `ids`.
 fn middle_of(doc: &Document, ids: &[u64]) -> Option<Point> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
         .filter_map(|o| bounds_of(doc, o))
         .reduce(|a, b| {
             (

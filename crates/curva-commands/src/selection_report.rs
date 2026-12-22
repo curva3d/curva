@@ -61,8 +61,14 @@ fn kind_of(shape: &Shape) -> usize {
 /// Each kind among the objects `ids`, with how many: "1 open curve", "3 meshes", in Rhino's order.
 #[must_use]
 pub fn counted_kinds(doc: &Document, ids: &[u64]) -> Vec<Message> {
+    let ids_set = curva_document::id_set(ids);
     let mut counts = [0_usize; KINDS.len()];
-    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| ids_set.contains(&o.id))
+    {
         counts[kind_of(&object.shape)] += 1;
     }
     KINDS
