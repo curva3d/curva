@@ -148,11 +148,30 @@ pub fn placed_sheet(
             })
         })
         .collect();
-    // Every region of the sheet, numbered across the objects, with the edges of its loops.
+    let (offsets, sheet_edges) = sheet_index(&parts, &compared);
+    parts
+        .into_iter()
+        .zip(offsets)
+        .map(|(part, offset)| {
+            let part = part?;
+            let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
+            Some(Placed {
+                lines: part.lines,
+                cut_outlines,
+                regions: part.regions,
+            })
+        })
+        .collect()
+}
+
+/// Every region of the sheet, numbered across the objects, with the edges of its loops: the index
+/// the joints are looked up in, and the first region number of each object. An object whose
+/// regions are not compared adds none of its edges.
+fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<usize>, EdgeIndex) {
     let mut edges: Vec<OutlineEdge> = Vec::new();
     let mut offsets: Vec<usize> = Vec::new();
     let mut next = 0;
-    for (part, &compare_it) in parts.iter().zip(&compared) {
+    for (part, &compare_it) in parts.iter().zip(compared) {
         offsets.push(next);
         let Some(part) = part else {
             continue;
@@ -175,37 +194,31 @@ pub fn placed_sheet(
         }
         next += part.regions.len();
     }
-    let sheet_edges = EdgeIndex::new(edges);
-    parts
-        .into_iter()
-        .zip(offsets)
-        .map(|(part, offset)| {
-            let part = part?;
-            let mut cut_outlines: Vec<Curve> = Vec::new();
-            for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
-                for (outline, points) in region.loops.iter().zip(samples) {
-                    let runs = points.as_ref().and_then(|points| {
-                        open_runs(points, offset + index, &region.hatch.material, &sheet_edges)
-                    });
-                    match runs {
-                        None => push_line(&mut cut_outlines, outline.clone()),
-                        Some(runs) => {
-                            for run in runs {
-                                if let Ok(curve) = Curve::polyline(run, false) {
-                                    push_line(&mut cut_outlines, curve);
-                                }
-                            }
+    (offsets, EdgeIndex::new(edges))
+}
+
+/// The outlines of one object's regions with the joints with the sheet's other regions left out:
+/// each region's loop, or the runs of it that lie outside the others of its material.
+fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<Curve> {
+    let mut cut_outlines: Vec<Curve> = Vec::new();
+    for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+        for (outline, points) in region.loops.iter().zip(samples) {
+            let runs = points.as_ref().and_then(|points| {
+                open_runs(points, offset + index, &region.hatch.material, sheet_edges)
+            });
+            match runs {
+                None => push_line(&mut cut_outlines, outline.clone()),
+                Some(runs) => {
+                    for run in runs {
+                        if let Ok(curve) = Curve::polyline(run, false) {
+                            push_line(&mut cut_outlines, curve);
                         }
                     }
                 }
             }
-            Some(Placed {
-                lines: part.lines,
-                cut_outlines,
-                regions: part.regions,
-            })
-        })
-        .collect()
+        }
+    }
+    cut_outlines
 }
 
 /// Adds `curve` to `lines` unless it is there already.
