@@ -372,6 +372,7 @@ pub(super) const ORDER: &[&str] = &[
     "Revision",
     "Text",
     "Tag",
+    "Space",
     "Dim",
     "DimAligned",
     "DimRotated",
