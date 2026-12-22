@@ -1366,3 +1366,150 @@ fn a_stair_kept_on_two_levels_gives_what_a_full_run_gives_on_each() {
     );
     assert!(own.lines.is_empty(), "no set from above on its own level");
 }
+
+#[test]
+fn the_edges_looked_at_per_room_stay_the_same_as_the_sheet_grows() {
+    fn looked_per_room(rooms: usize) -> f64 {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(counted_rects));
+        let side = (rooms as f64).sqrt().ceil() as usize;
+        for index in 0..rooms {
+            let (x0, y0) = (
+                (index % side) as f64 * 1000.0,
+                (index / side) as f64 * 1000.0,
+            );
+            doc.add_opo(
+                OpoObject::new("wall")
+                    .with_input("rect", vec![[x0, y0, 0.0], [x0 + 1000.0, y0 + 1000.0, 0.0]]),
+            );
+        }
+        doc.refresh_history();
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let keep = |_: &[Point]| true;
+        EDGES_LOOKED.with(|looked| looked.set(0));
+        let _ = placed_sheet(state, None, &objects, &keep);
+        EDGES_LOOKED.with(std::cell::Cell::get) as f64 / rooms as f64
+    }
+    let (small, large) = (looked_per_room(100), looked_per_room(400));
+    assert!(
+        large < small * 1.5,
+        "{small:.1} edges per room at 100 rooms, {large:.1} at 400"
+    );
+}
+
+/// One object's plan parts with a value in every field the fingerprint hashes.
+fn parts_with_every_field() -> Parts {
+    let line = |end: f64| Curve::Line {
+        start: [0.0; 3],
+        end: [end, 0.0, 0.0],
+    };
+    Parts {
+        regions: vec![PlanHatch {
+            loops: vec![line(1.0)],
+            layer: 0,
+            level: Level::Medium,
+            hatch: curva_document::plan::HatchDef {
+                material: "plaster".to_owned(),
+                spec: Some(HatchSpec::Solid {
+                    colour: "#ffffff".to_owned(),
+                }),
+            },
+        }],
+        samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
+        lines: vec![line(2.0)],
+        texts: vec![Text {
+            content: "UP".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: curva_document::annotation::TextAlign::Left,
+            style: 0,
+        }],
+    }
+}
+
+#[test]
+fn a_change_to_any_field_changes_the_fingerprint() {
+    use curva_document::annotation::TextAlign;
+    let base = fingerprint(&Some(parts_with_every_field()));
+    type Change = fn(&mut Parts);
+    let changes: &[(&str, Change)] = &[
+        ("hatch material", |p| {
+            p.regions[0].hatch.material = "brick".to_owned()
+        }),
+        ("hatch colour", |p| {
+            p.regions[0].hatch.spec = Some(HatchSpec::Solid {
+                colour: "#000000".to_owned(),
+            });
+        }),
+        ("hatch spec kind", |p| {
+            p.regions[0].hatch.spec = Some(HatchSpec::Lines {
+                scale: ScaleMode::Model,
+                families: Vec::new(),
+            });
+        }),
+        ("hatch spec removed", |p| p.regions[0].hatch.spec = None),
+        ("region layer", |p| p.regions[0].layer = 1),
+        ("region level", |p| p.regions[0].level = Level::High),
+        ("region loop point", |p| {
+            p.regions[0].loops[0] = Curve::Line {
+                start: [0.0; 3],
+                end: [1.5, 0.0, 0.0],
+            };
+        }),
+        ("sample point", |p| {
+            p.samples[0][0] = Some(vec![[0.0; 3], [2.0, 0.0, 0.0]]);
+        }),
+        ("sample missing", |p| p.samples[0][0] = None),
+        ("line point", |p| {
+            p.lines[0] = Curve::Line {
+                start: [0.0; 3],
+                end: [2.5, 0.0, 0.0],
+            }
+        }),
+        ("line removed", |p| p.lines.clear()),
+        ("text content", |p| p.texts[0].content = "DN".to_owned()),
+        ("text origin", |p| p.texts[0].origin = [0.5, 0.0, 0.0]),
+        ("text x axis", |p| p.texts[0].x = [0.0, 1.0, 0.0]),
+        ("text y axis", |p| p.texts[0].y = [-1.0, 0.0, 0.0]),
+        ("text height", |p| p.texts[0].height = 3.0),
+        ("text font", |p| p.texts[0].font = Some("Arial".to_owned())),
+        ("text align", |p| p.texts[0].align = TextAlign::Right),
+        ("text style", |p| p.texts[0].style = 1),
+    ];
+    for (what, change) in changes {
+        let mut parts = parts_with_every_field();
+        change(&mut parts);
+        assert_ne!(fingerprint(&Some(parts)), base, "{what} did not change it");
+    }
+    assert_ne!(
+        fingerprint(&None),
+        base,
+        "no plan is not the same as a plan"
+    );
+}
+
+#[test]
+fn the_kept_sheet_matches_the_full_run_when_a_join_appears_and_goes() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    let rect = |x0: f64| vec![[x0, 0.0, 0.0], [x0 + 1000.0, 1000.0, 0.0]];
+    let a = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(0.0)));
+    let b = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(1200.0)));
+    let c = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(2200.0)));
+    doc.refresh_history();
+    let ids = [a, b, c];
+    let mut keeper = ShapeKeeper::new(1000.0);
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves against a: a join appears, and a's result must show it.
+    set_input(&mut doc, b, "rect", rect(1000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves away from a: the join goes, and a's result must lose it.
+    set_input(&mut doc, b, "rect", rect(5000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+}

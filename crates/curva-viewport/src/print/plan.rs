@@ -4,17 +4,19 @@
 //! sheet's scale, and the lines it adds (a jamb, a swing, the outline of each region), each once.
 //! Plan data is read at medium detail, the only level the builder makes yet.
 
-use curva_document::annotation::{Annotation, Text};
+use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
-    HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
+    HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
 };
 use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
 use curva_kernel::{Curve, Point};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hasher;
 
 use super::{Placing, PrintColour, Style};
 use crate::page_hatch::{OpoHatch, OpoLine, OpoScale, colour_of, pattern_of, sheet_scale};
@@ -79,24 +81,253 @@ pub fn text_at_scale(text: &Text, denominator: f64, unit_mm: f64) -> Text {
     }
 }
 
-/// A 128-bit fingerprint of an object's plan parts: two 64-bit hashes of their debug text. The text
-/// is streamed into the hashers as it is written, so it is never held in memory, in debug or release.
-/// The second hash starts from a different prefix, so the halves are not the same number.
-fn fingerprint(part: &Option<Parts>) -> u128 {
-    use std::fmt::Write as _;
-    use std::hash::{DefaultHasher, Hasher};
-    struct Both(DefaultHasher, DefaultHasher);
-    impl std::fmt::Write for Both {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            self.0.write(text.as_bytes());
-            self.1.write(text.as_bytes());
-            Ok(())
+/// Two 64-bit hashes of the same words, one from a different start, so that the halves differ. The
+/// words are the bits of every coordinate and every style field, hashed directly: no text is built.
+struct PlanHash(DefaultHasher, DefaultHasher);
+
+impl PlanHash {
+    fn new() -> Self {
+        let mut second = DefaultHasher::new();
+        second.write_u8(1);
+        Self(DefaultHasher::new(), second)
+    }
+
+    fn word(&mut self, value: u64) {
+        self.0.write_u64(value);
+        self.1.write_u64(value);
+    }
+
+    fn number(&mut self, value: f64) {
+        self.word(value.to_bits());
+    }
+
+    fn count(&mut self, value: usize) {
+        self.word(value as u64);
+    }
+
+    fn text(&mut self, value: &str) {
+        self.count(value.len());
+        self.0.write(value.as_bytes());
+        self.1.write(value.as_bytes());
+    }
+
+    fn point(&mut self, point: &Point) {
+        for value in point {
+            self.number(*value);
         }
     }
-    let mut both = Both(DefaultHasher::new(), DefaultHasher::new());
-    both.1.write_u8(1);
-    write!(both, "{part:?}").expect("hashing does not fail");
-    (u128::from(both.0.finish()) << 64) | u128::from(both.1.finish())
+
+    fn points(&mut self, points: &[Point]) {
+        self.count(points.len());
+        for point in points {
+            self.point(point);
+        }
+    }
+
+    fn finish(&self) -> u128 {
+        (u128::from(self.0.finish()) << 64) | u128::from(self.1.finish())
+    }
+}
+
+/// Every word of a curve, by its kind: each variant is taken apart in full.
+fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
+    match curve {
+        Curve::Point { at } => {
+            hash.word(0);
+            hash.point(at);
+        }
+        Curve::Line { start, end } => {
+            hash.word(1);
+            hash.point(start);
+            hash.point(end);
+        }
+        Curve::Polyline { points, closed } => {
+            hash.word(2);
+            hash.points(points);
+            hash.word(u64::from(*closed));
+        }
+        Curve::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        } => {
+            hash.word(3);
+            hash.point(centre);
+            hash.number(*radius);
+            hash.point(x);
+            hash.point(y);
+        }
+        Curve::Arc {
+            centre,
+            radius,
+            x,
+            y,
+            sweep,
+        } => {
+            hash.word(4);
+            hash.point(centre);
+            hash.number(*radius);
+            hash.point(x);
+            hash.point(y);
+            hash.number(*sweep);
+        }
+        Curve::Nurbs {
+            degree,
+            knots,
+            points,
+            weights,
+        } => {
+            hash.word(5);
+            hash.count(*degree);
+            hash.count(knots.len());
+            for knot in knots {
+                hash.number(*knot);
+            }
+            hash.points(points);
+            hash.count(weights.len());
+            for weight in weights {
+                hash.number(*weight);
+            }
+        }
+        Curve::Compound { segments } => {
+            hash.word(6);
+            hash.count(segments.len());
+            for segment in segments {
+                hash_curve(hash, segment);
+            }
+        }
+        Curve::Interpolated { points, closed } => {
+            hash.word(7);
+            hash.points(points);
+            hash.word(u64::from(*closed));
+        }
+    }
+}
+
+/// The hatch's line families or solid colour, and its scale mode, every word.
+fn hash_spec(hash: &mut PlanHash, spec: &Option<HatchSpec>) {
+    match spec {
+        None => hash.word(0),
+        Some(HatchSpec::Lines { scale, families }) => {
+            hash.word(1);
+            hash.word(match scale {
+                ScaleMode::Paper => 0,
+                ScaleMode::Model => 1,
+            });
+            hash.count(families.len());
+            for family in families {
+                let LineFamily {
+                    angle,
+                    origin,
+                    offset,
+                    dashes,
+                } = family;
+                hash.number(*angle);
+                hash.number(origin[0]);
+                hash.number(origin[1]);
+                hash.number(offset[0]);
+                hash.number(offset[1]);
+                hash.count(dashes.len());
+                for dash in dashes {
+                    hash.number(*dash);
+                }
+            }
+        }
+        Some(HatchSpec::Solid { colour }) => {
+            hash.word(2);
+            hash.text(colour);
+        }
+    }
+}
+
+/// A 128-bit fingerprint of an object's plan parts, hashed directly from every coordinate and style
+/// field, so a change to any of them changes it. Each struct is taken apart in full: a field added
+/// later does not compile until it is hashed too.
+fn fingerprint(part: &Option<Parts>) -> u128 {
+    let mut hash = PlanHash::new();
+    let Some(Parts {
+        regions,
+        samples,
+        lines,
+        texts,
+    }) = part
+    else {
+        hash.word(0);
+        return hash.finish();
+    };
+    hash.word(1);
+    hash.count(regions.len());
+    for region in regions {
+        let PlanHatch {
+            loops,
+            layer,
+            level,
+            hatch,
+        } = region;
+        hash.count(loops.len());
+        for outline in loops {
+            hash_curve(&mut hash, outline);
+        }
+        hash.word(u64::from(*layer));
+        hash.word(match level {
+            Level::Low => 0,
+            Level::Medium => 1,
+            Level::High => 2,
+        });
+        let HatchDef { material, spec } = hatch;
+        hash.text(material);
+        hash_spec(&mut hash, spec);
+    }
+    hash.count(samples.len());
+    for loops in samples {
+        hash.count(loops.len());
+        for sample in loops {
+            match sample {
+                None => hash.word(0),
+                Some(points) => {
+                    hash.word(1);
+                    hash.points(points);
+                }
+            }
+        }
+    }
+    hash.count(lines.len());
+    for line in lines {
+        hash_curve(&mut hash, line);
+    }
+    hash.count(texts.len());
+    for text in texts {
+        let Text {
+            content,
+            origin,
+            x,
+            y,
+            height,
+            font,
+            align,
+            style,
+        } = text;
+        hash.text(content);
+        hash.point(origin);
+        hash.point(x);
+        hash.point(y);
+        hash.number(*height);
+        match font {
+            None => hash.word(0),
+            Some(name) => {
+                hash.word(1);
+                hash.text(name);
+            }
+        }
+        hash.word(match align {
+            TextAlign::Left => 0,
+            TextAlign::Centre => 1,
+            TextAlign::Right => 2,
+        });
+        hash.word(*style);
+    }
+    hash.finish()
 }
 
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it
@@ -124,6 +355,17 @@ thread_local! {
     static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// How many edges the point tests looked at, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+// The phases of the kept sheet being timed, when recording; see `record_phases`.
+thread_local! {
+    static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
 /// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
 /// gives no lines and no joint, so its result is `None`. The stale results are made again together,
@@ -139,13 +381,17 @@ pub fn placed_sheet_kept(
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
     let shown = view.shown_level();
-    let parts: Vec<Option<Parts>> = objects
+    let mut clock = std::time::Instant::now();
+    let mut parts: Vec<Option<Parts>> = objects
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
+    phase("parts (ms)", &mut clock);
+    let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
     let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
+    phase("fingerprint (ms)", &mut clock);
     let index: std::collections::HashMap<u64, usize> = objects
         .iter()
         .enumerate()
@@ -153,8 +399,8 @@ pub fn placed_sheet_kept(
         .collect();
     // An object that left the sheet, or lost its plan, leaves the store.
     for id in keeper.shown() {
-        let planned = index.get(&id).is_some_and(|&i| parts[i].is_some());
-        if !planned && keeper.footprint_of(view, id).is_some() {
+        let is_planned = index.get(&id).is_some_and(|&i| planned[i]);
+        if !is_planned && keeper.footprint_of(view, id).is_some() {
             keeper.set(view, id, None);
         }
     }
@@ -174,7 +420,7 @@ pub fn placed_sheet_kept(
         }
     }
     let stale: Vec<usize> = (0..objects.len())
-        .filter(|&i| parts[i].is_some())
+        .filter(|&i| planned[i])
         .filter(|&i| {
             !keeper
                 .get(view, objects[i].id)
@@ -183,6 +429,8 @@ pub fn placed_sheet_kept(
         .collect();
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + stale.len()));
+    phase("stale lookup (ms)", &mut clock);
+    record("stale objects (count)", stale.len() as f64);
     if !stale.is_empty() {
         // The stale objects and every object near one of them, made in one run, in sheet order.
         let mut needed = vec![false; objects.len()];
@@ -195,28 +443,73 @@ pub fn placed_sheet_kept(
             }
         }
         let mut slot = vec![0; objects.len()];
-        let mut subset: Vec<&Object> = Vec::new();
-        for (i, object) in objects.iter().enumerate() {
+        let mut subset: Vec<Option<Parts>> = Vec::new();
+        for i in 0..objects.len() {
             if needed[i] {
                 slot[i] = subset.len();
-                subset.push(*object);
+                subset.push(parts[i].take());
             }
         }
-        let made = placed_sheet(state, shown, &subset, compare);
+        let made_count = subset.len();
+        let made = placed_from_parts(subset, compare);
+        let sheet_ms = phase("sheet run (ms)", &mut clock);
+        record("objects made (count)", made_count as f64);
+        if made_count > 0 {
+            record("per object (ms)", sheet_ms / made_count as f64);
+        }
         for &i in &stale {
             keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
         }
     }
-    objects
+    let out = objects
         .iter()
         .enumerate()
         .map(|(i, object)| {
-            parts[i].as_ref()?;
+            if !planned[i] {
+                return None;
+            }
             keeper
                 .get(view, object.id)
                 .and_then(|(_, placed)| placed.clone())
         })
-        .collect()
+        .collect();
+    phase("output (ms)", &mut clock);
+    out
+}
+
+/// The phase recorder: starts (`true`) or stops (`false`) recording the time of each phase of a
+/// kept sheet, for timing runs. Off by default; a sheet made while it is off records nothing.
+pub fn record_phases(on: bool) {
+    PHASES.with(|phases| *phases.borrow_mut() = on.then(Vec::new));
+}
+
+/// The phases recorded since the last call, each with its time in milliseconds, in the order they ran.
+pub fn take_phases() -> Vec<(&'static str, f64)> {
+    PHASES.with(|phases| {
+        phases
+            .borrow_mut()
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    })
+}
+
+/// Records the time since `clock` as the phase `name`, when recording, and restarts `clock`.
+fn phase(name: &'static str, clock: &mut std::time::Instant) -> f64 {
+    let now = std::time::Instant::now();
+    let ms = now.duration_since(*clock).as_secs_f64() * 1000.0;
+    record(name, ms);
+    *clock = now;
+    ms
+}
+
+/// Records `value` as `name`, when recording.
+fn record(name: &'static str, value: f64) {
+    PHASES.with(|phases| {
+        if let Some(list) = phases.borrow_mut().as_mut() {
+            list.push((name, value));
+        }
+    });
 }
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
@@ -280,6 +573,7 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
             Some(Shape::Curve(placed)) => Some(placed),
             _ => None,
         };
+    let placing = std::time::Instant::now();
     let regions: Vec<PlanHatch> = hatches
         .iter()
         .map(|region| {
@@ -290,6 +584,11 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
             }
         })
         .collect();
+    add(
+        "place regions (ms)",
+        placing.elapsed().as_secs_f64() * 1000.0,
+    );
+    let sampling = std::time::Instant::now();
     let samples: Vec<Vec<Option<Vec<Point>>>> = regions
         .iter()
         .map(|region| {
@@ -300,6 +599,10 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
                 .collect()
         })
         .collect();
+    add(
+        "sample outlines (ms)",
+        sampling.elapsed().as_secs_f64() * 1000.0,
+    );
     let mut lines: Vec<Curve> = Vec::new();
     for curve in set
         .curves
@@ -346,6 +649,14 @@ pub fn placed_sheet(
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
+    placed_from_parts(parts, compare)
+}
+
+/// The placed sheet of objects whose parts are already built, in the order given.
+fn placed_from_parts(
+    parts: Vec<Option<Parts>>,
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
     let compared: Vec<bool> = parts
         .iter()
         .map(|part| {
@@ -359,11 +670,36 @@ pub fn placed_sheet(
             })
         })
         .collect();
-    // Every region of the sheet, numbered across the objects, with the edges of its loops.
+    let indexing = std::time::Instant::now();
+    let (offsets, sheet_edges) = sheet_index(&parts, &compared);
+    add(
+        "sheet index (ms)",
+        indexing.elapsed().as_secs_f64() * 1000.0,
+    );
+    parts
+        .into_iter()
+        .zip(offsets)
+        .map(|(part, offset)| {
+            let part = part?;
+            let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
+            Some(Placed {
+                lines: part.lines,
+                cut_outlines,
+                regions: part.regions,
+                texts: part.texts,
+            })
+        })
+        .collect()
+}
+
+/// Every region of the sheet, numbered across the objects, with the edges of its loops: the index
+/// the joints are looked up in, and the first region number of each object. An object whose
+/// regions are not compared adds none of its edges.
+fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<usize>, EdgeIndex) {
     let mut edges: Vec<OutlineEdge> = Vec::new();
     let mut offsets: Vec<usize> = Vec::new();
     let mut next = 0;
-    for (part, &compare_it) in parts.iter().zip(&compared) {
+    for (part, &compare_it) in parts.iter().zip(compared) {
         offsets.push(next);
         let Some(part) = part else {
             continue;
@@ -386,38 +722,36 @@ pub fn placed_sheet(
         }
         next += part.regions.len();
     }
-    let sheet_edges = EdgeIndex::new(edges);
-    parts
-        .into_iter()
-        .zip(offsets)
-        .map(|(part, offset)| {
-            let part = part?;
-            let mut cut_outlines: Vec<Curve> = Vec::new();
-            for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
-                for (outline, points) in region.loops.iter().zip(samples) {
-                    let runs = points.as_ref().and_then(|points| {
-                        open_runs(points, offset + index, &region.hatch.material, &sheet_edges)
-                    });
-                    match runs {
-                        None => push_line(&mut cut_outlines, outline.clone()),
-                        Some(runs) => {
-                            for run in runs {
-                                if let Ok(curve) = Curve::polyline(run, false) {
-                                    push_line(&mut cut_outlines, curve);
-                                }
-                            }
+    (offsets, EdgeIndex::new(edges))
+}
+
+/// The outlines of one object's regions with the joints with the sheet's other regions left out:
+/// each region's loop, or the runs of it that lie outside the others of its material.
+fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<Curve> {
+    let mut cut_outlines: Vec<Curve> = Vec::new();
+    for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+        for (outline, points) in region.loops.iter().zip(samples) {
+            let searching = std::time::Instant::now();
+            let runs = points.as_ref().and_then(|points| {
+                open_runs(points, offset + index, &region.hatch.material, sheet_edges)
+            });
+            add(
+                "joint search (ms)",
+                searching.elapsed().as_secs_f64() * 1000.0,
+            );
+            match runs {
+                None => push_line(&mut cut_outlines, outline.clone()),
+                Some(runs) => {
+                    for run in runs {
+                        if let Ok(curve) = Curve::polyline(run, false) {
+                            push_line(&mut cut_outlines, curve);
                         }
                     }
                 }
             }
-            Some(Placed {
-                lines: part.lines,
-                cut_outlines,
-                regions: part.regions,
-                texts: part.texts,
-            })
-        })
-        .collect()
+        }
+    }
+    cut_outlines
 }
 
 /// Adds `curve` to `lines` unless it is there already.
@@ -478,18 +812,30 @@ fn cell_of(v: f64) -> i64 {
 pub(super) struct EdgeIndex {
     edges: Vec<OutlineEdge>,
     cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
-    max_x: f64,
+    /// The edges of each region, by region number, so a point is tested against one region's edges.
+    by_region: Vec<Vec<usize>>,
+    /// Each region's box, from its lowest corner to its highest; `None` for a region with no edges.
+    boxes: Vec<Option<([f64; 2], [f64; 2])>>,
 }
 
 impl EdgeIndex {
     fn new(edges: Vec<OutlineEdge>) -> Self {
         let mut cells: std::collections::HashMap<(i64, i64), Vec<usize>> =
             std::collections::HashMap::new();
-        let mut max_x = f64::NEG_INFINITY;
+        let regions = edges.iter().map(|edge| edge.region + 1).max().unwrap_or(0);
+        let mut by_region: Vec<Vec<usize>> = vec![Vec::new(); regions];
+        let mut boxes: Vec<Option<([f64; 2], [f64; 2])>> = vec![None; regions];
         for (index, edge) in edges.iter().enumerate() {
             let (x0, x1) = (edge.a[0].min(edge.b[0]), edge.a[0].max(edge.b[0]));
             let (y0, y1) = (edge.a[1].min(edge.b[1]), edge.a[1].max(edge.b[1]));
-            max_x = max_x.max(x1);
+            by_region[edge.region].push(index);
+            boxes[edge.region] = Some(match boxes[edge.region] {
+                None => ([x0, y0], [x1, y1]),
+                Some((lo, hi)) => (
+                    [lo[0].min(x0), lo[1].min(y0)],
+                    [hi[0].max(x1), hi[1].max(y1)],
+                ),
+            });
             for cx in cell_of(x0)..=cell_of(x1) {
                 for cy in cell_of(y0)..=cell_of(y1) {
                     cells.entry((cx, cy)).or_default().push(index);
@@ -499,7 +845,8 @@ impl EdgeIndex {
         Self {
             edges,
             cells,
-            max_x,
+            by_region,
+            boxes,
         }
     }
 
@@ -564,13 +911,18 @@ fn crossing_param(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
 /// Whether the plan point `p` is inside `region`, counting the crossings of a ray to its right with
 /// every loop of the region (so a hole is outside).
 fn inside_region(p: Point, region: usize, edges: &EdgeIndex) -> bool {
+    // A point below, above or to the right of the region's box has no crossing to its right.
+    let Some(Some((lo, hi))) = edges.boxes.get(region) else {
+        return false;
+    };
+    if p[1] < lo[1] || p[1] > hi[1] || p[0] >= hi[0] {
+        return false;
+    }
     let mut inside = false;
-    // Only the edges in the row of `p` that lie to its right can cross the ray.
-    for index in edges.near([p[0], p[1]], [edges.max_x, p[1]]) {
+    for &index in &edges.by_region[region] {
+        #[cfg(test)]
+        EDGES_LOOKED.with(|looked| looked.set(looked.get() + 1));
         let edge = &edges.edges[index];
-        if edge.region != region {
-            continue;
-        }
         let (a, b) = (edge.a, edge.b);
         if (a[1] > p[1]) != (b[1] > p[1]) {
             let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
@@ -589,7 +941,7 @@ fn inside_another(
     b: Point,
     mid: Point,
     region: usize,
-    others: &[&OutlineEdge],
+    other_regions: &[usize],
     edges: &EdgeIndex,
 ) -> bool {
     let d = sub(b, a);
@@ -609,9 +961,9 @@ fn inside_another(
     } else {
         step(1.0)
     };
-    others
+    other_regions
         .iter()
-        .any(|other| inside_region(outside, other.region, edges))
+        .any(|&other| inside_region(outside, other, edges))
 }
 
 /// The pieces of the edge `a`-`b` of `region`, in order along it, each as its start and end and
@@ -622,6 +974,7 @@ fn split_edge(
     b: Point,
     region: usize,
     others: &[&OutlineEdge],
+    other_regions: &[usize],
     edges: &EdgeIndex,
 ) -> Vec<(Point, Point, bool)> {
     let mut ts = vec![0.0, 1.0];
@@ -637,7 +990,7 @@ fn split_edge(
         .filter(|w| w[0] < w[1])
         .map(|w| {
             let mid = point_at(a, b, (w[0] + w[1]) / 2.0);
-            let inside = inside_another(a, b, mid, region, others, edges);
+            let inside = inside_another(a, b, mid, region, other_regions, edges);
             (point_at(a, b, w[0]), point_at(a, b, w[1]), inside)
         })
         .collect()
@@ -672,10 +1025,13 @@ fn open_runs(
         .map(|index| &edges.edges[index])
         .filter(|edge| edge.region != region && edge.material == material)
         .collect();
+    let mut other_regions: Vec<usize> = others.iter().map(|edge| edge.region).collect();
+    other_regions.sort_unstable();
+    other_regions.dedup();
     let mut any_inside = false;
     let mut runs: Vec<Vec<Point>> = Vec::new();
     for (a, b) in edges_of(points) {
-        for (from, to, inside) in split_edge(a, b, region, &others, edges) {
+        for (from, to, inside) in split_edge(a, b, region, &others, &other_regions, edges) {
             if inside {
                 any_inside = true;
                 continue;
@@ -841,6 +1197,19 @@ fn opo_line(family: &LineFamily) -> OpoLine {
 
 #[cfg(test)]
 mod tests;
+
+/// Adds `value` to the phase `name`, when recording. A phase that happens once for each object is
+/// summed over them, so the total for the sheet is one line.
+fn add(name: &'static str, value: f64) {
+    PHASES.with(|phases| {
+        if let Some(list) = phases.borrow_mut().as_mut() {
+            match list.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, total)) => *total += value,
+                None => list.push((name, value)),
+            }
+        }
+    });
+}
 
 #[cfg(test)]
 mod joins {

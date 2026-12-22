@@ -211,16 +211,23 @@ impl<T> ShapeKeeper<T> {
     /// views as they are. Its neighbours in `view`, before and after, are changed too.
     pub fn set(&mut self, view: Viewpoint, object: u64, now: Option<Footprint>) {
         let cell = self.cell;
-        let mut touched = vec![object];
-        if let Some(old) = self.footprint_of(view, object)
-            && let Some(grid) = self.grids.get_mut(&view)
-        {
-            touched.extend(grid.near(old.bx));
+        if let Some(grid) = self.grids.get_mut(&view) {
             grid.remove(object);
         }
+        // The objects the new box meets. Their own results were made without this object, so they are
+        // remade; their content is unchanged, so the results of objects that depend on them stay.
+        let mut joined = Vec::new();
         if let Some(fp) = now {
             let grid = self.grids.entry(view).or_insert_with(|| Grid::new(cell));
-            touched.extend(grid.near(fp.bx));
+            joined = grid
+                .near(fp.bx)
+                .into_iter()
+                .filter(|other| {
+                    grid.boxes
+                        .get(other)
+                        .is_some_and(|their| overlaps(their.bx, fp.bx))
+                })
+                .collect();
             grid.insert(object, fp);
         }
         let empty = {
@@ -234,8 +241,12 @@ impl<T> ShapeKeeper<T> {
         if empty {
             self.footprints.remove(&object);
         }
-        for other in touched {
-            self.bump(other);
+        // Results that depend on this object see its revision change, whether it left or moved.
+        self.bump(object);
+        for other in joined {
+            if other != object {
+                self.store.remove(&(view, other));
+            }
         }
     }
 
@@ -253,10 +264,9 @@ impl<T> ShapeKeeper<T> {
             .into_iter()
             .filter(|other| {
                 *other == object
-                    || grid
-                        .boxes
-                        .get(other)
-                        .is_some_and(|their| their.depth[0] <= fp.depth[1])
+                    || grid.boxes.get(other).is_some_and(|their| {
+                        overlaps(their.bx, fp.bx) && their.depth[0] <= fp.depth[1]
+                    })
             })
             .collect();
         ids.sort_unstable();
@@ -325,7 +335,15 @@ impl<T> ShapeKeeper<T> {
             return Vec::new();
         };
         match self.grids.get(&view) {
-            Some(grid) => grid.near(fp.bx),
+            Some(grid) => grid
+                .near(fp.bx)
+                .into_iter()
+                .filter(|other| {
+                    grid.boxes
+                        .get(other)
+                        .is_some_and(|their| overlaps(their.bx, fp.bx))
+                })
+                .collect(),
             None => vec![object],
         }
     }
@@ -340,6 +358,12 @@ impl<T> ShapeKeeper<T> {
         self.next += 1;
         self.revisions.insert(object, self.next);
     }
+}
+
+/// Whether two boxes overlap, touching included. A result depends only on the objects whose boxes
+/// overlap its own: the grid's cells only narrow the search.
+fn overlaps(a: Box2, b: Box2) -> bool {
+    (0..2).all(|i| a[0][i] <= b[1][i] && b[0][i] <= a[1][i])
 }
 
 #[cfg(test)]
@@ -660,5 +684,67 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod dependants {
+    use super::*;
+
+    fn boxed(x0: f64, x1: f64) -> Footprint {
+        Footprint::plan([[x0, 0.0], [x1, 900.0]])
+    }
+
+    #[test]
+    fn a_moved_object_stales_the_results_that_depend_on_it_only() {
+        let view = Viewpoint::plan(0.0);
+        let mut keeper: ShapeKeeper<u32> = ShapeKeeper::new(1000.0);
+        // 1 and 2 do not meet; 3 meets 2; 4 and 5 are far off.
+        keeper.set(view, 1, Some(boxed(0.0, 900.0)));
+        keeper.set(view, 2, Some(boxed(1000.0, 1900.0)));
+        keeper.set(view, 3, Some(boxed(1800.0, 2700.0)));
+        keeper.set(view, 4, Some(boxed(10_000.0, 10_900.0)));
+        keeper.set(view, 5, Some(boxed(20_000.0, 20_900.0)));
+        for id in 1..=5 {
+            keeper.put(view, id, id as u32);
+        }
+        // Moving 2 away: 3 met it, so 3 is made again; 1 and 4 keep their results.
+        keeper.set(view, 2, Some(boxed(4000.0, 4900.0)));
+        assert!(
+            keeper.get(view, 3).is_none(),
+            "3 met 2 and must be made again"
+        );
+        assert_eq!(keeper.get(view, 1), Some(&1));
+        assert_eq!(keeper.get(view, 4), Some(&4));
+        // 5 moves next to 1: 1 has a new neighbour, so 1 is made again.
+        keeper.set(view, 5, Some(boxed(100.0, 1000.0)));
+        assert!(keeper.get(view, 1).is_none(), "1 met a new neighbour");
+        assert_eq!(keeper.get(view, 4), Some(&4));
+    }
+}
+
+#[cfg(test)]
+mod gaps {
+    use super::*;
+
+    #[test]
+    fn boxes_with_a_gap_between_them_do_not_depend_on_each_other() {
+        let view = Viewpoint::plan(0.0);
+        let mut keeper: ShapeKeeper<u32> = ShapeKeeper::new(1000.0);
+        // Both in one grid cell, 200 mm apart: they do not overlap, so neither depends on the other.
+        keeper.set(view, 1, Some(Footprint::plan([[0.0, 0.0], [400.0, 900.0]])));
+        keeper.set(
+            view,
+            2,
+            Some(Footprint::plan([[600.0, 0.0], [900.0, 900.0]])),
+        );
+        keeper.put(view, 1, 1);
+        keeper.put(view, 2, 2);
+        keeper.set(
+            view,
+            2,
+            Some(Footprint::plan([[650.0, 0.0], [950.0, 900.0]])),
+        );
+        assert_eq!(keeper.get(view, 1), Some(&1), "1 does not overlap 2");
     }
 }
