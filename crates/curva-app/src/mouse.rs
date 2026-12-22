@@ -454,10 +454,6 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
-        // A single click on a detail selects it; a double-click (handled above) enters it.
-        if self.sheet_click_selects_detail(pane, response, size) {
-            return;
-        }
         // Double-clicking a wall or door selects it, so its settings show in Properties.
         if self.opo_double_click(pane, response, size) {
             self.panes[pane].gestures.drop_press();
@@ -664,7 +660,13 @@ impl Curva {
                 self.open_selection_menu(from, under, (p.shift, p.remove));
                 return;
             }
-            under
+            // Nothing on the sheet under the click but a detail: its frame is picked, so the
+            // frame's grips show. An object on the sheet over the detail wins, as it is picked above.
+            if under.is_empty() {
+                self.detail_under_click(p, from).into_iter().collect()
+            } else {
+                under
+            }
         };
         let hits = self.picked_with_groups(&self.filtered_picks(hits));
         let before = self.doc.selection();
