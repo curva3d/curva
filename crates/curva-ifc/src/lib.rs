@@ -21,7 +21,10 @@ mod storeys;
 mod window;
 
 pub use brep::{Face, faces_of_mesh, faceted_brep};
+<<<<<<< HEAD
 pub use roof::{Roof, RoofBody};
+=======
+>>>>>>> origin/ifc-faceted-brep
 pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;
