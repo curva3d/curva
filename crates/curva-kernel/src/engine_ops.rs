@@ -309,10 +309,7 @@ impl Body {
                             samples.push(Vec::new());
                             continue;
                         };
-                        if samples
-                            .iter()
-                            .any(|kept| same_samples(kept, &sampled))
-                        {
+                        if samples.iter().any(|kept| same_samples(kept, &sampled)) {
                             continue;
                         }
                         pieces.push(piece);
