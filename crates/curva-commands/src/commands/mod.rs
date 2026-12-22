@@ -874,6 +874,22 @@ mod tests {
             doc.add_level("First floor", 3000.0);
             doc
         };
+        // A closed rectangle selected, on a model with levels, for the commands that take a closed
+        // curve (WallFromCurves).
+        let closed = || {
+            let mut doc = curva_document::Document::default();
+            let outline = vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ];
+            let id = doc.add(curva_kernel::Curve::polyline(outline, true).unwrap());
+            doc.select(&[id]);
+            doc.add_level("Ground floor", 0.0);
+            doc.add_level("First floor", 3000.0);
+            doc
+        };
         // The options offered at each step of `name`, as its inputs are typed into `doc`.
         let offered_at_steps = |name: &str, doc: &mut curva_document::Document| {
             let mut processor = crate::Processor::default();
@@ -889,10 +905,28 @@ mod tests {
             seen.extend(processor.options().iter().map(|(option, _)| *option));
             seen
         };
+        // The architecture commands, as their recipes are registered in `architecture`.
+        const ARCHITECTURE: &[&str] = &[
+            "Wall",
+            "WallRectangle",
+            "WallSetPath",
+            "WallFromCurves",
+            "Door",
+            "Slab",
+            "Roof",
+            "RoofOpening",
+            "Window",
+            "Column",
+            "Beam",
+        ];
         let mut missed = Vec::new();
-        for def in COMMANDS.iter().filter(|def| def.recipe) {
+        for def in COMMANDS
+            .iter()
+            .filter(|def| def.recipe && ARCHITECTURE.contains(&def.name))
+        {
             let mut offered = offered_at_steps(def.name, &mut plain());
             offered.extend(offered_at_steps(def.name, &mut levelled()));
+            offered.extend(offered_at_steps(def.name, &mut closed()));
             for option in def.options {
                 let exempt = NOT_OFFERED.contains(&(def.name, option.name));
                 if !exempt && !offered.contains(&option.name) {

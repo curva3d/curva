@@ -85,7 +85,7 @@ impl Recipe for RoofOpening {
         match cx.mode {
             Some(CURVES) => vec![roof, StepDef::objects("prompt.roofopening.curves").curves()],
             Some(REMOVE) => vec![roof, StepDef::point("prompt.roofopening.remove")],
-            _ => vec![roof.offering(&[CURVES, REMOVE])],
+            _ => vec![roof.offering(&[CURVES, REMOVE, "Undo"])],
         }
     }
 
