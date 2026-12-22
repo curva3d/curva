@@ -104,7 +104,7 @@ impl Curva {
     fn match_items(&mut self, ui: &mut egui::Ui, id: u64, state: &curva_document::State) {
         let words = self.text.render(&Message::new("ui.layer.match"));
         let mut from = None;
-        ui.menu_button(words, |ui| {
+        ui_kit::menu_more(ui, words, |ui| {
             ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| {
                 for layer in state.layers.iter().filter(|layer| layer.id != id) {
                     let path = state.layer_path(layer.id);

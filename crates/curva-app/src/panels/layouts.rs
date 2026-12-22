@@ -221,9 +221,16 @@ impl Curva {
     fn layout_row(&mut self, ui: &mut egui::Ui, layout: &Layout, index: usize) -> Option<Asked> {
         let row = Row::Layout(layout.id);
         let title = sheets::layout_title(&self.text, layout, index);
-        let number = layout
-            .number()
-            .map_or_else(|| (index + 1).to_string(), str::to_owned);
+        // A template is no sheet, so it has no number and does not count.
+        let template = layout.is_template();
+        let number = match layout.number() {
+            _ if template => String::new(),
+            Some(number) => number.to_owned(),
+            None => {
+                let before = self.doc.layouts().iter().take(index + 1);
+                before.filter(|l| !l.is_template()).count().to_string()
+            }
+        };
         let depth = f32::from(u8::from(layout.folder().is_some()));
         let details = self.doc.details_on(layout.id);
         let shut = !self.frames.layouts_ui.unfolded.contains(&layout.id);
@@ -244,11 +251,18 @@ impl Curva {
                 return;
             }
             let paper = |ui: &mut egui::Ui| {
+                if template {
+                    let word = self.text.render(&Message::new("ui.layouts.template"));
+                    ui_kit::row_words(ui, ui_kit::quiet(word));
+                    ui.add_space(ui_kit::TIGHT_GAP);
+                }
                 ui_kit::row_words(ui, ui_kit::quiet(paper_words(layout)));
             };
             ui_kit::row_marks(ui, paper, |ui| {
-                ui_kit::row_words(ui, ui_kit::quiet(number));
-                ui.add_space(ui_kit::TIGHT_GAP);
+                if !number.is_empty() {
+                    ui_kit::row_words(ui, ui_kit::quiet(number));
+                    ui.add_space(ui_kit::TIGHT_GAP);
+                }
                 ui_kit::row_words(ui, title.as_str());
             });
         });
@@ -376,14 +390,14 @@ impl Curva {
                 }
             }
             ui.separator();
-            ui.menu_button(say("ui.layouts.paper"), |ui| {
+            ui_kit::menu_more(ui, say("ui.layouts.paper"), |ui| {
                 asked = paper_choices(ui, layout).or(asked.take());
             });
             let [w, h] = layout.size;
             if ui_kit::menu_item(ui, true, say("ui.layouts.turn"), None).clicked() {
                 asked = Some(Asked::Resize(id, [h, w], layout.unit));
             }
-            ui.menu_button(say("ui.layouts.folder"), |ui| {
+            ui_kit::menu_more(ui, say("ui.layouts.folder"), |ui| {
                 if ui_kit::menu_choice(ui, layout.folder().is_none(), &say("ui.layouts.no_folder"))
                     .clicked()
                 {

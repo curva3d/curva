@@ -211,6 +211,19 @@ pub(crate) fn menu_item(
     response
 }
 
+/// An item in a menu that opens a menu of its own, its words in line with those of the others.
+pub(crate) fn menu_more<R>(
+    ui: &mut egui::Ui,
+    word: String,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding.x = CONTROL_PAD;
+        ui.menu_button(word, contents).inner
+    })
+    .inner
+}
+
 /// One of several choices in a menu, marked when it is the one `chosen`.
 pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::Response {
     let size = egui::vec2(super::MENU_WIDTH, ROW);

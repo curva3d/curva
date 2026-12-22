@@ -35,7 +35,7 @@ impl Curva {
         let mut asked = None;
         ui.separator();
         if !templates.is_empty() {
-            ui.menu_button(say("ui.layout.from_template"), |ui| {
+            ui_kit::menu_more(ui, say("ui.layout.from_template"), |ui| {
                 for template in templates {
                     if ui_kit::menu_item(ui, true, template.name.clone(), None).clicked() {
                         asked = Some(Asked::FromTemplate(template.id));

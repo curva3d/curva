@@ -145,7 +145,7 @@ impl Curva {
                 let clone = say("ui.views.new_clones");
                 item(ui, true, clone, Asked::SetUpClones(None));
                 ui.separator();
-                ui.menu_button(say("ui.views.list_by"), |ui| {
+                ui_kit::menu_more(ui, say("ui.views.list_by"), |ui| {
                     for (key, by) in groups::GROUPINGS {
                         let on = self.frames.views_ui.grouping == by;
                         if ui_kit::menu_choice(ui, on, &say(key)).clicked() {
@@ -597,7 +597,7 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let mut asked = None;
         if Kind::of(&row.kind) != Kind::Deep {
-            ui.menu_button(say("ui.views.scale"), |ui| {
+            ui_kit::menu_more(ui, say("ui.views.scale"), |ui| {
                 for to in SCALES {
                     let scale = 1.0 / to;
                     let on = row.scale.is_some_and(|held| (held * to - 1.0).abs() < 1e-9);
@@ -608,7 +608,7 @@ impl Curva {
                 }
             });
         }
-        ui.menu_button(say("ui.layouts.folder"), |ui| {
+        ui_kit::menu_more(ui, say("ui.layouts.folder"), |ui| {
             let kind = say(Kind::of(&row.kind).name_key());
             if ui_kit::menu_choice(ui, row.folder.is_none(), &kind).clicked() {
                 asked = Some(Asked::MoveTo(row.name.clone(), None));
@@ -645,7 +645,7 @@ impl Curva {
             }
         }
         let place = self.text.render(&Message::new("ui.views.place"));
-        ui.menu_button(place, |ui| {
+        ui_kit::menu_more(ui, place, |ui| {
             for (index, layout) in self.doc.layouts().iter().enumerate() {
                 let word = titled(index, layout);
                 if ui_kit::menu_item(ui, true, word, None).clicked() {
