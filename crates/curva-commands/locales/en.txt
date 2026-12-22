@@ -239,6 +239,7 @@ prompt.offset.objects = Select curves to offset, then press Enter
 prompt.offset.side = Side to offset
 done.offset = Offset {0} curves.
 error.bad_distance = The distance must be more than zero.
+error.offset_closed_solid = A closed solid is already solid; turn Solid off to offset its faces.
 prompt.fillet.first = Select first curve to fillet
 prompt.fillet.second = Select second curve to fillet
 prompt.fillet.radius = Radius or set first distance point <{0}>
