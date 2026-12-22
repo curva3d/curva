@@ -537,15 +537,6 @@ fn an_edit_that_changes_nothing_is_no_undo_step() {
     assert!(!doc.undo(), "nothing to undo");
 }
 
-/// A wall's default value for one OPO parameter.
-fn wall_default(name: &str) -> serde_json::Value {
-    crate::settings::parameters(WALL_TYPE)
-        .into_iter()
-        .find(|p| p.name == name)
-        .expect("a wall parameter")
-        .default
-}
-
 /// The lowest and highest point of a wall's solids, in the document's unit (millimetres here).
 fn wall_extent(doc: &Document, wall: u64) -> (Point, Point) {
     bounds(&solids(doc, wall))
