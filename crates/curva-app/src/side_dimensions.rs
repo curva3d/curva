@@ -4,8 +4,10 @@
 
 use crate::dimension_layout;
 use crate::*;
-use curva_architecture::slabs::BOUNDARY;
+use curva_architecture::settings;
+use curva_architecture::slabs::{BOUNDARY, SLAB_TYPE};
 use curva_document::Document;
+use curva_document::opo::OpoObject;
 use curva_kernel::Point;
 
 /// A typed length for one side of a slab, in the pane it was clicked in.
@@ -124,6 +126,123 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, mm: f64)
     true
 }
 
+/// A slab's thickness in millimetres: its stored value, or the type's default. Zero when neither
+/// is there.
+pub(crate) fn thickness_mm(slab: &OpoObject) -> f64 {
+    let stored = slab
+        .values
+        .iter()
+        .find(|(key, _)| key.contains("thickness"))
+        .and_then(|(_, value)| value.as_f64());
+    let default = || {
+        settings::parameters(SLAB_TYPE)
+            .iter()
+            .find(|p| p.name.contains("thickness"))
+            .and_then(|p| p.default.as_f64())
+    };
+    stored
+        .or_else(default)
+        .map_or(0.0, |metres| metres * 1000.0)
+}
+
+/// One length of a slab's side, with the marks that carry it on screen. `normal` points from the
+/// slab's middle to the side, as it appears on screen.
+pub(crate) struct SideMark {
+    pub(crate) side: usize,
+    pub(crate) value: f64,
+    pub(crate) marks: dimension_layout::Placement,
+    pub(crate) normal: egui::Vec2,
+}
+
+/// The lengths of a slab's sides on screen, outside the drawn slab. Each side's line is parallel
+/// to it, [`dimension_layout::OFFSET`] pixels beyond the outermost point of the slab in the
+/// side's outward direction (both faces counted, so the thickness is clear too). A side under 80
+/// px shows nothing. Of two opposite sides of equal length only the one lower on screen shows its
+/// number. Empty when a corner is not on screen.
+pub(crate) fn side_marks(
+    ring: &[Point],
+    thickness: f64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+) -> Vec<SideMark> {
+    let n = ring.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    let top = ring.iter().map(|p| [p[0], p[1], p[2] + thickness]);
+    let faces: Vec<egui::Pos2> = ring.iter().copied().chain(top).filter_map(screen).collect();
+    let base: Vec<egui::Pos2> = ring.iter().copied().filter_map(screen).collect();
+    if faces.len() != 2 * n || base.len() != n {
+        return Vec::new();
+    }
+    let centre = base
+        .iter()
+        .fold(egui::Vec2::ZERO, |sum, p| sum + p.to_vec2())
+        / n as f32;
+
+    let mut candidates: Vec<SideMark> = Vec::new();
+    for side in 0..n {
+        let (a, b) = (base[side], base[(side + 1) % n]);
+        if !dimension_layout::shows_handles(a.distance(b)) {
+            continue;
+        }
+        let away = (a.to_vec2() + b.to_vec2()) / 2.0 - centre;
+        let len = away.length();
+        if len <= f32::EPSILON {
+            continue;
+        }
+        let normal = away / len;
+        let outer = faces
+            .iter()
+            .map(|q| q.to_vec2().dot(normal))
+            .fold(f32::MIN, f32::max);
+        let near = a.to_vec2().dot(normal).min(b.to_vec2().dot(normal));
+        let offset = outer + dimension_layout::OFFSET - near;
+        let (pa, pb) = (a + normal * offset, b + normal * offset);
+        let reach = normal * (offset + 2.0);
+        let dir = (b - a).normalized();
+        let tick = (dir + normal).normalized() * dimension_layout::TICK;
+        candidates.push(SideMark {
+            side,
+            value: side_length_mm(ring, side),
+            marks: dimension_layout::Placement {
+                line: [pa, pb],
+                extensions: [[a, a + reach], [b, b + reach]],
+                ticks: [[pa - tick, pa + tick], [pb - tick, pb + tick]],
+                label: pa + (pb - pa) * 0.5,
+            },
+            normal,
+        });
+    }
+
+    // Of two opposite sides of equal length, the one lower on screen keeps its number.
+    let direction = |side: usize| {
+        let (a, b) = (ring[side], ring[(side + 1) % n]);
+        let len = crate::wall_dimensions::plan_length(a, b).max(f64::EPSILON);
+        [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+    };
+    let mut drop = vec![false; candidates.len()];
+    for i in 0..candidates.len() {
+        for j in i + 1..candidates.len() {
+            let (di, dj) = (direction(candidates[i].side), direction(candidates[j].side));
+            let parallel = (di[0] * dj[1] - di[1] * dj[0]).abs() < 1e-9;
+            let equal = (candidates[i].value - candidates[j].value).abs() < 1.0;
+            let opposite = di[0] * dj[0] + di[1] * dj[1] < 0.0;
+            if parallel && opposite && equal && !drop[i] && !drop[j] {
+                if candidates[i].normal.y >= candidates[j].normal.y {
+                    drop[j] = true;
+                } else {
+                    drop[i] = true;
+                }
+            }
+        }
+    }
+    candidates
+        .into_iter()
+        .zip(drop)
+        .filter_map(|(mark, dropped)| (!dropped).then_some(mark))
+        .collect()
+}
+
 impl Curva {
     /// Paints the lengths of the sides of the selected slab's outline, and takes a click on one.
     pub(crate) fn paint_side_dimensions(
@@ -135,25 +254,14 @@ impl Curva {
         id: u64,
         ring: &[Point],
     ) {
+        let thickness = self.doc.opo_object(id).map_or(0.0, thickness_mm);
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let n = ring.len();
-        let mut shown = Vec::new();
-        for side in 0..n {
-            let (Some(a), Some(b)) = (screen(ring[side]), screen(ring[(side + 1) % n])) else {
-                continue;
-            };
-            if !dimension_layout::shows_handles(a.distance(b)) {
-                continue;
-            }
-            if let Some(marks) = dimension_layout::place_label(a, b) {
-                shown.push((side, side_length_mm(ring, side), marks));
-            }
-        }
+        let shown = side_marks(ring, thickness, &screen);
         if shown.is_empty() {
             return;
         }
@@ -161,22 +269,24 @@ impl Curva {
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
         let panel = crate::ui_kit::colours::panel();
-        for (_, _, marks) in &shown {
-            grips::dimension_marks(&painter, marks, colour);
+        for mark in &shown {
+            grips::dimension_marks(&painter, &mark.marks, colour);
         }
-        for (side, value, marks) in shown {
+        for mark in shown {
+            let side = mark.side;
+            let value = mark.value;
             let editing = self
                 .frames
                 .side_edit
                 .as_ref()
                 .is_some_and(|e| e.pane == pane && e.object == id && e.side == side);
             if editing {
-                self.side_field(ui, marks.label);
+                self.side_field(ui, mark.marks.label);
                 continue;
             }
             let label_rect = grips::number_label(
                 &painter,
-                marks.label,
+                mark.marks.label,
                 egui::Align2::CENTER_CENTER,
                 &format!("{value:.0}"),
                 &font,
@@ -333,5 +443,189 @@ mod tests {
         let ring = rectangle();
         assert!((side_length_mm(&ring, 0) - 6000.0).abs() < 1e-6);
         assert!((side_length_mm(&ring, 1) - 4000.0).abs() < 1e-6);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_architecture::slabs::SLAB_TYPE;
+    use curva_document::opo::OpoObject;
+
+    fn slab(doc: &mut Document, ring: Vec<Point>) -> u64 {
+        doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, ring))
+    }
+
+    fn ring_of(doc: &Document, id: u64) -> Vec<Point> {
+        doc.opo_object(id).expect("a slab").inputs[BOUNDARY].clone()
+    }
+
+    fn near(a: Point, b: Point) -> bool {
+        (0..2).all(|i| (a[i] - b[i]).abs() < 1e-6)
+    }
+
+    /// A 6 m by 4 m rectangle, its corners in order.
+    fn rectangle() -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_rectangle_side_typed_longer_stays_square() {
+        let mut doc = Document::default();
+        let id = slab(&mut doc, rectangle());
+        assert!(set_side_length(&mut doc, id, 0, 8000.0));
+        let ring = ring_of(&doc, id);
+        assert!(near(ring[1], [8000.0, 0.0, 0.0]));
+        assert!(
+            near(ring[2], [8000.0, 4000.0, 0.0]),
+            "the next corner moves with it"
+        );
+        assert!(near(ring[3], [0.0, 4000.0, 0.0]), "the far corner stays");
+        doc.undo();
+        assert!(
+            near(ring_of(&doc, id)[1], [6000.0, 0.0, 0.0]),
+            "undo is one step"
+        );
+    }
+
+    #[test]
+    fn an_l_shape_keeps_its_directions() {
+        let mut doc = Document::default();
+        let l = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 2000.0, 0.0],
+            [3000.0, 2000.0, 0.0],
+            [3000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let id = slab(&mut doc, l);
+        assert!(set_side_length(&mut doc, id, 0, 8000.0));
+        let ring = ring_of(&doc, id);
+        assert!(near(ring[1], [8000.0, 0.0, 0.0]));
+        assert!(
+            near(ring[2], [8000.0, 2000.0, 0.0]),
+            "B to C stays vertical"
+        );
+        assert!(
+            near(ring[3], [3000.0, 2000.0, 0.0]),
+            "C to D stays horizontal"
+        );
+    }
+
+    #[test]
+    fn a_change_that_is_degenerate_or_crosses_changes_nothing() {
+        let mut doc = Document::default();
+        // B to C and C to D are collinear, so C cannot slide off their line.
+        let id = slab(
+            &mut doc,
+            vec![
+                [0.0, 0.0, 0.0],
+                [4000.0, 0.0, 0.0],
+                [4000.0, 3000.0, 0.0],
+                [4000.0, 6000.0, 0.0],
+                [0.0, 6000.0, 0.0],
+            ],
+        );
+        let before = ring_of(&doc, id);
+        assert!(!set_side_length(&mut doc, id, 0, 5000.0));
+        assert_eq!(ring_of(&doc, id), before);
+        assert!(!set_side_length(&mut doc, id, 0, 0.0));
+        assert!(!set_side_length(&mut doc, id, 0, f64::NAN));
+        assert!(!set_side_length(&mut doc, id, 9, 1000.0), "no such side");
+    }
+
+    #[test]
+    fn a_side_length_is_read_from_its_corners() {
+        let ring = rectangle();
+        assert!((side_length_mm(&ring, 0) - 6000.0).abs() < 1e-6);
+        assert!((side_length_mm(&ring, 1) - 4000.0).abs() < 1e-6);
+    }
+
+    /// A view from `yaw` and `pitch` degrees, at 0.1 px/mm: model x and y turn with the yaw, and
+    /// z falls down the screen as the pitch tilts the view.
+    fn view(yaw: f64, pitch: f64) -> impl Fn(Point) -> Option<egui::Pos2> {
+        let (sy, cy) = yaw.to_radians().sin_cos();
+        let (sp, cp) = pitch.to_radians().sin_cos();
+        move |p: Point| {
+            let x = p[0] * cy - p[1] * sy;
+            let depth = p[0] * sy + p[1] * cy;
+            let y = -p[2] * cp + depth * sp;
+            Some(egui::pos2((x * 0.1) as f32, (y * 0.1) as f32))
+        }
+    }
+
+    /// Every point of a mark's line is past the slab's outermost drawn point in the mark's
+    /// direction, by the dimension offset: so no line crosses the slab's outline on screen.
+    fn clears(
+        ring: &[Point],
+        thickness: f64,
+        screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+        mark: &SideMark,
+    ) {
+        let faces: Vec<egui::Pos2> = ring
+            .iter()
+            .copied()
+            .chain(ring.iter().map(|p| [p[0], p[1], p[2] + thickness]))
+            .filter_map(screen)
+            .collect();
+        let outer = faces
+            .iter()
+            .map(|q| q.to_vec2().dot(mark.normal))
+            .fold(f32::MIN, f32::max);
+        let (a, b) = (mark.marks.line[0], mark.marks.line[1]);
+        for k in 0..=10 {
+            let p = a + (b - a) * (k as f32 / 10.0);
+            assert!(
+                p.to_vec2().dot(mark.normal) >= outer + dimension_layout::OFFSET - 0.01,
+                "side {} clears the slab",
+                mark.side
+            );
+        }
+    }
+
+    #[test]
+    fn a_rectangle_from_four_sides_and_above_shows_two_clear_lengths() {
+        let ring = rectangle();
+        for yaw in [0.0, 90.0, 180.0, 270.0] {
+            for pitch in [30.0, 90.0] {
+                let screen = view(yaw, pitch);
+                let marks = side_marks(&ring, 300.0, &screen);
+                assert_eq!(
+                    marks.len(),
+                    2,
+                    "yaw {yaw}, pitch {pitch}: opposite equal sides show once"
+                );
+                for mark in &marks {
+                    clears(&ring, 300.0, &screen, mark);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_l_shape_shows_every_side_clear() {
+        let l = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 2000.0, 0.0],
+            [3000.0, 2000.0, 0.0],
+            [3000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        for yaw in [0.0, 90.0, 180.0, 270.0] {
+            for pitch in [30.0, 90.0] {
+                let screen = view(yaw, pitch);
+                let marks = side_marks(&l, 300.0, &screen);
+                assert_eq!(marks.len(), 6, "yaw {yaw}, pitch {pitch}");
+                for mark in &marks {
+                    clears(&l, 300.0, &screen, mark);
+                }
+            }
+        }
     }
 }
