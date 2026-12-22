@@ -22,6 +22,10 @@ pub struct Level {
     /// has zero, and a new level starts at 1400 mm.
     #[serde(default = "default_cut_height")]
     pub cut_height: f64,
+    /// Whether it is hidden: its walls, slabs and other objects on it are not drawn. A level
+    /// that is shown (the default) draws as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
 }
 
 /// The cut plane height a level starts with, in millimetres.
@@ -30,6 +34,11 @@ pub const CUT_HEIGHT_MM: f64 = 1400.0;
 /// A level from before this field has none: zero, which is not used until a level is given one.
 fn default_cut_height() -> f64 {
     0.0
+}
+
+/// Whether a flag is off, for `skip_serializing_if`: a default flag is left out of the file.
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -118,6 +127,41 @@ impl Levels {
         self.list.iter().find(|l| l.name.to_lowercase() == name)
     }
 
+    /// Whether the level is hidden. False for an unknown id.
+    #[must_use]
+    pub fn is_hidden(&self, id: u64) -> bool {
+        self.get(id).is_some_and(|level| level.hidden)
+    }
+
+    /// Hides or shows a level. False when there is no such level.
+    pub fn set_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.hidden = hidden;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Shows only this level: every other level is hidden. False when there is no such level.
+    pub fn isolate(&mut self, id: u64) -> bool {
+        if self.get(id).is_none() {
+            return false;
+        }
+        for level in &mut self.list {
+            level.hidden = level.id != id;
+        }
+        true
+    }
+
+    /// Shows every level again.
+    pub fn show_all(&mut self) {
+        for level in &mut self.list {
+            level.hidden = false;
+        }
+    }
+
     /// Every level, highest first, as the panel lists them.
     #[must_use]
     pub fn highest_first(&self) -> Vec<&Level> {
@@ -168,6 +212,7 @@ impl Document {
             name: name.to_owned(),
             elevation,
             cut_height: CUT_HEIGHT_MM / per_mm,
+            hidden: false,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -241,6 +286,21 @@ impl Document {
             self.state.levels.current = Some(id);
         }
         found
+    }
+
+    /// Hides or shows a level, as one undo step. False when there is no such level.
+    pub fn set_level_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        self.state.levels.set_hidden(id, hidden)
+    }
+
+    /// Shows only this level, as one undo step. False when there is no such level.
+    pub fn isolate_level(&mut self, id: u64) -> bool {
+        self.state.levels.isolate(id)
+    }
+
+    /// Shows every level, as one undo step.
+    pub fn show_all_levels(&mut self) {
+        self.state.levels.show_all();
     }
 
     /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
@@ -427,5 +487,30 @@ mod tests {
         assert!((cut - CUT_HEIGHT_MM / doc.state().unit.millimetres()).abs() < 1e-9);
         let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
         assert_eq!(old.cut_height, 0.0);
+    }
+
+    #[test]
+    fn isolate_shows_one_level_and_hides_the_others_then_show_all_clears_them() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let roof = doc.add_level("Roof", 6.0).expect("a level");
+        assert!(doc.isolate_level(first));
+        assert!(doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(first));
+        assert!(doc.state().levels.is_hidden(roof));
+        doc.show_all_levels();
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(roof));
+    }
+
+    #[test]
+    fn hiding_an_unknown_level_changes_nothing() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        assert!(!doc.set_level_hidden(ground + 99, true));
+        assert!(!doc.isolate_level(ground + 99));
+        assert!(!doc.state().levels.is_hidden(ground));
     }
 }
