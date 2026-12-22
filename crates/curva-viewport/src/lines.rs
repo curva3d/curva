@@ -549,6 +549,98 @@ pub(crate) fn lines_of(
     numbers: Option<&std::collections::HashMap<u64, u32>>,
     (apart, origin): (bool, Point),
 ) -> Vec<Vertex> {
+    lines_where(outlines, selected, shaded, numbers, (apart, origin), |_| true)
+}
+
+/// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
+/// edit redraws only the chunk that holds its object.
+pub(crate) const CHUNK_OBJECTS: u32 = 256;
+
+/// The chunk holding object number `number`.
+#[must_use]
+pub(crate) fn chunk_of(number: u32) -> u32 {
+    number / CHUNK_OBJECTS
+}
+
+/// The chunks that hold at least one numbered object, in ascending order.
+pub(crate) fn chunks_of(numbers: &std::collections::HashMap<u64, u32>) -> Vec<u32> {
+    let mut chunks: Vec<u32> = numbers.values().map(|&n| chunk_of(n)).collect();
+    chunks.sort_unstable();
+    chunks.dedup();
+    chunks
+}
+
+/// Each object's id with a fingerprint of everything its lines depend on: its points, colour,
+/// width, dashes, lock, seam, edge-on-faces and line kind. An object whose fingerprint changes
+/// has its chunk drawn again ([`crate::scene_numbers::SceneChunks::update`]).
+#[must_use]
+pub(crate) fn object_prints(outlines: &Outlines) -> Vec<(u64, u64)> {
+    use std::hash::{Hash, Hasher};
+    outlines
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(index, (id, points))| {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            points.as_ptr().hash(&mut hasher);
+            points.len().hash(&mut hasher);
+            for channel in outlines.colours.get(index).copied().unwrap_or(CURVE_COLOUR) {
+                channel.to_bits().hash(&mut hasher);
+            }
+            outlines
+                .widths
+                .get(index)
+                .copied()
+                .flatten()
+                .map(f64::to_bits)
+                .hash(&mut hasher);
+            outlines
+                .dashes
+                .get(index)
+                .map(|dashes| (dashes.as_ptr() as usize, dashes.len()))
+                .hash(&mut hasher);
+            outlines.locked.get(index).copied().unwrap_or(false).hash(&mut hasher);
+            outlines.seams.get(index).copied().unwrap_or(false).hash(&mut hasher);
+            outlines.on_faces.get(index).copied().unwrap_or(false).hash(&mut hasher);
+            outlines
+                .line_kinds
+                .get(index)
+                .map(std::mem::discriminant)
+                .hash(&mut hasher);
+            (*id, hasher.finish())
+        })
+        .collect()
+}
+
+/// The lines of the objects in `chunk` alone, drawn as [`lines_of`] draws them in a window scene
+/// (apart, numbered by `numbers`). A chunk is valid only for the `origin` it was drawn from: when
+/// the origin moves, every chunk is drawn again.
+pub(crate) fn chunk_lines(
+    outlines: &Outlines,
+    numbers: &std::collections::HashMap<u64, u32>,
+    shaded: bool,
+    origin: Point,
+    chunk: u32,
+) -> Vec<Vertex> {
+    lines_where(
+        outlines,
+        &[],
+        shaded,
+        Some(numbers),
+        (true, origin),
+        |id| numbers.get(&id).is_some_and(|&n| chunk_of(n) == chunk),
+    )
+}
+
+/// As [`lines_of`], for the objects `keep` accepts only; the others draw nothing.
+fn lines_where(
+    outlines: &Outlines,
+    selected: &[u64],
+    shaded: bool,
+    numbers: Option<&std::collections::HashMap<u64, u32>>,
+    (apart, origin): (bool, Point),
+    keep: impl Fn(u64) -> bool,
+) -> Vec<Vertex> {
     let mut out = Vec::new();
     let wires_apart = if apart {
         crate::mesh_wires::drawn_apart(outlines)
@@ -556,6 +648,9 @@ pub(crate) fn lines_of(
         std::collections::HashSet::new()
     };
     for (index, (id, points)) in outlines.objects.iter().enumerate() {
+        if !keep(*id) {
+            continue;
+        }
         let start = out.len();
         let width = line_width(
             outlines.widths.get(index).copied().flatten(),
@@ -783,5 +878,48 @@ mod tests {
             outlines.dashes.first().copied(),
             Some(&[6.0, 1.5, 0.5, 1.5][..])
         );
+    }
+
+    /// The chunks, put together, are the whole scene's lines; and hiding one object (its number
+    /// freed) changes only the chunk that held it (step 2a).
+    #[test]
+    fn an_edit_redraws_only_its_chunk() {
+        let mut doc = curva_document::Document::default();
+        let mut ids = Vec::new();
+        for i in 0..300 {
+            let x = f64::from(i) * 3.0;
+            ids.push(doc.add(curva_kernel::Curve::line([x, 0.0, 0.0], [x, 1.0, 0.0]).unwrap()));
+        }
+        let ids_of = |outlines: &crate::Outlines| -> Vec<u64> {
+            outlines.objects.iter().map(|(id, _)| *id).collect()
+        };
+        let mut numbers = crate::scene_numbers::SceneNumbers::default();
+        let outlines = crate::Outlines::of(doc.state());
+        numbers.sync(&ids_of(&outlines));
+        let map = numbers.as_map();
+        let origin = outlines.drawing_origin();
+        let chunks = chunks_of(&map);
+        assert_eq!(chunks, vec![0, 1]);
+        let before: Vec<Vec<Vertex>> = chunks
+            .iter()
+            .map(|&c| chunk_lines(&outlines, &map, false, origin, c))
+            .collect();
+        let whole = lines_of(&outlines, &[], false, Some(&map), (true, origin));
+        for &c in &chunks {
+            let part: Vec<Vertex> = whole
+                .iter()
+                .copied()
+                .filter(|v| chunk_of(v.object) == c)
+                .collect();
+            assert_eq!(before[c as usize], part);
+        }
+
+        doc.hide(&[ids[5]]);
+        let outlines = crate::Outlines::of(doc.state());
+        assert_eq!(numbers.sync(&ids_of(&outlines)), vec![5]);
+        let map = numbers.as_map();
+        let after = chunk_lines(&outlines, &map, false, origin, 1);
+        assert_eq!(after, before[1]);
+        assert_ne!(chunk_lines(&outlines, &map, false, origin, 0), before[0]);
     }
 }
