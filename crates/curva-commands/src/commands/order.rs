@@ -338,6 +338,7 @@ pub(super) const ORDER: &[&str] = &[
     "SplitSrf",
     "ExtrudeCrv",
     "PlanarSrf",
+    "CutPlane",
     "Revolve",
     "Loft",
     "Sweep1",

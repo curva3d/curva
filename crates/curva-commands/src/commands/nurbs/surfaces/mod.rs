@@ -1,6 +1,7 @@
 //! The Surfaces tab's commands.
 
 pub(crate) mod blend_srf;
+pub(crate) mod cut_plane;
 pub(crate) mod dup_border;
 pub(crate) mod dup_edge;
 pub(crate) mod dup_face_border;
@@ -107,6 +108,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SplitSrf", [], true, split_srf::SplitSrf),
     recipe!("ExtrudeCrv", [], true, extrude_crv::ExtrudeCrv),
     recipe!("PlanarSrf", [], true, planar_srf::PlanarSrf),
+    recipe!("CutPlane", [], true, cut_plane::CutPlane),
     recipe!("Revolve", [], true, revolve::Revolve),
     recipe!("Loft", [], true, loft::Loft),
     recipe!("Sweep1", [], true, sweep1::Sweep1),

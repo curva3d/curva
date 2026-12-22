@@ -381,6 +381,7 @@ mod tests {
         ("Dir", &[]),
         ("Box", &["0,0", "5,5"]),
         ("ExtrudeCrv", &[]),
+        ("CutPlane", &["0,0,0"]),
         ("Revolve", &["0,0", "0,9"]),
         ("Pipe", &[]),
     ];
@@ -1261,6 +1262,7 @@ mod tests {
                 "CollapseMeshFacesByEdgeLength",
                 "CageEdit",
                 "ChamferSrf",
+                "CutPlane",
                 "ChamferEdge",
                 "CopyLayout",
                 "ClippingPlane",
