@@ -9,10 +9,75 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_document::Document;
 use curva_kernel::Point;
 
 /// The side of the slide grip, in pixels.
 const GRIP: f32 = 9.0;
+
+/// `mm` kept between `lo` and `hi`, where `hi` is never below `lo`.
+fn keep(mm: f64, lo: f64, hi: f64) -> f64 {
+    mm.max(lo).min(hi.max(lo))
+}
+
+/// Where the grip goes while the pointer moves by `offset` on screen: the start, moved by the
+/// movement along the wall, which is `per_metre` on screen for each 1000 mm. None for a wall with
+/// no length on screen.
+pub(crate) fn dragged_distance(
+    start: f64,
+    offset: egui::Vec2,
+    per_metre: egui::Vec2,
+    lo: f64,
+    hi: f64,
+) -> Option<f64> {
+    let along = per_metre.length_sq();
+    (along > f32::EPSILON).then(|| {
+        keep(
+            start + 1000.0 * f64::from(offset.dot(per_metre)) / f64::from(along),
+            lo,
+            hi,
+        )
+    })
+}
+
+/// Where the grip goes when it snaps to `hit`: the opening's middle at the hit's place along the
+/// wall, from the wall's first point `a` in the direction `u`.
+pub(crate) fn snapped_distance(
+    hit: Point,
+    a: Point,
+    u: [f64; 2],
+    width: f64,
+    lo: f64,
+    hi: f64,
+) -> f64 {
+    let along = (hit[0] - a[0]) * u[0] + (hit[1] - a[1]) * u[1];
+    keep(along - width / 2.0, lo, hi)
+}
+
+/// The distance a typed number gives, kept on the wall; None when it is not a number.
+pub(crate) fn typed_distance(text: &str, lo: f64, hi: f64) -> Option<f64> {
+    text.parse::<f64>()
+        .ok()
+        .filter(|mm| mm.is_finite())
+        .map(|mm| keep(mm, lo, hi))
+}
+
+/// Puts an opening at `distance` along its wall, as one undo step. False when the object is not
+/// an opening in a wall.
+pub(crate) fn commit_slide(doc: &mut Document, id: u64, distance: f64) -> bool {
+    if !doc
+        .opo_object(id)
+        .is_some_and(|o| is_opening(&o.opo_type) && o.host.is_some())
+    {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        if let Some(host) = o.host.as_mut() {
+            host.distance = distance;
+        }
+    });
+    true
+}
 
 /// A slide being dragged: the opening, where it began, where it is now and what is typed.
 #[derive(Clone, Debug, PartialEq)]
@@ -130,11 +195,10 @@ impl Curva {
             && current.object == id
         {
             current.offset += response.drag_delta();
-            let along = per_metre.length_sq();
-            if along > f32::EPSILON && current.typed.is_empty() {
-                let mm = current.start
-                    + 1000.0 * f64::from(current.offset.dot(per_metre)) / f64::from(along);
-                current.now = mm.max(lo).min(hi);
+            if current.typed.is_empty()
+                && let Some(mm) = dragged_distance(current.start, current.offset, per_metre, lo, hi)
+            {
+                current.now = mm;
             }
             // A pointer on a snap point takes that point's place along the wall, as the scene's own
             // snap does. Alt turns snapping off.
@@ -147,8 +211,7 @@ impl Curva {
                     f64::from(cursor.y - rect.min.y),
                 ];
                 if let Some(hit) = self.outlines.snap(camera, local, size, &self.snaps, None) {
-                    let along_hit = (hit.point[0] - a[0]) * u[0] + (hit.point[1] - a[1]) * u[1];
-                    current.now = (along_hit - width / 2.0).max(lo).min(hi);
+                    current.now = snapped_distance(hit.point, a, u, width, lo, hi);
                 }
             }
             // Digits typed while the grip is held set the distance, and Backspace takes one away.
@@ -173,10 +236,8 @@ impl Curva {
             });
             if typed != current.typed {
                 current.typed = typed;
-                if let Ok(mm) = current.typed.parse::<f64>()
-                    && mm.is_finite()
-                {
-                    current.now = mm.max(lo).min(hi);
+                if let Some(mm) = typed_distance(&current.typed, lo, hi) {
+                    current.now = mm;
                 }
             }
             self.frames.slide_drag = Some(current);
@@ -187,11 +248,7 @@ impl Curva {
             && done.object == id
             && (done.now - done.start).abs() > f64::EPSILON
         {
-            self.doc.edit_opo(id, |o| {
-                if let Some(host) = o.host.as_mut() {
-                    host.distance = done.now;
-                }
-            });
+            commit_slide(&mut self.doc, id, done.now);
         }
         if let Some(drag) = self
             .frames
@@ -215,18 +272,107 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_architecture::windows::WINDOW_TYPE;
+    use curva_document::opo::{Host, OpoObject};
+
+    fn window_in_wall(doc: &mut Document, distance: f64) -> u64 {
+        let mut window = OpoObject::new(WINDOW_TYPE);
+        window.host = Some(Host {
+            wall: 1,
+            distance,
+            hinge_flipped: false,
+            swing_flipped: false,
+            at: None,
+        });
+        doc.add_opo(window)
+    }
 
     #[test]
-    fn a_slide_drag_starts_where_the_opening_is() {
-        let drag = SlideDrag {
-            pane: 0,
-            object: 1,
-            start: 2000.0,
-            now: 2000.0,
-            offset: egui::Vec2::ZERO,
-            typed: String::new(),
-        };
-        assert_eq!(drag.now, drag.start);
-        assert!(drag.typed.is_empty());
+    fn a_drag_stops_at_a_neighbour_and_at_the_wall_end() {
+        let right = dragged_distance(
+            2000.0,
+            egui::vec2(10_000.0, 0.0),
+            egui::vec2(100.0, 0.0),
+            1000.0,
+            3000.0,
+        );
+        assert_eq!(right, Some(3000.0), "stops at the neighbour's gap");
+        let left = dragged_distance(
+            2000.0,
+            egui::vec2(-10_000.0, 0.0),
+            egui::vec2(100.0, 0.0),
+            0.0,
+            3000.0,
+        );
+        assert_eq!(left, Some(0.0), "stops at the wall's start");
+    }
+
+    #[test]
+    fn a_drag_moves_by_the_pointer_along_the_wall_and_a_wall_with_no_length_does_not() {
+        let moved = dragged_distance(
+            2000.0,
+            egui::vec2(50.0, 0.0),
+            egui::vec2(100.0, 0.0),
+            0.0,
+            9000.0,
+        );
+        assert_eq!(
+            moved,
+            Some(3000.0),
+            "50 px of 100 px per metre is half a metre"
+        );
+        assert_eq!(
+            dragged_distance(2000.0, egui::vec2(50.0, 0.0), egui::Vec2::ZERO, 0.0, 9000.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_snap_puts_the_middle_of_the_opening_on_the_snap_point() {
+        let a = [0.0, 0.0, 0.0];
+        let snapped = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 1000.0, 0.0, 9000.0);
+        assert!((snapped - 3000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wall_drawn_the_other_way_is_read_from_its_own_first_point() {
+        let a = [6000.0, 0.0, 0.0];
+        let u = [-1.0, 0.0];
+        let snapped = snapped_distance([2500.0, 0.0, 0.0], a, u, 1000.0, 0.0, 9000.0);
+        assert!(
+            (snapped - 3000.0).abs() < 1e-9,
+            "3500 from the first point, less half the width"
+        );
+    }
+
+    #[test]
+    fn a_typed_distance_is_a_number_kept_on_the_wall() {
+        assert_eq!(typed_distance("2400", 0.0, 9000.0), Some(2400.0));
+        assert_eq!(typed_distance("99999", 0.0, 9000.0), Some(9000.0));
+        assert_eq!(typed_distance("", 0.0, 9000.0), None);
+        assert_eq!(typed_distance("inf", 0.0, 9000.0), None);
+    }
+
+    #[test]
+    fn a_committed_slide_is_one_undo_step_back_to_where_it_began() {
+        let mut doc = Document::default();
+        let id = window_in_wall(&mut doc, 2000.0);
+        assert!(commit_slide(&mut doc, id, 3500.0));
+        assert_eq!(
+            doc.opo_object(id).and_then(|o| o.host).map(|h| h.distance),
+            Some(3500.0)
+        );
+        assert!(doc.undo());
+        assert_eq!(
+            doc.opo_object(id).and_then(|o| o.host).map(|h| h.distance),
+            Some(2000.0)
+        );
+    }
+
+    #[test]
+    fn only_an_opening_in_a_wall_is_slid() {
+        let mut doc = Document::default();
+        let plain = doc.add_opo(OpoObject::new(WINDOW_TYPE));
+        assert!(!commit_slide(&mut doc, plain, 3000.0));
     }
 }
