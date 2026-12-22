@@ -8,6 +8,7 @@
 //! was. The values are the window's own `sill_height` and `height`, which the 3D window already
 //! reads.
 
+use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -15,8 +16,8 @@ use curva_document::Document;
 use curva_kernel::Point;
 use serde_json::json;
 
-/// The side of a sill or head grip, in pixels.
-const GRIP: f32 = 9.0;
+#[cfg(test)]
+pub(crate) use crate::grip_drag::{dragged_mm, typed_mm};
 
 /// The least an opening may be, sill to head, in millimetres.
 pub(crate) const MIN_MM: f64 = 50.0;
@@ -25,24 +26,14 @@ pub(crate) const MIN_MM: f64 = 50.0;
 const DEFAULT_WALL_MM: f64 = 3000.0;
 
 /// Which end of the opening a grip is at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Grip {
     Sill,
     Head,
 }
 
-/// A grip being dragged: the window, which grip, the height it began at and the height now, the
-/// pointer's movement so far and what is typed.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SillDrag {
-    pub(crate) pane: usize,
-    pub(crate) object: u64,
-    pub(crate) grip: Grip,
-    pub(crate) start: f64,
-    pub(crate) now: f64,
-    pub(crate) offset: egui::Vec2,
-    pub(crate) typed: String,
-}
+/// A sill or head grip being dragged.
+pub(crate) type SillDrag = crate::grip_drag::Drag<Grip>;
 
 /// The sill and head of a window in millimetres, with its wall's height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,18 +54,6 @@ pub(crate) fn sill_at(mm: f64, head: f64) -> f64 {
 pub(crate) fn head_at(mm: f64, sill: f64, wall: f64) -> f64 {
     let low = sill + MIN_MM;
     mm.max(low).min(wall.max(low))
-}
-
-/// The movement in millimetres a drag makes up the wall: the pointer's movement along `per_metre`,
-/// the screen movement of 1000 mm up. None when the window has no height on screen.
-pub(crate) fn dragged_mm(offset: egui::Vec2, per_metre: egui::Vec2) -> Option<f64> {
-    let along = per_metre.length_sq();
-    (along > f32::EPSILON).then(|| 1000.0 * f64::from(offset.dot(per_metre)) / f64::from(along))
-}
-
-/// A typed height in millimetres; None when it is not a number.
-pub(crate) fn typed_mm(text: &str) -> Option<f64> {
-    text.parse::<f64>().ok().filter(|mm| mm.is_finite())
 }
 
 /// Sets a window's sill and head, in millimetres, as one undo step. False when `id` is not a
@@ -169,123 +148,52 @@ impl Curva {
             .filter_map(|(_, p)| screen(p))
             .collect();
         let painter = ui.painter_at(rect);
-        let colour = theme::ACCENT;
-
         for grip in [Grip::Sill, Grip::Head] {
+            let value = match grip {
+                Grip::Sill => span.sill,
+                Grip::Head => span.head,
+            };
             let shown = self
                 .frames
                 .sill_drag
                 .as_ref()
-                .filter(|d| d.pane == pane && d.object == id && d.grip == grip)
-                .map_or(
-                    match grip {
-                        Grip::Sill => span.sill,
-                        Grip::Head => span.head,
-                    },
-                    |d| d.now,
-                );
+                .filter(|d| d.is(pane, id, grip))
+                .map_or(value, |d| d.now);
             let (Some(at), Some(up)) =
                 (screen(at_height(shown)), screen(at_height(shown + 1000.0)))
             else {
                 continue;
             };
-            // A sill at the floor sits a little above its own place, so that it can be picked beside the
-            // base grip; a sill raised from the floor stays exactly where it is.
+            // A sill at the floor sits a little above its own place, so that it can be picked
+            // beside the base grip; a sill raised from the floor stays exactly where it is.
             let at = if grip == Grip::Sill && span.sill < 50.0 {
                 at + egui::vec2(0.0, -12.0)
             } else {
                 at
             };
-            let per_metre = up - at;
-            let drawn = crate::wall_arrows::step_aside(at, &taken);
-            let square = egui::Rect::from_center_size(drawn, egui::Vec2::splat(GRIP));
-            painter.rect_filled(square, 0.0, colour);
-            let key = ui
-                .scope_id()
-                .with(("window sill head", id, grip == Grip::Head));
-            let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
-            let start = match grip {
-                Grip::Sill => span.sill,
-                Grip::Head => span.head,
+            let spot = GripSpot {
+                name: "window sill head",
+                pane,
+                object: id,
+                key: grip,
+                drawn: crate::wall_arrows::step_aside(at, &taken),
+                per_metre: up - at,
+                colour: theme::ACCENT,
             };
-            if response.drag_started() {
-                self.frames.sill_drag = Some(SillDrag {
-                    pane,
-                    object: id,
-                    grip,
-                    start,
-                    now: start,
-                    offset: egui::Vec2::ZERO,
-                    typed: String::new(),
-                });
-            }
-            if response.dragged()
-                && let Some(mut current) = self.frames.sill_drag.clone()
-                && current.pane == pane
-                && current.object == id
-                && current.grip == grip
-            {
-                current.offset += response.drag_delta();
-                if current.typed.is_empty()
-                    && let Some(mm) = dragged_mm(current.offset, per_metre)
-                {
-                    current.now = clamp_for(grip, start + mm, span);
-                }
-                let typed = ui.input(|i| {
-                    let mut text = current.typed.clone();
-                    for event in &i.events {
-                        match event {
-                            egui::Event::Text(s) => {
-                                text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
-                            }
-                            egui::Event::Key {
-                                key: egui::Key::Backspace,
-                                pressed: true,
-                                ..
-                            } => {
-                                text.pop();
-                            }
-                            _ => {}
-                        }
-                    }
-                    text
-                });
-                if typed != current.typed {
-                    current.typed = typed;
-                    if let Some(mm) = typed_mm(&current.typed) {
-                        current.now = clamp_for(grip, mm, span);
-                    }
-                }
-                self.frames.sill_drag = Some(current);
-            }
-            if response.drag_stopped()
-                && self
-                    .frames
-                    .sill_drag
-                    .as_ref()
-                    .is_some_and(|d| d.pane == pane && d.object == id && d.grip == grip)
-                && let Some(done) = self.frames.sill_drag.take()
-                && (done.now - done.start).abs() > f64::EPSILON
-            {
+            let clamp = |mm: f64| clamp_for(grip, mm, span);
+            if let Some(now) = grip_drag::run_grip(
+                ui,
+                &painter,
+                &mut self.frames.sill_drag,
+                &spot,
+                value,
+                &clamp,
+            ) {
                 let (sill, head) = match grip {
-                    Grip::Sill => (done.now, span.head),
-                    Grip::Head => (span.sill, done.now),
+                    Grip::Sill => (now, span.head),
+                    Grip::Head => (span.sill, now),
                 };
                 commit_sill_head(&mut self.doc, id, sill, head);
-            }
-            if let Some(drag) = self
-                .frames
-                .sill_drag
-                .as_ref()
-                .filter(|d| d.pane == pane && d.object == id && d.grip == grip)
-            {
-                painter.text(
-                    drawn + egui::vec2(10.0, -10.0),
-                    egui::Align2::LEFT_BOTTOM,
-                    format!("{:.0} mm", drag.now),
-                    egui::FontId::proportional(12.0),
-                    colour,
-                );
             }
         }
     }
