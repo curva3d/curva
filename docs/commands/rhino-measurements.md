@@ -75,3 +75,20 @@ Loft shapes are read from `Brep.CreateFromLoft` and the underlying surface: degr
 | SubDFromMesh | box mesh with one face per side, welded and compacted | 6 faces, 12 edges, 8 vertices | not applicable | needs a kernel test. The earlier count of 13 came from an unwelded mesh, so it is resolved |
 | MeshSphere | sphere r=1, `SimplePlanes` off, `RefineGrid` on | 512 faces, 559 vertices at max edge 0.5 and also at 0.25 | not applicable | not reliable: the setting did not change the count. Do not write a test from it |
 | QuadRemesh | sphere | no `CreateQuadRemeshBrep` or `QuadRemesh` method in this RhinoCommon; three names tried | not applicable | not measured; the method is not in this API |
+
+## Batch 5: Sweep2, NetworkSrf, Patch, Blend, Rebuild, ExtendCrv, multi-cutter difference
+
+Degree, control point counts, area or length, and a grid of points (3 x 3 or 5 along the curve). Rows marked "needs a kernel test" are for a cloud thread to write from these numbers.
+
+| Command | Shape | Result | Grid or points | Curva |
+|---|---|---|---|---|
+| Sweep2 | two rails, (0,0,0)-(5,0,5)-(10,0,0) and (0,4,0)-(5,4,6)-(10,4,0), two line sections at the ends | area 59.7638; degree U 3, V 1; control points 4 x 2 | rows at U = 0, 0.5, 1: (0,0,0) (0,2,0) (0,4,0); (2.5,0,2.5) (2.5,2,2.75) (2.5,4,3); (5,0,5) (5,2,5.5) (5,4,6) | needs a kernel test; with the height kept as its own rail |
+| NetworkSrf | 2 by 3 curves: two along U at y=0 and y=4 (middle point at z=1 and z=0.5), three along V at x=0, 5, 10 (middle at z=0.5) | degree 3, 3; control points 6 x 12; area not reported by this binding | 3 x 3 grid: (0,0,0) (5.001,0.059,0.487) (10,0,0); (0.012,1.985,0.124) (5.048,2.03,0.492) (9.988,1.985,0.124); (0.024,3.97,0.249) (5.094,4,0.496) (9.976,3.97,0.249) | needs a kernel test; the result is not flat, so the grid is what matters |
+| Patch | loop of four lines around a 10 x 10 square | area 100.0022 | not sampled | needs a kernel test; Rhino fills the loop with a slightly curved surface, area a little over 100 |
+| BlendCurve Position | two lines, (0..5, 0, 0) and (10..15, 0, 0), gap of 5 | degree 1; control points 2; length 5.0 | points at t = 0, 1/4, 1/2, 3/4, 1 along it: x = 5, 6.25, 7.5, 8.75, 10 | needs a kernel test |
+| BlendCurve Tangency | same | degree 3; control points 4; length 5.0 | x = 5, 6.25, 7.499, 8.75, 10 | needs a kernel test |
+| BlendCurve Curvature | same | degree 5; control points 6; length 5.0 | x = 5, 6.25, 7.5, 8.75, 10 | needs a kernel test |
+| Rebuild curve | circle r=5 rebuilt to 10 points, degree 3, preserve tangents | degree 3; control points 13; length 31.4085 | largest distance from the circle of r=5 over 50 samples: 0.00206 | needs a kernel test; the deviation is the thing to match, not the count |
+| Rebuild surface | flat 10 x 10 plane rebuilt to 5 x 5 points, degree 3 | degree 5 by 5; control points 6 by 6 | not measured here | needs a kernel test; Rhino's degree and count came back differently from the request, so check the rule |
+| ExtendCrv Line, Smooth, Arc | 10-long line extended 3 past its end | Line: degree 1, 4 control points; Smooth: degree 1, 3 control points; Arc: degree 1, 4 control points; all length 13 | end at (13,0,0) in each | needs a kernel test; on a straight line the three styles match. The arc was not measured (my arc constructor gave length 0), so the style that differs on a curved end is still to measure |
+| BooleanDifference, three cutters | 10 cube minus three 2 x 2 through-cutters at (1,1), (6,1), (3,6) | 1 piece; volume 880.0 | not applicable | 1000 - 3 x 40 = 880, agrees by hand; needs a kernel test |
