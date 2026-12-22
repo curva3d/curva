@@ -17,6 +17,7 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod detail_double;
+mod detail_lock;
 mod dimensions;
 mod layouts;
 mod levels;
@@ -37,6 +38,7 @@ use architecture::*;
 use clipboard::*;
 use closing::*;
 use detail_double::*;
+use detail_lock::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
@@ -64,6 +66,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "move-line" => move_line(),
         "sheet-move" => sheet_move(),
         "detail-double" => detail_double(),
+        "detail-lock" => detail_lock(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
