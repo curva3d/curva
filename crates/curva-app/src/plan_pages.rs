@@ -11,7 +11,7 @@ use crate::*;
 use curva_document::State;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
-use curva_viewport::print::{PlanKeeper, PrintColour, plan_keeper, plan_page};
+use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -105,6 +105,7 @@ impl Built {
             None,
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
+            Some(cut_style(&style)),
         );
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen =
@@ -155,6 +156,16 @@ impl Built {
         style: &ViewStyle,
     ) -> bool {
         self.same_setup(state, identity, hidden, cut, style) && same_objects(&self.state, state)
+    }
+}
+
+/// The cut lines' width and colour from the view's style, so the page draws them as the style says
+/// (live-plans spec §1). The colour is the style's byte colour, as the screen takes it.
+fn cut_style(style: &ViewStyle) -> CutStyle {
+    let [red, green, blue] = style.drawings.cut.colour.0;
+    CutStyle {
+        width: f64::from(style.drawings.cut.width),
+        colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
     }
 }
 
@@ -543,6 +554,16 @@ mod tests {
             cache.keeper.is_none(),
             "a new cut starts from an empty keeper"
         );
+    }
+
+    #[test]
+    fn the_cut_lines_take_the_views_width_and_colour() {
+        let mut style = ViewStyle::default();
+        style.drawings.cut.width = 0.7;
+        style.drawings.cut.colour = curva_document::style::Colour([255, 0, 0]);
+        let cut = cut_style(&style);
+        assert_eq!(cut.colour, [1.0, 0.0, 0.0]);
+        assert!((cut.width - 0.7).abs() < 1e-6);
     }
 
     #[test]

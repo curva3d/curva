@@ -385,6 +385,17 @@ struct PlanLook<'a> {
     placing: &'a Placing<'a>,
     denominator: f64,
     colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
+}
+
+/// The cut lines' width and colour from a view's style, for a plan on screen (live-plans spec §1), so
+/// the screen and the PDF can take them from the same style. `None` keeps the paper weights.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CutStyle {
+    /// The cut lines' width, in millimetres on the page.
+    pub width: f64,
+    /// The cut lines' colour, as the screen draws it.
+    pub colour: [f32; 3],
 }
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.
@@ -465,10 +476,17 @@ fn plan_marks_of(
         width: super::paper_weights::LAYER_MM,
         dashes: style.dashes.clone(),
     };
-    let cut_look = Style {
-        colour: style.colour,
-        width: super::paper_weights::CUT_OUTLINE_MM,
-        dashes: style.dashes.clone(),
+    let cut_look = match look.cut_style {
+        Some(cut) => Style {
+            colour: cut.colour,
+            width: cut.width,
+            dashes: style.dashes.clone(),
+        },
+        None => Style {
+            colour: style.colour,
+            width: super::paper_weights::CUT_OUTLINE_MM,
+            dashes: style.dashes.clone(),
+        },
     };
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
@@ -508,6 +526,7 @@ pub fn plan_page(
     frame: Option<[[f64; 2]; 2]>,
     denominator: f64,
     colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
 ) -> Vec<Mark> {
     let shown: Vec<(&Object, Option<&Layer>)> = state
         .objects
@@ -536,6 +555,7 @@ pub fn plan_page(
         placing: &placing,
         denominator,
         colour_mode,
+        cut_style,
     };
     let mut marks = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
@@ -581,6 +601,7 @@ fn plan_marks(
         placing,
         denominator,
         colour_mode,
+        cut_style: None,
     };
     let mut unhatched = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
