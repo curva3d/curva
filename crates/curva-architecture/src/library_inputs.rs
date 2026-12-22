@@ -286,9 +286,14 @@ pub fn picked_values(opo_type: &str, picks: &[(&str, String)]) -> Map<String, Va
     let offered = of(opo_type);
     let mut values = Map::new();
     for (name, value) in picks {
-        let is_declared = declared.iter().any(|p| p.name == *name);
+        let Some(parameter) = declared.iter().find(|p| p.name == *name) else {
+            continue;
+        };
         let is_offered = offered.iter().any(|input| input.name == *name);
-        if is_declared && is_offered {
+        // A choice that is the object's own default is not stored: the object keeps only what
+        // differs from its type.
+        let differs = json!(value) != parameter.default;
+        if is_offered && differs {
             values.insert((*name).to_owned(), json!(value));
         }
     }
