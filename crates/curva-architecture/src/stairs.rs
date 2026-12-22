@@ -22,6 +22,9 @@ use std::sync::OnceLock;
 pub use curva_document::opo::PATH;
 
 /// The type key of the straight stair.
+/// The notice for a stair made without its plan, which OPO could not give.
+const PLAN_NOT_MADE: &str = "ui.stair_plan_not_made";
+
 pub const STRAIGHT: &str = "stair-straight";
 /// The type key of the L-shaped stair, two flights at right angles round a quarter landing.
 pub const L_SHAPED: &str = "stair-l-shaped";
@@ -519,8 +522,16 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .into_iter()
         .map(Shape::Body)
         .collect();
-    // The plan is extra: if OPO cannot give it, the stair is still made, without its plan.
-    let plan = plan_of(&object.opo_type, path, &object.values, unit).ok();
+    // The plan is extra: if OPO cannot give it, the stair is still made, without its plan, and
+    // the log says why.
+    let plan = match plan_of(&object.opo_type, path, &object.values, unit) {
+        Ok(plan) => Some(plan),
+        Err(error) => {
+            let log = format!("stair {id}: its plan was not made: {error}");
+            curva_document::log_file::say(PLAN_NOT_MADE, Vec::new(), &log);
+            None
+        }
+    };
     Ok(Rebuilt {
         object: id,
         key: format!("stair {id}"),
