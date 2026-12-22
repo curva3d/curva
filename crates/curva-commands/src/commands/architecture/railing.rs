@@ -154,7 +154,10 @@ impl Recipe for Railing {
         }
         let unit = cx.doc.state().unit.millimetres();
         let settings = settings(cx);
-        let values = settings.values(unit);
+        // The style's values, then the ones the person typed on top. Only typed options are in
+        // `settings.values`, so a default never replaces what the style says.
+        let mut values = style_values(cx.doc, &cx.name(STYLE));
+        values.extend(settings.values(unit));
         // The railing lies on the path by half its post, to the side the alignment says, and
         // `Offset` moves it further.
         let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
@@ -179,10 +182,7 @@ impl Recipe for Railing {
                 continue;
             }
             let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
-            // The style's values first, then the command's own on top: a railing's height,
-            // side and mount always stay its own.
-            railing.values = style_values(cx.doc, &cx.name(STYLE));
-            railing.values.extend(values.clone());
+            railing.values.clone_from(&values);
             railing.style = style_ref(cx.doc, &cx.name(STYLE));
             railing.level = level.map(|level| OnLevel {
                 id: level.id,
@@ -473,5 +473,32 @@ mod style_values_tests {
         let railing = railing_of(&doc);
         assert!(railing.style.is_none());
         assert!(!railing.values.contains_key("post_turn"));
+    }
+
+    #[test]
+    fn a_styles_sizes_stand_when_nothing_is_typed() {
+        let mut doc = Document::default();
+        let mut style = ObjectStyle {
+            kind: "railing".into(),
+            name: "Wide".into(),
+            sizes: vec![],
+            layers: vec![],
+            next_layer_id: 0,
+            values: Default::default(),
+            extra: Default::default(),
+        };
+        // Metres, as OPO has them: the command's defaults are 50 mm posts and 120 mm spacing.
+        style.values.insert("post_size".to_owned(), 0.08.into());
+        style
+            .values
+            .insert("baluster_mode".to_owned(), "spacing".into());
+        style
+            .values
+            .insert("baluster_spacing".to_owned(), 0.2.into());
+        assert!(doc.add_object_style(style));
+        run(&mut doc, &["railing", "style", "Wide", "0,0", "3000,0", ""]);
+        let railing = railing_of(&doc);
+        assert_eq!(railing.values["post_size"], 0.08);
+        assert_eq!(railing.values["baluster_spacing"], 0.2);
     }
 }
