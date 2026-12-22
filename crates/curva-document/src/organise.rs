@@ -1,6 +1,6 @@
 //! Locking and grouping objects, as Rhino's Lock, Unlock, Group and Ungroup.
 
-use crate::Document;
+use crate::{Document, Shape};
 
 impl Document {
     /// Locks objects: they stay in sight but cannot be picked or changed until unlocked.
@@ -181,10 +181,16 @@ impl Document {
         }
     }
 
-    /// Copies layer, print width, linetype and name from one object to others.
+    /// Copies layer, print width, linetype and name from one object to others. When the source is
+    /// an architecture object, its own settings (its values, such as a wall's layers and height or
+    /// a door's size) go to the objects of its own type; objects of other types keep theirs.
     pub fn match_properties(&mut self, from: u64, to: &[u64]) -> usize {
         let Some(source) = self.state.objects.iter().find(|o| o.id == from).cloned() else {
             return 0;
+        };
+        let settings = match &source.shape {
+            Shape::Opo(opo) => Some((opo.opo_type.clone(), opo.values.clone())),
+            _ => None,
         };
         let mut count = 0;
         for object in &mut self.state.objects {
@@ -195,6 +201,11 @@ impl Document {
                 object.linetype = source.linetype;
                 object.colour = source.colour;
                 object.name.clone_from(&source.name);
+                if let (Some((kind, values)), Shape::Opo(target)) = (&settings, &mut object.shape)
+                    && target.opo_type == *kind
+                {
+                    target.values.clone_from(values);
+                }
                 count += 1;
             }
         }
@@ -352,5 +363,24 @@ mod tests {
         assert_eq!(doc.with_groups(&[c]), vec![c]);
         assert_eq!(doc.ungroup(&[a]), 1);
         assert_eq!(doc.with_groups(&[b]), vec![b]);
+    }
+
+    #[test]
+    fn matching_an_architecture_object_copies_its_settings_to_its_own_type_only() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        use crate::opo::OpoObject;
+        let mut doc = Document::default();
+        let wall =
+            doc.add_opo(OpoObject::new("IfcWall").with_value("height", serde_json::json!(3000.0)));
+        let other_wall =
+            doc.add_opo(OpoObject::new("IfcWall").with_value("height", serde_json::json!(2500.0)));
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        assert_eq!(doc.match_properties(wall, &[other_wall, door]), 2);
+        let height = |id: u64| {
+            doc.opo_object(id)
+                .and_then(|o| o.values.get("height").cloned())
+        };
+        assert_eq!(height(other_wall), Some(serde_json::json!(3000.0)));
+        assert_eq!(height(door), None, "a door keeps its own settings");
     }
 }
