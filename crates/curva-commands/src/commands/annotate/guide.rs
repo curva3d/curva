@@ -491,4 +491,23 @@ mod tests {
         };
         assert_eq!(command.preview(&doc, &live).len(), 1);
     }
+
+    #[test]
+    fn a_typed_label_reaches_the_guide() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "Label=A", "0,0", "10,0", ""]);
+        assert_eq!(labels(&doc), ["A"]);
+    }
+
+    #[test]
+    fn typed_grid_labels_reach_the_rows_and_columns() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "Guide", "Grid", "0,0", "10,10", "LabelU=A", "LabelV=1", "2 3", "",
+            ],
+        );
+        assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
+    }
 }
