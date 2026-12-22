@@ -45,6 +45,11 @@ impl Curva {
         }
         let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
         let words = MenuWords::new(self);
+        let folders = self.doc.view_folders();
+        let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
+        if ui.button(new_folder).clicked() {
+            self.new_folder();
+        }
         let mut shown: Option<String> = None;
         let mut action: Option<RowAction> = None;
         for (heading, rows) in groups {
@@ -98,6 +103,18 @@ impl Curva {
                         action = Some(RowAction::Delete(name.clone()));
                         ui.close();
                     }
+                    ui.menu_button(words.move_to.clone(), |ui| {
+                        if ui.button(words.no_folder.clone()).clicked() {
+                            action = Some(RowAction::Move(name.clone(), None));
+                            ui.close();
+                        }
+                        for folder in &folders {
+                            if ui.button(folder.as_str()).clicked() {
+                                action = Some(RowAction::Move(name.clone(), Some(folder.clone())));
+                                ui.close();
+                            }
+                        }
+                    });
                 });
                 if response.clicked() && !renaming {
                     shown = Some(row.name.clone());
@@ -114,6 +131,9 @@ impl Curva {
                 self.duplicate_undoable(&name, true);
             }
             Some(RowAction::ToggleLock(name)) => self.toggle_lock(&name),
+            Some(RowAction::Move(name, folder)) => {
+                self.move_undoable(&name, folder.as_deref());
+            }
             None => {}
         }
         self.ask_delete(ui);
@@ -132,11 +152,17 @@ impl Curva {
         if row.locked {
             parts.push(self.text.render(&Message::new("ui.views.locked")));
         }
-        parts.push(match row.placed_on.len() {
-            0 => self.text.render(&Message::new("ui.views.not_placed")),
-            n => self
-                .text
-                .render(&Message::with("ui.views.placed", vec![n.to_string()])),
+        // The number of each sheet the view is on (spec §2.2), or its name when it has none.
+        let sheets: Vec<&str> = row
+            .placed_on
+            .iter()
+            .filter_map(|id| self.doc.layout(*id))
+            .map(|sheet| sheet.number().unwrap_or(sheet.name.as_str()))
+            .collect();
+        parts.push(if sheets.is_empty() {
+            self.text.render(&Message::new("ui.views.not_placed"))
+        } else {
+            sheets.join(", ")
         });
         parts.join("  ·  ")
     }
@@ -341,6 +367,8 @@ enum RowAction {
     Duplicate(String),
     DuplicateWithAnnotation(String),
     ToggleLock(String),
+    /// Moves a view into a folder, or out of any (`None`).
+    Move(String, Option<String>),
 }
 
 /// The words of a row's menu, read once a frame.
@@ -351,11 +379,15 @@ struct MenuWords {
     lock: String,
     unlock: String,
     delete: String,
+    move_to: String,
+    no_folder: String,
 }
 
 impl MenuWords {
     fn new(app: &Curva) -> Self {
         Self {
+            move_to: app.text.render(&Message::new("ui.views.move_to")),
+            no_folder: app.text.render(&Message::new("ui.views.no_folder")),
             rename: app.text.render(&Message::new("ui.views.rename")),
             duplicate: app.text.render(&Message::new("ui.views.duplicate")),
             duplicate_annotation: app
@@ -413,6 +445,31 @@ impl Curva {
         };
         if copy.is_some() {
             self.doc.record_change(before);
+        }
+    }
+
+    /// Moves a view into a folder (or out of any), as one undo step when it moves.
+    fn move_undoable(&mut self, name: &str, folder: Option<&str>) {
+        let before = self.doc.state().clone();
+        if self.doc.move_view(name, folder) {
+            self.doc.record_change(before);
+        }
+    }
+
+    /// A new folder, named "New folder" or, when that is taken, "New folder 2" and so on.
+    fn new_folder(&mut self) {
+        let base = self.text.render(&Message::new("ui.views.new_folder"));
+        for number in 1..=1000 {
+            let name = if number == 1 {
+                base.clone()
+            } else {
+                format!("{base} {number}")
+            };
+            let before = self.doc.state().clone();
+            if self.doc.create_view_folder(&name) {
+                self.doc.record_change(before);
+                return;
+            }
         }
     }
 
