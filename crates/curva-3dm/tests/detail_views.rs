@@ -74,3 +74,14 @@ fn each_detail_still_follows_its_own_view_after_a_3dm_round_trip() {
     assert_eq!(back.detail_view(frames[0]).unwrap().target, [9.0, 0.0, 0.0]);
     assert_eq!(back.detail_view(frames[1]).unwrap().target, [2.0, 0.0, 0.0]);
 }
+
+#[test]
+fn a_template_is_a_page_in_a_3dm_file_and_comes_back_as_a_template() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Title".to_owned(), paper_size("A3").unwrap(), true);
+    assert!(doc.set_template(sheet, true));
+    let back = through_a_file(&doc);
+    assert_eq!(back.layouts().len(), 1, "the template is written as a page");
+    assert!(back.layouts()[0].is_template(), "its mark comes back");
+    assert!(back.sheets().is_empty(), "and it is still not a sheet");
+}
