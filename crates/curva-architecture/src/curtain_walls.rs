@@ -717,4 +717,28 @@ mod tests {
         // 2700 mm at 10 degrees is about 470 mm of shift at the top.
         assert!(across(&leaning) - across(&upright) > 200.0);
     }
+
+    #[test]
+    fn a_positive_lean_moves_the_top_to_the_right_of_the_path() {
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        // The low and high ends of the solids across the wall, in y.
+        let extent = |values: &Map<String, Value>| {
+            let solids = solids(start, end, values, 1.0).expect("the solids");
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for body in &solids {
+                let (low, high) = body.bounds().expect("bounds");
+                lo = lo.min(low[1]);
+                hi = hi.max(high[1]);
+            }
+            (lo, hi)
+        };
+        let upright = settings("Centre", 0.0, 2700.0, Bays::Module(1500.0), rows());
+        let leaning = glazing(upright.clone(), "front", 10.0);
+        let (lo_up, hi_up) = extent(&upright);
+        let (lo_lean, hi_lean) = extent(&leaning);
+        // The path runs along +x, so its right is -y. The top shifts about 470 mm there, and the
+        // base, centred on the line, stays on the left.
+        assert!(lo_lean - lo_up < -200.0, "the top moves right: {lo_lean} against {lo_up}");
+        assert!((hi_lean - hi_up).abs() < 200.0, "the left side stays: {hi_lean} against {hi_up}");
+    }
 }
