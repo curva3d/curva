@@ -229,6 +229,57 @@ impl Document {
             .collect()
     }
 
+    /// Places a saved view on a layout as a new detail: a frame of 80 by 60 millimetres on the paper,
+    /// its lower left corner at `corner` (layout units), showing the view. The view's camera,
+    /// scale, display, layers and lock come with it, and the detail is linked to the view, so every
+    /// place showing the view follows it (spec `layouts-and-views-panels.md` §4). Returns the
+    /// frame's id, or `None` when the layout or the view is not there, or the frame cannot be made.
+    /// Nothing is changed in that case, so an undo step is taken only when this returns `Some`.
+    pub fn place_view_on_layout(
+        &mut self,
+        layout: u64,
+        view: u64,
+        corner: [f64; 2],
+    ) -> Option<u64> {
+        let saved = self.view_by_id(view)?.clone();
+        let unit = self.layout(layout)?.unit.millimetres();
+        let (width, height) = (80.0 / unit, 60.0 / unit);
+        let [x, y] = corner;
+        let corners = vec![
+            [x, y, 0.0],
+            [x + width, y, 0.0],
+            [x + width, y + height, 0.0],
+            [x, y + height, 0.0],
+        ];
+        let rectangle = curva_kernel::Curve::polyline(corners, true).ok()?;
+        let frame = self.add(rectangle);
+        let projection = match saved.kind.as_str() {
+            "Perspective" => "Perspective",
+            "Section" | "Elevation" => "Front",
+            "Parallel" | "Plan" => "Top",
+            other => other,
+        };
+        self.add_detail(
+            layout,
+            crate::layouts::Detail {
+                frame,
+                projection: projection.to_owned(),
+                target: saved.target,
+                distance: saved.distance,
+                scale: saved.scale,
+                display: saved
+                    .display
+                    .clone()
+                    .unwrap_or_else(|| "Wireframe".to_owned()),
+                locked: saved.locked,
+                hidden_layers: saved.hidden_layers.clone().unwrap_or_default(),
+                look: saved.look,
+            },
+        );
+        self.link_detail_to_view(frame, Some(view));
+        Some(frame)
+    }
+
     /// Makes a detail show a saved view (by its id), or its own camera again (`None`). False if no
     /// detail has that frame, or no view has that id.
     pub fn link_detail_to_view(&mut self, frame: u64, view: Option<u64>) -> bool {
@@ -458,6 +509,34 @@ mod tests {
         // Reporting removes nothing: the view is still there until the caller deletes it.
         assert!(doc.saved_view("Plan Level 2").is_some());
         assert!(doc.stale_clone_views("Missing", "Floors", &one).is_empty());
+    }
+
+    #[test]
+    fn a_dropped_view_becomes_a_detail_showing_it_and_an_unknown_one_places_nothing() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", None));
+        let view_id = doc.saved_view("Plan").unwrap().id;
+        let layout = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [297.0, 210.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let frame = doc
+            .place_view_on_layout(layout, view_id, [10.0, 10.0])
+            .expect("a view on a layout places");
+        assert_eq!(
+            doc.detail_view(frame).map(|v| v.name.as_str()),
+            Some("Plan")
+        );
+        assert_eq!(doc.sheets_using_view(view_id), vec![layout]);
+        assert_eq!(doc.details_on(layout).len(), 1);
+        // A view that is not there places nothing, and changes nothing.
+        let before = doc.state().objects.len();
+        assert!(
+            doc.place_view_on_layout(layout, 999_999, [0.0, 0.0])
+                .is_none()
+        );
+        assert_eq!(doc.state().objects.len(), before);
     }
 
     #[test]

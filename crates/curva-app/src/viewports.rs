@@ -711,6 +711,9 @@ impl Curva {
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+            if self.shows_sheet(pane) {
+                self.drop_view_on_sheet(pane, rect, pane_size(rect), &response);
+            }
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
                 if !self.sheet_double_click(pane, &response, pane_size(rect)) {
