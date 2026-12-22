@@ -14,8 +14,7 @@ checked" means no Curva test was looked at yet.
 | OffsetCurve | circle r=5 in XY | `Curve.Offset(Plane.WorldXY, 1.0, 0.001, Sharp)` | 1 curve, length 37.699112 | outward: 12 pi = 37.699112 (inward would be 25.132741) | not checked |
 | Loft | circles r=1 at z=0 and z=3 | `Brep.CreateFromLoft([c0,c1], unset, unset, Normal, closed=False)` | area 18.849556, 1 face | 6 pi = 18.849556 | not checked |
 | Sweep1 | rail along z from 0 to 10; one line section of length 1 along x | `Brep.CreateFromSweep(rail, shape, False, 0.001)` | area 10.0 | 10 | not checked |
-| BrepSplit | box 2 cube, cut by a planar rectangle at x=1 covering the full cross-section | `brep.Split(cutter, 0.001)` | 2 pieces, each open (`IsSolid` False), 5 faces each; not capped. Volumes left out: an open piece has no volume | not checked |
-
+| BrepSplit | box 2 cube, cut by a planar rectangle at x=1 covering the full cross-section | `brep.Split(cutter, 0.001)` | 2 pieces, each open (`IsSolid` False), 5 faces each; not capped. Volumes left out: an open piece has no volume | not defined for an open piece | not checked |
 | OffsetCorner Sharp | open L polyline (0,0)-(10,0)-(10,10), offset 1 | `PolylineCurve.Offset(WorldXY, 1.0, 0.001, Sharp)` | 1 curve, length 22.0 | 22 (sharp corner) | not checked |
 | OffsetCorner Round | same | `Offset(..., Round)` | 1 curve, length 21.570796 | 20 + pi/2 = 21.570796 | not checked |
 | OffsetCorner Smooth | same | `Offset(..., Smooth)` | 1 curve, length 21.642858 | not hand-worked (between round and sharp) | not checked |
