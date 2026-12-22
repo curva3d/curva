@@ -28,7 +28,8 @@ pub(crate) fn roof(
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
-    let built = roofs::built_values(styles, &object.values)?;
+    let style = object.style.as_ref().map(|s| s.name.as_str());
+    let built = roofs::built_values(styles, &object.values, style)?;
     let colours = roofs::material_colours();
     let mut bodies = Vec::new();
     for part in roofs::parts(outline, &holes, &built, unit_mm)? {
@@ -55,9 +56,9 @@ pub(crate) fn roof(
     }
     let type_name = object
         .values
-        .get(slabs::STYLE_KEY)
-        .and_then(Value::as_str)
-        .unwrap_or(roofs::DEFAULT_STYLE)
+        .style
+        .as_ref()
+        .map_or(roofs::DEFAULT_STYLE, |s| s.name.as_str())
         .to_owned();
     Ok(Roof {
         name: format!("Roof {number}"),
@@ -169,7 +170,9 @@ mod tests {
     fn built_roof(doc: &Document) -> (OpoObject, f64) {
         let id = doc.state().objects[0].id;
         let object = doc.opo_object(id).expect("the roof").clone();
-        let built = roofs::built_values(doc.object_styles(), &object.values).expect("builds");
+        let style = object.style.as_ref().map(|s| s.name.as_str());
+        let built =
+            roofs::built_values(doc.object_styles(), &object.values, style).expect("builds");
         let outline = object.inputs[BOUNDARY].clone();
         let holes: Vec<Vec<[f64; 3]>> = (0..)
             .map_while(|n| object.inputs.get(&hole(n)).cloned())
