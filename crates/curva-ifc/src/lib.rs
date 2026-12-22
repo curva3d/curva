@@ -9,6 +9,7 @@
 //! and wall types. Those are the later steps of #1064.
 
 mod contexts;
+mod element;
 mod guid;
 mod layers;
 mod profile;
@@ -18,6 +19,7 @@ mod step;
 mod storeys;
 mod window;
 
+pub use element::{Element, ElementClass, Mesh, Part, PartClass};
 pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;
@@ -176,6 +178,19 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
+    storeys_view_with_elements(name, time_stamp, storeys, slabs, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the railings and curtain walls on each storey too:
+/// `elements[n]` are those of `storeys[n]`, their meshes measured from it.
+#[must_use]
+pub fn storeys_view_with_elements(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    elements: &[Vec<Element>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -206,6 +221,10 @@ pub fn storeys_view_with_slabs(
             on_it,
             contexts,
             placement,
+        ));
+        let made = elements.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(element::write_elements(
+            &mut w, &mut ids, made, contexts, placement,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }

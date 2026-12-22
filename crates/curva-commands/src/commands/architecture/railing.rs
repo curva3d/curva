@@ -1,0 +1,352 @@
+//! `Railing` (spec `docs/specs/railings.md`): click the points of the path and press Enter, or
+//! choose `FromCurves` and pick open lines and polylines. The preview is the real railing.
+//! Options: `Height` of the top rail, `Elevation` of the path above the level, `Alignment` of the
+//! railing on the path with a sideways `Offset`, `Style` (the infill) and the sizes of its parts.
+//!
+//! One railing object is made for each path, kept with its path and the values the options set;
+//! the document builds it with `curva_architecture::builder`.
+
+use super::wall::{ALIGNMENT, OFFSET, offset_run};
+use super::wall_shapes::straight_run;
+use crate::Message;
+use crate::commands::arguments::objects;
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use curva_architecture::railings::{
+    self, Infill, PATH, RAILING_TYPE, RailingSettings, post_size_mm,
+};
+use curva_document::Shape;
+use curva_document::levels::OnLevel;
+use curva_document::opo::OpoObject;
+use curva_kernel::{Curve, Point};
+
+const FROM_CURVES: &str = "FromCurves";
+const HEIGHT: &str = "Height";
+const ELEVATION: &str = "Elevation";
+const STYLE: &str = "Style";
+const POST_SIZE: &str = "PostSize";
+const POST_SPACING: &str = "PostSpacing";
+const RAIL_DIAMETER: &str = "RailDiameter";
+const BALUSTER_DIAMETER: &str = "BalusterDiameter";
+const BALUSTER_SPACING: &str = "BalusterSpacing";
+const DELETE_INPUT: &str = "DeleteInput";
+
+/// The alignments VisualARQ offers for a railing on its path.
+const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
+
+/// The options a path point or a curve pick offers.
+const SETTINGS: [&str; 9] = [
+    HEIGHT,
+    ELEVATION,
+    ALIGNMENT,
+    OFFSET,
+    STYLE,
+    POST_SIZE,
+    POST_SPACING,
+    RAIL_DIAMETER,
+    BALUSTER_DIAMETER,
+];
+
+/// The recipe.
+#[derive(Default)]
+pub struct Railing;
+
+impl Recipe for Railing {
+    const NAME: &'static str = "railing";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::distance(HEIGHT, 1000.0, false),
+        OptionDef::signed_distance(ELEVATION, 0.0),
+        OptionDef::name(ALIGNMENT, "Centre"),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::name(STYLE, "Balusters"),
+        OptionDef::distance(POST_SIZE, 50.0, false),
+        OptionDef::distance(POST_SPACING, 1200.0, false),
+        OptionDef::distance(RAIL_DIAMETER, 50.0, false),
+        OptionDef::distance(BALUSTER_DIAMETER, 16.0, false),
+        OptionDef::distance(BALUSTER_SPACING, 120.0, false),
+        OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::mode(FROM_CURVES),
+        OptionDef::undo(),
+    ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            ALIGNMENT => Some(ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect()),
+            STYLE => Some(Infill::ALL.iter().map(|i| i.name().to_owned()).collect()),
+            _ => None,
+        }
+    }
+
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let mut settings = SETTINGS.to_vec();
+        settings.push(BALUSTER_SPACING);
+        if cx.mode == Some(FROM_CURVES) {
+            settings.push(DELETE_INPUT);
+            return vec![
+                StepDef::objects("prompt.railing.curves")
+                    .curves()
+                    .offering(&settings),
+            ];
+        }
+        let mut steps = point_run(cx, "prompt.railing.start", "prompt.railing.next", 2);
+        if run_points(cx).is_empty() {
+            settings.push(FROM_CURVES);
+        } else {
+            settings.push("Undo");
+        }
+        if let Some(last) = steps.last_mut() {
+            *last = last.clone().offering(&settings);
+        }
+        steps
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let mut used = Vec::new();
+        let paths = if cx.mode == Some(FROM_CURVES) {
+            let mut paths = Vec::new();
+            for &id in objects(cx, 0) {
+                let curve = cx
+                    .doc
+                    .state()
+                    .objects
+                    .iter()
+                    .find(|o| o.id == id)
+                    .and_then(|o| o.shape.curve());
+                if let Some(run) = curve.and_then(straight_run) {
+                    paths.push(run);
+                    used.push(id);
+                }
+            }
+            if paths.is_empty() && !objects(cx, 0).is_empty() {
+                return Err(Message::new("error.railing.straight"));
+            }
+            paths
+        } else {
+            let points = run_points(cx);
+            if points.len() < 2 {
+                return Ok(Made::default());
+            }
+            vec![points]
+        };
+        if paths.is_empty() {
+            return Ok(Made::default());
+        }
+        let unit = cx.doc.state().unit.millimetres();
+        let settings = settings(cx);
+        let values = settings.values(unit);
+        // The railing lies on the path by half its post, to the side the alignment says, and
+        // `Offset` moves it further.
+        let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
+            "right" => -0.5,
+            "left" => 0.5,
+            _ => 0.0,
+        };
+        let post = post_size_mm(&values) / unit;
+        let sideways = side * post + cx.number(OFFSET);
+        // Railings are drawn on the current level, `Elevation` above it.
+        let level = cx.doc.state().levels.current();
+        let height = level.map(|l| l.elevation);
+        let mut add = Vec::new();
+        for path in paths {
+            let mut path = offset_run(&path, sideways)
+                .ok_or_else(|| Message::new("error.offset_collapsed"))?;
+            for p in &mut path {
+                p[2] = height.unwrap_or(p[2]) + cx.number(ELEVATION);
+            }
+            if cx.previewing {
+                add.extend(preview(&path, &values, unit)?);
+                continue;
+            }
+            let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
+            railing.values.clone_from(&values);
+            railing.level = level.map(|level| OnLevel {
+                id: level.id,
+                reaches_above: false,
+            });
+            add.push(Shape::Opo(railing));
+        }
+        let remove = if cx.toggle(DELETE_INPUT) && !cx.previewing {
+            used
+        } else {
+            Vec::new()
+        };
+        Ok(Made {
+            add,
+            remove,
+            message: (!cx.previewing).then(|| Message::new("done.railing")),
+            ..Made::default()
+        })
+    }
+}
+
+/// What the preview of a path shows: the real railing, or the path alone when it is not one.
+fn preview(path: &[Point], values: &railings::Values, unit: f64) -> Result<Vec<Shape>, Message> {
+    let solids = railings::solids(path, values, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    if solids.is_empty() {
+        let line = Curve::polyline(path.to_vec(), false).ok();
+        return Ok(line.map(Shape::Curve).into_iter().collect());
+    }
+    Ok(solids.into_iter().map(Shape::Body).collect())
+}
+
+/// The settings the options ask for: only what was typed differs from the type's own.
+fn settings(cx: &Context<'_>) -> RailingSettings {
+    let typed = |name: &str| cx.typed(name).then(|| cx.number(name));
+    RailingSettings {
+        infill: Infill::named(&cx.name(STYLE)).unwrap_or_default(),
+        height: typed(HEIGHT),
+        post_size: typed(POST_SIZE),
+        rail_diameter: typed(RAIL_DIAMETER),
+        baluster_diameter: typed(BALUSTER_DIAMETER),
+        baluster_spacing: typed(BALUSTER_SPACING),
+        post_spacing: typed(POST_SPACING),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_architecture::railings::RAILING_TYPE;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+    use curva_kernel::Curve;
+
+    fn railings(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == RAILING_TYPE)
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn points_and_enter_make_a_railing_of_the_types_own() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["railing", "0,0", "3000,0", "3000,2000", ""]);
+        assert!(!processor.is_running());
+        let made = railings(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].inputs["path"].len(), 3);
+        assert!(made[0].values.is_empty(), "{:?}", made[0].values);
+        assert!(made[0].built.is_some());
+    }
+
+    #[test]
+    fn height_elevation_and_style_are_kept_with_the_railing() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "railing",
+                "height",
+                "1100",
+                "elevation",
+                "250",
+                "style",
+                "glass",
+                "0,0",
+                "3000,0",
+                "",
+            ],
+        );
+        let made = railings(&doc);
+        assert_eq!(made[0].values["height"], 1.1);
+        assert_eq!(made[0].values["infill"], "glass");
+        assert_eq!(made[0].inputs["path"][0][2], 250.0);
+    }
+
+    #[test]
+    fn alignment_and_offset_move_the_railing_off_the_path() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "railing",
+                "alignment",
+                "left",
+                "offset",
+                "100",
+                "0,0",
+                "3000,0",
+                "",
+            ],
+        );
+        // Left of a path along x is +y: half the 50 mm post, then the offset.
+        let path = &railings(&doc)[0].inputs["path"];
+        assert!((path[0][1] - 125.0).abs() < 1e-6, "{path:?}");
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["railing", "alignment", "right", "0,0", "3000,0", ""],
+        );
+        let path = &railings(&doc)[0].inputs["path"];
+        assert!((path[0][1] + 25.0).abs() < 1e-6, "{path:?}");
+    }
+
+    #[test]
+    fn a_handrail_style_keeps_a_wall_handrail() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["railing", "style", "handrail", "0,0", "3000,0", ""],
+        );
+        assert_eq!(railings(&doc)[0].values["mount"], "wall");
+    }
+
+    #[test]
+    fn from_curves_makes_a_railing_for_each_curve() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [4000.0, 0.0, 0.0]).unwrap());
+        let poly = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 3000.0, 0.0],
+                    [2000.0, 3000.0, 0.0],
+                    [2000.0, 5000.0, 0.0],
+                ],
+                false,
+            )
+            .unwrap(),
+        );
+        let circle = doc.add(Curve::circle([0.0, -9000.0, 0.0], 1000.0).unwrap());
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "fromcurves");
+        processor.submit(&mut doc, "deleteinput");
+        doc.select(&[line, poly, circle]);
+        processor.submit(&mut doc, "");
+        assert_eq!(railings(&doc).len(), 2);
+        let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        assert!(left.contains(&circle) && !left.contains(&line) && !left.contains(&poly));
+    }
+
+    #[test]
+    fn a_railing_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(
+            &mut doc,
+            &["railing", "elevation", "100", "0,0", "3000,0", ""],
+        );
+        let railing = railings(&doc).remove(0);
+        assert_eq!(railing.level.map(|l| l.id), Some(first));
+        assert_eq!(railing.inputs["path"][0][2], 3100.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(railings(&doc)[0].inputs["path"][1][2], 3600.0);
+    }
+
+    #[test]
+    fn the_preview_shows_the_railing_before_it_is_made() {
+        let mut doc = Document::default();
+        let mut processor = crate::Processor::default();
+        for typed in ["railing", "0,0"] {
+            processor.submit(&mut doc, typed);
+        }
+        let shown = processor.preview(&doc, Some([3000.0, 0.0, 0.0]), "");
+        assert!(!shown.is_empty());
+        assert!(doc.state().objects.is_empty());
+    }
+}

@@ -3,6 +3,9 @@
 //! saved with it, and undone with it. A model starts with none.
 
 use crate::opo::{BOUNDARY, OpoObject, PATH};
+
+/// The OPO type of a railing, which keeps its height above its level in its path.
+const RAILING: &str = "railing-guard";
 use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
 
@@ -208,12 +211,30 @@ impl Document {
         }
         // Offsets are stored in metres.
         let metres = self.state.unit.millimetres() / 1000.0;
+        // A railing keeps its height above its level, in its path, so it moves by the difference
+        // between the two levels.
+        let before = self
+            .opo_object(id)
+            .and_then(|o| o.level)
+            .and_then(|l| self.state.levels.get(l.id))
+            .map(|l| l.elevation);
         self.edit_opo(id, |wall| {
             let (Some(level), Some(elevation)) = (level, elevation) else {
                 wall.level = None;
                 return;
             };
             let was = wall.level;
+            if wall.opo_type == RAILING {
+                let rise = before.map_or(0.0, |before| elevation - before);
+                for p in wall.inputs.values_mut().flatten() {
+                    p[2] += rise;
+                }
+                wall.level = Some(OnLevel {
+                    id: level,
+                    reaches_above: false,
+                });
+                return;
+            }
             // A wall stands on its path; a slab hangs from its outline.
             let (slot, offset_name) = if wall.inputs.contains_key(PATH) {
                 (PATH, "base_offset")
@@ -344,6 +365,24 @@ mod tests {
         assert!(!doc.put_on_level(id, Some(99)));
         assert!(doc.undo());
         assert_eq!(doc.opo_object(id).unwrap().inputs[PATH][0][2], 3000.0);
+    }
+
+    #[test]
+    fn a_railing_keeps_its_height_above_its_level_when_it_changes_level() {
+        let (mut doc, ground, first, _) = house();
+        let path = vec![[0.0, 0.0, 200.0], [5.0, 0.0, 200.0]];
+        let id = doc.add_opo(OpoObject::new(RAILING).with_input(PATH, path));
+        assert!(doc.put_on_level(id, Some(ground)));
+        let on = doc.opo_object(id).unwrap();
+        assert_eq!(
+            on.inputs[PATH][0][2], 200.0,
+            "joining a level moves nothing"
+        );
+        assert!(on.values.is_empty(), "no offset: the path holds the height");
+        assert!(doc.put_on_level(id, Some(first)));
+        assert_eq!(doc.opo_object(id).unwrap().inputs[PATH][1][2], 3200.0);
+        assert!(doc.set_level_elevation(first, 3500.0));
+        assert_eq!(doc.opo_object(id).unwrap().inputs[PATH][0][2], 3700.0);
     }
 
     #[test]

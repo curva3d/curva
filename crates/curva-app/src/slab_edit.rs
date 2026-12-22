@@ -1,23 +1,30 @@
-//! A slab's corner grips (spec `docs/specs/slabs.md`): the corners of its outline and holes.
-//! Dragging one moves that corner of that slab; the walls under it stay where they are.
+//! The corner grips of slabs and railings (specs `docs/specs/slabs.md`, `docs/specs/railings.md`):
+//! the corners of a slab's outline and holes, the points of a railing's path. Dragging one moves
+//! that corner of that object; the walls under it stay where they are.
 
+use curva_architecture::railings::{self, PATH, RAILING_TYPE};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Document;
 use curva_document::opo::OpoObject;
 use curva_kernel::{Body, Curve, Point};
 
-/// The slab's inputs that hold corners: its outline, then each hole.
+/// Whether the object has corners to drag: a slab or a railing.
+fn has_grips(opo_type: &str) -> bool {
+    opo_type == SLAB_TYPE || opo_type == RAILING_TYPE
+}
+
+/// The object's inputs that hold corners: a slab's outline, then each hole, or a railing's path.
 fn rings(slab: &OpoObject) -> impl Iterator<Item = (&String, &Vec<Point>)> {
     slab.inputs
         .iter()
-        .filter(|(slot, _)| *slot == BOUNDARY || slot.starts_with("hole "))
+        .filter(|(slot, _)| *slot == BOUNDARY || *slot == PATH || slot.starts_with("hole "))
 }
 
 /// The corners of the selected slabs, each with its slab.
 pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
     let mut corners = Vec::new();
     for id in doc.selection() {
-        let slab = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE);
+        let slab = doc.opo_object(id).filter(|o| has_grips(&o.opo_type));
         for (_, ring) in slab.into_iter().flat_map(rings) {
             corners.extend(ring.iter().map(|&p| (id, p)));
         }
@@ -39,7 +46,7 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 /// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
 /// did not move.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
-    let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
+    let is_slab = doc.opo_object(id).is_some_and(|o| has_grips(&o.opo_type));
     if !is_slab || from == to {
         return false;
     }
@@ -53,13 +60,23 @@ pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<C
     let Some(slab) = doc.opo_object(id).map(|slab| moved(slab, from, to)) else {
         return (Vec::new(), Vec::new());
     };
+    // A slab's outline is closed; a railing's path is not.
+    let closed = slab.opo_type == SLAB_TYPE;
     let lines = rings(&slab)
-        .filter_map(|(_, ring)| Curve::polyline(ring.clone(), true).ok())
+        .filter_map(|(_, ring)| Curve::polyline(ring.clone(), closed).ok())
         .collect();
+    let unit = doc.state().unit.millimetres();
+    if slab.opo_type == RAILING_TYPE {
+        let solids = slab
+            .inputs
+            .get(PATH)
+            .and_then(|path| railings::solids(path, &slab.values, unit).ok())
+            .unwrap_or_default();
+        return (lines, solids);
+    }
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| slab.inputs.get(&slabs::hole(n)).cloned())
         .collect();
-    let unit = doc.state().unit.millimetres();
     let solids = slab
         .inputs
         .get(BOUNDARY)
@@ -81,6 +98,26 @@ mod tests {
         ];
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline));
         (doc, id)
+    }
+
+    #[test]
+    fn a_selected_railing_shows_the_points_of_its_path_and_one_drags() {
+        let mut doc = Document::default();
+        let path = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 2000.0, 0.0]];
+        let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(PATH, path));
+        doc.select(&[id]);
+        assert_eq!(selected_corners(&doc).len(), 3);
+        let (from, to) = ([3000.0, 2000.0, 0.0], [3000.0, 2500.0, 0.0]);
+        let (lines, solids) = preview(&doc, id, from, to);
+        assert_eq!(lines.len(), 1);
+        assert!(solids.len() > 10, "{}", solids.len());
+        assert!(move_corner(&mut doc, id, from, to));
+        assert_eq!(doc.opo_object(id).expect("the railing").inputs[PATH][2], to);
+        doc.undo();
+        assert_eq!(
+            doc.opo_object(id).expect("the railing").inputs[PATH][2],
+            from
+        );
     }
 
     #[test]
