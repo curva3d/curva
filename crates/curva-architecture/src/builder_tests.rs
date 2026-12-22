@@ -1200,12 +1200,70 @@ fn assert_as_built_from_scratch(doc: &Document, ids: &[u64]) {
                 "wall {id}: bounds {la:?} {ha:?} and {lb:?} {hb:?}"
             );
         }
-        assert_eq!(
-            plan_of(doc, id),
-            plan_of(&fresh, fresh_id),
-            "wall {id}: its plan"
-        );
+        let plan = serde_json::to_value(plan_of(doc, id)).expect("a plan as JSON");
+        let fresh_plan = serde_json::to_value(plan_of(&fresh, fresh_id)).expect("a plan as JSON");
+        assert_plans_close(&plan, &fresh_plan, &format!("wall {id}'s plan"));
     }
+}
+
+/// Two plans as JSON are the same: every number within a millionth of the model's unit, and
+/// everything else exactly. The rebuilds may differ in the last bits of a float.
+fn assert_plans_close(a: &serde_json::Value, b: &serde_json::Value, at: &str) {
+    use serde_json::Value;
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().expect("a number"), y.as_f64().expect("a number"));
+            assert!((x - y).abs() <= 1e-6, "{at}: {x} and {y}");
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{at}: its length");
+            for (k, (p, q)) in x.iter().zip(y).enumerate() {
+                assert_plans_close(p, q, &format!("{at}[{k}]"));
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            assert_eq!(
+                x.keys().collect::<Vec<_>>(),
+                y.keys().collect::<Vec<_>>(),
+                "{at}: its keys"
+            );
+            for (k, v) in x {
+                assert_plans_close(v, &y[k.as_str()], &format!("{at}.{k}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{at}"),
+    }
+}
+
+/// Builds every wall of `doc` as it stands, and says nothing: no wall could not be built, and none
+/// was built without its joins.
+fn assert_all_joined(doc: &Document, ids: &[u64]) {
+    let said = curva_document::log_file::take_said();
+    assert!(said.is_empty(), "walls were reported: {said:?}");
+    for &id in ids {
+        assert!(!solids(doc, id).is_empty(), "wall {id} has no body");
+    }
+}
+
+#[test]
+fn a_5_by_5_grid_of_walls_builds_every_wall_joined_and_says_nothing() {
+    let _ = curva_document::log_file::take_said();
+    let (doc, ids) = walls_along(&square_grid(5));
+    assert_all_joined(&doc, &ids);
+}
+
+/// Wall 100 of a 10 by 10 grid, moved by 300 mm in x and y, leaves every wall built and joined.
+#[test]
+fn a_10_by_10_grid_with_a_wall_moved_builds_every_wall_joined() {
+    let _ = curva_document::log_file::take_said();
+    let (mut doc, ids) = walls_along(&square_grid(10));
+    assert!(
+        curva_document::log_file::take_said().is_empty(),
+        "the grid is said to fail"
+    );
+    doc.translate(&[ids[100]], [300.0, 300.0, 0.0]);
+    doc.refresh_history();
+    assert_all_joined(&doc, &ids);
 }
 
 /// After each of ten random moves on a grid of walls, every wall is built as a full rebuild builds

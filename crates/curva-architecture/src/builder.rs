@@ -174,11 +174,14 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     out
 }
 
-/// The copies of the affected walls, and of the doors in them. They are built with the walls they
-/// meet; when that batch fails, each wall is built with its own neighbours, and when that fails
-/// too, alone. A wall built alone is `unjoined`, with the reason its neighbours failed. A wall that
-/// cannot be built even alone is reported and keeps its copy, so no wall loses its body because
-/// another one failed.
+/// The most affected walls built together. OPO and solidcore fail on bigger builds of this kind
+/// (50 walls in a grid fail, 32 and 72 build), so a batch that fails is split in halves.
+const BATCH: usize = 16;
+
+/// The copies of the affected walls, and of the doors in them. They are built in batches of walls
+/// near each other, each with the walls they meet. A wall that builds only without its neighbours
+/// is `unjoined`; one that cannot be built even alone is reported and keeps its copy, so no wall
+/// loses its body because another one failed.
 fn build_affected(
     doc: &Document,
     grid: &joins::Grid<'_>,
@@ -187,24 +190,56 @@ fn build_affected(
     failed: &mut Vec<(Vec<u64>, String)>,
     unjoined: &mut Vec<(u64, String)>,
 ) -> Vec<Rebuilt> {
-    if let Ok(made) = build_kept(doc, &grid.context(affected), affected, unit) {
-        return made;
-    }
+    // Ordered by their grid cells, row by row, so that a batch is a strip of neighbouring walls.
+    let mut order: Vec<((i64, i64), u64)> = affected
+        .iter()
+        .map(|&id| {
+            let (x, y) = grid.place(id);
+            ((y, x), id)
+        })
+        .collect();
+    order.sort_unstable();
+    let ordered: Vec<u64> = order.into_iter().map(|(_, id)| id).collect();
     let mut out = Vec::new();
-    for &wall in affected {
-        let own = BTreeSet::from([wall]);
-        match build_kept(doc, &grid.context(&own), &own, unit) {
-            Ok(made) => out.extend(made),
-            Err(reason) => match build_kept(doc, &[wall], &own, unit) {
-                Ok(made) => {
-                    unjoined.push((wall, reason.to_string()));
-                    out.extend(made);
-                }
-                Err(error) => failed.push((vec![wall], error.to_string())),
-            },
-        }
+    for batch in ordered.chunks(BATCH) {
+        build_batch(doc, grid, batch, unit, failed, unjoined, &mut out);
     }
     out
+}
+
+/// Builds `walls` with the walls they meet. When that fails, the batch is halved, down to one wall.
+/// A lone wall that fails with its neighbours is built alone and `unjoined`, or reported when it
+/// fails alone too.
+fn build_batch(
+    doc: &Document,
+    grid: &joins::Grid<'_>,
+    walls: &[u64],
+    unit: f64,
+    failed: &mut Vec<(Vec<u64>, String)>,
+    unjoined: &mut Vec<(u64, String)>,
+    out: &mut Vec<Rebuilt>,
+) {
+    let keep: BTreeSet<u64> = walls.iter().copied().collect();
+    let reason = match build_kept(doc, &grid.context(&keep), &keep, unit) {
+        Ok(made) => {
+            out.extend(made);
+            return;
+        }
+        Err(reason) => reason,
+    };
+    if let [wall] = walls {
+        match build_kept(doc, &[*wall], &keep, unit) {
+            Ok(made) => {
+                unjoined.push((*wall, reason.to_string()));
+                out.extend(made);
+            }
+            Err(error) => failed.push((vec![*wall], error.to_string())),
+        }
+        return;
+    }
+    let (left, right) = walls.split_at(walls.len() / 2);
+    build_batch(doc, grid, left, unit, failed, unjoined, out);
+    build_batch(doc, grid, right, unit, failed, unjoined, out);
 }
 
 /// The copies of the walls in `keep`, and of the doors in them, built with the walls in `context`.

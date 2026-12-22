@@ -157,6 +157,14 @@ impl<'a> Grid<'a> {
     pub(crate) fn context(&self, targets: &BTreeSet<u64>) -> Vec<u64> {
         self.with_neighbours(targets).into_iter().collect()
     }
+
+    /// The grid cell, as (x, y), a wall starts in; the origin cell for a wall not in the grid.
+    pub(crate) fn place(&self, id: u64) -> (i64, i64) {
+        self.index.get(&id).map_or((0, 0), |&i| {
+            let start = self.all[i].1[0];
+            (self.cell_of(start[0]), self.cell_of(start[1]))
+        })
+    }
 }
 
 #[cfg(test)]
