@@ -115,6 +115,25 @@ pub(crate) fn stair_type(opo_type: &str) -> Result<(&'static Library, &'static O
 /// A stair's own settings.
 pub type Values = Map<String, Value>;
 
+/// The railing switches OPO reads, on the left, right, outer or inner side of a stair.
+const RAILING_SWITCHES: [&str; 4] = [
+    "railing_left",
+    "railing_right",
+    "railing_outer",
+    "railing_inner",
+];
+
+/// The values of a stair with its railings left out: the preview, which is built on each move,
+/// leaves them out, and the finished stair keeps them. Railings take most of the time to build.
+#[must_use]
+pub fn without_railings(values: &Values) -> Values {
+    let mut plain = values.clone();
+    for key in RAILING_SWITCHES {
+        plain.insert(key.to_owned(), json!(false));
+    }
+    plain
+}
+
 /// The size a stair is drawn at, for the settings it keeps: its rise, and its going when the
 /// drawn run does not set it.
 #[derive(Clone, Copy, Debug, PartialEq)]
