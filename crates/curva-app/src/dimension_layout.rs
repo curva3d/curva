@@ -96,6 +96,28 @@ pub(crate) fn slide_clear(a: Pos2, b: Pos2, t: f32, avoid: &[Pos2]) -> Option<f3
         .find(|c| clear(*c))
 }
 
+/// A segment shorter than this on screen cannot hold its number between its marks, so the number
+/// moves out from the line.
+pub(crate) const LABEL_FIT_PX: f32 = 40.0;
+/// How far a number that does not fit moves out from its line, in pixels.
+pub(crate) const LABEL_OUT_PX: f32 = 16.0;
+
+/// The dimension of a segment from `a` to `b` on screen, placed below it at [`OFFSET`]. A
+/// segment too short for its number moves only the number outwards, so a row of segments still
+/// shares one line.
+pub(crate) fn place_label(a: Pos2, b: Pos2) -> Option<Placement> {
+    let mut marks = place_dimension(a, b, Vec2::new(0.0, 1.0))?;
+    if a.distance(b) < LABEL_FIT_PX {
+        let mid = Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        let away = marks.label - mid;
+        let len = away.length();
+        if len > f32::EPSILON {
+            marks.label += away / len * LABEL_OUT_PX;
+        }
+    }
+    Some(marks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

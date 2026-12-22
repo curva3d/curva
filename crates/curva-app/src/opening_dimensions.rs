@@ -13,11 +13,6 @@ use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use serde_json::json;
 
-/// The tier of the distances to neighbours, outside a wall's own length, in pixels.
-const GAP_OFFSET: f32 = 2.0 * dimension_layout::OFFSET;
-/// The tier of the width, outside the distances, in pixels.
-const WIDTH_OFFSET: f32 = 3.0 * dimension_layout::OFFSET;
-
 /// Which number of an opening is typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -273,12 +268,11 @@ pub(crate) fn opening_numbers(
         return Vec::new();
     }
 
-    let below = egui::vec2(0.0, 1.0);
     let mut numbers = Vec::new();
     let s0 = screen(point(distance, 0.0));
     let s1 = screen(point(distance + width, 0.0));
     if let (Some(s0), Some(s1)) = (s0, s1)
-        && let Some(marks) = place_dimension_at(s0, s1, below, WIDTH_OFFSET)
+        && let Some(marks) = dimension_layout::place_label(s0, s1)
     {
         numbers.push(Number {
             part: Part::Width,
@@ -289,7 +283,7 @@ pub(crate) fn opening_numbers(
     }
     let gap_start = distance - left;
     if let (Some(from), Some(s0)) = (screen(point(left, 0.0)), s0)
-        && let Some(marks) = place_dimension_at(from, s0, below, GAP_OFFSET)
+        && let Some(marks) = dimension_layout::place_label(from, s0)
     {
         numbers.push(Number {
             part: Part::Start,
@@ -300,7 +294,7 @@ pub(crate) fn opening_numbers(
     }
     let gap_end = right - (distance + width);
     if let (Some(s1), Some(to)) = (s1, screen(point(right, 0.0)))
-        && let Some(marks) = place_dimension_at(s1, to, below, GAP_OFFSET)
+        && let Some(marks) = dimension_layout::place_label(s1, to)
     {
         numbers.push(Number {
             part: Part::End,
@@ -602,5 +596,28 @@ mod numbers_tests {
             .map(|n| n.part)
             .collect();
         assert_eq!(parts, vec![Part::Width, Part::Start, Part::End]);
+    }
+
+    #[test]
+    fn the_gap_the_width_and_the_gap_share_one_line_outside_the_wall() {
+        let (doc, _, window) = wall_and_window();
+        let numbers = opening_numbers(&doc, window, &view(0.1));
+        let line = |part: Part| {
+            numbers
+                .iter()
+                .find(|n| n.part == part)
+                .expect("a number")
+                .marks
+                .line
+        };
+        let (start, width, end) = (line(Part::Start), line(Part::Width), line(Part::End));
+        assert!(
+            (start[0].y - width[0].y).abs() < 1e-3,
+            "start and width on one line"
+        );
+        assert!(
+            (width[0].y - end[0].y).abs() < 1e-3,
+            "width and end on one line"
+        );
     }
 }

@@ -30,6 +30,7 @@ pub(crate) struct Frames {
     /// The selected wall dimension being typed in, if any.
     pub(crate) dimension_edit: Option<crate::wall_dimensions::DimEdit>,
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
+    pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
     /// The wall height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
 }

@@ -59,6 +59,7 @@ impl Curva {
             return;
         }
 
+        self.paint_side_dimensions(ui, pane, rect, size, id, &ring);
         let painter = grips::handle_painter(ui, rect);
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {

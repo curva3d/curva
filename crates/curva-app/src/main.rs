@@ -77,6 +77,7 @@ mod sheets;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod side_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
