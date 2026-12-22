@@ -36,6 +36,10 @@ impl Curva {
         if let Some(index) = ui_kit::segmented(ui, &names, chosen) {
             self.frames.views_ui.grouping = by[index];
         }
+        let new_view = self.text.render(&Message::new("ui.views.new_view"));
+        if ui.button(new_view).clicked() {
+            self.new_view();
+        }
         let search = self.frames.views_ui.search.clone();
         let groups = self
             .doc
@@ -46,6 +50,18 @@ impl Curva {
         let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
         let words = MenuWords::new(self);
         let folders = self.doc.view_folders();
+        let sheets: Vec<(u64, String)> = self
+            .doc
+            .layouts()
+            .iter()
+            .map(|sheet| {
+                let number = sheet.number().unwrap_or_default();
+                (
+                    sheet.id,
+                    format!("{number} {}", sheet.name).trim().to_owned(),
+                )
+            })
+            .collect();
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.new_folder();
@@ -103,6 +119,17 @@ impl Curva {
                         action = Some(RowAction::Delete(name.clone()));
                         ui.close();
                     }
+                    ui.menu_button(words.place_on.clone(), |ui| {
+                        if sheets.is_empty() {
+                            ui.label(words.no_sheet.clone());
+                        }
+                        for (id, label) in &sheets {
+                            if ui.button(label.as_str()).clicked() {
+                                action = Some(RowAction::Place(name.clone(), *id));
+                                ui.close();
+                            }
+                        }
+                    });
                     ui.menu_button(words.move_to.clone(), |ui| {
                         if ui.button(words.no_folder.clone()).clicked() {
                             action = Some(RowAction::Move(name.clone(), None));
@@ -134,6 +161,7 @@ impl Curva {
             Some(RowAction::Move(name, folder)) => {
                 self.move_undoable(&name, folder.as_deref());
             }
+            Some(RowAction::Place(name, sheet)) => self.place_view_on_row(sheet, &name),
             None => {}
         }
         self.ask_delete(ui);
@@ -369,6 +397,8 @@ enum RowAction {
     ToggleLock(String),
     /// Moves a view into a folder, or out of any (`None`).
     Move(String, Option<String>),
+    /// Places a view on a sheet, at the first clear space on it.
+    Place(String, u64),
 }
 
 /// The words of a row's menu, read once a frame.
@@ -381,11 +411,15 @@ struct MenuWords {
     delete: String,
     move_to: String,
     no_folder: String,
+    place_on: String,
+    no_sheet: String,
 }
 
 impl MenuWords {
     fn new(app: &Curva) -> Self {
         Self {
+            place_on: app.text.render(&Message::new("ui.views.place_on")),
+            no_sheet: app.text.render(&Message::new("ui.views.no_sheet")),
             move_to: app.text.render(&Message::new("ui.views.move_to")),
             no_folder: app.text.render(&Message::new("ui.views.no_folder")),
             rename: app.text.render(&Message::new("ui.views.rename")),
@@ -446,6 +480,27 @@ impl Curva {
         if copy.is_some() {
             self.doc.record_change(before);
         }
+    }
+
+    /// Saves the active viewport's view under a new name, "View", "View 2" and so on, as one undo
+    /// step (spec §2.2, New view from the panel).
+    fn new_view(&mut self) {
+        let base = self.text.render(&Message::new("ui.views.new_view_name"));
+        let name = (1..=1000)
+            .map(|number| {
+                if number == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {number}")
+                }
+            })
+            .find(|name| self.doc.saved_view(name).is_none());
+        let Some(name) = name else {
+            return;
+        };
+        let before = self.doc.state().clone();
+        self.save_view_as(name);
+        self.doc.record_change(before);
     }
 
     /// Moves a view into a folder (or out of any), as one undo step when it moves.
