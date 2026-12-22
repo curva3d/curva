@@ -1,18 +1,31 @@
-//! The kept shape results of plans and sections (spec `live-plans.md` §4, #1453 step 4): one result
-//! for each viewpoint and object, out of date when the object, or an object it may join or be hidden
-//! by, changes. Only the bookkeeping lives here. The caller computes each result, and nothing is
-//! drawn.
+//! The kept shape results of plans, sections and cameras (spec `live-plans.md` §4, #1453 step 4): one
+//! result for each viewpoint and object, out of date when the object, or an object that may cover it
+//! or be covered by it, changes. Only the bookkeeping lives here. The caller computes each result,
+//! and nothing is drawn.
 
 use std::collections::HashMap;
 
-/// The corners of a box in plan, as `[low, high]`, each `[x, y]`.
+/// The corners of a box in a viewpoint's picture plane, as `[low, high]`, each `[x, y]`.
 pub type Box2 = [[f64; 2]; 2];
 
-/// The size of a cell of the grid, in model units.
-const CELL: f64 = 500.0;
+/// Where an object lies as seen from a viewpoint: its box in the picture plane, and the range of its
+/// depth along the view, nearest to farthest. A plan has no depth that matters, so its depth is
+/// unbounded and every object in its box may be in front.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Footprint {
+    pub bx: Box2,
+    pub depth: [f64; 2],
+}
 
-fn cell_of(v: f64) -> i64 {
-    (v / CELL).floor() as i64
+impl Footprint {
+    /// The footprint of a plan's box, which nothing is hidden by depth in.
+    #[must_use]
+    pub fn plan(bx: Box2) -> Self {
+        Self {
+            bx,
+            depth: [f64::NEG_INFINITY, f64::INFINITY],
+        }
+    }
 }
 
 /// Where a shape is seen from. Results are kept by viewpoint, not by view, so two sheets showing one
@@ -35,6 +48,71 @@ impl Viewpoint {
     }
 }
 
+/// The objects of one viewpoint, in a grid of cells `cell` wide in the picture plane. The cell is
+/// chosen by the caller from the model's unit and typical object size, so a millimetre model and a
+/// metre model both get useful cells.
+struct Grid {
+    cell: f64,
+    boxes: HashMap<u64, Footprint>,
+    cells: HashMap<(i64, i64), Vec<u64>>,
+}
+
+impl Grid {
+    fn new(cell: f64) -> Self {
+        Self {
+            cell,
+            boxes: HashMap::new(),
+            cells: HashMap::new(),
+        }
+    }
+
+    fn cell_of(&self, v: f64) -> i64 {
+        (v / self.cell).floor() as i64
+    }
+
+    fn covered(&self, bx: Box2) -> Vec<(i64, i64)> {
+        let mut out = Vec::new();
+        for cx in self.cell_of(bx[0][0])..=self.cell_of(bx[1][0]) {
+            for cy in self.cell_of(bx[0][1])..=self.cell_of(bx[1][1]) {
+                out.push((cx, cy));
+            }
+        }
+        out
+    }
+
+    fn insert(&mut self, object: u64, fp: Footprint) {
+        for key in self.covered(fp.bx) {
+            self.cells.entry(key).or_default().push(object);
+        }
+        self.boxes.insert(object, fp);
+    }
+
+    fn remove(&mut self, object: u64) {
+        let Some(fp) = self.boxes.remove(&object) else {
+            return;
+        };
+        for key in self.covered(fp.bx) {
+            if let Some(list) = self.cells.get_mut(&key) {
+                list.retain(|&other| other != object);
+            }
+        }
+    }
+
+    /// The objects whose boxes share a cell with `bx`: every object that overlaps it, and possibly
+    /// some that do not.
+    fn near(&self, bx: Box2) -> Vec<u64> {
+        let mut found = Vec::new();
+        for key in self.covered(bx) {
+            if let Some(list) = self.cells.get(&key) {
+                found.extend(list.iter().copied());
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
 /// A kept result, with the revision of each object it depends on when it was made.
 struct Entry<T> {
     deps: Vec<(u64, Option<u64>)>,
@@ -44,64 +122,84 @@ struct Entry<T> {
 /// The kept results of every viewpoint, for the objects of one model.
 ///
 /// Each object has a revision that changes when the object changes, is hidden or shown, or is
-/// deleted. Each object is also kept in a grid of its box in plan, so the objects near it are found
-/// without comparing every pair. A result is out of date when the revision of any object it depends
-/// on has changed.
+/// deleted, and when any object near its old or new place changes. A result records the revisions
+/// of the objects that may cover its object, and of the object itself, and is out of date when any
+/// of them has changed.
 pub struct ShapeKeeper<T> {
+    cell: f64,
     next: u64,
     revisions: HashMap<u64, u64>,
-    boxes: HashMap<u64, Box2>,
-    cells: HashMap<(i64, i64), Vec<u64>>,
+    footprints: HashMap<u64, Vec<(Viewpoint, Footprint)>>,
+    grids: HashMap<Viewpoint, Grid>,
     store: HashMap<(Viewpoint, u64), Entry<T>>,
 }
 
-impl<T> Default for ShapeKeeper<T> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl<T> ShapeKeeper<T> {
+    /// A keeper whose grids have cells `cell` wide, in the model's units.
+    ///
+    /// # Panics
+    ///
+    /// When `cell` is not a positive number.
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(cell: f64) -> Self {
+        assert!(cell > 0.0, "a grid cell must be positive");
         Self {
+            cell,
             next: 0,
             revisions: HashMap::new(),
-            boxes: HashMap::new(),
-            cells: HashMap::new(),
+            footprints: HashMap::new(),
+            grids: HashMap::new(),
             store: HashMap::new(),
         }
     }
 
-    /// Records a change to `object`: it is now at `now` in plan, or `None` when it is hidden or
-    /// deleted. Every object near its old place or its new one is changed too, since it may join
-    /// with `object` or be hidden by it, so their results are out of date.
-    pub fn changed(&mut self, object: u64, now: Option<Box2>) {
-        let mut touched = Vec::new();
-        if let Some(old) = self.boxes.get(&object).copied() {
-            touched.extend(self.near(old));
+    /// Records a change to `object`, now at `now` in each viewpoint it is shown from; an empty list
+    /// means it is hidden or deleted. Every object near its old place or its new one, in any of the
+    /// viewpoints, is changed too, since it may cover `object` or be covered by it.
+    pub fn changed(&mut self, object: u64, now: &[(Viewpoint, Footprint)]) {
+        let mut touched = vec![object];
+        if let Some(old) = self.footprints.remove(&object) {
+            for (view, fp) in old {
+                if let Some(grid) = self.grids.get_mut(&view) {
+                    touched.extend(grid.near(fp.bx));
+                    grid.remove(object);
+                }
+            }
         }
-        if let Some(new) = now {
-            touched.extend(self.near(new));
+        let cell = self.cell;
+        for &(view, fp) in now {
+            let grid = self.grids.entry(view).or_insert_with(|| Grid::new(cell));
+            touched.extend(grid.near(fp.bx));
+            grid.insert(object, fp);
         }
-        self.remove_from_grid(object);
-        if let Some(new) = now {
-            self.add_to_grid(object, new);
+        if !now.is_empty() {
+            self.footprints.insert(object, now.to_vec());
         }
-        touched.push(object);
         for other in touched {
             self.bump(other);
         }
     }
 
-    /// Keeps `value` as the result of `object` from `view`. It depends on the objects near `object`
-    /// now, and on `object` itself. Nothing is kept for an object that is not shown.
+    /// Keeps `value` as the result of `object` from `view`. It depends on `object` and on the objects
+    /// in front of it that share its box in `view`. Nothing is kept for an object not shown there.
     pub fn put(&mut self, view: Viewpoint, object: u64, value: T) {
-        let Some(placed) = self.boxes.get(&object).copied() else {
+        let Some(fp) = self.footprint_of(view, object) else {
             return;
         };
-        let mut ids = self.near(placed);
-        ids.push(object);
+        let Some(grid) = self.grids.get(&view) else {
+            return;
+        };
+        let mut ids: Vec<u64> = grid
+            .near(fp.bx)
+            .into_iter()
+            .filter(|other| {
+                *other == object
+                    || grid
+                        .boxes
+                        .get(other)
+                        .is_some_and(|their| their.depth[0] <= fp.depth[1])
+            })
+            .collect();
         ids.sort_unstable();
         ids.dedup();
         let deps = ids
@@ -114,9 +212,7 @@ impl<T> ShapeKeeper<T> {
     /// The kept result of `object` from `view`, if it is still up to date.
     #[must_use]
     pub fn get(&self, view: Viewpoint, object: u64) -> Option<&T> {
-        if !self.boxes.contains_key(&object) {
-            return None;
-        }
+        self.footprint_of(view, object)?;
         let entry = self.store.get(&(view, object))?;
         entry
             .deps
@@ -125,66 +221,55 @@ impl<T> ShapeKeeper<T> {
             .then_some(&entry.value)
     }
 
+    fn footprint_of(&self, view: Viewpoint, object: u64) -> Option<Footprint> {
+        self.footprints
+            .get(&object)?
+            .iter()
+            .find(|(v, _)| *v == view)
+            .map(|&(_, fp)| fp)
+    }
+
     fn bump(&mut self, object: u64) {
         self.next += 1;
         self.revisions.insert(object, self.next);
-    }
-
-    /// The shown objects whose boxes lie in the cells that `placed` covers: every object that
-    /// overlaps it, and possibly some that do not.
-    fn near(&self, placed: Box2) -> Vec<u64> {
-        let mut found = Vec::new();
-        for cx in cell_of(placed[0][0])..=cell_of(placed[1][0]) {
-            for cy in cell_of(placed[0][1])..=cell_of(placed[1][1]) {
-                if let Some(list) = self.cells.get(&(cx, cy)) {
-                    found.extend(list.iter().copied());
-                }
-            }
-        }
-        found.sort_unstable();
-        found.dedup();
-        found
-    }
-
-    fn add_to_grid(&mut self, object: u64, placed: Box2) {
-        self.boxes.insert(object, placed);
-        for cx in cell_of(placed[0][0])..=cell_of(placed[1][0]) {
-            for cy in cell_of(placed[0][1])..=cell_of(placed[1][1]) {
-                self.cells.entry((cx, cy)).or_default().push(object);
-            }
-        }
-    }
-
-    fn remove_from_grid(&mut self, object: u64) {
-        let Some(placed) = self.boxes.remove(&object) else {
-            return;
-        };
-        for cx in cell_of(placed[0][0])..=cell_of(placed[1][0]) {
-            for cy in cell_of(placed[0][1])..=cell_of(placed[1][1]) {
-                if let Some(list) = self.cells.get_mut(&(cx, cy)) {
-                    list.retain(|&other| other != object);
-                }
-            }
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_kernel::hidden::{Options, View, hidden_lines_in_scene};
+    use curva_kernel::{Body, Curve};
 
     /// Whether two boxes overlap, touching included.
     fn overlaps(a: Box2, b: Box2) -> bool {
         (0..2).all(|i| a[0][i] <= b[1][i] && b[0][i] <= a[1][i])
     }
 
-    /// What a build from scratch gives: the shown objects whose boxes overlap `object`'s.
-    fn from_scratch(shown: &HashMap<u64, Box2>, object: u64) -> Vec<u64> {
-        let placed = shown[&object];
+    /// What a build from scratch gives: the shown objects that cover `object` in `view`, which
+    /// overlap its box and may be in front of it.
+    fn from_scratch(
+        shown: &HashMap<u64, Vec<(Viewpoint, Footprint)>>,
+        view: Viewpoint,
+        object: u64,
+    ) -> Vec<u64> {
+        let find = |id: u64| {
+            shown
+                .get(&id)
+                .and_then(|list| list.iter().find(|(v, _)| *v == view).map(|&(_, fp)| fp))
+        };
+        let Some(mine) = find(object) else {
+            return Vec::new();
+        };
         let mut ids: Vec<u64> = shown
-            .iter()
-            .filter(|&(&other, &their)| other != object && overlaps(placed, their))
-            .map(|(&other, _)| other)
+            .keys()
+            .copied()
+            .filter(|&other| {
+                other != object
+                    && find(other).is_some_and(|theirs| {
+                        overlaps(mine.bx, theirs.bx) && theirs.depth[0] <= mine.depth[1]
+                    })
+            })
             .collect();
         ids.sort_unstable();
         ids
@@ -202,11 +287,15 @@ mod tests {
             self.0 >> 33
         }
 
+        fn range(&mut self, span: u64) -> f64 {
+            (self.next() % span) as f64
+        }
+
         fn boxed(&mut self) -> Box2 {
-            let x = (self.next() % 2000) as f64 - 500.0;
-            let y = (self.next() % 2000) as f64 - 500.0;
-            let w = (self.next() % 300 + 1) as f64;
-            let h = (self.next() % 300 + 1) as f64;
+            let x = self.range(2000) - 500.0;
+            let y = self.range(2000) - 500.0;
+            let w = self.range(300) + 1.0;
+            let h = self.range(300) + 1.0;
             [[x, y], [x + w, y + h]]
         }
     }
@@ -214,69 +303,255 @@ mod tests {
     #[test]
     fn a_result_is_kept_until_a_neighbour_changes() {
         let view = Viewpoint::plan(1200.0);
-        let mut keeper: ShapeKeeper<Vec<u64>> = ShapeKeeper::new();
+        let mut keeper: ShapeKeeper<Vec<u64>> = ShapeKeeper::new(300.0);
         let a = [[0.0, 0.0], [10.0, 10.0]];
         let b = [[20.0, 0.0], [30.0, 10.0]];
-        keeper.changed(1, Some(a));
-        keeper.changed(2, Some(b));
+        keeper.changed(1, &[(view, Footprint::plan(a))]);
+        keeper.changed(2, &[(view, Footprint::plan(b))]);
         keeper.put(view, 1, Vec::new());
         assert_eq!(keeper.get(view, 1), Some(&Vec::new()));
         // Object 2 moves to touch object 1: object 1's result must be out of date.
-        keeper.changed(2, Some([[10.0, 0.0], [20.0, 10.0]]));
+        keeper.changed(2, &[(view, Footprint::plan([[10.0, 0.0], [20.0, 10.0]]))]);
         assert_eq!(keeper.get(view, 1), None);
     }
 
     #[test]
     fn a_hidden_object_has_no_result() {
         let view = Viewpoint::plan(1200.0);
-        let mut keeper: ShapeKeeper<u8> = ShapeKeeper::new();
-        keeper.changed(1, Some([[0.0, 0.0], [1.0, 1.0]]));
+        let mut keeper: ShapeKeeper<u8> = ShapeKeeper::new(300.0);
+        keeper.changed(1, &[(view, Footprint::plan([[0.0, 0.0], [1.0, 1.0]]))]);
         keeper.put(view, 1, 7);
-        keeper.changed(1, None);
+        keeper.changed(1, &[]);
         assert_eq!(keeper.get(view, 1), None);
     }
 
-    /// After every random edit (moves, hides, shows and deletions), no kept result is ever stale,
-    /// and each result that is kept or made again equals one built from scratch.
+    /// A section sees an object far away in plan that is in front of it: the plan grid alone would
+    /// miss it. Moving that object out of the section's picture must make the result out of date.
+    #[test]
+    fn a_section_sees_an_object_far_away_in_plan_that_is_in_front() {
+        let plan = Viewpoint::plan(1200.0);
+        let section = Viewpoint::Section(9);
+        let mut keeper: ShapeKeeper<Vec<u64>> = ShapeKeeper::new(300.0);
+        let front_section = Footprint {
+            bx: [[0.0, 0.0], [50.0, 50.0]],
+            depth: [0.0, 10.0],
+        };
+        let behind_section = Footprint {
+            bx: [[0.0, 0.0], [50.0, 50.0]],
+            depth: [100.0, 200.0],
+        };
+        keeper.changed(
+            1,
+            &[
+                (plan, Footprint::plan([[0.0, 0.0], [10.0, 10.0]])),
+                (section, front_section),
+            ],
+        );
+        keeper.changed(
+            2,
+            &[
+                (plan, Footprint::plan([[5000.0, 5000.0], [5010.0, 5010.0]])),
+                (section, behind_section),
+            ],
+        );
+        keeper.put(section, 2, vec![1]);
+        assert_eq!(keeper.get(section, 2), Some(&vec![1]));
+        keeper.changed(
+            1,
+            &[
+                (plan, Footprint::plan([[0.0, 0.0], [10.0, 10.0]])),
+                (
+                    section,
+                    Footprint {
+                        bx: [[500.0, 500.0], [510.0, 510.0]],
+                        depth: [0.0, 10.0],
+                    },
+                ),
+            ],
+        );
+        assert_eq!(keeper.get(section, 2), None);
+    }
+
+    /// After every random edit, no kept result is stale, and each result kept or made again equals
+    /// one built from scratch, in a plan and in a section.
     #[test]
     fn random_edits_give_what_a_build_from_scratch_gives() {
-        let view = Viewpoint::plan(1200.0);
+        let plan = Viewpoint::plan(1200.0);
+        let section = Viewpoint::Section(9);
         let mut rng = Lcg(7);
-        let mut keeper: ShapeKeeper<Vec<u64>> = ShapeKeeper::new();
-        let mut shown: HashMap<u64, Box2> = HashMap::new();
+        let mut keeper: ShapeKeeper<Vec<u64>> = ShapeKeeper::new(300.0);
+        let mut shown: HashMap<u64, Vec<(Viewpoint, Footprint)>> = HashMap::new();
+        let place = |rng: &mut Lcg| {
+            let bx = rng.boxed();
+            let lo = rng.range(1000);
+            let depth = [lo, lo + rng.range(500)];
+            vec![
+                (plan, Footprint::plan(bx)),
+                (section, Footprint { bx, depth }),
+            ]
+        };
         for id in 0..40 {
-            let placed = rng.boxed();
-            shown.insert(id, placed);
-            keeper.changed(id, Some(placed));
+            let now = place(&mut rng);
+            keeper.changed(id, &now);
+            shown.insert(id, now);
         }
         let mut made_again = 0;
         for _ in 0..2000 {
             let id = rng.next() % 40;
             match rng.next() % 3 {
                 0 => {
-                    let placed = rng.boxed();
-                    shown.insert(id, placed);
-                    keeper.changed(id, Some(placed));
+                    let now = place(&mut rng);
+                    keeper.changed(id, &now);
+                    shown.insert(id, now);
                 }
                 1 => {
+                    keeper.changed(id, &[]);
                     shown.remove(&id);
-                    keeper.changed(id, None);
                 }
                 _ => {}
             }
             let mut ids: Vec<u64> = shown.keys().copied().collect();
             ids.sort_unstable();
             for object in ids {
-                let want = from_scratch(&shown, object);
-                match keeper.get(view, object).cloned() {
-                    Some(held) => assert_eq!(held, want, "object {object} kept a stale result"),
-                    None => {
-                        made_again += 1;
-                        keeper.put(view, object, want);
+                for view in [plan, section] {
+                    let want = from_scratch(&shown, view, object);
+                    match keeper.get(view, object).cloned() {
+                        Some(held) => assert_eq!(
+                            held, want,
+                            "object {object} kept a stale result in {view:?}"
+                        ),
+                        None => {
+                            made_again += 1;
+                            keeper.put(view, object, want);
+                        }
                     }
                 }
             }
         }
         assert!(made_again > 0, "the edits never made a result stale");
+    }
+
+    /// The lines of one object as a camera sees them: counts and lengths in integer units, so that
+    /// a kept result and a build from scratch compare exactly.
+    type Totals = (usize, i64, i64);
+
+    fn totals_of(lines: &[curva_kernel::hidden::DrawnLine], source: usize) -> Totals {
+        let (mut count, mut shown, mut hidden) = (0, 0.0, 0.0);
+        for line in lines.iter().filter(|l| l.source == source) {
+            count += 1;
+            let length = line.curve.length().unwrap();
+            if line.visible {
+                shown += length;
+            } else {
+                hidden += length;
+            }
+        }
+        (
+            count,
+            (shown * 1.0e6).round() as i64,
+            (hidden * 1.0e6).round() as i64,
+        )
+    }
+
+    /// A box of the given position and size, standing on the plane z = 0 as a prism `height` high.
+    struct Prism {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        height: f64,
+    }
+
+    impl Prism {
+        fn body(&self) -> Body {
+            let profile = Curve::polyline(
+                vec![
+                    [self.x, self.y, 0.0],
+                    [self.x + self.w, self.y, 0.0],
+                    [self.x + self.w, self.y + self.h, 0.0],
+                    [self.x, self.y + self.h, 0.0],
+                ],
+                true,
+            )
+            .unwrap();
+            Body::extruded(&[profile], [0.0, 0.0, 1.0], self.height, true).unwrap()
+        }
+
+        /// Its box as a camera at -y, looking along +y, sees it: x across, z up, y as depth.
+        fn camera(&self) -> Footprint {
+            Footprint {
+                bx: [[self.x, 0.0], [self.x + self.w, self.height]],
+                depth: [self.y, self.y + self.h],
+            }
+        }
+
+        fn plan(&self) -> Footprint {
+            Footprint::plan([[self.x, self.y], [self.x + self.w, self.y + self.h]])
+        }
+    }
+
+    /// The kept hidden lines of each object, from a camera, match a build from scratch of the whole
+    /// shown model after each random edit. A result depends only on the objects that cover it, so
+    /// this is the check that the kept lines are the lines the whole model gives.
+    #[test]
+    fn kept_hidden_lines_match_a_build_from_scratch() {
+        let camera = Viewpoint::Camera(1);
+        let side = View {
+            eye: [0.0, -10_000.0, 0.0],
+            forward: [0.0, 1.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            parallel: true,
+        };
+        let scene = [[-2000.0; 3], [2000.0; 3]];
+        let mut rng = Lcg(11);
+        let mut keeper: ShapeKeeper<Totals> = ShapeKeeper::new(400.0);
+        let mut shown: HashMap<u64, (Prism, Vec<(Viewpoint, Footprint)>)> = HashMap::new();
+        let place = |rng: &mut Lcg| {
+            let prism = Prism {
+                x: rng.range(1200) as f64 - 600.0,
+                y: rng.range(1200) as f64 - 600.0,
+                w: rng.range(200) as f64 + 20.0,
+                h: rng.range(200) as f64 + 20.0,
+                height: rng.range(300) as f64 + 50.0,
+            };
+            let now = vec![
+                (camera, prism.camera()),
+                (Viewpoint::plan(0.0), prism.plan()),
+            ];
+            (prism, now)
+        };
+        for id in 0..6 {
+            let (prism, now) = place(&mut rng);
+            keeper.changed(id, &now);
+            shown.insert(id, (prism, now));
+        }
+        for _ in 0..40 {
+            let id = rng.next() % 6;
+            match rng.next() % 3 {
+                0 => {
+                    let (prism, now) = place(&mut rng);
+                    keeper.changed(id, &now);
+                    shown.insert(id, (prism, now));
+                }
+                1 => {
+                    keeper.changed(id, &[]);
+                    shown.remove(&id);
+                }
+                _ => {}
+            }
+            let mut ids: Vec<u64> = shown.keys().copied().collect();
+            ids.sort_unstable();
+            let bodies: Vec<Body> = ids.iter().map(|id| shown[id].0.body()).collect();
+            let lines =
+                hidden_lines_in_scene(&bodies, &[], &side, Options::default(), scene).unwrap();
+            for (index, &object) in ids.iter().enumerate() {
+                let want = totals_of(&lines, index);
+                match keeper.get(camera, object).copied() {
+                    Some(held) => assert_eq!(held, want, "object {object} kept stale lines"),
+                    None => keeper.put(camera, object, want),
+                }
+            }
+        }
     }
 }
