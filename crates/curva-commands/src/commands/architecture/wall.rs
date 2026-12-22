@@ -717,6 +717,30 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_style_change_leaves_a_door_where_it_is() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "style", "Concrete 200", "0,0", "5000,0", ""],
+        );
+        run(&mut doc, &["door", "1500,0"]);
+        let others = |doc: &Document| -> Vec<String> {
+            doc.state()
+                .objects
+                .iter()
+                .filter_map(|o| doc.opo_object(o.id))
+                .filter(|o| o.opo_type != WALL_TYPE)
+                .map(|o| format!("{o:?}"))
+                .collect()
+        };
+        let before = others(&doc);
+        assert_eq!(before.len(), 1, "one door");
+        doc.edit_object_style("wall", "Concrete 200", |s| s.layers[0].thickness = 0.3);
+        curva_architecture::style::refresh_members(&mut doc, "Concrete 200");
+        assert_eq!(others(&doc), before, "the door keeps its place and values");
+    }
+
+    #[test]
     fn base_offset_is_the_walls_value_and_the_path_stays() {
         let mut doc = Document::default();
         run(
