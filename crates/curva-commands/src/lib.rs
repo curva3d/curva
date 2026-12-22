@@ -2,6 +2,8 @@
 //! so the command line, viewport clicks and, later, scripts and agents all drive it the same way.
 
 pub mod commands;
+#[cfg(test)]
+mod perf_sweep;
 mod processor;
 pub mod recipe;
 mod repairing;
