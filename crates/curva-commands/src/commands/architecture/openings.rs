@@ -214,7 +214,6 @@ fn opening_size(cx: &Context<'_>) -> DoorSize {
         }),
         // Zero is Auto: the hole goes through the whole wall.
         cut_depth: Some(cx.number(CUT_DEPTH) * unit).filter(|depth| depth.abs() > 1e-6),
-        ..DoorSize::default()
     }
 }
 
