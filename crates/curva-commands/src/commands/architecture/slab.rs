@@ -64,8 +64,10 @@ impl Recipe for Slab {
             return vec![StepDef::faces("prompt.slab.surface").offering(&[OFFSET, REFERENCE])];
         }
         let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
+        // The modes are offered only before the first corner: a typed mode name is an option there
+        // and not a point, so `Surface` (and `Curves`) must be in this list to be taken.
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[OFFSET, REFERENCE, CURVES]
+            &[OFFSET, REFERENCE, CURVES, SURFACE]
         } else {
             &[OFFSET, REFERENCE, "Undo"]
         };
@@ -267,11 +269,12 @@ impl Recipe for SlabRectangle {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered: &[&'static str] = &[OFFSET, REFERENCE];
+        // The first point offers the mode too: a typed `3Point` is an option there, as Rectangle's is.
+        let offered: &[&'static str] = &[OFFSET, REFERENCE, THREE_POINT];
         if cx.mode != Some(THREE_POINT) {
             return vec![
                 StepDef::point("prompt.slabrectangle.first").offering(offered),
-                StepDef::point("prompt.slabrectangle.opposite").offering(offered),
+                StepDef::point("prompt.slabrectangle.opposite").offering(&[OFFSET, REFERENCE]),
             ];
         }
         let mut steps = vec![StepDef::point("prompt.rectangle.first").offering(offered)];
