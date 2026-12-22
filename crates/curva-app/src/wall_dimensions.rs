@@ -131,7 +131,7 @@ impl Curva {
                 font.clone(),
                 colour,
             );
-            let id = ui.id().with(("wall thickness", wall_id));
+            let id = ui.scope_id().with(("wall thickness", wall_id));
             if ui.interact(galley, id, egui::Sense::click()).clicked() {
                 self.show_piece(crate::layout::Piece::Properties);
             }
@@ -223,7 +223,13 @@ impl Curva {
         let Some(edit) = self.frames.dimension_edit.as_mut() else {
             return;
         };
-        let response = ui.put(field, egui::TextEdit::singleline(&mut edit.text));
+        let response = egui::Area::new(egui::Id::new(("wall dimension edit", edit.wall)))
+            .order(egui::Order::Foreground)
+            .fixed_pos(field.min)
+            .show(ui.ctx(), |ui| {
+                ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(field.width()))
+            })
+            .inner;
         response.request_focus();
         let (enter, escape) = ui.input(|i| {
             (
@@ -264,9 +270,9 @@ impl Curva {
                     edit.fixed[1] + dy / len * value,
                     edit.moving[2],
                 ];
-                crate::wall_edit::CornerDrag::start(edit.moving)
-                    .drag_to(to)
-                    .commit(&mut self.doc);
+                let mut drag = crate::wall_edit::CornerDrag::start(edit.moving);
+                drag.drag_to(to);
+                drag.commit(&mut self.doc);
             }
             DimKind::Height => {
                 let metres = value / 1000.0;

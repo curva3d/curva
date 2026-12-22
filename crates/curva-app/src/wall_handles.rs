@@ -117,7 +117,7 @@ impl Curva {
                     egui::Stroke::new(1.0, egui::Color32::BLACK),
                     egui::StrokeKind::Inside,
                 );
-                let id = ui.id().with(("wall height grip", wall_id));
+                let id = ui.scope_id().with(("wall height grip", wall_id));
                 let response = ui.interact(square, id, egui::Sense::drag());
                 if response.drag_started() {
                     self.frames.height_drag = Some(HeightDrag {
@@ -200,7 +200,7 @@ impl Curva {
                 base_z,
             ];
             if let Some(at) = screen(beside) {
-                let id = ui.id().with(("wall flip", wall_id));
+                let id = ui.scope_id().with(("wall flip", wall_id));
                 let area = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP * 1.8));
                 let response = ui.interact(area, id, egui::Sense::click());
                 painter.circle_stroke(at, GRIP * 0.8, egui::Stroke::new(1.5, grip_colour));
