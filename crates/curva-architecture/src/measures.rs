@@ -16,7 +16,8 @@ pub struct Measures {
     pub volume: Option<f64>,
     /// A wall's length along its path.
     pub length: Option<f64>,
-    /// A wall's side area less its openings, or a slab's outline less its holes.
+    /// A slab's outline less its holes. A wall has none yet: its side area is left out until it is
+    /// measured from its real side face, since a wall whose top is not level would get a wrong area.
     pub net_area: Option<f64>,
     /// A slab's outline and holes, in all.
     pub perimeter: Option<f64>,
@@ -38,7 +39,6 @@ pub fn of(doc: &Document, id: u64) -> Option<Measures> {
         let path = object.inputs.get(PATH).map_or(&[][..], Vec::as_slice);
         let length = path_length(path);
         measures.length = (length > 0.0).then_some(length);
-        measures.net_area = wall_net_area(doc, id, &bodies, length);
     } else if object.opo_type == SLAB_TYPE {
         let outline = object.inputs.get(BOUNDARY).map_or(&[][..], Vec::as_slice);
         let holes: Vec<&[Point]> = (0..)
@@ -56,41 +56,23 @@ pub fn of(doc: &Document, id: u64) -> Option<Measures> {
     Some(measures)
 }
 
-/// A wall's side area less its openings: its length times its height, where the height is the
-/// built wall's height, less the area of each opening hosted on it. An opening's area is its own
-/// built size, width along its own x and height along its own z. A sloped or stepped top is not yet
-/// followed: its height is the highest and lowest point of the built copy.
-fn wall_net_area(doc: &Document, id: u64, bodies: &[Body], length: f64) -> Option<f64> {
-    let (low, high) = extent(bodies)?;
-    if length <= 0.0 {
-        return None;
+/// The totals of several selected objects: each measure is the sum of the objects that have it, and
+/// is `None` when none of them has it. Objects that are neither walls nor slabs add nothing.
+#[must_use]
+pub fn total(doc: &Document, ids: &[u64]) -> Measures {
+    let sum = |pick: fn(&Measures) -> Option<f64>| {
+        let values: Vec<f64> = ids
+            .iter()
+            .filter_map(|&id| of(doc, id).and_then(|m| pick(&m)))
+            .collect();
+        (!values.is_empty()).then(|| values.iter().sum())
+    };
+    Measures {
+        volume: sum(|m| m.volume),
+        length: sum(|m| m.length),
+        net_area: sum(|m| m.net_area),
+        perimeter: sum(|m| m.perimeter),
     }
-    let gross = length * (high[2] - low[2]);
-    let openings: f64 = doc
-        .hosted_by(id)
-        .into_iter()
-        .filter_map(|opening| {
-            let (lo, hi) = extent(&built_bodies(doc, opening))?;
-            Some((hi[0] - lo[0]) * (hi[2] - lo[2]))
-        })
-        .sum();
-    Some((gross - openings).max(0.0))
-}
-
-/// The bounds of all the bodies together, as their lowest and highest corners.
-fn extent(bodies: &[Body]) -> Option<(Point, Point)> {
-    let mut bounds: Option<(Point, Point)> = None;
-    for body in bodies {
-        let (lo, hi) = body.bounds().ok()?;
-        bounds = Some(match bounds {
-            None => (lo, hi),
-            Some((a, b)) => (
-                [a[0].min(lo[0]), a[1].min(lo[1]), a[2].min(lo[2])],
-                [b[0].max(hi[0]), b[1].max(hi[1]), b[2].max(hi[2])],
-            ),
-        });
-    }
-    bounds
 }
 
 /// The solids of object `id`'s built copy, in its own frame; none when it has no built copy.
@@ -182,6 +164,13 @@ mod tests {
         let hole = square(1.0);
         assert!((net_ring_area(&outline, &[]) - 16.0).abs() < 1e-9);
         assert!((net_ring_area(&outline, &[hole.as_slice()]) - 15.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_selection_with_nothing_to_measure_has_no_totals() {
+        let doc = Document::default();
+        assert_eq!(total(&doc, &[]), Measures::default());
+        assert_eq!(total(&doc, &[1, 2]), Measures::default());
     }
 
     #[test]

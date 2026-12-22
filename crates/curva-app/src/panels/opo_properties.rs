@@ -137,9 +137,25 @@ impl Curva {
     /// The measures of a selected wall or slab, worked out from its built copy and inputs: its
     /// volume, its length, its net area and its perimeter, in the document's units.
     fn measures(&mut self, ui: &mut egui::Ui, id: u64) {
-        let Some(measures) = curva_architecture::measures::of(self.doc, id) else {
+        if let Some(measures) = curva_architecture::measures::of(self.doc, id) {
+            self.show_measures(ui, measures);
+        }
+    }
+
+    /// The totals of a selection of several objects: their walls' and slabs' measures added up,
+    /// under a heading. Nothing is shown when none of them has a measure.
+    pub(crate) fn measure_totals(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        let totals = curva_architecture::measures::total(self.doc, ids);
+        if totals == curva_architecture::measures::Measures::default() {
             return;
-        };
+        }
+        let heading = self.text.render(&Message::new("ui.properties.totals"));
+        ui_kit::section(ui, heading);
+        self.show_measures(ui, totals);
+    }
+
+    /// One label for each measure that is there.
+    fn show_measures(&mut self, ui: &mut egui::Ui, measures: curva_architecture::measures::Measures) {
         let lines = [
             ("ui.properties.volume", measures.volume),
             ("ui.properties.length", measures.length),
