@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use curva_document::State;
 use curva_document::layouts::PaperUnit;
+use eframe::egui;
 
 /// What a thumbnail shows: a view, or a sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

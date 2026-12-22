@@ -781,6 +781,18 @@ impl Document {
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+impl Document {
+    /// A model made from a copy of `state` alone, for drawing on another thread: the copy can change
+    /// without touching this model.
+    #[must_use]
+    pub fn from_state(state: State) -> Self {
+        Self {
+            state,
+            ..Self::default()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1115,17 +1127,5 @@ mod tests {
         doc.save(&file).unwrap();
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
-    }
-}
-
-impl Document {
-    /// A model made from a copy of `state` alone, for drawing on another thread: the copy can change
-    /// without touching this model.
-    #[must_use]
-    pub fn from_state(state: State) -> Self {
-        Self {
-            state,
-            ..Self::default()
-        }
     }
 }
