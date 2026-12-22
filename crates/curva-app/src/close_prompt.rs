@@ -53,10 +53,22 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let buttons = [
             ui_kit::main_choice(say("ui.close.save")),
-            ui_kit::other_choice(say("ui.close.discard")),
+            ui_kit::other_choice(say(if cfg!(target_os = "linux") {
+                // As the other programs there say it.
+                "ui.close.discard_linux"
+            } else {
+                "ui.close.discard"
+            })),
             ui_kit::other_choice(say("ui.close.cancel")),
         ];
-        let answer = ui_kit::dialog(&ctx, "close", &say("ui.close.title"), &buttons, |ui| {
+        let file = self.doc.path().and_then(|path| path.file_name());
+        let file = file.map_or_else(
+            || say("ui.untitled"),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let title = Message::with("ui.close.title", vec![file]);
+        let title = self.text.render(&title);
+        let answer = ui_kit::dialog(&ctx, "close", &title, &buttons, |ui| {
             ui.label(say("ui.close.question"));
         });
         match answer {

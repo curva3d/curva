@@ -60,6 +60,12 @@ pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::S
     }
 }
 
+/// A tick centred on `centre`, as a ticked row draws it.
+pub(crate) fn tick_mark(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
+    let points = [(-3.5, 0.2), (-1.0, 2.7), (3.5, -2.5)].map(|(x, y)| centre + egui::vec2(x, y));
+    painter.add(egui::Shape::line(points.to_vec(), stroke));
+}
+
 /// How a chosen thing is marked everywhere: a neutral wash behind words in the text colour, with no
 /// edge (owner, 22 December 2026: orange is for the model's selection and the tool in use only).
 pub(crate) fn chosen_shape(rect: egui::Rect) -> egui::Shape {

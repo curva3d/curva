@@ -35,9 +35,6 @@ pub(crate) enum SettingsTab {
     About,
 }
 
-/// The interface sizes on offer, in percent.
-const INTERFACE_SIZES: [u32; 5] = [100, 125, 150, 175, 200];
-
 /// The smallest and largest interface sizes, in percent, that can be typed or dragged to.
 pub(crate) const SMALLEST_SIZE: u32 = 50;
 pub(crate) const LARGEST_SIZE: u32 = 300;
@@ -47,139 +44,6 @@ fn interface_zoom(size: u32) -> f32 {
     #[allow(clippy::cast_precision_loss)] // A small whole number.
     let size = size.clamp(SMALLEST_SIZE, LARGEST_SIZE) as f32;
     size / 100.0
-}
-
-/// The words for a key, in the user's language.
-type Say<'a> = dyn Fn(&'static str) -> String + 'a;
-
-/// The theme, glass or solid panels, the interface's size, contrast and motion, each a
-/// segmented control or a switch, as a settings form in Apple's guidelines.
-fn look_settings(ui: &mut egui::Ui, settings: &mut theme::Settings, say: &Say<'_>) {
-    ui_kit::section(ui, say("ui.settings.theme"));
-    let themes = [
-        theme::ThemeChoice::System,
-        theme::ThemeChoice::Light,
-        theme::ThemeChoice::Dark,
-    ];
-    let words = [
-        "ui.settings.system",
-        "ui.settings.light",
-        "ui.settings.dark",
-    ]
-    .map(say);
-    let at = themes
-        .iter()
-        .position(|t| *t == settings.theme)
-        .unwrap_or(0);
-    if let Some(index) = ui_kit::segmented(ui, &words, at) {
-        settings.theme = themes[index];
-    }
-    ui_kit::section(ui, say("ui.settings.panels"));
-    let words = ["ui.settings.glass", "ui.settings.solid"].map(say);
-    if let Some(index) = ui_kit::segmented(ui, &words, usize::from(!settings.glass)) {
-        settings.glass = index == 0;
-    }
-    ui_kit::section(ui, say("ui.settings.size"));
-    let words = INTERFACE_SIZES.map(|size| format!("{size}%"));
-    let at = INTERFACE_SIZES
-        .iter()
-        .position(|s| *s == settings.interface_size)
-        .unwrap_or(0);
-    if let Some(index) = ui_kit::segmented(ui, &words, at) {
-        settings.interface_size = INTERFACE_SIZES[index];
-    }
-    // Any size between, typed (a click on the number) or dragged, a percent at a time.
-    #[allow(clippy::cast_precision_loss)] // Small whole numbers.
-    let mut size = settings.interface_size as f32;
-    if ui_kit::slider(
-        ui,
-        &mut size,
-        SMALLEST_SIZE as f32..=LARGEST_SIZE as f32,
-        1.0,
-        "%",
-    ) {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let typed = size.round() as u32;
-        settings.interface_size = typed.clamp(SMALLEST_SIZE, LARGEST_SIZE);
-    }
-    ui_kit::toggle(
-        ui,
-        &mut settings.increased_contrast,
-        say("ui.settings.contrast"),
-    );
-    ui_kit::toggle(ui, &mut settings.reduce_motion, say("ui.settings.motion"));
-}
-
-/// The model's unit.
-fn unit_choice(ui: &mut egui::Ui, unit: &mut curva_document::Unit, say: &Say<'_>) {
-    ui_kit::section(ui, say("ui.settings.units"));
-    let words = [
-        "ui.settings.mm",
-        "ui.settings.m",
-        "ui.settings.ft",
-        "ui.settings.in",
-    ]
-    .map(say);
-    let units = curva_document::Unit::ALL;
-    let at = units.iter().position(|u| u == unit).unwrap_or(0);
-    if let Some(index) = ui_kit::segmented(ui, &words, at) {
-        *unit = units[index];
-    }
-}
-
-/// Feet and inches as fractions to a chosen precision, or as decimals.
-fn length_display_choice(
-    ui: &mut egui::Ui,
-    display: &mut curva_document::units::LengthDisplay,
-    say: &Say<'_>,
-) {
-    ui.horizontal(|ui| {
-        let words = ["ui.settings.fractions", "ui.settings.decimals"].map(say);
-        if let Some(index) = ui_kit::segmented(ui, &words, usize::from(display.decimals)) {
-            display.decimals = index == 1;
-        }
-        ui.add_enabled_ui(!display.decimals, |ui| {
-            ui_kit::dropdown_sized(
-                ui,
-                "fraction precision",
-                format!("1/{}\"", display.denominator),
-                64.0,
-                |ui| {
-                    for d in curva_document::units::LengthDisplay::DENOMINATORS {
-                        ui_kit::pick(ui, &mut display.denominator, d, format!("1/{d}\""));
-                    }
-                },
-            );
-        });
-    });
-}
-
-/// How many undo steps are kept at least and how much memory they may take at most, and how
-/// many steps and megabytes are `held` now.
-fn undo_settings(
-    ui: &mut egui::Ui,
-    settings: &mut theme::Settings,
-    held: (usize, usize),
-    text: &Translations,
-    say: &Say<'_>,
-) {
-    ui_kit::section(ui, say("ui.settings.undo"));
-    ui.horizontal(|ui| {
-        ui.label(say("ui.settings.undo_steps"));
-        ui.add(egui::DragValue::new(&mut settings.undo_min_steps).range(0..=1000));
-    });
-    ui.horizontal(|ui| {
-        ui.label(say("ui.settings.undo_memory"));
-        ui.add(egui::DragValue::new(&mut settings.undo_max_megabytes).range(1..=65536));
-    });
-    let (steps, bytes) = held;
-    ui.label(text.render(&Message::with(
-        "ui.settings.undo_held",
-        vec![
-            steps.to_string(),
-            format!("{:.1}", bytes as f64 / theme::MEGABYTE as f64),
-        ],
-    )));
 }
 
 impl Curva {
@@ -248,140 +112,95 @@ impl Curva {
         self.save_layout();
     }
 
-    /// The Settings panel, in tabs: General, Interface, Shortcuts, AI Assistant and About.
+    /// The Settings panel, in pages: General, Interface, Shortcuts, AI Assistant and About.
     pub(crate) fn settings_piece(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            for (tab, key) in [
-                (SettingsTab::General, "ui.settings.general"),
-                (SettingsTab::Interface, "ui.settings.interface"),
-                (SettingsTab::Shortcuts, "ui.settings.shortcuts"),
-                (SettingsTab::Assistant, "ui.piece.assistant"),
-                (SettingsTab::About, "ui.file.about"),
-            ] {
-                let label = self.text.render(&Message::new(key));
-                if ui_kit::tab(ui, self.settings_ui.settings_tab == tab, label).clicked() {
-                    self.settings_ui.settings_tab = tab;
-                }
-            }
+        let tabs: [(SettingsTab, &'static str, icons::panels::PanelIcon); 5] = [
+            (
+                SettingsTab::General,
+                "ui.settings.general",
+                icons::panels::settings,
+            ),
+            (
+                SettingsTab::Interface,
+                "ui.settings.interface",
+                icons::panels::workspaces,
+            ),
+            (
+                SettingsTab::Shortcuts,
+                "ui.settings.shortcuts",
+                icons::panels::keys,
+            ),
+            (
+                SettingsTab::Assistant,
+                "ui.piece.assistant",
+                icons::panels::spark,
+            ),
+            (SettingsTab::About, "ui.file.about", icons::panels::about),
+        ];
+        let pages = tabs.map(|(_, key, icon)| (self.text.render(&Message::new(key)), icon));
+        let showing = self.settings_ui.settings_tab;
+        let at = tabs.iter().position(|(tab, ..)| *tab == showing);
+        let clicked = ui_kit::side_pages(ui, &pages, at.unwrap_or(0), |ui| match showing {
+            SettingsTab::General => self.general_settings(ui),
+            SettingsTab::Interface => self.interface_settings(ui),
+            SettingsTab::Shortcuts => self.shortcuts_settings(ui),
+            SettingsTab::Assistant => self.assistant_settings(ui),
+            SettingsTab::About => self.about_settings(ui),
         });
-        ui.separator();
-        ui_kit::scroll(ui, ui_kit::Scroll::Down, |ui| {
-            match self.settings_ui.settings_tab {
-                SettingsTab::General => self.general_settings(ui),
-                SettingsTab::Interface => self.interface_settings(ui),
-                SettingsTab::Shortcuts => self.shortcuts_settings(ui),
-                SettingsTab::Assistant => self.assistant_settings(ui),
-                SettingsTab::About => self.about_settings(ui),
-            }
-        });
-    }
-
-    /// Settings → General: theme, glass or solid panels, the model's unit, the grid, updates.
-    pub(crate) fn general_settings(&mut self, ui: &mut egui::Ui) {
-        let before = self.settings.clone();
-        let mut unit = self.doc.state().unit;
-        let held = self.doc.undo_held();
-        let text = &self.text;
-        let settings = &mut self.settings;
-        let say = |key: &'static str| text.render(&Message::new(key));
-        look_settings(ui, settings, &say);
-        unit_choice(ui, &mut unit, &say);
-        // Feet and inches show as fractions to a chosen precision, or as decimals.
-        let mut display = self.doc.state().length_display;
-        if matches!(
-            self.doc.state().unit,
-            curva_document::Unit::Feet | curva_document::Unit::Inches
-        ) {
-            length_display_choice(ui, &mut display, &say);
-        }
-        let display_changed = display != self.doc.state().length_display;
-        ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
-        ui_kit::toggle(
-            ui,
-            &mut settings.descriptions,
-            say("ui.settings.descriptions"),
-        );
-        ui_kit::toggle(ui, &mut settings.trackpad, say("ui.settings.trackpad"));
-        ui_kit::toggle(ui, &mut settings.check_updates, say("ui.settings.updates"));
-        let mut desktop_change = None;
-        // From an AppImage, a place in the desktop's applications can be added or removed.
-        if desktop::appimage().is_some()
-            && let Some(data) = desktop::data_home()
-        {
-            let mut listed = desktop::added(&data);
-            if ui_kit::toggle(ui, &mut listed, say("ui.settings.in_applications")).changed() {
-                desktop_change = Some(listed);
-            }
-        }
-        undo_settings(ui, settings, held, text, &say);
-        if display_changed {
-            self.doc.set_length_display(display);
-        }
-        if let Some(wanted) = desktop_change {
-            self.set_in_applications(wanted);
-        }
-        if unit != self.doc.state().unit {
-            self.settings_ui.unit_asked = Some(unit);
-        }
-        self.grid_colour_settings(ui);
-        if self.settings != before {
-            self.settings_saved();
-        }
-    }
-
-    /// Keeps changed settings: the theme is applied afresh and the settings are saved (not while
-    /// measuring speed).
-    fn settings_saved(&mut self) {
-        self.settings_ui.applied_light = None;
-        if self.benchmark.is_none()
-            && let Some(file) = theme::file()
-        {
-            let _ = self.settings.save(&file);
+        if let Some(index) = clicked {
+            self.settings_ui.settings_tab = tabs[index].0;
         }
     }
 
     /// Settings → Interface: every panel with a switch to show or close it, and a way back to the
     /// standard arrangement.
     pub(crate) fn interface_settings(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            self.text
-                .render(&Message::new("ui.settings.interface_note")),
-        );
-        let window = self.window_rect;
-        for piece in layout::Piece::ALL {
-            let mut shown = self.layout.is_shown(piece);
-            let name = self.text.render(&Message::new(piece.name_key()));
-            if ui_kit::toggle(ui, &mut shown, name).changed() {
-                self.layout = if shown {
-                    self.layout.restored(piece, window)
-                } else {
-                    // Only this piece goes, even from a panel with others.
-                    let alone = self.layout.pulled(
-                        piece,
-                        layout::Dock::Floating { x: 0.0, y: 0.0 },
-                        layout::FLOATING_STANDARD,
-                    );
-                    alone.closing(piece)
-                };
-                self.save_layout();
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let mut turned = None;
+        ui_kit::setting_group(ui, say("ui.settings.panels"), |ui| {
+            for piece in layout::Piece::ALL {
+                let mut shown = self.layout.is_shown(piece);
+                if ui_kit::setting_switch(ui, &mut shown, &say(piece.name_key()), None) {
+                    turned = Some((piece, shown));
+                }
             }
+        });
+        ui_kit::setting_note(ui, say("ui.settings.interface_note"));
+        let reset = ui.button(say("ui.layout.reset")).clicked();
+        if let Some((piece, shown)) = turned {
+            self.layout = if shown {
+                self.layout.restored(piece, self.window_rect)
+            } else {
+                // Only this piece goes, even from a panel with others.
+                let alone = self.layout.pulled(
+                    piece,
+                    layout::Dock::Floating { x: 0.0, y: 0.0 },
+                    layout::FLOATING_STANDARD,
+                );
+                alone.closing(piece)
+            };
+            self.save_layout();
         }
-        ui.add_space(ui_kit::ITEM_GAP);
-        if ui
-            .button(self.text.render(&Message::new("ui.layout.reset")))
-            .clicked()
-        {
+        if reset {
             self.reset_workspace();
             self.open_piece(layout::Piece::Settings);
         }
     }
 
-    /// Settings → About: the version, the licence, and the credits.
-    pub(crate) fn about_settings(&self, ui: &mut egui::Ui) {
-        ui_kit::heading(ui, format!("Curva {}", env!("CARGO_PKG_VERSION")));
+    /// Settings → About: the mark, the version, the licence, and the credits.
+    pub(crate) fn about_settings(&mut self, ui: &mut egui::Ui) {
+        let mark = self.top_mark(ui.ctx());
+        let line = self.text.render(&Message::new("ui.about.line"));
+        let name = format!("Curva {}", env!("CARGO_PKG_VERSION"));
+        ui_kit::about_heading(ui, mark.as_ref(), name, line);
         ui.label(self.text.render(&Message::new("ui.about.licence")));
-        ui.separator();
-        ui.label(include_str!("../../../ATTRIBUTION.md"));
+        ui_kit::setting_group(
+            ui,
+            self.text.render(&Message::new("ui.about.credits")),
+            |ui| {
+                ui_kit::setting_note(ui, include_str!("../../../ATTRIBUTION.md"));
+            },
+        );
     }
 
     /// As Rhino does, asks whether changing the unit should scale the model to keep its real
@@ -391,10 +210,15 @@ impl Curva {
             return;
         };
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let question = self.text.render(&Message::with(
-            "ui.units.question",
-            vec![unit.symbol().to_owned()],
-        ));
+        let name = say(match unit {
+            curva_document::Unit::Millimetres => "ui.settings.mm",
+            curva_document::Unit::Metres => "ui.settings.m",
+            curva_document::Unit::Feet => "ui.settings.ft",
+            curva_document::Unit::Inches => "ui.settings.in",
+        })
+        .to_lowercase();
+        let with_name = |key| self.text.render(&Message::with(key, vec![name.clone()]));
+        let (title, question) = (with_name("ui.units.title"), with_name("ui.units.question"));
         let buttons = [
             ui_kit::main_choice(say("ui.units.scale")),
             ui_kit::other_choice(say("ui.units.keep")),
@@ -404,7 +228,6 @@ impl Curva {
             "ui.units.example",
             crate::corner::wall_in(self.doc.state().unit, unit),
         ));
-        let title = say("ui.settings.units");
         let answer = ui_kit::dialog(ctx, "unit question", &title, &buttons, |ui| {
             ui.label(question);
             ui.label(ui_kit::quiet(example));

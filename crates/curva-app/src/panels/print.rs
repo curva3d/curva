@@ -25,6 +25,11 @@ pub(crate) struct PrintPanel {
 }
 
 impl PrintPanel {
+    /// Which ticked layout the preview shows, for the checks.
+    pub(crate) fn shown_page(&self) -> usize {
+        self.page
+    }
+
     /// Ticks these layouts and no others, and previews the first: the Layouts panel's Print.
     pub(crate) fn choose(&mut self, layouts: Vec<u64>) {
         self.chosen = Some(layouts);
@@ -36,7 +41,7 @@ impl PrintPanel {
 fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, String)]) {
     for (id, name) in layouts {
         let mut ticked = chosen.contains(id);
-        if ui_kit::toggle(ui, &mut ticked, name).changed() {
+        if ui_kit::tick_row(ui, &mut ticked, name).changed() {
             if ticked {
                 chosen.push(*id);
                 let order: Vec<u64> = layouts.iter().map(|(l, _)| *l).collect();
@@ -50,24 +55,18 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 
 /// Colour as displayed or everything black, and a PDF or the printer.
 fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
-    ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.black,
-            [say("ui.print.display"), say("ui.print.black")],
-        );
+    ui_kit::setting(ui, &say("ui.print.colour"), None, |ui| {
+        let words = [say("ui.print.display"), say("ui.print.black")];
+        ui_kit::either(ui, &mut panel.black, words);
     });
-    ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.printer,
-            [say("ui.print.pdf"), say("ui.print.printer")],
-        );
+    ui_kit::setting(ui, &say("ui.print.send"), None, |ui| {
+        let words = [say("ui.print.pdf"), say("ui.print.printer")];
+        ui_kit::either(ui, &mut panel.printer, words);
     });
 }
 
-/// The preview, one ticked layout at a time, with buttons to step through them; drawn in the
-/// paper's own shape, no taller than the preview may be.
+/// The preview, one ticked layout at a time, drawn in the paper's own shape, no taller than the
+/// room there is, with arrows to step through them under it.
 fn page_preview(
     ui: &mut egui::Ui,
     doc: &Document,
@@ -77,15 +76,6 @@ fn page_preview(
 ) {
     let count = chosen.len();
     let page_index = panel.page.min(count - 1);
-    ui.horizontal(|ui| {
-        if ui.small_button("◀").clicked() {
-            panel.page = page_index.saturating_sub(1);
-        }
-        ui.label(format!("{} / {count}", page_index + 1));
-        if ui.small_button("▶").clicked() {
-            panel.page = (page_index + 1).min(count - 1);
-        }
-    });
     let key = super::print_preview::PreviewKey::of(doc, chosen[page_index], panel.black);
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let (page, waiting) = panel.preview.page(doc, &key, fields);
@@ -100,10 +90,25 @@ fn page_preview(
     if let Some(page) = page {
         let width = ui.available_width().max(120.0);
         let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
-        let height = (width * aspect).min(ui_kit::MOST_PREVIEW_HEIGHT);
+        let room = ui.available_height() - ui_kit::ROW - ui_kit::ITEM_GAP;
+        let height = (width * aspect).min(room.max(ui_kit::MOST_PREVIEW_HEIGHT));
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         super::print_preview::paint_page(ui, page, rect);
     }
+    if let Some(page) = ui_kit::step_through(ui, page_index, count) {
+        panel.page = page;
+    }
+}
+
+/// What the button does: "Save 2 sheets as PDF…", or "Print 1 sheet…".
+fn go_words(text: &Translations, printer: bool, count: usize) -> String {
+    let key = match (printer, count) {
+        (false, 1) => "ui.print.save_one",
+        (false, _) => "ui.print.save_many",
+        (true, 1) => "ui.print.print_one",
+        (true, _) => "ui.print.print_many",
+    };
+    text.render(&Message::with(key, vec![count.to_string()]))
 }
 
 /// Whether a detail prints differently from how it shows on screen: drawn as anything but
@@ -146,10 +151,37 @@ impl Curva {
             None => layouts.iter().map(|(id, _)| *id).collect(),
         });
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
-        ui_kit::section(ui, say("ui.print.layouts"));
-        layout_ticks(ui, chosen, &layouts);
-        ui.separator();
-        print_choices(ui, panel, &say);
+        let mut go = false;
+        let doc = &self.doc;
+        // The sheets and the choices at the left; at the right the page, and under it the button.
+        ui_kit::two_sides(
+            ui,
+            panel,
+            |ui, panel| {
+                let chosen = panel.chosen.get_or_insert_default();
+                ui_kit::setting_group(ui, say("ui.print.layouts"), |ui| {
+                    layout_ticks(ui, chosen, &layouts);
+                });
+                ui_kit::setting_group(ui, say("ui.print.how"), |ui| print_choices(ui, panel, &say));
+                let chosen = panel.chosen.clone().unwrap_or_default();
+                if any_detail_prints_differently(doc, &chosen) {
+                    ui_kit::setting_note(ui, say("ui.print.differs"));
+                }
+                let ready = !chosen.is_empty() && panel.saving.is_none();
+                let words = go_words(&self.text, panel.printer, chosen.len());
+                ui.add_space(ui_kit::ITEM_GAP);
+                go = ui_kit::main_button(ui, ready, &words).clicked();
+            },
+            |ui, panel| {
+                let chosen = panel.chosen.clone().unwrap_or_default();
+                if chosen.is_empty() {
+                    ui.label(ui_kit::quiet(say("ui.print.none")));
+                } else {
+                    page_preview(ui, doc, panel, &chosen, &say);
+                }
+            },
+        );
+        let panel = &self.print_panel;
         let chosen = panel.chosen.clone().unwrap_or_default();
         let job = PrintJob {
             layouts: chosen.clone(),
@@ -160,18 +192,7 @@ impl Curva {
                 PrintTo::Pdf(String::new())
             },
         };
-        let busy = panel.saving.is_some();
-        let go = ui
-            .add_enabled(
-                !chosen.is_empty() && !busy,
-                egui::Button::new(say("ui.print.go")),
-            )
-            .clicked();
-        if any_detail_prints_differently(&self.doc, &chosen) {
-            ui.label(say("ui.print.differs"));
-        }
         if !chosen.is_empty() {
-            page_preview(ui, &self.doc, panel, &chosen, &say);
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
@@ -235,7 +256,17 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
-    use super::prints_differently_from_screen;
+    use super::{go_words, prints_differently_from_screen};
+    use crate::*;
+
+    #[test]
+    fn the_button_says_what_it_will_do() {
+        let text = Translations::english();
+        assert_eq!(go_words(&text, false, 1), "Save PDF…");
+        assert_eq!(go_words(&text, false, 2), "Save 2 sheets as PDF…");
+        assert_eq!(go_words(&text, true, 1), "Print 1 sheet…");
+        assert_eq!(go_words(&text, true, 3), "Print 3 sheets…");
+    }
 
     #[test]
     fn a_wireframe_detail_prints_as_it_shows() {

@@ -58,6 +58,18 @@ pub(crate) const MARK: f32 = 1.5;
 pub(crate) const FAINT: f32 = 0.5;
 /// The width of the underline under the chosen tab.
 pub(crate) const UNDERLINE: f32 = 2.0;
+/// The least height of a row in a group of settings, and room at both its ends.
+pub(crate) const SETTING_ROW: f32 = 32.0;
+pub(crate) const SETTING_PAD: f32 = 12.0;
+/// How wide the names of the pages are down the left of Settings, and the narrowest panel that has
+/// them there rather than above.
+pub(crate) const SIDE_NAMES: f32 = 150.0;
+pub(crate) const SIDE_NAMES_LEAST: f32 = 480.0;
+/// Room inside a dialog, on all four sides.
+pub(crate) const DIALOG_PAD: i8 = 16;
+/// A switch, and the knob that slides across it (also how big a tick's box is).
+pub(crate) const SWITCH: egui::Vec2 = egui::vec2(36.0, 20.0);
+pub(crate) const SWITCH_KNOB: f32 = 14.0;
 /// How wide a form's labels are, so the controls line up.
 pub(crate) const LABEL_WIDTH: f32 = 120.0;
 /// Room either side of a name inside its part of a pill, and above and below it.
@@ -205,6 +217,12 @@ pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
 pub(crate) const DISPLAY_CORNER: egui::Vec2 = egui::vec2(GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
+/// The sizes Settings and Print open at: names or sheets at the left, the page beside them.
+pub(crate) const SETTINGS_SIZE: egui::Vec2 = egui::vec2(720.0, 560.0);
+pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 420.0);
+/// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
+pub(crate) const PRINT_SIDE: f32 = 290.0;
+pub(crate) const PRINT_SIDE_LEAST: f32 = 600.0;
 /// The smallest a panel can be made.
 pub(crate) const MIN_PANEL: egui::Vec2 = egui::vec2(160.0, 60.0);
 /// How near a window edge a dragged panel's pointer must be to dock there.
@@ -233,6 +251,8 @@ pub(crate) const TOP_BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
 pub(crate) const BAR_RADIUS: u8 = round_ends(TOP_BAR_HEIGHT);
 /// The size of Curva's mark in the top bar.
 pub(crate) const BRAND_MARK: f32 = 25.0;
+/// And on the About page.
+pub(crate) const ABOUT_MARK: f32 = 64.0;
 /// The size of an icon in the top bar's buttons.
 pub(crate) const BAR_ICON: f32 = 15.0;
 /// Between a button's icon and its words.

@@ -303,7 +303,10 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
     if let Start::Called(Opening::Small([x, y])) = piece.entry().start {
         return (DISPLAY_CORNER.to_pos2(), vec2(x, y));
     }
-    let size = FLOATING_STANDARD;
+    let size = match piece.entry().start {
+        Start::Called(Opening::Middle(size)) => size,
+        _ => FLOATING_STANDARD,
+    };
     (window.center() - size / 2.0 - window.min.to_vec2(), size)
 }
 
@@ -1306,7 +1309,7 @@ mod tests {
         let layout = Layout::default();
         assert!(!layout.is_shown(Piece::Settings) && !layout.is_shown(Piece::Blocks));
         // With room, beside it.
-        let wide = window(1800.0, 900.0);
+        let wide = window(1900.0, 900.0);
         let both = layout
             .restored(Piece::Settings, wide)
             .restored(Piece::Blocks, wide);

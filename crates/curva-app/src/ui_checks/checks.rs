@@ -29,6 +29,7 @@ mod panels;
 mod previews;
 mod printing;
 mod properties;
+mod settings_pages;
 mod side_by_side;
 mod slabs;
 mod snapping;
@@ -69,6 +70,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "focus" => focus::focus(),
         "folding" => folding::folding(),
         "workspaces" => workspaces::workspaces(),
+        "settings" => settings_pages::settings_pages(),
         "layers" => layers::layers(),
         "properties" => properties::properties(),
         "side-by-side" => side_by_side::side_by_side(),
@@ -101,7 +103,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
             ));
         }
     })

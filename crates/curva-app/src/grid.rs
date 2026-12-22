@@ -125,22 +125,19 @@ impl Curva {
                 .map(|c| (c * 255.0).round() as u8)
         });
         let colours = &mut self.settings.grid_colours;
-        egui::CollapsingHeader::new(header).show(ui, |ui| {
-            egui::Grid::new("grid colours").show(ui, |ui| {
-                for ((mode, name), standard) in DISPLAY_MODES.into_iter().zip(names).zip(standards)
-                {
-                    ui.label(name);
+        ui_kit::setting_group(ui, header, |ui| {
+            for ((mode, name), standard) in DISPLAY_MODES.into_iter().zip(names).zip(standards) {
+                ui_kit::setting(ui, &name, None, |ui| {
                     let chosen = colours.of(mode);
-                    let mut colour = chosen.unwrap_or(standard);
-                    if ui.color_edit_button_srgb(&mut colour).changed() {
-                        *chosen = Some(colour);
-                    }
                     if chosen.is_some() && ui.button(&standard_label).clicked() {
                         *chosen = None;
                     }
-                    ui.end_row();
-                }
-            });
+                    let mut colour = chosen.unwrap_or(standard);
+                    if ui_kit::colour_well(ui, &mut colour) {
+                        *chosen = Some(colour);
+                    }
+                });
+            }
         });
     }
 }

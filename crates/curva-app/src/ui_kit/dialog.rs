@@ -1,8 +1,8 @@
 //! Dialogs: one look for every question and every set of options Curva asks for in the middle of
 //! the window, such as a format's import or export options, the mesh settings, getting a model
-//! back after a crash, or an agent asking leave. A quiet title centred along the top as on a
-//! panel, the contents, then the buttons in a row at the bottom right, the main one marked
-//! in the accent. Escape answers with the last button, which is Cancel or its like.
+//! back after a crash, or an agent asking leave. The question at the top, in bold, the
+//! contents, then the buttons in a row at the bottom right, in the order of the system, the main
+//! one filled. Escape answers with the last button, which is Cancel or its like.
 
 use super::{CONTROL_PAD, DIALOG_NARROWEST, DIALOG_WIDEST, ITEM_GAP, ROW, ROW_GAP, colours};
 use eframe::egui;
@@ -24,7 +24,8 @@ pub(crate) fn other_choice(word: String) -> Choice {
 }
 
 /// A dialog in the middle of the window titled `title`, its contents drawn by `contents` and
-/// `choices` as buttons along its bottom, in the order given, from the left. Returns the button
+/// `choices` as buttons along its bottom: given with the main one first and Cancel last, and put in
+/// the order of the system. Returns the button
 /// clicked, as an index into `choices`; Return answers with the main one, Escape or a click
 /// outside with the last.
 pub(crate) fn dialog(
@@ -40,39 +41,34 @@ pub(crate) fn dialog(
     // Modal: the window dims behind it and takes no clicks until it is answered (Apple's
     // guidelines; owner, 23 November 2026). Always solid, so the question reads clearly.
     let shown = egui::Modal::new(egui::Id::NULL.with(("dialog", id)))
-        .frame(super::panel_frame_for(false, 0.0))
+        .frame(super::panel_frame_for(false, 0.0).inner_margin(super::DIALOG_PAD))
         .backdrop_color(colours::backdrop())
         .show(ctx, |ui| {
             ui.set_min_width(DIALOG_NARROWEST);
             ui.set_max_width(DIALOG_WIDEST);
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    egui::RichText::new(title)
-                        .font(super::title_font())
-                        .color(colours::quiet()),
-                );
-            });
+            ui.label(egui::RichText::new(title).font(super::title_bold()));
             ui.add_space(ROW_GAP);
             contents(ui);
             ui.add_space(ITEM_GAP);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                for (index, choice) in choices.iter().enumerate().rev() {
-                    let key = if Some(index) == main {
-                        Some("Return")
-                    } else if Some(index) == last {
-                        Some("Esc")
-                    } else {
-                        None
+            let (apart, order) = System::HERE.order(choices.len());
+            let at_end = egui::Layout::right_to_left(egui::Align::Center);
+            ui.with_layout(at_end, |ui| {
+                let mut button = |ui: &mut egui::Ui, index: usize| {
+                    let key = match index {
+                        index if Some(index) == main => Some("Return"),
+                        index if Some(index) == last => Some("Esc"),
+                        _ => None,
                     };
-                    let label = with_key(ui, &choice.word, key, choice.main);
-                    let clicked = if choice.main {
-                        main_button_job(ui, label)
-                    } else {
-                        ui.add(egui::Button::new(label).min_size(button_size()))
-                    };
-                    if clicked.clicked() {
+                    if choice_button(ui, id, index, &choices[index], key).clicked() {
                         answer = Some(index);
                     }
+                };
+                for index in order.into_iter().rev() {
+                    button(ui, index);
+                }
+                if let Some(index) = apart {
+                    let at_start = egui::Layout::left_to_right(egui::Align::Center);
+                    ui.with_layout(at_start, |ui| button(ui, index));
                 }
             });
         });
@@ -85,6 +81,62 @@ pub(crate) fn dialog(
         answer = main;
     }
     answer
+}
+
+/// The system Curva runs on, whose order a dialog's buttons follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum System {
+    Windows,
+    Mac,
+    Linux,
+}
+
+impl System {
+    const HERE: Self = if cfg!(target_os = "windows") {
+        Self::Windows
+    } else if cfg!(target_os = "macos") {
+        Self::Mac
+    } else {
+        Self::Linux
+    };
+
+    /// Where each of `count` answers goes, given as Windows orders them: the main one first and
+    /// Cancel last. Windows keeps that order; elsewhere the main answer is at the right end, and on
+    /// a Mac the second of three (Don't Save) stands apart at the left, as the first of the pair
+    /// returned; then the others from the left.
+    fn order(self, count: usize) -> (Option<usize>, Vec<usize>) {
+        match self {
+            Self::Windows => (None, (0..count).collect()),
+            Self::Mac if count == 3 => (Some(1), vec![2, 0]),
+            Self::Mac | Self::Linux => (None, (0..count).rev().collect()),
+        }
+    }
+}
+
+/// One answer's button in the row, noted for the checks.
+fn choice_button(
+    ui: &mut egui::Ui,
+    dialog: &str,
+    index: usize,
+    choice: &Choice,
+    key: Option<&str>,
+) -> egui::Response {
+    let label = with_key(ui, &choice.word, key, choice.main);
+    let button = if choice.main {
+        main_button_job(ui, label)
+    } else {
+        ui.add(egui::Button::new(label).min_size(button_size()))
+    };
+    let name = ["first", "second", "third"].get(index).copied();
+    crate::ui_checks::note_spot(ui.ctx(), (dialog, name.unwrap_or("other")), button.rect);
+    button
+}
+
+/// The one filled button of a panel, such as Print's: what it does in words.
+pub(crate) fn main_button(ui: &mut egui::Ui, enabled: bool, word: &str) -> egui::Response {
+    let label = with_key(ui, word, None, true);
+    ui.add_enabled_ui(enabled, |ui| main_button_job(ui, label))
+        .inner
 }
 
 /// A button's words with, quieter and smaller after them, the key that presses it.
@@ -172,4 +224,18 @@ pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_buttons_follow_the_order_of_each_system() {
+        // Save, Don't save, Cancel.
+        assert_eq!(System::Windows.order(3), (None, vec![0, 1, 2]));
+        assert_eq!(System::Mac.order(3), (Some(1), vec![2, 0]));
+        assert_eq!(System::Linux.order(3), (None, vec![2, 1, 0]));
+        assert_eq!(System::Mac.order(2), (None, vec![1, 0]));
+    }
 }

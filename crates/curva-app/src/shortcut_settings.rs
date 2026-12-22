@@ -47,20 +47,20 @@ impl Curva {
         }
     }
 
-    /// The header row: Reset, Export and Import, with the last notice under it.
+    /// The header row: Import, Export and Reset, with the last notice under it.
     fn shortcut_header(&self, ui: &mut egui::Ui) -> Option<Header> {
         let text = &self.text;
         let say = |key: &'static str| text.render(&Message::new(key));
         let mut chosen = None;
         ui.horizontal(|ui| {
-            if ui.button(say("ui.shortcuts.reset")).clicked() {
-                chosen = Some(Header::Reset);
-            }
-            if ui.button(say("ui.shortcuts.export")).clicked() {
-                chosen = Some(Header::Export);
-            }
-            if ui.button(say("ui.shortcuts.import")).clicked() {
-                chosen = Some(Header::Import);
+            for (what, key) in [
+                (Header::Import, "ui.shortcuts.import"),
+                (Header::Export, "ui.shortcuts.export"),
+                (Header::Reset, "ui.shortcuts.reset"),
+            ] {
+                if ui.button(say(key)).clicked() {
+                    chosen = Some(what);
+                }
             }
         });
         if let Some(notice) = &self.settings_ui.shortcut_notice {
@@ -101,36 +101,36 @@ impl Curva {
         }
     }
 
-    /// The Keys list: each command with its keys and a Change button, and a note where a key is
-    /// shared with another command.
+    /// The Keys list: each command with its keys on a button that changes them, and a note where a
+    /// key is shared with another command.
     fn keys_section(&mut self, ui: &mut egui::Ui) {
         let text = &self.text;
         let say = |key: &'static str| text.render(&Message::new(key));
-        ui_kit::section(ui, say("ui.shortcuts.keys"));
         let ctx = ui.ctx().clone();
         let mut change = None;
-        for action in ACTIONS {
-            let keys = &self.settings.keys;
-            let shortcuts = keymap::shortcuts_of(keys, action);
-            let shown = if shortcuts.is_empty() {
-                say("ui.shortcuts.none")
-            } else {
-                shortcut_text(&ctx, &shortcuts)
-            };
-            ui.horizontal(|ui| {
-                ui.add_sized([180.0, 20.0], egui::Label::new(say(action_key(action))));
-                ui.add_sized([170.0, 20.0], egui::Label::new(shown));
-                if self.settings_ui.capturing == Some(action) {
-                    ui.label(say("ui.shortcuts.press_key"));
-                } else if ui.button(say("ui.shortcuts.change")).clicked() {
-                    change = Some(action);
-                }
-                if keymap::is_shared(keys, action) {
-                    ui.label(ui_kit::error(say("ui.shortcuts.shared")));
-                }
-            });
-        }
-        ui.label(ui_kit::quiet(say("ui.shortcuts.fixed")));
+        ui_kit::setting_group(ui, say("ui.shortcuts.keys"), |ui| {
+            for action in ACTIONS {
+                let keys = &self.settings.keys;
+                let shortcuts = keymap::shortcuts_of(keys, action);
+                let shown = if self.settings_ui.capturing == Some(action) {
+                    say("ui.shortcuts.press_key")
+                } else if shortcuts.is_empty() {
+                    say("ui.shortcuts.none")
+                } else {
+                    shortcut_text(&ctx, &shortcuts)
+                };
+                // Pressing the keys shown changes them.
+                let shared = keymap::is_shared(keys, action).then(|| say("ui.shortcuts.shared"));
+                ui_kit::setting(ui, &say(action_key(action)), shared.as_deref(), |ui| {
+                    let button = ui.button(shown);
+                    let button = ui_kit::described(button, || say("ui.shortcuts.change").into());
+                    if button.clicked() {
+                        change = Some(action);
+                    }
+                });
+            }
+        });
+        ui_kit::setting_note(ui, say("ui.shortcuts.fixed"));
         if change.is_some() {
             self.settings_ui.capturing = change;
         }
@@ -140,17 +140,18 @@ impl Curva {
     fn drags_section(&mut self, ui: &mut egui::Ui) {
         let text = &self.text;
         let say = |key: &'static str| text.render(&Message::new(key));
-        ui_kit::section(ui, say("ui.shortcuts.mouse"));
         let rules = &mut self.settings.navigation;
         let mut changed = false;
         let mut remove = None;
-        for (index, rule) in rules.iter_mut().enumerate() {
-            let before = *rule;
-            if drag_row(ui, &say, index, rule) {
-                remove = Some(index);
+        ui_kit::setting_group(ui, say("ui.shortcuts.mouse"), |ui| {
+            for (index, rule) in rules.iter_mut().enumerate() {
+                let before = *rule;
+                if drag_row(ui, &say, index, rule) {
+                    remove = Some(index);
+                }
+                changed |= *rule != before;
             }
-            changed |= *rule != before;
-        }
+        });
         if let Some(index) = remove {
             rules.remove(index);
             changed = true;
@@ -271,9 +272,9 @@ fn drag_row(
     rule: &mut Rule,
 ) -> bool {
     let mut remove = false;
-    ui.horizontal(|ui| {
+    ui_kit::plain_row(ui, |ui| {
         let button = say(button_key(rule.button));
-        ui_kit::dropdown_sized(ui, ("drag-button", index), button, 130.0, |ui| {
+        ui_kit::dropdown_sized(ui, ("drag-button", index), button, 104.0, |ui| {
             for button in [Button::Primary, Button::Secondary, Button::Middle] {
                 ui_kit::pick(ui, &mut rule.button, button, say(button_key(button)));
             }
@@ -281,18 +282,21 @@ fn drag_row(
         ui_kit::toggle(ui, &mut rule.shift, say("ui.shortcuts.shift"));
         ui_kit::toggle(ui, &mut rule.ctrl, say("ui.shortcuts.ctrl"));
         let views = say(view_key(rule.views));
-        ui_kit::dropdown_sized(ui, ("drag-views", index), views, 130.0, |ui| {
+        ui_kit::dropdown_sized(ui, ("drag-views", index), views, 120.0, |ui| {
             for views in [Views::Any, Views::Perspective, Views::Parallel] {
                 ui_kit::pick(ui, &mut rule.views, views, say(view_key(views)));
             }
         });
         let what = say(move_key(rule.what));
-        ui_kit::dropdown_sized(ui, ("drag-move", index), what, 110.0, |ui| {
+        ui_kit::dropdown_sized(ui, ("drag-move", index), what, 76.0, |ui| {
             for what in [Move::Orbit, Move::Pan, Move::Zoom] {
                 ui_kit::pick(ui, &mut rule.what, what, say(move_key(what)));
             }
         });
-        remove = ui.button(say("ui.shortcuts.remove")).clicked();
+        let at_end = egui::Layout::right_to_left(egui::Align::Center);
+        ui.with_layout(at_end, |ui| {
+            remove = ui.button(say("ui.shortcuts.remove")).clicked();
+        });
     });
     remove
 }

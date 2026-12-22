@@ -291,6 +291,21 @@ pub(crate) fn workspaces(ink: &Ink<'_>) {
     ink.frame((12.0, 11.0), (18.0, 18.0));
 }
 
+/// A key with its cap, for Shortcuts.
+pub(crate) fn keys(ink: &Ink<'_>) {
+    ink.frame((2.0, 2.0), (18.0, 18.0));
+    ink.line((7.5, 5.5), (7.5, 14.5));
+    ink.line((12.5, 5.5), (7.5, 10.5));
+    ink.line((9.5, 8.8), (12.5, 14.5));
+}
+
+/// A letter i in a ring, for About.
+pub(crate) fn about(ink: &Ink<'_>) {
+    ink.ring((10.0, 10.0), 8.0);
+    ink.line((10.0, 9.0), (10.0, 14.5));
+    ink.block((9.1, 5.2), (10.9, 7.0));
+}
+
 /// A cube with an arrow turning under it, for Orbit.
 pub(crate) fn orbit(ink: &Ink<'_>) {
     ink.outline(&[

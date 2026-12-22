@@ -163,7 +163,7 @@ impl Curva {
     }
 
     /// Curva's mark for the theme in use, read once for each.
-    fn top_mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    pub(crate) fn top_mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
         let dark = ui_kit::colours::dark();
         if self.bar.mark.as_ref().is_none_or(|(of, _)| *of != dark) {
             let icon = read_icon(if dark { MARK_DARK } else { MARK_LIGHT })?;
