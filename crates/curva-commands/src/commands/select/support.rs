@@ -12,7 +12,10 @@ use std::collections::HashSet;
 /// The selection `selection` with `found` added, as Rhino's selection commands add to it rather
 /// than replace it (measured in Rhino 8, 5 December 2026, #851), and how many were not in it
 /// before.
-fn with_added(mut selection: Vec<u64>, found: impl IntoIterator<Item = u64>) -> (Vec<u64>, usize) {
+pub(super) fn with_added(
+    mut selection: Vec<u64>,
+    found: impl IntoIterator<Item = u64>,
+) -> (Vec<u64>, usize) {
     let before = selection.len();
     let mut seen: HashSet<u64> = selection.iter().copied().collect();
     selection.extend(found.into_iter().filter(|id| seen.insert(*id)));

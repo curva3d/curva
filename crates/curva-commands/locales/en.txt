@@ -359,6 +359,7 @@ prompt.option.zoffset = Z axis offset distance
 error.bad_items = The number of items must be a whole number of at least 2.
 error.bad_fill = The angle to fill must be between -360 and 360, and not 0.
 done.select = Selected {0} objects.
+done.select_unread = Selected {0} objects; {1} curves could not be read and were left out.
 prompt.hide.objects = Select objects to hide, then press Enter
 done.hide = Hid {0} objects.
 done.show = Showed {0} objects.
