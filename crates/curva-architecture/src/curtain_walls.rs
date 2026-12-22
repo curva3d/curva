@@ -245,7 +245,7 @@ fn evaluate_path(
     inputs.insert("surface".to_owned(), surface);
     // The bays the user changed (glass, solid or nothing) are the stick's `overrides` slot, which
     // the engine reads as edits of its cells.
-    inputs.insert("overrides".to_owned(), bay_overrides(values));
+    inputs.insert("overrides".to_owned(), bay_overrides(values, points));
     stick
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
@@ -304,10 +304,14 @@ pub fn set_bay_classes(values: &mut Map<String, Value>, changes: &[BayClass]) {
 /// The changed cells as the engine's `overrides`: each edit names its cell by the engine's id,
 /// `c{bay}.{storey}`, and gives its class.
 #[must_use]
-pub fn bay_overrides(values: &Map<String, Value>) -> Value {
+pub fn bay_overrides(values: &Map<String, Value>, points: &[Point]) -> Value {
+    // Every choice stays stored. Only those the count still reaches go to the engine: a count
+    // that is smaller than before keeps its choices on the wall for when it is raised again.
+    let (bays, storeys) = bay_counts(values, points);
     Value::Array(
         bay_classes(values)
             .into_iter()
+            .filter(|c| bays.is_none_or(|n| c.bay < n) && storeys.is_none_or(|n| c.storey < n))
             .map(|c| json!({"cell": format!("c{}.{}", c.bay, c.storey), "cls": c.class}))
             .collect(),
     )
@@ -404,28 +408,6 @@ pub fn cell_at(
         _ => return Err("the storeys of this wall are not known from its settings".to_owned()),
     };
     Ok((bay, storey))
-}
-
-/// Removes the changed cells that no longer exist, when the number of bays and storeys is known,
-/// and returns them, so the command can say which were dropped. A changed cell is kept by its
-/// index, so a change in height keeps the bays and storeys that are still there.
-pub fn drop_missing_bays(
-    values: &mut Map<String, Value>,
-    bays: u32,
-    storeys: u32,
-) -> Vec<BayClass> {
-    let all = bay_classes(values);
-    let (kept, dropped): (Vec<_>, Vec<_>) = all
-        .into_iter()
-        .partition(|c| c.bay < bays && c.storey < storeys);
-    if !dropped.is_empty() {
-        let entries: Vec<Value> = kept
-            .into_iter()
-            .map(|c| json!({"bay": c.bay, "storey": c.storey, "class": c.class}))
-            .collect();
-        values.insert(BAY_CLASSES.to_owned(), Value::Array(entries));
-    }
-    dropped
 }
 
 /// OPO's plan at the middle of the wall's height, in the model's frame, as the plan draws it: one
@@ -1206,41 +1188,40 @@ mod bay_tests {
         let mut values = Map::new();
         set_bay_classes(&mut values, &[change(1, 2, "spandrel")]);
         assert_eq!(
-            bay_overrides(&values),
+            bay_overrides(&values, &[]),
             json!([{"cell": "c1.2", "cls": "spandrel"}])
         );
     }
 
     #[test]
     fn a_wall_with_no_changes_passes_an_empty_override_list() {
-        assert_eq!(bay_overrides(&Map::new()), json!([]));
+        assert_eq!(bay_overrides(&Map::new(), &[]), json!([]));
     }
 
     #[test]
-    fn cells_past_the_new_count_are_dropped_and_the_others_keep_their_index() {
+    fn a_choice_past_the_count_stays_stored_but_is_not_handed_to_the_engine() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // Four bays and three storeys, from the count settings of a straight run.
         let mut values = Map::new();
+        values.insert("columns_mode".to_owned(), json!("count"));
+        values.insert("columns_count".to_owned(), json!(4));
+        values.insert("rows_mode".to_owned(), json!("count"));
+        values.insert("rows_count".to_owned(), json!(3));
         set_bay_classes(
             &mut values,
-            &[
-                change(0, 0, "empty"),
-                change(3, 0, "spandrel"),
-                change(1, 2, "spandrel"),
-            ],
+            &[change(1, 1, "vision"), change(5, 0, "spandrel")],
         );
-        let dropped = drop_missing_bays(&mut values, 3, 3);
-        assert_eq!(dropped, vec![change(3, 0, "spandrel")]);
+        let run = vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]];
         assert_eq!(
-            bay_classes(&values),
-            vec![change(0, 0, "empty"), change(1, 2, "spandrel")]
+            bay_overrides(&values, &run),
+            json!([{"cell": "c1.1", "cls": "vision"}]),
+            "bay 5 is past the four bays, so the engine does not get it"
         );
-    }
-
-    #[test]
-    fn nothing_is_dropped_while_the_count_still_holds_every_cell() {
-        let mut values = Map::new();
-        set_bay_classes(&mut values, &[change(1, 1, "vision")]);
-        assert!(drop_missing_bays(&mut values, 4, 4).is_empty());
-        assert_eq!(bay_classes(&values), vec![change(1, 1, "vision")]);
+        assert_eq!(
+            bay_classes(&values).len(),
+            2,
+            "and it is still stored on the wall, so a higher count brings it back"
+        );
     }
 }
 
