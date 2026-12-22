@@ -288,9 +288,9 @@ fn stations(length: f64, values: &Map<String, Value>, to_doc: &dyn Fn(f64) -> f6
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
 /// a frame at each mullion and the glass in each bay between them. The frame lies behind the glass
-/// on the side `alignment` gives: `Left` on the negative side of the line, `Right` on the positive
-/// side, `Centre` either side. The mullions divide the line into bays of about the module, as OPO
-/// divides a run.
+/// on the side `alignment` gives: `Left` on the left of the line as one walks along it (the
+/// positive side of its normal), `Right` on the other side, `Centre` either side. The mullions
+/// divide the line into bays of about the module, as OPO divides a run.
 ///
 /// # Errors
 ///
@@ -321,9 +321,11 @@ pub fn plan_lines(
     let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
     let width = to_doc(number("mullion_width", MULLION_WIDTH));
     let glass = to_doc(number("glass_plane_offset", 0.0));
+    // Left is on the left as one walks along the drawn line, the positive side of its normal, as
+    // OPO's solids are; Right on the other side.
     let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
-        Some("Left") => (glass - depth, glass),
-        Some("Right") => (glass, glass + depth),
+        Some("Left") => (glass, glass + depth),
+        Some("Right") => (glass - depth, glass),
         _ => (glass - depth / 2.0, glass + depth / 2.0),
     };
     // The panels sit where the panel place puts them, as OPO's panel_shift does: in front of the

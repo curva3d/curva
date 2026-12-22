@@ -8,9 +8,7 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::curtain_walls::{
-    self, ALIGNMENT, Anchor, Bays, CURTAIN_TYPE, HEIGHT, Rows,
-};
+use curva_architecture::curtain_walls::{self, Anchor, Bays, CURTAIN_TYPE, Rows};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
@@ -18,6 +16,11 @@ use curva_kernel::Point;
 
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
+
+/// The option names of the height and the alignment, as the reference table and the command line
+/// show them. The values they set keep OPO's own names (`height`, `alignment`).
+const HEIGHT_OPTION: &str = "Height";
+const ALIGNMENT_OPTION: &str = "Alignment";
 
 /// The mullion spacing along the wall, and the row height up it, as the options name them: a module
 /// (`Across`), or a count or a size from an anchor, for the columns (`ColumnsBy`) and the rows
@@ -44,8 +47,8 @@ pub struct CurtainWall;
 impl Recipe for CurtainWall {
     const NAME: &'static str = "curtainwall";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, curtain_walls::DEFAULT_HEIGHT, false),
-        OptionDef::name(ALIGNMENT, "Centre"),
+        OptionDef::distance(HEIGHT_OPTION, curtain_walls::DEFAULT_HEIGHT, false),
+        OptionDef::name(ALIGNMENT_OPTION, "Centre"),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(COLUMNS_BY, "Module"),
         OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
@@ -62,7 +65,7 @@ impl Recipe for CurtainWall {
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        let words: &[&str] = if option == ALIGNMENT {
+        let words: &[&str] = if option == ALIGNMENT_OPTION {
             &ALIGNMENTS
         } else if option == COLUMNS_BY {
             &["Module", "Count", "Size"]
@@ -82,8 +85,8 @@ impl Recipe for CurtainWall {
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(&[
-                HEIGHT,
-                ALIGNMENT,
+                HEIGHT_OPTION,
+                ALIGNMENT_OPTION,
                 OFFSET,
                 COLUMNS_BY,
                 ACROSS,
@@ -144,9 +147,9 @@ impl Recipe for CurtainWall {
 /// columns and the rows divide the wall, in millimetres.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     let values = curtain_walls::settings(
-        &cx.name(ALIGNMENT),
+        &cx.name(ALIGNMENT_OPTION),
         cx.number(OFFSET) * unit,
-        cx.number(HEIGHT) * unit,
+        cx.number(HEIGHT_OPTION) * unit,
         columns(cx, unit),
         rows(cx, unit),
     );

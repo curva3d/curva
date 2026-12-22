@@ -201,7 +201,12 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         alignment,
         flip,
     };
+    // The settings bring the library's default build-up as their layers; a type's own layers win.
+    let type_layers = values.remove("layers");
     values.extend(settings.values());
+    if let Some(layers) = type_layers {
+        values.insert("layers".into(), layers);
+    }
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
