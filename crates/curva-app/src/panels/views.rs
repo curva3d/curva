@@ -44,7 +44,9 @@ impl Curva {
             ui.label(self.text.render(&Message::new("ui.views.no_match")));
         }
         let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
+        let words = MenuWords::new(self);
         let mut shown: Option<String> = None;
+        let mut action: Option<RowAction> = None;
         for (heading, rows) in groups {
             ui.strong(if heading.is_empty() {
                 no_folder.clone()
@@ -52,19 +54,69 @@ impl Curva {
                 heading
             });
             for row in &rows {
-                // A row is dragged onto a sheet, and a click shows its view.
-                let line = self.view_line(row);
-                let id = egui::Id::new(("view row", row.name.clone()));
-                let response = ui
-                    .dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
+                let renaming = self
+                    .frames
+                    .views_ui
+                    .renaming
+                    .as_ref()
+                    .is_some_and(|(old, _)| *old == row.name);
+                let response = if renaming {
+                    self.rename_row(ui, &row.name)
+                } else {
+                    // A row is dragged onto a sheet, and a click shows its view.
+                    let line = self.view_line(row);
+                    let id = egui::Id::new(("view row", row.name.clone()));
+                    ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
                         ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
                     })
-                    .inner;
-                if response.clicked() {
+                    .inner
+                };
+                let name = row.name.clone();
+                let lock = if row.locked {
+                    words.unlock.clone()
+                } else {
+                    words.lock.clone()
+                };
+                response.context_menu(|ui| {
+                    if ui.button(words.rename.clone()).clicked() {
+                        action = Some(RowAction::Rename(name.clone()));
+                        ui.close();
+                    }
+                    if ui.button(words.duplicate.clone()).clicked() {
+                        action = Some(RowAction::Duplicate(name.clone()));
+                        ui.close();
+                    }
+                    if ui.button(words.duplicate_annotation.clone()).clicked() {
+                        action = Some(RowAction::DuplicateWithAnnotation(name.clone()));
+                        ui.close();
+                    }
+                    if ui.button(lock).clicked() {
+                        action = Some(RowAction::ToggleLock(name.clone()));
+                        ui.close();
+                    }
+                    if ui.button(words.delete.clone()).clicked() {
+                        action = Some(RowAction::Delete(name.clone()));
+                        ui.close();
+                    }
+                });
+                if response.clicked() && !renaming {
                     shown = Some(row.name.clone());
                 }
             }
         }
+        match action {
+            Some(RowAction::Rename(name)) => {
+                self.frames.views_ui.renaming = Some((name.clone(), name));
+            }
+            Some(RowAction::Delete(name)) => self.ask_or_delete(name),
+            Some(RowAction::Duplicate(name)) => self.duplicate_undoable(&name, false),
+            Some(RowAction::DuplicateWithAnnotation(name)) => {
+                self.duplicate_undoable(&name, true);
+            }
+            Some(RowAction::ToggleLock(name)) => self.toggle_lock(&name),
+            None => {}
+        }
+        self.ask_delete(ui);
         if let Some(name) = shown {
             self.show_view_row(&name);
         }
@@ -282,6 +334,158 @@ impl Curva {
     }
 }
 
+/// What a row's menu asked for.
+enum RowAction {
+    Rename(String),
+    Delete(String),
+    Duplicate(String),
+    DuplicateWithAnnotation(String),
+    ToggleLock(String),
+}
+
+/// The words of a row's menu, read once a frame.
+struct MenuWords {
+    rename: String,
+    duplicate: String,
+    duplicate_annotation: String,
+    lock: String,
+    unlock: String,
+    delete: String,
+}
+
+impl MenuWords {
+    fn new(app: &Curva) -> Self {
+        Self {
+            rename: app.text.render(&Message::new("ui.views.rename")),
+            duplicate: app.text.render(&Message::new("ui.views.duplicate")),
+            duplicate_annotation: app
+                .text
+                .render(&Message::new("ui.views.duplicate_annotation")),
+            lock: app.text.render(&Message::new("ui.views.lock")),
+            unlock: app.text.render(&Message::new("ui.views.unlock")),
+            delete: app.text.render(&Message::new("ui.views.delete")),
+        }
+    }
+}
+
+impl Curva {
+    /// A row's name, drawn as a text field while it is being renamed: Enter or a click away
+    /// renames it, Escape keeps the name.
+    fn rename_row(&mut self, ui: &mut egui::Ui, old: &str) -> egui::Response {
+        let mut text = self
+            .frames
+            .views_ui
+            .renaming
+            .as_ref()
+            .map(|(_, text)| text.clone())
+            .unwrap_or_default();
+        let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY));
+        response.request_focus();
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.frames.views_ui.renaming = None;
+        } else if response.lost_focus() {
+            self.frames.views_ui.renaming = None;
+            let new = text.trim().to_owned();
+            if !new.is_empty() && new != old {
+                self.rename_undoable(old, &new);
+            }
+        } else if let Some((_, held)) = self.frames.views_ui.renaming.as_mut() {
+            *held = text;
+        }
+        response
+    }
+
+    /// Renames a view, as one undo step when it is renamed.
+    fn rename_undoable(&mut self, old: &str, new: &str) {
+        let before = self.doc.state().clone();
+        if self.doc.rename_view(old, new) {
+            self.doc.record_change(before);
+        }
+    }
+
+    /// A copy of a view, with its annotation too when asked, as one undo step.
+    fn duplicate_undoable(&mut self, name: &str, annotation: bool) {
+        let before = self.doc.state().clone();
+        let copy = if annotation {
+            self.doc.duplicate_view_with_annotation(name)
+        } else {
+            self.doc.duplicate_view(name)
+        };
+        if copy.is_some() {
+            self.doc.record_change(before);
+        }
+    }
+
+    /// Turns a view's lock on or off, as one undo step.
+    fn toggle_lock(&mut self, name: &str) {
+        let Some(mut view) = self.doc.saved_view(name).cloned() else {
+            return;
+        };
+        let before = self.doc.state().clone();
+        view.locked = !view.locked;
+        self.doc.save_view(view);
+        self.doc.record_change(before);
+    }
+
+    /// Deletes a view at once when no sheet shows it; otherwise asks first, naming the sheets.
+    fn ask_or_delete(&mut self, name: String) {
+        let placed = self
+            .doc
+            .saved_view(&name)
+            .map(|view| self.doc.sheets_using_view(view.id))
+            .unwrap_or_default();
+        if placed.is_empty() {
+            self.delete_undoable(&name);
+        } else {
+            self.frames.views_ui.asked_delete = Some(name);
+        }
+    }
+
+    /// Deletes a view, as one undo step when it is deleted.
+    fn delete_undoable(&mut self, name: &str) {
+        let before = self.doc.state().clone();
+        if self.doc.delete_view(name) {
+            self.doc.record_change(before);
+        }
+    }
+
+    /// The question a delete of a placed view asks, naming the sheets it is on. Delete is the
+    /// first choice; Keep is the last, so Escape or a click outside keeps the view.
+    fn ask_delete(&mut self, ui: &mut egui::Ui) {
+        let Some(name) = self.frames.views_ui.asked_delete.clone() else {
+            return;
+        };
+        let sheets: Vec<String> = self
+            .doc
+            .saved_view(&name)
+            .map(|view| self.doc.sheets_using_view(view.id))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|id| self.doc.layout(*id))
+            .map(|sheet| sheet.name.clone())
+            .collect();
+        let text = self.text.render(&Message::with(
+            "ui.views.delete_placed",
+            vec![name.clone(), sheets.join(", ")],
+        ));
+        let title = self.text.render(&Message::new("ui.views.delete_title"));
+        let delete = self.text.render(&Message::new("ui.views.delete_yes"));
+        let keep = self.text.render(&Message::new("ui.views.keep"));
+        let choices = [ui_kit::other_choice(delete), ui_kit::main_choice(keep)];
+        let ctx = ui.ctx().clone();
+        match ui_kit::dialog(&ctx, "view delete", &title, &choices, |ui| {
+            ui.label(text);
+        }) {
+            Some(0) => {
+                self.frames.views_ui.asked_delete = None;
+                self.delete_undoable(&name);
+            }
+            Some(_) => self.frames.views_ui.asked_delete = None,
+            None => {}
+        }
+    }
+}
+
 /// The Views panel's own state: what the clone folder controls hold, and the copies found for
 /// levels that are gone.
 #[derive(Default)]
@@ -296,6 +500,10 @@ pub(crate) struct ViewsUi {
     search: String,
     /// How the list is grouped: by folder, kind or level.
     grouping: Grouping,
+    /// The row being renamed, with the name as it is typed so far.
+    renaming: Option<(String, String)>,
+    /// The placed view whose delete is waiting for an answer.
+    asked_delete: Option<String>,
 }
 
 #[cfg(test)]
