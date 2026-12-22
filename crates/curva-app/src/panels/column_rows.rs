@@ -87,6 +87,58 @@ fn is_column(doc: &Document, id: u64) -> bool {
         .is_some_and(|c| c.opo_type == COLUMN_TYPE)
 }
 
+impl crate::Curva {
+    /// A column's width, depth and height rows. Each change is one undo step.
+    pub(crate) fn column_size_rows(
+        &mut self,
+        ui: &mut eframe::egui::Ui,
+        id: u64,
+        column: &OpoObject,
+    ) {
+        use eframe::egui;
+        let Some(size) = column_size(&self.doc, column) else {
+            return;
+        };
+        let (mut width, mut depth, mut height) = (size.width_mm, size.depth_mm, size.height_mm);
+        let (mut width_changed, mut depth_changed, mut height_changed) = (false, false, false);
+        let salt = ui.make_persistent_id(("column size rows", id));
+        egui::Grid::new(salt).show(ui, |ui| {
+            ui.label("Width");
+            let drag = egui::DragValue::new(&mut width)
+                .speed(10.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm");
+            width_changed = ui.add(drag).changed();
+            ui.end_row();
+
+            ui.label("Depth");
+            let drag = egui::DragValue::new(&mut depth)
+                .speed(10.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm");
+            depth_changed = ui.add(drag).changed();
+            ui.end_row();
+
+            ui.label("Height");
+            let drag = egui::DragValue::new(&mut height)
+                .speed(10.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm");
+            height_changed = ui.add(drag).changed();
+            ui.end_row();
+        });
+        if width_changed {
+            set_column_width(&mut self.doc, id, width);
+        }
+        if depth_changed {
+            set_column_depth(&mut self.doc, id, depth);
+        }
+        if height_changed {
+            set_column_height(&mut self.doc, id, height);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,57 +195,5 @@ mod tests {
         let id = column(&mut doc);
         assert!(!set_column_depth(&mut doc, id, 0.0));
         assert!(!set_column_height(&mut doc, id, -5.0));
-    }
-}
-
-impl crate::Curva {
-    /// A column's width, depth and height rows. Each change is one undo step.
-    pub(crate) fn column_size_rows(
-        &mut self,
-        ui: &mut eframe::egui::Ui,
-        id: u64,
-        column: &OpoObject,
-    ) {
-        use eframe::egui;
-        let Some(size) = column_size(&self.doc, column) else {
-            return;
-        };
-        let (mut width, mut depth, mut height) = (size.width_mm, size.depth_mm, size.height_mm);
-        let (mut width_changed, mut depth_changed, mut height_changed) = (false, false, false);
-        let salt = ui.make_persistent_id(("column size rows", id));
-        egui::Grid::new(salt).show(ui, |ui| {
-            ui.label("Width");
-            let drag = egui::DragValue::new(&mut width)
-                .speed(10.0)
-                .range(1.0..=f64::MAX)
-                .suffix(" mm");
-            width_changed = ui.add(drag).changed();
-            ui.end_row();
-
-            ui.label("Depth");
-            let drag = egui::DragValue::new(&mut depth)
-                .speed(10.0)
-                .range(1.0..=f64::MAX)
-                .suffix(" mm");
-            depth_changed = ui.add(drag).changed();
-            ui.end_row();
-
-            ui.label("Height");
-            let drag = egui::DragValue::new(&mut height)
-                .speed(10.0)
-                .range(1.0..=f64::MAX)
-                .suffix(" mm");
-            height_changed = ui.add(drag).changed();
-            ui.end_row();
-        });
-        if width_changed {
-            set_column_width(&mut self.doc, id, width);
-        }
-        if depth_changed {
-            set_column_depth(&mut self.doc, id, depth);
-        }
-        if height_changed {
-            set_column_height(&mut self.doc, id, height);
-        }
     }
 }
