@@ -274,6 +274,32 @@ mod tests {
     }
 
     #[test]
+    fn each_slab_of_a_repeated_run_is_its_own_undo_step() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "10000,0",
+                "16000,0",
+                "16000,4000",
+                "10000,4000",
+                "",
+                "",
+            ],
+        );
+        assert_eq!(slabs(&doc).len(), 2);
+        assert!(doc.undo(), "one undo step");
+        // One undo takes away only the last slab.
+        assert_eq!(slabs(&doc).len(), 1);
+    }
+
+    #[test]
     fn the_reference_and_offset_are_kept_with_the_slab() {
         let mut doc = Document::default();
         run(
