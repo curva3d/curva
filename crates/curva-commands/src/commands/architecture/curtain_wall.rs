@@ -6,6 +6,7 @@
 //! draws the mullions and the glass lines; the section drawing comes later.
 
 use super::wall::OFFSET;
+use super::wall::{TO_ABOVE, with_above};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::curtain_walls::{self, ALIGNMENT, CURTAIN_TYPE, HEIGHT};
@@ -65,6 +66,7 @@ impl Recipe for CurtainWall {
         OptionDef::name(ANCHOR, "Start"),
         OptionDef::name(PANEL, "Front"),
         OptionDef::number(LEAN, 0.0),
+        OptionDef::toggle(TO_ABOVE, true),
         OptionDef::undo(),
     ];
 
@@ -84,10 +86,13 @@ impl Recipe for CurtainWall {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(&[
-                HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, COLUMNS, ROWS, ANCHOR, PANEL, LEAN, STYLE,
-                "Undo",
-            ]);
+            *last = last.clone().offering(&with_above(
+                cx,
+                &[
+                    HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, COLUMNS, ROWS, ANCHOR, PANEL, LEAN,
+                    STYLE, "Undo",
+                ],
+            ));
         }
         steps
     }
@@ -128,7 +133,7 @@ impl Recipe for CurtainWall {
             });
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
-                reaches_above: false,
+                reaches_above: cx.toggle(TO_ABOVE),
             });
             add.push(Shape::Opo(wall));
         }

@@ -318,6 +318,23 @@ pub fn solids(
     Ok(solids)
 }
 
+/// The height a curtain wall reaches on its level when it reaches the level above, worked out as a
+/// wall's is (see [`crate::levels::values_on_level`]), in mm above its base. None when it does not
+/// reach above, or there is no level above.
+#[must_use]
+pub fn on_level_height(doc: &Document, object: &OpoObject, unit: f64) -> Option<f64> {
+    let base = object.inputs.get(PATH)?.first()?[2] * unit;
+    let values = crate::levels::values_on_level(
+        &doc.state().levels,
+        unit,
+        object.level,
+        &object.values,
+        base,
+    );
+    let metres = values.get("unconnected_height").and_then(Value::as_f64)?;
+    Some(metres * MM)
+}
+
 /// Rebuilds each curtain wall of `ids`, adding its copy to `out`, or its id and the reason to
 /// `failed`.
 pub(crate) fn rebuild_each(
@@ -332,9 +349,13 @@ pub(crate) fn rebuild_each(
         let Some(stored) = doc.opo_object(id) else {
             continue;
         };
-        // A curtain wall that follows an object takes the flat underside it has now, or else the
-        // height it keeps from before, when that object is gone.
+        // On a level with one above, a curtain wall reaches it as a wall does. A curtain wall that
+        // follows an object takes the flat underside it has now instead, or else the height it
+        // keeps from before, when that object is gone.
         let mut object = stored.clone();
+        if let Some(height) = on_level_height(doc, &object, unit) {
+            object.values.insert(HEIGHT.to_owned(), json!(height));
+        }
         if let Some(height) = crate::follow::curtain_height(doc, id, unit) {
             object.values.insert(HEIGHT.to_owned(), json!(height));
         }
@@ -445,6 +466,27 @@ fn rebuild(
 mod tests {
     use super::*;
     use opo_model::Lod;
+
+    #[test]
+    fn a_curtain_wall_on_a_level_reaches_the_level_above() {
+        use curva_document::levels::OnLevel;
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        doc.add_level("First", 3000.0).expect("a level above");
+        let mut object = OpoObject::new(CURTAIN_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        object.level = Some(OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+        let height = on_level_height(&doc, &object, 1.0).expect("reaches the level above");
+        assert!((height - 3000.0).abs() < 0.01, "{height}");
+        object.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        assert_eq!(on_level_height(&doc, &object, 1.0), None);
+    }
 
     #[test]
     fn the_stick_curtain_wall_builds_at_its_defaults() {
