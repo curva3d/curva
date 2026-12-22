@@ -1,7 +1,5 @@
 //! The phase timing of a kept sheet, for timing runs: recorded only while `record_phases` is on.
 
-use super::*;
-
 // The phases of the kept sheet being timed, when recording; see `record_phases`.
 thread_local! {
     static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
