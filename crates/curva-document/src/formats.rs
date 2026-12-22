@@ -312,6 +312,7 @@ impl Document {
         other.formats = Arc::clone(&self.formats);
         other.just_opened = true;
         *self = other;
+        self.remember_inputs();
         // What was just opened or made counts as saved (#996).
         self.mark_saved();
     }

@@ -170,6 +170,23 @@ impl Document {
         self.refresh_ties();
     }
 
+    /// Keeps the inputs of every remembered object as they are now, for a model that was just
+    /// read from a file, so that opening it remakes nothing (#912).
+    pub(crate) fn remember_inputs(&mut self) {
+        self.made_from.clear();
+        let by_id: std::collections::HashMap<u64, std::sync::Arc<crate::Object>> = self
+            .state
+            .objects
+            .iter()
+            .map(|o| (o.id, std::sync::Arc::clone(o)))
+            .collect();
+        for object in &self.state.objects {
+            if let Some(source) = object.recipe.and_then(|r| by_id.get(&r.source())) {
+                self.made_from.insert(object.id, std::sync::Arc::clone(source));
+            }
+        }
+    }
+
     /// Remakes the objects made with History from the objects they follow, but only those whose
     /// input changed since they were last made (#912). An input that is the same `Arc` as the one
     /// kept when the object was made is unchanged, since any edit to it clones it first. A
@@ -414,6 +431,17 @@ mod tests {
         doc.remakes = 0;
         doc.refresh_history();
         assert_eq!(doc.remakes, 0, "a new name is not a new shape");
+    }
+
+    #[test]
+    fn a_model_read_from_a_file_remakes_nothing_until_an_edit() {
+        let (doc, _, _, _) = with_chain();
+        let mut opened = Document::default();
+        opened.set_recording_history(true);
+        opened.state = doc.state().clone();
+        opened.remember_inputs();
+        opened.refresh_history();
+        assert_eq!(opened.remakes, 0);
     }
 
     #[test]
