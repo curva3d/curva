@@ -139,7 +139,7 @@ impl Document {
     }
 
     /// Writes user text onto object `id`, keeping what it had under other keys.
-    pub fn set_user_text(&mut self, id: u64, pairs: &[(String, String)]) {
+    pub fn add_user_text(&mut self, id: u64, pairs: &[(String, String)]) {
         if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
             let object = Arc::make_mut(object);
             for (key, value) in pairs {
@@ -199,7 +199,7 @@ mod tests {
     fn tag(doc: &mut Document, source: u64, field: &TagField) -> u64 {
         let text = doc.tag_text(source, field, 100.0).expect("a box to tag");
         let id = doc.add_annotation(Annotation::Text(text));
-        doc.set_user_text(id, &field.user_text(source));
+        doc.add_user_text(id, &field.user_text(source));
         id
     }
 
