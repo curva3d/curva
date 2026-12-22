@@ -104,11 +104,9 @@ fn cut_model<'a>(
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
     // A clipping plane's own rectangle is not printed, as Rhino prints by default.
     let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
-    for entry in state
-        .objects
-        .iter()
-        .filter(|o| o.space.is_none() && !is_plane(o.id) && state.annotation_shows(o.id, view))
-    {
+    for entry in state.objects.iter().filter(|o| {
+        o.space.is_none() && !is_plane(o.id) && state.annotation_shows_in(o.id, view, on_plan)
+    }) {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;
@@ -361,7 +359,7 @@ fn plan_marks(
     for entry in state
         .objects
         .iter()
-        .filter(|o| o.space.is_none() && state.annotation_shows(o.id, view))
+        .filter(|o| o.space.is_none() && state.annotation_shows_in(o.id, view, true))
     {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {

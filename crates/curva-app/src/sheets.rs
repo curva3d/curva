@@ -401,8 +401,14 @@ impl Curva {
                 }
             }
             scene.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let outlines =
-                Outlines::of_space_in_view(&seen, None, view, &mut scene.meshes).inked(PAPER_INK);
+            let outlines = Outlines::of_space_in_view(
+                &seen,
+                None,
+                view,
+                self.doc.view_is_plan(view),
+                &mut scene.meshes,
+            )
+            .inked(PAPER_INK);
             let origin = outlines.drawing_origin();
             scene.bounds = outlines.bounds();
             scene.scene = Arc::new(curva_viewport::object_lines_from(&outlines, &[], origin));

@@ -21,7 +21,7 @@ impl Outlines {
     /// sharing what is held. What each draws as is added in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
-        Self::of_space_in_view(state, space, None, cache)
+        Self::of_space_in_view(state, space, None, false, cache)
     }
 
     /// The same drawing as seen from a view (`None` is the model itself): annotation that belongs
@@ -32,6 +32,7 @@ impl Outlines {
         state: &State,
         space: Option<u64>,
         view: Option<u64>,
+        plan: bool,
         cache: &mut MeshCache,
     ) -> Self {
         cache.refresh(state);
@@ -46,7 +47,7 @@ impl Outlines {
         let objects: Vec<&Arc<Object>> = state
             .objects
             .iter()
-            .filter(|o| o.space == space && state.annotation_shows(o.id, view))
+            .filter(|o| o.space == space && state.annotation_shows_in(o.id, view, plan))
             .collect();
         // Each object's layer and the layer's parents, whose being off or locked rules it too,
         // and its part as drawn before where that holds. Nothing is kept unless the context

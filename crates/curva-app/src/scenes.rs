@@ -97,6 +97,7 @@ impl Curva {
                 &only_hidden(&self.doc, &seen),
                 self.doc.space(),
                 self.current_scene.0.shown,
+                self.doc.view_is_plan(self.current_scene.0.shown),
                 &mut meshes,
             )
         } else {
@@ -104,6 +105,7 @@ impl Curva {
                 &seen,
                 self.doc.space(),
                 self.current_scene.0.shown,
+                self.doc.view_is_plan(self.current_scene.0.shown),
                 &mut self.drawing.meshes,
             )
         }

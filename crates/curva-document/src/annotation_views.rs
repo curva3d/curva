@@ -240,3 +240,76 @@ mod tests {
         assert!(!doc.set_annotation_view(line, Some(view)));
     }
 }
+
+impl State {
+    /// Whether an annotation object shows in a drawing of `view`, where `plan` says whether that
+    /// view is a plan. A section mark (a mark some section line keeps) shows in plan views only;
+    /// everything else follows `annotation_shows`.
+    #[must_use]
+    pub fn annotation_shows_in(&self, object: u64, view: Option<u64>, plan: bool) -> bool {
+        let is_section_mark = self
+            .section_lines
+            .iter()
+            .any(|line| line.marks.contains(&object));
+        if is_section_mark && !plan {
+            return false;
+        }
+        self.annotation_shows(object, view)
+    }
+}
+
+impl Document {
+    /// Whether a view is a plan (its kind is Top). None, the model itself, is not.
+    #[must_use]
+    pub fn view_is_plan(&self, view: Option<u64>) -> bool {
+        view.is_some_and(|id| self.views().iter().any(|v| v.id == id && v.kind == "Top"))
+    }
+}
+
+#[cfg(test)]
+mod plan_mark_tests {
+    use crate::{Document, SavedView};
+
+    fn top_view(doc: &mut Document) -> u64 {
+        doc.save_view(SavedView {
+            id: 0,
+            name: "Plan".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.02),
+            look: None,
+            display: None,
+        })
+    }
+
+    #[test]
+    fn a_section_mark_shows_in_plan_views_only() {
+        let mut doc = Document::default();
+        let line = doc
+            .add_section_line(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], 3000.0, "A")
+            .unwrap();
+        let marks = doc.section_line(line).unwrap().marks.clone();
+        assert!(!marks.is_empty());
+        let plan = top_view(&mut doc);
+        for mark in &marks {
+            assert!(
+                !doc.state().annotation_shows_in(*mark, None, false),
+                "not in the model"
+            );
+            assert!(doc.state().annotation_shows_in(*mark, Some(plan), true));
+            assert!(doc.view_is_plan(Some(plan)));
+            assert!(!doc.view_is_plan(None));
+        }
+    }
+}
