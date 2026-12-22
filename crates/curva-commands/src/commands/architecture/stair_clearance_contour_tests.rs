@@ -50,7 +50,7 @@ fn the_contour_is_where_the_treads_are_within_head_room_of_the_floor_above() {
 #[test]
 fn a_clearance_the_stair_never_reaches_draws_nothing() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "height", "1000", "0,0", "4500,0", ""]);
+    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     let before = doc.state().objects.len();
     doc.select(&[stair]);
@@ -58,6 +58,8 @@ fn a_clearance_the_stair_never_reaches_draws_nothing() {
     processor.submit(&mut doc, "stairclearancecontour");
     processor.submit(&mut doc, "clearanceheight");
     processor.submit(&mut doc, "100");
+    processor.submit(&mut doc, "slabthickness");
+    processor.submit(&mut doc, "50");
     processor.submit(&mut doc, "");
     assert_eq!(
         doc.state().objects.len(),

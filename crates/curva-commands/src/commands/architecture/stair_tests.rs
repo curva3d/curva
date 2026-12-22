@@ -181,7 +181,8 @@ fn a_step_rule_outside_the_range_is_said() {
     let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
     assert!(outside && rule < STEP_RULE.0, "{rule}");
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
+    // A comfortable one: 14 treads of 270 mm, so 2R+T is 2 x 200 + 270 = 670.
+    run(&mut doc, &["stair", "0,0", "3780,0", ""]);
     let stair = stairs(&doc).remove(0);
     let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
     assert!(!outside, "{rule}");
