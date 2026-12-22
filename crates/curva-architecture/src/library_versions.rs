@@ -30,6 +30,22 @@ pub fn keep_old_meaning(opo_type: &str, values: &mut Map<String, Value>) {
     if values.contains_key(VERSION_KEY) {
         return;
     }
+    write_old_meaning(opo_type, values);
+}
+
+/// Switches an object saved before versions to the newest library version: it keeps its old
+/// meaning in its own values, and is then given the newest version, so the newest object takes
+/// it from here. An object that already has a version is left as it is.
+pub fn switch_to_current(opo_type: &str, values: &mut Map<String, Value>) {
+    if values.contains_key(VERSION_KEY) {
+        return;
+    }
+    write_old_meaning(opo_type, values);
+    values.insert(VERSION_KEY.to_owned(), json!(CURRENT));
+}
+
+/// Writes the values the old version gave, where the object has none (see [`keep_old_meaning`]).
+fn write_old_meaning(opo_type: &str, values: &mut Map<String, Value>) {
     if opo_type == DOOR_TYPE {
         for name in ["fit_gap", "fit_gap_top"] {
             values
@@ -107,5 +123,31 @@ mod tests {
         let mut values = map(json!({"layers": []}));
         keep_old_meaning("IfcWall", &mut values);
         assert_eq!(values.len(), 1);
+    }
+
+    #[test]
+    fn switching_an_old_door_keeps_its_meaning_and_takes_the_version() {
+        let mut values = map(json!({"nominal_width": 0.9}));
+        switch_to_current(DOOR_TYPE, &mut values);
+        assert_eq!(values["fit_gap"], json!(0.005));
+        assert_eq!(values["fit_gap_top"], json!(0.005));
+        assert_eq!(values[VERSION_KEY], json!(CURRENT));
+    }
+
+    #[test]
+    fn switching_an_old_window_gives_its_sill_to_both_sides() {
+        let mut values = map(json!({"sill_projection": 0.02}));
+        switch_to_current(WINDOW_TYPE, &mut values);
+        assert_eq!(values["inner_sill_projection"], json!(0.02));
+        assert_eq!(values["outer_sill_projection"], json!(0.02));
+        assert_eq!(values["fitting_gap"], json!(0.01));
+    }
+
+    #[test]
+    fn switching_a_versioned_object_changes_nothing() {
+        let mut values = map(json!({VERSION_KEY: "0.11.1", "nominal_width": 0.9}));
+        let before = values.clone();
+        switch_to_current(DOOR_TYPE, &mut values);
+        assert_eq!(values, before);
     }
 }
