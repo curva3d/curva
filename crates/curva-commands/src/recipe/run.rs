@@ -6,6 +6,7 @@ use std::ops::ControlFlow;
 
 mod pieces;
 mod preview;
+mod repeat;
 
 use pieces::{add_derived, piece_looks};
 use preview::shown_shapes;
@@ -380,23 +381,15 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         let message = made.message.clone();
         let view = made.view.clone();
-        let adds = !made.add.is_empty();
         self.chose = made
             .edits
             .iter()
             .any(|edit| matches!(edit, Edit::Select(_)));
         self.remember_points(doc);
-        Self::apply(doc, made);
-        // A recipe that repeats starts again with its answers cleared and its options kept, when
-        // it made something; a run that made nothing ends, so Enter at the first step cannot loop.
-        if R::REPEATS && adds && view.is_none() && self.mode.is_none() {
-            self.values.clear();
-            self.chose = false;
-            self.shown.replace(None);
-            return self.ask(doc);
-        }
+        let added = Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
+            None if R::REPEATS && self.mode.is_none() && !added.is_empty() => self.repeat(doc),
             None => Step::Done(message),
         }
     }
@@ -744,6 +737,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn keeps_on_cancel(&self) -> bool {
         !self.placed.is_empty() || self.applied
+    }
+    fn ends_undo_step(&self) -> bool {
+        R::REPEATS && self.values.is_empty()
     }
 
     fn chose_selection(&self) -> bool {

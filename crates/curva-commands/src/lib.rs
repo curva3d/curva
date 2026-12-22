@@ -553,6 +553,12 @@ pub trait Command {
         false
     }
 
+    /// Whether the work so far is an undo step of its own, which ends here: a recipe that repeats
+    /// ends one each time it has made something. Nothing ends one by default.
+    fn ends_undo_step(&self) -> bool {
+        false
+    }
+
     /// Whether the command chose the selection it ends with, as the selection commands do: the
     /// objects picked as its answers then stay selected when they are among what it chose. No by
     /// default.

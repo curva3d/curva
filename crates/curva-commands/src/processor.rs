@@ -672,6 +672,12 @@ impl Processor {
         let Some(active) = self.active.as_mut() else {
             return;
         };
+        if active.command.ends_undo_step() && doc.state() != &active.before {
+            // A round of a repeating command is an undo step of its own: the next starts from here.
+            doc.record_change_with(active.before.clone(), &active.selection_before);
+            active.before = doc.state().clone();
+            active.selection_before = doc.selection();
+        }
         match step {
             Step::Working(working) => {
                 if self.dialogs {
