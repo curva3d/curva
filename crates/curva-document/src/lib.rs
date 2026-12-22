@@ -370,7 +370,11 @@ impl Document {
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                !object.hidden
+                    && !object.locked
+                    && object.space == self.space
+                    && open(object.layer)
+                    && !self.state.on_hidden_level(object)
             })
             .map(|object| object.id)
             .collect()
@@ -387,7 +391,8 @@ impl Document {
     }
 
     /// Whether `object` is hidden and can be shown, as Rhino's ShowSelected offers: in this
-    /// space, not on a layer that is off or locked, and not kept hidden by a live boolean.
+    /// space, not on a layer that is off or locked, not on a hidden level, and not kept hidden by
+    /// a live boolean.
     #[must_use]
     pub fn can_show(&self, object: &Object) -> bool {
         object.hidden
@@ -395,6 +400,7 @@ impl Document {
             && object.space == self.space
             && self.state.layer_shown(object.layer)
             && !self.state.layer_locked(object.layer)
+            && !self.state.on_hidden_level(object)
     }
 
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
