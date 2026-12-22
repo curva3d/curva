@@ -37,7 +37,12 @@ pub enum Viewpoint {
     /// A plan cut at a height, and the level it shows: the highest level at or below the cut, or
     /// none when the model has no levels. The height is kept as its bits, so that it hashes. The
     /// same stair is kept once for each level shown.
-    Plan { cut: u64, level: Option<u64> },
+    Plan {
+        /// The cut height, as its bits.
+        cut: u64,
+        /// The level shown, if the model has levels.
+        level: Option<u64>,
+    },
     /// A section along a section line, by that line's object id.
     Section(u64),
     /// A camera, by a number the caller gives it.
