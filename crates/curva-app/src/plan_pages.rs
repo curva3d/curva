@@ -299,7 +299,7 @@ type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
     /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
-    /// off, the pane is not a top view, it shows a sheet, or there is no level to cut at.
+    /// off, the pane is not a top view, or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
         if !self.settings.plan_pages
@@ -311,17 +311,14 @@ impl Curva {
         }
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
-        // standard style when the pane has none.
+        // standard style when the pane has none; a model without a level cuts from height zero.
         let style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
         let unit_mm = state.unit.millimetres();
-        let Some(cut) = plan_screen::pane_plan_cut(
+        let cut = plan_screen::pane_plan_cut(
             state.levels.current(),
             style.drawings.cut.plan_height,
             unit_mm,
-        ) else {
-            pages.forget(pane);
-            return None;
-        };
+        );
         Some(pages.page(pane, state, self.doc.identity(), cut, &style))
     }
 }

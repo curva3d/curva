@@ -187,12 +187,13 @@ pub fn metres_of(height: f32) -> f64 {
     height.to_string().parse().unwrap_or(f64::from(height))
 }
 
-/// The cut a viewport's plan shows, answered from its level: `None` where there is no level to cut
-/// at. This is the one place a pane's plan is answered; when the layouts stream comes in, only this
-/// function needs to change.
+/// The cut a viewport's plan shows, answered from its level, or from height zero where the model
+/// has no level (a new model starts without one). This is the one place a pane's plan is
+/// answered; when the layouts stream comes in, only this function needs to change.
 #[must_use]
-pub fn pane_plan_cut(level: Option<&Level>, plan_height_metres: f32, unit_mm: f64) -> Option<f64> {
-    level.map(|level| level_plan_cut(level.elevation, plan_height_metres, unit_mm))
+pub fn pane_plan_cut(level: Option<&Level>, plan_height_metres: f32, unit_mm: f64) -> f64 {
+    let elevation = level.map_or(0.0, |level| level.elevation);
+    level_plan_cut(elevation, plan_height_metres, unit_mm)
 }
 
 #[cfg(test)]
@@ -328,8 +329,8 @@ mod cut_tests {
     }
 
     #[test]
-    fn a_pane_with_no_level_has_no_plan_cut() {
-        assert_eq!(pane_plan_cut(None, 1.2, 1.0), None);
+    fn a_pane_with_no_level_cuts_at_the_plan_height_above_zero() {
+        assert_eq!(pane_plan_cut(None, 1.2, 1.0), 1200.0);
         let level = Level {
             id: 1,
             name: "Ground".to_string(),
