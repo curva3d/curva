@@ -8,17 +8,12 @@
 //! direction; a typed number sets the length or the base in millimetres while the arrow is held.
 //! Release is one undo step, and Escape keeps the wall as it was.
 
+use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_kernel::Point;
 use serde_json::Value;
-
-/// The side of an arrow's square, in pixels.
-const ARROW: f32 = 9.0;
-/// How close a shown point may be to an arrow before the arrow steps aside, and how far it steps.
-const ARROW_CLEAR: f32 = 10.0;
-const ARROW_STEP: f32 = 14.0;
 
 /// How far a side arrow stands beyond the wall end, in millimetres.
 const ARROW_OFFSET_MM: f64 = 300.0;
@@ -29,9 +24,13 @@ pub(crate) const MIN_LENGTH_MM: f64 = 100.0;
 /// The wall's height when it has none stored, in millimetres.
 const DEFAULT_WALL_MM: f64 = 3000.0;
 
+/// How close a shown point may be to an arrow before the arrow steps aside, and how far it steps.
+const ARROW_CLEAR: f32 = 10.0;
+const ARROW_STEP: f32 = 14.0;
+
 /// Which arrow is being dragged: a side arrow at the start (`0`) or the end (`1`) of the wall, or
 /// the down arrow at its foot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Arrow {
     Side(usize),
     Down,
@@ -39,16 +38,7 @@ pub(crate) enum Arrow {
 
 /// An arrow being dragged: the wall, the arrow, the value it began at and the value now, the
 /// pointer's movement so far and what is typed.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ArrowDrag {
-    pub(crate) pane: usize,
-    pub(crate) object: u64,
-    pub(crate) arrow: Arrow,
-    pub(crate) start: f64,
-    pub(crate) now: f64,
-    pub(crate) offset: egui::Vec2,
-    pub(crate) typed: String,
-}
+pub(crate) type ArrowDrag = crate::grip_drag::Drag<Arrow>;
 
 /// The wall's geometry in millimetres: its two ends, the unit direction along it, its length, its
 /// base offset and its height.
@@ -119,6 +109,37 @@ fn span_of(doc: &Document, id: u64) -> Option<Span> {
     })
 }
 
+/// Where an arrow stands in the plan and height, and the point 1000 mm along its direction: outward
+/// for a side arrow, down for the down arrow.
+fn arrow_places(arrow: Arrow, span: Span) -> (Point, Point) {
+    match arrow {
+        Arrow::Side(end) => {
+            let (anchor, dir) = if end == 0 {
+                (span.a, [-span.u[0], -span.u[1], 0.0])
+            } else {
+                (span.b, [span.u[0], span.u[1], 0.0])
+            };
+            let z = span.base + span.height / 2.0;
+            let at = |d: f64| -> Point {
+                [
+                    anchor[0] + dir[0] * d,
+                    anchor[1] + dir[1] * d,
+                    anchor[2] + z,
+                ]
+            };
+            (at(ARROW_OFFSET_MM), at(ARROW_OFFSET_MM + 1000.0))
+        }
+        Arrow::Down => {
+            let mid = [
+                span.a[0] + span.u[0] * span.length / 2.0,
+                span.a[1] + span.u[1] * span.length / 2.0,
+                span.a[2] + span.base,
+            ];
+            (mid, [mid[0], mid[1], mid[2] - 1000.0])
+        }
+    }
+}
+
 impl Curva {
     /// Draws the side arrows and the down arrow of the one selected wall, and runs their drags.
     pub(crate) fn paint_wall_arrows(
@@ -162,144 +183,61 @@ impl Curva {
             .filter_map(|(_, p)| screen(p))
             .collect();
         for arrow in [Arrow::Side(0), Arrow::Side(1), Arrow::Down] {
-            // Where the arrow stands in the plan and height, and how far 1000 mm of its movement
-            // is on screen: outward for a side arrow, down for the down arrow.
-            let (here, dir): (Point, Point) = match arrow {
-                Arrow::Side(end) => {
-                    let (anchor, dir) = if end == 0 {
-                        (span.a, [-span.u[0], -span.u[1], 0.0])
-                    } else {
-                        (span.b, [span.u[0], span.u[1], 0.0])
-                    };
-                    let z = span.base + span.height / 2.0;
-                    let at = |d: f64| -> Point {
-                        [
-                            anchor[0] + dir[0] * d,
-                            anchor[1] + dir[1] * d,
-                            anchor[2] + z,
-                        ]
-                    };
-                    (at(ARROW_OFFSET_MM), at(ARROW_OFFSET_MM + 1000.0))
-                }
-                Arrow::Down => {
-                    let mid = [
-                        span.a[0] + span.u[0] * span.length / 2.0,
-                        span.a[1] + span.u[1] * span.length / 2.0,
-                        span.a[2] + span.base,
-                    ];
-                    (mid, [mid[0], mid[1], mid[2] - 1000.0])
-                }
-            };
-            let start = start_value(arrow, span);
-            let (Some(at), Some(beyond)) = (screen(here), screen(dir)) else {
+            let (here, beyond) = arrow_places(arrow, span);
+            let (Some(at), Some(far)) = (screen(here), screen(beyond)) else {
                 continue;
             };
-            let per_metre = beyond - at;
-            let drawn = step_aside(at, &taken);
-            let square = egui::Rect::from_center_size(drawn, egui::Vec2::splat(ARROW));
-            painter.rect_filled(square, 0.0, theme::ACCENT);
-            let key = ui.scope_id().with(("wall arrow", id, format!("{arrow:?}")));
-            let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
-            if response.drag_started() {
-                self.frames.arrow_drag = Some(ArrowDrag {
-                    pane,
-                    object: id,
-                    arrow,
-                    start,
-                    now: start,
-                    offset: egui::Vec2::ZERO,
-                    typed: String::new(),
-                });
-            }
-            if response.dragged()
-                && let Some(mut current) = self.frames.arrow_drag.clone()
-                && current.pane == pane
-                && current.object == id
-                && current.arrow == arrow
-            {
-                current.offset += response.drag_delta();
-                if current.typed.is_empty()
-                    && let Some(mm) = crate::window_sill_head::dragged_mm(current.offset, per_metre)
-                {
-                    current.now = match arrow {
-                        // Outward is the way the arrow points, so pulling it out lengthens.
-                        Arrow::Side(_) => length_after(start, mm),
-                        // Down is the way the arrow points, so pulling it down lowers the base.
-                        Arrow::Down => base_after(start, -mm),
-                    };
-                }
-                let typed = ui.input(|i| {
-                    let mut text = current.typed.clone();
-                    for event in &i.events {
-                        match event {
-                            egui::Event::Text(s) => {
-                                text.extend(
-                                    s.chars()
-                                        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == '-'),
-                                );
-                            }
-                            egui::Event::Key {
-                                key: egui::Key::Backspace,
-                                pressed: true,
-                                ..
-                            } => {
-                                text.pop();
-                            }
-                            _ => {}
-                        }
-                    }
-                    text
-                });
-                if typed != current.typed {
-                    current.typed = typed;
-                    if let Ok(mm) = current.typed.parse::<f64>()
-                        && mm.is_finite()
-                    {
-                        current.now = match arrow {
-                            Arrow::Side(_) => length_after(mm, 0.0),
-                            Arrow::Down => base_after(mm, 0.0),
-                        };
-                    }
-                }
-                self.frames.arrow_drag = Some(current);
-            }
-            if response.drag_stopped()
-                && self
-                    .frames
-                    .arrow_drag
-                    .as_ref()
-                    .is_some_and(|d| d.pane == pane && d.object == id && d.arrow == arrow)
-                && let Some(done) = self.frames.arrow_drag.take()
-                && (done.now - done.start).abs() > f64::EPSILON
-            {
+            // A drag reads the pointer along this direction. The down arrow is read the other way
+            // round, so pulling it down lowers the base as it always has.
+            let per_metre = arrow_direction(arrow, at, far);
+            let spot = GripSpot {
+                name: "wall arrow",
+                pane,
+                object: id,
+                key: arrow,
+                drawn: step_aside(at, &taken),
+                per_metre,
+                colour: theme::ACCENT,
+                signed: true,
+            };
+            let start = start_value(arrow, span);
+            let clamp = arrow_clamp(arrow);
+            if let Some(now) = grip_drag::run_grip(
+                ui,
+                &painter,
+                &mut self.frames.arrow_drag,
+                &spot,
+                start,
+                &clamp,
+            ) {
                 match arrow {
                     Arrow::Side(end) => {
-                        crate::size_dimensions::set_wall_length(&mut self.doc, id, done.now, end);
+                        crate::size_dimensions::set_wall_length(&mut self.doc, id, now, end);
                     }
                     Arrow::Down => {
-                        crate::panels::opo_properties::set_wall_base_offset(
-                            &mut self.doc,
-                            id,
-                            done.now,
-                        );
+                        crate::panels::opo_properties::set_wall_base_offset(&mut self.doc, id, now);
                     }
                 }
             }
-            if let Some(drag) = self
-                .frames
-                .arrow_drag
-                .as_ref()
-                .filter(|d| d.pane == pane && d.object == id && d.arrow == arrow)
-            {
-                painter.text(
-                    drawn + egui::vec2(10.0, -10.0),
-                    egui::Align2::LEFT_BOTTOM,
-                    format!("{:.0} mm", drag.now),
-                    egui::FontId::proportional(12.0),
-                    theme::ACCENT,
-                );
-            }
         }
+    }
+}
+
+/// The screen direction a drag of an arrow reads: `at` to `far` for a side arrow, the reverse for the
+/// down arrow.
+fn arrow_direction(arrow: Arrow, at: egui::Pos2, far: egui::Pos2) -> egui::Vec2 {
+    match arrow {
+        Arrow::Side(_) => far - at,
+        Arrow::Down => at - far,
+    }
+}
+
+/// The value an arrow may be dragged to: a side length stays above its minimum, a base may go
+/// below its level.
+fn arrow_clamp(arrow: Arrow) -> impl Fn(f64) -> f64 {
+    move |mm: f64| match arrow {
+        Arrow::Side(_) => length_after(mm, 0.0),
+        Arrow::Down => base_after(mm, 0.0),
     }
 }
 
