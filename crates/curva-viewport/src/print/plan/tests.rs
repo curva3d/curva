@@ -575,7 +575,7 @@ fn rect_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 
 /// Asserts that the kept sheet for `ids` gives what the full run gives, object by object.
 fn assert_kept_sheet_matches(
-    keeper: &mut ShapeKeeper<(String, Option<Placed>)>,
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
     state: &State,
     ids: &[u64],
 ) {

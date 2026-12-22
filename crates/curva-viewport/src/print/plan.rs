@@ -57,6 +57,26 @@ pub struct Placed {
     pub regions: Vec<PlanHatch>,
 }
 
+/// A 128-bit fingerprint of an object's plan parts: two 64-bit hashes of their debug text. The text
+/// is streamed into the hashers as it is written, so it is never held in memory, in debug or release.
+/// The second hash starts from a different prefix, so the halves are not the same number.
+fn fingerprint(part: &Option<Parts>) -> u128 {
+    use std::fmt::Write as _;
+    use std::hash::{DefaultHasher, Hasher};
+    struct Both(DefaultHasher, DefaultHasher);
+    impl std::fmt::Write for Both {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.write(text.as_bytes());
+            self.1.write(text.as_bytes());
+            Ok(())
+        }
+    }
+    let mut both = Both(DefaultHasher::new(), DefaultHasher::new());
+    both.1.write_u8(1);
+    write!(both, "{part:?}").expect("hashing does not fail");
+    (u128::from(both.0.finish()) << 64) | u128::from(both.1.finish())
+}
+
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it
 /// has none. The store uses it to find the objects that can meet this one.
 fn plan_box(parts: Option<&Parts>) -> Box2 {
@@ -82,7 +102,7 @@ fn plan_box(parts: Option<&Parts>) -> Box2 {
 /// the tests check it. `keeper`'s cell size is the caller's choice, in the model's units.
 #[must_use]
 pub fn placed_sheet_kept(
-    keeper: &mut ShapeKeeper<(String, Option<Placed>)>,
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
     view: Viewpoint,
     state: &State,
     objects: &[&Object],
@@ -94,7 +114,7 @@ pub fn placed_sheet_kept(
         .collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
-    let prints: Vec<String> = parts.iter().map(|part| format!("{part:?}")).collect();
+    let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
     let present: Vec<u64> = objects.iter().map(|object| object.id).collect();
     for id in keeper.shown() {
         if keeper.footprint_of(view, id).is_some() && !present.contains(&id) {

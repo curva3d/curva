@@ -842,7 +842,7 @@ mod tests {
     fn time_plans(
         doc: &Document,
         keeper: &mut curva_document::shape_store::ShapeKeeper<(
-            String,
+            u128,
             Option<curva_viewport::print::plan::Placed>,
         )>,
         label: &str,
@@ -973,8 +973,9 @@ mod tests {
         doc.refresh_history();
         time_plans(&doc, &mut keeper, "after one door moves");
 
-        let bytes = keeper.held_bytes(|(seen, placed)| {
-            seen.len() + placed.as_ref().map_or(0, |plan| format!("{plan:?}").len())
+        // A fingerprint is 16 bytes; a placed plan is estimated from its debug text, measured here only.
+        let bytes = keeper.held_bytes(|(_, placed)| {
+            16 + placed.as_ref().map_or(0, |plan| format!("{plan:?}").len())
         });
         println!(
             "store: {} kept results, about {:.1} MB",
@@ -983,44 +984,95 @@ mod tests {
         );
     }
 
-    /// The test house's plan, kept sheet against full run: fresh, read again without a change, and
-    /// after one object leaves the sheet. Compared by debug text, since the placed plans hold curves.
+    /// A small house of real walls, a window, a door and a slab, through the architecture crate's
+    /// builder. Each wall must have a plan, and the kept plan must match the full plan, fresh and
+    /// after a partition moves. Not a timing run: the 5,000-wall building is for that.
     #[test]
-    fn the_house_plan_keeps_what_a_full_run_gives() {
+    fn a_small_house_keeps_what_a_full_run_gives() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::slabs::SLAB_TYPE;
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_architecture::windows::WINDOW_TYPE;
+        use curva_document::opo::{BOUNDARY, Host, OnLevel, OpoObject, PATH};
         use curva_document::shape_store::{ShapeKeeper, Viewpoint};
-        use curva_viewport::print::plan::{placed_sheet, placed_sheet_kept};
+        use curva_viewport::print::plan::{Placed, placed_sheet, placed_sheet_kept};
+
         let mut doc = Document::default();
-        benchmark_scene(&mut doc, BenchmarkScene::named("house").unwrap()).unwrap();
-        let state = doc.state();
-        let objects: Vec<&curva_document::Object> = state
-            .objects
-            .iter()
-            .filter(|o| o.space.is_none())
-            .map(|o| o.as_ref())
-            .collect();
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
+        let level = doc.add_level("Ground", 0.0).expect("a level");
+        let on_level = || OnLevel {
+            id: level,
+            reaches_above: false,
+        };
+        // Four outer walls round an 8 m by 6 m footprint, and two partitions inside.
+        let corners = [[0.0, 0.0], [8000.0, 0.0], [8000.0, 6000.0], [0.0, 6000.0]];
+        let mut paths = Vec::new();
+        for (a, b) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+            paths.push(vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
+        }
+        paths.push(vec![[4000.0, 0.0, 0.0], [4000.0, 6000.0, 0.0]]);
+        paths.push(vec![[0.0, 3000.0, 0.0], [8000.0, 3000.0, 0.0]]);
+        let mut walls = Vec::new();
+        for path in paths {
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+            wall.level = Some(on_level());
+            walls.push(doc.add_opo(wall));
+        }
+        doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(walls[1], 2000.0)));
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(walls[0], 2500.0)));
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ];
+        let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline);
+        slab.level = Some(on_level());
+        doc.add_opo(slab);
+        doc.refresh_history();
+
         let keep = |_: &[[f64; 3]]| true;
         let view = Viewpoint::plan(0.0);
-        let mut keeper = ShapeKeeper::new(1000.0);
-        let full = format!("{:?}", placed_sheet(state, &objects, &keep));
-        let fresh = format!(
-            "{:?}",
-            placed_sheet_kept(&mut keeper, view, state, &objects, &keep)
-        );
-        assert_eq!(fresh, full, "fresh kept sheet");
-        let again = format!(
-            "{:?}",
-            placed_sheet_kept(&mut keeper, view, state, &objects, &keep)
-        );
-        assert_eq!(again, full, "kept sheet read again");
-        let fewer = &objects[1..];
-        assert_eq!(
-            format!(
-                "{:?}",
-                placed_sheet_kept(&mut keeper, view, state, fewer, &keep)
-            ),
-            format!("{:?}", placed_sheet(state, fewer, &keep)),
-            "kept sheet after one object leaves"
-        );
+        let mut keeper: ShapeKeeper<(u128, Option<Placed>)> = ShapeKeeper::new(1000.0);
+        // Checks the kept plan against the full one, object by object, after the current state.
+        let check =
+            |doc: &Document, keeper: &mut ShapeKeeper<(u128, Option<Placed>)>, label: &str| {
+                let state = doc.state();
+                let objects: Vec<&curva_document::Object> = state
+                    .objects
+                    .iter()
+                    .filter(|o| o.space.is_none())
+                    .map(|o| o.as_ref())
+                    .collect();
+                let full = placed_sheet(state, &objects, &keep);
+                for &wall in &walls {
+                    let index = objects
+                        .iter()
+                        .position(|o| o.id == wall)
+                        .expect("a wall is an object");
+                    assert!(full[index].is_some(), "{label}: wall {wall} has no plan");
+                }
+                let kept = placed_sheet_kept(keeper, view, state, &objects, &keep);
+                for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+                    assert_eq!(
+                        format!("{a:?}"),
+                        format!("{b:?}"),
+                        "{label}: object {index} differs"
+                    );
+                }
+            };
+        check(&doc, &mut keeper, "fresh");
+        check(&doc, &mut keeper, "read again");
+
+        // The second partition moves 500 mm along y.
+        doc.edit_opo(walls[5], |o| {
+            o.inputs.insert(
+                PATH.to_owned(),
+                vec![[0.0, 2500.0, 0.0], [8000.0, 2500.0, 0.0]],
+            );
+        });
+        doc.refresh_history();
+        check(&doc, &mut keeper, "after a partition moves");
     }
 
     #[test]
