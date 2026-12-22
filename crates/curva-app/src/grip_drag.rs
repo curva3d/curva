@@ -121,7 +121,7 @@ pub(crate) fn value_label(
 /// within its limits, and `snap`, when given, takes the value from a snap point under the pointer,
 /// as long as nothing is typed. Returns the value a drag set when it ended with a change: the
 /// caller commits it as one undo step.
-pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
+pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     ui: &egui::Ui,
     painter: &egui::Painter,
     slot: &mut Option<Drag<K>>,

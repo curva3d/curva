@@ -107,6 +107,19 @@ fn grip_frame(doc: &Document, id: u64) -> Option<(Point, [f64; 2], Span)> {
 
 impl Curva {
     /// Draws the sill and head grips of the one selected window, and runs their drags.
+    /// Escape ends a sill or head drag in this pane and keeps the window as it was.
+    fn cancel_sill_drag_on_escape(&mut self, ui: &egui::Ui, pane: usize, id: u64) {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape))
+            && self
+                .frames
+                .sill_drag
+                .as_ref()
+                .is_some_and(|d| d.pane == pane && d.object == id)
+        {
+            self.frames.sill_drag = None;
+        }
+    }
+
     pub(crate) fn paint_sill_head(
         &mut self,
         ui: &egui::Ui,
@@ -122,16 +135,7 @@ impl Curva {
         let Some((base, _u, span)) = grip_frame(&self.doc, id) else {
             return;
         };
-        // Escape ends a drag and keeps the window as it was.
-        if ui.input(|i| i.key_pressed(egui::Key::Escape))
-            && self
-                .frames
-                .sill_drag
-                .as_ref()
-                .is_some_and(|d| d.pane == pane && d.object == id)
-        {
-            self.frames.sill_drag = None;
-        }
+        self.cancel_sill_drag_on_escape(ui, pane, id);
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
