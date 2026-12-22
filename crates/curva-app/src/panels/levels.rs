@@ -11,6 +11,9 @@ enum Change {
     Rename(u64, String),
     Height(u64, f64),
     Delete(u64),
+    Shown(u64, bool),
+    Isolate(u64),
+    ShowAll,
 }
 
 /// The first of `Level 2`, `Level 3`… (as `numbered` words it) that no level has.
@@ -30,13 +33,13 @@ impl Curva {
         let state = self.doc.state();
         let unit = state.unit;
         let current = state.levels.current().map(|l| l.id);
-        let rows: Vec<(u64, String, f64, usize)> = state
+        let rows: Vec<(u64, String, f64, usize, bool)> = state
             .levels
             .highest_first()
             .iter()
             .map(|l| {
                 let walls = self.doc.walls_on_level(l.id).len();
-                (l.id, l.name.clone(), l.elevation, walls)
+                (l.id, l.name.clone(), l.elevation, walls, !l.hidden)
             })
             .collect();
         let mut change = None;
@@ -44,12 +47,31 @@ impl Curva {
             let highest = rows.first().is_some_and(|row| row.0 == id);
             if highest { "highest" } else { "lower" }
         };
-        for (id, name, elevation, walls) in &rows {
+        for (id, name, elevation, walls, shown) in &rows {
             ui.horizontal(|ui| {
                 let dot = ui.radio(current == Some(*id), "");
                 ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
                 if dot.clicked() {
                     change = Some(Change::Current(*id));
+                }
+                let mut shown_now = *shown;
+                let is_current = current == Some(*id);
+                let eye = ui.add_enabled(!is_current, egui::Checkbox::new(&mut shown_now, ""));
+                if is_current {
+                    eye.on_disabled_hover_text(
+                        self.text.render(&Message::new("ui.levels.current_shown")),
+                    );
+                } else if eye
+                    .on_hover_text(self.text.render(&Message::new("ui.levels.show")))
+                    .changed()
+                {
+                    change = Some(Change::Shown(*id, shown_now));
+                }
+                if ui
+                    .small_button(self.text.render(&Message::new("ui.levels.isolate")))
+                    .clicked()
+                {
+                    change = Some(Change::Isolate(*id));
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
@@ -89,11 +111,19 @@ impl Curva {
         } else {
             "ui.levels.add"
         };
-        let add = ui.button(self.text.render(&Message::new(add)));
-        ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
-        if add.clicked() {
-            self.add_level();
-        }
+        ui.horizontal(|ui| {
+            let add = ui.button(self.text.render(&Message::new(add)));
+            ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
+            if add.clicked() {
+                self.add_level();
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.show_all")))
+                .clicked()
+            {
+                change = Some(Change::ShowAll);
+            }
+        });
         if let Some(change) = change {
             self.change_level(change);
         }
@@ -105,6 +135,15 @@ impl Curva {
             match change {
                 Change::Current(id) => {
                     doc.set_current_level(id);
+                }
+                Change::Shown(id, shown) => {
+                    doc.set_level_hidden(id, !shown);
+                }
+                Change::Isolate(id) => {
+                    doc.isolate_level(id);
+                }
+                Change::ShowAll => {
+                    doc.show_all_levels();
                 }
                 Change::Rename(id, name) => {
                     doc.rename_level(id, &name);

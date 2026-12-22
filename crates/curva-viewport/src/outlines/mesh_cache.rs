@@ -142,7 +142,7 @@ impl MeshCache {
         let wanted: Vec<(u64, &curva_kernel::Body)> = state
             .objects
             .iter()
-            .filter(|object| !object.hidden)
+            .filter(|object| state.is_shown(object))
             .filter_map(|object| Some((object.id, object.shape.body()?)))
             .filter(|(id, body)| {
                 self.held
