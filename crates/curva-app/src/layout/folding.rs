@@ -95,6 +95,19 @@ impl Layout {
         layout
     }
 
+    /// The arrangement without what holds only for now: a side the window folded, a panel opened
+    /// from its icon, how many past lines there are.
+    #[must_use]
+    pub fn settled(&self) -> Self {
+        let mut layout = self.clone();
+        for side in [&mut layout.folds.left, &mut layout.folds.right] {
+            side.narrow = false;
+            side.opened = None;
+        }
+        layout.command_lines = PAST_LINES;
+        layout
+    }
+
     /// The arrangement with the panel opened from the strip of `side` back behind its icon.
     fn with_put_back(&self, side: Dock) -> Self {
         let mut layout = self.clone();

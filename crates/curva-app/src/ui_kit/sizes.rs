@@ -190,6 +190,8 @@ pub(crate) const DISPLAY_HEIGHT: f32 = 64.0;
 /// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
 /// was, which left long layer names hard to read (#488).
 pub(crate) const SIDE_WIDTH: f32 = 400.0;
+/// How wide the Layouts panel stands at the left in the Documentation workspace.
+pub(crate) const LAYOUTS_WIDTH: f32 = 360.0;
 /// How wide the Style panel opens.
 pub(crate) const STYLES_WIDTH: f32 = 440.0;
 /// The side column's width in layouts saved before #488, which is taken as never resized.

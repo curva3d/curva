@@ -64,6 +64,7 @@ impl Curva {
 
     /// The File tab's keys, also taken before the command line sees them.
     fn file_keys(&mut self, ctx: &egui::Context) {
+        self.workspace_keys(ctx);
         let keys = &self.settings.keys;
         // The fuller shortcut first: Save As (Ctrl+Shift+S) before Save (Ctrl+S).
         let file_command = ctx.input_mut(|input| {

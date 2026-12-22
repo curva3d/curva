@@ -308,7 +308,7 @@ impl Curva {
         });
     }
 
-    /// Workspaces: for now, back to the standard arrangement.
+    /// Workspaces, which opens the list of them.
     fn workspaces_menu(&mut self, ui: &egui::Ui, places: &places::Places, name: &str) {
         let face = workspaces_face(places.shown.workspaces_name.then_some(name));
         let button = ui_kit::bar_button(
@@ -319,11 +319,7 @@ impl Curva {
             self.about("ui.workspaces"),
         );
         ui_kit::bar_menu(&button, |ui| {
-            let reset = self.text.render(&Message::new("ui.layout.reset"));
-            if ui_kit::menu_item(ui, true, reset, None).clicked() {
-                self.reset_layout();
-                ui.close();
-            }
+            self.workspaces_list(ui);
         });
     }
 

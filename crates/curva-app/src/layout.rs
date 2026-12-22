@@ -350,9 +350,19 @@ impl Layout {
                     .ok()
                     .map(older::Layout::updated)
             })
-            .map(Self::completed)
-            .filter(Self::is_complete)
+            .map(Self::usable)
             .unwrap_or_default()
+    }
+
+    /// This arrangement with any panel it lacks added, or the standard one if it holds one twice.
+    #[must_use]
+    pub fn usable(self) -> Self {
+        let layout = self.completed();
+        if layout.is_complete() {
+            layout
+        } else {
+            Self::default()
+        }
     }
 
     /// Saves the arrangement to `file`. Losing it only loses the arrangement, so a failure is

@@ -145,7 +145,12 @@ pub(crate) fn menu_item(
     if let Some(keys) = keys {
         button = button.shortcut_text(keys);
     }
-    ui.add_enabled(enabled, button)
+    // Its words start where those of a choice do, in a menu with both.
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding.x = CONTROL_PAD;
+        ui.add_enabled(enabled, button)
+    })
+    .inner
 }
 
 /// One of several choices in a menu, marked when it is the one `chosen`.

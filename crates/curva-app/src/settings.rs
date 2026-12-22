@@ -371,7 +371,7 @@ impl Curva {
             .button(self.text.render(&Message::new("ui.layout.reset")))
             .clicked()
         {
-            self.reset_layout();
+            self.reset_workspace();
             self.open_piece(layout::Piece::Settings);
         }
     }

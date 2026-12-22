@@ -37,6 +37,7 @@ mod top_row;
 mod typing;
 mod walls;
 mod windows;
+mod workspaces;
 
 use architecture::*;
 use clipboard::*;
@@ -67,6 +68,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "open-views" => open_views::open_views(),
         "focus" => focus::focus(),
         "folding" => folding::folding(),
+        "workspaces" => workspaces::workspaces(),
         "layers" => layers::layers(),
         "properties" => properties::properties(),
         "side-by-side" => side_by_side::side_by_side(),
@@ -99,7 +101,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
             ));
         }
     })

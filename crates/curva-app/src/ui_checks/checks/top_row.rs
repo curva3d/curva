@@ -74,7 +74,7 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Click(Spot::Noted("top", "workspaces", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("top-workspaces.png"),
-        Step::Click(Spot::Noted("top", "workspaces", 0.0, FIRST), false),
+        Step::Click(Spot::Noted("workspace", "reset", 0.0, 0.0), false),
         Step::Check("T9 Workspaces puts every panel back", panels_back),
     ]
 }

@@ -96,6 +96,7 @@ mod ui_pictures;
 mod updates;
 mod viewports;
 mod wall_edit;
+mod workspaces;
 
 #[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
@@ -206,6 +207,8 @@ struct Curva {
     autosave: Option<recovery::Autosave>,
     /// Where the panels are.
     layout: layout::Layout,
+    /// The arrangements kept under a name.
+    workspaces: workspaces::Workspaces,
     /// The user's settings: theme, glass or solid panels, grid.
     settings: theme::Settings,
     /// A panel whose cross was clicked, while asking whether to close it.
@@ -303,6 +306,7 @@ impl Curva {
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
+            workspaces: kept(workspaces::file(), benchmark, workspaces::Workspaces::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
@@ -480,6 +484,13 @@ impl Curva {
         self.close_prompt(ui);
     }
 
+    /// What is asked over the window about the model's unit, a workspace or a closed panel.
+    fn questions(&mut self, ctx: &egui::Context) {
+        self.unit_question(ctx);
+        self.workspace_question(ctx);
+        self.close_question(ctx);
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
@@ -512,8 +523,7 @@ impl Curva {
         self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
-        self.unit_question(ui.ctx());
-        self.close_question(ui.ctx());
+        self.questions(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
             autosave.tick(&self.doc, std::time::Instant::now());
         }
