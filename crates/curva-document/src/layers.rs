@@ -200,6 +200,7 @@ impl Document {
 
     /// Sets how thick some objects are drawn.
     pub fn set_print_width(&mut self, ids: &[u64], width: crate::PrintWidth) {
+        let ids_set = crate::id_set(ids);
         let width = match width {
             crate::PrintWidth::Millimetres(mm) => {
                 crate::PrintWidth::Millimetres(crate::PrintWidth::clamped(mm))
@@ -207,7 +208,7 @@ impl Document {
             other => other,
         };
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if ids_set.contains(&object.id) {
                 std::sync::Arc::make_mut(object).print_width = width;
             }
         }
