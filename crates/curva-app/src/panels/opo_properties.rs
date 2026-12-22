@@ -6,11 +6,15 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
-use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::wall_types::{
+    total_thickness, wall_type_layers, wall_type_values, wall_types,
+};
+use curva_architecture::walls::{Alignment, WALL_TYPE, WallSettings};
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Document;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
-use serde_json::Value;
+use curva_document::opo::{OpoObject, StyleRef};
+use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
@@ -107,8 +111,14 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        if opo.opo_type == WALL_TYPE {
+            self.selected_wall_rows(ui, id, opo);
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if opo.opo_type == WALL_TYPE && WALL_ROW_PARAMETERS.contains(&parameter.name.as_str()) {
+                continue;
+            }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
                 continue;
             }
@@ -315,6 +325,155 @@ impl Curva {
     }
 }
 
+/// The wall settings a selected wall shows above OPO's list, which leaves them out.
+const WALL_ROW_PARAMETERS: [&str; 4] = [
+    "unconnected_height",
+    "location_line",
+    "top_mode",
+    "base_offset",
+];
+
+/// Sets a wall's style, as the wall command does: the style's values, with the wall's own height,
+/// alignment and base offset kept on top. One undo step.
+pub(crate) fn set_wall_style(doc: &mut Document, id: u64, name: &str) -> bool {
+    let Some(values) = wall_type_values(name) else {
+        return false;
+    };
+    let name = name.to_owned();
+    doc.edit_opo(id, |wall| {
+        let settings = WallSettings::from_values(&wall.values);
+        for (key, value) in values {
+            wall.values.insert(key, value);
+        }
+        wall.values.extend(settings.values());
+        wall.style = Some(StyleRef { name, size: None });
+    });
+    true
+}
+
+/// Sets a wall's height in millimetres, keeping its alignment. One undo step.
+pub(crate) fn set_wall_height(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        let mut settings = WallSettings::from_values(&wall.values);
+        settings.height = mm;
+        wall.values.extend(settings.values());
+    });
+    true
+}
+
+/// Sets a wall's alignment, keeping its height. One undo step.
+pub(crate) fn set_wall_alignment(doc: &mut Document, id: u64, alignment: Alignment) -> bool {
+    doc.edit_opo(id, |wall| {
+        let mut settings = WallSettings::from_values(&wall.values);
+        settings.alignment = alignment;
+        wall.values.extend(settings.values());
+    });
+    true
+}
+
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
+
+impl Curva {
+    /// The rows of a selected wall, in the wall command's order: Style, Total thickness, Height,
+    /// Alignment and Base offset. Each change is one undo step. Flip is the command's geometry, so
+    /// it is not here yet.
+    pub(crate) fn selected_wall_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let settings = WallSettings::from_values(&opo.values);
+        let style = opo.style.as_ref().map(|s| s.name.clone());
+        let style_text = style.clone().unwrap_or_else(|| "—".to_owned());
+        let thickness = style.as_deref().and_then(wall_type_layers).map_or_else(
+            || "—".to_owned(),
+            |layers| format!("{:.0} mm", total_thickness(&layers) * 1000.0),
+        );
+        let by_level = set_by_level(&self.doc.state().levels, opo, "unconnected_height");
+        let mut height = settings.height;
+        let mut offset = opo
+            .values
+            .get("base_offset")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            * 1000.0;
+        let (mut height_changed, mut offset_changed) = (false, false);
+        let mut style_pick = None;
+        let mut alignment_pick = None;
+        let current = settings.alignment;
+
+        egui::Grid::new(("selected wall rows", id)).show(ui, |ui| {
+            ui.label("Style");
+            ui_kit::dropdown(ui, "selected wall style", style_text.as_str(), |ui| {
+                for wall in wall_types() {
+                    let on = wall.name == style_text;
+                    if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
+                        style_pick = Some(wall.name);
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label("Total thickness");
+            let hint = match &style {
+                Some(name) => format!("Set by the layers of the style {name}."),
+                None => "The wall's own layers set it.".to_owned(),
+            };
+            ui.label(thickness.as_str()).on_hover_text(hint);
+            ui.end_row();
+
+            ui.label("Height");
+            if by_level {
+                ui.label("Set by the level above");
+            } else {
+                let drag = egui::DragValue::new(&mut height)
+                    .speed(10.0)
+                    .range(0.0..=f64::MAX)
+                    .suffix(" mm");
+                height_changed = ui.add(drag).changed();
+            }
+            ui.end_row();
+
+            ui.label("Alignment");
+            ui_kit::dropdown(ui, "selected wall alignment", current.name(), |ui| {
+                for alignment in Alignment::ALL {
+                    if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
+                        alignment_pick = Some(alignment);
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label("Base offset");
+            let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
+            offset_changed = ui.add(drag).changed();
+            ui.end_row();
+        });
+
+        if let Some(name) = style_pick {
+            set_wall_style(&mut self.doc, id, &name);
+        }
+        if let Some(alignment) = alignment_pick {
+            set_wall_alignment(&mut self.doc, id, alignment);
+        }
+        if height_changed {
+            set_wall_height(&mut self.doc, id, height);
+        }
+        if offset_changed {
+            set_wall_base_offset(&mut self.doc, id, offset);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::set_by_level;
@@ -347,5 +506,69 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+}
+
+#[cfg(test)]
+mod selected_wall_tests {
+    use super::*;
+    use curva_document::opo::PATH;
+
+    fn wall(doc: &mut Document) -> u64 {
+        let mut wall =
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+        wall.values
+            .insert("unconnected_height".to_owned(), json!(2.8));
+        wall.values
+            .insert("location_line".to_owned(), json!("core_centre"));
+        doc.add_opo(wall)
+    }
+
+    fn settings_of(doc: &Document, id: u64) -> WallSettings {
+        WallSettings::from_values(&doc.opo_object(id).expect("a wall").values)
+    }
+
+    #[test]
+    fn a_new_height_keeps_the_alignment() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        let before = settings_of(&doc, id).alignment;
+        assert!(set_wall_height(&mut doc, id, 3000.0));
+        let after = settings_of(&doc, id);
+        assert!((after.height - 3000.0).abs() < 1e-6);
+        assert_eq!(after.alignment, before);
+    }
+
+    #[test]
+    fn a_new_alignment_keeps_the_height() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        assert!(set_wall_alignment(&mut doc, id, Alignment::ALL[0]));
+        assert!((settings_of(&doc, id).height - 2800.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_style_keeps_the_height_and_is_one_undo_step() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        let name = wall_types()[0].name.clone();
+        assert!(set_wall_style(&mut doc, id, &name));
+        let object = doc.opo_object(id).expect("a wall");
+        assert_eq!(
+            object.style.as_ref().map(|s| s.name.as_str()),
+            Some(name.as_str())
+        );
+        assert!((settings_of(&doc, id).height - 2800.0).abs() < 1e-6);
+        doc.undo();
+        assert!(doc.opo_object(id).expect("a wall").style.is_none());
+    }
+
+    #[test]
+    fn a_base_offset_is_stored_in_metres() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        assert!(set_wall_base_offset(&mut doc, id, 250.0));
+        let stored = doc.opo_object(id).expect("a wall").values["base_offset"].as_f64();
+        assert_eq!(stored, Some(0.25));
     }
 }
