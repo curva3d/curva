@@ -167,7 +167,9 @@ impl Styles {
     /// The style of `kind` with `name`, if there is one.
     #[must_use]
     pub fn get(&self, kind: Kind, name: &str) -> Option<&Style> {
-        self.styles.iter().find(|s| s.kind == kind && s.name == name)
+        self.styles
+            .iter()
+            .find(|s| s.kind == kind && s.name == name)
     }
 
     fn index(&self, kind: Kind, name: &str) -> Result<usize, Error> {
@@ -248,7 +250,12 @@ impl Styles {
     /// # Errors
     ///
     /// When the style does not exist, it holds sizes, or the layers are empty or not positive.
-    pub fn set_layers(&mut self, kind: Kind, name: &str, layers: Vec<WallLayer>) -> Result<(), Error> {
+    pub fn set_layers(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        layers: Vec<WallLayer>,
+    ) -> Result<(), Error> {
         let at = self.index(kind, name)?;
         if !kind.holds_layers() {
             return Err(Error::HoldsSizes(name.to_owned()));
@@ -288,7 +295,13 @@ impl Styles {
     /// # Errors
     ///
     /// When the style or the size does not exist, the style holds layers, or `to` is taken.
-    pub fn rename_size(&mut self, kind: Kind, name: &str, from: &str, to: &str) -> Result<(), Error> {
+    pub fn rename_size(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<(), Error> {
         let sizes = self.sizes_mut(kind, name)?;
         if from != to && sizes.iter().any(|s| s.name == to) {
             return Err(Error::SizeNameTaken(to.to_owned()));
@@ -352,10 +365,12 @@ impl Styles {
         let Some(size_name) = &choice.named else {
             return (choice.width, choice.height);
         };
-        let found = self.get(kind, &choice.style).and_then(|style| match &style.content {
-            Content::Sizes(sizes) => sizes.iter().find(|s| &s.name == size_name),
-            Content::Layers(_) => None,
-        });
+        let found = self
+            .get(kind, &choice.style)
+            .and_then(|style| match &style.content {
+                Content::Sizes(sizes) => sizes.iter().find(|s| &s.name == size_name),
+                Content::Layers(_) => None,
+            });
         found.map_or((choice.width, choice.height), |s| (s.width, s.height))
     }
 
@@ -458,7 +473,11 @@ mod tests {
     fn column_styles() -> Styles {
         let mut styles = Styles::new();
         styles
-            .create(Kind::Column, "Concrete", sizes(size("300 x 300", 300.0, 300.0)))
+            .create(
+                Kind::Column,
+                "Concrete",
+                sizes(size("300 x 300", 300.0, 300.0)),
+            )
             .expect("created");
         styles
     }
@@ -473,7 +492,10 @@ mod tests {
     #[test]
     fn a_style_starts_with_its_first_size() {
         let styles = column_styles();
-        assert_eq!(sizes_of(&styles, Kind::Column, "Concrete"), vec![size("300 x 300", 300.0, 300.0)]);
+        assert_eq!(
+            sizes_of(&styles, Kind::Column, "Concrete"),
+            vec![size("300 x 300", 300.0, 300.0)]
+        );
     }
 
     #[test]
@@ -505,7 +527,11 @@ mod tests {
             styles.create(Kind::Column, "Concrete", sizes(size("A", 1.0, 1.0))),
             Err(Error::NameTaken("Concrete".into()))
         );
-        assert!(styles.create(Kind::Beam, "Concrete", sizes(size("B", 1.0, 1.0))).is_ok());
+        assert!(
+            styles
+                .create(Kind::Beam, "Concrete", sizes(size("B", 1.0, 1.0)))
+                .is_ok()
+        );
     }
 
     #[test]
@@ -527,7 +553,10 @@ mod tests {
             .set_size_numbers(Kind::Column, "Concrete", "Small", 320.0, 320.0)
             .expect("changed");
         let only = &sizes_of(&styles, Kind::Column, "Concrete")[0];
-        assert_eq!((only.name.as_str(), only.width, only.height), ("Small", 320.0, 320.0));
+        assert_eq!(
+            (only.name.as_str(), only.width, only.height),
+            ("Small", 320.0, 320.0)
+        );
     }
 
     #[test]
@@ -617,7 +646,10 @@ mod tests {
         styles.rescale(1000.0, false);
         assert_eq!(sizes_of(&styles, Kind::Column, "Concrete")[0].width, 300.0);
         styles.rescale(1000.0, true);
-        assert_eq!(sizes_of(&styles, Kind::Column, "Concrete")[0].width, 300_000.0);
+        assert_eq!(
+            sizes_of(&styles, Kind::Column, "Concrete")[0].width,
+            300_000.0
+        );
     }
 
     #[test]
@@ -633,13 +665,20 @@ mod tests {
     fn a_wall_style_holds_layers_and_not_sizes() {
         let mut styles = Styles::new();
         styles
-            .create(Kind::Wall, "Concrete 200", Content::Layers(vec![layer(0.2, true)]))
+            .create(
+                Kind::Wall,
+                "Concrete 200",
+                Content::Layers(vec![layer(0.2, true)]),
+            )
             .expect("created");
         assert_eq!(
             styles.add_size(Kind::Wall, "Concrete 200", size("A", 1.0, 1.0)),
             Err(Error::HoldsLayers("Concrete 200".into()))
         );
-        assert_eq!(styles.layers_thickness(Kind::Wall, "Concrete 200"), Some(0.2));
+        assert_eq!(
+            styles.layers_thickness(Kind::Wall, "Concrete 200"),
+            Some(0.2)
+        );
     }
 
     #[test]
@@ -650,7 +689,11 @@ mod tests {
             Err(Error::HoldsSizes("Concrete".into()))
         );
         assert_eq!(
-            styles.create(Kind::Column, "Layered", Content::Layers(vec![layer(0.2, true)])),
+            styles.create(
+                Kind::Column,
+                "Layered",
+                Content::Layers(vec![layer(0.2, true)])
+            ),
             Err(Error::HoldsSizes("Layered".into()))
         );
     }
@@ -659,12 +702,27 @@ mod tests {
     fn a_wall_layer_style_changes_its_layers_for_every_user() {
         let mut styles = Styles::new();
         styles
-            .create(Kind::Slab, "Slab 200", Content::Layers(vec![layer(0.2, true)]))
+            .create(
+                Kind::Slab,
+                "Slab 200",
+                Content::Layers(vec![layer(0.2, true)]),
+            )
             .expect("created");
         styles
-            .set_layers(Kind::Slab, "Slab 200", vec![layer(0.1, true), layer(0.05, false)])
+            .set_layers(
+                Kind::Slab,
+                "Slab 200",
+                vec![layer(0.1, true), layer(0.05, false)],
+            )
             .expect("changed");
-        assert!((styles.layers_thickness(Kind::Slab, "Slab 200").expect("layers") - 0.15).abs() < 1e-12);
+        assert!(
+            (styles
+                .layers_thickness(Kind::Slab, "Slab 200")
+                .expect("layers")
+                - 0.15)
+                .abs()
+                < 1e-12
+        );
     }
 
     #[test]
@@ -696,12 +754,16 @@ mod tests {
         styles
             .create(Kind::Wall, "Wall", Content::Layers(vec![layer(0.2, true)]))
             .expect("created");
-        styles.duplicate(Kind::Wall, "Wall", "Wall copy").expect("duplicated");
+        styles
+            .duplicate(Kind::Wall, "Wall", "Wall copy")
+            .expect("duplicated");
         assert_eq!(
             styles.delete(Kind::Wall, "Wall", 1),
             Err(Error::InUse("Wall".into()))
         );
-        styles.rename(Kind::Wall, "Wall copy", "Brick").expect("renamed");
+        styles
+            .rename(Kind::Wall, "Wall copy", "Brick")
+            .expect("renamed");
         assert!(styles.get(Kind::Wall, "Brick").is_some());
     }
 }
