@@ -83,11 +83,14 @@ impl Refresh {
     }
 }
 
-/// What the member `object` must change to follow `record`, its style, for `kind`.
+/// What the member `object` must change to follow `record`, its style, for `kind`. `previous` is the
+/// style before the change, when there is one: a member's width and depth follow only where they
+/// still hold what that style gave them, so a typed one stays. Without it, all follow.
 fn refresh_of(
     kind: &str,
     styles: &[ObjectStyle],
     record: &ObjectStyle,
+    previous: Option<&ObjectStyle>,
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
@@ -102,10 +105,27 @@ fn refresh_of(
             Some(size) => {
                 let width = json!(size.width / crate::convert::MM);
                 let depth = json!(size.height / crate::convert::MM);
-                if object.values.get("width") != Some(&width) {
+                // None: no earlier style, so all follow. Some(None): the earlier style had no such
+                // size, so the member's numbers are its own. Otherwise a number follows where the
+                // member still holds the earlier style's.
+                let earlier = previous.map(|prev| {
+                    prev.sizes
+                        .iter()
+                        .find(|z| z.name == size_name)
+                        .map(|z| (z.width, z.height))
+                });
+                let follows = |key: &str| match earlier {
+                    None => true,
+                    Some(None) => false,
+                    Some(Some((was_width, was_depth))) => {
+                        let was = if key == "width" { was_width } else { was_depth };
+                        object.values.get(key) == Some(&json!(was / crate::convert::MM))
+                    }
+                };
+                if follows("width") && object.values.get("width") != Some(&width) {
                     refresh.values.push(("width".to_owned(), width));
                 }
-                if object.values.get("depth") != Some(&depth) {
+                if follows("depth") && object.values.get("depth") != Some(&depth) {
                     refresh.values.push(("depth".to_owned(), depth));
                 }
                 for (key, value) in crate::members::taken_from_style(record, Some(size)) {
@@ -145,6 +165,36 @@ fn refresh_of(
 /// the style no longer has turns to `Other`, with the numbers it had. A member on `Other` from the
 /// start keeps its own numbers. Returns how many members were changed.
 pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
+    refresh_all(doc, style, None)
+}
+
+/// Changes the style of `kind` named `name` with `change`, and every member of it follows at once.
+/// A member's width and depth follow only where they still hold what the style gave them before
+/// `change`, so a typed one stays. The caller records the change once, so one undo takes the style
+/// and every member back. Returns false when there is no such style.
+pub fn change_style(
+    doc: &mut Document,
+    kind: &str,
+    name: &str,
+    change: impl FnOnce(&mut ObjectStyle),
+) -> bool {
+    let Some(previous) = doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)
+        .cloned()
+    else {
+        return false;
+    };
+    if !doc.edit_object_style(kind, name, change) {
+        return false;
+    }
+    refresh_all(doc, name, Some(&previous));
+    true
+}
+
+/// Refreshes every member of `style`, from the style as it is now, and from `previous` when given.
+fn refresh_all(doc: &mut Document, style: &str, previous: Option<&ObjectStyle>) -> usize {
     let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
     let mut changed = 0;
     for id in ids {
@@ -164,7 +214,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         let Some(record) = styles.iter().find(|s| s.kind == kind && s.name == style) else {
             continue;
         };
-        let refresh = refresh_of(kind, styles, record, object);
+        let refresh = refresh_of(kind, styles, record, previous, object);
         if refresh.is_empty() {
             continue;
         }
