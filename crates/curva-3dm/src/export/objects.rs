@@ -41,6 +41,19 @@ impl Out {
         let sheet = o
             .space
             .and_then(|id| t.state.layouts.iter().find(|l| l.id == id));
+        // A saved view's own cut is not written yet: say so, once, rather than drop it silently.
+        if t.state.clipping_planes.iter().any(|c| {
+            c.frame == o.id
+                && c.views
+                    .iter()
+                    .any(|v| matches!(v, curva_document::clipping::ClipView::View(_)))
+        }) {
+            let note = "a saved view's own cut is not written to the .3dm file yet; \
+                the clipping planes keep the other views they cut";
+            if !self.report.notes.iter().any(|n| n == note) {
+                self.report.notes.push(note.to_string());
+            }
+        }
         let geometry = match self.geometry(t, o, sheet) {
             Ok(g) => g,
             Err(why) => {
