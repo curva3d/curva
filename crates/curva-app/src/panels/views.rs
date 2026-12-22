@@ -6,6 +6,8 @@ use crate::*;
 use curva_document::Grouping;
 use eframe::egui;
 
+mod clone_change;
+
 /// The Views panel's own state: what the search box holds.
 #[derive(Default)]
 pub(crate) struct ViewsUi {
@@ -20,6 +22,10 @@ pub(crate) struct ViewsUi {
     pub(crate) template: String,
     /// The folder the copies go in.
     pub(crate) folder: String,
+    /// The clone folder whose set-up and levels are being changed, by its name.
+    pub(crate) clone_change: Option<String>,
+    /// Each level of that folder, its name, and whether the change keeps it.
+    pub(crate) clone_levels: Vec<(u64, String, bool)>,
 }
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
@@ -101,6 +107,7 @@ impl Curva {
         self.ask_delete(ui);
         self.plan_question(ui);
         self.clone_controls(ui);
+        self.clone_change_form(ui);
         if !search.is_empty()
             && self
                 .doc
