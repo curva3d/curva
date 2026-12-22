@@ -93,7 +93,11 @@ impl TitleBlock {
         let per_mm = 1.0 / layout.unit.millimetres();
         // Paper units per block unit, and the border's margins in paper units.
         let k = if ansi { 6.25 * 25.4 / WIDE } else { 1.0 } * per_mm;
-        let (left, other) = if ansi { (12.7, 12.7) } else { (20.0, 10.0) };
+        let (left, other) = if ansi {
+            (12.7, 12.7)
+        } else {
+            margins_of(layout).unwrap_or((20.0, 10.0))
+        };
         let [w, h] = layout.size;
         let (left, other) = (left * per_mm, other * per_mm);
         // The block's lower left corner, in the border's lower right corner.
@@ -120,7 +124,8 @@ impl TitleBlock {
         };
         let words = Translations::english();
         let say = |key: &'static str| words.render(&Message::new(key));
-        let texts = cell_texts(&cells(scale, date), &text, &say);
+        let number = layout.number().map(str::to_owned);
+        let texts = cell_texts(&cells(scale, date, number.as_deref()), &text, &say);
         let table = Table {
             at: text(String::new(), 0.0, TALL, 2.5),
             kind: TableKind::Revisions(layout.id),
@@ -313,8 +318,24 @@ fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Opti
         .map(|(frame, _)| frame)
 }
 
+/// The left and top margins, in millimetres, a sheet's template gave it: its `Margins` user text,
+/// left, top, right and bottom, as the standard templates write it. `None` when there is none, or
+/// it does not read, so the ISO 5457 margins are used.
+fn margins_of(layout: &curva_document::layouts::Layout) -> Option<(f64, f64)> {
+    let values: Vec<f64> = layout
+        .user_text
+        .get("Margins")?
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    match values.as_slice() {
+        &[left, top, _, _] => Some((left, top)),
+        _ => None,
+    }
+}
+
 /// The block's cells: where each lies, its label, and the field that fills it.
-fn cells(scale: String, date: &str) -> [Cell; 9] {
+fn cells(scale: String, date: &str, number: Option<&str>) -> [Cell; 9] {
     [
         Cell {
             low: [0.0, 27.0],
@@ -369,7 +390,11 @@ fn cells(scale: String, date: &str) -> [Cell; 9] {
             low: [110.0, 0.0],
             high: [145.0, 9.0],
             label: "titleblock.sheet",
-            value: "%<PageNumber()>% / %<NumPages()>%".to_owned(),
+            // The sheet's own number when it has one, else its place in the set.
+            value: number.map_or_else(
+                || "%<PageNumber()>% / %<NumPages()>%".to_owned(),
+                str::to_owned,
+            ),
             height: 2.5,
         },
         Cell {

@@ -10,6 +10,9 @@ use super::layouts::{Layout, paper_size};
 /// The user text key that marks a layout as a template.
 pub const TEMPLATE: &str = "Template";
 
+/// The user text key that holds a sheet's margins in millimetres: left, top, right, bottom.
+pub const MARGINS: &str = "Margins";
+
 /// The margins ISO 5457 gives a sheet, in millimetres: 20 on the left, 10 on the other sides.
 pub const ISO_MARGINS_MM: [f64; 4] = [20.0, 10.0, 10.0, 10.0];
 
@@ -109,7 +112,14 @@ impl Document {
         name: String,
     ) -> Option<u64> {
         let paper = paper_size(template.paper)?;
-        Some(self.add_layout(name, paper, template.landscape))
+        let sheet = self.add_layout(name, paper, template.landscape);
+        let [left, top, right, bottom] = template.margins_mm;
+        if let Some(found) = self.state.layouts.iter_mut().find(|l| l.id == sheet) {
+            found
+                .user_text
+                .insert(MARGINS.to_owned(), format!("{left} {top} {right} {bottom}"));
+        }
+        Some(sheet)
     }
 }
 
@@ -171,5 +181,6 @@ mod tests {
             .new_layout_from_standard(all[7], "A3 sheet".to_owned())
             .unwrap();
         assert_eq!(doc.layout(sheet).unwrap().size, [420.0, 297.0]);
+        assert_eq!(doc.layout(sheet).unwrap().user_text[MARGINS], "20 10 10 10");
     }
 }
