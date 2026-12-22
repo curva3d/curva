@@ -13,7 +13,7 @@ rhino_round_trip_set -- --nocapture`. Units: millimetres for every file.
 | SubD (cube cage) | Solids (green) | cage 1000 mm cube at x 5000 to 6000; cage volume 1 000 000 000 mm³ (the smooth limit is smaller) |
 | Line | Notes (blue) | (0,-2000,0) to (1000,-2000,0): 1000 mm |
 | Arc | Notes (blue) | centre (2000,-2000), radius 1000, a quarter turn: about 1571 mm |
-| Spline | Notes (blue) | through (4000,-2000), (4500,-1500), (5000,-2000), (5500,-1200): open, about 1 700 mm (check in Rhino) |
+| Spline | Notes (blue) | through (4000,-2000), (4500,-1500), (5000,-2000), (5500,-1200): open, longer than its chords: about 2 360 mm for the chords alone, so the curve is 2 400 mm or more (check in Rhino) |
 | Block "Pin" | Notes (blue) | a circle of radius 100 and a line of 300; placed twice at (-4000,4000) and (-4000,5000) |
 | Block "Post" | Notes (blue) | a line of 400 and a Pin nested inside it; placed once at the origin |
 | Hatch | Notes (blue) | ANSI31, scale 1, square 1000 at (7000,0) |
