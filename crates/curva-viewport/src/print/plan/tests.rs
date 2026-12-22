@@ -677,6 +677,109 @@ fn the_l_t_and_butt_joints_keep_what_a_full_run_gives() {
     }
 }
 
+/// Builds each rectangle from its own `rect` input, found by its id; one with a `noplan` input gets
+/// no plan. Built by id, so moving one rebuilds only that one.
+fn counted_rects(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    objects
+        .iter()
+        .map(|&object| {
+            let found = doc.opo_object(object).unwrap();
+            let [x0, y0, _] = found.inputs["rect"][0];
+            let [x1, y1, _] = found.inputs["rect"][1];
+            let plan = if found.inputs.contains_key("noplan") {
+                None
+            } else {
+                Some(PlanData {
+                    hatches: vec![PlanHatch {
+                        loops: vec![
+                            Curve::polyline(
+                                vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+                                true,
+                            )
+                            .unwrap(),
+                        ],
+                        layer: 0,
+                        level: Level::Medium,
+                        hatch: HatchDef {
+                            material: "plaster".to_owned(),
+                            spec: Some(HatchSpec::Solid {
+                                colour: "#ffffff".to_owned(),
+                            }),
+                        },
+                    }],
+                    ..PlanData::default()
+                })
+            };
+            Rebuilt {
+                object,
+                key: format!("counted {object} {x0} {y0} {x1} {y1}"),
+                shapes: Some(Vec::new()),
+                plan,
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Makes the kept sheet of 2,000 touching rectangles, some without a plan, and counts what it makes
+/// again: each planned object once at a first fill, none on a second read, and after one moves, the
+/// moved one with the objects near it, not all of them.
+#[test]
+fn a_kept_sheet_remakes_only_what_a_change_reaches() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    for index in 0..2000 {
+        let (x0, y0) = ((index % 50) as f64 * 1000.0, (index / 50) as f64 * 1000.0);
+        let mut object = OpoObject::new("wall")
+            .with_input("rect", vec![[x0, y0, 0.0], [x0 + 1000.0, y0 + 1000.0, 0.0]]);
+        if index % 7 == 3 {
+            object = object.with_input("noplan", vec![[0.0, 0.0, 0.0]]);
+        }
+        doc.add_opo(object);
+    }
+    doc.refresh_history();
+    let planned = (0..2000).filter(|index| index % 7 != 3).count();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+
+    let check = |doc: &Document, keeper: &mut ShapeKeeper<(u128, Option<Placed>)>| {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        MADE.with(|made| made.set(0));
+        let kept = placed_sheet_kept(keeper, view, state, &objects, &keep);
+        let made = MADE.with(std::cell::Cell::get);
+        let full = placed_sheet(state, &objects, &keep);
+        for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
+        }
+        made
+    };
+    assert_eq!(
+        check(&doc, &mut keeper),
+        planned,
+        "a first fill makes each planned object once"
+    );
+    assert_eq!(check(&doc, &mut keeper), 0, "a second read makes none");
+
+    // The object at index 1000 moves 100 mm along x: it stays in its cell and still touches its
+    // neighbours, so the joints around it change.
+    let moved = ids[1000];
+    doc.edit_opo(moved, |o| {
+        o.inputs.insert(
+            "rect".to_owned(),
+            vec![[100.0, 20_000.0, 0.0], [1100.0, 21_000.0, 0.0]],
+        );
+    });
+    doc.refresh_history();
+    let made = check(&doc, &mut keeper);
+    assert!(
+        (1..=20).contains(&made),
+        "a move remade {made} objects; expected the moved one and its neighbours"
+    );
+}
+
 /// The kept sheet gives what the whole sheet gives: built fresh, read again without a change, and
 /// after an object leaves the sheet. Compared by their debug text, since the placed plans hold curves.
 #[test]

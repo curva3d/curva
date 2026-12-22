@@ -96,10 +96,18 @@ fn plan_box(parts: Option<&Parts>) -> Box2 {
     [lo, hi]
 }
 
+/// How many objects the kept sheet made again, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
-/// is used while it is up to date. A stale one is made again from the objects near it, which gives
-/// what `placed_sheet` gives on the whole sheet: the store's neighbour rule is what makes that so, and
-/// the tests check it. `keeper`'s cell size is the caller's choice, in the model's units.
+/// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
+/// gives no lines and no joint, so its result is `None`. The stale results are made again together,
+/// from the objects near any of them, which gives what `placed_sheet` gives on the whole sheet: the
+/// store's neighbour rule is what makes that so, and the tests check it. `keeper`'s cell size is the
+/// caller's choice, in the model's units.
 #[must_use]
 pub fn placed_sheet_kept(
     keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
@@ -115,46 +123,74 @@ pub fn placed_sheet_kept(
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
     let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
-    let present: Vec<u64> = objects.iter().map(|object| object.id).collect();
+    let index: std::collections::HashMap<u64, usize> = objects
+        .iter()
+        .enumerate()
+        .map(|(i, object)| (object.id, i))
+        .collect();
+    // An object that left the sheet, or lost its plan, leaves the store.
     for id in keeper.shown() {
-        if keeper.footprint_of(view, id).is_some() && !present.contains(&id) {
+        let planned = index.get(&id).is_some_and(|&i| parts[i].is_some());
+        if !planned && keeper.footprint_of(view, id).is_some() {
             keeper.set(view, id, None);
         }
     }
-    for (index, (object, part)) in objects.iter().zip(&parts).enumerate() {
-        let footprint = Footprint::plan(plan_box(part.as_ref()));
+    for (i, object) in objects.iter().enumerate() {
+        let Some(part) = &parts[i] else {
+            continue;
+        };
+        let footprint = Footprint::plan(plan_box(Some(part)));
         let moved = keeper.footprint_of(view, object.id) != Some(footprint);
         let restyled = keeper
             .kept(view, object.id)
-            .is_some_and(|(seen, _)| *seen != prints[index]);
+            .is_some_and(|(seen, _)| *seen != prints[i]);
         if moved || restyled {
             // Leaving and rejoining the sheet changes the object and the neighbours it meets.
             keeper.set(view, object.id, None);
             keeper.set(view, object.id, Some(footprint));
         }
     }
-    for (index, object) in objects.iter().enumerate() {
-        let fresh = keeper
-            .get(view, object.id)
-            .is_some_and(|(seen, _)| *seen == prints[index]);
-        if !fresh {
-            let near = keeper.neighbours(view, object.id);
-            let subset: Vec<&Object> = objects
-                .iter()
-                .filter(|other| near.contains(&other.id))
-                .copied()
-                .collect();
-            let made = placed_sheet(state, &subset, compare);
-            let at = subset
-                .iter()
-                .position(|other| other.id == object.id)
-                .expect("an object is among its own neighbours");
-            keeper.put(view, object.id, (prints[index], made[at].clone()));
+    let stale: Vec<usize> = (0..objects.len())
+        .filter(|&i| parts[i].is_some())
+        .filter(|&i| {
+            !keeper
+                .get(view, objects[i].id)
+                .is_some_and(|(seen, _)| *seen == prints[i])
+        })
+        .collect();
+    #[cfg(test)]
+    MADE.with(|made| made.set(made.get() + stale.len()));
+    if !stale.is_empty() {
+        // The stale objects and every object near one of them, made in one run, in sheet order.
+        let mut needed = vec![false; objects.len()];
+        for &i in &stale {
+            needed[i] = true;
+            for id in keeper.neighbours(view, objects[i].id) {
+                if let Some(&j) = index.get(&id) {
+                    needed[j] = true;
+                }
+            }
+        }
+        let mut slot = vec![0; objects.len()];
+        let mut subset: Vec<&Object> = Vec::new();
+        for (i, object) in objects.iter().enumerate() {
+            if needed[i] {
+                slot[i] = subset.len();
+                subset.push(*object);
+            }
+        }
+        let made = placed_sheet(state, &subset, compare);
+        for &i in &stale {
+            keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
         }
     }
     objects
         .iter()
-        .map(|object| {
+        .enumerate()
+        .map(|(i, object)| {
+            if parts[i].is_none() {
+                return None;
+            }
             keeper
                 .get(view, object.id)
                 .and_then(|(_, placed)| placed.clone())
