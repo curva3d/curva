@@ -53,6 +53,35 @@ pub enum Recipe {
         /// record keeps.
         inputs: Vec<LoftInput>,
     },
+    /// A recipe of a maker this build does not know, kept exactly as it was read so that the
+    /// file saves back unchanged (#general record). It is never made or followed.
+    Unknown(serde_json::Value),
+}
+
+/// Reads a stored recipe. One this build cannot read is kept as it was written.
+pub(crate) fn read_recipe(value: serde_json::Value) -> Recipe {
+    match serde_json::from_value::<Recipe>(value.clone()) {
+        Ok(Recipe::Unknown(_)) | Err(_) => Recipe::Unknown(value),
+        Ok(recipe) => recipe,
+    }
+}
+
+/// Stores an optional recipe: an unknown one is written back as it was read.
+pub(crate) fn serialize_optional<S: serde::Serializer>(
+    recipe: &Option<Recipe>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match recipe {
+        Some(Recipe::Unknown(value)) => value.serialize(serializer),
+        other => other.serialize(serializer),
+    }
+}
+
+/// Reads an optional recipe, keeping any this build does not know.
+pub(crate) fn deserialize_optional<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Recipe>, D::Error> {
+    Ok(Option::<serde_json::Value>::deserialize(deserializer)?.map(read_recipe))
 }
 
 /// One input of a loft: a curve object still in the model, or the record's own copy of a curve
@@ -76,6 +105,7 @@ impl Recipe {
                 vec![LoftInput::Linked(*source)]
             }
             Self::Loft { inputs } => inputs.clone(),
+            Self::Unknown(_) => Vec::new(),
         }
     }
 
@@ -96,6 +126,7 @@ impl Recipe {
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             Self::MeshOf { .. } => source.body().is_some(),
+            Self::Unknown(_) => false,
         }
     }
 
@@ -152,6 +183,7 @@ impl Recipe {
                 let made = body.mesh_with(chord, Some(angle)).ok()?;
                 Some(Shape::Mesh(curva_mesh::Mesh::from_body_mesh(&made)))
             }
+            Self::Unknown(_) => None,
         }
     }
 }
@@ -456,6 +488,46 @@ impl Document {
                     Some(recipe.with_inputs(inputs));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod record_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[derive(Serialize, Deserialize)]
+    struct Holder(
+        #[serde(
+            default,
+            serialize_with = "serialize_optional",
+            deserialize_with = "deserialize_optional"
+        )]
+        Option<Recipe>,
+    );
+
+    #[test]
+    fn a_recipe_of_an_unknown_maker_is_kept_as_it_was_written() {
+        let written = json!({"Gear": {"teeth": 12, "module": 2.5, "later": [1, 2]}});
+        let holder: Holder = serde_json::from_value(json!(written.clone())).unwrap();
+        assert!(matches!(holder.0, Some(Recipe::Unknown(_))));
+        assert_eq!(serde_json::to_value(&holder).unwrap(), written);
+    }
+
+    #[test]
+    fn an_unknown_recipe_is_never_made_or_followed() {
+        let recipe = Recipe::Unknown(json!({"Gear": {}}));
+        assert!(recipe.inputs().is_empty());
+        assert!(!recipe.takes(&Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap())));
+        assert!(recipe.make(&[]).is_none());
+    }
+
+    #[test]
+    fn a_known_recipe_still_reads_as_itself() {
+        let loft = json!({"Loft": {"inputs": [{"Linked": 4}]}});
+        let holder: Holder = serde_json::from_value(loft.clone()).unwrap();
+        assert!(matches!(holder.0, Some(Recipe::Loft { .. })));
+        assert_eq!(serde_json::to_value(&holder).unwrap(), loft);
     }
 }
 
