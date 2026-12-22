@@ -11,10 +11,9 @@
 use super::section_line::{DEPTH_DEFAULT_MM, DEPTH_KEY, VIEWER_KEY};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::slabs::SLAB_TYPE;
+use curva_document::Shape;
 use curva_document::clipping::{PlaneCut, SectionFill};
-use curva_document::cutting::{clipped_body, cut_outlines, layer_material};
-use curva_document::{Document, Object, Shape};
+use curva_document::cutting::{clipped_body, cut_outlines};
 use curva_kernel::hidden::{Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
 
@@ -23,66 +22,6 @@ pub const DRAWING_LAYER: &str = "Sections::Drawing";
 /// The user-text key on each drawn line: the id of the section line it came from, so the drawing
 /// can be cut again when the model changes.
 pub const SOURCE_KEY: &str = "curva.va.section.source";
-/// The user-text key on a drawn line of an object's layer: its position in the object's style.
-pub const LAYER_KEY: &str = "curva.va.section.layer";
-/// The user-text key on a drawn line of a layer with a material: the material, as the style has
-/// it when the section is drawn.
-pub const MATERIAL_KEY: &str = "curva.va.section.material";
-
-/// The tags a drawn line takes: pairs of user-text key and value.
-type Tags = Vec<(String, String)>;
-
-/// The solids of an object, each with the tags its cut lines take. A solid is one part with no
-/// tags. An OPO object, such as a slab, is cut through its built copy: one part for each layer,
-/// tagged with its position in the style (the part's id, which the build gave in order) and the
-/// layer's material as the style has it now, so a changed material shows at the next drawing.
-fn parts_of(doc: &Document, object: &Object) -> Vec<(Body, Tags)> {
-    if let Some(body) = object.shape.body().filter(|b| b.is_solid()) {
-        return vec![(body.clone(), Vec::new())];
-    }
-    let Some(opo) = doc.opo_object(object.id) else {
-        return Vec::new();
-    };
-    let Some(built) = opo.built else {
-        return Vec::new();
-    };
-    let Some(copy) = doc.state().blocks.iter().find(|d| d.id == built) else {
-        return Vec::new();
-    };
-    // The slab's style is its object's `style`, not its values (since #1407).
-    let style = (opo.opo_type == SLAB_TYPE)
-        .then(|| opo.style.as_ref().map(|s| s.name.clone()))
-        .flatten();
-    // The parts are numbered in the order the build gave them, one for each layer of the style.
-    // If the style and the copy disagree (a layer the build dropped), the parts are drawn with no
-    // layer or material: a wrong material is worse than none.
-    let styled = style.as_deref().and_then(|name| {
-        let style_layers = doc
-            .object_styles()
-            .iter()
-            .find(|s| s.kind == "slab" && s.name == name)?
-            .layers
-            .len();
-        Some((name, style_layers))
-    });
-    let aligned = styled.is_none_or(|(_, layers)| layers == copy.objects.len());
-    copy.objects
-        .iter()
-        .filter_map(|part| {
-            let body = part.shape.body().filter(|b| b.is_solid())?.clone();
-            if !aligned {
-                return Some((body, Vec::new()));
-            }
-            let mut tags = vec![(LAYER_KEY.to_owned(), part.id.to_string())];
-            if let Some((name, _)) = styled {
-                if let Some(material) = layer_material(doc.object_styles(), "slab", name, part.id) {
-                    tags.push((MATERIAL_KEY.to_owned(), material));
-                }
-            }
-            Some((body, tags))
-        })
-        .collect()
-}
 
 /// The recipe.
 #[derive(Default)]
@@ -107,8 +46,6 @@ impl Recipe for SectionDraw {
             .iter()
             .find(|o| ids.contains(&o.id) && o.user_text.contains_key(VIEWER_KEY))
             .ok_or_else(not_a_line)?;
-        let not_made =
-            |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let sample = line
             .curve()
             .ok_or_else(not_a_line)?
@@ -161,75 +98,15 @@ impl Recipe for SectionDraw {
             ),
         ];
 
-        let mut curves: Vec<Curve> = Vec::new();
-        // The tags of each drawn line, in the same order as the lines.
-        let mut tags: Vec<Tags> = Vec::new();
-        let mut behind: Vec<Body> = Vec::new();
-        let mut behind_tags: Vec<Tags> = Vec::new();
-        for object in state
-            .objects
-            .iter()
-            .filter(|o| o.space.is_none() && !o.hidden)
-        {
-            for (body, part_tags) in parts_of(cx.doc, object) {
-                for curve in cut_outlines(&body, first, towards, &end_cuts) {
-                    curves.push(curve);
-                    tags.push(part_tags.clone());
-                }
-                if let Some(kept) = clip_all(&body, &behind_cuts) {
-                    behind.push(kept);
-                    behind_tags.push(part_tags);
-                }
-            }
-        }
+        let (mut curves, behind) = cut_solids(state, first, towards, &end_cuts, &behind_cuts);
         let cuts = curves.len();
 
         // The visible edges beyond the cut, seen from the viewer's side. Viewed flat: right along
         // the section, up as up, and the eye far back on the viewer's side. Each drawn line comes
         // back in that flat view; it is placed on the section plane through the line.
-        let beyond_count = if behind.is_empty() {
-            0
-        } else {
-            let right = [away[1], -away[0], 0.0];
-            let view = View {
-                eye: away.map(|c| -c * 1e9),
-                forward: away,
-                right,
-                up: [0.0, 0.0, 1.0],
-                parallel: true,
-            };
-            let offset = first[0] * away[0] + first[1] * away[1];
-            let place = |p: Point| -> Point {
-                [
-                    right[0] * p[0] + away[0] * offset,
-                    right[1] * p[0] + away[1] * offset,
-                    p[1],
-                ]
-            };
-            let lines = hidden_lines(
-                &behind,
-                &[],
-                &view,
-                Options {
-                    tangent_edges: false,
-                    first_from: None,
-                },
-            )
-            .map_err(not_made)?;
-            let mut count = 0;
-            for line in lines.iter().filter(|l| l.visible) {
-                if let Ok(points) = line.curve.sample() {
-                    let placed: Vec<Point> = points.into_iter().map(place).collect();
-                    if let Ok(curve) = Curve::polyline(placed, false) {
-                        curves.push(curve);
-                        // The line's source is the index of the part it came from.
-                        tags.push(behind_tags.get(line.source).cloned().unwrap_or_default());
-                        count += 1;
-                    }
-                }
-            }
-            count
-        };
+        let beyond = beyond_lines(&behind, first, away)?;
+        let beyond_count = beyond.len();
+        curves.extend(beyond);
 
         // A drawing made before from this line is replaced: only the lines that remember this
         // section line go, and anything drawn by hand stays. One undo step does both.
@@ -248,7 +125,6 @@ impl Recipe for SectionDraw {
             edits: vec![
                 Edit::LayerNew(DRAWING_LAYER.to_owned()),
                 Edit::UserTextNew(SOURCE_KEY.to_owned(), line.id.to_string()),
-                Edit::UserTextEach(tags),
             ],
             message: Some(Message::with(
                 "done.sectiondraw",
@@ -281,11 +157,10 @@ fn cut_at(at: Point, keep: Point) -> PlaneCut {
 
 #[cfg(test)]
 mod tests {
-    use super::{LAYER_KEY, MATERIAL_KEY, SOURCE_KEY};
+    use super::SOURCE_KEY;
     use crate::commands::documentation::section_line::VIEWER_KEY;
     use crate::commands::run;
     use curva_document::{Document, Object};
-    use curva_document::{ObjectLayer, ObjectStyle};
     use curva_kernel::Body;
 
     /// The drawn lines: the ones that remember the section line they came from.
@@ -383,116 +258,6 @@ mod tests {
         );
     }
 
-    /// A section line between two points, viewed from the side of `click`, with its depth in mm.
-    fn section_line_between(doc: &mut Document, from: &str, to: &str, click: &str) -> u64 {
-        run(doc, &["sectionline", from, to, "", click, "", ""]);
-        doc.state()
-            .objects
-            .iter()
-            .find(|o| {
-                o.user_text.contains_key(VIEWER_KEY)
-                    && o.curve()
-                        .and_then(|c| c.length().ok())
-                        .is_some_and(|l| l > 1.0)
-            })
-            .expect("a section line")
-            .id
-    }
-
-    #[test]
-    fn a_slab_is_cut_one_region_per_layer_tagged_with_its_position() {
-        let mut doc = Document::default();
-        // The slab's top is at its outline, 6 m by 4 m in plan; the section runs across it at x = 3 m.
-        run(
-            &mut doc,
-            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
-        );
-        let line = section_line_between(&mut doc, "3000,-1000", "3000,5000", "2000,0");
-        draw(&mut doc, line);
-        let mut positions: Vec<String> = drawn(&doc)
-            .iter()
-            .filter(|o| o.curve().is_some_and(|c| c.is_closed().unwrap_or(false)))
-            .filter_map(|o| o.user_text.get(LAYER_KEY).cloned())
-            .collect();
-        positions.sort();
-        assert_eq!(
-            positions,
-            vec!["0", "1", "2"],
-            "one closed region per layer"
-        );
-    }
-    /// A slab style with three layers, as the IfcSlab template has them, with their materials.
-    fn floor_style() -> ObjectStyle {
-        let layer =
-            |id: u32, thickness: f64, function: &str, core: bool, material: &str| ObjectLayer {
-                id,
-                thickness,
-                function: function.into(),
-                core,
-                material: Some(material.into()),
-            };
-        ObjectStyle {
-            kind: "slab".into(),
-            name: "Floor".into(),
-            sizes: Vec::new(),
-            layers: vec![
-                layer(1, 0.060, "finish", false, "cement_screed"),
-                layer(2, 0.030, "insulation", false, "insulation"),
-                layer(3, 0.200, "structure", true, "concrete"),
-            ],
-            next_layer_id: 4,
-            extra: Default::default(),
-        }
-    }
-
-    /// The material of each closed region of the drawing, in layer order.
-    fn materials(doc: &Document) -> Vec<String> {
-        let mut regions: Vec<(String, String)> = drawn(doc)
-            .iter()
-            .filter(|o| o.curve().is_some_and(|c| c.is_closed().unwrap_or(false)))
-            .map(|o| {
-                (
-                    o.user_text.get(LAYER_KEY).cloned().unwrap_or_default(),
-                    o.user_text.get(MATERIAL_KEY).cloned().unwrap_or_default(),
-                )
-            })
-            .collect();
-        regions.sort();
-        regions.into_iter().map(|(_, material)| material).collect()
-    }
-
-    #[test]
-    fn a_changed_material_shows_at_the_next_drawing() {
-        let mut doc = Document::default();
-        doc.add_object_style(floor_style());
-        run(
-            &mut doc,
-            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
-        );
-        let slab = doc
-            .state()
-            .objects
-            .iter()
-            .map(|o| o.id)
-            .find(|id| doc.opo_object(*id).is_some())
-            .expect("a slab");
-        doc.edit_opo(slab, |o| {
-            o.style = Some(curva_document::opo::StyleRef {
-                name: "Floor".into(),
-                size: None,
-            });
-        });
-        let line = section_line_between(&mut doc, "3000,-1000", "3000,5000", "2000,0");
-        draw(&mut doc, line);
-        assert_eq!(materials(&doc), ["cement_screed", "insulation", "concrete"]);
-
-        doc.edit_object_style("slab", "Floor", |s| {
-            s.layers[1].material = Some("plaster".into());
-        });
-        draw(&mut doc, line);
-        assert_eq!(materials(&doc), ["cement_screed", "plaster", "concrete"]);
-    }
-
     #[test]
     fn a_box_on_the_viewers_side_gives_nothing() {
         let mut doc = Document::default();
@@ -502,4 +267,80 @@ mod tests {
         draw(&mut doc, line);
         assert!(drawn(&doc).is_empty());
     }
+}
+
+/// The message for a kernel error met while cutting or drawing.
+fn not_made(e: curva_kernel::KernelError) -> Message {
+    Message::with("error.geometry", vec![e.to_string()])
+}
+
+/// The outlines the solids cut by `end_cuts` give, and the parts of the solids that lie behind
+/// the cut, kept by `behind_cuts`.
+fn cut_solids(
+    state: &curva_document::State,
+    first: Point,
+    towards: [f64; 3],
+    end_cuts: &[PlaneCut],
+    behind_cuts: &[PlaneCut],
+) -> (Vec<Curve>, Vec<Body>) {
+    let mut curves: Vec<Curve> = Vec::new();
+    let mut behind: Vec<Body> = Vec::new();
+    for object in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !o.hidden)
+    {
+        let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
+            continue;
+        };
+        curves.extend(cut_outlines(body, first, towards, end_cuts));
+        if let Some(kept) = clip_all(body, behind_cuts) {
+            behind.push(kept);
+        }
+    }
+    (curves, behind)
+}
+
+/// The visible edges of the solids behind the cut, seen from the viewer's side: viewed flat, right
+/// along the section and up as up, and placed on the section plane through the line.
+fn beyond_lines(behind: &[Body], first: Point, away: [f64; 3]) -> Result<Vec<Curve>, Message> {
+    if behind.is_empty() {
+        return Ok(Vec::new());
+    }
+    let right = [away[1], -away[0], 0.0];
+    let view = View {
+        eye: away.map(|c| -c * 1e9),
+        forward: away,
+        right,
+        up: [0.0, 0.0, 1.0],
+        parallel: true,
+    };
+    let offset = first[0] * away[0] + first[1] * away[1];
+    let place = |p: Point| -> Point {
+        [
+            right[0] * p[0] + away[0] * offset,
+            right[1] * p[0] + away[1] * offset,
+            p[1],
+        ]
+    };
+    let lines = hidden_lines(
+        behind,
+        &[],
+        &view,
+        Options {
+            tangent_edges: false,
+            first_from: None,
+        },
+    )
+    .map_err(not_made)?;
+    let mut drawn = Vec::new();
+    for line in lines.iter().filter(|l| l.visible) {
+        if let Ok(points) = line.curve.sample() {
+            let placed: Vec<Point> = points.into_iter().map(place).collect();
+            if let Ok(curve) = Curve::polyline(placed, false) {
+                drawn.push(curve);
+            }
+        }
+    }
+    Ok(drawn)
 }
