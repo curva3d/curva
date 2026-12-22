@@ -156,7 +156,12 @@ pub enum Bays {
     /// This many bays in each run.
     Count(u32),
     /// Bays of this many millimetres, the grid starting at the anchor.
-    Size { size: f64, from: Anchor },
+    Size {
+        /// The size of each bay, in millimetres.
+        size: f64,
+        /// Where the grid starts: the start, the centre or the end of the run.
+        from: Anchor,
+    },
 }
 
 /// How the transoms divide the wall up its height.
@@ -165,7 +170,12 @@ pub enum Rows {
     /// This many rows up the wall.
     Count(u32),
     /// Rows of this many millimetres, the grid starting at the anchor.
-    Size { size: f64, from: Anchor },
+    Size {
+        /// The height of each row, in millimetres.
+        size: f64,
+        /// Where the grid starts: the bottom, the centre or the top of the wall.
+        from: Anchor,
+    },
 }
 
 /// The settings of a curtain wall: the glass plane and its offset as OPO gives them, the height and
