@@ -16,42 +16,20 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 23 December 2026
+
+- **In review: #1496, `Body::edge_curves` gives back a stretched sphere's seam curve untouched** (#1349, the kernel half of display's #1002). A stretched sphere's seam arrives from the engine as a clamped rational quadratic from pole to pole — the edge is already the record's curve — but `trimmed_to` cut and sampled it anyway (an engine closest-point query and two 160-point samples). `runs_the_whole_curve` now sees when the curve's own ends match the edge's two vertices and returns the whole curve as it is; clamped NURBS ends come from the first and last control points, open interpolated curves and polylines from their first and last points; everything else is trimmed as before. Changed: `crates/curva-kernel/src/body_edges.rs` (new test `a_stretched_sphere_s_seam_edge_is_its_whole_record_curve`). Checked locally: new test alone with `--exact`, `curva-kernel` lib tests (347 passed, 1 ignored), `cargo fmt --all -- --check`, clippy for `curva-kernel`, `curva-size-check`. Measured in the debug test build, `edge_curves` alone: 2.0–2.4 ms before, 0.06–0.19 ms after; not re-measured in release or in the app. Not done: `Body::stretched` itself and the first-time mesh/record costs; the rest of #1350 (placement cadence, an incremental scene update that needs a `display` issue).
+- **Merged since the last page:** #1326 and #1352 on 22 December. **Still waiting on the merge queue (green):** #1320, #1330 and #1376. #1320 and #1330 touch the shared lists `en.txt`, `rhino-reference.md` and `rhino-parity.md`; land them one at a time with main merged in first. This cron session still cannot queue (`gh api graphql` mutations are blocked in cron runs). The 22 December status pull request #1327 was closed unmerged; its entry is repeated below.
+- **Machine:** `C:` was at 4.3–7.2 GB free during this session (99 % used) before and after the build.
+
+**Next:** the rest of #514's Loft/Sweep1 options once the shared-list pull requests drain; #1350's remaining items; #1129 last.
+
 ## Features stream — 22 December 2026
 
 - **In review: #1376, healing warms each healed solid's exact edge curves in the worker** (part of #1350). The orchestrator's table puts the rest of #514's Loft/Sweep1 options next, but they touch the shared lists while #1320, #1326, #1330 and #1352 wait in the queue, so this session took #1350, which touches none. The healing worker already made each healed body's drawing mesh before sending it; it now also makes `body.edge_curves()`, so the first-time exact-edge work (display measured 13–17 ms a call, 15–155 ms the first time on a stretched ellipsoid) is paid on the worker's thread instead of the frame when the group is placed. Changed: `crates/curva-commands/src/repairing.rs` (worker call and a new test `a_healed_solid_is_placed_with_its_edges_already_made`), `crates/curva-kernel/src/body.rs` (`Body::edges_are_made` made public for the test). Checked locally: new test with `--exact`, `curva-commands` lib tests (1172 passed), `cargo fmt --all -- --check`, clippy for `curva-commands` and `curva-kernel`, and `curva-size-check`. Not done: not re-measured on the 356 MB model (testing's copy); #1350's baseline whole-scene redraw (about 1 s) and the 15 s placement cadence remain.
-- **Waiting on the merge queue (unchanged, green):** #1320, #1326, #1330 and #1352. All four touch the shared lists `en.txt`, `rhino-reference.md` and `rhino-parity.md`; land them one at a time with main merged in first. This cron session still cannot queue (`gh api graphql` mutations are blocked in cron runs).
+- **Waiting on the merge queue (as written on 22 December):** #1320, #1326, #1330 and #1352. #1326 and #1352 merged that evening; #1320 and #1330 still wait.
 
 **Next:** #1350's remaining items if wanted (placement cadence or an incremental scene update, the latter needing a `display` issue), then #1349 (`Body::edge_curves` cost on a stretched ellipsoid), and the rest of #514's Loft/Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) once the queue drains.
-
-## Features stream — 21 December 2026
-
-- **In review: #1352, `Sweep1` `GlobalShapeBlending`** (part of #514). Rhino 8's toggle, from its help page (picks cannot be scripted in Rhino 8, so not measured there):
-  - With `GlobalShapeBlending` on, the sweep's shape goes straight from one cross-section curve to the next, so two cross sections make an even taper; off, it changes along an S, slow by each section and quickest halfway, as before. One section is unchanged either way. The blend runs in the rail's parameter between sections.
-  - Changed: `crates/curva-kernel/src/sweep_rail.rs` (`Body::swept_along_globally`), `crates/curva-commands/src/commands/nurbs/surfaces/sweep1.rs`, and the Sweep1 rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: the new tests alone with `--exact`, `curva-commands` lib tests (1172 passed), `curva-kernel` `sweep_rail` tests (5 passed), `cargo fmt --all --check`, `cargo clippy --locked --all-targets -p curva-commands -p curva-kernel -- -D warnings`, and `curva-size-check`. Not done: the rest of Loft's and Sweep1's options.
-- **Waiting on the merge queue:** #1320, #1326 and #1330 (the 19–20 December slices) are green and CLEAN; #1352 joins them. This scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). All four touch the shared lists `rhino-reference.md` and `rhino-parity.md`: land them one at a time, merging main in first (#1320, then #1326, then #1330, then #1352).
-
-**Next:** the rest of #514's listed options for Loft and Sweep1 (`Point`, `Style`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit`; `ChainEdges`, `FrameStyle`, `Closed`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`), then the orchestrator's 18 December list (#1050, #1184, #1188, #489…).
-
-## Features stream — 20 December 2026
-
-- **In review: #1330, `Loft` and `Sweep1` `Closed`** (part of #514). Rhino 8's toggle, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
-  - `Loft` `Closed`: with three or more shape curves the skin continues past the last curve and round to the first, closing on itself (one face, closed); two curves with `Closed` is refused. `Body::lofted_closed` in `curva-kernel`.
-  - `Sweep1` `Closed`: after two or more cross sections, the first section's shape is carried along the rail's frames to the rail's end, after the last section, so the shape returns to the first one there (for a closed rail). One section with `Closed` or a rail with corners is refused for now. `Body::swept_along_closed` in `curva-kernel`.
-  - Changed: `crates/curva-kernel/src/sweep.rs` and `sweep_rail.rs`, `crates/curva-commands/src/commands/nurbs/surfaces/loft.rs` and `sweep1.rs`, `crates/curva-commands/locales/en.txt` (`error.loft.closed_three`, `error.sweep1.closed_two`), and the Loft and Sweep1 rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: new tests alone with `--exact`, `curva-commands` lib tests (1172 passed), `curva-kernel` sweep tests (16 passed), `cargo fmt --all --check`, `cargo clippy -p curva-commands -p curva-kernel --all-targets -- -D warnings`, and `curva-size-check`. Not done: the other Loft and Sweep1 options, and the Sweep1 closed seam is geometrically closed to frame rounding but not sewn into a solid face.
-- **Not in the merge queue yet:** this scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). Touches the shared lists `en.txt`, `rhino-reference.md` and `rhino-parity.md`; land after #1320 and #1326 with main merged in first.
-
-**Next:** the rest of #514's listed options for Loft and Sweep1 (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `GlobalShapeBlending`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`), then the orchestrator's 18 December list (#1050, #1184, #1188, #489…).
-
-## Features stream — 19 December 2026
-
-- **In review: #1326, `Cylinder` and `Cone` `DirectionConstraint`** (part of #514). Rhino 8's three ways, following its help pages (picks cannot be scripted in Rhino 8, so this was not measured there):
-  - `None`, the default: the height is a point in space, which sets the way and length of an oblique cylinder or cone; a typed number goes in the pointer's direction from the base's centre (the base's normal when there is no pointer).
-  - `Vertical`: along the construction plane's +Z, following the mouse or a typed height.
-  - `AroundCurve`: a picked point on a curve is the base's centre, the base circle lies square to the curve there and the centre line runs along its tangent; the curve's direction is the positive height's way.
-  - Changed: `crates/curva-commands/src/commands/nurbs/solids/primitives.rs`, `crates/curva-commands/locales/en.txt` (`prompt.round.curve`), and the Cylinder and Cone rows of `docs/commands/rhino-reference.md` and `docs/commands/rhino-parity.md`. Checked locally: three new tests alone with `--exact`, `curva-commands` tests (1171 passed), `cargo fmt --check`, `cargo clippy -p curva-commands --all-targets -- -D warnings`, and `curva-size-check`. Not done: `TruncatedCone` and `Tube` `DirectionConstraint`.
-- **Not in the merge queue yet:** this scheduled session cannot queue (`gh api graphql` mutations are blocked in cron runs). The orchestrator's interactive session queues #1326 with #1320 once it is green.
-
-**Next:** the rest of #514's listed options (Loft and Sweep1 toggles), then the orchestrator's 18 December list.
 
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
