@@ -221,6 +221,24 @@ pub(crate) fn overhung(
     Ok((moved, settings))
 }
 
+/// Whether a roof with these settings can take its overhang on `outline`: the reason it cannot, as
+/// the Properties panel and the command both show it. A roof without an overhang always can.
+///
+/// # Errors
+///
+/// As [`edge_angles`] and [`overhang_drop`] refuse.
+pub fn check(values: &Values, outline: &[Point]) -> Result<(), OverhangRefusal> {
+    let overhang = values
+        .get(OVERHANG_KEY)
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if overhang <= 0.0 {
+        return Ok(());
+    }
+    let angles = edge_angles(values, outline)?;
+    overhang_drop(&angles, 1.0).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{OverhangRefusal, edge_angles, offset_outline, overhang_drop};

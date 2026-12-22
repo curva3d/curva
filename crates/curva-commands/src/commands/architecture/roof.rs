@@ -123,6 +123,7 @@ impl Recipe for Roof {
                 SLOPE,
                 STYLE,
                 HEIGHT,
+                OVERHANG,
                 ALIGNMENT,
                 ELEVATION,
                 LOAD_BEARING,
@@ -144,6 +145,7 @@ impl Recipe for Roof {
                 SLOPE,
                 STYLE,
                 HEIGHT,
+                OVERHANG,
                 ALIGNMENT,
                 ELEVATION,
                 LOAD_BEARING,
@@ -157,6 +159,7 @@ impl Recipe for Roof {
                 SLOPE,
                 STYLE,
                 HEIGHT,
+                OVERHANG,
                 ALIGNMENT,
                 ELEVATION,
                 LOAD_BEARING,
@@ -216,6 +219,10 @@ impl Recipe for Roof {
                     .iter_mut()
                     .chain(holes.iter_mut().flatten())
                     .for_each(|p| p[2] = level.elevation);
+            }
+            // A refusal is said in a sentence, the same one the Properties panel shows.
+            if let Err(refusal) = roof_overhang::check(&built, &outline) {
+                return Err(Message::new(refusal.key()));
             }
             let solids = roofs::solids(&outline, &holes, &built, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
