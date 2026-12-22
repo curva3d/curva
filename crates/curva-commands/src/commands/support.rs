@@ -12,9 +12,28 @@ use curva_kernel::Body;
 use curva_kernel::Curve;
 use curva_kernel::KernelError;
 use curva_kernel::Point;
+use curva_kernel::Spline;
 use curva_kernel::cross;
 use curva_kernel::dot;
 use curva_kernel::sub;
+use curva_kernel::unit;
+
+/// A circle perpendicular to `curve` at the point nearest `at`, as Rhino's AroundCurve draws it:
+/// its centre on the curve, and the two directions across its plane, so that x × y runs along the
+/// curve's tangent there. `None` if the curve has no direction at that point.
+pub(crate) fn perpendicular_frame(curve: &Curve, at: Point) -> Option<(Point, [Point; 2])> {
+    let spline = Spline::of(curve).ok()?;
+    let closest = curve.closest_point(at).ok()?;
+    let tangent = unit(spline.derivative(spline.closest(closest)))?;
+    let reference = if tangent[2].abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let x = unit(cross(tangent, reference))?;
+    let y = cross(tangent, x);
+    Some((closest, [x, y]))
+}
 
 pub(crate) fn unexpected() -> Step {
     Step::Failed(Message::new("error.unexpected"))
@@ -84,68 +103,6 @@ fn plane_coords(points: &[Point], origin: Point, [x, y]: [Point; 2]) -> Vec<[f64
 
 fn to_plane(origin: Point, [x, y]: [Point; 2], [u, v]: [f64; 2]) -> Point {
     std::array::from_fn(|i| origin[i] + u * x[i] + v * y[i])
-}
-
-/// The centre and radius of the smallest circle round `points`, in the plane with axes `[x, y]`
-/// through the first point (`AroundCurve` for Circle, Cylinder and Torus). Not confirmed in Rhino
-/// for an open curve: the circle goes round its points, as the plain meaning of the option says.
-/// `None` when there are no points.
-pub(crate) fn around_points(points: &[Point], plane: [Point; 2]) -> Option<(Point, f64)> {
-    let origin = *points.first()?;
-    let pts = plane_coords(points, origin, plane);
-    let dist = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
-    let inside = |c: &([f64; 2], f64), p: [f64; 2]| dist(c.0, p) <= c.1 + 1e-9 * (1.0 + c.1);
-    let mut circle = (pts[0], 0.0);
-    for i in 1..pts.len() {
-        if inside(&circle, pts[i]) {
-            continue;
-        }
-        circle = (pts[i], 0.0);
-        for j in 0..i {
-            if inside(&circle, pts[j]) {
-                continue;
-            }
-            circle = (midpoint(pts[i], pts[j]), dist(pts[i], pts[j]) / 2.0);
-            for k in 0..j {
-                if !inside(&circle, pts[k]) {
-                    circle = match circumcircle(pts[i], pts[j], pts[k]) {
-                        Some(c) => c,
-                        // Three points in a line: the widest pair spans them.
-                        None => widest_pair(&[pts[i], pts[j], pts[k]]),
-                    };
-                }
-            }
-        }
-    }
-    Some((to_plane(origin, plane, circle.0), circle.1))
-}
-
-fn midpoint(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
-    [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
-}
-
-fn circumcircle(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<([f64; 2], f64)> {
-    let (bx, by) = (b[0] - a[0], b[1] - a[1]);
-    let (cx, cy) = (c[0] - a[0], c[1] - a[1]);
-    let d = 2.0 * (bx * cy - by * cx);
-    if d.abs() < 1e-12 {
-        return None;
-    }
-    let (b2, c2) = (bx * bx + by * by, cx * cx + cy * cy);
-    let (u, v) = ((cy * b2 - by * c2) / d, (bx * c2 - cx * b2) / d);
-    Some(([a[0] + u, a[1] + v], u.hypot(v)))
-}
-
-fn widest_pair(points: &[[f64; 2]; 3]) -> ([f64; 2], f64) {
-    let mut best = ([0.0, 0.0], -1.0);
-    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
-        let (a, b) = (points[i], points[j]);
-        let r = (a[0] - b[0]).hypot(a[1] - b[1]) / 2.0;
-        if r > best.1 {
-            best = (midpoint(a, b), r);
-        }
-    }
-    best
 }
 
 /// The centre and radius of the least-squares circle through `points`, in the plane with axes

@@ -33,6 +33,27 @@ fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
         .map(|(_, curve)| curve)
 }
 
+/// AroundCurve: the curve, a point on it (the centre), then the radius, the circle standing
+/// perpendicular to the curve there.
+fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::objects("prompt.circle.around").curves().one()];
+    let Some(curve) = picked_curve(cx) else {
+        return steps;
+    };
+    steps.push(StepDef::point("prompt.circle.around_point"));
+    if let Some(at) = point(cx, 1) {
+        let centre = crate::commands::support::perpendicular_frame(&curve, at)
+            .map_or(at, |(centre, _)| centre);
+        let prompt = if cx.toggle(DIAMETER) {
+            "prompt.circle.diameter"
+        } else {
+            "prompt.circle.radius"
+        };
+        steps.push(StepDef::number(prompt).from(centre).offering(&[DIAMETER]));
+    }
+    steps
+}
+
 impl Recipe for Circle {
     const NAME: &'static str = "circle";
     const OPTIONS: &'static [OptionDef] = &[
@@ -46,7 +67,7 @@ impl Recipe for Circle {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = point(cx, 0);
         match cx.mode {
-            Some(AROUND_CURVE) => vec![StepDef::objects("prompt.circle.around").curves().one()],
+            Some(AROUND_CURVE) => around_steps(cx),
             Some(FIT_POINTS) => {
                 point_run(cx, "prompt.circle.fit_first", "prompt.circle.fit_next", 3)
             }
@@ -119,14 +140,24 @@ impl Recipe for Circle {
                 _ => return Ok(Made::default()),
             },
             Some(AROUND_CURVE) => {
-                let Some(curve) = picked_curve(cx) else {
+                let (Some(curve), Some(at), Some(size)) = (
+                    picked_curve(cx),
+                    point(cx, 1),
+                    cx.values.get(2).and_then(Value::number),
+                ) else {
                     return Ok(Made::default());
                 };
-                let points = curve
-                    .sample()
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-                let (centre, radius) = crate::commands::support::around_points(&points, [x, y])
-                    .ok_or_else(|| Message::new("error.around_points"))?;
+                let Some((centre, [ax, ay])) =
+                    crate::commands::support::perpendicular_frame(&curve, at)
+                else {
+                    return Err(Message::new("error.around_curve"));
+                };
+                [x, y] = [ax, ay];
+                let radius = if cx.toggle(DIAMETER) {
+                    size / 2.0
+                } else {
+                    size
+                };
                 (centre, radius, Vec::new())
             }
             Some(FIT_POINTS) => {
@@ -232,10 +263,10 @@ mod tests {
     }
 
     #[test]
-    fn around_a_curve_goes_round_its_points() {
+    fn around_a_curve_stands_perpendicular_with_its_centre_on_the_curve() {
         let mut doc = Document::default();
-        // a square of side 4: the smallest circle round it has its centre in the middle, and
-        // radius half its diagonal
+        // a square of side 4; its bottom side runs along X, so the circle at (2,0,0) stands in
+        // the YZ plane, perpendicular to X, with radius 1
         let ring = doc.add(
             curva_kernel::Curve::polyline(
                 vec![
@@ -249,9 +280,15 @@ mod tests {
             .unwrap(),
         );
         doc.select(&[ring]);
-        run(&mut doc, &["circle", "AroundCurve", ""]);
+        run(&mut doc, &["circle", "AroundCurve", "", "2,0,0", "1"]);
         let circle = doc.state().objects.last().unwrap().curve().unwrap();
-        assert!((circle.length().unwrap() - TAU * 8f64.sqrt()).abs() < 1e-6);
+        assert!((circle.length().unwrap() - TAU).abs() < 1e-6);
+        let points = circle.sample().unwrap();
+        assert!(points.iter().all(|p| (p[0] - 2.0).abs() < 1e-6));
+        let centre = points.iter().fold([0.0; 3], |c, p| {
+            std::array::from_fn(|i| c[i] + p[i] / points.len() as f64)
+        });
+        assert!(centre[1].abs() < 1e-2 && centre[2].abs() < 1e-2);
     }
 
     #[test]
