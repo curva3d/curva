@@ -220,46 +220,83 @@ pub(crate) struct Number {
 /// point to the screen, or `None` when it is not visible: a camera, or a plain scale in a test.
 /// Empty when the object is not a door or window in a wall, or when its longest side on screen is
 /// under the size at which dimensions show.
+/// An opening's place along its wall, in millimetres: the wall's first point and the direction
+/// along it, the opening's distance and width, its sill and height, and the edges that bound it.
+struct Place {
+    a: Point,
+    dir: [f64; 2],
+    distance: f64,
+    width: f64,
+    sill: Option<f64>,
+    height: f64,
+    left: f64,
+    right: f64,
+}
+
+impl Place {
+    /// A point along the wall at `d` millimetres, and `z` millimetres above its base.
+    fn point(&self, d: f64, z: f64) -> Point {
+        [
+            self.a[0] + self.dir[0] * d,
+            self.a[1] + self.dir[1] * d,
+            self.a[2] + z,
+        ]
+    }
+
+    /// The height of the opening's foot above its wall's base: its sill, or 0.
+    fn base(&self) -> f64 {
+        self.sill.unwrap_or(0.0)
+    }
+
+    /// The height of the opening's head above its wall's base.
+    fn top(&self) -> f64 {
+        self.base() + self.height
+    }
+}
+
+/// The place of an opening in its wall, or None for anything that is not one.
+fn place_of(doc: &Document, id: u64) -> Option<Place> {
+    let opening = doc.opo_object(id).filter(|o| is_opening(&o.opo_type))?;
+    let host = opening.host?;
+    let width = width_mm(doc, opening)?;
+    let ends = crate::wall_edit::corners(doc, host.wall);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    let length = crate::wall_dimensions::plan_length(*a, *b);
+    if length <= f64::EPSILON {
+        return None;
+    }
+    let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    let others = others_in(doc, host.wall, id);
+    let (left, right) = bounds(host.distance, width, &others, length);
+    Some(Place {
+        a: *a,
+        dir,
+        distance: host.distance,
+        width,
+        sill: sill_mm(opening),
+        height: height_mm(doc, opening).unwrap_or(0.0),
+        left,
+        right,
+    })
+}
+
 pub(crate) fn opening_numbers(
     doc: &Document,
     id: u64,
     screen: &dyn Fn(Point) -> Option<egui::Pos2>,
 ) -> Vec<Number> {
-    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+    let Some(place) = place_of(doc, id) else {
         return Vec::new();
     };
-    let Some(host) = opening.host else {
-        return Vec::new();
-    };
-    let Some(width) = width_mm(doc, opening) else {
-        return Vec::new();
-    };
-    let sill = sill_mm(opening);
-    let wall = host.wall;
-    let ends = crate::wall_edit::corners(doc, wall);
-    let [a, b] = ends.as_slice() else {
-        return Vec::new();
-    };
-    let (a, b) = (*a, *b);
-    let length = crate::wall_dimensions::plan_length(a, b);
-    if length <= f64::EPSILON {
-        return Vec::new();
-    }
-    let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    // A point along the wall at `d` millimetres, and `z` millimetres above its base.
-    let point = |d: f64, z: f64| -> Point { [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + z] };
-    let distance = host.distance;
-    let others = others_in(doc, wall, id);
-    let (left, right) = bounds(distance, width, &others, length);
-
     // The opening's own longest side on screen: its width, or its height from the sill up.
-    let base = sill.unwrap_or(0.0);
-    let top = base + height_mm(doc, opening).unwrap_or(0.0);
+    let (d, w) = (place.distance, place.width);
     let corners: Vec<egui::Pos2> = [
-        point(distance, base),
-        point(distance + width, base),
-        point(distance, top),
-        point(distance + width, top),
+        place.point(d, place.base()),
+        place.point(d + w, place.base()),
+        place.point(d, place.top()),
+        place.point(d + w, place.top()),
     ]
     .into_iter()
     .filter_map(screen)
@@ -267,22 +304,33 @@ pub(crate) fn opening_numbers(
     if !dimension_layout::shows_handles(dimension_layout::screen_extent(&corners)) {
         return Vec::new();
     }
-
     let mut numbers = Vec::new();
-    let s0 = screen(point(distance, 0.0));
-    let s1 = screen(point(distance + width, 0.0));
+    push_width_and_gaps(&place, screen, &mut numbers);
+    push_sill(&place, screen, &mut numbers);
+    numbers
+}
+
+/// The width along the foot, and the gaps to the openings or wall ends on either side.
+fn push_width_and_gaps(
+    place: &Place,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    numbers: &mut Vec<Number>,
+) {
+    let (d, w) = (place.distance, place.width);
+    let s0 = screen(place.point(d, 0.0));
+    let s1 = screen(place.point(d + w, 0.0));
     if let (Some(s0), Some(s1)) = (s0, s1)
         && let Some(marks) = dimension_layout::place_label(s0, s1)
     {
         numbers.push(Number {
             part: Part::Width,
-            value: width,
-            text: format!("{width:.0}"),
+            value: w,
+            text: format!("{w:.0}"),
             marks,
         });
     }
-    let gap_start = distance - left;
-    if let (Some(from), Some(s0)) = (screen(point(left, 0.0)), s0)
+    let gap_start = d - place.left;
+    if let (Some(from), Some(s0)) = (screen(place.point(place.left, 0.0)), s0)
         && let Some(marks) = dimension_layout::place_label(from, s0)
     {
         numbers.push(Number {
@@ -292,8 +340,8 @@ pub(crate) fn opening_numbers(
             marks,
         });
     }
-    let gap_end = right - (distance + width);
-    if let (Some(s1), Some(to)) = (s1, screen(point(right, 0.0)))
+    let gap_end = place.right - (d + w);
+    if let (Some(s1), Some(to)) = (s1, screen(place.point(place.right, 0.0)))
         && let Some(marks) = dimension_layout::place_label(s1, to)
     {
         numbers.push(Number {
@@ -303,9 +351,19 @@ pub(crate) fn opening_numbers(
             marks,
         });
     }
-    if let Some(sill) = sill
-        && let (Some(foot), Some(head)) =
-            (screen(point(distance, 0.0)), screen(point(distance, sill)))
+}
+
+/// The sill's height, from the foot of the opening up, beside it.
+fn push_sill(
+    place: &Place,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    numbers: &mut Vec<Number>,
+) {
+    let Some(sill) = place.sill else {
+        return;
+    };
+    let d = place.distance;
+    if let (Some(foot), Some(head)) = (screen(place.point(d, 0.0)), screen(place.point(d, sill)))
         && let Some(marks) =
             place_dimension_at(foot, head, egui::vec2(-1.0, 0.0), dimension_layout::OFFSET)
     {
@@ -316,7 +374,6 @@ pub(crate) fn opening_numbers(
             marks,
         });
     }
-    numbers
 }
 
 impl Curva {
