@@ -3,7 +3,7 @@
 
 use curva_document::opo::StyleRef;
 use curva_document::{Document, ObjectStyle, Shape};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
 /// beam takes a named size; a wall or slab takes its style's layers.
@@ -68,29 +68,6 @@ pub fn paste_style(
     })
 }
 
-/// The layers of a style record as an object's values hold them: each layer's material (when it
-/// has one), its thickness in metres, its function, and `core` where it is the core.
-fn layer_values(style: &ObjectStyle) -> Value {
-    Value::Array(
-        style
-            .layers
-            .iter()
-            .map(|layer| {
-                let mut value = Map::new();
-                if let Some(material) = &layer.material {
-                    value.insert("material".into(), json!(material));
-                }
-                value.insert("thickness".into(), json!(layer.thickness));
-                value.insert("function".into(), json!(layer.function));
-                if layer.core {
-                    value.insert("core".into(), json!(true));
-                }
-                Value::Object(value)
-            })
-            .collect(),
-    )
-}
-
 /// What a member must change to follow its style: the values to set, and its style link when it
 /// turns to `Other`. Empty when nothing differs, so the object is not rebuilt.
 #[derive(Default)]
@@ -108,6 +85,7 @@ impl Refresh {
 /// What the member `object` must change to follow `record`, its style, for `kind`.
 fn refresh_of(
     kind: &str,
+    styles: &[ObjectStyle],
     record: &ObjectStyle,
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
@@ -138,8 +116,14 @@ fn refresh_of(
             }
         }
     } else {
-        let layers = layer_values(record);
-        if object.values.get("layers") != Some(&layers) {
+        // The layers the builder gives, keeping the object's own thickness overrides.
+        let mut settings = crate::slabs::read_style(&object.values);
+        settings.style = Some(record.name.clone());
+        if let Some(layers) = crate::slabs::layers_of(kind, styles, &settings)
+            .ok()
+            .flatten()
+            && object.values.get("layers") != Some(&layers)
+        {
             refresh.values.push(("layers", layers));
         }
     }
@@ -170,15 +154,11 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         if member.name != style {
             continue;
         }
-        let Some(record) = doc
-            .object_styles()
-            .iter()
-            .find(|s| s.kind == kind && s.name == style)
-            .cloned()
-        else {
+        let styles = doc.object_styles();
+        let Some(record) = styles.iter().find(|s| s.kind == kind && s.name == style) else {
             continue;
         };
-        let refresh = refresh_of(kind, &record, object);
+        let refresh = refresh_of(kind, styles, record, object);
         if refresh.is_empty() {
             continue;
         }
