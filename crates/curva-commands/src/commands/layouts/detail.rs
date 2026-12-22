@@ -11,6 +11,7 @@ const PROJECTION: &str = "Projection";
 const SCALE: &str = "Scale";
 const LOCK: &str = "Lock";
 const UNLOCK: &str = "Unlock";
+const VIEW: &str = "View";
 
 /// The views a detail can look from, in the order `Projection` steps through them.
 const PROJECTIONS: [&str; 4] = ["Top", "Front", "Right", "Perspective"];
@@ -35,6 +36,10 @@ enum Stage {
     #[default]
     Corner,
     OtherCorner(Point),
+    /// View: the view to show, then the two corners of the detail.
+    ViewName,
+    ViewCorner(u64),
+    ViewOtherCorner(u64, Point),
     /// Lock, Unlock or Scale: which details.
     Details(&'static str),
     /// Scale: the scale for these details.
@@ -51,12 +56,13 @@ pub struct Detail {
 impl Detail {
     fn ask_corner(&self) -> Step {
         Step::Ask(Request {
-            options: vec![PROJECTION, SCALE, LOCK, UNLOCK],
+            options: vec![PROJECTION, SCALE, LOCK, UNLOCK, VIEW],
             option_labels: vec![
                 format!("{PROJECTION}={}", PROJECTIONS[self.projection]),
                 SCALE.to_owned(),
                 LOCK.to_owned(),
                 UNLOCK.to_owned(),
+                VIEW.to_owned(),
             ],
             ..Request::new("prompt.detail.corner", Kind::Point)
         })
@@ -72,6 +78,29 @@ impl Detail {
                 vec![curva_document::layouts::scale_text(scale)],
             ))),
             Some(None) => Step::Done(Some(Message::new("done.detail_perspective"))),
+        }
+    }
+}
+
+/// A detail on `layout` between sheet corners `a` and `b` that shows the existing `view`: its frame
+/// holds the view, which keeps its own camera and scale. The frame goes when the view cannot be placed.
+fn detail_showing_view(
+    doc: &mut Document,
+    layout: u64,
+    a: Point,
+    b: Point,
+    view: u64,
+) -> Option<()> {
+    let low = [a[0].min(b[0]), a[1].min(b[1]), 0.0];
+    let high = [a[0].max(b[0]), a[1].max(b[1]), 0.0];
+    let corners = vec![low, [high[0], low[1], 0.0], high, [low[0], high[1], 0.0]];
+    let rectangle = Curve::polyline(corners, true).ok()?;
+    let frame = doc.add(rectangle);
+    match doc.place_view_on_layout(view, layout, frame) {
+        Ok(()) => Some(()),
+        Err(_) => {
+            doc.remove(&[frame]);
+            None
         }
     }
 }
@@ -189,6 +218,37 @@ impl Command for Detail {
             (Stage::Corner, Some(Answer::Option(word @ (SCALE | LOCK | UNLOCK)))) => {
                 self.stage = Stage::Details(word);
                 Step::Ask(Request::new("prompt.detail.which", Kind::Objects))
+            }
+            (Stage::Corner, Some(Answer::Option(VIEW))) => {
+                self.stage = Stage::ViewName;
+                Step::Ask(Request::new("prompt.detail.view", Kind::Path))
+            }
+            (Stage::ViewName, Some(Answer::Path(name))) => {
+                match doc.saved_view(&name).map(|view| view.id) {
+                    Some(view) => {
+                        self.stage = Stage::ViewCorner(view);
+                        Step::Ask(Request::new("prompt.detail.corner", Kind::Point))
+                    }
+                    None => Step::Failed(Message::new("error.detail_no_view")),
+                }
+            }
+            (Stage::ViewCorner(view), Some(Answer::Point(a))) => {
+                self.stage = Stage::ViewOtherCorner(view, a);
+                Step::Ask(Request {
+                    from: Some(a),
+                    corner: true,
+                    preview: vec![a],
+                    ..Request::new("prompt.detail.other_corner", Kind::Point)
+                })
+            }
+            (Stage::ViewOtherCorner(view, a), Some(Answer::Point(b))) => {
+                if (a[0] - b[0]).abs() < 1e-9 || (a[1] - b[1]).abs() < 1e-9 {
+                    return Step::Failed(Message::new("error.detail_corners"));
+                }
+                match detail_showing_view(doc, layout, a, b, view) {
+                    Some(()) => Step::Done(Some(Message::new("done.detail_view"))),
+                    None => Step::Failed(Message::new("error.detail_corners")),
+                }
             }
             (Stage::Corner, Some(Answer::Point(a))) => {
                 self.stage = Stage::OtherCorner(a);
