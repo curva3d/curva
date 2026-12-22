@@ -69,6 +69,19 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
             pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
         }
+        "extendup" => {
+            // A wall rising from its base to the level above, the new top marked with an arrow.
+            pen.path(&[(6.0, 20.0), (6.0, 8.0)], false);
+            pen.path(&[(14.0, 20.0), (14.0, 8.0)], false);
+            pen.line_in((6.0, 4.0), (14.0, 4.0), pen.accent());
+            pen.line_in((10.0, 2.0), (10.0, 6.0), pen.accent());
+        }
+        "unextend" => {
+            // A wall cut back: its top lowered, the cut marked.
+            pen.path(&[(6.0, 20.0), (6.0, 6.0)], false);
+            pen.path(&[(14.0, 20.0), (14.0, 6.0)], false);
+            pen.line_in((6.0, 12.0), (14.0, 12.0), pen.accent());
+        }
         "levels" => {
             // Three floors seen from the side, the current one marked.
             pen.line((2.0, 5.0), (20.0, 5.0));
