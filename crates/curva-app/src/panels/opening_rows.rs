@@ -34,8 +34,8 @@ pub(crate) fn draw_opening_rows(
     let mut width = rows.width_mm;
     let mut height = rows.height_mm;
     let mut sill = rows.sill_mm.unwrap_or(0.0);
-    let mut hinge = rows.hinge.as_ref().map_or(false, |(on, _)| *on);
-    let mut swing = rows.swing.as_ref().map_or(false, |(on, _)| *on);
+    let mut hinge = rows.hinge.as_ref().is_some_and(|(on, _)| *on);
+    let mut swing = rows.swing.as_ref().is_some_and(|(on, _)| *on);
     let (mut width_changed, mut height_changed, mut sill_changed) = (false, false, false);
     let (mut hinge_changed, mut swing_changed) = (false, false);
 
