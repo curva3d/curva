@@ -6,10 +6,10 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
-use curva_document::ObjectStyle;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH, StyleRef};
+use curva_document::{ObjectSize, ObjectStyle};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
@@ -18,6 +18,7 @@ const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
 const ROLL: &str = "Roll";
+const LOAD_BEARING: &str = "Load bearing";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 /// The style the member takes its section from, and the named size of that style.
 const STYLE: &str = "Style";
@@ -62,6 +63,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(TO_LEVEL_ABOVE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
     OptionDef::undo(),
@@ -73,6 +75,7 @@ const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Top"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
     OptionDef::undo(),
@@ -99,6 +102,20 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
     // the typed numbers do.
     let (width, depth) =
         named_size(cx, member).unwrap_or((cx.number(WIDTH) * unit, cx.number(DEPTH) * unit));
+    let style = style_named(cx, member);
+    let size = style.as_ref().and_then(|s| named_size_of(cx, s));
+    // The style's profile, when it holds one, is the member's; its material and the size's thicknesses
+    // are taken too, and nothing else of the style is.
+    let profile = style
+        .as_ref()
+        .and_then(|s| s.values.get("profile_kind"))
+        .and_then(|kind| kind.as_str())
+        .and_then(|kind| PROFILES.iter().find(|(_, opo)| *opo == kind))
+        .map_or(profile, |(_, opo)| *opo);
+    let taken = style
+        .as_ref()
+        .map(|s| curva_architecture::members::taken_from_style(s, size.as_ref()))
+        .unwrap_or_default();
     Section {
         profile,
         width,
@@ -106,6 +123,8 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
         justification_h,
         justification_v,
         roll: cx.number(ROLL),
+        load_bearing: cx.toggle(LOAD_BEARING),
+        taken,
     }
 }
 
@@ -120,6 +139,12 @@ fn style_named(cx: &Context<'_>, member: &str) -> Option<ObjectStyle> {
         .iter()
         .find(|s| s.kind == member && s.name == name)
         .cloned()
+}
+
+/// The named size the options ask for, of `style`, if it has one.
+fn named_size_of(cx: &Context<'_>, style: &ObjectStyle) -> Option<ObjectSize> {
+    let wanted = cx.name(SIZE);
+    style.sizes.iter().find(|s| s.name == wanted).cloned()
 }
 
 /// The width and depth in millimetres of the named size the options ask for, when the style has it.
@@ -395,6 +420,7 @@ mod tests {
                 name: size.into(),
                 width,
                 height: width,
+                values: Default::default(),
             }],
             layers: vec![],
             next_layer_id: 0,
@@ -451,5 +477,26 @@ mod tests {
         );
         let beams = members(&doc, "IfcBeam");
         assert_eq!(beams[0].values["justification_v"], "bottom");
+    }
+
+    #[test]
+    fn a_style_gives_a_column_its_profile_material_and_size_thicknesses() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Steel", "Tube", 300.0)));
+        doc.edit_object_style("column", "Steel", |s| {
+            s.values.insert("profile_kind".into(), "circ_hollow".into());
+            s.values.insert("material".into(), "steel".into());
+            s.sizes[0]
+                .values
+                .insert("wall_thickness".into(), 0.01.into());
+        });
+        run(
+            &mut doc,
+            &["column", "style", "Steel", "size", "Tube", "0,0"],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
+        assert_eq!(columns[0].values["material"], "steel");
+        assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
     }
 }
