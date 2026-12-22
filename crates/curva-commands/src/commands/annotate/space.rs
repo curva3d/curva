@@ -26,6 +26,8 @@ const HEIGHT_OPTION: &str = "Height";
 const POINT: &str = "Point";
 const DEFAULT_NAME: &str = "Space";
 const DEFAULT_PATTERN: &str = "Hatch1";
+/// The `Pattern` answer that fills no hatch. An empty answer keeps the default instead.
+const NO_PATTERN: &str = "None";
 const DEFAULT_HEIGHT: f64 = 2800.0;
 /// The height the plan is cut at, above the level: the usual 1200 mm.
 const PLAN_CUT_MM: f64 = 1200.0;
@@ -36,7 +38,7 @@ pub struct Space;
 
 impl Recipe for Space {
     const NAME: &'static str = "space";
-    /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; empty for none.
+    /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; `None` for none.
     /// `Height`: the space's height, kept with it. `Point`: pick a point and find the room it is in.
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
@@ -95,7 +97,7 @@ impl Recipe for Space {
             )]));
             made.edits
                 .push(Edit::UserTextId(label, OUTLINE_KEY.to_owned(), 0));
-            if !pattern.is_empty() {
+            if pattern != NO_PATTERN {
                 made.add.push(hatch(vec![curve], &pattern, [x, y]));
             }
             return Ok(made);
@@ -124,10 +126,10 @@ impl Recipe for Space {
             ));
             let text = label_text(&name, &outline, per_unit, text_height, [x, y], style);
             made.add.push(Shape::Annotation(Annotation::Text(text)));
-            if !pattern.is_empty() {
-                if let Ok(curve) = Curve::polyline(outline.clone(), true) {
-                    made.add.push(hatch(vec![curve], &pattern, [x, y]));
-                }
+            if pattern != NO_PATTERN
+                && let Ok(curve) = Curve::polyline(outline.clone(), true)
+            {
+                made.add.push(hatch(vec![curve], &pattern, [x, y]));
             }
         }
         if !links.is_empty() {
@@ -262,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn a_space_is_filled_with_its_pattern_and_none_when_the_pattern_is_empty() {
+    fn a_space_is_filled_with_its_pattern_unless_the_pattern_is_none() {
         let mut doc = Document::default();
         let outline = rectangle(&mut doc, 6000.0, 4000.0);
         doc.select(&[outline]);
@@ -270,7 +272,19 @@ mod tests {
         assert_eq!(hatches(&doc), 1);
         doc.undo();
         doc.select(&[outline]);
-        run(&mut doc, &["Space", "Pattern", ""]);
+        run(&mut doc, &["Space", "Pattern", "None"]);
         assert_eq!(hatches(&doc), 0);
+    }
+
+    #[test]
+    fn one_undo_after_space_brings_the_model_back_exactly() {
+        let mut doc = Document::default();
+        let outline = rectangle(&mut doc, 6000.0, 4000.0);
+        let before = doc.state().clone();
+        doc.select(&[outline]);
+        run(&mut doc, &["Space"]);
+        assert_eq!(hatches(&doc), 1);
+        doc.undo();
+        assert!(doc.state() == &before, "one undo should restore the model");
     }
 }
