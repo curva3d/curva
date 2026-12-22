@@ -49,6 +49,7 @@ pub mod tie;
 pub mod units;
 pub use shape::Shape;
 mod detail_views_on_open;
+mod sheet_numbers;
 mod unsaved;
 mod view_folders;
 mod views;
