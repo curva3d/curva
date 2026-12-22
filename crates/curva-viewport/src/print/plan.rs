@@ -941,7 +941,7 @@ fn inside_another(
     b: Point,
     mid: Point,
     region: usize,
-    others: &[&OutlineEdge],
+    other_regions: &[usize],
     edges: &EdgeIndex,
 ) -> bool {
     let d = sub(b, a);
@@ -961,9 +961,9 @@ fn inside_another(
     } else {
         step(1.0)
     };
-    others
+    other_regions
         .iter()
-        .any(|other| inside_region(outside, other.region, edges))
+        .any(|&other| inside_region(outside, other, edges))
 }
 
 /// The pieces of the edge `a`-`b` of `region`, in order along it, each as its start and end and
@@ -974,6 +974,7 @@ fn split_edge(
     b: Point,
     region: usize,
     others: &[&OutlineEdge],
+    other_regions: &[usize],
     edges: &EdgeIndex,
 ) -> Vec<(Point, Point, bool)> {
     let mut ts = vec![0.0, 1.0];
@@ -989,7 +990,7 @@ fn split_edge(
         .filter(|w| w[0] < w[1])
         .map(|w| {
             let mid = point_at(a, b, (w[0] + w[1]) / 2.0);
-            let inside = inside_another(a, b, mid, region, others, edges);
+            let inside = inside_another(a, b, mid, region, other_regions, edges);
             (point_at(a, b, w[0]), point_at(a, b, w[1]), inside)
         })
         .collect()
@@ -1024,10 +1025,13 @@ fn open_runs(
         .map(|index| &edges.edges[index])
         .filter(|edge| edge.region != region && edge.material == material)
         .collect();
+    let mut other_regions: Vec<usize> = others.iter().map(|edge| edge.region).collect();
+    other_regions.sort_unstable();
+    other_regions.dedup();
     let mut any_inside = false;
     let mut runs: Vec<Vec<Point>> = Vec::new();
     for (a, b) in edges_of(points) {
-        for (from, to, inside) in split_edge(a, b, region, &others, edges) {
+        for (from, to, inside) in split_edge(a, b, region, &others, &other_regions, edges) {
             if inside {
                 any_inside = true;
                 continue;
