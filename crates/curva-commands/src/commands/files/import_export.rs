@@ -5,7 +5,7 @@
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{
-    Answer, Command, Finish, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
+    Answer, Command, Finish, Kind, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
 };
 use curva_document::Document;
 use curva_document::progress::Job;
@@ -121,7 +121,13 @@ pub struct Export {
     chosen: Option<Vec<u64>>,
     /// A file to write once the mesh settings are given, for a format that meshes (#387).
     meshing: Option<PathBuf>,
+    /// A DXF or DWG file waiting for how its layouts are drawn: as drawn, or live from the model.
+    drawn: Option<PathBuf>,
 }
+
+/// How a DXF or DWG file draws its layouts: as drawn on their sheets (the default, Enter), or live
+/// from the model in viewports, as the export has always written it.
+const DRAWN_MODES: [&str; 2] = ["As drawn", "Live model views"];
 
 /// `ExportSelected`.
 #[derive(Default)]
@@ -151,6 +157,18 @@ impl Export {
                 "prompt.export.mesh",
                 crate::Panel::MeshSettings,
             ));
+        }
+        // A drawing file asks how its layouts are drawn; the whole model has no sheets to draw.
+        if !self.selected
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("dxf") || e.eq_ignore_ascii_case("dwg"))
+        {
+            self.drawn = Some(path);
+            let mut ask = Request::new("prompt.export.drawn", Kind::Choice);
+            ask.allow_empty = true;
+            ask.options = DRAWN_MODES.to_vec();
+            return Step::Ask(ask);
         }
         self.written(doc, &path)
     }
@@ -189,6 +207,31 @@ impl Export {
 
 impl Command for Export {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some(path) = self.drawn.take() {
+            let as_drawn = match answer {
+                Some(Answer::Option(mode)) => match DRAWN_MODES.iter().position(|m| *m == mode) {
+                    Some(index) => index == 0,
+                    None => return unexpected(),
+                },
+                Some(Answer::Empty) | None => true,
+                Some(_) => return unexpected(),
+            };
+            if !as_drawn {
+                return self.written(doc, &path);
+            }
+            let layouts: Vec<u64> = match doc.space() {
+                Some(sheet) => vec![sheet],
+                None => doc.layouts().iter().map(|l| l.id).collect(),
+            };
+            if layouts.is_empty() {
+                return Step::Failed(Message::new("error.export_svg_no_layouts"));
+            }
+            return Step::View(ViewRequest::Print(PrintJob {
+                layouts,
+                black: false,
+                to: PrintTo::Sheets(path.display().to_string()),
+            }));
+        }
         match answer {
             Some(Answer::Objects(list)) if self.selected && self.chosen.is_none() => {
                 if list.is_empty() {

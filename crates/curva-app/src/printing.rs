@@ -36,6 +36,22 @@ impl Curva {
                 Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
                 None => failed("no drawing format".to_owned()),
             },
+            PrintTo::Sheets(path) => {
+                let sheets: Vec<_> = job
+                    .layouts
+                    .iter()
+                    .filter_map(|id| {
+                        crate::sheet_export::sheet_of_layout(&self.doc, *id, &fields, colour)
+                    })
+                    .collect();
+                match crate::sheet_export::write_sheets(&sheets, std::path::Path::new(path)) {
+                    Ok(()) => Message::with(
+                        "done.print_sheets",
+                        vec![sheets.len().to_string(), path.clone()],
+                    ),
+                    Err(error) => failed(error),
+                }
+            }
             PrintTo::Pdf(path) => match printer {
                 Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
                 None => failed("no printing format".to_owned()),

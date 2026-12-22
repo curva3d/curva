@@ -2,20 +2,19 @@
 //! PDF prints it, in millimetres at the sheet's size, in the plain form the writers take. Each mark
 //! goes on the layer of the object it was drawn from. Part A of the sheet-as-lines plan: lines keep
 //! their width and dashes, fills keep their loops, and the sheet's text objects are carried as
-//! editable text (their outlines from the page are left out). Hatches are lines; dimensions are
-//! still outlines from the page.
+//! editable text, and dimensions and other annotations as their lines, arrowheads and value text, with
+//! the outlines from the page left out. Hatches stay as the page draws them, as lines.
 
-// Nothing calls this module yet: the export command is wired in by a later step of part A.
-#![allow(dead_code)]
-
-use curva_document::annotation::{Annotation, LINE_SPACING, Text, TextAlign};
+use curva_document::annotation::{Annotation, DimensionParts, LINE_SPACING, Text, TextAlign};
 use curva_document::drawing::{Colour, Mark, Page};
 use curva_document::fields::FieldContext;
+use curva_document::shape::annotation_parts;
 use curva_document::{Document, Shape, State};
 use curva_dxf::sheet::{
     FillPattern, Sheet, SheetFill, SheetLine, SheetMark, SheetText, TextAlign as SheetAlign,
 };
 use curva_viewport::print::{PrintColour, layout_page};
+use std::path::Path;
 
 /// The layer for a mark with no object, as Rhino's default layer is named.
 const DEFAULT_LAYER: &str = "Default";
@@ -36,18 +35,22 @@ pub(crate) fn sheet_of_layout(
         .find(|l| l.id == layout)?
         .unit
         .millimetres();
-    let texts = sheet_texts(state, layout, mm);
-    let carried: Vec<u64> = texts.iter().map(|(id, _)| *id).collect();
+    let annotations = sheet_annotations(state, layout, mm);
+    let carried: Vec<u64> = annotations.iter().map(|(id, _)| *id).collect();
     page.marks
         .retain(|mark| !source_of(mark).is_some_and(|id| carried.contains(&id)));
     let mut sheet = sheet_of_page(&page, |source| layer_of(state, source));
-    sheet.marks.extend(
-        texts
-            .into_iter()
-            .flat_map(|(_, rows)| rows)
-            .map(SheetMark::Text),
-    );
+    sheet
+        .marks
+        .extend(annotations.into_iter().flat_map(|(_, marks)| marks));
     Some(sheet)
+}
+
+/// Writes the sheets to `path`, as DXF, or as DWG when the extension says so. The writers in
+/// `curva_dxf` do not take sheets yet, so until they do this says so and writes nothing.
+pub(crate) fn write_sheets(sheets: &[Sheet], path: &Path) -> Result<(), String> {
+    let _ = (sheets, path);
+    Err("drawn sheets are not written yet".to_owned())
 }
 
 /// The object a mark was drawn from, if any.
@@ -57,20 +60,69 @@ fn source_of(mark: &Mark) -> Option<u64> {
     }
 }
 
-/// The text objects on layout `layout`, each with its lines as editable text, in millimetres.
-fn sheet_texts(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<SheetText>)> {
+/// The annotations on layout `layout` as sheet marks, in millimetres: a text as editable text, one
+/// line per row; any other annotation as the lines, arrowheads and value text it is drawn with, the
+/// value shown as the page shows it. An annotation with no parts (a hatch, a dot) stays on the page.
+fn sheet_annotations(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<SheetMark>)> {
     state
         .objects
         .iter()
         .filter(|object| object.space == Some(layout))
-        .filter_map(|object| match &object.shape {
-            Shape::Annotation(Annotation::Text(text)) => Some((
-                object.id,
-                text_rows(text, mm, layer_of(state, Some(object.id))),
-            )),
-            _ => None,
+        .filter_map(|object| {
+            let Shape::Annotation(annotation) = &object.shape else {
+                return None;
+            };
+            let layer = layer_of(state, Some(object.id));
+            let marks = match annotation {
+                Annotation::Text(text) => text_rows(text, mm, layer)
+                    .into_iter()
+                    .map(SheetMark::Text)
+                    .collect(),
+                _ => {
+                    let parts = annotation_parts(annotation, state, Some(layout))?;
+                    parts_marks(&parts, mm, &layer)
+                }
+            };
+            Some((object.id, marks))
         })
         .collect()
+}
+
+/// The lines, arrowheads and value text of a dimension or other annotation, in millimetres, on `layer`.
+fn parts_marks(parts: &DimensionParts, mm: f64, layer: &str) -> Vec<SheetMark> {
+    let mut marks: Vec<SheetMark> = parts
+        .lines
+        .iter()
+        .map(|(from, to)| {
+            SheetMark::Line(SheetLine {
+                points: vec![paper(*from, mm), paper(*to, mm)],
+                closed: false,
+                width_mm: 0.0,
+                dashes_mm: Vec::new(),
+                colour: [0, 0, 0],
+                layer: layer.to_owned(),
+            })
+        })
+        .collect();
+    marks.extend(parts.arrows.iter().map(|arrow| {
+        SheetMark::Fill(SheetFill {
+            loops: vec![arrow.iter().map(|p| paper(*p, mm)).collect()],
+            colour: [0, 0, 0],
+            pattern: FillPattern::Solid,
+            layer: layer.to_owned(),
+        })
+    }));
+    marks.extend(
+        text_rows(&parts.text, mm, layer.to_owned())
+            .into_iter()
+            .map(SheetMark::Text),
+    );
+    marks
+}
+
+/// A model point's place on the paper, in millimetres.
+fn paper(at: [f64; 3], mm: f64) -> [f64; 2] {
+    [at[0] * mm, at[1] * mm]
 }
 
 /// A text as one editable line per row, as its drawing sets them: each row steps down from the
