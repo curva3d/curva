@@ -47,7 +47,7 @@ fn values_round_trip_through_the_records() {
 #[test]
 fn a_file_without_the_field_reads_with_none_and_writes_without_it() {
     let old = json!({
-        "kind": "railing",
+        "kind": "beam",
         "name": "Glass guard",
         "sizes": [{"name": "Post", "width": 50.0, "height": 50.0}],
         "next_layer_id": 0
