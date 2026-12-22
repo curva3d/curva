@@ -1,0 +1,158 @@
+//! The drag of a grip that sets a value on the selected object: a square on the drawing, dragged
+//! along the pointer's movement, typed over with digits while it is held, and ended by a release,
+//! which commits, or by Escape, which does not. The sill and head grips, the wall arrows and the
+//! opening slide all drag this way, so each one drags and types alike.
+
+use std::hash::Hash;
+
+/// The side of a grip's square, in pixels.
+pub(crate) const GRIP: f32 = 9.0;
+
+/// A grip being dragged: which object and grip, the value it began at and the value now, the
+/// pointer's movement so far and what is typed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Drag<K> {
+    pub(crate) pane: usize,
+    pub(crate) object: u64,
+    pub(crate) key: K,
+    pub(crate) start: f64,
+    pub(crate) now: f64,
+    pub(crate) offset: egui::Vec2,
+    pub(crate) typed: String,
+}
+
+impl<K: Copy + PartialEq> Drag<K> {
+    /// A drag that begins at `start`, with nothing moved and nothing typed.
+    pub(crate) fn begin(pane: usize, object: u64, key: K, start: f64) -> Self {
+        Self {
+            pane,
+            object,
+            key,
+            start,
+            now: start,
+            offset: egui::Vec2::ZERO,
+            typed: String::new(),
+        }
+    }
+
+    /// Whether this drag is of the given grip of the given object, in the given pane.
+    pub(crate) fn is(&self, pane: usize, object: u64, key: K) -> bool {
+        self.pane == pane && self.object == object && self.key == key
+    }
+}
+
+/// One grip as it is drawn: its name for the interaction, which object and grip it is, where its
+/// square is, how far 1000 mm moves it on screen, and its colour.
+pub(crate) struct GripSpot<K> {
+    pub(crate) name: &'static str,
+    pub(crate) pane: usize,
+    pub(crate) object: u64,
+    pub(crate) key: K,
+    pub(crate) drawn: egui::Pos2,
+    pub(crate) per_metre: egui::Vec2,
+    pub(crate) colour: egui::Color32,
+}
+
+/// The movement in millimetres a drag makes: the pointer's movement along `per_metre`, the screen
+/// movement of 1000 mm. None when there is no length on screen.
+pub(crate) fn dragged_mm(offset: egui::Vec2, per_metre: egui::Vec2) -> Option<f64> {
+    let along = per_metre.length_sq();
+    (along > f32::EPSILON).then(|| 1000.0 * f64::from(offset.dot(per_metre)) / f64::from(along))
+}
+
+/// A typed value in millimetres; None when it is not a finite number.
+pub(crate) fn typed_mm(text: &str) -> Option<f64> {
+    text.parse::<f64>().ok().filter(|mm| mm.is_finite())
+}
+
+/// The digits and points typed while a grip is held, added to `current`; Backspace takes one away.
+pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str) -> String {
+    ui.input(|i| {
+        let mut text = current.to_owned();
+        for event in &i.events {
+            match event {
+                egui::Event::Text(s) => {
+                    text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
+                }
+                egui::Event::Key {
+                    key: egui::Key::Backspace,
+                    pressed: true,
+                    ..
+                } => {
+                    text.pop();
+                }
+                _ => {}
+            }
+        }
+        text
+    })
+}
+
+/// Draws a grip's square, centred at `centre`.
+pub(crate) fn grip_square(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    colour: egui::Color32,
+) -> egui::Rect {
+    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
+    painter.rect_filled(square, 0.0, colour);
+    square
+}
+
+/// Draws one grip and runs its drag. `slot` holds the drag in progress for the whole view, and
+/// `value` is the object's value for this grip when no drag runs. `clamp` keeps a dragged value
+/// within its limits. Returns the value a drag set, when it ended with a change: the caller commits
+/// it as one undo step.
+pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    slot: &mut Option<Drag<K>>,
+    spot: &GripSpot<K>,
+    value: f64,
+    clamp: &dyn Fn(f64) -> f64,
+) -> Option<f64> {
+    let square = grip_square(painter, spot.drawn, spot.colour);
+    let key = ui.scope_id().with((spot.name, spot.object, spot.key));
+    let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+    let (pane, object, grip) = (spot.pane, spot.object, spot.key);
+    if response.drag_started() {
+        *slot = Some(Drag::begin(pane, object, grip, value));
+    }
+    if response.dragged()
+        && let Some(mut current) = slot.clone()
+        && current.is(pane, object, grip)
+    {
+        current.offset += response.drag_delta();
+        if current.typed.is_empty()
+            && let Some(mm) = dragged_mm(current.offset, spot.per_metre)
+        {
+            current.now = clamp(current.start + mm);
+        }
+        let typed = typed_so_far(ui, &current.typed);
+        if typed != current.typed {
+            current.typed = typed;
+            if let Some(mm) = typed_mm(&current.typed) {
+                current.now = clamp(mm);
+            }
+        }
+        *slot = Some(current);
+    }
+    let mut committed = None;
+    if response.drag_stopped()
+        && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
+        && let Some(done) = slot.take()
+        && (done.now - done.start).abs() > f64::EPSILON
+    {
+        committed = Some(done.now);
+    }
+    if let Some(drag) = slot.as_ref().filter(|d| d.is(pane, object, grip)) {
+        painter.text(
+            spot.drawn + egui::vec2(10.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!("{:.0} mm", drag.now),
+            egui::FontId::proportional(12.0),
+            spot.colour,
+        );
+    }
+    committed
+}

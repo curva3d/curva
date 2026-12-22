@@ -47,6 +47,7 @@ mod file_dialogs;
 mod flat_space;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
