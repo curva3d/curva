@@ -14,6 +14,8 @@ pub(crate) const FADE_TIME: f32 = 0.15;
 pub(crate) const GROUP_FADE: f64 = 0.18;
 /// How long a panel takes to slide in or out.
 pub(crate) const SLIDE_TIME: f32 = 0.2;
+/// How long the camera takes to another view.
+pub(crate) const VIEW_TIME: f32 = 0.35;
 
 // How long things stay, and how long the pointer waits.
 

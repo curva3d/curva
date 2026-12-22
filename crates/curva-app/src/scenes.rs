@@ -92,22 +92,8 @@ impl Curva {
             self.outlines = self.outlines_of(&seen, hidden_only).inked(ink);
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
+            self.take_parts();
             curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-        if !model_same {
-            let parts = curva_viewport::SceneParts::shared(&self.outlines);
-            self.scene = Arc::new(parts.lines);
-            self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
-            self.drawing.faces = Arc::new(parts.faces);
-            self.drawing.shapes = Arc::new(parts.shapes);
-            self.drawing.circles = Arc::new(parts.circles);
-            self.drawing.turns = Arc::new(parts.turns);
-            self.drawing.big_turns = Arc::new(parts.big_turns);
-            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
-            self.drawing.origin = parts.origin;
-            self.drawing.objects = Arc::new(parts.objects);
-            self.drawing.faces_without.0.clear();
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
@@ -181,6 +167,23 @@ impl Curva {
         self.drawn = next.drawn;
         let previous = std::mem::replace(&mut self.current_scene, id);
         self.scenes.insert(previous, held);
+    }
+
+    /// Hands what the outlines draw as to the viewports.
+    fn take_parts(&mut self) {
+        let parts = curva_viewport::SceneParts::shared(&self.outlines);
+        self.scene = Arc::new(parts.lines);
+        self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
+        self.drawing.faces = Arc::new(parts.faces);
+        self.drawing.shapes = Arc::new(parts.shapes);
+        self.drawing.circles = Arc::new(parts.circles);
+        self.drawing.turns = Arc::new(parts.turns);
+        self.drawing.big_turns = Arc::new(parts.big_turns);
+        self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
+        forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
+        self.drawing.origin = parts.origin;
+        self.drawing.objects = Arc::new(parts.objects);
+        self.drawing.faces_without.0.clear();
     }
 
     /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden

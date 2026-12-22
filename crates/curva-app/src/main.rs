@@ -99,6 +99,7 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_glide;
 mod viewports;
 mod wall_edit;
 mod workspaces;
@@ -493,12 +494,8 @@ impl Curva {
     /// While a dialog asks something they are the dialog's, so Return does not also run a command.
     fn keys_to_command_line(&mut self, ctx: &egui::Context) {
         let focused = ctx.memory(|memory| memory.focused());
-        let asked = ctx.memory(|memory| memory.top_modal_layer().is_some());
-        if let Some(field) = self.command_field.filter(|_| asked) {
-            ctx.memory_mut(|memory| memory.surrender_focus(field));
-        }
         let another = ctx.text_edit_focused() && focused != self.command_field;
-        self.naming_layer = asked || another;
+        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
         if let Some(field) = self.command_field
             && !self.naming_layer
             && focused != Some(field)
@@ -525,23 +522,28 @@ impl Curva {
         self.close_question(ctx);
     }
 
-    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_harnesses(ui);
-        self.apply_theme(ui.ctx());
-        self.serve_file_dialogs(frame);
-        self.follow_space();
-        self.text_editor(ui.ctx());
+    /// Keeps the open model in step with the settings and with the files it links to.
+    fn follow_document(&mut self, ctx: &egui::Context) {
         // Opening or starting a model makes a new document, so its undo limits are set here.
         let limits = self.settings.undo_limits();
         if self.doc.undo_limits() != limits {
             self.doc.set_undo_limits(limits);
         }
         // Linked blocks are read again when Curva gets focus back, in case their files changed.
-        let has_focus = ui.ctx().input(|input| input.focused);
+        let has_focus = ctx.input(|input| input.focused);
         if has_focus && !self.window_had_focus && !self.doc.definitions().is_empty() {
             self.reload_linked(false);
         }
         self.window_had_focus = has_focus;
+    }
+
+    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.take_ui_harnesses(ui);
+        self.apply_theme(ui.ctx());
+        self.serve_file_dialogs(frame);
+        self.follow_space();
+        self.text_editor(ui.ctx());
+        self.follow_document(ui.ctx());
         // Keys go to whichever field has focus; the command line takes them when no other does.
         self.keys_to_command_line(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
@@ -572,38 +574,14 @@ impl Curva {
         self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
-            .show(ui, |ui| self.viewports(ui, free, reach));
+            .show(ui, |ui| self.gliding_viewports(ui, free, reach));
         self.view_frames(ui.ctx(), free);
         self.start_card(ui.ctx(), free);
         self.rest_pointer(ui.ctx());
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
-        if let Some(benchmark) = &mut self.benchmark {
-            self.panes[PERSPECTIVE].camera.orbit(BENCHMARK_DRAG, 0.0);
-            // Snapping is measured with every snap on, the slowest case.
-            let every_snap = SnapSet {
-                near: true,
-                ..self.snaps
-            };
-            let started = std::time::Instant::now();
-            benchmark.settle_snapping(&self.outlines);
-            let _ = self.outlines.snap(
-                &self.panes[PERSPECTIVE].camera,
-                [400.0, 300.0],
-                [800.0, 600.0],
-                &every_snap,
-                Some([0.0; 3]),
-            );
-            benchmark.note_snap(started);
-            benchmark.select_step(&mut self.doc);
-            if benchmark.record(ui, frame) {
-                benchmark.report(frame);
-                self.window_closing = close_prompt::Closing::Confirmed;
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                self.benchmark = None;
-            }
-        }
+        self.step_benchmark(ui, frame);
     }
 }
 

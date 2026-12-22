@@ -118,6 +118,27 @@ pub(crate) fn typing_words(
     end
 }
 
+/// A question's words, wrapped `width` wide.
+fn asked_words(ui: &egui::Ui, question: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let words = question.to_owned();
+    ui.fonts_mut(|fonts| fonts.layout(words, font, colours::text(), width))
+}
+
+/// How tall a question is, wrapped `width` wide above the row.
+pub(crate) fn asked_height(ui: &egui::Ui, question: &str, width: f32) -> f32 {
+    asked_words(ui, question, width).size().y
+}
+
+/// Draws a question wrapped along the bottom of `place`. Returns where it starts.
+pub(crate) fn asked_above(ui: &egui::Ui, question: &str, place: egui::Rect) -> f32 {
+    let words = asked_words(ui, question, place.width());
+    let top = place.max.y - words.size().y;
+    ui.painter_at(place)
+        .galley(egui::pos2(place.min.x, top), words, colours::text());
+    top
+}
+
 /// The box typed into, bare in the row: no edge or ground of its own. `hint` shows while it is
 /// empty.
 pub(crate) fn bare_field<'a>(text: &'a mut String, hint: String) -> egui::TextEdit<'a> {

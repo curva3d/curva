@@ -14,6 +14,8 @@ pub(crate) struct CommandLook {
     pub(crate) past: past::Past,
     /// How many rows of their own the options took when last drawn.
     pub(crate) option_rows: usize,
+    /// How tall a question too long for the row was when last drawn above it, or 0.
+    pub(crate) asked: f32,
 }
 
 /// What was done in the row this frame.
@@ -159,7 +161,6 @@ impl Curva {
         let end = self.row_buttons(ui, row, alone, done);
         let (typing, asks) =
             self.row_words(ui, row.min.x + 2.0 * CONTROL_PAD + ITEM_GAP, middle, end);
-        done.asks = asks;
         let options = self.processor.options();
         let labels: Vec<&str> = options.iter().map(|(_, label)| label.as_str()).collect();
         let widths = ui_kit::option_widths(ui, &labels);
@@ -169,6 +170,15 @@ impl Curva {
             .zip(widths.last())
             .map_or(0.0, |((_, x), w)| x + w);
         let parts = parts(typing, end, length, alone);
+        let field = egui::Rect::from_min_max(
+            egui::pos2(parts.typing, row.min.y),
+            egui::pos2(parts.options.unwrap_or(parts.end) - ITEM_GAP, row.max.y),
+        );
+        // Clear of the arrow in the corner, as the past is.
+        let read = above.width() - ui_kit::BAR_INSET - ROW - ITEM_GAP;
+        let (asks, long) = self.long_question(ui, asks, field.width(), read);
+        let long = long.filter(|_| !alone);
+        done.asks = asks.filter(|_| long.is_none());
         self.frames.command.option_rows = 0;
         let mut past = above;
         if let Some(from) = parts.options {
@@ -196,20 +206,44 @@ impl Curva {
         }
         if !alone {
             past.min.x += ui_kit::BAR_INSET;
-            // Clear of the arrow in the corner.
-            past.max.x -= ROW + ITEM_GAP;
+            past.max.x = past.min.x + read;
+            if let Some(question) = long {
+                past.max.y = ui_kit::asked_above(ui, &question, past) - ui_kit::CHIP_GAP;
+            }
             self.past(ui, past);
         }
-        let field = egui::Rect::from_min_max(
-            egui::pos2(parts.typing, row.min.y),
-            egui::pos2(parts.options.unwrap_or(parts.end) - ITEM_GAP, row.max.y),
-        );
         let list = if above.height() > ui_kit::COMMAND_HEIGHT {
             row.min.y
         } else {
             row.min.y.min(above.min.y) - ui_kit::PAD - ui_kit::CHIP_GAP
         };
         self.typing_field(ui, field, list, filled, done);
+    }
+
+    /// Where a question that does not fit before the typing goes: in the empty box, `field` wide,
+    /// or, too long for that as well, on lines of its own above the row, `above` wide. While there
+    /// is no room above, the box holds its end, as that is where the choices are. Returns what the
+    /// box holds and what goes above.
+    fn long_question(
+        &mut self,
+        ui: &egui::Ui,
+        asks: Option<String>,
+        field: f32,
+        above: f32,
+    ) -> (Option<String>, Option<String>) {
+        self.frames.command.asked = 0.0;
+        let Some(question) = asks else {
+            return (None, None);
+        };
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        if ui_kit::text_width(ui, &question, &font) <= field {
+            return (Some(question), None);
+        }
+        self.frames.command.asked = ui_kit::asked_height(ui, &question, above) + ui_kit::CHIP_GAP;
+        let end = ends_within(&question, |words| {
+            ui_kit::text_width(ui, words, &font) <= field
+        });
+        (Some(end), Some(question))
     }
 
     /// Cancel and done while a command runs, and the arrow that folds the past away or brings it
@@ -294,7 +328,11 @@ impl Curva {
                 .max_rect(place)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
+        // A fixed id: the option buttons beside the field come and go, and an id made from the
+        // widgets before it would change with them, losing the focus and the keys typed straight
+        // after Enter (#810).
         let output = ui_kit::bare_field(&mut self.typed, hint)
+            .id_salt("command line field")
             .event_filter(COMMAND_KEYS)
             .desired_width(place.width())
             .show(&mut inside);
@@ -316,6 +354,20 @@ impl Curva {
         done.matched = self.match_list(ui, egui::pos2(place.min.x, list));
         done.submit |= !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Enter));
     }
+}
+
+/// The last words of `question` that fit, after an ellipsis; all of it when it fits.
+fn ends_within(question: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(question) {
+        return question.to_owned();
+    }
+    let mut starts = question
+        .match_indices(' ')
+        .map(|(at, _)| format!("\u{2026}{}", &question[at..]));
+    let last = question.rsplit(' ').next().unwrap_or_default();
+    starts
+        .find(|words| fits(words))
+        .unwrap_or_else(|| last.to_owned())
 }
 
 /// The options as buttons in `place`, scrolling when they need more than it: a button answers as
@@ -350,6 +402,19 @@ fn option_buttons(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A question cut short keeps its end, where the choices are.
+    #[test]
+    fn a_long_question_keeps_its_choices() {
+        let question = "This file was changed. Save As, Overwrite or Cancel?";
+        let fits = |most: usize| move |words: &str| words.chars().count() <= most;
+        assert_eq!(ends_within(question, fits(60)), question);
+        assert_eq!(
+            ends_within(question, fits(31)),
+            "\u{2026} Save As, Overwrite or Cancel?"
+        );
+        assert_eq!(ends_within(question, fits(3)), "Cancel?");
+    }
 
     /// Options never crowd the typing: in the row when they fit, else above it (#515).
     #[test]

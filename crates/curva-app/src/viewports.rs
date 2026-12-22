@@ -67,6 +67,8 @@ pub(crate) struct Pane {
     pub(crate) planes_ahead: Vec<CPlane>,
     /// The view as it last stood still, which a camera move leaves behind.
     pub(crate) settled: Camera,
+    /// Its flight to another view.
+    pub(crate) glide: view_glide::ViewGlide,
 }
 
 impl Pane {
@@ -120,6 +122,7 @@ impl Pane {
             planes_back: Vec::new(),
             planes_ahead: Vec::new(),
             settled: view.camera(),
+            glide: view_glide::ViewGlide::default(),
             camera: view.camera(),
             plane: view.plane(),
             grid: Arc::new(grid_lines_in(&view.plane(), &look, [0.0; 3])),
@@ -289,11 +292,7 @@ impl Curva {
             | ViewRequest::ResetCPlane
             | ViewRequest::UndoCPlane
             | ViewRequest::RedoCPlane) => self.apply_plane_request(request),
-            ViewRequest::Show(name) => {
-                let drawn = self.panes[self.active].drawn();
-                self.panes[self.active] = Pane::new(standard_view(name));
-                self.panes[self.active].set_drawn(drawn);
-            }
+            ViewRequest::Show(name) => self.look_from(name),
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
             ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
@@ -309,11 +308,7 @@ impl Curva {
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
                 .processor
                 .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
-            ViewRequest::Plan => {
-                let pane = &mut self.panes[self.active];
-                let plane = pane.plane;
-                pane.camera.plan(&plane);
-            }
+            ViewRequest::Plan => self.look_onto_plane(),
             ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
             ViewRequest::ShowSelectionFilter => self.filter_row = !self.filter_row,
             ViewRequest::ToggleSelectionFilter => {
@@ -333,6 +328,20 @@ impl Curva {
         if let Some((low, high)) = bounds {
             self.frame_all(low, high);
         }
+    }
+
+    /// Makes the active view a standard one, drawn as it was.
+    fn look_from(&mut self, name: ViewName) {
+        let drawn = self.panes[self.active].drawn();
+        self.panes[self.active] = Pane::new(standard_view(name));
+        self.panes[self.active].set_drawn(drawn);
+    }
+
+    /// Looks straight onto the active view's construction plane.
+    fn look_onto_plane(&mut self) {
+        let pane = &mut self.panes[self.active];
+        let plane = pane.plane;
+        pane.camera.plan(&plane);
     }
 
     /// One viewport's title, and an outline if it is the one view commands act on.
@@ -507,6 +516,7 @@ impl Curva {
             if let Some((low, high)) = fresh {
                 self.frame_pane(pane, low, high);
                 self.panes[pane].settled = self.panes[pane].camera;
+                self.panes[pane].glide = view_glide::ViewGlide::default();
             }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.shows_sheet(pane) {
