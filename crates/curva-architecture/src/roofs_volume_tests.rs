@@ -62,3 +62,25 @@ fn an_edge_slope_on_a_gable_matches_the_plain_gable_with_the_ridge_along_y() {
     // Ridge along y: the long sides are edges 2 and 4, the gable ends edges 1 and 3.
     check("y", 2);
 }
+
+/// A plain hip and a plain gable, each on 0.3.0 and on 0.13.1 (marked with the version but not
+/// given an edge slope): the same volume and ridge height. Decides whether new roofs may start on
+/// 0.13.1.
+#[test]
+fn a_plain_hip_and_gable_are_the_same_on_both_versions() {
+    for form in ["hip", "gable"] {
+        let old = values(form, 30.0);
+        let mut new = old.clone();
+        new.insert(OBJECT_KEY.to_owned(), json!(EDGE_VERSION));
+        let (old_volume, old_height) = volume_and_height(&old);
+        let (new_volume, new_height) = volume_and_height(&new);
+        assert!(
+            (new_volume - old_volume).abs() <= 1e-4 * old_volume,
+            "{form}: volume {old_volume} mm³ on 0.3.0, {new_volume} mm³ on 0.13.1"
+        );
+        assert!(
+            (new_height - old_height).abs() <= 1e-4 * old_height.max(1.0),
+            "{form}: height {old_height} mm on 0.3.0, {new_height} mm on 0.13.1"
+        );
+    }
+}
