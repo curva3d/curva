@@ -14,7 +14,7 @@ use curva_architecture::wall_types::DEFAULT_NAME;
 use curva_architecture::walls::Alignment;
 use curva_kernel::{Curve, Point};
 
-const DELETE_INPUT: &str = "DeleteInput";
+pub(super) const DELETE_INPUT: &str = "DeleteInput";
 
 fn alignments() -> Vec<String> {
     Alignment::ALL.iter().map(|a| a.name().to_owned()).collect()

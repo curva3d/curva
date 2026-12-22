@@ -4,7 +4,6 @@
 //! changed count changes nothing stored; the engine gets only the choices the count still reaches
 //! (see `curtain_walls::bay_overrides`).
 
-use crate::commands::support::*;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_architecture::curtain_walls::{self, BayClass, CURTAIN_TYPE, PANEL_CHOICES};
 use curva_document::Document;

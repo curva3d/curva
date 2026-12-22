@@ -6,7 +6,7 @@
 //! draws the mullions and the glass lines; the section drawing comes later.
 
 use super::wall::OFFSET;
-use super::wall_shapes::straight_run;
+use super::wall_shapes::{DELETE_INPUT, straight_run};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
@@ -366,7 +366,15 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["curtainwall", "0,0", "6000,0", "6000,3000", "0,3000", "0,0", ""],
+            &[
+                "curtainwall",
+                "0,0",
+                "6000,0",
+                "6000,3000",
+                "0,3000",
+                "0,0",
+                "",
+            ],
         );
         assert!(walls(&doc).is_empty());
     }
