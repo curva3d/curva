@@ -279,6 +279,26 @@ fn hatch_lines(
     Some(drawn.pieces(&pattern, 1.0 / state.unit.millimetres()))
 }
 
+/// The material of a layer of a style, by its position in the style, or `None` when the style or
+/// the layer is not there or the layer has no material. Cut regions look the material up here at
+/// drawing time, so a changed material shows the next time they are drawn.
+#[must_use]
+pub fn layer_material(
+    styles: &[ObjectStyle],
+    kind: &str,
+    name: &str,
+    position: u64,
+) -> Option<String> {
+    let index = usize::try_from(position).ok()?;
+    styles
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)?
+        .layers
+        .get(index)?
+        .material
+        .clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,24 +330,4 @@ mod tests {
             assert_eq!(ends, [[500.0, 900.0]], "from {from} to {to}");
         }
     }
-}
-
-/// The material of a layer of a style, by its position in the style, or `None` when the style or
-/// the layer is not there or the layer has no material. Cut regions look the material up here at
-/// drawing time, so a changed material shows the next time they are drawn.
-#[must_use]
-pub fn layer_material(
-    styles: &[ObjectStyle],
-    kind: &str,
-    name: &str,
-    position: u64,
-) -> Option<String> {
-    let index = usize::try_from(position).ok()?;
-    styles
-        .iter()
-        .find(|s| s.kind == kind && s.name == name)?
-        .layers
-        .get(index)?
-        .material
-        .clone()
 }
