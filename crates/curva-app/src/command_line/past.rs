@@ -38,12 +38,19 @@ impl Past {
 
 impl Curva {
     /// How many past lines the command line shows at its standard height just now: those there
-    /// are, and room for the running command's options.
+    /// are, and room for the running command's options and for a question too long for the row.
     pub(crate) fn past_lines(&self) -> usize {
         let there = self.notices.len() + self.processor.history().len();
-        let options = self.frames.command.option_rows as f32 * ui_kit::OPTION_ROW;
-        let options = (options / PAST_LINE).ceil() as usize;
-        there.max(options).min(PAST_LINES)
+        let look = &self.frames.command;
+        let options = look.option_rows as f32 * ui_kit::OPTION_ROW;
+        let lines = |height: f32| (height / PAST_LINE).ceil() as usize;
+        let usual = there.max(lines(options)).min(PAST_LINES);
+        // What is asked is always read whole, so the panel grows for it.
+        if look.asked > 0.0 {
+            usual.max(lines(options + look.asked))
+        } else {
+            usual
+        }
     }
 
     /// The past lines in `area`, the newest at its bottom. A click on a command's line runs it
