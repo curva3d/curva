@@ -161,6 +161,7 @@ fn saved_views_follow_a_renamed_style() {
     let mut doc = Document::default();
     doc.save_style(named("Diagram")).unwrap();
     let view = |name: &str, style: Option<&str>| crate::SavedView {
+            id: 0,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],

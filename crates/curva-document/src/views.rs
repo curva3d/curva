@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it for as long as the document lasts, so a detail can refer to it. Files saved
+    /// before ids were kept have none (0) and are given one on opening.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -56,6 +60,30 @@ pub struct SavedView {
 }
 
 impl Document {
+    /// A view id no saved view has had this session, so a detail link never comes to point at
+    /// another view.
+    fn new_view_id(&mut self) -> u64 {
+        let highest = self.views.iter().map(|v| v.id).max().unwrap_or(0);
+        self.next_view_id = self.next_view_id.max(highest) + 1;
+        self.next_view_id
+    }
+
+    /// Gives every saved view an id, as files saved before ids were kept have none.
+    pub fn give_missing_view_ids(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.new_view_id();
+                self.views[index].id = id;
+            }
+        }
+    }
+
+    /// The saved view with this id.
+    #[must_use]
+    pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|v| v.id == id)
+    }
+
     /// The saved views, oldest first.
     #[must_use]
     pub fn views(&self) -> &[SavedView] {
@@ -71,7 +99,18 @@ impl Document {
     }
 
     /// Saves a view, replacing one with the same name.
-    pub fn save_view(&mut self, view: SavedView) {
+    pub fn save_view(&mut self, mut view: SavedView) {
+        if view.id == 0 {
+            view.id = self
+                .saved_view(&view.name)
+                .map(|held| held.id)
+                .unwrap_or_else(|| self.new_view_id());
+        }
+        self.keep_view(view);
+    }
+
+    /// Puts a view in place of the one with its name, or adds it.
+    fn keep_view(&mut self, view: SavedView) {
         match self
             .views
             .iter_mut()
@@ -84,6 +123,16 @@ impl Document {
 
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
+        // Details that show the view keep their picture and lose the link to it.
+        let gone: Vec<u64> = self
+            .views
+            .iter()
+            .filter(|v| v.name.eq_ignore_ascii_case(name))
+            .map(|v| v.id)
+            .collect();
+        for id in gone {
+            self.state.detail_views.retain(|_, held| *held != id);
+        }
         let before = self.views.len();
         self.views
             .retain(|view| !view.name.eq_ignore_ascii_case(name));
@@ -197,6 +246,7 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            id: 0,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -306,6 +356,7 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            id: 0,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
