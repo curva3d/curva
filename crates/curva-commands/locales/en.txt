@@ -1392,6 +1392,7 @@ prompt.tag.objects = Pick the objects to tag; each gets a tag beside it showing 
 prompt.space.curves = Pick the closed curves to make spaces of
 error.space.closed = A space needs a closed outline; pick a closed curve
 prompt.table.place = Pick where the table of spaces goes
+prompt.table.columns = Pick the columns to count, or press Enter for none
 done.leader = Leader added.
 prompt.dot.words = Text of the dot
 prompt.dot.height = Height of the dot's letters on screen, in points

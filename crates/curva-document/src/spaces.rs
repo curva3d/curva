@@ -15,6 +15,13 @@ pub const NAME_KEY: &str = ".curva.va.space.name";
 pub const HEIGHT_KEY: &str = ".curva.va.space.height";
 /// The user text key a space's label keeps the name of the level it was made on under.
 pub const LEVEL_KEY: &str = ".curva.va.space.level";
+/// The user text key that marks a table of spaces, whose lines follow the spaces.
+pub const TABLE_KEY: &str = ".curva.va.table";
+/// The user text key a table keeps the kinds of opening or member it counts under: `Label=type`
+/// pairs, `;` apart.
+pub const KINDS_KEY: &str = ".curva.va.table.kinds";
+/// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
+pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
 
 /// The area inside a closed outline in its plane, in the outline's own units squared.
 #[must_use]
@@ -105,6 +112,98 @@ impl Document {
                 Shape::Annotation(Annotation::Text(moved));
         }
     }
+
+    /// Brings each table's lines up to date with the spaces and openings, and writes only a table
+    /// that changed.
+    fn refresh_tables(&mut self) {
+        for index in 0..self.state.objects.len() {
+            let object = &self.state.objects[index];
+            if !object.user_text.contains_key(TABLE_KEY) {
+                continue;
+            }
+            let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+                continue;
+            };
+            let kinds = object.user_text.get(KINDS_KEY).cloned().unwrap_or_default();
+            let columns = ids(object.user_text.get(COLUMNS_KEY).map_or("", String::as_str));
+            let words = table_words(self, &kinds, &columns);
+            if text.content == words {
+                continue;
+            }
+            let mut moved = text.clone();
+            moved.content = words;
+            Arc::make_mut(&mut self.state.objects[index]).shape =
+                Shape::Annotation(Annotation::Text(moved));
+        }
+    }
+}
+
+/// The lines of a table: each space's name and area, in the order their labels were made, and
+/// their total area; then each kind of opening or member in `kinds`, counted by its type; then the
+/// columns in `columns` still in the model; then a total of those counts.
+#[must_use]
+pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
+    let metres = doc.state().unit.millimetres() / 1000.0;
+    let spaces: Vec<(String, f64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.contains_key(OUTLINE_KEY))
+        .filter_map(|o| {
+            let name = o.user_text.get(NAME_KEY).cloned().unwrap_or_default();
+            let outline_id: u64 = o.user_text.get(OUTLINE_KEY)?.parse().ok()?;
+            let points = doc
+                .state()
+                .objects
+                .iter()
+                .find(|s| s.id == outline_id)
+                .and_then(|s| s.shape.curve())
+                .and_then(|curve| curve.sample().ok())?;
+            Some((name, area(&points) * metres * metres))
+        })
+        .collect();
+    let mut lines: Vec<String> = spaces
+        .iter()
+        .map(|(name, size)| format!("{name}\t{size:.2} m2"))
+        .collect();
+    if !spaces.is_empty() {
+        let total: f64 = spaces.iter().map(|(_, size)| size).sum();
+        lines.push(format!("Total area\t{total:.2} m2"));
+    }
+    let counted: Vec<(&str, usize)> = kinds
+        .split(';')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(label, kind)| (label, count_of(doc, kind)))
+        .collect();
+    let picked = columns
+        .iter()
+        .filter(|id| doc.state().objects.iter().any(|o| o.id == **id))
+        .count();
+    for (label, count) in &counted {
+        lines.push(format!("{label}\t{count}"));
+    }
+    if !columns.is_empty() {
+        lines.push(format!("Columns\t{picked}"));
+    }
+    if !counted.is_empty() || !columns.is_empty() {
+        let total: usize = counted.iter().map(|(_, count)| count).sum::<usize>() + picked;
+        lines.push(format!("Total\t{total}"));
+    }
+    lines.join("\n")
+}
+
+/// How many objects are of the OPO type `kind`.
+fn count_of(doc: &Document, kind: &str) -> usize {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == kind))
+        .count()
+}
+
+/// The ids in a comma-separated list, as a table keeps the columns picked for it.
+fn ids(list: &str) -> Vec<u64> {
+    list.split(',').filter_map(|id| id.parse().ok()).collect()
 }
 
 #[cfg(test)]
