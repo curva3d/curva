@@ -42,7 +42,16 @@ fn moves(
         let samples = path.sample()?;
         gap(samples[0], samples[samples.len() - 1]) < ON_CURVE
     };
-    let places = path.divided(if closed { items } else { items - 1 })?;
+    // An open curve needs at least one item to take the place of its start; zero items would
+    // underflow the count below.
+    let Some(segments) = (if closed {
+        Some(items)
+    } else {
+        items.checked_sub(1)
+    }) else {
+        return Err(KernelError("an array needs at least one item".to_owned()));
+    };
+    let places = path.divided(segments)?;
     let first = places[0];
     let spline = Spline::of(path)?;
     let direction = |p: Point| unit(spline.derivative(spline.closest(p)));
@@ -166,6 +175,13 @@ mod tests {
             .iter()
             .map(|object| object.curve().unwrap().sample().unwrap()[0])
             .collect()
+    }
+
+    /// Zero items on an open curve used to underflow the count and panic.
+    #[test]
+    fn zero_items_on_an_open_curve_is_an_error_not_a_crash() {
+        let path = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
+        assert!(super::moves(&path, 0, false).is_err());
     }
 
     #[test]

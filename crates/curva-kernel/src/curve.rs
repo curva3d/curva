@@ -74,6 +74,9 @@ pub enum Curve {
     },
 }
 
+/// The most parts `divided` makes: a million points is about 24 MB, far beyond any drawing.
+const MAX_DIVISIONS: usize = 1_000_000;
+
 /// Points the other way round; of a closed curve, with the first still first.
 fn turned_round(points: &[Point], closed: bool) -> Vec<Point> {
     let mut turned: Vec<Point> = points.iter().rev().copied().collect();
@@ -408,6 +411,13 @@ impl Curve {
     /// Points at equal distances along the curve, exactly on it. A closed curve does not repeat
     /// its start.
     pub fn divided(&self, segments: usize) -> Result<Vec<Point>, KernelError> {
+        // A typed-in count can be enormous: refuse it before a list of that size is made, so a
+        // typo cannot exhaust memory or overflow the count.
+        if segments > MAX_DIVISIONS {
+            return Err(KernelError(format!(
+                "a curve cannot be divided into more than {MAX_DIVISIONS} parts"
+            )));
+        }
         self.points_along(|total, closed| {
             let count = if closed { segments } else { segments + 1 };
             (segments > 0).then(|| {
@@ -648,4 +658,20 @@ pub(crate) fn spline_ends(
         m[i] = std::array::from_fn(|k| (right[i][k] - upper[i] * m[i + 1][k]) / diagonal[i]);
     }
     (m[0], m[n])
+}
+
+#[cfg(test)]
+mod divided_tests {
+    use super::*;
+
+    /// A typed-in count far beyond any drawing used to exhaust memory and panic (found by
+    /// probing typed-in numbers): it is refused, and a sensible count still works.
+    #[test]
+    fn a_huge_division_count_is_refused_not_a_crash() {
+        let line = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
+        assert!(line.divided(usize::MAX).is_err());
+        assert!(line.divided(usize::MAX / 2).is_err());
+        assert!(line.divided(MAX_DIVISIONS + 1).is_err());
+        assert_eq!(line.divided(4).unwrap().len(), 5);
+    }
 }
