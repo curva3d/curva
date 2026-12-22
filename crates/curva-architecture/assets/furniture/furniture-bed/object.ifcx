@@ -1,0 +1,823 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-bed/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.1",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "3d199987-58e9-56ee-954e-ba766826d002",
+      "children": {
+        "Model_base_slab_1": "82db7f16-7162-5817-a6ea-f415b45f7da4",
+        "Model_legs_four_1": "9d99f15c-2fc0-5b10-b513-4a944a274e7d",
+        "Model_legs_four_2": "7aa90e8f-747d-50a7-97a8-487bc8f040df",
+        "Model_legs_four_3": "b66b8234-5518-578e-b39c-c2c7da0a5669",
+        "Model_legs_four_4": "16ea0488-4258-54f7-9e6c-daa0ab547e7b",
+        "Model_headboard_body_1": "02e93361-fe51-5c4a-9231-762ceeb4f93e",
+        "Model_mattress_body_1": "df8107b7-5332-5b8b-a0f3-1b600866dfb2",
+        "Model_pillows_1": "3fb50a77-2fea-542a-a0b4-0015d058dfc8",
+        "Model_pillows_2": "e8573668-01db-54e2-9f1d-d2400741d795",
+        "Plan_plan_frame_1": "55357a01-3553-56c4-872d-5a73f22931f7",
+        "Plan_plan_mattress_1": "348ec396-6261-513c-943f-66ef9a1c9a1f",
+        "Plan_plan_pillows_1": "611e4d6f-6d28-50f9-9253-06a3734f9486",
+        "Plan_plan_pillows_2": "102fbffa-2b91-55c4-8cd1-0c6da03622ac",
+        "Plan_plan_duvet_fold_1": "ed0830aa-2f1a-5518-82cf-f1b484faeb57"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Bed",
+        "bsi::ifc::prop::TypeName": "Bed",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-bed",
+          "name": "Bed",
+          "version": "0.1.1",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Bed: a mattress on a frame with a headboard, an optional footboard, legs or a divan base, and one or two pillows. Plan shows the frame outline, the mattress, the pillows and a fold line of the duvet. Mattress sizes, heights and thicknesses are illustrative design values, not maker or norm values; none is cited, so none is marked as from a source.",
+          "tags": [
+            "furniture",
+            "bed"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "mattress_width",
+            "type": "length",
+            "default": 1.4,
+            "label": "Mattress width",
+            "group": "Size",
+            "limits": {
+              "min": 0.7,
+              "max": 2.2
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "mattress_length",
+            "type": "length",
+            "default": 2.0,
+            "label": "Mattress length",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 2.3
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "mattress_height",
+            "type": "length",
+            "default": 0.22,
+            "label": "Mattress thickness",
+            "group": "Size",
+            "limits": {
+              "min": 0.1,
+              "max": 0.4
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "bed_height",
+            "type": "length",
+            "default": 0.35,
+            "label": "Top of the base above the floor",
+            "group": "Size",
+            "limits": {
+              "min": 0.1,
+              "max": 0.8
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "frame_margin",
+            "type": "length",
+            "default": 0.03,
+            "label": "Frame beyond the mattress",
+            "group": "Frame",
+            "limits": {
+              "min": 0,
+              "max": 0.2
+            },
+            "description": "Side and foot margin of the frame round the mattress."
+          },
+          {
+            "name": "headboard_height",
+            "type": "length",
+            "default": 1.0,
+            "label": "Headboard height",
+            "group": "Frame",
+            "limits": {
+              "min": 0.4,
+              "max": 1.8
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "headboard_thickness",
+            "type": "length",
+            "default": 0.05,
+            "label": "Headboard thickness",
+            "group": "Frame",
+            "limits": {
+              "min": 0.01,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "footboard",
+            "type": "boolean",
+            "default": false,
+            "label": "Footboard",
+            "group": "Frame"
+          },
+          {
+            "name": "footboard_height",
+            "type": "length",
+            "default": 0.5,
+            "label": "Footboard height",
+            "group": "Frame",
+            "visible": "footboard",
+            "limits": {
+              "min": 0.2,
+              "max": 1.2
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "base",
+            "type": "choice",
+            "default": "legs",
+            "label": "Base",
+            "group": "Base",
+            "options": [
+              "legs",
+              "divan"
+            ],
+            "option_labels": {
+              "legs": "On legs",
+              "divan": "Divan"
+            }
+          },
+          {
+            "name": "leg_height",
+            "type": "length",
+            "default": 0.2,
+            "label": "Leg height",
+            "group": "Base",
+            "visible": "base = \"legs\"",
+            "limits": {
+              "min": 0.05,
+              "max": 0.5
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "leg_size",
+            "type": "length",
+            "default": 0.06,
+            "label": "Leg size",
+            "group": "Base",
+            "visible": "base = \"legs\"",
+            "limits": {
+              "min": 0.02,
+              "max": 0.15
+            },
+            "description": "Side of a square leg."
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Frame",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "mattress_material",
+            "type": "material",
+            "default": "plastic",
+            "label": "Mattress and pillows",
+            "group": "Materials",
+            "options": "materials",
+            "description": "Placeholder: the library has no textile material yet (to_verify)."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "frame_width",
+              "expr": "mattress_width + 2 * frame_margin"
+            },
+            {
+              "name": "foot_board_thickness",
+              "expr": "if footboard then headboard_thickness else 0"
+            },
+            {
+              "name": "frame_length",
+              "expr": "headboard_thickness + mattress_length + frame_margin + foot_board_thickness"
+            },
+            {
+              "name": "mattress_y0",
+              "expr": "headboard_thickness"
+            },
+            {
+              "name": "base_bottom",
+              "expr": "if base = \"legs\" then leg_height else 0"
+            },
+            {
+              "name": "two_pillows",
+              "expr": "mattress_width >= 1.2",
+              "note": "Two pillows from 1.2 m wide, else one."
+            },
+            {
+              "name": "pillow_width",
+              "expr": "min(0.55, if two_pillows then mattress_width / 2 - 0.1 else mattress_width - 0.2)"
+            },
+            {
+              "name": "pillow_centres",
+              "expr": "if two_pillows then [-mattress_width / 4, mattress_width / 4] else [0]"
+            }
+          ],
+          "checks": [
+            {
+              "id": "base_thick_enough",
+              "expr": "bed_height - base_bottom >= 0.05",
+              "severity": "error",
+              "message": "The base is less than 5 cm thick: lower the legs or raise the bed."
+            },
+            {
+              "id": "headboard_above_base",
+              "expr": "headboard_height > bed_height",
+              "severity": "error",
+              "message": "The headboard is not higher than the base."
+            },
+            {
+              "id": "footboard_below_headboard",
+              "expr": "not(footboard) or footboard_height > bed_height",
+              "severity": "error",
+              "message": "The footboard is not higher than the base."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "base_slab",
+            "op": "box",
+            "args": {
+              "min": "[-frame_width / 2, headboard_thickness, base_bottom]",
+              "max": "[frame_width / 2, frame_length - foot_board_thickness, bed_height]"
+            }
+          },
+          {
+            "id": "legs_four",
+            "op": "for_each",
+            "when": "base = \"legs\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "box([if c[1] < 0 then -frame_width / 2 + 0 else frame_width / 2 - 0 - leg_size, if c[2] < 0 then headboard_thickness else frame_length - foot_board_thickness - leg_size, 0], [if c[1] < 0 then -frame_width / 2 + 0 + leg_size else frame_width / 2 - 0, if c[2] < 0 then headboard_thickness + leg_size else frame_length - foot_board_thickness, base_bottom])"
+            }
+          },
+          {
+            "id": "headboard_body",
+            "op": "box",
+            "args": {
+              "min": "[-frame_width / 2, 0, 0]",
+              "max": "[frame_width / 2, headboard_thickness, headboard_height]"
+            }
+          },
+          {
+            "id": "footboard_body",
+            "op": "box",
+            "when": "footboard",
+            "args": {
+              "min": "[-frame_width / 2, frame_length - headboard_thickness, 0]",
+              "max": "[frame_width / 2, frame_length, footboard_height]"
+            }
+          },
+          {
+            "id": "mattress_body",
+            "op": "box",
+            "args": {
+              "min": "[-mattress_width / 2, mattress_y0, bed_height]",
+              "max": "[mattress_width / 2, mattress_y0 + mattress_length, bed_height + mattress_height]"
+            }
+          },
+          {
+            "id": "pillows",
+            "op": "for_each",
+            "args": {
+              "items": "pillow_centres",
+              "as": "c",
+              "do": "box([c - pillow_width / 2, mattress_y0 + 0.05, bed_height + mattress_height], [c + pillow_width / 2, mattress_y0 + 0.4, bed_height + mattress_height + 0.1])"
+            }
+          },
+          {
+            "id": "plan_frame",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-frame_width / 2, 0]",
+              "max": "[frame_width / 2, frame_length]"
+            }
+          },
+          {
+            "id": "plan_mattress",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-mattress_width / 2, mattress_y0]",
+              "max": "[mattress_width / 2, mattress_y0 + mattress_length]"
+            }
+          },
+          {
+            "id": "plan_pillows",
+            "op": "for_each",
+            "args": {
+              "items": "pillow_centres",
+              "as": "c",
+              "do": "rectangle([c - pillow_width / 2, mattress_y0 + 0.05], [c + pillow_width / 2, mattress_y0 + 0.4])"
+            }
+          },
+          {
+            "id": "plan_duvet_fold",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "[-mattress_width / 2, mattress_y0 + 0.55]",
+              "end": "[mattress_width / 2, mattress_y0 + 0.55]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "base_slab",
+                "material": "frame_material",
+                "part": "Base"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "frame_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "headboard_body",
+                "material": "frame_material",
+                "part": "Headboard"
+              },
+              {
+                "geometry": "footboard_body",
+                "material": "frame_material",
+                "part": "Footboard"
+              },
+              {
+                "geometry": "mattress_body",
+                "material": "mattress_material",
+                "part": "Mattress"
+              },
+              {
+                "geometry": "pillows",
+                "material": "mattress_material",
+                "part": "Pillows"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "base_slab",
+                "material": "frame_material",
+                "part": "Base"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "frame_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "headboard_body",
+                "material": "frame_material",
+                "part": "Headboard"
+              },
+              {
+                "geometry": "footboard_body",
+                "material": "frame_material",
+                "part": "Footboard"
+              },
+              {
+                "geometry": "mattress_body",
+                "material": "mattress_material",
+                "part": "Mattress"
+              },
+              {
+                "geometry": "pillows",
+                "material": "mattress_material",
+                "part": "Pillows"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "base_slab",
+                "material": "frame_material",
+                "part": "Base"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "frame_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "headboard_body",
+                "material": "frame_material",
+                "part": "Headboard"
+              },
+              {
+                "geometry": "footboard_body",
+                "material": "frame_material",
+                "part": "Footboard"
+              },
+              {
+                "geometry": "mattress_body",
+                "material": "mattress_material",
+                "part": "Mattress"
+              },
+              {
+                "geometry": "pillows",
+                "material": "mattress_material",
+                "part": "Pillows"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_frame",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_frame",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_mattress",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_pillows",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_duvet_fold",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_frame",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_mattress",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_pillows",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_duvet_fold",
+                "class": "projected"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          },
+          "plastic": {
+            "label": "Plastic",
+            "category": "plastic",
+            "colour": "#ececea",
+            "cut": {
+              "hatch": "solid_light"
+            },
+            "ifc_name": "Plastic"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_light": {
+            "label": "Solid, light grey",
+            "kind": "solid",
+            "colour": "#d4d4d4"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"BED\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "82db7f16-7162-5817-a6ea-f415b45f7da4",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.73, 0.05, 0.2], [0.73, 0.05, 0.2], [0.73, 2.08, 0.2], [-0.73, 2.08, 0.2], [-0.73, 0.05, 0.35], [0.73, 0.05, 0.35], [0.73, 2.08, 0.35], [-0.73, 2.08, 0.35]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "9d99f15c-2fc0-5b10-b513-4a944a274e7d",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.73, 0.05, 0.0], [-0.67, 0.05, 0.0], [-0.67, 0.11, 0.0], [-0.73, 0.11, 0.0], [-0.73, 0.05, 0.2], [-0.67, 0.05, 0.2], [-0.67, 0.11, 0.2], [-0.73, 0.11, 0.2]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7aa90e8f-747d-50a7-97a8-487bc8f040df",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.67, 0.05, 0.0], [0.73, 0.05, 0.0], [0.73, 0.11, 0.0], [0.67, 0.11, 0.0], [0.67, 0.05, 0.2], [0.73, 0.05, 0.2], [0.73, 0.11, 0.2], [0.67, 0.11, 0.2]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b66b8234-5518-578e-b39c-c2c7da0a5669",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.67, 2.02, 0.0], [0.73, 2.02, 0.0], [0.73, 2.08, 0.0], [0.67, 2.08, 0.0], [0.67, 2.02, 0.2], [0.73, 2.02, 0.2], [0.73, 2.08, 0.2], [0.67, 2.08, 0.2]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "16ea0488-4258-54f7-9e6c-daa0ab547e7b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.73, 2.02, 0.0], [-0.67, 2.02, 0.0], [-0.67, 2.08, 0.0], [-0.73, 2.08, 0.0], [-0.73, 2.02, 0.2], [-0.67, 2.02, 0.2], [-0.67, 2.08, 0.2], [-0.73, 2.08, 0.2]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "02e93361-fe51-5c4a-9231-762ceeb4f93e",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.73, 0.0, 0.0], [0.73, 0.0, 0.0], [0.73, 0.05, 0.0], [-0.73, 0.05, 0.0], [-0.73, 0.0, 1.0], [0.73, 0.0, 1.0], [0.73, 0.05, 1.0], [-0.73, 0.05, 1.0]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "df8107b7-5332-5b8b-a0f3-1b600866dfb2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.7, 0.05, 0.35], [0.7, 0.05, 0.35], [0.7, 2.05, 0.35], [-0.7, 2.05, 0.35], [-0.7, 0.05, 0.57], [0.7, 0.05, 0.57], [0.7, 2.05, 0.57], [-0.7, 2.05, 0.57]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "plastic",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "3fb50a77-2fea-542a-a0b4-0015d058dfc8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.625, 0.1, 0.57], [-0.075, 0.1, 0.57], [-0.075, 0.45, 0.57], [-0.625, 0.45, 0.57], [-0.625, 0.1, 0.67], [-0.075, 0.1, 0.67], [-0.075, 0.45, 0.67], [-0.625, 0.45, 0.67]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "plastic",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "e8573668-01db-54e2-9f1d-d2400741d795",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.075, 0.1, 0.57], [0.625, 0.1, 0.57], [0.625, 0.45, 0.57], [0.075, 0.45, 0.57], [0.075, 0.1, 0.67], [0.625, 0.1, 0.67], [0.625, 0.45, 0.67], [0.075, 0.45, 0.67]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "plastic",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "55357a01-3553-56c4-872d-5a73f22931f7",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.73, 0.0, 0.0], [0.73, 0.0, 0.0], [0.73, 2.08, 0.0], [-0.73, 2.08, 0.0], [-0.73, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "348ec396-6261-513c-943f-66ef9a1c9a1f",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.7, 0.05, 0.0], [0.7, 0.05, 0.0], [0.7, 2.05, 0.0], [-0.7, 2.05, 0.0], [-0.7, 0.05, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "611e4d6f-6d28-50f9-9253-06a3734f9486",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.625, 0.1, 0.0], [-0.075, 0.1, 0.0], [-0.075, 0.45, 0.0], [-0.625, 0.45, 0.0], [-0.625, 0.1, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "102fbffa-2b91-55c4-8cd1-0c6da03622ac",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.075, 0.1, 0.0], [0.625, 0.1, 0.0], [0.625, 0.45, 0.0], [0.075, 0.45, 0.0], [0.075, 0.1, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "ed0830aa-2f1a-5518-82cf-f1b484faeb57",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.7, 0.6, 0.0], [0.7, 0.6, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}
