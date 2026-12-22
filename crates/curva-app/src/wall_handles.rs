@@ -1,0 +1,194 @@
+//! The handles of the one selected wall, in the view.
+//!
+//! A height grip sits at the top of the wall. Dragging it shows the new top as an outline and
+//! its height as a number, live; the solid wall is rebuilt on release, as one undo step. Escape
+//! ends the drag and leaves the wall as it was. A wall whose top is tied to a level has no height
+//! grip, because the level sets its height.
+//!
+//! A flip arrow sits beside the wall. A click reverses the wall's path, which lays the build-up
+//! the other way across the drawn line, as one undo step.
+
+use crate::*;
+use curva_architecture::walls::WALL_TYPE;
+use curva_document::opo::PATH;
+use curva_kernel::Point;
+use serde_json::json;
+
+/// The side of a grip, in pixels.
+const GRIP: f32 = 9.0;
+/// How far beside the wall the flip arrow sits, in the model's unit (millimetres).
+const FLIP_OFFSET: f64 = 400.0;
+/// The height is rounded to this step, in millimetres, as the drag goes.
+const HEIGHT_STEP: f64 = 10.0;
+
+/// A height grip being dragged: the wall, the height it began at and the height now.
+#[derive(Clone, Copy)]
+pub(crate) struct HeightDrag {
+    pub(crate) pane: usize,
+    pub(crate) wall: u64,
+    pub(crate) start_mm: f64,
+    pub(crate) now_mm: f64,
+    /// The pointer's total movement on screen since the drag began.
+    pub(crate) offset: egui::Vec2,
+}
+
+impl Curva {
+    /// Draws the height grip and the flip arrow of the one selected wall, and runs their drags and
+    /// clicks. Nothing is drawn for no selection, several objects or an object that is not a wall.
+    pub(crate) fn paint_wall_handles(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let selected = self.doc.selection();
+        let [only] = selected.as_slice() else {
+            self.frames.height_drag = None;
+            return;
+        };
+        let wall_id = *only;
+        let Some(wall) = self.doc.opo_object(wall_id) else {
+            return;
+        };
+        if wall.opo_type != WALL_TYPE {
+            return;
+        }
+        let tied_to_level = wall.level.is_some();
+        let stored_mm = wall
+            .values
+            .get("unconnected_height")
+            .and_then(serde_json::Value::as_f64)
+            .map_or(3000.0, |metres| metres * 1000.0);
+        let ends = crate::wall_edit::corners(&self.doc, wall_id);
+        let [a, b] = ends.as_slice() else {
+            return;
+        };
+        let (a, b) = (*a, *b);
+        let base_z = a[2];
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, base_z];
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = dx.hypot(dy);
+
+        // Escape ends a height drag and leaves the wall as it was.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.frames.height_drag = None;
+        }
+        let drag = self
+            .frames
+            .height_drag
+            .filter(|d| d.pane == pane && d.wall == wall_id);
+        let shown_mm = drag.map_or(stored_mm, |d| d.now_mm);
+
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        let painter = ui.painter_at(rect);
+        let colour = ui.visuals().text_color();
+        let grip_colour = egui::Color32::from_rgb(200, 120, 40);
+
+        // While the height is dragged: the new top, as an outline.
+        if drag.is_some() {
+            let top_a = screen([a[0], a[1], base_z + shown_mm]);
+            let top_b = screen([b[0], b[1], base_z + shown_mm]);
+            if let (Some(p), Some(q)) = (top_a, top_b) {
+                painter.line_segment([p, q], egui::Stroke::new(1.5, grip_colour));
+            }
+        }
+
+        // The height grip, at the top of the wall. Not on a wall whose top a level sets.
+        if !tied_to_level && len > f64::EPSILON {
+            let top = [mid[0], mid[1], base_z + shown_mm];
+            if let (Some(centre), Some(up)) = (
+                screen(top),
+                screen([mid[0], mid[1], base_z + shown_mm + 1000.0]),
+            ) {
+                // Screen movement for 1000 mm of height, so a pointer's movement can be read as height.
+                let per_metre = up - centre;
+                let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
+                painter.rect_filled(square, 0.0, grip_colour);
+                painter.rect_stroke(
+                    square,
+                    0.0,
+                    egui::Stroke::new(1.0, egui::Color32::BLACK),
+                    egui::StrokeKind::Inside,
+                );
+                let id = ui.id().with(("wall height grip", wall_id));
+                let response = ui.interact(square, id, egui::Sense::drag());
+                if response.drag_started() {
+                    self.frames.height_drag = Some(HeightDrag {
+                        pane,
+                        wall: wall_id,
+                        start_mm: stored_mm,
+                        now_mm: stored_mm,
+                        offset: egui::Vec2::ZERO,
+                    });
+                }
+                if response.dragged()
+                    && let Some(mut current) = self.frames.height_drag
+                    && current.pane == pane
+                    && current.wall == wall_id
+                {
+                    current.offset += response.drag_delta();
+                    let along = per_metre.length_sq();
+                    if along > f32::EPSILON {
+                        let mm = current.start_mm
+                            + 1000.0 * f64::from(current.offset.dot(per_metre)) / f64::from(along);
+                        current.now_mm =
+                            ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
+                    }
+                    self.frames.height_drag = Some(current);
+                }
+                if response.drag_stopped()
+                    && let Some(done) = self.frames.height_drag.take()
+                    && done.pane == pane
+                    && done.wall == wall_id
+                    && (done.now_mm - done.start_mm).abs() > f64::EPSILON
+                {
+                    let metres = done.now_mm / 1000.0;
+                    self.doc.edit_opo(wall_id, |wall| {
+                        wall.values
+                            .insert("unconnected_height".to_owned(), json!(metres));
+                    });
+                }
+                if drag.is_some() {
+                    let label = format!("Height {shown_mm:.0} mm");
+                    painter.text(
+                        centre + egui::vec2(10.0, -10.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        label,
+                        egui::FontId::proportional(13.0),
+                        colour,
+                    );
+                }
+            }
+        }
+
+        // The flip arrow, beside the wall on the side its normal points to.
+        if len > f64::EPSILON {
+            let normal = [-dy / len, dx / len];
+            let beside = [
+                mid[0] + normal[0] * FLIP_OFFSET,
+                mid[1] + normal[1] * FLIP_OFFSET,
+                base_z,
+            ];
+            if let Some(at) = screen(beside) {
+                let id = ui.id().with(("wall flip", wall_id));
+                let area = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP * 1.8));
+                let response = ui.interact(area, id, egui::Sense::click());
+                painter.circle_stroke(at, GRIP * 0.8, egui::Stroke::new(1.5, grip_colour));
+                if response.clicked() {
+                    // Reversing the path lays the build-up the other way across the drawn line.
+                    self.doc.edit_opo(wall_id, |wall| {
+                        if let Some(path) = wall.inputs.get_mut(PATH) {
+                            path.reverse();
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
