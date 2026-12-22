@@ -41,15 +41,15 @@ format does not take (R12 for DWG) is said, with the list, and nothing is writte
   newer versions but not R12. For R12 (DXF) the library promotes the file to R13 or later; Curva will instead say
   that R12 holds no splines, hatches, blocks with attributes or lightweight polylines and write them as Rhino does
   (to be measured: Rhino's R12 file of the standard test scene, entity by entity).
-- **Default.** Recommended: **2018, as Rhino 8's own export defaults** (its default to be confirmed on screen). The
-  risk is that most of Curva's round-trip tests were run against 2000; so the default stays 2000 until each version
-  has passed them, then moves.
+- **Default: 2018**, as Rhino 8's own export defaults (approved by the owner on 22 December 2026, on the project
+  decision card). This spec has no code, so no test here states the old default. The round-trip tests in this
+  section are the gate for the code change: they must pass for each version before the default moves in the code.
 - **Tests:** for each version, write one object of every kind Curva exports, check the header code, read the file
   back in Curva, and (testing stream, Rhino 8) read it in Rhino and compare; add the six versions to the existing
   round-trip checks.
 
 ## 5. For the owner to decide
 
-1. **Default version:** 2000 (today's, widest compatibility) or 2018 (Rhino's). *Recommended: 2018 once the tests in §4 pass.*
+1. **Default version:** decided 22 December 2026: **2018** (Rhino's), gated by the tests in §4.
 2. **R12 for DXF:** offer it (Rhino does), or leave it out. *Recommended: offer it, as the rule is to match Rhino.*
 3. **The window or the command line only:** *Recommended: the window, as Rhino, plus the option for scripts.*
