@@ -151,6 +151,36 @@ mod tests {
     }
 
     #[test]
+    fn editing_one_style_leaves_the_others_and_unknown_fields_alone() {
+        let curtain: ObjectStyle = serde_json::from_str(
+            r#"{"kind": "curtain-wall", "name": "Glass", "member_size": "50 x 150"}"#,
+        )
+        .expect("reads");
+        let mut doc = crate::Document::default();
+        assert!(doc.add_object_style(column("Concrete", 300.0)));
+        assert!(doc.add_object_style(curtain));
+        assert!(
+            !doc.add_object_style(column("Concrete", 999.0)),
+            "a duplicate is refused"
+        );
+
+        let before = doc.state().clone();
+        assert!(doc.edit_object_style("column", "Concrete", |s| s.sizes[0].width = 350.0));
+        doc.record_change(before);
+
+        assert_eq!(doc.object_styles()[0].sizes[0].width, 350.0);
+        let kept = serde_json::to_value(&doc.object_styles()[1]).expect("serialises");
+        assert_eq!(
+            kept["member_size"], "50 x 150",
+            "the unknown field is untouched"
+        );
+        assert!(!doc.edit_object_style("beam", "Missing", |_| {}));
+
+        assert!(doc.undo());
+        assert_eq!(doc.object_styles()[0].sizes[0].width, 300.0);
+    }
+
+    #[test]
     fn a_kind_this_version_does_not_know_keeps_its_own_fields_on_save() {
         // A curtain wall from a newer version: its kind and its own fields are not known here.
         let json = r#"{
