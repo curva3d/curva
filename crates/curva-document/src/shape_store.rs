@@ -187,11 +187,11 @@ impl<T> ShapeKeeper<T> {
     pub fn set(&mut self, view: Viewpoint, object: u64, now: Option<Footprint>) {
         let cell = self.cell;
         let mut touched = vec![object];
-        if let Some(old) = self.footprint_of(view, object) {
-            if let Some(grid) = self.grids.get_mut(&view) {
-                touched.extend(grid.near(old.bx));
-                grid.remove(object);
-            }
+        if let Some(old) = self.footprint_of(view, object)
+            && let Some(grid) = self.grids.get_mut(&view)
+        {
+            touched.extend(grid.near(old.bx));
+            grid.remove(object);
         }
         if let Some(fp) = now {
             let grid = self.grids.entry(view).or_insert_with(|| Grid::new(cell));
