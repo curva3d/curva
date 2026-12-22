@@ -513,6 +513,9 @@ fn geometry_of(
 #[must_use]
 pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> (Model, Report) {
     let (mut model, report) = export(doc.state(), only);
+    model.document_text.extend(crate::own_record::document_text(
+        &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),
+    ));
     model.views = doc.views().iter().map(view_of).collect();
     crate::styles::text_out(doc, &mut model);
     model.cplanes = doc

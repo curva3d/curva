@@ -16,7 +16,9 @@ fn an_object_record_and_the_document_record_come_back_from_a_3dm_file() {
         .attributes
         .records
         .push((class, object_bytes.clone()));
+    // `export_document` writes the levels record here; this test puts its own record in its place.
     let document_bytes = own_record::encode(0, b"levels and groups");
+    model.document_text.clear();
     model
         .document_text
         .extend(own_record::document_text(&document_bytes));

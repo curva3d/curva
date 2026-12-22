@@ -24,6 +24,10 @@ const OVERHEAD: usize = 4 + 4 + 8 + 4 + 4;
 const PIECE: usize = 120;
 /// The name every piece's key starts with.
 const KEY: &str = "curva.record.";
+/// The name every piece of a record on the document starts with.
+pub const PIECE_KEY: &str = KEY;
+/// The tag that starts a levels record's body.
+const LEVELS_TAG: &[u8] = b"levels:";
 
 /// What a record holds, once read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -307,4 +311,19 @@ mod shape_tests {
         assert_eq!(read_shape_body(&body[..10]), None);
         assert_eq!(read_shape_body(&[]), None);
     }
+}
+
+/// The body of a levels record: the levels as JSON, after a tag that says what they are.
+#[must_use]
+pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
+    let mut out = LEVELS_TAG.to_vec();
+    out.extend(serde_json::to_vec(levels).unwrap_or_default());
+    out
+}
+
+/// The levels a body made by `levels_body` holds, or `None` for another body or damaged JSON.
+#[must_use]
+pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
+    let json = body.strip_prefix(LEVELS_TAG)?;
+    serde_json::from_slice(json).ok()
 }
