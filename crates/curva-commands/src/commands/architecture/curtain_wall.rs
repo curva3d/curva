@@ -20,17 +20,21 @@ const CURTAIN_STYLE: &str = "curtain_wall";
 /// The `Style` option: a curtain wall style, whose values the options that are not typed take.
 const STYLE: &str = "Style";
 
-/// Which OPO values each option sets, so that a style fills in only the options left untyped.
+/// The OPO value each option writes, as `curtain_walls::settings` and `glazing` write them: a
+/// style fills in only the options the user left untyped, and the value a style holds for an
+/// option is the value the typed option would have written. `Across` writes `module` only in
+/// module mode, and `Offset` is not styled (it is the glass plane, not a choice of the style).
 const STYLED: &[(&str, &[&str])] = &[
-    (ALIGNMENT_OPTION, &["alignment", "alignment_rule"]),
+    (ALIGNMENT_OPTION, &["alignment"]),
     (HEIGHT_OPTION, &["height"]),
+    (ACROSS, &["module"]),
     (COLUMNS_BY, &["columns_mode"]),
     (COLUMN_COUNT, &["columns_count"]),
-    (COLUMN_SIZE, &["frame"]),
+    (COLUMN_SIZE, &["column_size"]),
     (COLUMNS_FROM, &["columns_anchor"]),
     (ROWS_BY, &["rows_mode"]),
     (ROW_COUNT, &["rows_count"]),
-    (UP, &["frame"]),
+    (UP, &["row_size"]),
     (ROWS_FROM, &["rows_anchor"]),
     (PANEL_PLACE, &["panel_place"]),
     (LEAN, &["lean"]),
@@ -379,6 +383,66 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn a_style_built_from_typed_options_makes_the_same_wall() {
+        // A wall with the styled options typed, then a wall from a style holding the values that
+        // wall has, with nothing typed: each styled value is the same in both.
+        let mut typed = Document::default();
+        run(
+            &mut typed,
+            &[
+                "curtainwall",
+                "0,0",
+                "6000,0",
+                "Height=3000",
+                "Alignment=Left",
+                "ColumnsBy=Count",
+                "ColumnCount=4",
+                "RowsBy=Size",
+                "Up=1200",
+                "RowsFrom=Centre",
+                "PanelPlace=Interior",
+                "Lean=5",
+                "",
+            ],
+        );
+        let wall = walls(&typed).remove(0);
+        let values: std::collections::BTreeMap<_, _> = STYLED
+            .iter()
+            .flat_map(|(_, keys)| keys.iter())
+            .filter_map(|key| {
+                wall.values
+                    .get(*key)
+                    .map(|value| ((*key).to_owned(), value.clone()))
+            })
+            .collect();
+        let mut styled = Document::default();
+        styled.add_object_style(curva_document::ObjectStyle {
+            kind: CURTAIN_STYLE.to_owned(),
+            name: "Same".to_owned(),
+            sizes: Vec::new(),
+            layers: Vec::new(),
+            next_layer_id: 1,
+            values,
+            extra: Default::default(),
+        });
+        run(
+            &mut styled,
+            &["curtainwall", "Style=Same", "0,0", "6000,0", ""],
+        );
+        let from_style = walls(&styled).remove(0);
+        for (_, keys) in STYLED {
+            for key in *keys {
+                assert_eq!(
+                    from_style.values.get(*key),
+                    wall.values.get(*key),
+                    "{key} differs"
+                );
+            }
+        }
+        assert_eq!(from_style.values["columns_mode"], "count");
     }
 
     #[test]
