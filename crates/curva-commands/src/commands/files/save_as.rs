@@ -48,9 +48,7 @@ impl Command for SaveAs {
                         "done.save",
                         vec![path.display().to_string()],
                     ))),
-                    Err(error) => {
-                        Step::Failed(Message::with("error.file", vec![error.to_string()]))
-                    }
+                    Err(error) => Step::Failed(super::save::save_failed(&error)),
                 }
             }
             Some(_) => unexpected(),
