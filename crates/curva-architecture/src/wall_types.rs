@@ -2,7 +2,7 @@
 //! examples in OPO's library (`assets/IfcWall/layers/types-examples.ifcx`), each with the values
 //! it sets, and the default, which sets none: the built-in wall's own layers.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 const TYPES: &[u8] = include_bytes!("../assets/IfcWall/layers/types-examples.ifcx");
 
