@@ -1,4 +1,4 @@
-//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` Â§3).
+//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` §3).
 //!
 //! This is the thin boundary the Wall command uses: it hands over the wall's corners and settings
 //! and gets back Curva solids and layer hatches. Until walls are objects of their own in the model
@@ -159,6 +159,19 @@ impl WallSettings {
         values
     }
 
+    /// These settings laid over `base`, a wall type's values: the settings' own, except that
+    /// the base's layers are kept where it has them, so a type's build-up is not replaced by the
+    /// library default.
+    #[must_use]
+    pub fn over(&self, mut base: Map<String, Value>) -> Map<String, Value> {
+        let layers = base.get("layers").cloned();
+        base.extend(self.values());
+        if let Some(layers) = layers {
+            base.insert("layers".into(), layers);
+        }
+        base
+    }
+
     /// The settings a wall object's values give, the defaults for any it lacks.
     #[must_use]
     pub fn from_values(values: &Map<String, Value>) -> Self {
@@ -197,7 +210,7 @@ pub struct Built {
     pub solids: Vec<Body>,
     /// Each wall's layers in plan.
     pub hatches: Vec<LayerHatch>,
-    /// The doors' solids (frame, leaf, handlesâ€¦).
+    /// The doors' solids (frame, leaf, handles…).
     pub doors: Vec<Body>,
     /// The doors' plan symbols (swing, open leaf), lying at each wall's base height.
     pub symbols: Vec<Curve>,
@@ -572,6 +585,43 @@ fn add_walls(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_type_keeps_its_own_layers_over_the_default() {
+        let mut base = Map::new();
+        base.insert(
+            "layers".into(),
+            json!([{"material": "brick", "thickness": 0.1, "function": "structure", "core": true}]),
+        );
+        let values = WallSettings::default().over(base);
+        assert_eq!(values["layers"].as_array().map(Vec::len), Some(1));
+        assert_eq!(values["layers"][0]["material"], "brick");
+        assert_eq!(values["unconnected_height"], json!(3.0));
+    }
+
+    #[test]
+    fn a_type_without_layers_gets_the_default_build_up() {
+        let values = WallSettings::default().over(Map::new());
+        assert_eq!(values["layers"], crate::wall_types::default_build_up());
+    }
+
+    #[test]
+    fn an_edited_wall_keeps_its_several_layers() {
+        let layers = json!([
+            {"material": "brick", "thickness": 0.1, "function": "structure", "core": true},
+            {"material": "plaster", "thickness": 0.02, "function": "finish"},
+            {"material": "insulation", "thickness": 0.05, "function": "thermal"}
+        ]);
+        let mut stored = Map::new();
+        stored.insert("layers".into(), layers.clone());
+        let run: Run = (
+            vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            stored,
+        );
+        let (paths, ..) = pieces(&[run]);
+        assert_eq!(paths[0].1["layers"], layers);
+    }
     use super::*;
 
     fn wall_volume(built: &Built) -> f64 {
@@ -847,14 +897,14 @@ mod tests {
         for ((lo, hi), (flo, fhi)) in base.iter().zip(&swing) {
             assert!(
                 (lo + fhi).abs() < 0.01 && (hi + flo).abs() < 0.01,
-                "{lo}â€¦{hi} flipped to {flo}â€¦{fhi}"
+                "{lo}…{hi} flipped to {flo}…{fhi}"
             );
         }
     }
 
     #[test]
     fn doors_alike_are_built_once_in_walls_at_any_angle() {
-        // Four doors: two in a wall along x, two in a wall at 30Â°, one of each flipped.
+        // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
         let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
         let runs = [
             vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
