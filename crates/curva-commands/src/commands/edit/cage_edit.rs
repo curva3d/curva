@@ -53,7 +53,7 @@ impl Recipe for CageEdit {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let ids = objects(cx, 0);
-        let (low, high, unmeasured) = box_of(cx, &ids);
+        let (low, high, unmeasured) = box_of(cx, ids);
         if low[0] > high[0] {
             if unmeasured > 0 {
                 return Err(Message::new("error.cage_unmeasured"));
@@ -172,4 +172,74 @@ fn box_of(cx: &Context<'_>, ids: &[u64]) -> (Point, Point, usize) {
         }
     }
     (low, high, unmeasured)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    fn line(a: [f64; 3], b: [f64; 3]) -> Curve {
+        Curve::line(a, b).unwrap()
+    }
+
+    #[test]
+    fn an_object_that_cannot_be_measured_is_counted_in_the_reply() {
+        let mut doc = Document::default();
+        let measured = doc.add(line([0.0; 3], [2.0, 2.0, 2.0]));
+        let block_line = doc.add(line([5.0, 0.0, 0.0], [6.0, 0.0, 0.0]));
+        let (_, instance) = doc.define_block("Chair".to_owned(), [0.0; 3], &[block_line]);
+        let before = doc.state().objects.clone();
+        doc.select(&[measured, instance]);
+        let processor = run(&mut doc, &["cageedit", "2,2,2", "4,4,4", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("could not be measured")),
+            "{:?}",
+            processor.log()
+        );
+        // The block is not changed by the cage, and the line is.
+        let block = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == instance)
+            .unwrap();
+        assert_eq!(
+            block.shape,
+            before.iter().find(|o| o.id == instance).unwrap().shape
+        );
+        let moved = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == measured)
+            .unwrap();
+        assert_ne!(
+            moved.shape,
+            before.iter().find(|o| o.id == measured).unwrap().shape
+        );
+    }
+
+    #[test]
+    fn only_objects_that_cannot_be_measured_is_an_error_not_an_empty_cage() {
+        let mut doc = Document::default();
+        let block_line = doc.add(line([5.0, 0.0, 0.0], [6.0, 0.0, 0.0]));
+        let (_, instance) = doc.define_block("Chair".to_owned(), [0.0; 3], &[block_line]);
+        let before = doc.state().objects.clone();
+        doc.select(&[instance]);
+        let processor = run(&mut doc, &["cageedit", "2,2,2", "4,4,4", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("None of the objects could be measured")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects, before);
+    }
 }
