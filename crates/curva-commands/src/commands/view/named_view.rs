@@ -24,6 +24,49 @@ pub struct NamedView {
     renaming: Option<String>,
 }
 
+impl NamedView {
+    /// The first step: which action the view command does, and for List its answer, else its name.
+    fn choose_action(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match answer {
+            None => {
+                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
+                let key = if names.is_empty() {
+                    "prompt.namedview.action_none"
+                } else {
+                    "prompt.namedview.action"
+                };
+                Step::Ask(Request {
+                    prompt: Message::with(key, vec![names.join(", ")]),
+                    options: vec![
+                        SAVE,
+                        RESTORE,
+                        DELETE,
+                        RENAME,
+                        LIST,
+                        DUPLICATE,
+                        DUPLICATE_ANNOTATION,
+                        UPDATE,
+                    ],
+                    ..Request::new(key, Kind::Choice)
+                })
+            }
+            // The saved views' names, as Rhino's List says them (#776).
+            Some(Answer::Option(LIST)) => {
+                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
+                Step::Done(Some(Message::with(
+                    "done.namedview.list",
+                    vec![names.join(", ")],
+                )))
+            }
+            Some(Answer::Option(word)) => {
+                self.action = Some(word);
+                Step::Ask(Request::new("prompt.namedview.name", Kind::Path))
+            }
+            _ => unexpected(),
+        }
+    }
+}
+
 impl Command for NamedView {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(action) = self.action else {
@@ -72,47 +115,6 @@ impl Command for NamedView {
                 None => Step::Failed(Message::with("error.no_view", vec![name])),
             },
             _ => Step::Failed(Message::with("error.no_view", vec![name])),
-        }
-    }
-
-    /// The first step: which action the view command does, and for List its answer, else its name.
-    fn choose_action(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        match answer {
-            None => {
-                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
-                let key = if names.is_empty() {
-                    "prompt.namedview.action_none"
-                } else {
-                    "prompt.namedview.action"
-                };
-                Step::Ask(Request {
-                    prompt: Message::with(key, vec![names.join(", ")]),
-                    options: vec![
-                        SAVE,
-                        RESTORE,
-                        DELETE,
-                        RENAME,
-                        LIST,
-                        DUPLICATE,
-                        DUPLICATE_ANNOTATION,
-                        UPDATE,
-                    ],
-                    ..Request::new(key, Kind::Choice)
-                })
-            }
-            // The saved views' names, as Rhino's List says them (#776).
-            Some(Answer::Option(LIST)) => {
-                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
-                Step::Done(Some(Message::with(
-                    "done.namedview.list",
-                    vec![names.join(", ")],
-                )))
-            }
-            Some(Answer::Option(word)) => {
-                self.action = Some(word);
-                Step::Ask(Request::new("prompt.namedview.name", Kind::Path))
-            }
-            _ => unexpected(),
         }
     }
 }
