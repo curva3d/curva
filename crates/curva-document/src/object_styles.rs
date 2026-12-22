@@ -46,6 +46,11 @@ pub struct ObjectSize {
     pub width: f64,
     /// The second number, in millimetres.
     pub height: f64,
+    /// The values this size holds besides its width and height, keyed as the object's own inputs
+    /// (metres, as OPO has them): a section's web, flange and wall thicknesses. Files leave out an
+    /// empty map, so a size with none is written as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
 }
 
 /// One layer of a build-up, as OPO keeps it.
@@ -90,6 +95,7 @@ mod tests {
                 name: "300 x 300".into(),
                 width: 300.0,
                 height: 300.0,
+                values: Default::default(),
             }],
             layers: vec![],
             next_layer_id: 0,
@@ -113,6 +119,7 @@ mod tests {
                 name: "300 x 300".into(),
                 width,
                 height: 300.0,
+                values: Default::default(),
             }],
             layers: vec![],
             next_layer_id: 0,
