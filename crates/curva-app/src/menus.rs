@@ -15,7 +15,7 @@ pub(crate) enum EditAction {
 }
 
 /// The pieces the View menu can show, with their names' keys.
-const SHOWN_PIECES: [layout::Piece; 8] = [
+const SHOWN_PIECES: &[layout::Piece] = &[
     layout::Piece::CommandTabs,
     layout::Piece::Display,
     layout::Piece::Status,
@@ -130,7 +130,7 @@ impl Curva {
 
     /// View: the panels to bring back, focus mode, and Zoom Extents.
     fn view_menu(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
-        for piece in SHOWN_PIECES {
+        for piece in SHOWN_PIECES.iter().copied() {
             let name = self.text.render(&Message::new(piece.name_key()));
             if ui_kit::menu_item(ui, true, name, None).clicked() {
                 self.open_piece(piece);

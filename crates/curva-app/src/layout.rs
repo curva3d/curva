@@ -10,11 +10,11 @@ use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     ALIGN_REACH, BOTTOM_HEIGHT, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
     FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, OLD_SIDE_WIDTH, PEEK,
-    SIDE_WIDTH, STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, STYLES_WIDTH,
-    TAB_LENGTH,
+    SIDE_WIDTH, STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, TAB_LENGTH,
 };
 
 mod arrange;
@@ -57,49 +57,6 @@ pub enum Piece {
     Levels,
     /// Where the pointer is, the current layer and the modelling aids, as Rhino's status bar.
     Status,
-}
-
-impl Piece {
-    /// Every piece, in their standard order.
-    pub const ALL: [Self; 15] = [
-        Self::CommandTabs,
-        Self::Layers,
-        Self::Properties,
-        Self::Command,
-        Self::Agent,
-        Self::Display,
-        Self::Status,
-        Self::Settings,
-        Self::Blocks,
-        Self::Layouts,
-        Self::AnnotationStyles,
-        Self::Print,
-        Self::Notes,
-        Self::Styles,
-        Self::Levels,
-    ];
-
-    /// Its name's key in the translation file.
-    #[must_use]
-    pub fn name_key(self) -> &'static str {
-        match self {
-            Self::CommandTabs => "ui.piece.operations",
-            Self::Layers => "ui.tab.layers",
-            Self::Properties => "ui.tab.properties",
-            Self::Command => "ui.piece.command",
-            Self::Agent => "ui.piece.assistant",
-            Self::Display => "ui.piece.display",
-            Self::Settings => "ui.file.settings",
-            Self::Blocks => "ui.piece.blocks",
-            Self::Layouts => "ui.piece.layouts",
-            Self::AnnotationStyles => "ui.piece.annotationstyles",
-            Self::Print => "ui.piece.print",
-            Self::Notes => "ui.piece.notes",
-            Self::Styles => "ui.piece.styles",
-            Self::Levels => "ui.piece.levels",
-            Self::Status => "ui.piece.status",
-        }
-    }
 }
 
 /// A panel is known by the first piece it holds.
@@ -282,29 +239,23 @@ impl Default for Layout {
                     [DISPLAY_WIDTH, 64.0],
                 ),
             ],
-            closed: vec![
-                Piece::Settings,
-                Piece::Blocks,
-                Piece::Layouts,
-                Piece::AnnotationStyles,
-                Piece::Print,
-                Piece::Notes,
-                Piece::Styles,
-                Piece::Levels,
-            ],
+            closed: PANELS
+                .iter()
+                .filter(|panel| panel.start != Start::Placed)
+                .map(|panel| panel.piece)
+                .collect(),
             layer_columns: STANDARD_LAYER_COLUMNS,
         }
     }
 }
 
 /// Where a panel brought back without a standard place opens, from the window's top left, and
-/// its size: the Style panel as a tall column beside the Layers panel, as in its mock-up; the
-/// others in the middle, as Settings opens.
+/// its size, as the list of panels says: a tall column beside the Layers panel, or in the middle.
 fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
-    if piece == Piece::Styles {
+    if let Start::Called(Opening::Column(width)) = piece.entry().start {
         let free = window.height() - COMMAND_TABS_HEIGHT - BOTTOM_HEIGHT - 7.0 * GAP;
-        let size = vec2(STYLES_WIDTH, free.max(FLOATING_STANDARD.y));
-        let x = window.width() - SIDE_WIDTH - 2.0 * GAP - STYLES_WIDTH;
+        let size = vec2(width, free.max(FLOATING_STANDARD.y));
+        let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
     }
     let size = FLOATING_STANDARD;
