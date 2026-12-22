@@ -341,3 +341,28 @@ mod tests {
         assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
     }
 }
+
+/// Writes a plane cut at one end of a beam into its values, as OPO reads it: `start_cut` for end 0,
+/// `end_cut` for end 1, with the normal of the plane, which points out of the beam.
+pub fn set_cut(values: &mut Map<String, Value>, end: usize, normal: [f64; 3]) {
+    let name = if end == 0 { "start_cut" } else { "end_cut" };
+    values.insert(name.into(), json!("plane"));
+    for (axis, component) in ["x", "y", "z"].into_iter().zip(normal) {
+        values.insert(format!("{name}_n{axis}"), json!(component));
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn a_plane_cut_at_an_end_is_written_with_its_normal() {
+        let mut values = Map::new();
+        set_cut(&mut values, 1, [1.0, -1.0, 0.0]);
+        assert_eq!(values["end_cut"], "plane");
+        assert_eq!(values["end_cut_nx"].as_f64(), Some(1.0));
+        assert_eq!(values["end_cut_ny"].as_f64(), Some(-1.0));
+        assert!(!values.contains_key("start_cut"));
+    }
+}

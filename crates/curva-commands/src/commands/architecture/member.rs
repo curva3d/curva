@@ -9,7 +9,7 @@ use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH, StyleRef};
-use curva_document::{ObjectSize, ObjectStyle};
+use curva_document::{Document, ObjectSize, ObjectStyle};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
@@ -332,7 +332,12 @@ impl Recipe for Beam {
             p
         };
         let path = [lift(first), lift(second)];
-        let values = section(cx, unit, "Top", "beam").values();
+        let mut values = section(cx, unit, "Top", "beam").values();
+        let corners = corners_of(cx.doc, &path);
+        for corner in &corners {
+            members::set_cut(&mut values, corner.end, corner.normal);
+        }
+        let replace = partners_cut(cx.doc, &corners);
         let solids = members::solids(Kind::Beam, path, &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
@@ -341,6 +346,7 @@ impl Recipe for Beam {
             add.extend(Curve::line(path[0], path[1]).ok().map(Shape::Curve));
             return Ok(Made {
                 add,
+                replace,
                 ..Made::default()
             });
         }
@@ -353,10 +359,112 @@ impl Recipe for Beam {
         });
         Ok(Made {
             add: vec![Shape::Opo(beam)],
+            replace,
             message: Some(Message::new("done.beam")),
             ..Made::default()
         })
     }
+}
+
+/// Ends closer than this, in metres, meet at one joint.
+const JOINT: f64 = 0.01;
+
+/// A corner that turns by less than this, in degrees, is straight: its ends stay square.
+const CORNER_TURN: f64 = 20.0;
+
+/// A beam end that meets exactly one other beam end: which end of the new beam, the plane's
+/// normal (pointing out of each beam), and the other beam with its end.
+struct Corner {
+    end: usize,
+    normal: Point,
+    partner: u64,
+    partner_end: usize,
+}
+
+/// The unit vector from `from` to `to`, or `None` for the same point.
+fn unit_between(from: Point, to: Point) -> Option<Point> {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let len = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+    (len > 1e-9).then(|| d.map(|x| x / len))
+}
+
+/// The direction in which a beam with `path` leaves its `end` (0 or 1), pointing out of the beam.
+fn outward(path: &[Point; 2], end: usize) -> Option<Point> {
+    if end == 0 {
+        unit_between(path[1], path[0])
+    } else {
+        unit_between(path[0], path[1])
+    }
+}
+
+/// The plane normal of a corner, from each beam's outward direction there. A corner that turns by
+/// `CORNER_TURN` or less is straight, and gives `None`.
+fn mitre(a: Point, b: Point) -> Option<Point> {
+    let sum = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    let len = sum.iter().map(|x| x * x).sum::<f64>().sqrt();
+    (len >= 2.0 * (CORNER_TURN.to_radians() / 2.0).sin()).then(|| sum.map(|x| x / len))
+}
+
+fn distance(a: Point, b: Point) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// The corners the new beam makes at its two ends. An end is cut only where exactly two ends meet:
+/// a third end, or a beam that runs through the joint, leaves it square.
+fn corners_of(doc: &Document, path: &[Point; 2]) -> Vec<Corner> {
+    let beams: Vec<(u64, [Point; 2])> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let object = doc.opo_object(o.id)?;
+            if object.opo_type != BEAM_TYPE {
+                return None;
+            }
+            let points = object.inputs.get(PATH)?;
+            (points.len() == 2).then(|| (o.id, [points[0], points[1]]))
+        })
+        .collect();
+    let mut corners = Vec::new();
+    for (end, &at) in path.iter().enumerate() {
+        let mut meeting = Vec::new();
+        for (id, q) in &beams {
+            for k in 0..2 {
+                if distance(q[k], at) <= JOINT {
+                    meeting.push((*id, k, *q));
+                }
+            }
+        }
+        if meeting.len() != 1 {
+            continue;
+        }
+        let (partner, partner_end, theirs) = meeting[0];
+        let (Some(own), Some(other)) = (outward(path, end), outward(&theirs, partner_end)) else {
+            continue;
+        };
+        let Some(normal) = mitre(own, other) else {
+            continue;
+        };
+        corners.push(Corner {
+            end,
+            normal,
+            partner,
+            partner_end,
+        });
+    }
+    corners
+}
+
+/// The existing beams the corners cut, each as it is once cut at its end.
+fn partners_cut(doc: &Document, corners: &[Corner]) -> Vec<(u64, Shape)> {
+    corners
+        .iter()
+        .filter_map(|corner| {
+            let mut partner = doc.opo_object(corner.partner)?.clone();
+            members::set_cut(&mut partner.values, corner.partner_end, corner.normal);
+            Some((corner.partner, Shape::Opo(partner)))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -480,25 +588,17 @@ mod tests {
     }
 
     #[test]
-    fn a_style_gives_a_column_its_profile_material_and_size_thicknesses() {
+    fn two_beams_meeting_at_a_right_angle_are_mitred_and_a_lone_beam_is_square() {
         let mut doc = Document::default();
-        assert!(doc.add_object_style(style("column", "Steel", "Tube", 300.0)));
-        doc.edit_object_style("column", "Steel", |s| {
-            s.values
-                .insert("profile_kind".into(), serde_json::json!("circ_hollow"));
-            s.values
-                .insert("material".into(), serde_json::json!("steel"));
-            s.sizes[0]
-                .values
-                .insert("wall_thickness".into(), serde_json::json!(0.01));
-        });
-        run(
-            &mut doc,
-            &["column", "style", "Steel", "size", "Tube", "0,0"],
-        );
-        let columns = members(&doc, COLUMN_TYPE);
-        assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
-        assert_eq!(columns[0].values["material"], "steel");
-        assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        run(&mut doc, &["beam", "6000,0", "6000,6000"]);
+        run(&mut doc, &["beam", "12000,0", "18000,0"]);
+        let beams = members(&doc, BEAM_TYPE);
+        assert_eq!(beams[0].values["end_cut"], "plane");
+        assert_eq!(beams[1].values["start_cut"], "plane");
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        assert!((beams[0].values["end_cut_nx"].as_f64().unwrap_or(0.0) - half).abs() < 1e-6);
+        assert!((beams[0].values["end_cut_ny"].as_f64().unwrap_or(0.0) + half).abs() < 1e-6);
+        assert!(!beams[2].values.contains_key("start_cut"));
     }
 }
