@@ -35,6 +35,8 @@
 use crate::wall_types::{WallLayer, total_thickness};
 use std::fmt;
 
+mod records;
+
 /// The kinds of object a style can belong to. Each kind has its own styles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -620,138 +622,6 @@ impl Styles {
                 }
             }
         }
-    }
-}
-
-impl Kind {
-    /// The name this kind has in a stored style.
-    #[must_use]
-    pub fn stored_name(self) -> &'static str {
-        match self {
-            Kind::Wall => "wall",
-            Kind::Slab => "slab",
-            Kind::Roof => "roof",
-            Kind::Column => "column",
-            Kind::Beam => "beam",
-            Kind::Opening => "opening",
-            Kind::Door => "door",
-            Kind::Window => "window",
-        }
-    }
-
-    /// The kind a stored name stands for, or `None` for a name this version does not know.
-    #[must_use]
-    pub fn from_stored_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "wall" => Kind::Wall,
-            "slab" => Kind::Slab,
-            "roof" => Kind::Roof,
-            "column" => Kind::Column,
-            "beam" => Kind::Beam,
-            "opening" => Kind::Opening,
-            "door" => Kind::Door,
-            "window" => Kind::Window,
-            _ => return None,
-        })
-    }
-}
-
-impl Styles {
-    /// The styles as the document stores them, every kind in the order they were made. Layers keep
-    /// their ids, and each style keeps the id its next layer gets.
-    #[must_use]
-    pub fn to_records(&self) -> Vec<curva_document::ObjectStyle> {
-        self.styles
-            .iter()
-            .map(|style| {
-                let (sizes, layers) = match &style.content {
-                    Content::Sizes(sizes) => (
-                        sizes
-                            .iter()
-                            .map(|s| curva_document::ObjectSize {
-                                name: s.name.clone(),
-                                width: s.width,
-                                height: s.height,
-                            })
-                            .collect(),
-                        Vec::new(),
-                    ),
-                    Content::Layers(layers) => (
-                        Vec::new(),
-                        layers
-                            .iter()
-                            .map(|l| curva_document::ObjectLayer {
-                                id: l.id,
-                                thickness: l.layer.thickness,
-                                function: l.layer.function.clone(),
-                                core: l.layer.core,
-                                material: l.material.clone(),
-                            })
-                            .collect(),
-                    ),
-                };
-                curva_document::ObjectStyle {
-                    kind: style.kind.stored_name().to_owned(),
-                    name: style.name.clone(),
-                    sizes,
-                    layers,
-                    next_layer_id: style.next_layer_id,
-                    extra: Default::default(),
-                }
-            })
-            .collect()
-    }
-
-    /// The styles a document stores, read back.
-    ///
-    /// # Errors
-    ///
-    /// When a stored style names a kind this version does not know, its layer ids are not unique,
-    /// or its content does not match its kind.
-    pub fn from_records(records: &[curva_document::ObjectStyle]) -> Result<Self, Error> {
-        let mut styles = Self::new();
-        for record in records {
-            let kind = Kind::from_stored_name(&record.kind)
-                .ok_or_else(|| Error::UnknownKind(record.kind.clone()))?;
-            let content = if kind.holds_layers() {
-                // A file saved before layers had ids gives them in layer order, so every machine
-                // reads the same ids. Files with ids keep them.
-                let without_ids = record.layers.iter().all(|l| l.id == 0);
-                Content::Layers(
-                    record
-                        .layers
-                        .iter()
-                        .enumerate()
-                        .map(|(i, stored)| StyleLayer {
-                            id: if without_ids { i as u32 + 1 } else { stored.id },
-                            layer: WallLayer {
-                                thickness: stored.thickness,
-                                function: stored.function.clone(),
-                                core: stored.core,
-                            },
-                            material: stored.material.clone(),
-                        })
-                        .collect(),
-                )
-            } else {
-                Content::Sizes(
-                    record
-                        .sizes
-                        .iter()
-                        .map(|s| Size {
-                            name: s.name.clone(),
-                            width: s.width,
-                            height: s.height,
-                        })
-                        .collect(),
-                )
-            };
-            styles.create(kind, &record.name, content)?;
-            if let Some(style) = styles.styles.last_mut() {
-                style.next_layer_id = style.next_layer_id.max(record.next_layer_id);
-            }
-        }
-        Ok(styles)
     }
 }
 
