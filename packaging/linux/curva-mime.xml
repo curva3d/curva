@@ -6,5 +6,6 @@
     <comment>Curva model</comment>
     <sub-class-of type="application/octet-stream"/>
     <glob pattern="*.curva"/>
+    <icon name="application-x-curva"/>
   </mime-type>
 </mime-info>
