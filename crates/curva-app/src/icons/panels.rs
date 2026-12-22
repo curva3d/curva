@@ -97,6 +97,7 @@ pub(crate) fn panel_icon(painter: &egui::Painter, rect: egui::Rect, piece: Piece
         | Piece::Print
         | Piece::Notes
         | Piece::Levels
+        | Piece::Views
         | Piece::Styles => document_icon(&ink, piece),
         _ => workspace_icon(&ink, piece),
     }
@@ -217,6 +218,13 @@ fn document_icon(ink: &Ink<'_>, piece: Piece) {
             for y in [7.0, 10.5, 14.0] {
                 ink.line((6.0, y), (14.0, y));
             }
+        }
+        // Three views of one box: a plan, a section and a camera.
+        Piece::Views => {
+            ink.ring((6.0, 6.0), 3.0);
+            ink.line((11.0, 6.0), (17.0, 6.0));
+            ink.line((6.0, 11.0), (6.0, 17.0));
+            ink.line((11.0, 11.0), (17.0, 17.0));
         }
         // Three floors.
         Piece::Levels => {

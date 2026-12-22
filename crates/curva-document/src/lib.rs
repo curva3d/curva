@@ -77,6 +77,7 @@ mod object;
 mod state;
 #[cfg(test)]
 mod view_links_round_trip;
+pub mod view_rows;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
