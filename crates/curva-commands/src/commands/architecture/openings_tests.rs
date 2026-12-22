@@ -285,7 +285,15 @@ fn alignment_sets_the_window_frame_flush_with_a_face_of_the_wall() {
         &["window", "alignment", "center", "offset", "20", "4000,300"],
     );
     assert_eq!(last(&doc).values["reveal_offset"], 0.02);
+    // Options are remembered between runs, as in Rhino: the last alignment and offset still hold.
     run(&mut doc, &["window", "1000,300"]);
+    assert_eq!(last(&doc).values["reveal_offset"], 0.02);
+    assert!(last(&doc).built.is_some());
+    // An explicit offset of 0 at the centre resets the frame to the wall's middle.
+    run(
+        &mut doc,
+        &["window", "alignment", "center", "offset", "0", "5000,300"],
+    );
     assert!(!last(&doc).values.contains_key("reveal_offset"));
     assert!(last(&doc).built.is_some());
 }
