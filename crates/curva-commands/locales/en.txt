@@ -28,6 +28,7 @@ prompt.window.place = Point by a wall, or a distance from its nearer end
 prompt.element.objects = Objects to make the element from, Enter to end
 prompt.element.base = Base point of the element
 prompt.element.turn = Turn: a point for the element's direction
+prompt.element.alignment = Alignment: Base, or a point of the outline: BottomLeft, BottomCentre, BottomRight, MiddleLeft, Centre, MiddleRight, TopLeft, TopCentre, TopRight
 prompt.furniture.objects = Objects to make the furniture from, Enter to end
 prompt.furniture.base = Base point of the furniture
 prompt.furniture.turn = Turn: a point for the furniture direction
