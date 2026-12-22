@@ -6,6 +6,7 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
+use crate::commands::nurbs::curves::rectangle::from_side;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
@@ -135,27 +136,49 @@ fn made(cx: &Context<'_>, mut floors: Vec<Floor>) -> Result<Made, Message> {
 }
 
 /// `SlabRectangle`: two opposite corners make a slab on the rectangle between them, on the current
-/// level, with the same `Offset` and `Reference` as `Slab`.
+/// level, with the same `Offset` and `Reference` as `Slab`. `3Point` takes a side, as Rectangle's
+/// `3Point` does, and a third point for the depth, so a slab turns with a building.
 #[derive(Default)]
 pub struct SlabRectangle;
+
+const THREE_POINT: &str = "3Point";
 
 impl Recipe for SlabRectangle {
     const NAME: &'static str = "slabrectangle";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
+        OptionDef::mode(THREE_POINT),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let offered: &[&'static str] = &[OFFSET, REFERENCE];
-        vec![
-            StepDef::point("prompt.slabrectangle.first").offering(offered),
-            StepDef::point("prompt.slabrectangle.opposite").offering(offered),
-        ]
+        if cx.mode != Some(THREE_POINT) {
+            return vec![
+                StepDef::point("prompt.slabrectangle.first").offering(offered),
+                StepDef::point("prompt.slabrectangle.opposite").offering(offered),
+            ];
+        }
+        let mut steps = vec![StepDef::point("prompt.rectangle.first").offering(offered)];
+        if let Some(a) = cx.values.first().and_then(Value::point) {
+            steps.push(
+                StepDef::point("prompt.rectangle.side_end")
+                    .from(a)
+                    .offering(&[]),
+            );
+            if let Some(b) = cx.values.get(1).and_then(Value::point) {
+                steps.push(
+                    StepDef::point("prompt.rectangle.opposite")
+                        .from(b)
+                        .offering(&[]),
+                );
+            }
+        }
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -165,7 +188,15 @@ impl Recipe for SlabRectangle {
         ) else {
             return Ok(Made::default());
         };
-        let Some(outline) = rectangle(a, b) else {
+        let outline = if cx.mode == Some(THREE_POINT) {
+            let Some(c) = cx.values.get(2).and_then(Value::point) else {
+                return Ok(Made::default());
+            };
+            from_side(a, b, c, cx.plane())
+        } else {
+            rectangle(a, b)
+        };
+        let Some(outline) = outline else {
             return Ok(Made::default());
         };
         made(
@@ -369,6 +400,21 @@ mod tests {
         assert!(boundary.contains(&[0.0, 0.0, 0.0]));
         assert!(boundary.contains(&[6000.0, 4000.0, 0.0]));
         assert!(slabs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_side_and_a_depth_point_make_a_turned_slab() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slabrectangle", "3Point", "0,0", "6000,0", "3000,4000"],
+        );
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        let boundary = &slabs[0].inputs["boundary"];
+        assert_eq!(boundary.len(), 4);
+        assert!(boundary.contains(&[0.0, 0.0, 0.0]));
+        assert!(boundary.contains(&[6000.0, 0.0, 0.0]));
     }
 
     #[test]
