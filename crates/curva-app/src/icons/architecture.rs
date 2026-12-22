@@ -17,6 +17,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "roofopening" => roof(pen),
         "roofchangeslopeangle" => roof(pen),
         "roofexplode" => roof(pen),
+        "roofsubtract" => roof(pen),
+        "roofadd" => roof(pen),
         "column" => column(pen),
         "beam" => beam(pen),
         _ => return false,

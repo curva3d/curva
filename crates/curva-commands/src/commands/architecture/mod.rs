@@ -5,6 +5,7 @@ pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
 pub(crate) mod roof;
+pub(crate) mod roof_boolean;
 pub(crate) mod roof_explode;
 pub(crate) mod roof_opening;
 pub(crate) mod roof_slope;
@@ -18,6 +19,7 @@ pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
 pub(crate) use roof::Roof;
+pub(crate) use roof_boolean::{RoofAdd, RoofSubtract};
 pub(crate) use roof_explode::RoofExplode;
 pub(crate) use roof_opening::RoofOpening;
 pub(crate) use roof_slope::RoofChangeSlopeAngle;
@@ -40,6 +42,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("RoofOpening", [], true, RoofOpening),
     recipe!("RoofChangeSlopeAngle", [], true, RoofChangeSlopeAngle),
     recipe!("RoofExplode", [], true, RoofExplode),
+    recipe!("RoofSubtract", [], true, RoofSubtract),
+    recipe!("RoofAdd", [], true, RoofAdd),
     recipe!("Window", [], true, Window),
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
