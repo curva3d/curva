@@ -61,6 +61,8 @@ pub mod units;
 pub use shape::Shape;
 mod detail_views_on_open;
 mod layout_views;
+pub mod marker_sheet;
+pub mod section_line;
 mod sheet_numbers;
 mod sheet_placement;
 mod view_browse;
@@ -598,6 +600,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
     }
 
     /// Moves objects by a vector.
@@ -627,33 +630,37 @@ impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (object.id, object.shape.mapped(change), object.layer))
             .collect();
-        copies
+        let made: Vec<(u64, u64)> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
+            .collect();
+        self.copy_section_lines(&made);
+        made.iter().map(|&(_, to)| to).collect()
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, object.shape.translated(by), object.layer))
             .collect();
-        copies
+        let made: Vec<(u64, u64)> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
+            .collect();
+        self.copy_section_lines(&made);
+        made.iter().map(|&(_, to)| to).collect()
     }
 
     /// The selected ids, in order.
