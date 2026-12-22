@@ -14,6 +14,14 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((22.0, 12.0), (19.0, 9.0), pen.accent());
             pen.line_in((22.0, 12.0), (19.0, 15.0), pen.accent());
         }
+        "sectiondraw" => {
+            // A section drawn: a sheet with its cut across the middle, the cut hatched.
+            pen.path(&[(4.0, 3.0), (20.0, 3.0), (20.0, 21.0), (4.0, 21.0)], true);
+            pen.line((4.0, 12.0), (20.0, 12.0));
+            pen.line_in((8.0, 12.0), (8.0, 15.0), pen.accent());
+            pen.line_in((12.0, 12.0), (12.0, 15.0), pen.accent());
+            pen.line_in((16.0, 12.0), (16.0, 15.0), pen.accent());
+        }
         _ => return false,
     }
     true
