@@ -32,6 +32,12 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
         "slab" => slab(pen),
+        // An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
+        "element" => {
+            pen.ellipse((5.0, 3.0, 12.0, 12.0));
+            pen.line((11.0, 15.0), (11.0, 21.0));
+            pen.line_in((11.0, 9.0), (17.0, 9.0), pen.accent());
+        }
         "window" => {
             // A window in plan: the wall on each side, the frame across and the glass line.
             pen.path(&[(2.0, 8.0), (5.0, 8.0), (5.0, 14.0), (2.0, 14.0)], true);
