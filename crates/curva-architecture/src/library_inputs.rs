@@ -165,7 +165,7 @@ pub const WINDOW: &[Input] = &[
     },
     Input {
         name: "panels",
-        group: Group::Frame,
+        group: Group::Shape,
         label: "Panels",
         kind: Kind::Count { min: 1, max: 8 },
     },
@@ -231,6 +231,18 @@ pub const WINDOW: &[Input] = &[
     },
 ];
 
+/// The rows an object shows: the table's inputs for its type that the object declares, in table
+/// order. An input the object does not declare (an older version's) is not shown, so an old door
+/// keeps the rows it had.
+#[must_use]
+pub fn shown(opo_type: &str, declared: &[&str]) -> Vec<Input> {
+    of(opo_type)
+        .iter()
+        .copied()
+        .filter(|input| declared.contains(&input.name))
+        .collect()
+}
+
 /// The inputs offered as choices for an object of this type; none for a type not listed.
 #[must_use]
 pub fn of(opo_type: &str) -> &'static [Input] {
@@ -284,6 +296,59 @@ mod tests {
                 Kind::Flag => {}
             }
         }
+    }
+
+    #[test]
+    fn an_old_door_shows_only_the_rows_it_declares() {
+        // The names the bundled 0.2.0 door declares that are in the table (from its file).
+        let declared = [
+            "nominal_width",
+            "nominal_height",
+            "frame_type",
+            "opening_angle",
+        ];
+        let names: Vec<&str> = shown(crate::doors::DOOR_TYPE, &declared)
+            .iter()
+            .map(|i| i.name)
+            .collect();
+        assert_eq!(names, ["frame_type", "opening_angle"]);
+    }
+
+    #[test]
+    fn an_old_window_shows_only_the_rows_it_declares() {
+        // The names the bundled 0.1.0 window declares that are in the table (from its file).
+        let declared = [
+            "outline_mode",
+            "panels",
+            "interior_sill",
+            "exterior_sill",
+            "bar_rows",
+            "bar_columns",
+            "bar_width",
+            "sill_projection",
+        ];
+        let names: Vec<&str> = shown(crate::windows::WINDOW_TYPE, &declared)
+            .iter()
+            .map(|i| i.name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "outline_mode",
+                "panels",
+                "interior_sill",
+                "exterior_sill",
+                "bar_rows",
+                "bar_columns",
+                "bar_width",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_object_shows_its_rows_in_table_order() {
+        let every: Vec<&str> = DOOR.iter().map(|i| i.name).collect();
+        assert_eq!(shown(crate::doors::DOOR_TYPE, &every), DOOR.to_vec());
     }
 
     #[test]
