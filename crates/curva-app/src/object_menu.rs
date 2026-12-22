@@ -137,6 +137,25 @@ fn open_id() -> egui::Id {
     egui::Id::new("object menu open")
 }
 
+fn items_id() -> egui::Id {
+    egui::Id::new("object menu items")
+}
+
+/// The object the open menu is for, if one is open.
+pub(crate) fn open_object(ctx: &egui::Context) -> Option<u64> {
+    ctx.data(|d| d.get_temp::<Open>(open_id()))
+        .map(|open| open.object)
+}
+
+/// The centre of the menu item with this translation key, as it is drawn, if the menu is open.
+pub(crate) fn item_centre(ctx: &egui::Context, key: &str) -> Option<egui::Pos2> {
+    open_object(ctx)?;
+    ctx.data(|d| d.get_temp::<Vec<(&'static str, egui::Rect)>>(items_id()))?
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, r)| r.center())
+}
+
 impl Curva {
     /// Runs the right button for the object menu, in pane `pane`. Returns true for a short click,
     /// which is Enter.
@@ -223,18 +242,22 @@ impl Curva {
             .map(|item| (item, self.text.render(&Message::new(item.key))))
             .collect();
         let mut chosen: Option<Item> = None;
+        let mut rects: Vec<(&'static str, egui::Rect)> = Vec::new();
         let area = egui::Area::new(egui::Id::new("object menu panel"))
             .order(egui::Order::Foreground)
             .fixed_pos(open.at + egui::vec2(8.0, 8.0))
             .show(&ctx, |ui| {
                 ui_kit::popup_frame(ui).show(ui, |ui| {
                     for (item, label) in &labelled {
-                        if ui_kit::choice(ui, false, label.as_str()).clicked() {
+                        let entry = ui_kit::choice(ui, false, label.as_str());
+                        rects.push((item.key, entry.rect));
+                        if entry.clicked() {
                             chosen = Some(*item);
                         }
                     }
                 });
             });
+        ctx.data_mut(|d| d.insert_temp(items_id(), rects));
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let clicked_away = ctx.input(|i| i.pointer.primary_clicked())
             && ctx

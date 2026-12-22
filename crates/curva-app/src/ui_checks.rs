@@ -79,6 +79,8 @@ pub(crate) enum Spot {
     Pane(usize, f32, f32),
     /// A point on the model, where a viewport's camera shows it.
     Model(usize, [f64; 3]),
+    /// An item of the object menu on screen, by its translation key.
+    MenuItem(&'static str),
     /// An option chip in the command line, by the answer it gives.
     Option(&'static str),
     /// A button of the floating Layouts panel's title row.
@@ -129,6 +131,8 @@ pub(crate) enum Step {
     Drag(Spot, Spot, egui::PointerButton),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
     Hover(Spot),
+    /// Holds the secondary button still on a spot for this many frames, then releases it: a long press.
+    Hold(Spot, u32),
     /// Waits this many frames.
     Wait(u32),
     /// Saves a picture of the window as this file in the check's folder.
@@ -253,6 +257,21 @@ impl UiChecks {
         let release = HOVER + 2 * STEPS + 1;
         self.timed
             .push((release, pointer_button(to, button, false)));
+        release
+    }
+
+    /// Presses a button at a point, holds it still for `frames`, then releases it.
+    pub(crate) fn hold_at(
+        &mut self,
+        at: egui::Pos2,
+        button: egui::PointerButton,
+        frames: u32,
+    ) -> u32 {
+        self.timed.push((0, egui::Event::PointerMoved(at)));
+        self.timed.push((HOVER, pointer_button(at, button, true)));
+        let release = HOVER + frames;
+        self.timed
+            .push((release, pointer_button(at, button, false)));
         release
     }
 
@@ -397,6 +416,7 @@ impl Curva {
                 let (_, visible) = self.pane_areas.get(pane).copied().flatten()?;
                 Some(visible.min + egui::vec2(visible.width() * fx, visible.height() * fy))
             }
+            Spot::MenuItem(key) => crate::object_menu::item_centre(ctx, key),
             Spot::Model(pane, at) => {
                 let (rect, _) = self.pane_areas.get(pane).copied().flatten()?;
                 let [x, y] = self.panes[pane]
@@ -503,6 +523,7 @@ impl Curva {
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
+            Step::Hold(spot, frames) => self.hold_step(&ctx, run, spot, frames),
             Step::Wait(frames) => {
                 run.wait = frames;
                 false
@@ -599,6 +620,28 @@ impl Curva {
                     "drag",
                     Err(format!("{from:?} or {to:?} is not on screen")),
                 );
+                true
+            }
+        }
+    }
+
+    /// The secondary button held still on a spot for `frames` frames, as a long press.
+    fn hold_step(
+        &mut self,
+        ctx: &egui::Context,
+        run: &mut UiChecks,
+        spot: Spot,
+        frames: u32,
+    ) -> bool {
+        match self.resolve(ctx, spot) {
+            Some(at) => {
+                let release = run.hold_at(at, egui::PointerButton::Secondary, frames);
+                run.record(&format!("INFO hold {spot:?} for {frames} frames"));
+                run.wait = release + AFTER;
+                false
+            }
+            None => {
+                run.report(true, "hold", Err(format!("{spot:?} is not on screen")));
                 true
             }
         }
