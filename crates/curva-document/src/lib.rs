@@ -404,6 +404,7 @@ impl Document {
 
     /// Takes objects out of sight and out of the selection.
     pub fn hide(&mut self, ids: &[u64]) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = true;
@@ -534,6 +535,7 @@ impl Document {
 
     /// Names objects.
     pub fn rename(&mut self, ids: &[u64], name: &str) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 name.clone_into(&mut std::sync::Arc::make_mut(object).name);

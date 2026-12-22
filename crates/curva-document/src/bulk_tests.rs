@@ -73,3 +73,49 @@ fn show_brings_back_many_hidden_objects() {
         "shown objects are left unselected"
     );
 }
+
+#[test]
+fn hide_group_ungroup_and_rename_on_many_objects_keep_their_results() {
+    let (mut doc, ids) = lines(20_000);
+    doc.select(&ids);
+    doc.hide(&ids[..10_000]);
+    assert_eq!(
+        doc.state().objects.iter().filter(|o| o.hidden).count(),
+        10_000
+    );
+    assert_eq!(
+        doc.selection().len(),
+        10_000,
+        "hidden objects leave the selection"
+    );
+
+    let group = doc.group(&ids[5_000..15_000]);
+    let grouped = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.group == Some(group))
+        .count();
+    assert_eq!(grouped, 10_000);
+
+    let broken = doc.ungroup(&ids[10_000..12_000]);
+    assert_eq!(broken, 1, "one group is broken up");
+    assert_eq!(
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.group == Some(group))
+            .count(),
+        0
+    );
+
+    doc.rename(&ids[..3], "wall");
+    let named: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.name == "wall")
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(named, ids[..3].to_vec());
+}
