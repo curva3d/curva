@@ -12,6 +12,7 @@
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::members;
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
@@ -76,6 +77,7 @@ fn stale_kinds(
     walls: &mut BTreeSet<u64>,
     floors: &mut Vec<u64>,
     column_beams: &mut Vec<u64>,
+    curtains: &mut Vec<u64>,
 ) {
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
@@ -90,6 +92,7 @@ fn stale_kinds(
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
             None if object.opo_type == members::COLUMN_TYPE
                 || object.opo_type == members::BEAM_TYPE =>
             {
@@ -111,8 +114,16 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
+    let mut curtains = Vec::new();
     let mut column_beams = Vec::new();
-    stale_kinds(doc, stale, &mut walls, &mut floors, &mut column_beams);
+    stale_kinds(
+        doc,
+        stale,
+        &mut walls,
+        &mut floors,
+        &mut column_beams,
+        &mut curtains,
+    );
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls
@@ -148,6 +159,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
+    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
