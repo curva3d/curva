@@ -1,6 +1,7 @@
 # Slab styles, own thickness and load bearing
 
-Status: **draft, for owner approval**. Builds on `docs/specs/slabs.md` (approved 15 December 2026,
+Status: **approved by the coordinator with changes, 22 December 2026** (stable layer ids, no link of old
+slabs to "Default", missing-style and delete rules, below). Builds on `docs/specs/slabs.md` (approved 15 December 2026,
 steps 1 to 4 there). That spec puts "slab types of your own" out of its step, so this one is new.
 Source: VisualARQ test notes, `docs/commands/visualarq-tests/behaviour/09-slabs.md` and
 `28-slab-shapes.md` (PR #1381). Shared styles: `docs/specs/shared-styles.md`.
@@ -42,15 +43,26 @@ Source: VisualARQ test notes, `docs/commands/visualarq-tests/behaviour/09-slabs.
   bearing is a slab setting, not part of the style.
 - Defaults: the style "Default" holds the IfcSlab template layers; a new slab uses it and is load
   bearing (on).
-- What is saved with a slab: the style name, the overrides (own thickness per layer index) and the
-  load-bearing flag. Layers are not copied into the slab, so a style change reaches every slab
-  that uses it.
-- Existing slabs: a file saved before this step has no style name, no overrides and no load-bearing
-  value. It opens with the template layers, the same volume and the same boundary, and the file is
-  not rewritten. A slab with no load-bearing value stays without one (so IFC does not gain a property
-  on open); only new slabs are load bearing.
-- An own thickness is an override keyed by layer index. When a style loses a layer, the overrides
-  for missing layers are dropped (the notes say so, to confirm).
+- What is saved with a slab: the style name, the overrides and the load-bearing flag. Layers are not
+  copied into the slab, so a style change reaches every slab that uses it.
+- Own thickness is keyed by a stable layer id, not by position. Each layer of a style gets an id
+  when it is made (a short string, unique within the style, never reused). Inserting, moving or
+  reordering layers in the style cannot move a slab's own thickness onto another layer. The id is
+  part of the saved style from the start.
+  **Proposed, to agree with "Finish columns, beams and roofs"**, which builds the storage: the
+  `WallLayer` of #1392 gains `id`, minted by the style. Until it is agreed, nothing is saved with ids.
+- An own thickness is removed when its layer is removed from the style. An own thickness for a layer
+  that still exists is kept when the style changes its other layers.
+- Old slabs: a slab from a file saved before this step is not linked to "Default". It has no style
+  name, so it keeps its own layers (the template's, as saved) until someone gives it a style. Editing
+  "Default" never changes an old slab. Its volume, boundary and IFC stay the same, and the file is not
+  rewritten. A slab with no load-bearing value stays without one, so IFC does not gain a property on
+  open; only new slabs are load bearing.
+- A style that is missing where a slab arrives, for example after pasting into another file: the
+  style comes with the slab. If the same name already exists there with different layers, both are
+  kept and the pasted style is renamed. If the layers are the same, the existing style is used.
+- Deleting a style that a slab uses is refused, and the message says how many slabs use it. Only an
+  unused style can be deleted (as #1392 already does).
 
 ## Not in this spec
 
