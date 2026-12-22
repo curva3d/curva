@@ -1143,3 +1143,90 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+/// A document of walls along `paths` (millimetres), built with this builder.
+fn walls_along(paths: &[Vec<Point>]) -> (Document, Vec<u64>) {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let ids = paths
+        .iter()
+        .map(|path| {
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path.clone());
+            wall.values = WallSettings::default().values();
+            doc.add_opo(wall)
+        })
+        .collect();
+    doc.refresh_history();
+    (doc, ids)
+}
+
+/// Walls of a square of `n` by `n` cells, 4 m each: in every cell one wall along x and one along y,
+/// from the cell's corner, so that the walls meet at every corner of the grid.
+fn square_grid(n: usize) -> Vec<Vec<Point>> {
+    let mut paths = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let (x, y) = ((i * 4000) as f64, (j * 4000) as f64);
+            paths.push(vec![[x, y, 0.0], [x + 4000.0, y, 0.0]]);
+            paths.push(vec![[x, y, 0.0], [x, y + 4000.0, 0.0]]);
+        }
+    }
+    paths
+}
+
+/// Every wall of `doc` is built as a document built from scratch with the same paths builds it:
+/// its solids, and its plan.
+fn assert_as_built_from_scratch(doc: &Document, ids: &[u64]) {
+    let paths: Vec<Vec<Point>> = ids
+        .iter()
+        .map(|&id| {
+            doc.opo_object(id)
+                .and_then(|o| o.inputs.get(PATH))
+                .cloned()
+                .expect("a wall with a path")
+        })
+        .collect();
+    let (fresh, fresh_ids) = walls_along(&paths);
+    for (&id, &fresh_id) in ids.iter().zip(&fresh_ids) {
+        let (a, b) = (solids(doc, id), solids(&fresh, fresh_id));
+        assert_eq!(a.len(), b.len(), "wall {id}: its solids");
+        let (va, vb) = (volume(&a), volume(&b));
+        assert!((va - vb).abs() < 1.0, "wall {id}: volume {va} and {vb}");
+        let ((la, ha), (lb, hb)) = (bounds(&a), bounds(&b));
+        for k in 0..3 {
+            assert!(
+                (la[k] - lb[k]).abs() < 1e-3 && (ha[k] - hb[k]).abs() < 1e-3,
+                "wall {id}: bounds {la:?} {ha:?} and {lb:?} {hb:?}"
+            );
+        }
+        assert_eq!(
+            plan_of(doc, id),
+            plan_of(&fresh, fresh_id),
+            "wall {id}: its plan"
+        );
+    }
+}
+
+/// After each of ten random moves on a grid of walls, every wall is built as a full rebuild builds
+/// it: a change rebuilds only the walls it touches, and they come out the same.
+#[test]
+fn after_random_moves_every_wall_is_built_as_a_full_rebuild_builds_it() {
+    let (mut doc, ids) = walls_along(&square_grid(3));
+    assert_as_built_from_scratch(&doc, &ids);
+    let mut state: u64 = 11;
+    let mut next = |n: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % n
+    };
+    for _ in 0..10 {
+        let id = ids[next(ids.len() as u64) as usize];
+        let dx = (next(3) as f64 - 1.0) * 300.0;
+        let dy = (next(3) as f64 - 1.0) * 300.0;
+        doc.translate(&[id], [dx, dy, 0.0]);
+        doc.refresh_history();
+        assert_as_built_from_scratch(&doc, &ids);
+    }
+}

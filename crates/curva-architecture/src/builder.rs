@@ -114,19 +114,9 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
+    let grid = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
-    let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
-        .into_iter()
-        // A group that cannot be built keeps its old copies; the user is told, once.
-        .filter_map(|group| match rebuild_group(doc, &group, unit, None, &[]) {
-            Ok(made) => Some(made),
-            Err(error) => {
-                failed.push((group, error.to_string()));
-                None
-            }
-        })
-        .flatten()
-        .collect();
+    let mut out = build_affected(doc, &grid, &grid.affected(&walls, &was), unit, &mut failed);
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
@@ -144,6 +134,53 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         }
     }
     out
+}
+
+/// The copies of the affected walls, and of the doors in them. They are built with the walls they
+/// meet; when that batch fails, each wall is built with its own neighbours, and when that fails
+/// too, alone. A wall that cannot be built even alone is reported and keeps its copy, so no wall
+/// loses its body because another one failed.
+fn build_affected(
+    doc: &Document,
+    grid: &joins::Grid<'_>,
+    affected: &BTreeSet<u64>,
+    unit: f64,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) -> Vec<Rebuilt> {
+    if let Ok(made) = build_kept(doc, &grid.context(affected), affected, unit) {
+        return made;
+    }
+    let mut out = Vec::new();
+    for &wall in affected {
+        let own = BTreeSet::from([wall]);
+        match build_kept(doc, &grid.context(&own), &own, unit)
+            .or_else(|_| build_kept(doc, &[wall], &own, unit))
+        {
+            Ok(made) => out.extend(made),
+            Err(error) => failed.push((vec![wall], error.to_string())),
+        }
+    }
+    out
+}
+
+/// The copies of the walls in `keep`, and of the doors in them, built with the walls in `context`.
+fn build_kept(
+    doc: &Document,
+    context: &[u64],
+    keep: &BTreeSet<u64>,
+    unit: f64,
+) -> Result<Vec<Rebuilt>, WallError> {
+    Ok(rebuild_group(doc, context, unit, None, &[])?
+        .into_iter()
+        .filter(|made| keep.contains(&owner(doc, made.object)))
+        .collect())
+}
+
+/// The wall a built object belongs to: a door's wall, or the wall itself.
+fn owner(doc: &Document, object: u64) -> u64 {
+    doc.opo_object(object)
+        .and_then(|o| o.host)
+        .map_or(object, |host| host.wall)
 }
 
 /// A wall near a point, for placing a door in.
@@ -206,15 +243,9 @@ pub fn door_preview(
     let frame =
         host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
     // The walls it meets too, so the corners show joined as they will be.
-    let group = joins::groups(
-        &joins::walls(doc),
-        &BTreeSet::from([wall]),
-        &[],
-        TOUCHING / unit,
-    )
-    .into_iter()
-    .next()
-    .unwrap_or_else(|| vec![wall]);
+    let all = joins::walls(doc);
+    let group = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit)
+        .context(&BTreeSet::from([wall]));
     let mut shapes = Vec::new();
     for made in rebuild_group(doc, &group, unit, Some((door, size)), &[])? {
         let placed = made.object == NEW_DOOR;
