@@ -38,3 +38,23 @@ file named; "agree" or "differs" is against Rhino's number in the same row.
 - **Failures:** Rhino returns nothing for an inward offset that collapses and for a fillet longer than the side it sits on. `CreateFilletEdges` did not accept my argument list; the right overload is still to be found.
 - **Curva's MCP route:** curve picks (fillet, offset, polyline) need a viewport click, so typed points do not select curves on the headless server. Those rows need kernel tests, not MCP runs.
 - **Not measured yet:** trims by a curve that only just crosses, shells with a thickness near the radius, box fillets (overload pending), and a rectangular-section sweep.
+
+## Batch 3: trims, shells, sweeps, fillets, meshes, SubD, contours and projection
+
+| Command | Shape | Call and settings | Rhino result | Expected by hand | Curva |
+|---|---|---|---|---|---|
+| TrimSliver | 10 x 10 square, cut by a planar rectangle starting at x=9.99 | `Brep.Split(cutter, 0.001)` | 2 pieces, areas 0.1 and 99.9 | 0.1 and 99.9 | needs a kernel test (trim by a curve or surface crossing) |
+| TrimSliver 0.1 | same, cut at x=9.9 | `Split` | areas 1.0 and 99.0 | 1.0 and 99.0 | needs a kernel test |
+| TrimSliver inside tolerance | same, cut at x=9.9999 | `Split` | no pieces returned | the cut lies within 0.001 of the edge and is ignored | needs a kernel test; Rhino ignores a cut that close to an edge |
+| SweepRect RollingBall | rail (0,0,0)-(0,0,10)-(10,0,10), 1 x 1 square section | `SweepOneRail`, `RailType.RollingBall` | 1 face, area 80.0 | 4 sides x 1 x rail length 20 = 80 | needs a kernel test |
+| SweepRect DistanceToBoundary | same | `RailType.DistanceToBoundary` | not run: `RailType` has no member of that name | n/a | needs a kernel test; the enum member name is still to find |
+| ShellBox solid | 2 cube | `Brep.CreateOffsetBrep(b, -0.2, solid=True, extend=True, 0.001)` | returns nothing | an inward 0.2 solid shell would have volume 8 - 1.6^3 | needs a kernel test; Rhino returned nothing here |
+| ShellBox open | 2 cube | `CreateOffsetBrep(b, -0.2, solid=False, ...)` | 1 brep, volume 4.096 (the inner 1.6 cube) | not hand-worked; 4.096 is 1.6 cubed | needs a kernel test; the result is not a shell |
+| FilletEdges | 2 x 2 x 1 box, vertical edges | `Brep.CreateFilletEdges` with the 9-argument list | error: int given where a BlendType/RailType enum is expected; the Python.NET overload is still unresolved | n/a | needs a kernel test; overload to find |
+| MeshSphere | sphere r=1, max edge 0.5 | `Mesh.CreateFromBrep` with `MaximumEdgeLength` 0.5 | 1 mesh, 512 faces | not hand-worked | needs a kernel test |
+| MeshSphere 0.25 | same, max edge 0.25 | `MaximumEdgeLength` 0.25 | 1 mesh, 512 faces: the same count as at 0.5 | more faces expected; the setting may not apply through this call | needs a kernel test; setting not honoured here |
+| QuadRemesh | sphere mesh | `Mesh.QuadRemeshing` | error: no such method in this RhinoCommon | n/a | not measured; the method is not in this API |
+| SubDFromMesh | 2 cube mesh | `SubD.CreateFromMesh` | 6 faces, 13 edges, 8 vertices | a cube has 6 faces, 12 edges, 8 vertices | needs a kernel test; the 13 edges is unexplained |
+| Contour | 2 cube, z from 0 to 2, spacing 0.5 | `Brep.CreateContourCurves(brep, start, end, 0.5)` | 5 curves, each a square of length 8 | z = 0, 0.5, 1, 1.5, 2: five squares of perimeter 8 | needs a kernel test |
+| OffsetSurfaceAsSolid | 4 x 4 plane, offset 1 as a solid | `Brep.CreateOffsetBrep(plane, 1.0, solid=True, ...)` | 1 solid, volume -16.0 (sign reversed; magnitude 16) | 16 | needs a kernel test; sign convention to check |
+| ProjectLine | line z=5, x 2 to 8, projected down onto a 10 x 10 plane | `Curve.ProjectToBrep(line, plane, (0,0,-1), 0.001)` | 1 curve, length 6.0 | 6 | needs a kernel test |
