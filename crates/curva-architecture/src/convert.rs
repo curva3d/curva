@@ -119,7 +119,9 @@ fn body_with(
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => {
-            if straight && let Some(solid) = straight_faces(from, minus) {
+            if straight
+                && let Some(solid) = elevation_extrusion(from, minus).or_else(|| straight_faces(from, minus))
+            {
                 report.straight_cuts += 1;
                 return Ok(Some(solid));
             }
@@ -143,6 +145,71 @@ fn body_with(
             Ok(Some(acc))
         }
     }
+}
+
+/// A straight wall with square ends and rectangular openings through its thickness, as one
+/// solid: its elevation (length by height, the openings on the ground as notches and the others
+/// as holes) extruded across the thickness. No sewing, no booleans; the reveals are the holes'
+/// sides. `None` for mitred ends, openings that reach the top or the ends, or overlaps: the faces
+/// path takes those.
+fn elevation_extrusion(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
+    let (pts, zb, height) = straight_outline(from)?;
+    let (i, j) = long_sides(&pts)?;
+    let m = pts.len();
+    let u_dir = unit(sub(pts[(i + 1) % m], pts[i]));
+    let frame = Frame {
+        o: pts[0],
+        zb,
+        height,
+        u_dir,
+        n_dir: [-u_dir[1], u_dir[0], 0.0],
+    };
+    let (na, nb) = (frame.n_of(pts[i]), frame.n_of(pts[j]));
+    if (frame.n_of(pts[(i + 1) % m]) - na).abs() > SAME
+        || (frame.n_of(pts[(j + 1) % m]) - nb).abs() > SAME
+        || (na - nb).abs() <= SAME
+    {
+        return None;
+    }
+    let side_a = ordered(frame.u_of(pts[i]), frame.u_of(pts[(i + 1) % m]));
+    let side_b = ordered(frame.u_of(pts[j]), frame.u_of(pts[(j + 1) % m]));
+    // Square ends: both long sides run between the same two ends.
+    if (side_a.0 - side_b.0).abs() > SAME || (side_a.1 - side_b.1).abs() > SAME {
+        return None;
+    }
+    let (n_lo, n_hi) = ordered(na, nb);
+    let openings = openings(minus, &frame, (n_lo, n_hi), (side_a, side_b))?;
+    let (ua, ub) = side_a;
+    let mut notches: Vec<&Opening> = Vec::new();
+    let mut holes: Vec<&Opening> = Vec::new();
+    for o in &openings {
+        if o.z1 >= height - SAME || o.u0 <= ua + SAME || o.u1 >= ub - SAME {
+            return None;
+        }
+        if o.z0 <= SAME { notches.push(o) } else { holes.push(o) }
+    }
+    notches.sort_by(|a, b| a.u0.total_cmp(&b.u0));
+    // No two openings share any area.
+    for (k, a) in openings.iter().enumerate() {
+        for b in &openings[k + 1..] {
+            if a.u0 < b.u1 - SAME && b.u0 < a.u1 - SAME && a.z0 < b.z1 - SAME && b.z0 < a.z1 - SAME {
+                return None;
+            }
+        }
+    }
+    let at = |u: f64, z: f64| frame.at(u, n_lo, z);
+    let mut outer = vec![at(ua, 0.0)];
+    for o in &notches {
+        outer.extend([at(o.u0, 0.0), at(o.u0, o.z1), at(o.u1, o.z1), at(o.u1, 0.0)]);
+    }
+    outer.extend([at(ub, 0.0), at(ub, height), at(ua, height)]);
+    let mut curves = vec![loop_curve(&Loop::polygon(&outer)).ok()?];
+    for o in &holes {
+        let rect = [at(o.u0, o.z0), at(o.u1, o.z0), at(o.u1, o.z1), at(o.u0, o.z1)];
+        curves.push(loop_curve(&Loop::polygon(&rect)).ok()?);
+    }
+    let solid = Body::extruded(&curves, frame.n_dir, (n_hi - n_lo) * MM, true).ok()?;
+    solid.is_solid().then_some(solid)
 }
 
 /// A plain straight wall's outline extruded by the kernel, as one solid. `None` when the outline
@@ -1131,5 +1198,39 @@ mod tests {
             direction: [0.3, 0.0, 2.7],
         };
         assert!(plain_extrusion(&tilted).is_none());
+    }
+
+    #[test]
+    fn a_wall_with_a_door_and_a_window_extrudes_like_its_faces() {
+        let wall = block(0.0, 0.0, 4.0, 0.23, 2.7);
+        // Cutters run across the wall, from before its front face to past its back one.
+        let across = |x0: f64, x1: f64, z0: f64, z1: f64| OpoBody::Extrusion {
+            outer: Loop::polygon(&[[x0, -0.1, z0], [x1, -0.1, z0], [x1, -0.1, z1], [x0, -0.1, z1]]),
+            holes: vec![],
+            direction: [0.0, 0.43, 0.0],
+        };
+        let door = across(1.0, 1.9, 0.0, 2.2);
+        let window = across(2.5, 3.3, 0.9, 1.4);
+        let minus = [door, window];
+        let got = elevation_extrusion(&wall, &minus).expect("the elevation path takes it");
+        // The boolean path, the reference: the wall less each cutter, by booleans.
+        let cut = OpoBody::Difference {
+            from: Box::new(wall.clone()),
+            minus: minus.to_vec(),
+        };
+        let mut report = Report::default();
+        let booleans = body_by_booleans(&cut, &mut report)
+            .expect("builds")
+            .expect("not empty");
+        assert!(got.is_solid() && booleans.is_solid());
+        let want = (4.0 * 2.7 - 0.9 * 2.2 - 0.8 * 0.5) * 0.23 * 1e9;
+        close(got.volume().expect("v"), want, want * 1e-9);
+        close(booleans.volume().expect("v"), want, want * 1e-6);
+        let (a0, a1) = got.bounds().expect("b");
+        let (b0, b1) = booleans.bounds().expect("b");
+        for k in 0..3 {
+            close(a0[k], b0[k], 1e-3);
+            close(a1[k], b1[k], 1e-3);
+        }
     }
 }

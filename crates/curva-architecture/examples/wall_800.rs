@@ -4,7 +4,8 @@
 //! `cargo run --release -p curva-architecture --example wall_800`
 use curva_architecture::builder::rebuild;
 use curva_architecture::walls::{WALL_TYPE, WallSettings};
-use curva_document::opo::{OpoObject, PATH};
+use curva_architecture::doors::DOOR_TYPE;
+use curva_document::opo::{Host, OpoObject, PATH};
 use curva_document::{Document, Unit};
 use curva_kernel::Point;
 use std::time::Instant;
@@ -16,6 +17,7 @@ fn main() {
     let n = 20;
     let s = 3000.0;
     let mut count = 0;
+    let mut doors = 0;
     for r in 0..n {
         for c in 0..n {
             let (x, y) = (f64::from(c) * s, f64::from(r) * s);
@@ -26,12 +28,17 @@ fn main() {
             for path in segments {
                 let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path.to_vec());
                 object.values = WallSettings::default().values();
-                doc.add_opo(object);
+                let wall = doc.add_opo(object);
+                // With CURVA_DOORS set, a door in every second wall, as in a real building.
+                if std::env::var_os("CURVA_DOORS").is_some() && count % 2 == 0 {
+                    doors += 1;
+                    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1500.0)));
+                }
                 count += 1;
             }
         }
     }
-    println!("walls: {count}");
+    println!("walls: {count}, doors: {doors}");
     let start = Instant::now();
     doc.refresh_history();
     println!("document build from nothing: {:?}", start.elapsed());
