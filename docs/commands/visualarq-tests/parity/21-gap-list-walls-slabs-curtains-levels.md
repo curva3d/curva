@@ -61,7 +61,9 @@ Curva bundles. Each gap says where it sits: **Command**, **Style**, **Properties
 
 1. **Plain Rhino objects, and curtain walls and columns, do not follow a level** the way VisualARQ
    does. **Command.**
-2. **The last level and the last building cannot be deleted** — VisualARQ deletes both. **Command.**
+2. **The last level can be deleted on main already** (`levels.rs`, the test deletes all three levels
+   of a house). The parity note that said ours keeps it is out of date. **No gap.** There is no
+   building model on main, so there is no last building to keep or delete.
 3. **Level marks in front and side views, the align and ceiling plans, and a plan inserted as a
    drawing** — missing. **Drawing.**
 4. **Isolate a building, show a building, and a level boundary** — missing. **Properties** or view.
