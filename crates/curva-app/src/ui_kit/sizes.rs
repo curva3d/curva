@@ -176,8 +176,10 @@ pub(crate) const VIEW_TABS_GAP: f32 = 10.0;
 /// The most of a view's name its tab shows, and the room the cross on the one in use takes.
 pub(crate) const VIEW_TAB_NAME: f32 = 160.0;
 pub(crate) const VIEW_TAB_CLOSE: f32 = 20.0;
-/// A window narrower than this leaves out what can be said on hover.
+/// A window narrower than this leaves out what can be said on hover, and folds its right side.
 pub(crate) const NARROW_WINDOW: f32 = 1240.0;
+/// The least the window can be made.
+pub(crate) const LEAST_WINDOW: egui::Vec2 = egui::vec2(1040.0, 640.0);
 /// How wide the list of object snaps is.
 pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,

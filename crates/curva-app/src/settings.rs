@@ -183,6 +183,21 @@ fn undo_settings(
 }
 
 impl Curva {
+    /// The least the window can be made, in points, so that a larger interface asks for a larger
+    /// window; less on a screen smaller than that. Pictures and checks take any size.
+    fn keep_window_large_enough(&self, ctx: &egui::Context) {
+        if self.startup.pictures_run || ui_checks::recording() {
+            return;
+        }
+        let screen = ctx.input(|input| input.viewport().monitor_size);
+        let least = screen.map_or(ui_kit::LEAST_WINDOW, |size| ui_kit::LEAST_WINDOW.min(size));
+        let id = egui::Id::NULL.with("least window");
+        if ctx.data(|data| data.get_temp(id)) != Some((least, ctx.zoom_factor())) {
+            ctx.data_mut(|data| data.insert_temp(id, (least, ctx.zoom_factor())));
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(least));
+        }
+    }
+
     /// Puts the chosen theme in use (or the system's), when it changes: the interface's look,
     /// the viewports' grids and the colours objects are drawn in.
     pub(crate) fn apply_theme(&mut self, ctx: &egui::Context) {
@@ -196,6 +211,7 @@ impl Curva {
         if (ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
             ctx.set_zoom_factor(zoom);
         }
+        self.keep_window_large_enough(ctx);
         let light = self.settings.light(ctx.system_theme());
         let contrast = self.settings.increased_contrast;
         if self.settings_ui.applied_light == Some((light, contrast)) {
@@ -355,8 +371,8 @@ impl Curva {
             .button(self.text.render(&Message::new("ui.layout.reset")))
             .clicked()
         {
-            self.layout = layout::Layout::default().restored(layout::Piece::Settings, window);
-            self.save_layout();
+            self.reset_layout();
+            self.open_piece(layout::Piece::Settings);
         }
     }
 

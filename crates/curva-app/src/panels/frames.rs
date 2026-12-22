@@ -31,6 +31,8 @@ pub(crate) struct Frames {
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
+    /// Whether the window was narrow when last drawn, to fold the right side as it becomes so.
+    pub(crate) narrow: Option<bool>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
 }
@@ -151,6 +153,11 @@ impl Curva {
         self.history_keys(ctx);
         self.window_rect = window;
         let full_window = window;
+        let focused = self.is_focused();
+        let narrow = window.width() < ui_kit::NARROW_WINDOW;
+        if !focused && self.frames.narrow.replace(narrow) != Some(narrow) {
+            self.layout = self.layout.with_narrow_window(narrow);
+        }
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
         self.follow_command_settings();
@@ -158,7 +165,6 @@ impl Curva {
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);
         }
-        let focused = self.is_focused();
         let bare = self.frames.bare || focused;
         let arranged = bare.then(|| self.layout.bare());
         let arranged = arranged.as_ref().unwrap_or(&self.layout);
@@ -216,6 +222,7 @@ impl Curva {
     /// Every panel back where it starts, at the size it starts.
     pub(crate) fn reset_layout(&mut self) {
         self.layout = layout::Layout::default();
+        self.frames.narrow = None;
         self.save_layout();
     }
 

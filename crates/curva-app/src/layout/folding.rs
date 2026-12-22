@@ -8,6 +8,9 @@ use crate::ui_kit::{SIDE_STRIP, side_strip_height};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Fold {
     folded: bool,
+    /// Folded for now because the window is narrow, which is not saved either.
+    #[serde(skip)]
+    narrow: bool,
     #[serde(skip)]
     opened: Option<PanelId>,
 }
@@ -21,6 +24,12 @@ pub struct Folds {
 }
 
 impl Folds {
+    /// Whether `side` is folded, by the user or for a narrow window.
+    fn is_folded(&self, side: Dock) -> bool {
+        let fold = self.of(side);
+        fold.folded || fold.narrow
+    }
+
     fn of(&self, side: Dock) -> Fold {
         match side {
             Dock::Left => self.left,
@@ -47,7 +56,7 @@ impl Layout {
     /// Whether `side` is folded to a strip of icons; never when no panel is there.
     #[must_use]
     pub fn is_folded(&self, side: Dock) -> bool {
-        self.folds.of(side).folded && self.on_side(side).next().is_some()
+        self.folds.is_folded(side) && self.on_side(side).next().is_some()
     }
 
     /// Whether `place` is behind its icon, on a folded side and not opened from there.
@@ -70,8 +79,27 @@ impl Layout {
         if let Some(fold) = layout.folds.at(side) {
             *fold = Fold {
                 folded,
-                opened: None,
+                ..Fold::default()
             };
+        }
+        layout
+    }
+
+    /// The arrangement as the window becomes `narrow` or wide again: the right side folds by
+    /// itself, and comes back unless the user folded it. Until then the user can still unfold it.
+    #[must_use]
+    pub fn with_narrow_window(&self, narrow: bool) -> Self {
+        let mut layout = self.clone();
+        layout.folds.right.narrow = narrow;
+        layout.folds.right.opened = None;
+        layout
+    }
+
+    /// The arrangement with the panel opened from the strip of `side` back behind its icon.
+    fn with_put_back(&self, side: Dock) -> Self {
+        let mut layout = self.clone();
+        if let Some(fold) = layout.folds.at(side) {
+            fold.opened = None;
         }
         layout
     }
@@ -101,7 +129,7 @@ impl Layout {
         else {
             return self.with_opened(piece);
         };
-        self.with_folded(place.dock, true)
+        self.with_put_back(place.dock)
     }
 
     /// Which side `panel`, drawn at `rect`, goes to as icons: the one it is docked to, or for a
@@ -120,6 +148,9 @@ impl Layout {
     /// its icon just goes back to it.
     #[must_use]
     pub fn tucked(&self, panel: PanelId, side: Dock) -> Self {
+        if self.is_folded(side) && self.place(panel).is_some_and(|place| place.dock == side) {
+            return self.with_put_back(side);
+        }
         let layout = if self.place(panel).is_some_and(|place| place.dock == side) {
             self.clone()
         } else {
@@ -171,6 +202,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit::{CORNER_WIDTH, NARROW_WINDOW};
 
     fn window() -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))
@@ -242,6 +274,67 @@ mod tests {
         let folded = layout.with_folded(Dock::Right, true);
         let dropped = folded.moved(Piece::Settings, Dock::Right, Vec2::ZERO);
         assert!(!dropped.is_folded(Dock::Right));
+    }
+
+    #[test]
+    fn a_narrow_window_folds_the_right_side_until_it_is_wide_again() {
+        let narrow = Layout::default().with_narrow_window(true);
+        assert!(narrow.is_folded(Dock::Right));
+        assert!(!narrow.with_narrow_window(false).is_folded(Dock::Right));
+        // An icon opens and closes its panel without that counting as folding the side.
+        let clicked = narrow.with_icon_clicked(Piece::Layers);
+        assert!(clicked.is_in_view(Piece::Layers));
+        let put_back = clicked.with_icon_clicked(Piece::Layers);
+        assert!(put_back.is_folded(Dock::Right));
+        assert!(!put_back.with_narrow_window(false).is_folded(Dock::Right));
+        // One the user folded stays folded, and one the user unfolds stays whole.
+        let folded = Layout::default().with_folded(Dock::Right, true);
+        let wide_again = folded.with_narrow_window(true).with_narrow_window(false);
+        assert!(wide_again.is_folded(Dock::Right));
+        assert!(
+            !narrow
+                .with_folded(Dock::Right, false)
+                .is_folded(Dock::Right)
+        );
+        // What the window did is not saved.
+        let saved = serde_json::to_string(&narrow).unwrap();
+        let read: Layout = serde_json::from_str(&saved).unwrap();
+        assert!(!read.is_folded(Dock::Right));
+    }
+
+    /// Spec `ui-frame.md`, step 8b: at 1040, 1240 and 1440 wide, and at 115%.
+    #[test]
+    fn nothing_overlaps_in_a_small_window() {
+        for width in [1040.0, 1240.0, 1440.0, 1440.0 / 1.15] {
+            let window = Rect::from_min_size(Pos2::ZERO, vec2(width, 720.0));
+            let mut layout = Layout::default().with_narrow_window(width < NARROW_WINDOW);
+            let bars = [STATUS_WIDTH, AIDS_WIDTH, CORNER_WIDTH];
+            for opened in [None, Some(Piece::Layers)] {
+                layout.fit_bars(bars, window);
+                if let Some(piece) = opened {
+                    layout = layout.with_opened(piece);
+                }
+                let (placed, _) = layout.arrange(window);
+                let shown = placed.iter().filter(|(panel, _)| {
+                    let place = layout.place(*panel).unwrap();
+                    !place.hidden && !layout.is_tucked(place)
+                });
+                let mut rects: Vec<(String, Rect)> = shown
+                    .map(|(panel, rect)| (format!("{panel:?}"), *rect))
+                    .collect();
+                if layout.is_folded(Dock::Right) {
+                    let strip = layout.strip_rect(Dock::Right, window);
+                    rects.push(("strip".to_owned(), strip));
+                }
+                for (at, (name, rect)) in rects.iter().enumerate() {
+                    assert!(window.contains_rect(*rect), "{name} {rect:?} at {width}");
+                    for (other, over) in &rects[at + 1..] {
+                        let apart = !rect.shrink(0.5).intersects(over.shrink(0.5));
+                        assert!(apart, "{name} {rect:?} over {other} {over:?} at {width}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

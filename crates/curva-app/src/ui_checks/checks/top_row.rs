@@ -375,6 +375,12 @@ fn close_layers(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<St
 }
 
 fn panels_back(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
-    let layers = c.layout.is_in_view(layout::Piece::Layers);
-    verdict(layers, format!("Layers in view {layers}"))
+    // In a window this narrow the right side is a strip of icons, and Layers is one of them.
+    let place = c.layout.place(layout::Piece::Layers);
+    let layers = place.is_some_and(|place| !place.hidden);
+    let folded = c.layout.is_folded(layout::Dock::Right);
+    verdict(
+        layers && folded,
+        format!("Layers back {layers}, folded {folded}"),
+    )
 }

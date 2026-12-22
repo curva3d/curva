@@ -69,7 +69,7 @@ impl Curva {
         ctx.request_repaint();
         if pictures.state == 0 && pictures.frames == 0 {
             // The standard arrangement, so the pictures never depend on a saved one.
-            self.layout = layout::Layout::default();
+            self.reset_layout();
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
             // `CURVA_PICTURES_WIDTH` takes them in a window that wide.
             let width = std::env::var("CURVA_PICTURES_WIDTH")
@@ -205,7 +205,7 @@ impl Curva {
 impl Curva {
     /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
     fn picture_layers(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         // Names a little narrow, so that the print colours come into sight too.
         self.layout
             .layer_table
@@ -242,7 +242,7 @@ impl Curva {
     /// Properties in front, with a wall of its own selected, `alone` or with a part of the
     /// building.
     fn picture_properties(&mut self, alone: bool) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.open_piece(layout::Piece::Properties);
         let is_wall = |o: &&Arc<curva_document::Object>| matches!(o.shape, Shape::Opo(_));
         if !self.doc.state().objects.iter().any(|o| is_wall(&o)) {
@@ -262,7 +262,7 @@ impl Curva {
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
     /// which show (#872); the Display panel's view picker is greyed.
     fn picture_layout(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.open_piece(layout::Piece::Display);
         let size = [420.0, 297.0];
         let unit = curva_document::layouts::PaperUnit::Millimetres;
@@ -318,7 +318,7 @@ impl Curva {
 
     /// The mesh panel with Preview on, its mesh's edges over a ball and a block (#407).
     fn picture_mesh_preview(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.go_to_space(None);
         let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
         self.doc.select(&ids);
@@ -365,7 +365,7 @@ impl Curva {
     /// Half the building on a Trees layer and two of its objects selected, so the Layers panel
     /// shows the layer of what is selected softly lit.
     fn picture_selected_layer(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         let trees = self.doc.add_layer("Trees".to_owned());
         let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
         let half = &ids[..ids.len() / 2];
