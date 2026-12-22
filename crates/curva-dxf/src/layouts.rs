@@ -343,12 +343,11 @@ mod tests {
         let (_, back) = super::viewport_in(&viewport, 1.0).expect("a detail");
         let back = back.look.expect("a look");
         assert!((back.lens.expect("a lens") - 35.0).abs() < 1e-9);
-        for axis in 0..3 {
-            assert!((back.up[axis] - up[axis]).abs() < 1e-9, "axis {axis}");
+        for (axis, &want) in up.iter().enumerate() {
+            assert!((back.up[axis] - want).abs() < 1e-9, "axis {axis}");
         }
     }
 
-    #[test]
     #[test]
     fn an_isometric_viewport_stays_flat_and_looks_the_same_way() {
         let detail = Detail {
