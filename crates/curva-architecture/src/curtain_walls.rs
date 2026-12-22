@@ -316,6 +316,15 @@ pub fn plan_lines(
         Some("Right") => (glass, glass + depth),
         _ => (glass - depth / 2.0, glass + depth / 2.0),
     };
+    // The panels sit where the panel place puts them, as OPO's panel_shift does: in front of the
+    // frame (the glass plane as drawn), or on its outer face, its centre or its inner face. The
+    // frame stays where the alignment puts it. The glass's own thickness is left out here.
+    let glass = match values.get("panel_place").and_then(Value::as_str) {
+        Some("outside") => front,
+        Some("inside") => back,
+        Some("centre") => (back + front) / 2.0,
+        _ => glass,
+    };
     let stations = stations(length, values, &to_doc);
     let mut curves = Vec::new();
     for &station in &stations {
@@ -517,6 +526,38 @@ mod tests {
                 "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
             );
         }
+    }
+
+    #[test]
+    fn the_panel_place_moves_the_glass_to_the_face_it_names() {
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        // Centred on the line, the frame is 150 mm deep: its faces are at -75 and 75 mm.
+        let glass_at = |place: &str| {
+            let values = glazing(
+                settings("Centre", 0.0, 2700.0, Bays::Module(3000.0), rows()),
+                place,
+                0.0,
+            );
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            y_span(
+                plan.iter()
+                    .filter(|c| c.category == "glass")
+                    .map(|c| &c.curve),
+            )
+            .0
+        };
+        assert!((glass_at("front") - 0.0).abs() < 1e-6);
+        assert!((glass_at("centre") - 0.0).abs() < 1e-6);
+        assert!(
+            (glass_at("inside") + 75.0).abs() < 1e-6,
+            "{}",
+            glass_at("inside")
+        );
+        assert!(
+            (glass_at("outside") - 75.0).abs() < 1e-6,
+            "{}",
+            glass_at("outside")
+        );
     }
 
     #[test]
