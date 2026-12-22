@@ -1,5 +1,4 @@
-//! Annotation that belongs to a view (spec `layouts-and-views-panels.md` §2.2a, decided by the
-//! coordinator on 22 Dec 2026): a dimension, text or tag drawn in a view belongs to that view and
+//! Annotation that belongs to a view (spec `layouts-and-views-panels.md` §2.2a): a dimension, text or tag drawn in a view belongs to that view and
 //! shows only there, as in Revit. Annotation drawn in the model, outside any view, shows
 //! everywhere, as it does today. The rule is `State::annotation_shows`: every place that draws
 //! (the viewports, the details on sheets, the print) asks it, and nothing else decides. The

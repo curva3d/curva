@@ -1,5 +1,4 @@
-//! Title block templates (spec `layouts-and-views-panels.md` §3 and §5 step 4, as the coordinator
-//! settled them): a template is a layout marked as one. A template is never numbered, never
+//! Title block templates (spec `layouts-and-views-panels.md` §3 and §5 step 4): a template is a layout marked as one. A template is never numbered, never
 //! printed or exported with "all layouts", and never in the sheet list. Curva's standard templates
 //! are the ISO A-series, A0 to A4, in both orientations, with ISO 5457 margins; they are generated,
 //! not stored.

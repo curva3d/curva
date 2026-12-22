@@ -1,4 +1,4 @@
-//! Object numbers for a window's scene, kept while the scene lives (step 2 of the outlines
+//! Object numbers for a window's scene, kept while the scene lives (part of the outlines
 //! refactor). An object keeps the number it was given when it first appeared; when it is deleted
 //! its number is freed, and the next new object takes the lowest free number. Vertices carry these
 //! small numbers, so the selection table has one row per number, and every view uses the same
@@ -110,7 +110,7 @@ impl SceneKey {
     }
 }
 
-/// The chunks of a window's scene (step 2a): each chunk of [`crate::lines::CHUNK_OBJECTS`] numbered
+/// The chunks of a window's scene: each chunk of [`crate::lines::CHUNK_OBJECTS`] numbered
 /// objects drawn once and kept, so an edit draws again only the chunks it touches. `T` is what a
 /// chunk is drawn as.
 #[derive(Clone, Debug, PartialEq)]
