@@ -1,4 +1,5 @@
-//! Sliding a selected door or window along its wall, by a grip at the middle of its opening.
+//! Sliding a selected door or window along its wall, by three grips on its base: left end, middle
+//! and right end.
 //!
 //! A drag moves the opening along the wall: the grip follows the pointer's movement along the
 //! wall, or snaps to a point on the wall's line when the snap is on. The opening stays between the
@@ -40,18 +41,19 @@ pub(crate) fn dragged_distance(
     })
 }
 
-/// Where the grip goes when it snaps to `hit`: the opening's middle at the hit's place along the
-/// wall, from the wall's first point `a` in the direction `u`.
+/// Where the opening goes when its grip, `from_start` mm from the opening's left end, snaps to
+/// `hit`: the grip takes the hit's place along the wall, measured from the wall's first point `a`
+/// in the direction `u`.
 pub(crate) fn snapped_distance(
     hit: Point,
     a: Point,
     u: [f64; 2],
-    width: f64,
+    from_start: f64,
     lo: f64,
     hi: f64,
 ) -> f64 {
     let along = (hit[0] - a[0]) * u[0] + (hit[1] - a[1]) * u[1];
-    keep(along - width / 2.0, lo, hi)
+    keep(along - from_start, lo, hi)
 }
 
 /// The distance a typed number gives, kept on the wall; None when it is not a number.
@@ -171,84 +173,92 @@ impl Curva {
         let per_metre = one_metre - centre;
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
-        grips::handle_square(&painter, centre, GRIP);
+        // Three grips along the opening's base: its left end, its middle and its right end. Each
+        // one slides the opening by the same drag, as VisualARQ's base points move it.
+        for (index, from_start) in [0.0, width / 2.0, width].into_iter().enumerate() {
+            let Some(at) = screen(along_wall(shown + from_start)) else {
+                continue;
+            };
+            grips::handle_square(&painter, at, GRIP);
 
-        let key = ui.scope_id().with(("opening slide", id));
-        let response = ui.interact(
-            egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP)),
-            key,
-            egui::Sense::drag(),
-        );
-        if response.drag_started() {
-            self.frames.slide_drag = Some(SlideDrag {
-                pane,
-                object: id,
-                start: host.distance,
-                now: host.distance,
-                offset: egui::Vec2::ZERO,
-                typed: String::new(),
-            });
-        }
-        if response.dragged()
-            && let Some(mut current) = self.frames.slide_drag.clone()
-            && current.pane == pane
-            && current.object == id
-        {
-            current.offset += response.drag_delta();
-            if current.typed.is_empty()
-                && let Some(mm) = dragged_distance(current.start, current.offset, per_metre, lo, hi)
-            {
-                current.now = mm;
+            let key = ui.scope_id().with(("opening slide", id, index));
+            let response = ui.interact(
+                egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP)),
+                key,
+                egui::Sense::drag(),
+            );
+            if response.drag_started() {
+                self.frames.slide_drag = Some(SlideDrag {
+                    pane,
+                    object: id,
+                    start: host.distance,
+                    now: host.distance,
+                    offset: egui::Vec2::ZERO,
+                    typed: String::new(),
+                });
             }
-            // A pointer on a snap point takes that point's place along the wall, as the scene's own
-            // snap does. Alt turns snapping off.
-            let snapping = !ui.input(|i| i.modifiers.alt);
-            if let Some(cursor) = ui.input(|i| i.pointer.interact_pos()).filter(|_| snapping)
-                && current.typed.is_empty()
+            if response.dragged()
+                && let Some(mut current) = self.frames.slide_drag.clone()
+                && current.pane == pane
+                && current.object == id
             {
-                let local = [
-                    f64::from(cursor.x - rect.min.x),
-                    f64::from(cursor.y - rect.min.y),
-                ];
-                if let Some(hit) = self.outlines.snap(camera, local, size, &self.snaps, None) {
-                    current.now = snapped_distance(hit.point, a, u, width, lo, hi);
-                }
-            }
-            // Digits typed while the grip is held set the distance, and Backspace takes one away.
-            let typed = ui.input(|i| {
-                let mut text = current.typed.clone();
-                for event in &i.events {
-                    match event {
-                        egui::Event::Text(s) => {
-                            text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
-                        }
-                        egui::Event::Key {
-                            key: egui::Key::Backspace,
-                            pressed: true,
-                            ..
-                        } => {
-                            text.pop();
-                        }
-                        _ => {}
-                    }
-                }
-                text
-            });
-            if typed != current.typed {
-                current.typed = typed;
-                if let Some(mm) = typed_distance(&current.typed, lo, hi) {
+                current.offset += response.drag_delta();
+                if current.typed.is_empty()
+                    && let Some(mm) =
+                        dragged_distance(current.start, current.offset, per_metre, lo, hi)
+                {
                     current.now = mm;
                 }
+                // A pointer on a snap point takes that point's place along the wall, as the scene's own
+                // snap does. Alt turns snapping off.
+                let snapping = !ui.input(|i| i.modifiers.alt);
+                if let Some(cursor) = ui.input(|i| i.pointer.interact_pos()).filter(|_| snapping)
+                    && current.typed.is_empty()
+                {
+                    let local = [
+                        f64::from(cursor.x - rect.min.x),
+                        f64::from(cursor.y - rect.min.y),
+                    ];
+                    if let Some(hit) = self.outlines.snap(camera, local, size, &self.snaps, None) {
+                        current.now = snapped_distance(hit.point, a, u, from_start, lo, hi);
+                    }
+                }
+                // Digits typed while the grip is held set the distance, and Backspace takes one away.
+                let typed = ui.input(|i| {
+                    let mut text = current.typed.clone();
+                    for event in &i.events {
+                        match event {
+                            egui::Event::Text(s) => {
+                                text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
+                            }
+                            egui::Event::Key {
+                                key: egui::Key::Backspace,
+                                pressed: true,
+                                ..
+                            } => {
+                                text.pop();
+                            }
+                            _ => {}
+                        }
+                    }
+                    text
+                });
+                if typed != current.typed {
+                    current.typed = typed;
+                    if let Some(mm) = typed_distance(&current.typed, lo, hi) {
+                        current.now = mm;
+                    }
+                }
+                self.frames.slide_drag = Some(current);
             }
-            self.frames.slide_drag = Some(current);
-        }
-        if response.drag_stopped()
-            && let Some(done) = self.frames.slide_drag.take()
-            && done.pane == pane
-            && done.object == id
-            && (done.now - done.start).abs() > f64::EPSILON
-        {
-            commit_slide(&mut self.doc, id, done.now);
+            if response.drag_stopped()
+                && let Some(done) = self.frames.slide_drag.take()
+                && done.pane == pane
+                && done.object == id
+                && (done.now - done.start).abs() > f64::EPSILON
+            {
+                commit_slide(&mut self.doc, id, done.now);
+            }
         }
         if let Some(drag) = self
             .frames
@@ -328,17 +338,30 @@ mod tests {
     }
 
     #[test]
-    fn a_snap_puts_the_middle_of_the_opening_on_the_snap_point() {
+    fn a_snap_puts_the_grip_on_the_snap_point_whichever_grip_it_is() {
         let a = [0.0, 0.0, 0.0];
-        let snapped = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 1000.0, 0.0, 9000.0);
-        assert!((snapped - 3000.0).abs() < 1e-9);
+        let middle = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 500.0, 0.0, 9000.0);
+        assert!(
+            (middle - 3000.0).abs() < 1e-9,
+            "the middle grip: half a width back"
+        );
+        let left = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 0.0, 0.0, 9000.0);
+        assert!(
+            (left - 3500.0).abs() < 1e-9,
+            "the left grip is at the snap point"
+        );
+        let right = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 1000.0, 0.0, 9000.0);
+        assert!(
+            (right - 2500.0).abs() < 1e-9,
+            "the right grip: a width back"
+        );
     }
 
     #[test]
     fn a_wall_drawn_the_other_way_is_read_from_its_own_first_point() {
         let a = [6000.0, 0.0, 0.0];
         let u = [-1.0, 0.0];
-        let snapped = snapped_distance([2500.0, 0.0, 0.0], a, u, 1000.0, 0.0, 9000.0);
+        let snapped = snapped_distance([2500.0, 0.0, 0.0], a, u, 500.0, 0.0, 9000.0);
         assert!(
             (snapped - 3000.0).abs() < 1e-9,
             "3500 from the first point, less half the width"
