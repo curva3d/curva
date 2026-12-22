@@ -1,10 +1,12 @@
 //! The wall settings in the Properties panel, shown while the wall command asks for its points.
-//! The command owns the values; the panel only shows them. While the command runs, Properties
-//! comes to the front, and the tab that was showing comes back when the command ends or is
-//! cancelled.
+//! The command owns the values: the panel shows them and changes them by typing the same answers
+//! the command takes, so each change is one step of the command. While the command runs,
+//! Properties comes to the front, and the tab that was showing comes back when the command ends
+//! or is cancelled.
 
 use crate::layout::Piece;
 use crate::*;
+use curva_architecture::walls::Alignment;
 
 /// The tab the wall command pushed Properties over, kept until the command ends.
 #[derive(Clone, Copy)]
@@ -13,6 +15,15 @@ pub(crate) enum WallTab {
     Showing(Piece),
     /// Properties was closed: the command reopened it, and ending closes it again.
     Reopened,
+}
+
+/// One row of the wall settings: its label, the command's option to answer, its value as the
+/// command has it, and how it reads.
+struct Row {
+    label: &'static str,
+    option: String,
+    value: String,
+    kind: Kind,
 }
 
 impl Curva {
@@ -76,11 +87,10 @@ impl Curva {
         }
     }
 
-    /// The wall settings, as the Properties panel shows them while the wall command asks: the
-    /// style first, with its total thickness under it, then the command's own options. Undo is an
-    /// action, so it is left off.
-    pub(crate) fn wall_insert_section(&self, ui: &mut egui::Ui) {
-        let mut rows: Vec<(String, String, Kind)> = self
+    /// The rows the command's options make: the style first, with its total thickness under it,
+    /// then the rest. Undo is an action, so it is left off.
+    fn wall_rows(&self) -> Vec<Row> {
+        let mut rows: Vec<Row> = self
             .processor
             .options()
             .into_iter()
@@ -91,27 +101,112 @@ impl Curva {
                     .split_once('=')
                     .map_or(value.as_str(), |(_, v)| v)
                     .to_owned();
-                (name.to_owned(), value, kind_of(name))
+                Row {
+                    label: label_of(name),
+                    option: name.to_owned(),
+                    value,
+                    kind: kind_of(name),
+                }
             })
             .collect();
-        // The style leads: the command's Type option is the wall's style.
-        if let Some(at) = rows.iter().position(|(name, _, _)| name == "Type") {
+        if let Some(at) = rows.iter().position(|row| row.option == "Type") {
             let style = rows.remove(at);
-            let thickness = wall_thickness_mm(&style.1);
-            rows.insert(0, ("Style".to_owned(), style.1, Kind::Choice));
-            rows.insert(1, ("Total thickness".to_owned(), thickness, Kind::Readout));
+            let thickness = wall_thickness_mm(&style.value);
+            rows.insert(
+                0,
+                Row {
+                    label: "Style",
+                    option: style.option,
+                    value: style.value,
+                    kind: Kind::Choice,
+                },
+            );
+            rows.insert(
+                1,
+                Row {
+                    label: "Total thickness",
+                    option: String::new(),
+                    value: thickness,
+                    kind: Kind::Readout,
+                },
+            );
         }
+        rows
+    }
+
+    /// The wall settings, as the Properties panel shows them while the wall command asks. A change
+    /// is typed to the command as its option and value, so it takes effect at once and is one
+    /// step of the command.
+    pub(crate) fn wall_insert_section(&mut self, ui: &mut egui::Ui) {
+        let rows = self.wall_rows();
+        // The answers to type, in order: `Name=value`, or the option then its value.
+        let mut answers: Vec<String> = Vec::new();
         egui::Grid::new("wall insert options").show(ui, |ui| {
-            for (name, value, kind) in &rows {
-                ui.label(label_of(name));
-                match kind {
-                    Kind::Length => ui.label(format!("{value} mm")),
-                    Kind::Switch => ui.label(if value == "Yes" { "On" } else { "Off" }),
-                    Kind::Choice | Kind::Readout => ui.label(value.as_str()),
-                };
+            for row in &rows {
+                ui.label(row.label);
+                match row.kind {
+                    Kind::Length => {
+                        let mut mm: f64 = row.value.parse().unwrap_or(0.0);
+                        let drag = egui::DragValue::new(&mut mm)
+                            .speed(10.0)
+                            .range(0.0..=f64::MAX)
+                            .suffix(" mm");
+                        if ui.add(drag).changed() {
+                            answers.push(format!("{}={mm}", row.option));
+                        }
+                    }
+                    Kind::Switch => {
+                        let mut on = row.value == "Yes";
+                        let text = if on { "On" } else { "Off" };
+                        if ui.checkbox(&mut on, text).changed() {
+                            let value = if on { "Yes" } else { "No" };
+                            answers.push(format!("{}={value}", row.option));
+                        }
+                    }
+                    Kind::Choice if row.option == "Type" => {
+                        let mut picked = None;
+                        egui::ComboBox::from_id_salt("wall insert style")
+                            .selected_text(row.value.as_str())
+                            .show_ui(ui, |ui| {
+                                for wall in curva_architecture::wall_types::wall_types() {
+                                    let on = wall.name == row.value;
+                                    if ui.selectable_label(on, wall.name.as_str()).clicked() {
+                                        picked = Some(wall.name);
+                                    }
+                                }
+                            });
+                        if let Some(name) = picked {
+                            answers.push(row.option.clone());
+                            answers.push(name);
+                        }
+                    }
+                    Kind::Choice if row.option == "Alignment" => {
+                        let mut picked = None;
+                        egui::ComboBox::from_id_salt("wall insert alignment")
+                            .selected_text(row.value.as_str())
+                            .show_ui(ui, |ui| {
+                                for alignment in Alignment::ALL {
+                                    let name = alignment.name();
+                                    if ui.selectable_label(name == row.value, name).clicked() {
+                                        picked = Some(name.to_owned());
+                                    }
+                                }
+                            });
+                        if let Some(name) = picked {
+                            answers.push(row.option.clone());
+                            answers.push(name);
+                        }
+                    }
+                    Kind::Choice | Kind::Readout => {
+                        ui.label(row.value.as_str());
+                    }
+                }
                 ui.end_row();
             }
         });
+        for answer in answers {
+            self.processor.submit_at(&mut self.doc, &answer, None);
+        }
     }
 }
 
@@ -138,10 +233,15 @@ fn kind_of(name: &str) -> Kind {
 }
 
 /// The name a row shows: the command's name, written as a person reads it.
-fn label_of(name: &str) -> &str {
+fn label_of(name: &str) -> &'static str {
     match name {
+        "Height" => "Height",
+        "Alignment" => "Alignment",
+        "Flip" => "Flip",
+        "Offset" => "Offset",
         "BaseOffset" => "Base offset",
-        other => other,
+        "Type" => "Style",
+        _ => "Option",
     }
 }
 
