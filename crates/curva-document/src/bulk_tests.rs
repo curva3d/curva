@@ -119,3 +119,49 @@ fn hide_group_ungroup_and_rename_on_many_objects_keep_their_results() {
         .collect();
     assert_eq!(named, ids[..3].to_vec());
 }
+
+#[test]
+fn lock_colour_linetype_text_and_groups_on_many_objects_keep_their_results() {
+    let (mut doc, ids) = lines(20_000);
+    assert_eq!(doc.lock(&ids[..10_000]), 10_000);
+    assert_eq!(
+        doc.state().objects.iter().filter(|o| o.locked).count(),
+        10_000
+    );
+    assert_eq!(doc.unlock(&ids[..4_000]), 4_000);
+    assert_eq!(
+        doc.state().objects.iter().filter(|o| o.locked).count(),
+        6_000
+    );
+
+    doc.set_colour(&ids[..100], Some([1.0, 0.0, 0.0]));
+    let coloured: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.colour.is_some())
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(coloured, ids[..100].to_vec());
+
+    doc.set_user_text(&ids[5..7], "key", "value");
+    let texted: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get("key").map(String::as_str) == Some("value"))
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(texted, ids[5..7].to_vec());
+
+    let (group, created) = doc.add_to_group(&ids[10_000..12_000], "pair");
+    assert!(created);
+    assert_eq!(
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.group == Some(group))
+            .count(),
+        2_000
+    );
+}
