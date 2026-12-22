@@ -417,7 +417,7 @@ mod tests {
         );
         let kept = doc
             .opo_object(hosted)
-            .and_then(|o| o.host.clone())
+            .and_then(|o| o.host)
             .expect("a host");
         assert_eq!(kept.wall, target, "the door stays on its own wall");
         assert!((kept.distance - 500.0).abs() < 1e-9, "at its own distance");
