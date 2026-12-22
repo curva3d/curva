@@ -40,6 +40,7 @@ mod command_jobs;
 mod command_line;
 mod cplane_history;
 mod desktop;
+mod dimension_layout;
 mod dots;
 mod file_dialogs;
 mod flat_space;
@@ -58,7 +59,9 @@ mod mouse;
 mod named_views;
 mod navigation;
 mod notices;
+mod opening_dimensions;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -75,6 +78,7 @@ mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod side_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -88,7 +92,9 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
 
 #[allow(clippy::wildcard_imports)]
 use {

@@ -1,0 +1,186 @@
+//! The handles of the one selected object that has an outline (a slab now, a roof later), in the
+//! view. A ring grip sits at the middle of each edge: dragging one moves that edge's two corners,
+//! snapped as the scene is, as one undo step, and a double click adds a corner there.
+//!
+//! A corner is picked by a click. Delete then removes it, and a double click on a corner removes
+//! it too. An outline keeps at least three corners, and a picked corner on a triangle says so.
+//! Escape drops the pick. No double click starts a drag.
+
+use crate::slab_edit::{add_corner, move_edge, outline_slot, remove_corner};
+use crate::*;
+use curva_kernel::Point;
+
+/// The corner picked for removal: the object and the corner's index.
+type Pick = (u64, usize);
+
+fn pick_id(ui: &egui::Ui) -> egui::Id {
+    ui.make_persistent_id("outline corner pick")
+}
+
+impl Curva {
+    pub(crate) fn paint_outline_handles(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let selected = self.doc.selection();
+        let [id] = selected.as_slice() else {
+            return;
+        };
+        let id = *id;
+        let Some(object) = self.doc.opo_object(id) else {
+            return;
+        };
+        let Some(slot) = outline_slot(&object.opo_type) else {
+            return;
+        };
+        let Some(ring) = object.inputs.get(slot).cloned() else {
+            return;
+        };
+        let n = ring.len();
+        if n < 3 {
+            return;
+        }
+
+        // Escape drops the pick; a Delete removes the picked corner, unless a text field has the keys.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+        }
+        let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id(ui)));
+        let picked = picked.filter(|(object, _)| *object == id);
+        if let Some((_, index)) = picked
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::Delete))
+            && remove_corner(&mut self.doc, id, slot, index)
+        {
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+            return;
+        }
+
+        self.paint_side_dimensions(ui, pane, rect, size, id, &ring);
+        let painter = grips::handle_painter(ui, rect);
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        // An outline too small on screen shows neither its dimensions nor its handles.
+        let outline_px: Vec<egui::Pos2> = ring.iter().filter_map(|&p| screen(p)).collect();
+        if !crate::dimension_layout::shows_handles(crate::dimension_layout::screen_extent(
+            &outline_px,
+        )) {
+            return;
+        }
+        // The gumball's scale squares, on screen: an edge grip slides off them.
+        let avoid: Vec<egui::Pos2> = self
+            .gumball()
+            .map(|gumball| {
+                gumball
+                    .square_lines(camera, size)
+                    .into_iter()
+                    .map(|(_, [_, to])| rect.min + egui::vec2(to[0] as f32, to[1] as f32))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        // The edge grips: a drag moves the edge, a double click adds a corner on it. The grip
+        // slides along its edge when the gumball's square is nearer than its clearance.
+        for edge in 0..n {
+            let (a, b) = (ring[edge], ring[(edge + 1) % n]);
+            let (Some(sa), Some(sb)) = (screen(a), screen(b)) else {
+                continue;
+            };
+            let t = crate::dimension_layout::slide_clear(sa, sb, 0.5, &avoid).unwrap_or(0.5);
+            let t = f64::from(t);
+            let mid = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2]];
+            let Some(centre) = screen(mid) else {
+                continue;
+            };
+            grips::handle_ring(&painter, centre, grips::GRIP_SIZE * 0.8);
+            let area = egui::Rect::from_center_size(
+                centre,
+                egui::Vec2::splat(crate::dimension_layout::REACH_PX),
+            );
+            let response = ui.interact(
+                area,
+                ui.scope_id().with(("outline edge", id, edge)),
+                egui::Sense::click_and_drag(),
+            );
+            if response.double_clicked() {
+                add_corner(&mut self.doc, id, slot, edge, mid);
+            } else if response.drag_stopped() {
+                let level = |h: f64| CPlane {
+                    origin: [0.0, 0.0, h],
+                    ..CPlane::WORLD_XY
+                };
+                let local = |pos: egui::Pos2| {
+                    [f64::from(pos.x - rect.min.x), f64::from(pos.y - rect.min.y)]
+                };
+                let Some(press) = ui.input(|i| i.pointer.press_origin()) else {
+                    continue;
+                };
+                let start = camera.plane_point(local(press), size, &level(mid[2]));
+                if let Some(start) = start
+                    && let Some(end) = self.point_under(ui, &response, pane, size, mid[2], start)
+                {
+                    let offset = [end[0] - start[0], end[1] - start[1]];
+                    move_edge(&mut self.doc, id, slot, edge, offset);
+                }
+            }
+        }
+
+        // The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as
+        // it is for walls), a double click removes it, a click picks it. Only these three read
+        // the corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px.
+        for (index, &point) in ring.iter().enumerate() {
+            let Some(centre) = screen(point) else {
+                continue;
+            };
+            grips::handle_square(&painter, centre, CORNER_SIDE);
+            let area = egui::Rect::from_center_size(
+                centre,
+                egui::Vec2::splat(crate::dimension_layout::REACH_PX),
+            );
+            let response = ui.interact(
+                area,
+                ui.scope_id().with(("outline corner", id, index)),
+                egui::Sense::click_and_drag(),
+            );
+            if response.drag_started() {
+                self.corner_drag = Some(crate::wall_edit::CornerDrag {
+                    slab: Some(id),
+                    ..crate::wall_edit::CornerDrag::start(point)
+                });
+            } else if response.double_clicked() {
+                if remove_corner(&mut self.doc, id, slot, index) {
+                    ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+                } else {
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
+                }
+            } else if response.clicked() {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
+            }
+            if picked.is_some_and(|(_, picked)| picked == index) {
+                grips::handle_ring(&painter, centre, CORNER_SIDE * 0.8);
+                if n <= 3 {
+                    grips::dimension_text(
+                        &painter,
+                        centre + egui::vec2(10.0, -10.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        "An outline keeps at least three corners",
+                        &grips::dimension_font(),
+                        grips::dimension_colour(ui),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The side of a corner grip, in pixels.
+const CORNER_SIDE: f32 = 9.0;
