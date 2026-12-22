@@ -7,6 +7,56 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 23 December 2026
+
+**Done**
+- **Paper background grain drawn** (#226; draft PR #1492, branch `226-paper-background`). Re-read #226 first: all three parts of its 9 December scope are on main — `226-views-items` merged as PR #1100 on 13 December and its branch was not behind main (the 21 December note below was stale), the Style panel as #1107/#1109; with the style/shadow work of #1001, #1078 and #1339. What remained was the Background layer's paper grain: a style filled with paper (`Fill::Paper`, with a grain slider in the Style panel) drew as a flat colour. Now the backdrop, drawn with Curva's extended surface, carries the grain as a uniform and adds the Finish layer's pixel-fixed speckle in its unlit branch only — behind the model, not on faces or lines (`view_style.rs` `Style::paper_grain`; `pilot/clip.rs`, `pilot/clip.wesl`; custom Bevy part `paper-background`, row in `docs/bevy/custom-parts.md`). The backdrop's code moved to `pilot/scene/backdrop.rs`: `scene.rs` was 808 lines and `update()` had grown, now both within the limits (`update()` 112 lines of the 114 allowed in `known.txt`). Tests: `pilot::tests::a_paper_background_shows_its_grain_behind_the_model` (flat at grain 0; speckled at 0.6 about the same mean; a face in front keeps its colour) and `view_style::tests::the_paper_background_s_grain_reaches_the_drawing`; both alone with `--exact`; `cargo test -p curva-viewport --lib --locked --release` 383 passed, 0 failed; fmt, clippy `-D warnings`, `cargo check -p curva-app --locked --release` and `cargo test -p curva-size-check --locked --release` clean. Nothing built in changes: Paper is one flat colour, so only styles whose background fill is Paper draw grain. Not covered: the non-Bevy fallback path (the card refused Bevy) still clears the background flat.
+
+**Claimed**
+- #226 has `in-progress` with a comment; draft PR #1492 opened. #1002 stays `in-progress` here until features' #1349 and #1350 settle.
+
+**Waiting to merge**
+- #1492 (draft at open; checks were pending) and this status pull request. Cron sessions cannot add pull requests to the merge queue — queue them by hand.
+
+**Next**
+- #226 stays open for shadow softness in pixels (needs Bevy's `experimental_pbr_pcss`, not turned on) and the owner's ambient-colour question.
+- #1471 (viewport picks carry the hit point) is `agent-ready, display`; its own note says to wait for the Layouts work changing `viewports.rs` (the views pull requests from the owner's project threads).
+- #987 line for line with OPO's own plan (needs an `opo` build, not on this PC), then #227's figures against Rhino 8 (needs a Rhino session).
+
+## 22 December 2026
+
+**Done**
+- **A perspective section keeps its cut fill when the cut reaches behind the camera** (#1186, item 12; PR #1375, branch `1186-section-fill-perspective`). A clipping plane crossing a perspective detail's eye used to drop the whole fill of the cut face, because one corner of its outline had no place on paper; the outline is now cut at the camera's near plane first, and the cut's hatch lines are cut there too. Parallel views are unchanged. New test `a_perspective_cut_fill_keeps_the_part_in_front_of_the_camera` fails on main ("the cut fill was dropped") and passes with the fix; `cargo test -p curva-viewport --locked --release print::` 43 passed, 0 failed; `cargo fmt --check` clean; `cargo clippy -p curva-viewport --lib --locked --release -- -D warnings` clean. The other item-12 gap (hatch lines print as hairlines) stays on purpose.
+
+**Claimed**
+- #1002 stays `in-progress` here until features' #1349 and #1350 settle.
+
+**Waiting to merge**
+- PR #1375 (marked ready; CI checks were still running when this page was written) and this status pull request. Cron sessions cannot add pull requests to the merge queue — queue them by hand.
+
+**Next**
+- #226 remaining: the views-as-saved-items branch `226-views-items` is about 199 commits behind main and not built since 12 December; it needs main merged, a build, and a fresh reading of #226's three parts.
+- #987 line for line with OPO's own plan (needs an `opo` build, not on this PC), then #227's figures against Rhino 8 (needs a Rhino session).
+
+## 21 December 2026
+
+**Done**
+- **Filed #1349** (`features`, no milestone yet): the rest of #1002 — the kernel's `Body::edge_curves()` on a freshly stretched ellipsoid. First third-axis preview: bodies 104–138 ms plus outline curves 15–155 ms (155 ms at 0.2 of the first radius, 40 ms at 0.3, 16 ms from 0.4); every later move: 2.6–3.0 ms for the two stretches plus 13–17 ms for `edge_curves` of the fresh body. The framework asks `Shape::outlines()` (`curva-document/src/shape.rs:148`) on each `Made` shape, so the fresh body pays `exact_edge`/`trimmed_to` each move; the likely place to look and what display would like are in the issue. Comment posted on #1002.
+- **Hand-checked Box's intermittent stall on the 356 MB model** (#1002, #1190): release build of main `43c8de37`, three runs of `curva-app --open copy.3dm --ui-checks <folder> --check previews` with `CURVA_FRAME_LOG` (logs and screenshots in `C:\curva-scratch\display\s1002\run{1,2,3}`). The check passes 3/3 in every run. The intermittent stalls are **not the Box preview**: background healing places a group of healed solids 14.3–15.0 s after the model is shown (2.1–2.2 s) and again at healing's end (1.1–2.6 s, 3.1–6.9 s later; run 3 ended before the second). The check's own screenshot shows "Healing solids - 47%" in the command bar. Bevy takes 16–91 ms of the stall frames and 0 new pipelines; the rest is `refresh_scene` rebuilding the whole model after `Repairing::collect` (`PLACE_EVERY = 15 s`, `curva-commands/src/repairing.rs`). Testing's 5.4–7.1 s (2 of 3 runs) is the same two placements on a busier machine. Filed for features as **#1350** with the numbers and where a fix could go (warm the new bodies' exact edges in the worker; smaller/more frequent groups; incremental scene update, which touches `Outlines::of_space`/`SceneParts::shared` in `curva-viewport` as much as `refresh_scene`, so features may send display a `display` issue for its part). Posted on #1002 and #1190. Opening unchanged at 28–30 s.
+
+**Claimed**
+- #1002 stays `in-progress` here until #1349 and #1350 are settled: the small-model pause it was filed for is gone on main (fresh process, longest frame 34 ms), Ellipsoid's rest is #1349, the large-model stall is #1350.
+
+**Waiting to merge**
+- Nothing.
+
+**Next**
+- #1186 items left after #1331 (display's two known gaps: hatch lines print as hairlines, on purpose; a perspective section loop with a point behind the camera drops its fill, rare) → #987 line-for-line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #226 remaining.
+
+**Notes**
+- Worked in `C:\curva` with worktree `C:\curva-wt\display-status-21dec` and the display build folder `C:\curva-target\display` (now a release build of `43c8de37`, about 3 GB; a fresh release build of `curva-app` with `-j 2` took 55 minutes). The 20 December orchestrator page says the new setup works on `E:\curva`; the display stream's own layout still says repository `C:\curva`, never git or builds on `E:`.
+- No tidy-up issues are open.
+
 ## 20 December 2026
 
 **Done**
