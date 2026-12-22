@@ -657,6 +657,10 @@ impl Kind {
 }
 
 impl Styles {
+    /// Caution: this builds new records for the rules' styles only. Do not write its output over the
+    /// document's styles, which may hold kinds or fields this version does not know; use
+    /// `Document::edit_object_style` and `Document::add_object_style` for a change to one style.
+    ///
     /// The styles as the document stores them, every kind in the order they were made. Layers keep
     /// their ids, and each style keeps the id its next layer gets.
     #[must_use]
@@ -703,6 +707,12 @@ impl Styles {
     }
 
     /// The styles a document stores, read back.
+    ///
+    /// Caution: this refuses a kind it does not know, and it does not keep fields it does not know.
+    /// A caller that reads a file must keep the document's own records beside these rules. Never
+    /// replace the document's styles with the output of [`Styles::to_records`]: change one style
+    /// with `Document::edit_object_style` or add one with `Document::add_object_style`, so records
+    /// from a newer version survive the save.
     ///
     /// # Errors
     ///
