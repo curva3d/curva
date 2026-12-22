@@ -48,6 +48,10 @@ const MULLION_DEPTH: f64 = 0.15;
 const MULLION_WIDTH: f64 = 0.05;
 const MODULE: f64 = 1.5;
 
+/// The height the plan cuts the wall at, in millimetres above its base. A leaning wall is in a
+/// different place there than at its base, so the plan follows its lean at this height.
+const PLAN_CUT_MM: f64 = 1350.0;
+
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
     (
@@ -224,7 +228,10 @@ pub fn plan_lines(
     let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
     let width = to_doc(number("mullion_width", MULLION_WIDTH));
     let module = to_doc(number("module", MODULE)).max(f64::EPSILON);
-    let glass = to_doc(number("glass_plane_offset", 0.0));
+    // A leaning wall moves at the cut height: its base is fixed, and the top leans towards the front,
+    // which is the side opposite the left normal of the line, so the lean moves the plan that way.
+    let lean = -to_doc(PLAN_CUT_MM / MM) * number(LEAN, 0.0).to_radians().tan();
+    let glass = to_doc(number("glass_plane_offset", 0.0)) + lean;
     let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
         Some("Left") => (glass - depth, glass),
         Some("Right") => (glass, glass + depth),
@@ -475,15 +482,17 @@ mod tests {
         // A 6 m wall along x, in millimetres; the plan's frame and glass are in the same units.
         let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let tolerance = MULLION_DEPTH * MM / 2.0;
-        for (alignment, offset) in [
-            ("Left", 0.0),
-            ("Right", 0.0),
-            ("Centre", 0.0),
-            ("Centre", 50.0),
-            ("Left", 40.0),
-            ("Right", -30.0),
+        for (alignment, offset, lean) in [
+            ("Left", 0.0, 0.0),
+            ("Right", 0.0, 0.0),
+            ("Centre", 0.0, 0.0),
+            ("Centre", 50.0, 0.0),
+            ("Left", 40.0, 0.0),
+            ("Right", -30.0, 0.0),
+            ("Centre", 0.0, 10.0),
         ] {
-            let values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
+            let mut values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
+            grid(&mut values, None, None, "Start", "Front", lean);
             let solids = solids(start, end, &values, 1.0).expect("the solids");
             let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
             // The solids cut at mid height, in the same plane the plan is drawn in.
