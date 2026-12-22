@@ -50,7 +50,7 @@ a preview release.
 | 9 | Updates checked by hand on each system (download, checksum, install, reopen) | Partly: checksum and version logic tested; install not checked by hand |
 | 10 | Crash log stays on the computer: panic message and stack go to `curva.log`, nothing is sent | Met by this change (a panic hook writes to `curva.log`) |
 | 11 | First start: welcome line, Settings reachable, no sign-in or network needed | Partly: welcome line exists; no first-run guide |
-| 12 | File associations: `.curva` opens in Curva on Windows, macOS, Linux | Met by this change, untested by hand. `.3dm`, `.dwg`, `.dxf` are not yet opened from a double-click |
+| 12 | File associations: `.curva` opens in Curva on Windows and Linux by double-click, and on macOS by Finder. | Partly: Windows and Linux pass the file on the command line (done). macOS hands the file over as an Apple event, which Curva does not handle yet, so a double-click on macOS only starts Curva. `.3dm`, `.dwg`, `.dxf` are in #1463 |
 | 13 | Licences: every dependency allowed by `deny.toml`; the licence list ships in each package | Met (`cargo deny check` in CI) |
 | 14 | No known vulnerable or yanked dependency (`cargo deny` advisories) | Met while `main` is green |
 | 15 | Documentation matches the app: README, release notes, this checklist | Partly: README says "early and unpolished" |
