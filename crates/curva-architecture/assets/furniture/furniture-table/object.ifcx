@@ -1,0 +1,656 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-table/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "4066878c-68f8-5e54-937b-e8551808829e",
+      "children": {
+        "Model_body_1": "2e367fa9-7f20-5f2f-9427-a9dca136f55f",
+        "Model_legs_four_1": "dd0f4916-1c43-5332-a401-87014d4cedc3",
+        "Model_legs_four_2": "7e8d47d5-d854-5471-bec5-d293109f4906",
+        "Model_legs_four_3": "a89623e2-a85b-51dd-890e-78759393074c",
+        "Model_legs_four_4": "69ef1ac8-d079-58bb-ad14-3f25a827eaeb",
+        "Plan_plan_top_1": "c500695f-994f-51fe-84a5-3dfe8c6cb835",
+        "Plan_plan_legs_four_1": "116e34ff-2150-53a8-8382-c07da5f904a4",
+        "Plan_plan_legs_four_2": "f59c3e72-d99f-5d45-af7e-3a288f3c1c18",
+        "Plan_plan_legs_four_3": "28eb7b2b-da83-50fd-8ed9-6ce382730516",
+        "Plan_plan_legs_four_4": "5e4200ba-2059-5873-8849-9e08ae3a80b4"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Table",
+        "bsi::ifc::prop::TypeName": "Table",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-table",
+          "name": "Table",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Table with a rectangular or round top and four legs or a central pedestal. Plan shows the top outline with the legs dashed beneath; the model has a top and legs with their own materials. Sizes and heights are illustrative design values, not maker or norm values; none is cited, so none is marked as from a source.",
+          "tags": [
+            "furniture",
+            "table"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "shape",
+            "type": "choice",
+            "default": "rectangle",
+            "label": "Shape",
+            "group": "Size",
+            "options": [
+              "rectangle",
+              "round"
+            ],
+            "option_labels": {
+              "rectangle": "Rectangular",
+              "round": "Round"
+            }
+          },
+          {
+            "name": "width",
+            "type": "length",
+            "default": 1.6,
+            "label": "Length / diameter",
+            "group": "Size",
+            "limits": {
+              "min": 0.3,
+              "max": 5
+            },
+            "description": "Illustrative default, to_verify. The diameter of a round top."
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.8,
+            "label": "Width",
+            "group": "Size",
+            "visible": "shape = \"rectangle\"",
+            "limits": {
+              "min": 0.3,
+              "max": 3
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 0.75,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.3,
+              "max": 1.3
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "top_thickness",
+            "type": "length",
+            "default": 0.03,
+            "label": "Top thickness",
+            "group": "Size",
+            "limits": {
+              "min": 0.01,
+              "max": 0.15
+            }
+          },
+          {
+            "name": "legs",
+            "type": "choice",
+            "default": "four",
+            "label": "Legs",
+            "group": "Legs",
+            "options": [
+              "four",
+              "pedestal"
+            ],
+            "option_labels": {
+              "four": "Four legs",
+              "pedestal": "Central pedestal"
+            }
+          },
+          {
+            "name": "leg_size",
+            "type": "length",
+            "default": 0.06,
+            "label": "Leg size",
+            "group": "Legs",
+            "limits": {
+              "min": 0.02,
+              "max": 0.3
+            },
+            "description": "Side of a square leg, or the diameter of the pedestal."
+          },
+          {
+            "name": "leg_inset",
+            "type": "length",
+            "default": 0.05,
+            "label": "Leg inset from the edge",
+            "group": "Legs",
+            "visible": "legs = \"four\"",
+            "limits": {
+              "min": 0,
+              "max": 0.5
+            }
+          },
+          {
+            "name": "top_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Top",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leg_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Legs",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "table_depth",
+              "expr": "if shape = \"round\" then width else depth",
+              "note": "A round top is as deep as it is wide."
+            },
+            {
+              "name": "leg_height",
+              "expr": "height - top_thickness"
+            },
+            {
+              "name": "leg_rx",
+              "expr": "if shape = \"round\" then (width / 2 - leg_inset) / sqrt(2) else width / 2 - leg_inset",
+              "note": "Outer edge of the legs along x from the centre. Under a round top the legs stand on the 45 degree diagonals, so the outer corner of each leg stays inside the circle, leg_inset from the rim."
+            },
+            {
+              "name": "leg_ry",
+              "expr": "if shape = \"round\" then (width / 2 - leg_inset) / sqrt(2) else table_depth / 2 - leg_inset",
+              "note": "Outer edge of the legs along y from the centre of the top."
+            },
+            {
+              "name": "seats",
+              "expr": "floor((2 * (width + table_depth)) / 1.2)",
+              "note": "Rough count of places for a rectangular top (one every 0.6 m of perimeter, to_verify); not drawn."
+            }
+          ],
+          "checks": [
+            {
+              "id": "legs_fit",
+              "expr": "legs = \"pedestal\" or 2 * (leg_inset + leg_size) < min(width, table_depth)",
+              "severity": "error",
+              "message": "The legs do not fit under the top."
+            },
+            {
+              "id": "top_thinner_than_table",
+              "expr": "top_thickness < height",
+              "severity": "error",
+              "message": "The top is as thick as the table is high."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "body",
+            "op": "box",
+            "args": {
+              "min": "[-width / 2, 0, leg_height]",
+              "max": "[width / 2, table_depth, height]"
+            },
+            "when": "shape = \"rectangle\""
+          },
+          {
+            "id": "body_round",
+            "op": "cylinder",
+            "when": "shape = \"round\"",
+            "args": {
+              "start": "[0, table_depth / 2, leg_height]",
+              "end": "[0, table_depth / 2, height]",
+              "radius": "width / 2"
+            }
+          },
+          {
+            "id": "legs_four",
+            "op": "for_each",
+            "when": "legs = \"four\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "box([if c[1] < 0 then -leg_rx else leg_rx - leg_size, if c[2] < 0 then table_depth / 2 - leg_ry else table_depth / 2 + leg_ry - leg_size, 0], [if c[1] < 0 then -leg_rx + leg_size else leg_rx, if c[2] < 0 then table_depth / 2 - leg_ry + leg_size else table_depth / 2 + leg_ry, leg_height])"
+            }
+          },
+          {
+            "id": "pedestal",
+            "op": "cylinder",
+            "when": "legs = \"pedestal\"",
+            "args": {
+              "start": "[0, table_depth / 2, 0]",
+              "end": "[0, table_depth / 2, leg_height]",
+              "radius": "leg_size / 2"
+            }
+          },
+          {
+            "id": "plan_top",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "shape = \"rectangle\"",
+            "args": {
+              "min": "[-width / 2, 0]",
+              "max": "[width / 2, table_depth]"
+            }
+          },
+          {
+            "id": "plan_top_round",
+            "op": "circle",
+            "plane": "xy",
+            "when": "shape = \"round\"",
+            "args": {
+              "center": "[0, table_depth / 2]",
+              "radius": "width / 2"
+            }
+          },
+          {
+            "id": "plan_legs_four",
+            "op": "for_each",
+            "when": "legs = \"four\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "rectangle([if c[1] < 0 then -leg_rx else leg_rx - leg_size, if c[2] < 0 then table_depth / 2 - leg_ry else table_depth / 2 + leg_ry - leg_size], [if c[1] < 0 then -leg_rx + leg_size else leg_rx, if c[2] < 0 then table_depth / 2 - leg_ry + leg_size else table_depth / 2 + leg_ry])"
+            }
+          },
+          {
+            "id": "plan_pedestal",
+            "op": "circle",
+            "plane": "xy",
+            "when": "legs = \"pedestal\"",
+            "args": {
+              "center": "[0, table_depth / 2]",
+              "radius": "leg_size / 2"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "body_round",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "pedestal",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "body_round",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "pedestal",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "body_round",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "pedestal",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_top_round",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_top_round",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_pedestal",
+                "class": "hidden"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_top_round",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_pedestal",
+                "class": "hidden"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"TABLE\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "2e367fa9-7f20-5f2f-9427-a9dca136f55f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.8, 0.0, 0.72], [0.8, 0.0, 0.72], [0.8, 0.8, 0.72], [-0.8, 0.8, 0.72], [-0.8, 0.0, 0.75], [0.8, 0.0, 0.75], [0.8, 0.8, 0.75], [-0.8, 0.8, 0.75]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "dd0f4916-1c43-5332-a401-87014d4cedc3",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.75, 0.05, 0.0], [-0.69, 0.05, 0.0], [-0.69, 0.11, 0.0], [-0.75, 0.11, 0.0], [-0.75, 0.05, 0.72], [-0.69, 0.05, 0.72], [-0.69, 0.11, 0.72], [-0.75, 0.11, 0.72]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7e8d47d5-d854-5471-bec5-d293109f4906",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.69, 0.05, 0.0], [0.75, 0.05, 0.0], [0.75, 0.11, 0.0], [0.69, 0.11, 0.0], [0.69, 0.05, 0.72], [0.75, 0.05, 0.72], [0.75, 0.11, 0.72], [0.69, 0.11, 0.72]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a89623e2-a85b-51dd-890e-78759393074c",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.69, 0.69, 0.0], [0.75, 0.69, 0.0], [0.75, 0.75, 0.0], [0.69, 0.75, 0.0], [0.69, 0.69, 0.72], [0.75, 0.69, 0.72], [0.75, 0.75, 0.72], [0.69, 0.75, 0.72]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "69ef1ac8-d079-58bb-ad14-3f25a827eaeb",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.75, 0.69, 0.0], [-0.69, 0.69, 0.0], [-0.69, 0.75, 0.0], [-0.75, 0.75, 0.0], [-0.75, 0.69, 0.72], [-0.69, 0.69, 0.72], [-0.69, 0.75, 0.72], [-0.75, 0.75, 0.72]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "c500695f-994f-51fe-84a5-3dfe8c6cb835",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8, 0.0, 0.0], [0.8, 0.0, 0.0], [0.8, 0.8, 0.0], [-0.8, 0.8, 0.0], [-0.8, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "116e34ff-2150-53a8-8382-c07da5f904a4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.75, 0.05, 0.0], [-0.69, 0.05, 0.0], [-0.69, 0.11, 0.0], [-0.75, 0.11, 0.0], [-0.75, 0.05, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "f59c3e72-d99f-5d45-af7e-3a288f3c1c18",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.69, 0.05, 0.0], [0.75, 0.05, 0.0], [0.75, 0.11, 0.0], [0.69, 0.11, 0.0], [0.69, 0.05, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "28eb7b2b-da83-50fd-8ed9-6ce382730516",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.69, 0.69, 0.0], [0.75, 0.69, 0.0], [0.75, 0.75, 0.0], [0.69, 0.75, 0.0], [0.69, 0.69, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "5e4200ba-2059-5873-8849-9e08ae3a80b4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.75, 0.69, 0.0], [-0.69, 0.69, 0.0], [-0.69, 0.75, 0.0], [-0.75, 0.75, 0.0], [-0.75, 0.69, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    }
+  ]
+}
