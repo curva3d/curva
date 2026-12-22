@@ -36,7 +36,7 @@ The one shared blur and its speed limit.
 |---|---|---|---|
 | `panel-system.md` | §1 pieces and panels, §2 titles as grips, §4 merging and pulling out, no overlaps | §4 the merge glow and §2 the active tab are neutral, not orange. §5 the grid is 14 points, not 24 | §3 edge tabs with the name written along the edge: a collapsed side is a strip of icons |
 | `ui-floating-panels.md` | Panels floating over viewports that fill the window. F12 | Focus mode keeps the open-view tabs, the command line, the aids and the navigation buttons | The arrow tab at the top centre and the strips of hidden panels: one Show panels button |
-| `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: the name in the top row, the version under the unit |
+| `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: the name in the top row, the version beside the unit |
 | `ui-look-and-layout.md` | §1 two themes, Inter, glass or solid, the blur; §3 resizing and pointers; §6 suggestions; §7 units; §8 the grid's spacing | §1 colours. §2 the command bar is 560 wide and gaps are 14. §4 File is a menu. §11 rows are 26 points, corners as in §3 below | §12 deep black glass, and the accent on every chosen thing. Icon strokes lose their accent |
 | `command-groups.md` | §2 which command is in which tab, §3 the folders | The bar shows a handful per group, with the rest behind the dots | Nothing |
 | `layouts-and-views-panels.md` | All of it | Nothing | Nothing |
@@ -59,7 +59,7 @@ else. Sizes are in points, at 100% interface size.
 | Command bar | 64 tall, 6 inside, 8 between groups | 92 |
 | Command line | 102 tall with three past lines, 17 each, up to the command bar when dragged; 42 folded or with nothing run yet; 14 from the bottom | 128 |
 | Aids, status pills | 42 tall, 14 from the bottom | 100 |
-| Command line width | 560 | 720 |
+| Command line width | 560 in the middle from 1392 wide; below that it gives way to what stands at its right, down to about 440 | 720 |
 | Open-view tabs | 32 tall, 3 inside, 10 above the command line | |
 | Controls: buttons, fields, chips, tabs, list rows with a value | 26 tall | 20 |
 | Plain list rows | 24 tall | 20 |
@@ -251,7 +251,7 @@ tightly as the old one.
 - The window's own buttons sit in the row, as each system has them (step 3b). Dragging an empty part of the row or
   the file's name moves the window, and a double-click does what the system does with a title bar. With the panels
   hidden, the buttons stay: in the Show panels pill on Windows and Linux, at the top left on a Mac.
-- Curva's version is at the bottom right, under the unit.
+- Curva's version is at the bottom right, beside the unit (step 6b).
 - When the row is too narrow, things give way in this order: Search becomes an icon, the folder path goes,
   Workspaces becomes an icon, the last tabs fold behind dots. The name shortens last. On a wide window
   Search is a field; the pictures, 1280 wide, show the icon.
@@ -348,8 +348,8 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
 - **Nothing moves when a switch is pressed.** On and off use the same text weight and the same width; only the
   colours change. The same holds for every button and tab in the window.
-- The status panel becomes two pills: the level, the pointer's coordinates and the current layer at the
-  left, the unit with Curva's version under it at the right. The layer can be changed there, as now. When the left pill runs out of room,
+- The status panel becomes a pill at the left: the level, the pointer's coordinates and the current layer. The unit
+  and Curva's version are at the right (step 6b). The layer can be changed there, as now. When the left pill runs out of room,
   the level's and the layer's names shorten, never the numbers. The numbers keep a fixed width, so the pill
   does not grow and shrink as the pointer moves.
 - **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
@@ -367,9 +367,17 @@ The panels, commands, icons and colours are the same on all three. What belongs 
   row slides to keep the one in use in sight. The wheel slides it without changing the view, Ctrl+PageUp and
   Ctrl+PageDown do what the arrows do, and right-click closes one or all the others. The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
-- **6b, display style and navigation** at the bottom right, in place of the Display panel. Four buttons, named on
-  hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
-  (back to the starting view), and Focus view (step 8).
+- **6b, display style, units and navigation** at the bottom right, in place of the Display panel. In the corner, on the
+  same row as the command line, four buttons (the owner, 22 December 2026: they change places with the unit and version),
+  named on hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
+  (back to the starting view), and Focus view (step 8). Above them a pill, 38 tall and 64 from the bottom, holds the
+  display style, the unit and the version. The display style goes when each view shows its own.
+- **The unit is a button** (the owner, 22 December 2026). It lists the units Curva has, millimetres, metres, feet and
+  inches, with the file's one ticked. Choosing another asks what Settings asks today (`unit_question`): scale the model,
+  keep the numbers, or cancel. The question also says what each choice does to a wall in the model. It is one undo step,
+  and Settings shows the same unit. Every length then follows: dimensions, Properties, Styles, the coordinates and what is
+  typed. A bare number is in the file's unit, and "1.8 m", "150cm" or "5'-3 1/2"" work in any file. Print widths and sizes
+  on paper stay in millimetres. In feet, the layers of a style are in inches and a size is called Size 1, Size 2.
 - **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. Curva opens with one
   view, Perspective. The plus offers four views (Top, Perspective, Front, Right) as one tab, and two side by
   side.
@@ -491,16 +499,28 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 
 - Double-clicking a title collapses that side to icons. An icon opens its panel, and closes it again. The
   bars move over to use the room.
+- **An arrow at the right end of every title row** does the same (the owner, 22 December 2026). It points to the nearest
+  edge of the window: left on the left side, right on the right side. On a floating panel it points to the side the
+  panel is closer to, and the panel goes into that side as an icon with the others. On a panel opened from its icon it puts
+  that panel back. On the assistant it closes it and brings the other panels back.
 - F12 hides everything except the model, the open views, the command line and its aids, and the navigation
   buttons. Show panels, at the top right, or F12, brings the rest back as it was.
 - **Focus view** (the owner, 22 December 2026: a view "where everything is hidden to look at the model in focus or quick
   presentation"). Shift+F12, the last navigation button, or View, Focus View. Curva fills the screen and only the model
   is left: no panels, bars, command line, grid or selection. A small bar at the bottom names the view, goes to the
   previous and next open view, changes the display style and leaves. It and the pointer fade after 2 seconds of
-  stillness and return when the pointer moves. The arrow keys, Page Up, Page Down and Space go through the views, so a
-  presenter's remote works. Turning and zooming work as always. Escape brings everything back, the selection too.
+  stillness and return when the pointer moves. Page Up and Page Down go through the views, so a presenter's remote works.
+  - **Commands work as when modelling** (the owner, 22 December 2026). Typing brings the command line up in place of the
+    small bar, with the suggestions above it. It stays while a command runs, shows what was done for 2.6 seconds, and
+    goes again. Enter and Space repeat the last command, F2 shows the history, F7 the grid, and clicking selects.
+    A command already running carries on, going in and coming out. One that needs a panel, such as Styles, leaves the view.
+  - **Escape is the usual Escape:** it closes a menu, clears what was typed, ends the command, clears the selection. It
+    never leaves. With nothing to cancel, it shows the small bar.
+  - Done in the small bar, Shift+F12 or F12 leaves. The grid comes back, and so does the selection if nothing was
+    selected or changed meanwhile.
 - **Files:** `layout.rs`, `layout/arrange.rs`, `panels/frames.rs`, `panels/title_row.rs`.
-- **Tested:** Focus view and Escape return the same window, selection and grid. Collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
+- **Tested:** Focus view and Done return the same window, selection and grid. A wall can be drawn, and undone, without
+  leaving it, and Escape never leaves. The arrow collapses each side, and a floating panel to its nearest one. Collapsing and opening returns the same arrangement. F12 brings back only what was showing. The
   saved layout keeps a collapsed side.
 - **Picture:** `collapsed.webp`.
 
@@ -508,7 +528,8 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 
 - Under 1240 points wide, which is also what a larger interface size makes, the right side folds to icons by
   itself and comes back when there is room. A side the user folded stays folded.
-- There, the command line is 400 wide, the version under "mm" goes, Workspaces shows its icon only, and the
+- There, the command line is up to 400 wide, the pill at the left keeps the coordinates and the layer's colour (the names
+  show on hover), Workspaces shows its icon only, and the
   file's name shortens. Everything else keeps its size. The least width is 1040.
 - A side panel that would reach the command line stops above it.
 - **Files:** `layout.rs`, `layout/arrange.rs`, `top_bar.rs`.
