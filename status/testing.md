@@ -36,6 +36,7 @@ pin Rhino-measured results. Newest first.*
 | plan-print | 5 | gumball | 3 |
 
 - **plan-print is now 5 checks** (was 4 on 22 December): Pl5, the two plans written as PNG pictures (#1373, merged 22 December), passes; Pl1–Pl4 unchanged.
+- **Main moved once more while this session ran:** `f9231d89` (#1479), three new test files only (damaged files, random undo); the self-check build was `344d08ff`, one commit before it.
 - `dimensions` on a fresh start still passes its three checks and fails its first step ("show the first sheet: no sheet in the model"); with `--open details.3dm` it is 3 passed, 0 failed, as on 22 December.
 - **Build:** 7 min 25 s incremental release build of `curva-app` from origin/main in worktree `C:\curva-wt\testing-main-23dec` (all `.rs` and `Cargo.toml` touched first), reusing `E:\curva-scratch\testing\target-release`, because **`C:` had only 7.7 GB free of 476 GB (99 % used)** when the session started. `C:\curva-target\testing` does not exist (the orchestrator emptied it on 21 December). The build worktree was removed afterwards; no code was changed.
 
