@@ -297,7 +297,7 @@ fn joint_steps(
     add_sheets: fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>,
 ) -> Vec<Step> {
     let mut steps = vec![Step::Start, Step::Settle];
-    steps.extend(commands.iter().map(|command| Step::Command(*command)));
+    steps.extend(commands.iter().map(|command| Step::Command(command)));
     steps.push(Step::Wait(6));
     steps.push(Step::Do(
         "add plan sheets at 1:50, 1:100 and 1:20",
