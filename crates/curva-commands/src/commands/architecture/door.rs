@@ -13,11 +13,15 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
+
+/// The kind of door: the library's own object for it (single, double, sliding and so on).
+const KIND: &str = "Kind";
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
@@ -43,6 +47,7 @@ pub struct Door;
 impl Recipe for Door {
     const NAME: &'static str = "door";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(KIND, "Single"),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
@@ -59,12 +64,13 @@ impl Recipe for Door {
             TOP => library_inputs::choice_labels("top_shape"),
             FRAME => library_inputs::choice_labels("frame_type"),
             GLAZING => library_inputs::choice_labels("leaf_glazing"),
+            KIND => Some(kinds::offered_labels(kinds::door_kinds())),
             _ => None,
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[KIND, WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -85,7 +91,7 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
-        let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
+        let mut door = OpoObject::new(kind_type(cx)).hosted(host);
         door.values = size.values();
         Ok(Made {
             add: vec![Shape::Opo(door)],
@@ -110,6 +116,11 @@ fn picks(cx: &Context<'_>) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// The object type of the Kind option; single swing when it names no kind offered.
+fn kind_type(cx: &Context<'_>) -> &'static str {
+    kinds::type_of_label(kinds::door_kinds(), &cx.name(KIND)).unwrap_or(DOOR_TYPE)
+}
+
 /// The size the options ask for, in millimetres: only what differs from the type's.
 fn size(cx: &Context<'_>) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
@@ -117,12 +128,14 @@ fn size(cx: &Context<'_>) -> DoorSize {
         let mm = cx.number(option) * unit;
         ((mm - of_type).abs() > 1e-6).then_some(mm)
     };
+    let opo_type = kind_type(cx);
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
         // A new door is the newest version, with the choices the options make.
-        choices: library_inputs::picked_values(DOOR_TYPE, &picks(cx)),
+        choices: library_inputs::picked_values(opo_type, &picks(cx)),
         version: Some(library_versions::CURRENT.to_owned()),
+        opo_type: Some(opo_type.to_owned()),
         ..DoorSize::default()
     }
 }

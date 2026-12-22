@@ -112,6 +112,7 @@ pub(crate) fn size_from_values(values: &Map<String, Value>) -> DoorSize {
         }),
         choices: crate::doors::kept(values),
         version: crate::doors::version_of(values),
+        opo_type: None,
     }
 }
 
