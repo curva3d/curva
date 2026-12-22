@@ -170,6 +170,8 @@ impl Curva {
                 per_metre: up - at,
                 colour: theme::ACCENT,
                 signed: false,
+                handle: false,
+                label: true,
             };
             let clamp = |mm: f64| clamp_for(grip, mm, span);
             if let Some(now) = grip_drag::run_grip(
@@ -179,6 +181,7 @@ impl Curva {
                 &spot,
                 value,
                 &clamp,
+                None,
             ) {
                 let (sill, head) = match grip {
                     Grip::Sill => (now, span.head),

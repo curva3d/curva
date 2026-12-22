@@ -53,6 +53,10 @@ pub(crate) struct GripSpot<K> {
     pub(crate) colour: egui::Color32,
     /// Whether a minus sign may be typed, for a value that can go below zero.
     pub(crate) signed: bool,
+    /// Whether it is drawn as a handle, as the opening slide draws its grips.
+    pub(crate) handle: bool,
+    /// Whether its value is written beside it while it is dragged.
+    pub(crate) label: bool,
 }
 
 /// The movement in millimetres a drag makes: the pointer's movement along `per_metre`, the screen
@@ -105,10 +109,27 @@ pub(crate) fn grip_square(
     square
 }
 
+/// The value's label, drawn beside a grip while it is dragged: its value in millimetres.
+pub(crate) fn value_label(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    now: f64,
+    colour: egui::Color32,
+) {
+    painter.text(
+        at + egui::vec2(10.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{now:.0} mm"),
+        egui::FontId::proportional(12.0),
+        colour,
+    );
+}
+
 /// Draws one grip and runs its drag. `slot` holds the drag in progress for the whole view, and
 /// `value` is the object's value for this grip when no drag runs. `clamp` keeps a dragged value
-/// within its limits. Returns the value a drag set, when it ended with a change: the caller commits
-/// it as one undo step.
+/// within its limits, and `snap`, when given, takes the value from a snap point under the pointer,
+/// as long as nothing is typed. Returns the value a drag set when it ended with a change: the
+/// caller commits it as one undo step.
 pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
     ui: &egui::Ui,
     painter: &egui::Painter,
@@ -116,8 +137,14 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
     spot: &GripSpot<K>,
     value: f64,
     clamp: &dyn Fn(f64) -> f64,
+    snap: Option<&dyn Fn(egui::Pos2) -> Option<f64>>,
 ) -> Option<f64> {
-    let square = grip_square(painter, spot.drawn, spot.colour);
+    let square = if spot.handle {
+        crate::grips::handle_square(painter, spot.drawn, GRIP);
+        egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP))
+    } else {
+        grip_square(painter, spot.drawn, spot.colour)
+    };
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
     let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
     let (pane, object, grip) = (spot.pane, spot.object, spot.key);
@@ -133,6 +160,13 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
             && let Some(mm) = dragged_mm(current.offset, spot.per_metre)
         {
             current.now = clamp(current.start + mm);
+        }
+        if current.typed.is_empty()
+            && let Some(snap) = snap
+            && let Some(cursor) = ui.input(|i| i.pointer.interact_pos())
+            && let Some(mm) = snap(cursor)
+        {
+            current.now = mm;
         }
         let typed = typed_so_far(ui, &current.typed, spot.signed);
         if typed != current.typed {
@@ -151,14 +185,10 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
     {
         committed = Some(done.now);
     }
-    if let Some(drag) = slot.as_ref().filter(|d| d.is(pane, object, grip)) {
-        painter.text(
-            spot.drawn + egui::vec2(10.0, -10.0),
-            egui::Align2::LEFT_BOTTOM,
-            format!("{:.0} mm", drag.now),
-            egui::FontId::proportional(12.0),
-            spot.colour,
-        );
+    if spot.label
+        && let Some(drag) = slot.as_ref().filter(|d| d.is(pane, object, grip))
+    {
+        value_label(painter, spot.drawn, drag.now, spot.colour);
     }
     committed
 }

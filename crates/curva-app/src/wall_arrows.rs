@@ -199,6 +199,8 @@ impl Curva {
                 per_metre,
                 colour: theme::ACCENT,
                 signed: true,
+                handle: false,
+                label: true,
             };
             let start = start_value(arrow, span);
             let clamp = arrow_clamp(arrow);
@@ -209,6 +211,7 @@ impl Curva {
                 &spot,
                 start,
                 &clamp,
+                None,
             ) {
                 match arrow {
                     Arrow::Side(end) => {
