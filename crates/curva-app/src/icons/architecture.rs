@@ -13,6 +13,12 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        // An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
+        "element" => {
+            pen.ellipse((5.0, 3.0, 12.0, 12.0));
+            pen.line((11.0, 15.0), (11.0, 21.0));
+            pen.line_in((11.0, 9.0), (17.0, 9.0), pen.accent());
+        }
         _ => return false,
     }
     true
