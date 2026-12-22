@@ -210,6 +210,12 @@ impl Curva {
         (free, full_window)
     }
 
+    /// Every panel back where it starts, at the size it starts.
+    pub(crate) fn reset_layout(&mut self) {
+        self.layout = layout::Layout::default();
+        self.save_layout();
+    }
+
     /// The top bar, fixed along the top and sliding up out of view in focus mode; returns the
     /// window below it, where the other panels are laid out.
     fn top_bar_slot(&mut self, ctx: &egui::Context, window: egui::Rect) -> egui::Rect {
@@ -389,8 +395,7 @@ impl Curva {
                 self.layout = start.resized_from(panel, sides, by, window);
             }
             PanelEvent::Reset => {
-                self.layout = layout::Layout::default();
-                self.save_layout();
+                self.reset_layout();
             }
             PanelEvent::Hide => {
                 if self.frames.revealed == Some(panel) {
@@ -483,7 +488,7 @@ impl Curva {
                 ui.set_clip_rect(rect.expand(SHADOW_ROOM));
                 // The blurred view behind, under the tint the frame paints over it.
                 if glass {
-                    ui_kit::glass_backdrop(ui, rect);
+                    ui_kit::glass_backdrop(ui, rect, ui_kit::PANEL_RADIUS);
                 }
                 // Where the panel is drawn: its place, or wider when what it holds will not fit
                 // (the Display panel's view field), so the glow and the resize edges follow the
@@ -505,7 +510,7 @@ impl Curva {
                 // A dragged panel would merge into this one: it glows inside its edge, most
                 // where the mouse is.
                 if glass {
-                    ui_kit::glass_edge_light(ui, shown);
+                    ui_kit::glass_edge_light(ui, shown, ui_kit::PANEL_RADIUS);
                 }
                 if glowing {
                     ui_kit::glow::merge_glow(ui, shown);

@@ -3,8 +3,8 @@
 //! and sliders are themed by [`super::apply`] and used as they are.
 
 use super::{
-    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_INSET, PILL_PAD, ROW,
-    SEGMENT_INSET, SEGMENT_RADIUS, colours,
+    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_PAD, ROW, SEGMENT_INSET,
+    SEGMENT_RADIUS, colours,
 };
 use eframe::egui;
 
@@ -163,63 +163,6 @@ pub(crate) fn pill_segments(widths: &[f32], centre: f32) -> Vec<(f32, f32)> {
             segment
         })
         .collect()
-}
-
-/// Choices side by side in one pill centred in `rect`, the chosen one marked, in bold
-/// (the owner's choice E, 21 November 2026, #481). Returns the one clicked.
-pub(crate) fn pill(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    names: &[String],
-    chosen: usize,
-) -> Option<usize> {
-    let font = super::bold_font();
-    let galleys: Vec<_> = names
-        .iter()
-        .map(|name| super::galley(ui, name.clone(), font.clone()))
-        .collect();
-    let widths: Vec<f32> = galleys.iter().map(|g| g.size().x).collect();
-    let segments = pill_segments(&widths, rect.center().x);
-    let height = galleys.first().map_or(16.0, |g| g.size().y) + 2.0 * PILL_PAD.y;
-    let row = |(left, right): (f32, f32)| {
-        egui::Rect::from_min_max(
-            egui::pos2(left, rect.center().y - height / 2.0),
-            egui::pos2(right, rect.center().y + height / 2.0),
-        )
-    };
-    let (Some(first), Some(last)) = (segments.first(), segments.last()) else {
-        return None;
-    };
-    let painter = ui.painter().clone();
-    painter.rect_filled(
-        row((first.0, last.1)).expand(PILL_INSET),
-        height / 2.0 + PILL_INSET,
-        colours::window(),
-    );
-    let mut clicked = None;
-    for (index, (segment, galley)) in segments.iter().zip(galleys).enumerate() {
-        let cell = row(*segment);
-        let hit = ui.interact(
-            cell,
-            ui.scope_id().with(("pill", index)),
-            egui::Sense::click(),
-        );
-        if index == chosen {
-            painter.rect_filled(cell, height / 2.0, colours::chosen_fill());
-        } else if hit.hovered() {
-            painter.rect_filled(cell, height / 2.0, colours::hover());
-        }
-        let colour = if index == chosen {
-            colours::text()
-        } else {
-            colours::quiet()
-        };
-        painter.galley(cell.center() - galley.size() / 2.0, galley, colour);
-        if hit.clicked() {
-            clicked = Some(index);
-        }
-    }
-    clicked
 }
 
 /// A dropdown showing `selected`, its list made by `add`, as wide as the stock one.

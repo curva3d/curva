@@ -19,11 +19,6 @@ pub(crate) fn caption_font() -> egui::FontId {
     egui::FontId::proportional(CAPTION_FONT)
 }
 
-/// The bold font, for the specializations.
-pub(crate) fn bold_font() -> egui::FontId {
-    egui::FontId::new(TITLE_FONT, egui::FontFamily::Name("Bold".into()))
-}
-
 /// A section's header inside a panel: strong, on the left edge.
 pub(crate) fn section(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     // A little room above, so sections stand apart; none at the very top.
@@ -46,11 +41,6 @@ pub(crate) fn caption(text: impl Into<String>) -> egui::RichText {
 /// Quiet text, at body size.
 pub(crate) fn quiet(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).weak()
-}
-
-/// Curva's name beside its mark.
-pub(crate) fn brand(text: impl Into<String>) -> egui::RichText {
-    egui::RichText::new(text).strong().size(super::BODY_FONT)
 }
 
 /// A heading, for the About page only.
@@ -79,52 +69,9 @@ pub(crate) fn galley(
         .layout_no_wrap(text, font, egui::Color32::PLACEHOLDER)
 }
 
-/// A name and, quieter and smaller before it, the folder it is in, right-aligned against the
-/// right edge of `room`, as the top bar shows the model's file; `glow` (0 to 1) lights the line
-/// as after copying it. Returns the line's rectangle, for clicks.
-pub(crate) fn name_and_folder(
-    ui: &egui::Ui,
-    room: egui::Rect,
-    name: &str,
-    folder: Option<&str>,
-    glow: Option<f32>,
-) -> egui::Rect {
-    let (name_font, folder_font) = (name_font(), caption_font());
-    let name_width = text_width(ui, name, &name_font);
-    let folder_width = folder.map_or(0.0, |f| text_width(ui, f, &folder_font));
-    let middle = room.center().y;
-    let line = egui::Rect::from_min_max(
-        egui::pos2(room.max.x - name_width - folder_width - 6.0, middle - 10.0),
-        egui::pos2(room.max.x + 4.0, middle + 10.0),
-    );
-    let painter = ui.painter_at(room.expand(4.0));
-    if let Some(strength) = glow {
-        super::glow_outline(&painter, line, strength);
-    }
-    let at = egui::pos2(room.max.x, middle);
-    painter.text(
-        at,
-        egui::Align2::RIGHT_CENTER,
-        name,
-        name_font,
-        colours::text(),
-    );
-    if let Some(folder) = folder {
-        let at = egui::pos2(room.max.x - name_width, middle);
-        painter.text(
-            at,
-            egui::Align2::RIGHT_CENTER,
-            folder,
-            folder_font,
-            colours::quiet(),
-        );
-    }
-    line
-}
-
-/// The font for a file's name: between small and body.
+/// The font for the file's name in the top bar: small and bold, over its folder.
 pub(crate) fn name_font() -> egui::FontId {
-    egui::FontId::proportional(SMALL_FONT + 0.5)
+    egui::FontId::new(SMALL_FONT, egui::FontFamily::Name("Bold".into()))
 }
 
 /// Text that comes in quiet and settles to plain text as `glow` falls from 1 to 0, as a new notice:

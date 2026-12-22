@@ -83,7 +83,7 @@ impl Curva {
         if self.processor.is_running() {
             Vec::new()
         } else {
-            self.processor.completions(&self.typed)
+            top_bar::search::matches(&self.typed)
         }
     }
 
@@ -369,6 +369,7 @@ impl Curva {
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
+            && !self.bar.search.open
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });

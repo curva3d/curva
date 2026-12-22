@@ -42,8 +42,6 @@ pub(crate) const UNDERLINE: f32 = 2.0;
 pub(crate) const LABEL_WIDTH: f32 = 120.0;
 /// Room either side of a name inside its part of a pill, and above and below it.
 pub(crate) const PILL_PAD: egui::Vec2 = egui::vec2(12.0, 4.0);
-/// Between a pill's edge and its parts.
-pub(crate) const PILL_INSET: f32 = 3.0;
 /// The narrowest a dialog is.
 pub(crate) const DIALOG_NARROWEST: f32 = 320.0;
 /// The widest a dialog is.
@@ -157,12 +155,37 @@ pub(crate) const RESIZE_REACH: f32 = 6.0;
 pub(crate) const SHADOW_ROOM: f32 = 20.0;
 /// The height of the top bar.
 pub(crate) const TOP_BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
-/// The width of the specializations dial in the top bar.
-pub(crate) const DIAL_WIDTH: f32 = 440.0;
-/// The height of the specializations dial.
-pub(crate) const DIAL_HEIGHT: f32 = 22.0;
+/// The top bar's corners, round at its ends; what is [`PAD`] inside it is round too.
+pub(crate) const BAR_RADIUS: u8 = round_ends(TOP_BAR_HEIGHT);
 /// The size of Curva's mark in the top bar.
-pub(crate) const BRAND_MARK: f32 = 18.0;
+pub(crate) const BRAND_MARK: f32 = 25.0;
+/// The size of an icon in the top bar's buttons.
+pub(crate) const BAR_ICON: f32 = 15.0;
+/// Between a button's icon and its words.
+pub(crate) const BAR_ICON_GAP: f32 = 6.0;
+/// The room the arrow takes in a button that opens a menu.
+pub(crate) const OPENS_ROOM: f32 = 16.0;
+/// Between the menus and the tabs.
+pub(crate) const BAR_PART_GAP: f32 = 18.0;
+/// Between the file's name and what is either side of it, at least.
+pub(crate) const FILE_GAP: f32 = 12.0;
+/// How far the file's two lines reach above and below the row's buttons.
+pub(crate) const BAR_GAP: f32 = 4.0;
+/// The widest the folder under the file's name is before it is shortened.
+pub(crate) const FOLDER_WIDEST: f32 = 200.0;
+/// The size (radius) of the dot before the name of a file with changes not saved, and of the
+/// dot on the assistant's icon.
+pub(crate) const UNSAVED_DOT: f32 = 2.5;
+/// The room for that dot, kept on both sides so that the name stays centred.
+pub(crate) const UNSAVED_ROOM: f32 = 12.0;
+/// Between the bottom of a button in the top bar and what it opens: clear of the bar.
+pub(crate) const MENU_GAP: f32 = PAD + 6.0;
+/// How wide a menu's rows are, at least.
+pub(crate) const MENU_WIDTH: f32 = 220.0;
+/// How wide Search is as a field.
+pub(crate) const SEARCH_FIELD: f32 = 200.0;
+/// How wide the list under Search is.
+pub(crate) const SEARCH_WIDTH: f32 = 280.0;
 /// How far from the pointer a menu or a box opens, so that it is not under it.
 pub(crate) const BESIDE_POINTER: egui::Vec2 = egui::vec2(12.0, 12.0);
 

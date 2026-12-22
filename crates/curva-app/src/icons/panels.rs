@@ -10,12 +10,15 @@ use eframe::egui::{self, Color32, Pos2, Stroke};
 const BOX: f32 = 20.0;
 /// The stroke's width, in the box's units: twice a command icon's.
 const STROKE: f32 = 2.6;
+/// The stroke's width of an icon in the top row, finer, as the row holds words too.
+const BAR_STROKE: f32 = 1.9;
 
 /// Draws in a 20-unit box scaled into a rectangle.
 pub(crate) struct Ink<'a> {
     painter: &'a egui::Painter,
     rect: egui::Rect,
     colour: Color32,
+    stroke: f32,
 }
 
 impl Ink<'_> {
@@ -29,7 +32,7 @@ impl Ink<'_> {
     }
 
     fn stroke(&self) -> Stroke {
-        Stroke::new(STROKE * self.scale(), self.colour)
+        Stroke::new(self.stroke * self.scale(), self.colour)
     }
 
     fn fill(&self, points: &[(f32, f32)]) {
@@ -91,6 +94,22 @@ pub(crate) fn panel_icon(painter: &egui::Painter, rect: egui::Rect, piece: Piece
         painter,
         rect,
         colour,
+        stroke: STROKE,
+    });
+}
+
+/// Draws an icon of the top row in `rect`, in `colour`.
+pub(crate) fn bar_icon(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    icon: PanelIcon,
+    colour: Color32,
+) {
+    icon(&Ink {
+        painter,
+        rect,
+        colour,
+        stroke: BAR_STROKE,
     });
 }
 
@@ -225,4 +244,39 @@ pub(crate) fn styles(ink: &Ink<'_>) {
     ink.dot((6.0, 7.0), 4.0);
     ink.ring((14.0, 7.0), 3.5);
     ink.dot((10.0, 14.5), 4.0);
+}
+
+/// A magnifying glass, for Search.
+pub(crate) fn search(ink: &Ink<'_>) {
+    ink.ring((8.5, 8.5), 6.0);
+    ink.line((13.0, 13.0), (18.0, 18.0));
+}
+
+/// A four-pointed spark in outline, for the assistant in the top row.
+pub(crate) fn spark(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 1.5),
+        (12.2, 7.8),
+        (18.5, 10.0),
+        (12.2, 12.2),
+        (10.0, 18.5),
+        (7.8, 12.2),
+        (1.5, 10.0),
+        (7.8, 7.8),
+    ]);
+}
+
+/// Panels arranged in a window, for Workspaces.
+pub(crate) fn workspaces(ink: &Ink<'_>) {
+    ink.frame((2.0, 2.0), (8.0, 11.0));
+    ink.frame((12.0, 2.0), (18.0, 7.0));
+    ink.frame((2.0, 15.0), (8.0, 18.0));
+    ink.frame((12.0, 11.0), (18.0, 18.0));
+}
+
+/// Three dots, for what did not fit.
+pub(crate) fn dots(ink: &Ink<'_>) {
+    for x in [4.0, 10.0, 16.0] {
+        ink.dot((x, 10.0), 1.6);
+    }
 }

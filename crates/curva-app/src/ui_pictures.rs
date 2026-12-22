@@ -14,6 +14,7 @@ const SETTLE: u32 = 40;
 const STATES: &[&str] = &[
     "1-main-dark",
     "2-main-light",
+    "20-search",
     "3-command-running",
     "4-settings",
     "5-print",
@@ -65,7 +66,13 @@ impl Curva {
             // The standard arrangement, so the pictures never depend on a saved one.
             self.layout = layout::Layout::default();
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(WINDOW));
+            // `CURVA_PICTURES_WIDTH` takes them in a window that wide.
+            let width = std::env::var("CURVA_PICTURES_WIDTH")
+                .ok()
+                .and_then(|width| width.parse().ok())
+                .unwrap_or(WINDOW.x);
+            let size = egui::vec2(width, WINDOW.y);
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             let scene = BenchmarkScene {
                 curves: 0,
                 splines: 0,
@@ -82,6 +89,12 @@ impl Curva {
                 shadows: false,
             };
             let _ = benchmark_scene(&mut self.doc, scene);
+            // A name and a folder for the top row; nothing is written there.
+            let file = std::path::Path::new("Projects")
+                .join("Riverside House")
+                .join("Phase 2")
+                .join("house-plan.curva");
+            self.doc.set_path(Some(file));
             self.processor.submit(&mut self.doc, "ZoomExtents");
         }
         if pictures.frames == 0 {
@@ -136,9 +149,11 @@ impl Curva {
         if self.processor.is_running() {
             self.processor.cancel(&mut self.doc);
         }
+        self.bar.search = top_bar::search::Search::default();
         self.settings_ui.unit_asked = None;
         self.startup.left_behind = None;
         match name {
+            "20-search" => self.bar.search = top_bar::search::Search::typing("sa"),
             "3-command-running" => self.processor.submit(&mut self.doc, "Circle"),
             "4-settings" => self.open_settings(SettingsTab::General),
             "5-print" => self.open_piece(layout::Piece::Print),

@@ -28,6 +28,7 @@
 
 use eframe::egui;
 
+mod bar;
 pub(crate) mod colours;
 mod containers;
 mod controls;
@@ -42,6 +43,7 @@ mod suggestions;
 mod table;
 mod text;
 
+pub(crate) use bar::*;
 pub(crate) use containers::*;
 pub(crate) use controls::*;
 pub(crate) use dialog::*;
@@ -137,6 +139,7 @@ mod tests {
                 CONTROL_RADIUS,
                 SEGMENT_INSET,
             ),
+            ("buttons in the top bar", CHIP_RADIUS, BAR_RADIUS, PAD),
             (
                 "rows in a menu",
                 CONTROL_RADIUS,

@@ -4,6 +4,11 @@
 use crate::theme;
 use eframe::egui::{self, Color32};
 
+/// Whether the theme in use is a dark one, for what comes in two versions, as Curva's mark.
+pub(crate) fn dark() -> bool {
+    theme::current().dark
+}
+
 /// Text.
 pub(crate) fn text() -> Color32 {
     theme::current().text
@@ -17,11 +22,6 @@ pub(crate) fn quiet() -> Color32 {
 /// A solid panel.
 pub(crate) fn panel() -> Color32 {
     theme::current().panel
-}
-
-/// Behind everything; a pill's ground.
-pub(crate) fn window() -> Color32 {
-    theme::current().window
 }
 
 /// A panel's edge, and a strip under the pointer.
