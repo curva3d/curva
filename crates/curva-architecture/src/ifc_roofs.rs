@@ -55,7 +55,6 @@ pub(crate) fn roof(
         });
     }
     let type_name = object
-        .values
         .style
         .as_ref()
         .map_or(roofs::DEFAULT_STYLE, |s| s.name.as_str())
