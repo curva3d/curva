@@ -1,5 +1,5 @@
 //! What a section or detail marker shows for the view it points to (spec `layouts-and-views-panels.md`
-//! §4, and the owner's answer 2 of 26 November 2026). A marker points to one chosen placement of its
+//! §4). A marker points to one chosen placement of its
 //! view: its sheet and the detail frame on it. It shows that sheet's number, "not placed" when the
 //! view is on no sheet and the marker has no choice, and "lost its sheet" when the chosen placement
 //! is gone. It never jumps to another placement. The section line that stores the choice is built

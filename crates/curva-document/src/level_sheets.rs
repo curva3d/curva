@@ -1,4 +1,4 @@
-//! Each level on its own sheet (spec `layouts-and-views-panels.md` §6, the owner's answer 3): a
+//! Each level on its own sheet (spec `layouts-and-views-panels.md` §6): a
 //! clone folder can place the view of each level on a sheet of its own, made from a chosen title
 //! block. The sheets follow the levels. A new level gets its view and its sheet; a renamed level
 //! renames its view, and its sheet too while the sheet still has the view's old name; a deleted

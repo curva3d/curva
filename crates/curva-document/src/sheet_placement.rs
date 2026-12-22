@@ -1,5 +1,5 @@
 //! Placing a view on a sheet, and the Duplicates of a sheet (spec `layouts-and-views-panels.md`
-//! §3 and §4). A view can sit on several sheets (the owner's answer of 26 November 2026); each
+//! §3 and §4). A view can sit on several sheets; each
 //! marker points to one of its placements. Duplicate copies a sheet with its title block and its
 //! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
 
@@ -232,7 +232,7 @@ mod tests {
         doc.saved_view(name).unwrap().id
     }
 
-    /// The owner's answer of 26 November 2026: a view can sit on several layouts, each marker
+    /// A view can sit on several layouts, each marker
     /// pointing to one of its placements.
     #[test]
     fn a_view_can_sit_on_several_sheets() {
