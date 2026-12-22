@@ -228,7 +228,6 @@ impl Build<'_, '_> {
                     },
                     height: 0.0,
                     offset: 0.0,
-                    width: None,
                 })
             })
             .collect();

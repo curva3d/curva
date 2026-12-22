@@ -127,7 +127,6 @@ fn body_with(
             }
             Ok(Some(acc))
         }
-        OpoBody::Revolution { .. } => Ok(None),
     }
 }
 
