@@ -2,7 +2,7 @@
 //! offer, and the style a name picks. The styles are the shared ones in `style.rs`: a wall style
 //! holds layers, and only wall styles are offered.
 
-use crate::style::{Content, Kind, Style, Styles};
+use crate::style::{Kind, Style, Styles};
 
 /// The names of the wall styles to offer, in the order the styles hold them.
 #[must_use]
