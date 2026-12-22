@@ -204,7 +204,8 @@ impl Guide {
                 from: Some(a),
                 ..Request::new("prompt.guide.end", Kind::Point)
             },
-            Stage::Typing => Request::new("prompt.guide.label", Kind::Path),
+            // The processor delivers a typed option value only to a `prompt.option.` question.
+            Stage::Typing => Request::new("prompt.option.label", Kind::Path),
             Stage::GridStart => Request::new("prompt.guide.grid_start", Kind::Point),
             Stage::GridEnd(a) => Request {
                 from: Some(a),
@@ -221,11 +222,9 @@ impl Guide {
                 }
             }
             Stage::GridLabel(Axis::Columns, ..) => {
-                Request::new("prompt.guide.grid_label_u", Kind::Path)
+                Request::new("prompt.option.label_u", Kind::Path)
             }
-            Stage::GridLabel(Axis::Rows, ..) => {
-                Request::new("prompt.guide.grid_label_v", Kind::Path)
-            }
+            Stage::GridLabel(Axis::Rows, ..) => Request::new("prompt.option.label_v", Kind::Path),
             Stage::Curves => Request {
                 allow_empty: self.added > 0,
                 ..Request::new("prompt.guide.curves", Kind::Objects)
@@ -261,26 +260,32 @@ impl Guide {
             }
         }
     }
-}
 
-impl Command for Guide {
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+    /// Whether the command is in the middle of a grid.
+    fn in_grid(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::GridStart | Stage::GridEnd(_) | Stage::GridCounts(..) | Stage::GridLabel(..)
+        )
+    }
+
+    /// The answers to a single guide, a curve pick, and the choice of what to draw.
+    fn guide_step(&mut self, doc: &mut Document, answer: Answer) -> Step {
         let ready = matches!(self.stage, Stage::Ready);
         match answer {
-            None => self.ask(doc),
-            Some(Answer::Option(LABEL)) if ready => {
+            Answer::Option(LABEL) if ready => {
                 self.stage = Stage::Typing;
                 self.ask(doc)
             }
-            Some(Answer::Option(GRID)) if ready => {
+            Answer::Option(GRID) if ready => {
                 self.stage = Stage::GridStart;
                 self.ask(doc)
             }
-            Some(Answer::Option(CURVES)) if ready => {
+            Answer::Option(CURVES) if ready => {
                 self.stage = Stage::Curves;
                 self.ask(doc)
             }
-            Some(Answer::Path(words)) if matches!(self.stage, Stage::Typing) => {
+            Answer::Path(words) if matches!(self.stage, Stage::Typing) => {
                 let words = words.trim().to_owned();
                 if !words.is_empty() {
                     self.label = Some(words);
@@ -288,11 +293,11 @@ impl Command for Guide {
                 self.stage = Stage::Ready;
                 self.ask(doc)
             }
-            Some(Answer::Point(p)) if ready => {
+            Answer::Point(p) if ready => {
                 self.stage = Stage::Start(p);
                 self.ask(doc)
             }
-            Some(Answer::Point(b)) if matches!(self.stage, Stage::Start(_)) => {
+            Answer::Point(b) if matches!(self.stage, Stage::Start(_)) => {
                 let Stage::Start(a) = self.stage else {
                     return unexpected();
                 };
@@ -302,32 +307,50 @@ impl Command for Guide {
                 self.stage = Stage::Ready;
                 self.ask(doc)
             }
-            Some(Answer::Point(a)) if matches!(self.stage, Stage::GridStart) => {
+            Answer::Objects(ids) if matches!(self.stage, Stage::Curves) => {
+                self.curves(doc, ids);
+                self.ask(doc)
+            }
+            Answer::Empty if ready || matches!(self.stage, Stage::Curves) => {
+                if self.added > 0 || self.skipped > 0 {
+                    self.finish()
+                } else {
+                    self.ask(doc)
+                }
+            }
+            _ => unexpected(),
+        }
+    }
+
+    /// The answers to a grid: its two corners, its rows and columns, and their first labels.
+    fn grid_step(&mut self, doc: &mut Document, answer: Answer) -> Step {
+        match answer {
+            Answer::Point(a) if matches!(self.stage, Stage::GridStart) => {
                 self.stage = Stage::GridEnd(a);
                 self.ask(doc)
             }
-            Some(Answer::Point(b)) if matches!(self.stage, Stage::GridEnd(_)) => {
+            Answer::Point(b) if matches!(self.stage, Stage::GridEnd(_)) => {
                 let Stage::GridEnd(a) = self.stage else {
                     return unexpected();
                 };
                 self.stage = Stage::GridCounts(a, b);
                 self.ask(doc)
             }
-            Some(Answer::Option(LABEL_U)) if matches!(self.stage, Stage::GridCounts(..)) => {
+            Answer::Option(LABEL_U) if matches!(self.stage, Stage::GridCounts(..)) => {
                 let Stage::GridCounts(a, b) = self.stage else {
                     return unexpected();
                 };
                 self.stage = Stage::GridLabel(Axis::Columns, a, b);
                 self.ask(doc)
             }
-            Some(Answer::Option(LABEL_V)) if matches!(self.stage, Stage::GridCounts(..)) => {
+            Answer::Option(LABEL_V) if matches!(self.stage, Stage::GridCounts(..)) => {
                 let Stage::GridCounts(a, b) = self.stage else {
                     return unexpected();
                 };
                 self.stage = Stage::GridLabel(Axis::Rows, a, b);
                 self.ask(doc)
             }
-            Some(Answer::Path(words)) if matches!(self.stage, Stage::GridLabel(..)) => {
+            Answer::Path(words) if matches!(self.stage, Stage::GridLabel(..)) => {
                 let Stage::GridLabel(axis, a, b) = self.stage else {
                     return unexpected();
                 };
@@ -341,7 +364,7 @@ impl Command for Guide {
                 self.stage = Stage::GridCounts(a, b);
                 self.ask(doc)
             }
-            Some(Answer::Path(words)) if matches!(self.stage, Stage::GridCounts(..)) => {
+            Answer::Path(words) if matches!(self.stage, Stage::GridCounts(..)) => {
                 let Stage::GridCounts(a, b) = self.stage else {
                     return unexpected();
                 };
@@ -351,19 +374,22 @@ impl Command for Guide {
                 }
                 self.ask(doc)
             }
-            Some(Answer::Objects(ids)) if matches!(self.stage, Stage::Curves) => {
-                self.curves(doc, ids);
-                self.ask(doc)
-            }
-            Some(Answer::Empty) if ready || matches!(self.stage, Stage::Curves) => {
-                if self.added > 0 || self.skipped > 0 {
-                    self.finish()
-                } else {
-                    self.ask(doc)
-                }
-            }
-            Some(_) => unexpected(),
+            _ => unexpected(),
         }
+    }
+
+    fn guide_or_grid(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match answer {
+            None => self.ask(doc),
+            Some(answer) if self.in_grid() => self.grid_step(doc, answer),
+            Some(answer) => self.guide_step(doc, answer),
+        }
+    }
+}
+
+impl Command for Guide {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        self.guide_or_grid(doc, answer)
     }
 
     /// The guide so far, from its start out to the cursor.
@@ -479,6 +505,25 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_label_reaches_the_guide() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "Label", "A", "0,0", "10,0", ""]);
+        assert_eq!(labels(&doc), ["A"]);
+    }
+
+    #[test]
+    fn typed_grid_labels_reach_the_rows_and_columns() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "Guide", "Grid", "0,0", "10,10", "LabelU", "A", "LabelV", "1", "2 3", "",
+            ],
+        );
+        assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
+    }
+
+    #[test]
     fn a_guide_previews_out_to_the_cursor() {
         let doc = Document::default();
         let mut command = super::Guide::default();
@@ -490,24 +535,5 @@ mod tests {
             ..crate::Live::default()
         };
         assert_eq!(command.preview(&doc, &live).len(), 1);
-    }
-
-    #[test]
-    fn a_typed_label_reaches_the_guide() {
-        let mut doc = Document::default();
-        run(&mut doc, &["Guide", "Label=A", "0,0", "10,0", ""]);
-        assert_eq!(labels(&doc), ["A"]);
-    }
-
-    #[test]
-    fn typed_grid_labels_reach_the_rows_and_columns() {
-        let mut doc = Document::default();
-        run(
-            &mut doc,
-            &[
-                "Guide", "Grid", "0,0", "10,10", "LabelU=A", "LabelV=1", "2 3", "",
-            ],
-        );
-        assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
     }
 }
