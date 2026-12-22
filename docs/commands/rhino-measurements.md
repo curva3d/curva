@@ -92,3 +92,24 @@ Degree, control point counts, area or length, and a grid of points (3 x 3 or 5 a
 | Rebuild surface | flat 10 x 10 plane rebuilt to 5 x 5 points, degree 3 | degree 5 by 5; control points 6 by 6 | not measured here | needs a kernel test; Rhino's degree and count came back differently from the request, so check the rule |
 | ExtendCrv Line, Smooth, Arc | 10-long line extended 3 past its end | Line: degree 1, 4 control points; Smooth: degree 1, 3 control points; Arc: degree 1, 4 control points; all length 13 | end at (13,0,0) in each | needs a kernel test; on a straight line the three styles match. The arc was not measured (my arc constructor gave length 0), so the style that differs on a curved end is still to measure |
 | BooleanDifference, three cutters | 10 cube minus three 2 x 2 through-cutters at (1,1), (6,1), (3,6) | 1 piece; volume 880.0 | not applicable | 1000 - 3 x 40 = 880, agrees by hand; needs a kernel test |
+
+## Batch 6: repairs and mesh and solid tools
+
+Repairs first: the plane rebuild is now degree 3 by 3 with 5 by 5 points, as asked; the ExtendCrv and NetworkSrf area rows are measured below. Rows marked "not reliable" should not be used for a test.
+
+| Command | Shape | Result | Curva |
+|---|---|---|---|
+| Rebuild plane (repaired) | 10 x 10 plane to 5 x 5 points, degrees 3 and 3 | degree 3 by 3; control points 5 by 5 | needs a kernel test |
+| ExtendCrv 90-degree arc | arc r=5, 90 degrees, extended 3 past its end | length 10.854 in all three styles; end at (-3, 5, 0) for Line, (-2.823, 4.127, 0) for Smooth and for Arc | needs a kernel test; Line differs from Smooth and Arc at the end point |
+| ExtendCrv open spline | interpolated spline through 5 points (0,0), (2,1), (4,1.5), (6,1), (8,0), extended 3 past its end | length 11.6279 in all three styles; end at (10.518, -1.631) for Line with 10 points, (9.944, -2.218) for Smooth with 7, (10.139, -2.076) for Arc with 10 | needs a kernel test; the end points and point counts differ by style |
+| NetworkSrf area | the 2 by 3 network from batch 5 | area 39.5935 (AreaMassProperties on the Brep) | needs a kernel test |
+| MeshFromBox | 2 cube, default settings | 8 vertices, 6 faces; `IsClosed` false | needs a kernel test. The default mesh has one face per side, and `IsClosed` is reported false |
+| MeshBoolean | two 2 cubes overlapping | `CreateBooleanUnion` on the two meshes returned two 6-face meshes, not one merged mesh | not reliable: the call did not merge |
+| ReduceMesh | sphere r=1, max edge 0.1, 4608 faces, reduce to half | 5002 faces afterwards (more, not fewer); max vertex deviation from r=1 0.00151 | not reliable: the target count was not reached through this call |
+| WeldUnweld | box mesh, 8 vertices, weld and unweld at 30 degrees | 8 vertices after weld and after unweld | not reliable: no change was seen |
+| CapCylinder | open cylinder r=1, h=3, `CapPlanarHoles` | solid; volume 9.4248 = pi x 1^2 x 3 | needs a kernel test |
+| MergeCoplanarFaces | union of two 1 cubes side by side | faces 10 before, 6 after; volume 2.0; returns true | needs a kernel test |
+| ShellBox | 2 cube, top face removed, thickness 0.2 | `Brep.CreateShell` takes a different argument list here; not measured | not measured; find the overload |
+| Pipe flat | line of length 10, radius 1, flat caps | 1 solid; volume 31.4159 = pi x 10 | needs a kernel test |
+| Pipe round | same, round caps | 1 solid; volume 35.6047 = pi x 10 + 4/3 pi | needs a kernel test |
+| IntersectSpheres | two spheres r=2, centres 2 apart | 1 curve, a circle of radius sqrt 3, length 10.8828 = 2 pi sqrt 3 | needs a kernel test |
