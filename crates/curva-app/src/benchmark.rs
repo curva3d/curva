@@ -837,6 +837,152 @@ mod tests {
         assert!(idle.toggles.is_empty());
     }
 
+    /// Times the full plan and the kept plan of `doc`, checks they are the same object by object,
+    /// and returns how many objects have a plan.
+    fn time_plans(
+        doc: &Document,
+        keeper: &mut curva_document::shape_store::ShapeKeeper<(
+            String,
+            Option<curva_viewport::print::plan::Placed>,
+        )>,
+        label: &str,
+    ) -> usize {
+        use curva_document::shape_store::Viewpoint;
+        use curva_viewport::print::plan::{placed_sheet, placed_sheet_kept};
+        let state = doc.state();
+        let objects: Vec<&curva_document::Object> = state
+            .objects
+            .iter()
+            .filter(|o| o.space.is_none())
+            .map(|o| o.as_ref())
+            .collect();
+        let keep = |_: &[[f64; 3]]| true;
+        let started = std::time::Instant::now();
+        let full = placed_sheet(state, &objects, &keep);
+        let full_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let started = std::time::Instant::now();
+        let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &objects, &keep);
+        let kept_ms = started.elapsed().as_secs_f64() * 1000.0;
+        for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "{label}: object {index} differs"
+            );
+        }
+        println!("{label}: full {full_ms:.0} ms, kept {kept_ms:.0} ms");
+        full.iter().filter(|plan| plan.is_some()).count()
+    }
+
+    /// A building of about 5,000 walls, with doors, windows and slabs over four levels, timed for
+    /// the kept plan. Prints the full plan and the kept plan at each step: fresh, read again with
+    /// nothing changed, after one wall moves, and after one door moves. Each step is checked
+    /// against the full plan; there are no time limits. Estimates the store's memory at the end.
+    /// Run: `cargo test --release -p curva-app kept_plan_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a timing run: release build, --ignored --nocapture"]
+    fn kept_plan_timing_on_a_building_of_five_thousand_walls() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::slabs::SLAB_TYPE;
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_architecture::windows::WINDOW_TYPE;
+        use curva_document::opo::{BOUNDARY, Host, OnLevel, OpoObject, PATH};
+        use curva_document::shape_store::ShapeKeeper;
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
+        let mut levels = Vec::new();
+        for storey in 0..4 {
+            let name = format!("Level {storey}");
+            levels.push(
+                doc.add_level(&name, storey as f64 * 3000.0)
+                    .expect("a level"),
+            );
+        }
+        // Each level: a 25 by 25 grid of 4 m cells, each with a wall along x and one along y.
+        let mut walls = Vec::new();
+        let mut doors = Vec::new();
+        let mut windows = 0;
+        for (storey, &level) in levels.iter().enumerate() {
+            let z = storey as f64 * 3000.0;
+            for row in 0..25 {
+                for column in 0..25 {
+                    let (x, y) = (column as f64 * 4000.0, row as f64 * 4000.0);
+                    for path in [
+                        vec![[x, y, z], [x + 4000.0, y, z]],
+                        vec![[x, y, z], [x, y + 4000.0, z]],
+                    ] {
+                        let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+                        wall.level = Some(OnLevel {
+                            id: level,
+                            reaches_above: false,
+                        });
+                        let id = doc.add_opo(wall);
+                        if walls.len() % 10 == 5 {
+                            doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(id, 1000.0)));
+                            windows += 1;
+                        }
+                        if walls.len() % 20 == 3 {
+                            let door = doc
+                                .add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(id, 1500.0)));
+                            doors.push((door, id));
+                        }
+                        walls.push(id);
+                    }
+                }
+            }
+            let outline = vec![
+                [0.0, 0.0, z],
+                [100_000.0, 0.0, z],
+                [100_000.0, 100_000.0, z],
+                [0.0, 100_000.0, z],
+            ];
+            let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline);
+            slab.level = Some(OnLevel {
+                id: level,
+                reaches_above: false,
+            });
+            doc.add_opo(slab);
+        }
+        let started = std::time::Instant::now();
+        doc.refresh_history();
+        println!(
+            "building: {} walls, {} doors, {} windows, 4 slabs; built in {:.0} ms",
+            walls.len(),
+            doors.len(),
+            windows,
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+
+        let mut keeper = ShapeKeeper::new(1000.0);
+        let planned = time_plans(&doc, &mut keeper, "fresh");
+        assert!(planned > 0, "the building must have plans to compare");
+        time_plans(&doc, &mut keeper, "read again, nothing changed");
+
+        let moved_wall = walls[7];
+        doc.edit_opo(moved_wall, |o| {
+            o.inputs.insert(
+                PATH.to_owned(),
+                vec![[500.0, 500.0, 0.0], [4500.0, 500.0, 0.0]],
+            );
+        });
+        doc.refresh_history();
+        time_plans(&doc, &mut keeper, "after one wall moves");
+
+        let (moved_door, host) = doors[0];
+        doc.edit_opo(moved_door, |o| o.host = Some(Host::new(host, 2600.0)));
+        doc.refresh_history();
+        time_plans(&doc, &mut keeper, "after one door moves");
+
+        let bytes = keeper.held_bytes(|(seen, placed)| {
+            seen.len() + placed.as_ref().map_or(0, |plan| format!("{plan:?}").len())
+        });
+        println!(
+            "store: {} kept results, about {:.1} MB",
+            keeper.entry_count(),
+            bytes as f64 / 1.0e6
+        );
+    }
+
     /// The test house's plan, kept sheet against full run: fresh, read again without a change, and
     /// after one object leaves the sheet. Compared by debug text, since the placed plans hold curves.
     #[test]

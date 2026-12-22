@@ -243,6 +243,25 @@ impl<T> ShapeKeeper<T> {
         self.store.insert((view, object), Entry { deps, value });
     }
 
+    /// How many results are kept, up to date or not.
+    #[must_use]
+    pub fn entry_count(&self) -> usize {
+        self.store.len()
+    }
+
+    /// The bytes the kept results hold, estimated: each entry's own struct, its dependencies, and
+    /// `size` of its value, which the caller measures.
+    #[must_use]
+    pub fn held_bytes(&self, size: impl Fn(&T) -> usize) -> usize {
+        let dependency = std::mem::size_of::<(u64, Option<u64>)>();
+        self.store
+            .values()
+            .map(|entry| {
+                std::mem::size_of::<Entry<T>>() + entry.deps.len() * dependency + size(&entry.value)
+            })
+            .sum()
+    }
+
     /// The last result kept for `object` from `view`, up to date or not, so the caller can tell what
     /// it was made from. `None` when nothing was kept, or the object is not shown there.
     #[must_use]
