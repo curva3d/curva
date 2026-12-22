@@ -726,19 +726,14 @@ impl Document {
         let partial = std::path::PathBuf::from(partial);
         // A zip package holding the model as JSON (decision 0015). Fast compression: the file is
         // about 13 times smaller than the JSON, and saving stays as quick.
-        let file = std::fs::File::create(&partial).map_err(|e| failed(&e))?;
-        let mut package = zip::ZipWriter::new(std::io::BufWriter::new(file));
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .compression_level(Some(1));
-        package
-            .start_file(MODEL_ENTRY, options)
-            .map_err(|e| failed(&e))?;
-        std::io::Write::write_all(&mut package, &json).map_err(|e| failed(&e))?;
-        let mut written = package.finish().map_err(|e| failed(&e))?;
-        std::io::Write::flush(&mut written).map_err(|e| failed(&e))?;
-        drop(written);
-        std::fs::rename(&partial, path).map_err(|e| failed(&e))
+        // Any failure leaves the user's file as it was and removes the half-written copy, so a
+        // full disk or a read-only folder never leaves junk beside the model.
+        let result = write_package(&partial, &json)
+            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+        result
     }
 
     /// Reads a document from a file. The undo history starts empty.
@@ -781,6 +776,25 @@ impl Document {
     }
 }
 
+/// Writes the zip package holding `json` to `path` and flushes it to the disk itself. Without the
+/// flush a power cut after the rename can leave a file of zeros where the model was.
+fn write_package(path: &Path, json: &[u8]) -> Result<(), FileError> {
+    let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
+    let file = std::fs::File::create(path).map_err(|e| failed(&e))?;
+    let mut package = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(1));
+    package
+        .start_file(MODEL_ENTRY, options)
+        .map_err(|e| failed(&e))?;
+    std::io::Write::write_all(&mut package, json).map_err(|e| failed(&e))?;
+    let mut written = package.finish().map_err(|e| failed(&e))?;
+    std::io::Write::flush(&mut written).map_err(|e| failed(&e))?;
+    let file = written.into_inner().map_err(|e| failed(&e.error()))?;
+    file.sync_all().map_err(|e| failed(&e))
+}
+
 /// Set once the model has been drawn for the first time (#1190): background repairs then use the
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -791,6 +805,23 @@ mod tests {
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_partial_copy_behind() {
+        let folder = std::env::temp_dir().join(format!("curva-save-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        // A folder where the file should go makes the final rename fail, as a full or locked
+        // disk would make the write fail.
+        let target = folder.join("model.curva");
+        std::fs::create_dir_all(&target).unwrap();
+        let doc = Document::default();
+        assert!(doc.write_copy(&target).is_err());
+        let mut partial = target.as_os_str().to_owned();
+        partial.push(".partial");
+        assert!(!std::path::Path::new(&partial).exists());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// Adds an object as one undoable change, the way the command layer does.
