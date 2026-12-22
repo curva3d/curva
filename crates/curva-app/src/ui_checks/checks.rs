@@ -19,6 +19,7 @@ mod closing;
 mod dimensions;
 mod layouts;
 mod levels;
+mod object_grips;
 mod panels;
 mod previews;
 mod printing;
@@ -36,6 +37,7 @@ use closing::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
+use object_grips::*;
 use panels::*;
 use previews::*;
 use printing::*;
@@ -67,6 +69,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
+        "object-grips" => object_grips(),
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),

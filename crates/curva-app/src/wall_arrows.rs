@@ -16,6 +16,9 @@ use serde_json::Value;
 
 /// The side of an arrow's square, in pixels.
 const ARROW: f32 = 9.0;
+/// How close a shown point may be to an arrow before the arrow steps aside, and how far it steps.
+const ARROW_CLEAR: f32 = 10.0;
+const ARROW_STEP: f32 = 14.0;
 
 /// How far a side arrow stands beyond the wall end, in millimetres.
 const ARROW_OFFSET_MM: f64 = 300.0;
@@ -57,6 +60,20 @@ struct Span {
     length: f64,
     base: f64,
     height: f64,
+}
+
+/// Where an arrow is drawn: moved to the right in steps until it is clear of the shown points of its
+/// object, so that it does not sit on top of a point it would be picked with. The drag itself is
+/// measured from where the arrow is, so it still moves with the pointer.
+pub(crate) fn step_aside(at: egui::Pos2, taken: &[egui::Pos2]) -> egui::Pos2 {
+    let mut spot = at;
+    for _ in 0..4 {
+        if taken.iter().all(|p| p.distance(spot) > ARROW_CLEAR) {
+            break;
+        }
+        spot.x += ARROW_STEP;
+    }
+    spot
 }
 
 /// A side length for a drag of `delta` mm from `start`, kept above `MIN_LENGTH_MM`.
@@ -136,6 +153,14 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let painter = ui.painter_at(rect);
+        // The shown points of this wall, where its arrows must step aside from.
+        let taken: Vec<egui::Pos2> = self
+            .doc
+            .shown_grips()
+            .into_iter()
+            .filter(|((owner, _), _)| *owner == id)
+            .filter_map(|(_, p)| screen(p))
+            .collect();
         for arrow in [Arrow::Side(0), Arrow::Side(1), Arrow::Down] {
             // Where the arrow stands in the plan and height, and how far 1000 mm of its movement
             // is on screen: outward for a side arrow, down for the down arrow.
@@ -170,7 +195,8 @@ impl Curva {
                 continue;
             };
             let per_metre = beyond - at;
-            let square = egui::Rect::from_center_size(at, egui::Vec2::splat(ARROW));
+            let drawn = step_aside(at, &taken);
+            let square = egui::Rect::from_center_size(drawn, egui::Vec2::splat(ARROW));
             painter.rect_filled(square, 0.0, theme::ACCENT);
             let key = ui.scope_id().with(("wall arrow", id, format!("{arrow:?}")));
             let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
@@ -266,7 +292,7 @@ impl Curva {
                 .filter(|d| d.pane == pane && d.object == id && d.arrow == arrow)
             {
                 painter.text(
-                    at + egui::vec2(10.0, -10.0),
+                    drawn + egui::vec2(10.0, -10.0),
                     egui::Align2::LEFT_BOTTOM,
                     format!("{:.0} mm", drag.now),
                     egui::FontId::proportional(12.0),

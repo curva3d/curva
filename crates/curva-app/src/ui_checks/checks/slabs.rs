@@ -45,7 +45,7 @@ pub(super) fn slabs() -> Vec<Step> {
     ]
 }
 
-fn frame_slab(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, String> {
+pub(super) fn frame_slab(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, String> {
     c.frame_all([-1000.0, -1000.0, -500.0], [7000.0, 5000.0, 500.0]);
     Ok("view framed on the slab".to_owned())
 }

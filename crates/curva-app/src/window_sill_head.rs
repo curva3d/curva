@@ -160,6 +160,14 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
+        // The shown points of this window, where its grips must step aside from.
+        let taken: Vec<egui::Pos2> = self
+            .doc
+            .shown_grips()
+            .into_iter()
+            .filter(|((owner, _), _)| *owner == id)
+            .filter_map(|(_, p)| screen(p))
+            .collect();
         let painter = ui.painter_at(rect);
         let colour = theme::ACCENT;
 
@@ -189,7 +197,8 @@ impl Curva {
                 at
             };
             let per_metre = up - at;
-            let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
+            let drawn = crate::wall_arrows::step_aside(at, &taken);
+            let square = egui::Rect::from_center_size(drawn, egui::Vec2::splat(GRIP));
             painter.rect_filled(square, 0.0, colour);
             let key = ui
                 .scope_id()
@@ -271,7 +280,7 @@ impl Curva {
                 .filter(|d| d.pane == pane && d.object == id && d.grip == grip)
             {
                 painter.text(
-                    at + egui::vec2(10.0, -10.0),
+                    drawn + egui::vec2(10.0, -10.0),
                     egui::Align2::LEFT_BOTTOM,
                     format!("{:.0} mm", drag.now),
                     egui::FontId::proportional(12.0),
