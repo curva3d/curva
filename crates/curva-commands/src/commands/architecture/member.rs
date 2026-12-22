@@ -329,11 +329,11 @@ impl Recipe for Beam {
         let level = cx.doc.state().levels.current();
         // The beam's height above its level: its path is at the level plus this.
         let elevation = cx.number(ELEVATION);
-        let lift = |mut p: Point| {
-            if let Some(level) = level {
-                p[2] = level.elevation + elevation;
-            }
-            p
+        // The path starts at its level plus the elevation, and keeps the slope of the clicks: each
+        // point is as far above the first click as it was, so a flat beam stays flat.
+        let lift = |p: Point| -> Point {
+            let base = level.map_or(first[2], |l| l.elevation) + elevation;
+            [p[0], p[1], base + (p[2] - first[2])]
         };
         let path = [lift(first), lift(second)];
         let stored = section(cx, unit, "Top", "beam").values();
@@ -483,5 +483,49 @@ mod tests {
         );
         let beams = members(&doc, "IfcBeam");
         assert_eq!(beams[0].values["justification_v"], "bottom");
+    }
+
+    fn beam_path(doc: &Document) -> [Point; 2] {
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|id| doc.opo_object(*id).is_some_and(|o| o.opo_type == BEAM_TYPE))
+            .expect("a beam");
+        let points = doc
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .expect("a path");
+        [points[0], points[1]]
+    }
+
+    #[test]
+    fn a_beam_with_an_elevation_stands_that_far_above_its_level() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "elevation", "2700", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 2700.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_beam_without_an_elevation_is_where_it_was() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!(a[2].abs() < 1e-6 && b[2].abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sloped_beam_keeps_its_slope_with_the_elevation_added() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["beam", "elevation", "2700", "0,0,0", "6000,0,600"],
+        );
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 3300.0).abs() < 1e-6);
     }
 }
