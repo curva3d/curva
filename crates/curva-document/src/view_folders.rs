@@ -286,6 +286,8 @@ mod tests {
     fn view(name: &str, folder: Option<&str>) -> SavedView {
         SavedView {
             id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: "Top".to_owned(),
             target: [0.0, 0.0, 0.0],

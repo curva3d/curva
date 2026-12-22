@@ -54,6 +54,8 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
     };
     Some(SavedView {
         id: 0,
+        look: None,
+        display: None,
         name: v.name.clone(),
         kind: kind.to_owned(),
         target,
