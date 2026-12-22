@@ -570,6 +570,20 @@ mod frame_repair_tests {
             None
         );
     }
+
+    #[test]
+    fn a_repaired_frame_is_not_selected_by_select_all_in_the_model() {
+        // Select all takes what `selectable` gives: what is on the open space.
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = doc.add(rectangle());
+        doc.add_detail(sheet, detail(frame));
+        assert!(doc.selectable().contains(&frame));
+        doc.put_frames_on_their_sheets();
+        assert!(!doc.selectable().contains(&frame));
+        doc.set_space(Some(sheet));
+        assert!(doc.selectable().contains(&frame));
+    }
 }
 
 #[cfg(test)]
