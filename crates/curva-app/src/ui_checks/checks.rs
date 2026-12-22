@@ -16,6 +16,7 @@ use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
 mod closing;
+mod details;
 mod dimensions;
 mod layouts;
 mod levels;
@@ -32,6 +33,7 @@ mod windows;
 use architecture::*;
 use clipboard::*;
 use closing::*;
+use details::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
@@ -68,6 +70,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "panels" => panels(),
         "print" => print_check(),
         "plan-print" => plan_print_check(),
+        "details" => details_steps(),
         "paper-plan-print" => paper_plan_print_check(),
         "gumball" => gumball_check(),
         "wall-probe" => wall_probe(),
