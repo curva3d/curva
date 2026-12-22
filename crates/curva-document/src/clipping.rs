@@ -14,6 +14,11 @@ pub enum ClipView {
     Viewport(usize),
     /// A detail on a layout, by its frame.
     Detail(u64),
+    /// A saved view, by its id: the cut the view carries. Every pane and detail that shows the view
+    /// cuts the same way; a pane's own edits change its cut only until the view is updated.
+    /// The planes list their views as cut by what is shown, so a section line can own this cut
+    /// later (#1416) by a source of its own.
+    View(u64),
 }
 
 /// How the cut faces of closed solids are filled.
@@ -143,12 +148,47 @@ impl Document {
     /// gone, hidden or not flat cuts nothing.
     #[must_use]
     pub fn planes_cutting(&self, view: ClipView) -> Vec<PlaneCut> {
+        // A detail also takes the cut of the saved view it shows.
+        let shown = match view {
+            ClipView::Detail(frame) => self
+                .state
+                .detail_views
+                .get(&frame)
+                .map(|id| ClipView::View(*id)),
+            _ => None,
+        };
         self.state
             .clipping_planes
             .iter()
-            .filter(|c| c.views.contains(&view))
+            .filter(|c| c.views.contains(&view) || shown.is_some_and(|s| c.views.contains(&s)))
             .filter_map(|c| self.cut_of(c))
             .collect()
+    }
+
+    /// Gives a saved view the cut of a pane: every plane the pane cuts now cuts the view too, and
+    /// the others no longer do. Used when a view is saved or updated from a pane.
+    pub fn save_pane_cut_to_view(&mut self, view: u64, pane: usize) {
+        let (pane, view) = (ClipView::Viewport(pane), ClipView::View(view));
+        for plane in &mut self.state.clipping_planes {
+            let cuts_pane = plane.views.contains(&pane);
+            plane.views.retain(|v| *v != view);
+            if cuts_pane {
+                plane.views.push(view);
+            }
+        }
+    }
+
+    /// Gives a pane the cut of a saved view: the pane cuts what the view cuts, and nothing more.
+    /// Its own later edits change only the pane until the view is updated.
+    pub fn pane_takes_view_cut(&mut self, view: u64, pane: usize) {
+        let (pane, view) = (ClipView::Viewport(pane), ClipView::View(view));
+        for plane in &mut self.state.clipping_planes {
+            let cuts_view = plane.views.contains(&view);
+            plane.views.retain(|v| *v != pane);
+            if cuts_view {
+                plane.views.push(pane);
+            }
+        }
     }
 
     /// The clipping plane whose rectangle is `frame`, where it lies now, whatever views it
