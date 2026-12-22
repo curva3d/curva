@@ -339,26 +339,48 @@ impl Curva {
             | ViewRequest::UndoCPlane
             | ViewRequest::RedoCPlane) => self.apply_plane_request(request),
             ViewRequest::Show(name) => self.look_from(name),
+            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
+            ViewRequest::Plan => self.look_onto_plane(),
+            ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
+            request @ (ViewRequest::ShowBlocks
+            | ViewRequest::ShowLayouts
+            | ViewRequest::ShowViews
+            | ViewRequest::ShowAnnotationStyles
+            | ViewRequest::ShowStyles
+            | ViewRequest::Print(_)
+            | ViewRequest::ShowPrint
+            | ViewRequest::ShowNotes
+            | ViewRequest::ShowLevels
+            | ViewRequest::DraftAnalysis
+            | ViewRequest::Zebra
+            | ViewRequest::ShowSelectionFilter
+            | ViewRequest::ToggleSelectionFilter) => self.apply_panel_request(request),
+        }
+    }
+
+    /// The requests that open a panel or print, set a command aside, or show or hide the
+    /// selection filter. `apply_view` sends only these here.
+    fn apply_panel_request(&mut self, request: ViewRequest) {
+        match request {
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
+            ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
             ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
             ViewRequest::ShowStyles => self.open_piece(layout::Piece::Styles),
             ViewRequest::Print(job) => self.print(&job),
             ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
             ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
             ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
-            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
             // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
             // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
                 .processor
                 .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
-            ViewRequest::Plan => self.look_onto_plane(),
-            ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
             ViewRequest::ShowSelectionFilter => self.filter_row = !self.filter_row,
             ViewRequest::ToggleSelectionFilter => {
                 self.pick_filter.disable = !self.pick_filter.disable;
             }
+            _ => {}
         }
     }
 
@@ -562,6 +584,9 @@ impl Curva {
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+            if self.shows_sheet(pane) {
+                self.drop_view_on_sheet(ui, pane, rect, pane_size(rect), &response);
+            }
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
                 if !self.sheet_double_click(pane, &response, pane_size(rect)) {

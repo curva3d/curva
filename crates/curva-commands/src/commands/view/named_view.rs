@@ -36,6 +36,13 @@ impl Command for NamedView {
         if name.is_empty() {
             return Step::Failed(Message::new("error.no_view_name"));
         }
+        self.act(doc, action, name)
+    }
+}
+
+impl NamedView {
+    /// The chosen action on the view named `name`.
+    fn act(&mut self, doc: &mut Document, action: &'static str, name: String) -> Step {
         match action {
             // Rename: the view to rename, then its new name.
             RENAME => match self.renaming.take() {
