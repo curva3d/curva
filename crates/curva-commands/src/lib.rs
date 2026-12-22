@@ -12,7 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
-pub use processor::Processor;
+pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
 

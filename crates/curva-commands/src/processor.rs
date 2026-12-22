@@ -10,9 +10,11 @@ use curva_kernel::{Curve, Point, cross};
 
 mod distance;
 mod enter;
+mod history;
 mod named_value;
 mod pointer;
 use enter::let_go_of_picks;
+pub use history::HistoryLine;
 
 struct Active {
     def: &'static CommandDef,
@@ -44,6 +46,8 @@ pub struct Processor {
     /// Whether a click just used what was being typed, so the interface clears it.
     typed_used: bool,
     log: Vec<String>,
+    /// The past as the command line shows it.
+    history: history::History,
     /// Which lines of the log are errors, by index, so the interface can show them as errors.
     error_lines: Vec<usize>,
     text: Translations,
@@ -71,6 +75,7 @@ impl Default for Processor {
             typed_used: false,
             log: Vec::new(),
             error_lines: Vec::new(),
+            history: history::History::default(),
             text: Translations::english(),
             view_requests: std::collections::VecDeque::new(),
             dialogs: false,
@@ -360,6 +365,7 @@ impl Processor {
 
     /// Adds a line to the log, for reports from outside the command line.
     pub fn note(&mut self, line: String) {
+        self.history.say(line.clone(), false);
         self.log.push(line);
     }
 
@@ -386,9 +392,11 @@ impl Processor {
 
     fn say(&mut self, message: &Message) {
         let line = self.text.render(message);
-        if message.key.starts_with("error.") {
+        let error = message.key.starts_with("error.");
+        if error {
             self.error_lines.push(self.log.len());
         }
+        self.history.say(line.clone(), error);
         self.log.push(line);
     }
 
@@ -459,6 +467,7 @@ impl Processor {
             selection_at_pick: Vec::new(),
             typed: false,
         });
+        self.history.start(def.name);
         self.advance(doc, None);
     }
 
@@ -589,10 +598,14 @@ impl Processor {
                 doc.select(&selection);
             }
             self.say(&Message::new("note.cancelled"));
+            self.history.end();
         }
     }
 
     fn advance(&mut self, doc: &mut Document, answer: Option<Answer>) {
+        if let Some(answer) = &answer {
+            self.keep_answer(doc, answer);
+        }
         if let Some(Answer::Point(point)) = &answer {
             self.last_point = Some(*point);
         }
@@ -721,6 +734,7 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
+                self.history.end();
                 // A model just opened shows whole in every viewport, rather than wherever the
                 // views were looking in the model before it; then each viewport the file saved a
                 // view for shows that view, as Rhino does (#479).
@@ -735,6 +749,7 @@ impl Processor {
             }
             Step::View(request) => {
                 self.active = None;
+                self.history.end();
                 self.view_requests.push_back(request);
             }
             Step::Failed(message) => {
@@ -748,6 +763,7 @@ impl Processor {
                     }
                 }
                 self.say(&message);
+                self.history.end();
             }
         }
     }
