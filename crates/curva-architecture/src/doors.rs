@@ -212,8 +212,14 @@ pub(crate) fn evaluate(
             Kind::Window(_) => window_type()?,
         };
         let host = walls[wall].provides().map_err(failed)?;
+        let opo_type = match door.size.kind {
+            Kind::Door => DOOR_TYPE,
+            Kind::Window(_) => WINDOW_TYPE,
+        };
+        let mut values = door.values();
+        crate::library_versions::keep_old_meaning(opo_type, &mut values);
         let d = object
-            .evaluate(library, &door.values(), &Map::new(), Some(&host))
+            .evaluate(library, &values, &Map::new(), Some(&host))
             .map_err(failed)?;
         // The door's own middle across its width, from its opening.
         let mut local = Vec::new();
