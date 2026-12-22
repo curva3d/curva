@@ -49,6 +49,7 @@ pub mod tie;
 pub mod units;
 pub use shape::Shape;
 mod unsaved;
+mod view_folders;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
