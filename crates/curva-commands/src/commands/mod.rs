@@ -1272,6 +1272,7 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
+                "CurtainWall",
                 "Column"
             ]
         );

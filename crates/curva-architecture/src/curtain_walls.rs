@@ -55,6 +55,9 @@ pub const DEFAULT_UP: f64 = 1200.0;
 /// The library's mullion depth, mullion width and module, in metres, used when the values do not
 /// give them: the plan is drawn from these.
 const MULLION_DEPTH: f64 = 0.15;
+
+/// The glass thickness the stick's default takes, in metres, for placing the frame behind it.
+const GLASS_THICKNESS: f64 = 0.032;
 const MULLION_WIDTH: f64 = 0.05;
 const MODULE: f64 = 1.5;
 
@@ -205,9 +208,10 @@ pub fn grid(
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
 /// a frame at each mullion and the glass in each bay between them. The frame lies behind the glass
-/// on the side `alignment` gives: `Left` on the positive side of the line (its left, as the line
-/// runs from `start` to `end`), `Right` on the negative side, `Centre` either side. The mullions divide the line into bays of about the module, as OPO
-/// divides a run.
+/// on the inside, and `alignment` sets where the glass lies: `Left` puts the drawn
+/// line on the outer face, so the glass and frame lie on the left of the line as it runs from
+/// `start` to `end`; `Right` puts it on the inner face, and `Centre` in the middle of the glass.
+/// The mullions divide the line into bays of about the module, as OPO divides a run.
 ///
 /// # Errors
 ///
@@ -241,12 +245,18 @@ pub fn plan_lines(
     // A leaning wall moves at the cut height: its base is fixed, and the top leans towards the front,
     // which is the side opposite the left normal of the line, so the lean moves the plan that way.
     let lean = -to_doc(PLAN_CUT_MM / MM) * number(LEAN, 0.0).to_radians().tan();
-    let glass = to_doc(number("glass_plane_offset", 0.0)) + lean;
-    let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
-        Some("Left") => (glass, glass + depth),
-        Some("Right") => (glass - depth, glass),
-        _ => (glass - depth / 2.0, glass + depth / 2.0),
+    // OPO's stick puts the glass centre at its shift from the drawn line, `outer` half a glass
+    // thickness to the outside, `inner` half to the inside, and `glass_plane_offset` further out,
+    // where the outside is the side opposite the left normal. The mullion frame lies behind the
+    // glass, on the inside, whatever the alignment; so the same rule places the plan and the solids.
+    let half_glass = to_doc(GLASS_THICKNESS / 2.0);
+    let shift = match values.get(ALIGNMENT).and_then(Value::as_str) {
+        Some("Left") => half_glass,
+        Some("Right") => -half_glass,
+        _ => 0.0,
     };
+    let glass = shift - to_doc(number("glass_plane_offset", 0.0)) + lean;
+    let (back, front) = (glass + half_glass, glass + half_glass + depth);
     let counted = values.get("columns_mode").and_then(Value::as_str) == Some("count");
     let bays = if counted {
         number("columns_count", 1.0).max(1.0)
