@@ -290,7 +290,8 @@ mod plan_mark_tests {
             scale: Some(0.02),
             look: None,
             display: None,
-        })
+        });
+        doc.saved_view("Plan").unwrap().id
     }
 
     #[test]
@@ -362,7 +363,8 @@ mod copy_view_tests {
             "scale": 0.02,
         }))
         .unwrap();
-        doc.save_view(view)
+        doc.save_view(view);
+        doc.saved_view(name).unwrap().id
     }
 
     #[test]
