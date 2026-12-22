@@ -121,15 +121,20 @@ impl Curva {
                 anchor: egui::Align2::LEFT_BOTTOM,
             });
         }
-        // The thickness is read only: a click on it is for the style, in Properties.
+        // The thickness is not typed: a wall that follows a style takes it from the style. A click
+        // on it brings Properties forward, where the style is chosen.
         if let Some(thickness) = thickness {
-            painter.text(
+            let galley = painter.text(
                 end + egui::vec2(0.0, 8.0),
                 egui::Align2::LEFT_TOP,
                 format!("Thickness {thickness:.0} mm"),
                 font.clone(),
                 colour,
             );
+            let id = ui.id().with(("wall thickness", wall_id));
+            if ui.interact(galley, id, egui::Sense::click()).clicked() {
+                self.show_piece(crate::layout::Piece::Properties);
+            }
         }
 
         for label in labels {
