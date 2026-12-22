@@ -8,7 +8,9 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::curtain_walls::{self, ALIGNMENT, CURTAIN_TYPE, HEIGHT};
+use curva_architecture::curtain_walls::{
+    self, ALIGNMENT, Anchor, Bays, CURTAIN_TYPE, HEIGHT, Rows,
+};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
@@ -17,9 +19,21 @@ use curva_kernel::Point;
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 
-/// The spacing of the mullions along the wall, and the row height up it, as the options name them.
+/// The mullion spacing along the wall, and the row height up it, as the options name them: a module
+/// (`Across`), or a count or a size from an anchor, for the columns (`ColumnsBy`) and the rows
+/// (`RowsBy`, with `Up` the row height).
 const ACROSS: &str = "Across";
 const UP: &str = "Up";
+const COLUMNS_BY: &str = "ColumnsBy";
+const COLUMN_COUNT: &str = "ColumnCount";
+const COLUMN_SIZE: &str = "ColumnSize";
+const COLUMNS_FROM: &str = "ColumnsFrom";
+const ROWS_BY: &str = "RowsBy";
+const ROW_COUNT: &str = "RowCount";
+const ROWS_FROM: &str = "RowsFrom";
+
+/// The anchors of a size grid, as the options list them.
+const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
 
 /// The recipe.
 #[derive(Default)]
@@ -31,21 +45,51 @@ impl Recipe for CurtainWall {
         OptionDef::distance(HEIGHT, curtain_walls::DEFAULT_HEIGHT, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::name(COLUMNS_BY, "Module"),
         OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
+        OptionDef::number(COLUMN_COUNT, 3.0),
+        OptionDef::distance(COLUMN_SIZE, curtain_walls::DEFAULT_ACROSS, false),
+        OptionDef::name(COLUMNS_FROM, "Start"),
+        OptionDef::name(ROWS_BY, "Size"),
         OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
+        OptionDef::number(ROW_COUNT, 3.0),
+        OptionDef::name(ROWS_FROM, "Start"),
         OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == ALIGNMENT).then(|| ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect())
+        let words: &[&str] = if option == ALIGNMENT {
+            &ALIGNMENTS
+        } else if option == COLUMNS_BY {
+            &["Module", "Count", "Size"]
+        } else if option == ROWS_BY {
+            &["Count", "Size"]
+        } else if option == COLUMNS_FROM || option == ROWS_FROM {
+            &ANCHORS
+        } else {
+            return None;
+        };
+        Some(words.iter().map(|w| (*w).to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
-            *last = last
-                .clone()
-                .offering(&[HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, "Undo"]);
+            *last = last.clone().offering(&[
+                HEIGHT,
+                ALIGNMENT,
+                OFFSET,
+                COLUMNS_BY,
+                ACROSS,
+                COLUMN_COUNT,
+                COLUMN_SIZE,
+                COLUMNS_FROM,
+                ROWS_BY,
+                UP,
+                ROW_COUNT,
+                ROWS_FROM,
+                "Undo",
+            ]);
         }
         steps
     }
@@ -88,16 +132,53 @@ impl Recipe for CurtainWall {
     }
 }
 
-/// The settings the options ask for: the alignment, the glass offset, the height and the mullion
-/// spacing across and up, in millimetres.
+/// The settings the options ask for: the alignment, the glass offset, the height, and how the
+/// columns and the rows divide the wall, in millimetres.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
-        cx.number(ACROSS) * unit,
-        cx.number(UP) * unit,
+        columns(cx, unit),
+        rows(cx, unit),
     )
+}
+
+/// The columns the options ask for: a module, a count, or a size from an anchor.
+fn columns(cx: &Context<'_>, unit: f64) -> Bays {
+    match cx.name(COLUMNS_BY).as_str() {
+        "Count" => Bays::Count(count(cx, COLUMN_COUNT)),
+        "Size" => Bays::Size {
+            size: cx.number(COLUMN_SIZE) * unit,
+            from: anchor(&cx.name(COLUMNS_FROM)),
+        },
+        _ => Bays::Module(cx.number(ACROSS) * unit),
+    }
+}
+
+/// The rows the options ask for: a count, or a height from an anchor.
+fn rows(cx: &Context<'_>, unit: f64) -> Rows {
+    match cx.name(ROWS_BY).as_str() {
+        "Count" => Rows::Count(count(cx, ROW_COUNT)),
+        _ => Rows::Size {
+            size: cx.number(UP) * unit,
+            from: anchor(&cx.name(ROWS_FROM)),
+        },
+    }
+}
+
+/// A whole number of bays or rows, from 1 to 40 (as OPO allows).
+fn count(cx: &Context<'_>, name: &str) -> u32 {
+    cx.number(name).round().clamp(1.0, 40.0) as u32
+}
+
+/// The anchor an option names.
+fn anchor(name: &str) -> Anchor {
+    match name {
+        "Centre" => Anchor::Centre,
+        "End" => Anchor::End,
+        _ => Anchor::Start,
+    }
 }
 
 #[cfg(test)]
@@ -126,6 +207,26 @@ mod tests {
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].opo_type, CURTAIN_TYPE);
         assert_eq!(made[0].inputs[PATH].len(), 2);
+    }
+
+    #[test]
+    fn a_count_of_columns_is_written_to_the_wall() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "curtainwall",
+                "0,0",
+                "6000,0",
+                "ColumnsBy=Count",
+                "ColumnCount=4",
+                "",
+            ],
+        );
+        let made = walls(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].values["columns_mode"], "count");
+        assert_eq!(made[0].values["columns_count"].as_u64(), Some(4));
     }
 
     #[test]

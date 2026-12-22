@@ -123,17 +123,60 @@ pub fn line(
         .map_err(failed)
 }
 
+/// Where a size grid of bays or rows starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anchor {
+    /// From the first point, or the bottom.
+    Start,
+    /// From the middle, so the grid is even about it.
+    Centre,
+    /// From the last point, or the top.
+    End,
+}
+
+impl Anchor {
+    /// The name OPO's stick gives the anchor.
+    #[must_use]
+    pub fn opo(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Centre => "center",
+            Self::End => "end",
+        }
+    }
+}
+
+/// How the mullions divide a run into bays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bays {
+    /// Bays of about this many millimetres (the module).
+    Module(f64),
+    /// This many bays in each run.
+    Count(u32),
+    /// Bays of this many millimetres, the grid starting at the anchor.
+    Size { size: f64, from: Anchor },
+}
+
+/// How the transoms divide the wall up its height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rows {
+    /// This many rows up the wall.
+    Count(u32),
+    /// Rows of this many millimetres, the grid starting at the anchor.
+    Size { size: f64, from: Anchor },
+}
+
 /// The settings of a curtain wall: the glass plane and its offset as OPO gives them, the height and
-/// alignment Curva keeps, and the spacing of the mullions across (`across_mm`, the module the bays
-/// divide into) and up (`up_mm`, the row height between transoms). The wall lies on the drawn line
-/// as `alignment` says: `Left` puts the drawn line on the outer face, `Right` on the inner face,
-/// `Centre` in the middle. `offset_mm` moves the glass from the drawn line.
+/// alignment Curva keeps, and how the mullions (`columns`) and the transoms (`rows`) divide the wall.
+/// The wall lies on the drawn line as `alignment` says: `Left` puts the drawn line on the outer
+/// face, `Right` on the inner face, `Centre` in the middle. `offset_mm` moves the glass from the
+/// drawn line.
 pub fn settings(
     alignment: &str,
     offset_mm: f64,
     height_mm: f64,
-    across_mm: f64,
-    up_mm: f64,
+    columns: Bays,
+    rows: Rows,
 ) -> Map<String, Value> {
     let plane = match alignment {
         "Left" => "outer",
@@ -143,13 +186,82 @@ pub fn settings(
     let mut values = Map::new();
     values.insert("glass_plane".to_owned(), json!(plane));
     values.insert("glass_plane_offset".to_owned(), json!(offset_mm / MM));
-    values.insert("columns_mode".to_owned(), json!("module"));
-    values.insert("module".to_owned(), json!(across_mm / MM));
-    values.insert("rows_mode".to_owned(), json!("size"));
-    values.insert("row_size".to_owned(), json!(up_mm / MM));
+    match columns {
+        Bays::Module(module) => {
+            values.insert("columns_mode".to_owned(), json!("module"));
+            values.insert("module".to_owned(), json!(module / MM));
+        }
+        Bays::Count(count) => {
+            values.insert("columns_mode".to_owned(), json!("count"));
+            values.insert("columns_count".to_owned(), json!(count));
+        }
+        Bays::Size { size, from } => {
+            values.insert("columns_mode".to_owned(), json!("size"));
+            values.insert("column_size".to_owned(), json!(size / MM));
+            values.insert("columns_anchor".to_owned(), json!(from.opo()));
+        }
+    }
+    match rows {
+        Rows::Count(count) => {
+            values.insert("rows_mode".to_owned(), json!("count"));
+            values.insert("rows_count".to_owned(), json!(count));
+        }
+        Rows::Size { size, from } => {
+            values.insert("rows_mode".to_owned(), json!("size"));
+            values.insert("row_size".to_owned(), json!(size / MM));
+            values.insert("rows_anchor".to_owned(), json!(from.opo()));
+        }
+    }
     values.insert(HEIGHT.to_owned(), json!(height_mm));
     values.insert(ALIGNMENT.to_owned(), json!(alignment));
     values
+}
+
+/// Where the mullions stand along a run of `length` from its start, the two ends included, in the
+/// document's units: as OPO divides the run by the columns' mode (`columns_mode`, with its count,
+/// its size and anchor, or its module). `to_doc` takes metres to the document's units.
+fn stations(length: f64, values: &Map<String, Value>, to_doc: &dyn Fn(f64) -> f64) -> Vec<f64> {
+    const EPS: f64 = 1e-9;
+    let number =
+        |key: &str, default: f64| values.get(key).and_then(Value::as_f64).unwrap_or(default);
+    let mut inner: Vec<f64> = match values.get("columns_mode").and_then(Value::as_str) {
+        Some("count") => {
+            let bays = number("columns_count", 3.0).round().max(1.0);
+            (1..bays as usize)
+                .map(|i| i as f64 * length / bays)
+                .collect()
+        }
+        Some("size") => {
+            let size = to_doc(number("column_size", MODULE)).max(f64::EPSILON);
+            let count = (length / size).ceil() as i64 + 1;
+            let from = values
+                .get("columns_anchor")
+                .and_then(Value::as_str)
+                .unwrap_or("start");
+            match from {
+                "center" => {
+                    let mid = length / 2.0;
+                    (-count..=count).map(|m| mid + m as f64 * size).collect()
+                }
+                "end" => (0..=count).map(|m| length - m as f64 * size).collect(),
+                _ => (0..=count).map(|m| m as f64 * size).collect(),
+            }
+        }
+        _ => {
+            let module = to_doc(number("module", MODULE)).max(f64::EPSILON);
+            let bays = (length / module).round().max(1.0);
+            (1..bays as usize)
+                .map(|i| i as f64 * length / bays)
+                .collect()
+        }
+    };
+    inner.retain(|s| *s > EPS && *s < length - EPS);
+    inner.sort_by(f64::total_cmp);
+    inner.dedup_by(|a, b| (*a - *b).abs() <= EPS);
+    let mut out = vec![0.0];
+    out.extend(inner);
+    out.push(length);
+    out
 }
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
@@ -186,18 +298,15 @@ pub fn plan_lines(
     };
     let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
     let width = to_doc(number("mullion_width", MULLION_WIDTH));
-    let module = to_doc(number("module", MODULE)).max(f64::EPSILON);
     let glass = to_doc(number("glass_plane_offset", 0.0));
     let (back, front) = match values.get(ALIGNMENT).and_then(Value::as_str) {
         Some("Left") => (glass - depth, glass),
         Some("Right") => (glass, glass + depth),
         _ => (glass - depth / 2.0, glass + depth / 2.0),
     };
-    let bays = (length / module).round().max(1.0);
-    let bay = length / bays;
+    let stations = stations(length, values, &to_doc);
     let mut curves = Vec::new();
-    for i in 0..=bays as usize {
-        let station = i as f64 * bay;
+    for &station in &stations {
         let (a, b) = (station - width / 2.0, station + width / 2.0);
         let outline = vec![at(a, back), at(b, back), at(b, front), at(a, front)];
         curves.push(plan_curve(
@@ -205,9 +314,9 @@ pub fn plan_lines(
             "frame",
         ));
     }
-    for i in 0..bays as usize {
-        let a = i as f64 * bay + width / 2.0;
-        let b = (i + 1) as f64 * bay - width / 2.0;
+    for pair in stations.windows(2) {
+        let a = pair[0] + width / 2.0;
+        let b = pair[1] - width / 2.0;
         if b > a {
             let glass_line = Curve::line(at(a, glass), at(b, glass)).map_err(failed)?;
             curves.push(plan_curve(glass_line, "glass"));
@@ -335,7 +444,7 @@ mod tests {
 
     #[test]
     fn a_6_m_line_at_1500_across_is_four_bays_of_frame_and_glass() {
-        let values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+        let values = settings("Centre", 0.0, 2700.0, Bays::Module(1500.0), rows());
         let plan =
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Five frames (four bays and two ends, each mullion once) and four glass lines.
@@ -369,7 +478,7 @@ mod tests {
             ("Left", 40.0),
             ("Right", -30.0),
         ] {
-            let values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
+            let values = settings(alignment, offset, 2700.0, Bays::Module(1500.0), rows());
             let solids = solids(start, end, &values, 1.0).expect("the solids");
             let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
             // The solids cut at mid height, in the same plane the plan is drawn in.
@@ -400,10 +509,63 @@ mod tests {
 
     #[test]
     fn spacing_across_sets_the_bays_of_the_plan() {
-        let values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
+        let values = settings("Left", 0.0, 2700.0, Bays::Module(3000.0), rows());
         let plan =
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Two bays: three frames and two glass lines.
         assert_eq!(plan.len(), 5);
+    }
+
+    /// The transoms of the tests: rows of 1200 mm from the bottom.
+    fn rows() -> Rows {
+        Rows::Size {
+            size: 1200.0,
+            from: Anchor::Start,
+        }
+    }
+
+    /// The frames and the glass lines of a 6 m run, with the columns `columns`.
+    fn frames_and_glass(columns: Bays) -> (usize, usize) {
+        let values = settings("Left", 0.0, 2700.0, columns, rows());
+        let plan =
+            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
+        let count = |category: &str| plan.iter().filter(|c| c.category == category).count();
+        (count("frame"), count("glass"))
+    }
+
+    #[test]
+    fn a_count_of_bays_divides_the_run_evenly() {
+        // Three bays: four frames and three glass lines.
+        assert_eq!(frames_and_glass(Bays::Count(3)), (4, 3));
+    }
+
+    #[test]
+    fn a_size_from_the_start_leaves_the_last_bay_short() {
+        // Stations 0, 1300, 2600, 3900, 5200 and 6000.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::Start,
+        };
+        assert_eq!(frames_and_glass(size), (6, 5));
+    }
+
+    #[test]
+    fn a_size_from_the_centre_is_even_about_the_middle() {
+        // Stations 0, 400, 1700, 3000, 4300, 5600 and 6000: the middle one at 3000.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::Centre,
+        };
+        assert_eq!(frames_and_glass(size), (7, 6));
+    }
+
+    #[test]
+    fn a_size_from_the_end_is_even_about_the_end() {
+        // Stations 0, 800, 2100, 3400, 4700 and 6000.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::End,
+        };
+        assert_eq!(frames_and_glass(size), (6, 5));
     }
 }
