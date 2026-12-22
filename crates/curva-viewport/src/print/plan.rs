@@ -10,7 +10,8 @@ use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode};
 use curva_document::{Object, Shape, State};
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
+use std::collections::{HashMap, HashSet};
 
 use super::{Placing, PrintColour, Style};
 use crate::page_hatch::{OpoHatch, OpoLine, OpoScale, colour_of, pattern_of, sheet_scale};
@@ -64,20 +65,7 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             Some(Shape::Curve(placed)) => Some(placed),
             _ => None,
         };
-    let outlines = medium.hatches.iter().flat_map(|region| region.loops.iter());
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in medium
-        .curves
-        .iter()
-        .map(|line| &line.curve)
-        .chain(outlines)
-        .filter_map(place)
-    {
-        if !lines.contains(&curve) {
-            lines.push(curve);
-        }
-    }
-    let regions = medium
+    let regions: Vec<PlanHatch> = medium
         .hatches
         .iter()
         .map(|region| {
@@ -88,7 +76,129 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
+    // Each region's outline, sampled, so that an edge two regions of one material share can be
+    // left out of both: the two then read as one region, with no line through their joint.
+    let samples: Vec<Vec<Option<Vec<Point>>>> = regions
+        .iter()
+        .map(|region| region.loops.iter().map(|outline| outline.sample().ok()).collect())
+        .collect();
+    let groups: Vec<(&str, Vec<Vec<Point>>)> = regions
+        .iter()
+        .zip(&samples)
+        .map(|(region, samples)| {
+            let loops = samples.iter().flatten().cloned().collect();
+            (region.hatch.material.as_str(), loops)
+        })
+        .collect();
+    let shared = shared_edges(&groups);
+    let mut lines: Vec<Curve> = Vec::new();
+    for curve in medium
+        .curves
+        .iter()
+        .map(|line| &line.curve)
+        .filter_map(place)
+    {
+        push_line(&mut lines, curve);
+    }
+    for (region, samples) in regions.iter().zip(&samples) {
+        let material = region.hatch.material.as_str();
+        for (outline, points) in region.loops.iter().zip(samples) {
+            let runs = points
+                .as_ref()
+                .and_then(|points| open_runs(points, material, &shared));
+            match runs {
+                None => push_line(&mut lines, outline.clone()),
+                Some(runs) => {
+                    for run in runs {
+                        if let Ok(curve) = Curve::polyline(run, false) {
+                            push_line(&mut lines, curve);
+                        }
+                    }
+                }
+            }
+        }
+    }
     Some(Placed { lines, regions })
+}
+
+/// Adds `curve` to `lines` unless it is there already.
+fn push_line(lines: &mut Vec<Curve>, curve: Curve) {
+    if !lines.contains(&curve) {
+        lines.push(curve);
+    }
+}
+
+/// An edge of an outline, its two ends quantised to a micrometre and sorted, so the same edge read
+/// from either side of a wall has the same key.
+type EdgeKey = ([i64; 3], [i64; 3]);
+
+fn edge_key(a: Point, b: Point) -> EdgeKey {
+    let quantise = |p: Point| p.map(|v| (v * 1.0e6).round() as i64);
+    let (a, b) = (quantise(a), quantise(b));
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// The edges of a closed loop of points, each as its two ends; a zero-length edge is left out.
+fn edges_of(points: &[Point]) -> Vec<(Point, Point)> {
+    let mut edges = Vec::new();
+    for i in 0..points.len() {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        if a != b {
+            edges.push((a, b));
+        }
+    }
+    edges
+}
+
+/// The edges that two regions of one material share, by material and edge. `groups` holds each
+/// region's material and its loops as points. An edge of one region only is not shared.
+fn shared_edges(groups: &[(&str, Vec<Vec<Point>>)]) -> HashSet<(String, EdgeKey)> {
+    let mut count: HashMap<(String, EdgeKey), usize> = HashMap::new();
+    for (material, loops) in groups {
+        let mut here: HashSet<EdgeKey> = HashSet::new();
+        for points in loops {
+            for (a, b) in edges_of(points) {
+                here.insert(edge_key(a, b));
+            }
+        }
+        for key in here {
+            *count.entry(((*material).to_owned(), key)).or_insert(0) += 1;
+        }
+    }
+    count
+        .into_iter()
+        .filter(|(_, n)| *n > 1)
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// The runs of an outline's points, with the edges shared with another region of its material
+/// left out. `None` when the outline shares no edge: it is then drawn whole.
+fn open_runs(
+    points: &[Point],
+    material: &str,
+    shared: &HashSet<(String, EdgeKey)>,
+) -> Option<Vec<Vec<Point>>> {
+    let is_shared = |a: Point, b: Point| shared.contains(&(material.to_owned(), edge_key(a, b)));
+    let edges = edges_of(points);
+    if !edges.iter().any(|(a, b)| is_shared(*a, *b)) {
+        return None;
+    }
+    let mut runs: Vec<Vec<Point>> = Vec::new();
+    for (a, b) in edges {
+        if is_shared(a, b) {
+            continue;
+        }
+        let continues = runs.last().and_then(|run| run.last()) == Some(&a);
+        if continues {
+            if let Some(run) = runs.last_mut() {
+                run.push(b);
+            }
+        } else {
+            runs.push(vec![a, b]);
+        }
+    }
+    Some(runs)
 }
 
 /// The plan data of an object's built copy, if it has any.
@@ -239,3 +349,39 @@ fn opo_line(family: &LineFamily) -> OpoLine {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod joins {
+    use super::*;
+
+    fn square(x0: f64) -> Vec<Point> {
+        vec![
+            [x0, 0.0, 0.0],
+            [x0 + 1.0, 0.0, 0.0],
+            [x0 + 1.0, 1.0, 0.0],
+            [x0, 1.0, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_shared_edge_of_one_material_is_left_out_of_both_outlines() {
+        let (a, b) = (square(0.0), square(1.0));
+        let groups = [("brick", vec![a.clone()]), ("brick", vec![b.clone()])];
+        let shared = shared_edges(&groups);
+        // The right side of the first square, from (1,0) to (1,1), is the second square's left.
+        let runs = open_runs(&a, "brick", &shared).expect("a shared edge");
+        assert_eq!(runs.len(), 2);
+        assert!(!runs.iter().any(|run| run
+            .windows(2)
+            .any(|w| w[0] == [1.0, 0.0, 0.0] && w[1] == [1.0, 1.0, 0.0])));
+        assert!(open_runs(&b, "brick", &shared).is_some());
+    }
+
+    #[test]
+    fn different_materials_keep_their_shared_edge() {
+        let groups = [("brick", vec![square(0.0)]), ("concrete", vec![square(1.0)])];
+        let shared = shared_edges(&groups);
+        assert!(shared.is_empty());
+        assert!(open_runs(&square(0.0), "brick", &shared).is_none());
+    }
+}
