@@ -14,6 +14,7 @@ workspace = true
 curva-architecture = { path = "../curva-architecture" }
 curva-commands = { path = "../curva-commands" }
 curva-document = { path = "../curva-document" }
+curva-dxf = { path = "../curva-dxf" }
 curva-formats = { path = "../curva-formats" }
 curva-kernel = { path = "../curva-kernel" }
 curva-mcp = { path = "../curva-mcp" }
