@@ -9,6 +9,21 @@ use curva_document::Shape;
 #[derive(Default)]
 pub struct DupFaceBorder;
 
+/// The closed outlines of face `face` of `body` as curves, holes included: the face's naked edges,
+/// joined. Shared with `Slab`'s surface mode.
+pub(crate) fn face_outlines(
+    body: &curva_kernel::Body,
+    face: usize,
+) -> Result<Vec<curva_kernel::Curve>, curva_kernel::KernelError> {
+    let lone = body.faces_only(&[face])?;
+    let curves = lone
+        .naked_edges()?
+        .into_iter()
+        .map(|e| lone.edge_curve(e))
+        .collect::<Result<Vec<_>, _>>()?;
+    curva_kernel::join_all(&curves)
+}
+
 impl Recipe for DupFaceBorder {
     const NAME: &'static str = "dupfaceborder";
 
@@ -27,15 +42,7 @@ impl Recipe for DupFaceBorder {
             };
             let fail =
                 |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
-            let lone = body.faces_only(&[*face]).map_err(fail)?;
-            let curves = lone
-                .naked_edges()
-                .map_err(fail)?
-                .into_iter()
-                .map(|e| lone.edge_curve(e))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(fail)?;
-            for curve in curva_kernel::join_all(&curves).map_err(fail)? {
+            for curve in face_outlines(&body, *face).map_err(fail)? {
                 made.derived.push(Derived {
                     shape: Shape::Curve(curve),
                     from: *id,

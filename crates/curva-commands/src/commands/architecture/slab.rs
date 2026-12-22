@@ -1,21 +1,27 @@
 //! `Slab` (spec `docs/specs/slabs.md`): click the corners of the outline and press Enter, or choose
-//! `Curves` and pick closed polylines, where one inside another is a hole. The preview is the real
-//! slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face that
-//! sits there.
+//! `Curves` and pick closed polylines, where one inside another is a hole, or choose `Surface` and
+//! pick a flat surface or the flat face of a solid, whose inner loops are openings. The preview is
+//! the real slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face
+//! that sits there.
 
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
+use crate::commands::bodies_of;
 use crate::commands::nurbs::curves::rectangle::from_side;
+use crate::commands::nurbs::surfaces::dup_face_border::face_outlines;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
-use curva_kernel::{Curve, Point};
+use curva_kernel::{Body, Curve, KernelError, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const SURFACE: &str = "Surface";
+/// How far from one plane a face may lie and still be flat, in the document's units.
+const FLAT_TOLERANCE: f64 = 0.01;
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -40,6 +46,7 @@ impl Recipe for Slab {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
+        OptionDef::mode(SURFACE),
         OptionDef::undo(),
     ];
 
@@ -55,6 +62,9 @@ impl Recipe for Slab {
                     .offering(&[OFFSET, REFERENCE]),
             ];
         }
+        if cx.mode == Some(SURFACE) {
+            return vec![StepDef::faces("prompt.slab.surface").offering(&[OFFSET, REFERENCE])];
+        }
         let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[OFFSET, REFERENCE, CURVES]
@@ -68,6 +78,10 @@ impl Recipe for Slab {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(SURFACE) {
+            // The slab keeps the surface's own height: the surface's level is not imposed on it.
+            return made_at(cx, surface_floors(cx)?, false);
+        }
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
         } else {
@@ -92,13 +106,19 @@ impl Recipe for Slab {
 }
 
 /// The slabs of these floors, drawn on the current level, with the settings the options give.
-fn made(cx: &Context<'_>, mut floors: Vec<Floor>) -> Result<Made, Message> {
+fn made(cx: &Context<'_>, floors: Vec<Floor>) -> Result<Made, Message> {
+    made_at(cx, floors, true)
+}
+
+/// The slabs of these floors with the settings the options give. `levelled`: the outlines are
+/// drawn at the current level's height; otherwise they keep the heights they came with.
+fn made_at(cx: &Context<'_>, mut floors: Vec<Floor>, levelled: bool) -> Result<Made, Message> {
     if floors.is_empty() {
         return Ok(Made::default());
     }
     // Slabs are drawn on the current level, at its height.
     let level = cx.doc.state().levels.current();
-    if let Some(level) = level {
+    if let (Some(level), true) = (level, levelled) {
         let points = floors.iter_mut().flat_map(|floor| {
             floor
                 .outline
@@ -133,6 +153,68 @@ fn made(cx: &Context<'_>, mut floors: Vec<Floor>) -> Result<Made, Message> {
         message: (!cx.previewing).then(|| Message::new("done.slab")),
         ..Made::default()
     })
+}
+
+/// The floors of the picked surfaces: each flat, horizontal face gives one floor, its largest closed
+/// outline the slab's outline and the others its openings. A surface that is curved, or that slopes,
+/// is refused with a sentence.
+fn surface_floors(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let Some(Value::Faces(picked)) = cx.values.first() else {
+        return Ok(Vec::new());
+    };
+    let mut floors = Vec::new();
+    for (id, face) in picked {
+        let Some((_, body)) = bodies_of(cx.doc, &[*id]).into_iter().next() else {
+            continue;
+        };
+        let fail = |e: KernelError| Message::with("error.geometry", vec![e.to_string()]);
+        if !body.face_is_planar(*face, FLAT_TOLERANCE).map_err(fail)? {
+            return Err(Message::new("error.slab.not_flat"));
+        }
+        if !is_horizontal(&body, *face).map_err(fail)? {
+            return Err(Message::new("error.slab.not_horizontal"));
+        }
+        let mut loops = Vec::new();
+        for curve in face_outlines(&body, *face).map_err(fail)? {
+            loops.push(closed_loop(curve.sample().map_err(fail)?));
+        }
+        let Some(largest) =
+            (0..loops.len()).max_by(|&i, &j| plan_area(&loops[i]).total_cmp(&plan_area(&loops[j])))
+        else {
+            return Err(Message::new("error.slab.no_outline"));
+        };
+        let outline = loops.remove(largest);
+        floors.push(Floor {
+            outline,
+            holes: loops,
+        });
+    }
+    Ok(floors)
+}
+
+/// Whether the face's normal points straight up or down.
+fn is_horizontal(body: &Body, face: usize) -> Result<bool, KernelError> {
+    let normal = body.face_normal_near(face, body.centroid()?)?;
+    let length = normal.iter().map(|c| c * c).sum::<f64>().sqrt();
+    Ok(length > f64::EPSILON && normal[2].abs() >= length * (1.0 - 1e-6))
+}
+
+/// The loop without its closing point, which a closed curve's samples repeat.
+fn closed_loop(mut points: Vec<Point>) -> Vec<Point> {
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    points
+}
+
+/// The area of a closed loop seen from above, by the shoelace formula.
+fn plan_area(points: &[Point]) -> f64 {
+    let twice: f64 = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum();
+    twice.abs() / 2.0
 }
 
 /// `SlabRectangle`: two opposite corners make a slab on the rectangle between them, on the current
@@ -302,9 +384,11 @@ fn contains(ring: &[Point], p: Point) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::is_horizontal;
     use crate::commands::run;
     use curva_document::Document;
     use curva_document::opo::OpoObject;
+    use curva_kernel::Body;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
@@ -415,6 +499,38 @@ mod tests {
         assert_eq!(boundary.len(), 4);
         assert!(boundary.contains(&[0.0, 0.0, 0.0]));
         assert!(boundary.contains(&[6000.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_flat_top_face_makes_a_slab_at_its_own_height() {
+        let mut doc = Document::default();
+        let block = Body::cuboid([0.0; 3], [2000.0, 3000.0, 1000.0]).unwrap();
+        let top = (0..block.face_count().unwrap())
+            .find(|&f| {
+                let centre = block.centroid().unwrap();
+                is_horizontal(&block, f).unwrap()
+                    && block.face_normal_near(f, centre).unwrap()[2] > 0.0
+            })
+            .unwrap();
+        let cube = doc.add_body(block);
+        doc.select_faces(&[(cube, top)]);
+        run(&mut doc, &["slab", "Surface", ""]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        assert!(
+            slabs[0].inputs["boundary"]
+                .iter()
+                .all(|p| (p[2] - 1000.0).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn a_curved_face_makes_no_slab() {
+        let mut doc = Document::default();
+        let ball = doc.add_body(Body::sphere([0.0; 3], 1000.0).unwrap());
+        doc.select_faces(&[(ball, 0)]);
+        run(&mut doc, &["slab", "Surface", ""]);
+        assert!(slabs(&doc).is_empty());
     }
 
     #[test]
