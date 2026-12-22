@@ -149,20 +149,72 @@ impl Command for Furniture {
         }
     }
 
-    /// While the base is asked for, the chosen objects' outline with its middle at the pointer.
-    /// While the turn is asked for, the outline turned about the base, and the line from the base
-    /// point to the pointer, which is the direction the furniture will face. A library piece has
-    /// no objects to outline, so only the line shows for it.
+    /// While the base is asked for, the chosen objects' outline with its middle at the pointer, or
+    /// a library piece's box there. While the turn is asked for, the outline (or the box) turned
+    /// about the base, and the line from the base point to the pointer, which is the direction the
+    /// furniture will face.
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
         let Some(at) = live.cursor else {
             return Vec::new();
         };
-        match &self.stage {
-            Stage::Base(ids) => base_outline(doc, ids, at),
-            Stage::Turn(ids, base) => turn_outline(doc, ids, *base, at),
+        match (&self.stage, self.library) {
+            (Stage::Base(ids), Some(key)) if ids.is_empty() => piece_box_at(doc, key, at, None),
+            (Stage::Turn(ids, base), Some(key)) if ids.is_empty() => {
+                piece_box_at(doc, key, *base, Some(at))
+            }
+            (Stage::Base(ids), _) => base_outline(doc, ids, at),
+            (Stage::Turn(ids, base), _) => turn_outline(doc, ids, *base, at),
             _ => Vec::new(),
         }
     }
+}
+
+/// The box of library piece `key` at its default sizes, from its base point at the origin, as its
+/// four corners in plan; None when the type cannot be made.
+fn piece_box(doc: &Document, key: &str) -> Option<[Point; 4]> {
+    let unit = doc.state().unit.millimetres();
+    let bodies = curva_architecture::furniture::solids_of(key, &Default::default(), unit).ok()?;
+    let (low, high) =
+        bodies
+            .iter()
+            .filter_map(|body| body.bounds().ok())
+            .reduce(|(lo, hi), (a, b)| {
+                (
+                    std::array::from_fn(|i| lo[i].min(a[i])),
+                    std::array::from_fn(|i| hi[i].max(b[i])),
+                )
+            })?;
+    Some([
+        [low[0], low[1], 0.0],
+        [high[0], low[1], 0.0],
+        [high[0], high[1], 0.0],
+        [low[0], high[1], 0.0],
+    ])
+}
+
+/// A library piece's box for a preview: at `base` alone it is the piece's plan outline there; with
+/// a turn it is turned about `base` to `turn`, as `make_library` turns the piece, with the line to
+/// the pointer.
+fn piece_box_at(doc: &Document, key: &str, base: Point, turn: Option<Point>) -> Vec<Curve> {
+    let Some(corners) = piece_box(doc, key) else {
+        return Vec::new();
+    };
+    let placed: Vec<Point> = corners
+        .iter()
+        .map(|c| [base[0] + c[0], base[1] + c[1], base[2] + c[2]])
+        .collect();
+    let Some(at) = turn else {
+        return Curve::polyline(placed, true).ok().into_iter().collect();
+    };
+    let angle = (at[1] - base[1]).atan2(at[0] - base[0]);
+    let turned = Similarity::rotation(base, [0.0, 0.0, 1.0], angle);
+    let mut shown: Vec<Curve> = Curve::polyline(placed, true)
+        .ok()
+        .map(|outline| outline.mapped(&turned))
+        .into_iter()
+        .collect();
+    shown.extend(Curve::line(base, at).ok());
+    shown
 }
 
 impl Furniture {
@@ -264,5 +316,28 @@ mod tests {
     fn no_objects_make_no_furniture() {
         let mut doc = Document::default();
         assert!(!make(&mut doc, &[], [0.0; 3], [1.0, 0.0, 0.0]));
+    }
+
+    /// A library piece shows its box at the pointer before its base: the box's first corner, moved
+    /// by the pointer, is one of the points drawn.
+    #[test]
+    fn a_library_piece_shows_its_box_at_the_pointer_before_its_base() {
+        let key =
+            curva_architecture::furniture::key_named(curva_architecture::furniture::names()[0])
+                .expect("a library piece");
+        let doc = Document::default();
+        let corners = piece_box(&doc, key).expect("a box");
+        let shown = piece_box_at(&doc, key, [3.0, 7.0, 0.0], None);
+        assert_eq!(shown.len(), 1);
+        let first = [3.0 + corners[0][0], 7.0 + corners[0][1], 0.0];
+        let drawn: Vec<Point> = shown
+            .iter()
+            .flat_map(|curve| curve.sample().unwrap())
+            .collect();
+        assert!(
+            drawn
+                .iter()
+                .any(|p| (0..3).all(|i| (p[i] - first[i]).abs() < 1e-6))
+        );
     }
 }
