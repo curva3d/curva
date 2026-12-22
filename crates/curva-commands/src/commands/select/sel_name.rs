@@ -46,7 +46,7 @@ impl Command for SelName {
         match answer {
             None => Step::Ask(Request::new("prompt.selname.name", Kind::Path)),
             Some(Answer::Path(name)) => {
-                let open = doc.selectable();
+                let open: std::collections::BTreeSet<u64> = doc.selectable().into_iter().collect();
                 let found: Vec<u64> = doc
                     .state()
                     .objects

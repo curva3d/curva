@@ -187,10 +187,11 @@ pub(crate) fn instances_of(
     doc: &curva_document::Document,
     ids: &[u64],
 ) -> Vec<(u64, curva_document::blocks::Instance)> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        .filter(|object| ids_set.contains(&object.id))
         .filter_map(|object| match &object.shape {
             curva_document::Shape::Instance(instance) => Some((object.id, *instance)),
             _ => None,
@@ -211,10 +212,11 @@ pub(crate) fn bodies_of(
     doc: &curva_document::Document,
     ids: &[u64],
 ) -> Vec<(u64, curva_kernel::Body)> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        .filter(|object| ids_set.contains(&object.id))
         .filter_map(|object| Some((object.id, object.shape.body()?.clone())))
         .collect()
 }
@@ -224,10 +226,11 @@ pub(crate) fn curves_of(
     doc: &curva_document::Document,
     ids: &[u64],
 ) -> Vec<(u64, curva_kernel::Curve)> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        .filter(|object| ids_set.contains(&object.id))
         .filter_map(|object| Some((object.id, object.curve()?.clone())))
         .collect()
 }

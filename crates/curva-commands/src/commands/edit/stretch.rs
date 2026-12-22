@@ -72,10 +72,11 @@ pub(crate) fn moved_rigidly(
     ids: &[u64],
     map: impl Fn(Point) -> Point,
 ) -> Vec<(u64, Shape)> {
+    let ids_set = curva_document::id_set(ids);
     doc.state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
         .filter_map(|o| {
             let centre = middle(bounds_of(doc, o)?);
             let by = sub(map(centre), centre);

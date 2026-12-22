@@ -25,7 +25,7 @@ impl Command for SelBlockInstanceNamed {
                 if definitions.is_empty() {
                     return Step::Failed(Message::with("error.no_block", vec![name]));
                 }
-                let open = doc.selectable();
+                let open: std::collections::BTreeSet<u64> = doc.selectable().into_iter().collect();
                 let found: Vec<u64> = definitions
                     .iter()
                     .flat_map(|definition| doc.instances_of(*definition))

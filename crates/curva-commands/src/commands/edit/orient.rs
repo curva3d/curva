@@ -221,11 +221,12 @@ fn stretched_objects(
     axis: Point,
     factor: f64,
 ) -> Result<Vec<(u64, Shape)>, KernelError> {
+    let ids_set = curva_document::id_set(ids);
     let axes = [axis; 3];
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        .filter(|object| ids_set.contains(&object.id))
         .map(|object| {
             let shape = stretched_shape(&object.shape, origin, &axes, &[factor, 1.0, 1.0])?;
             Ok((object.id, shape))

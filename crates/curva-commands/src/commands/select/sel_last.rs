@@ -10,7 +10,7 @@ pub struct SelLast;
 
 impl Command for SelLast {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let open = doc.selectable();
+        let open: std::collections::BTreeSet<u64> = doc.selectable().into_iter().collect();
         let found: Vec<u64> = doc
             .last_changed()
             .into_iter()

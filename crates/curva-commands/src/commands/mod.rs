@@ -1347,12 +1347,13 @@ pub(crate) fn changed(
     copy: bool,
     history: impl Fn(u64, &Change) -> Option<curva_document::Recipe>,
 ) -> crate::recipe::Made {
+    let ids_set = curva_document::id_set(ids);
     let objects: Vec<&curva_document::Object> = cx
         .doc
         .state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        .filter(|object| ids_set.contains(&object.id))
         .map(|o| &**o)
         .collect();
     let shown = if cx.previewing {

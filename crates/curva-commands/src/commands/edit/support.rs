@@ -72,13 +72,14 @@ pub(crate) fn deform_all(
     map: &dyn Fn(Point) -> Point,
     done: &'static str,
 ) -> Result<Made, Message> {
+    let ids_set = curva_document::id_set(ids);
     let mut made = Made::default();
     for object in cx
         .doc
         .state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
     {
         let shape = match &object.shape {
             Shape::Curve(c) => Shape::Curve(c.deformed(map).map_err(|e| failed(&e))?),

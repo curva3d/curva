@@ -22,7 +22,7 @@ impl Command for SelLayer {
                 else {
                     return Step::Failed(Message::with("error.no_layer", vec![name]));
                 };
-                let open = doc.selectable();
+                let open: std::collections::BTreeSet<u64> = doc.selectable().into_iter().collect();
                 let found: Vec<u64> = doc
                     .state()
                     .objects
