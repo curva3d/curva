@@ -899,3 +899,5 @@ required check, and pull requests that touch no website files merge without it.
 - The owner has not approved merging. The pull request stays a draft until he does.
 
 - **What, as Rhino 8 describes each object** (curva3d/curva#842): the What text gives no volume, area or length, since Rhino 8 does not show them there, and a circle or an arc gives its start and end. The change is committed locally; its tests run once builds resume.
+
+**Object memory on main's #912 design (check/object-loft-on-main):** a recipe is one record (maker, version, options as data, inputs in order); mirror, offset, mesh and loft are its makers, and a record of an unknown maker or a later version is kept as read and never made. A loft remembers its curves: a deleted curve becomes the loft's own copy; copying a loft with its curves links the copies, copying or pasting it alone gives it its own curves. Opening a file remakes nothing. Properties shows "Made from". Not done: the remaker hook for Revolve, Sweep and Extrude, and Mirror, Offset and Mesh moved onto it.
