@@ -350,48 +350,55 @@ impl Curva {
                 OpeningEdit::SwingFlipped(_) => {}
             }
         }
-        let rest: Vec<(String, String)> = options
-            .iter()
-            .filter(|(name, _)| !matches!(name.as_str(), "Width" | "Height" | "Sill" | "Hinge"))
-            .cloned()
-            .collect();
-        egui::Grid::new("opening insert options").show(ui, |ui| {
-            for (name, value) in rest {
-                ui.label(name.as_str());
-                match name.as_str() {
-                    "Opens" => {
-                        let mut inside = value == "In";
-                        let text = if inside { "In" } else { "Out" };
-                        if crate::ui_kit::toggle(ui, &mut inside, text).changed() {
-                            let word = if inside { "In" } else { "Out" };
-                            answers.push(format!("Opens={word}"));
-                        }
-                    }
-                    "Flip" => {
-                        let mut on = value == "Yes";
-                        let text = if on { "On" } else { "Off" };
-                        if crate::ui_kit::toggle(ui, &mut on, text).changed() {
-                            answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
-                        }
-                    }
-                    "Panels" => {
-                        let mut panels: f64 = value.parse().unwrap_or(1.0);
-                        let drag = egui::DragValue::new(&mut panels)
-                            .range(1.0..=3.0)
-                            .fixed_decimals(0);
-                        if ui.add(drag).changed() {
-                            answers.push(format!("Panels={}", panels as u32));
-                        }
-                    }
-                    _ => {
-                        ui.label(value.as_str());
-                    }
-                }
-                ui.end_row();
-            }
-        });
+        answers.extend(opening_option_grid(ui, &options));
         for answer in answers {
             self.processor.submit_at(&mut self.doc, &answer, None);
         }
     }
+}
+/// The options the shared opening rows do not show, such as Opens, Flip and Panels, in one grid;
+/// their answers, in order.
+fn opening_option_grid(ui: &mut egui::Ui, options: &[(String, String)]) -> Vec<String> {
+    let rest: Vec<(String, String)> = options
+        .iter()
+        .filter(|(name, _)| !matches!(name.as_str(), "Width" | "Height" | "Sill" | "Hinge"))
+        .cloned()
+        .collect();
+    let mut answers: Vec<String> = Vec::new();
+    egui::Grid::new("opening insert options").show(ui, |ui| {
+        for (name, value) in rest {
+            ui.label(name.as_str());
+            match name.as_str() {
+                "Opens" => {
+                    let mut inside = value == "In";
+                    let text = if inside { "In" } else { "Out" };
+                    if crate::ui_kit::toggle(ui, &mut inside, text).changed() {
+                        let word = if inside { "In" } else { "Out" };
+                        answers.push(format!("Opens={word}"));
+                    }
+                }
+                "Flip" => {
+                    let mut on = value == "Yes";
+                    let text = if on { "On" } else { "Off" };
+                    if crate::ui_kit::toggle(ui, &mut on, text).changed() {
+                        answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
+                    }
+                }
+                "Panels" => {
+                    let mut panels: f64 = value.parse().unwrap_or(1.0);
+                    let drag = egui::DragValue::new(&mut panels)
+                        .range(1.0..=3.0)
+                        .fixed_decimals(0);
+                    if ui.add(drag).changed() {
+                        answers.push(format!("Panels={}", panels as u32));
+                    }
+                }
+                _ => {
+                    ui.label(value.as_str());
+                }
+            }
+            ui.end_row();
+        }
+    });
+    answers
 }
