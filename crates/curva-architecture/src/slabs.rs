@@ -162,6 +162,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .map(Shape::Body)
         .collect();
     Ok(Rebuilt {
+        top_line: None,
         object: id,
         key: format!("slab {id}"),
         shapes: Some(shapes),

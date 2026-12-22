@@ -156,6 +156,9 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Makes a wall follow the object above it, with its top line (`WallExtend`), or stops it
+    /// following (`WallUnextend`, both `None`).
+    WallTop(u64, Option<u64>, Option<Vec<curva_kernel::Point>>),
 }
 
 /// A new object made from an existing one, such as an offset.

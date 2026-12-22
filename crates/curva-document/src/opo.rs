@@ -15,6 +15,9 @@ use std::sync::{Arc, OnceLock};
 
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
+/// A wall's top line: points (s, h), s along its path and h above its base, in OPO's metres. A wall
+/// that follows the object above it keeps its last one here, so it stays when that object goes.
+pub const TOP_LINE: &str = "top_line";
 
 /// The input that holds a slab's outline.
 pub const BOUNDARY: &str = "boundary";
@@ -82,6 +85,10 @@ pub struct OpoObject {
     /// For a wall, the level it stands on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<OnLevel>,
+    /// For a wall that follows the object above it (extended up to it), that object, by id. Its
+    /// top line is the input [`TOP_LINE`]; a wall whose object is gone keeps the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<u64>,
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
@@ -103,6 +110,7 @@ impl OpoObject {
             inputs: BTreeMap::new(),
             host: None,
             level: None,
+            follows: None,
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
@@ -176,6 +184,9 @@ pub struct Rebuilt {
     /// The plan data of the copy, when the builder brings it (#987). With `shapes` `None` it is
     /// not used: the copy kept under `key` keeps its own.
     pub plan: Option<crate::plan::PlanData>,
+    /// The wall's top line, when the builder works it out for a wall that follows an object (see
+    /// [`TOP_LINE`]); `None` keeps the one the wall has.
+    pub top_line: Option<Vec<Point>>,
 }
 
 /// Builds OPO objects: given the document and the objects whose built copies are out of date,
@@ -501,6 +512,12 @@ impl Document {
                     None => continue,
                 },
             };
+            // The top line is written before the fingerprint, so the copy built with it is current.
+            if let Some(line) = made.top_line {
+                if let Shape::Opo(o) = &mut Arc::make_mut(&mut self.state.objects[index]).shape {
+                    o.inputs.insert(TOP_LINE.to_owned(), line);
+                }
+            }
             let fingerprint = self.opo_fingerprint(made.object);
             let object = Arc::make_mut(&mut self.state.objects[index]);
             if let Shape::Opo(o) = &mut object.shape {
