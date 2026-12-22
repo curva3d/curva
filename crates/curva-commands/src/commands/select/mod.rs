@@ -26,6 +26,7 @@ pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
+pub(crate) mod sel_openings;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
@@ -132,6 +133,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         sel_block_instance_named::SelBlockInstanceNamed
     ),
+    listed!("SelOpenings", [], false, false, sel_openings::SelOpenings),
 ];
 
 /// The buttons of the Select tab, in order (spec `docs/specs/command-groups.md` §2).
