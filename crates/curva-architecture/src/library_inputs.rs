@@ -7,6 +7,8 @@
 //! Shape, Frame, Glass, Drawing, and More for every other input the object has. Only Shape is
 //! open in Properties; the rest are folded.
 
+use serde_json::{Map, Value, json};
+
 /// The group an input sits in, in the order Properties shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
@@ -231,6 +233,53 @@ pub const WINDOW: &[Input] = &[
     },
 ];
 
+/// The input of this name, in the door or the window table.
+fn find(name: &str) -> Option<&'static Input> {
+    DOOR.iter().chain(WINDOW).find(|input| input.name == name)
+}
+
+/// The labels a choice input offers, in the library's order: "wrap_around" is "Wrap around". None
+/// for an input that is not a choice.
+#[must_use]
+pub fn choice_labels(name: &str) -> Option<Vec<String>> {
+    match find(name)?.kind {
+        Kind::Choice(values) => Some(values.iter().map(|value| label_of(value)).collect()),
+        _ => None,
+    }
+}
+
+fn label_of(value: &str) -> String {
+    let spaced = value.replace('_', " ");
+    let mut chars = spaced.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// The value a label stands for: "Wrap around" is "wrap_around".
+#[must_use]
+pub fn value_of_label(label: &str) -> String {
+    label.trim().to_lowercase().replace(' ', "_")
+}
+
+/// The values the picks give an object of this type: each pick the bundled object declares and the
+/// table offers as a choice. An input the bundled object does not declare is not set, so a pick
+/// has no effect until an object that has that input is bundled.
+#[must_use]
+pub fn picked_values(opo_type: &str, picks: &[(&str, String)]) -> Map<String, Value> {
+    let declared = crate::settings::parameters(opo_type);
+    let offered = of(opo_type);
+    let mut values = Map::new();
+    for (name, value) in picks {
+        let is_declared = declared.iter().any(|p| p.name == *name);
+        let is_offered = offered.iter().any(|input| input.name == *name);
+        if is_declared && is_offered {
+            values.insert((*name).to_owned(), json!(value));
+        }
+    }
+    values
+}
+
 /// The rows an object shows: the table's inputs for its type that the object declares, in table
 /// order. An input the object does not declare (an older version's) is not shown, so an old door
 /// keeps the rows it had.
@@ -349,6 +398,33 @@ mod tests {
     fn a_new_object_shows_its_rows_in_table_order() {
         let every: Vec<&str> = DOOR.iter().map(|i| i.name).collect();
         assert_eq!(shown(crate::doors::DOOR_TYPE, &every), DOOR.to_vec());
+    }
+
+    #[test]
+    fn a_choice_reads_as_its_labels_and_back() {
+        assert_eq!(
+            choice_labels("frame_type"),
+            Some(vec![
+                "Wrap around".to_owned(),
+                "Block".to_owned(),
+                "Lining".to_owned(),
+                "Hollow metal".to_owned(),
+            ])
+        );
+        assert_eq!(value_of_label("Hollow metal"), "hollow_metal");
+        assert_eq!(choice_labels("opening_angle"), None);
+    }
+
+    #[test]
+    fn a_pick_is_set_only_when_the_object_declares_it() {
+        // The bundled 0.2.0 door declares frame_type, not top_shape.
+        let picks = [
+            ("frame_type", "block".to_owned()),
+            ("top_shape", "arch".to_owned()),
+        ];
+        let values = picked_values(crate::doors::DOOR_TYPE, &picks);
+        assert_eq!(values.get("frame_type"), Some(&json!("block")));
+        assert!(!values.contains_key("top_shape"));
     }
 
     #[test]
