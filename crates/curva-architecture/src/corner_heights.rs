@@ -10,7 +10,7 @@ use crate::corner_geometry::{
 };
 use crate::walls::{Built, Detail, WallError, failed, wall_type};
 use curva_kernel::{Body, Combine};
-use opo_engine::{Evaluated, Placement, build_scene};
+use opo_engine::{Anchor, Evaluated, Placement, build_scene};
 use serde_json::{Map, Value, json};
 
 /// Corners flatter or sharper than this (the sine of their angle) are left as OPO builds them.
@@ -229,6 +229,7 @@ impl Build<'_, '_> {
                     height: 0.0,
                     offset: 0.0,
                     width: None,
+                    from: Anchor::Start,
                 })
             })
             .collect();
