@@ -130,6 +130,11 @@ thread_local! {
     static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// The phases of the kept sheet being timed, when recording; see `record_phases`.
+thread_local! {
+    static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
 /// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
 /// gives no lines and no joint, so its result is `None`. The stale results are made again together,
@@ -145,13 +150,17 @@ pub fn placed_sheet_kept(
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
     let shown = view.shown_level();
-    let parts: Vec<Option<Parts>> = objects
+    let mut clock = std::time::Instant::now();
+    let mut parts: Vec<Option<Parts>> = objects
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
+    phase("parts", &mut clock);
+    let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
     let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
+    phase("fingerprint", &mut clock);
     let index: std::collections::HashMap<u64, usize> = objects
         .iter()
         .enumerate()
@@ -159,8 +168,8 @@ pub fn placed_sheet_kept(
         .collect();
     // An object that left the sheet, or lost its plan, leaves the store.
     for id in keeper.shown() {
-        let planned = index.get(&id).is_some_and(|&i| parts[i].is_some());
-        if !planned && keeper.footprint_of(view, id).is_some() {
+        let is_planned = index.get(&id).is_some_and(|&i| planned[i]);
+        if !is_planned && keeper.footprint_of(view, id).is_some() {
             keeper.set(view, id, None);
         }
     }
@@ -180,7 +189,7 @@ pub fn placed_sheet_kept(
         }
     }
     let stale: Vec<usize> = (0..objects.len())
-        .filter(|&i| parts[i].is_some())
+        .filter(|&i| planned[i])
         .filter(|&i| {
             !keeper
                 .get(view, objects[i].id)
@@ -189,6 +198,7 @@ pub fn placed_sheet_kept(
         .collect();
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + stale.len()));
+    phase("stale lookup", &mut clock);
     if !stale.is_empty() {
         // The stale objects and every object near one of them, made in one run, in sheet order.
         let mut needed = vec![false; objects.len()];
@@ -209,20 +219,53 @@ pub fn placed_sheet_kept(
             }
         }
         let made = placed_sheet(state, shown, &subset, compare);
+        phase("sheet run", &mut clock);
         for &i in &stale {
             keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
         }
     }
-    objects
+    let out = objects
         .iter()
         .enumerate()
         .map(|(i, object)| {
-            parts[i].as_ref()?;
+            if !planned[i] {
+                return None;
+            }
             keeper
                 .get(view, object.id)
                 .and_then(|(_, placed)| placed.clone())
         })
-        .collect()
+        .collect();
+    phase("output", &mut clock);
+    out
+}
+
+/// The phase recorder: starts (`true`) or stops (`false`) recording the time of each phase of a
+/// kept sheet, for timing runs. Off by default; a sheet made while it is off records nothing.
+pub fn record_phases(on: bool) {
+    PHASES.with(|phases| *phases.borrow_mut() = on.then(Vec::new));
+}
+
+/// The phases recorded since the last call, each with its time in milliseconds, in the order they ran.
+pub fn take_phases() -> Vec<(&'static str, f64)> {
+    PHASES.with(|phases| {
+        phases
+            .borrow_mut()
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    })
+}
+
+/// Records the time since `clock` as the phase `name`, when recording, and restarts `clock`.
+fn phase(name: &'static str, clock: &mut std::time::Instant) {
+    let now = std::time::Instant::now();
+    PHASES.with(|phases| {
+        if let Some(list) = phases.borrow_mut().as_mut() {
+            list.push((name, now.duration_since(*clock).as_secs_f64() * 1000.0));
+        }
+    });
+    *clock = now;
 }
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`

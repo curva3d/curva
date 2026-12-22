@@ -848,7 +848,9 @@ mod tests {
         label: &str,
     ) -> usize {
         use curva_document::shape_store::Viewpoint;
-        use curva_viewport::print::plan::{placed_sheet, placed_sheet_kept};
+        use curva_viewport::print::plan::{
+            placed_sheet, placed_sheet_kept, record_phases, take_phases,
+        };
         let state = doc.state();
         let objects: Vec<&curva_document::Object> = state
             .objects
@@ -862,8 +864,13 @@ mod tests {
         let full_ms = started.elapsed().as_secs_f64() * 1000.0;
         println!("{label}: full run done in {full_ms:.0} ms");
         let started = std::time::Instant::now();
+        record_phases(true);
         let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &objects, &keep);
         let kept_ms = started.elapsed().as_secs_f64() * 1000.0;
+        for (name, ms) in take_phases() {
+            println!("{label}:   {name} {ms:.1} ms");
+        }
+        record_phases(false);
         for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
             assert_eq!(
                 format!("{a:?}"),
