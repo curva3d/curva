@@ -1,6 +1,7 @@
 //! `Roof` (spec `docs/specs/roofs.md`, steps 2 and 3): click the corners of a rectangle, at any
 //! angle, or of an L (six corners, for a hip), and press Enter. Or choose `Curves` and pick closed
-//! polylines: one inside another is a hole. The preview is the real roof. Options: `Type`, Shed,
+//! polylines: one inside another is a hole. Or choose `3Point`: the start and end of one edge, then
+//! how far the roof reaches from it. The preview is the real roof. Options: `Type`, Shed,
 //! Gable or Hip, and `Slope`, in degrees.
 
 use crate::Message;
@@ -10,7 +11,7 @@ use curva_architecture::slabs;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{BOUNDARY, OpoObject, StyleRef};
 use curva_document::{Document, Shape};
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
 
 use super::slab::{Floor, picked};
 
@@ -18,6 +19,7 @@ const TYPE: &str = "Type";
 const SLOPE: &str = "Slope";
 const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
+const THREE_POINT: &str = "3Point";
 const HEIGHT: &str = "Height";
 const ALIGNMENT: &str = "Alignment";
 const ELEVATION: &str = "Elevation";
@@ -53,6 +55,29 @@ fn style_names(doc: &Document) -> Vec<String> {
     names
 }
 
+/// The four corners of a roof drawn by three points: the start and end of one edge, then the third
+/// point, which sets how far the roof reaches from that edge, on the side it is picked. Empty
+/// while fewer than three points are given, or the edge has no length or the third point lies on it.
+fn three_point_corners(points: &[Point]) -> Vec<Point> {
+    let [a, b, c] = match points {
+        [a, b, c, ..] => [*a, *b, *c],
+        _ => return Vec::new(),
+    };
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length == 0.0 {
+        return Vec::new();
+    }
+    // The unit normal to the edge, and how far the third point lies along it.
+    let normal = [-dy / length, dx / length];
+    let width = (c[0] - a[0]) * normal[0] + (c[1] - a[1]) * normal[1];
+    if width == 0.0 {
+        return Vec::new();
+    }
+    let across = |p: Point| -> Point { [p[0] + normal[0] * width, p[1] + normal[1] * width, p[2]] };
+    vec![a, b, across(b), across(a)]
+}
+
 /// The recipe.
 #[derive(Default)]
 pub struct Roof;
@@ -69,6 +94,7 @@ impl Recipe for Roof {
         OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::name(RIDGE, "Auto"),
         OptionDef::mode(CURVES),
+        OptionDef::mode(THREE_POINT),
         OptionDef::undo(),
     ];
 
@@ -100,6 +126,14 @@ impl Recipe for Roof {
                 RIDGE,
             ])];
         }
+        if cx.mode == Some(THREE_POINT) {
+            // The start and end of one edge, then how far the roof reaches from it.
+            return vec![
+                StepDef::point("prompt.roof.edge.start"),
+                StepDef::point("prompt.roof.edge.end"),
+                StepDef::point("prompt.roof.width"),
+            ];
+        }
         let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[
@@ -111,6 +145,7 @@ impl Recipe for Roof {
                 ELEVATION,
                 LOAD_BEARING,
                 RIDGE,
+                THREE_POINT,
                 CURVES,
             ]
         } else {
@@ -136,7 +171,11 @@ impl Recipe for Roof {
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.roof.closed")?
         } else {
-            let points = run_points(cx);
+            let points = if cx.mode == Some(THREE_POINT) {
+                three_point_corners(&run_points(cx))
+            } else {
+                run_points(cx)
+            };
             let outline = points.len() == 6 || roofs::rectangle(&points).is_some();
             if !outline {
                 // Not an outline yet: while the preview runs, the sides drawn so far show; on Enter,
@@ -247,7 +286,28 @@ fn reference_of(name: &str) -> &'static str {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_document::opo::OpoObject;
+    use curva_document::opo::{BOUNDARY, OpoObject};
+
+    /// Three points make the roof's edge and the width from it: a 6 m edge with the third point
+    /// 4 m off it gives a 6 by 4 m roof; a third point on the edge gives none.
+    #[test]
+    fn three_points_make_a_roof_from_an_edge_and_a_width() {
+        let mut doc = Document::default();
+        run(&mut doc, &["roof", "3Point", "0,0", "6000,0", "3000,4000"]);
+        let made = roofs(&doc);
+        assert_eq!(made.len(), 1);
+        let outline = made[0].inputs.get(BOUNDARY).expect("an outline");
+        assert_eq!(outline.len(), 4);
+        assert!(outline.iter().any(|p| (p[1] - 4000.0).abs() < 1e-6));
+        assert!(outline.iter().any(|p| p[1].abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_third_point_on_the_edge_makes_no_roof() {
+        let mut doc = Document::default();
+        run(&mut doc, &["roof", "3Point", "0,0", "6000,0", "3000,0"]);
+        assert!(roofs(&doc).is_empty());
+    }
 
     fn roofs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
