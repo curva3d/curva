@@ -100,9 +100,13 @@ impl Recipe for MeshSplit {
         if cx.values.len() < 2 {
             return Ok(Made::default());
         }
-        let (ids, cutters) = cutters(cx, &inputs);
+        let (ids, cutters, unusable) = cutters(cx, &inputs);
         if cutters.is_empty() {
-            return Err(Message::new("error.meshsplit_cutters"));
+            return Err(Message::new(if unusable > 0 {
+                "error.meshsplit_wall"
+            } else {
+                "error.meshsplit_cutters"
+            }));
         }
         let options = SplitOptions {
             tolerance: match cx.name(TOLERANCE).as_str() {
@@ -140,7 +144,11 @@ impl Recipe for MeshSplit {
             }));
         }
         if split == 0 {
-            return Err(Message::new("error.meshsplit_none"));
+            return Err(Message::new(if unusable > 0 {
+                "error.meshsplit_wall"
+            } else {
+                "error.meshsplit_none"
+            }));
         }
         made.message = Some(match split {
             1 => Message::with("done.meshsplit_one", vec![total.to_string()]),
@@ -161,11 +169,12 @@ fn meshes<'a>(cx: &'a Context<'_>, index: usize) -> impl Iterator<Item = (u64, &
 
 /// The cutting objects as meshes, with their ids: meshes as they are, surfaces, solids and SubDs
 /// meshed, curves as walls through the meshes to split.
-fn cutters(cx: &Context<'_>, inputs: &[(u64, &Mesh)]) -> (Vec<u64>, Vec<Mesh>) {
+fn cutters(cx: &Context<'_>, inputs: &[(u64, &Mesh)]) -> (Vec<u64>, Vec<Mesh>, usize) {
     let ids = objects(cx, 1);
     let (meshed, _) = mesh_objects(cx.doc, ids, &remembered_settings(cx.doc));
     let (mut found, mut cutters): (Vec<u64>, Vec<Mesh>) =
         meshed.into_iter().map(|(id, _, mesh)| (id, mesh)).unzip();
+    let mut unusable = 0;
     let [x, y] = cx.plane();
     let up = unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0]);
     let reach = Reach::of(inputs, up);
@@ -176,12 +185,19 @@ fn cutters(cx: &Context<'_>, inputs: &[(u64, &Mesh)]) -> (Vec<u64>, Vec<Mesh>) {
         .iter()
         .filter(|o| ids.contains(&o.id))
     {
-        if let Some(wall) = object.shape.curve().and_then(|c| reach.wall(c, up)) {
-            found.push(object.id);
-            cutters.push(wall);
+        let Some(curve) = object.shape.curve() else {
+            continue;
+        };
+        match reach.wall(curve, up) {
+            Some(wall) => {
+                found.push(object.id);
+                cutters.push(wall);
+            }
+            // A curve with no wall cannot cut: counted, so the reply can say why.
+            None => unusable += 1,
         }
     }
-    (found, cutters)
+    (found, cutters, unusable)
 }
 
 /// How far the meshes to split reach along the construction plane's Z: where a curve's wall is

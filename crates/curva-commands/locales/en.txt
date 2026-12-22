@@ -1635,6 +1635,7 @@ prompt.meshsplit.cutters = Select cutting objects, then press Enter
 done.meshsplit_one = One mesh was split into a total of {0} meshes.
 done.meshsplit = {0} meshes were split into a total of {1} meshes.
 error.meshsplit_none = No meshes were split. Try setting DiscardUnsplitMeshes=No to get the intermediate results.
+error.meshsplit_wall = Nothing was cut: a cutting curve could not be used as a wall, because it has fewer than two distinct points that can be sampled.
 error.meshsplit_cutters = MeshSplit needs cutting objects: meshes, surfaces, solids, SubDs or curves.
 prompt.splitmeshwithcurve.meshes = Select meshes to split, then press Enter
 prompt.splitmeshwithcurve.curves = Select curves to split with, then press Enter
