@@ -467,6 +467,26 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::WallFlip(wall) => {
+                    // A wall with no layers of its own flips the type's, and keeps them after.
+                    let default = curva_architecture::settings::parameters(
+                        curva_architecture::walls::WALL_TYPE,
+                    )
+                    .into_iter()
+                    .find(|p| p.name == "layers")
+                    .map(|p| p.default);
+                    doc.edit_opo(wall, |o| {
+                        if !o.values.contains_key("layers") {
+                            o.values
+                                .extend(default.map(|layers| ("layers".to_owned(), layers)));
+                        }
+                        if let Some(layers) =
+                            o.values.get_mut("layers").and_then(|v| v.as_array_mut())
+                        {
+                            layers.reverse();
+                        }
+                    });
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
