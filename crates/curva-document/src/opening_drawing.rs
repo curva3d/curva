@@ -41,6 +41,17 @@ pub struct Member {
     pub height: f64,
 }
 
+/// The kind an opening's type names, as its tag and its drawing name it: "Door" for a door type,
+/// else "Window".
+#[must_use]
+pub fn kind_of_type(opo_type: &str) -> &'static str {
+    if opo_type.starts_with("door") {
+        "Door"
+    } else {
+        "Window"
+    }
+}
+
 /// One elevation drawing: its members, where its row starts, the row's direction, its key (type and
 /// size), the style and text height of its labels, and the curves and annotations drawn for it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,17 +92,6 @@ impl OpeningDrawing {
         m.opo_type == self.opo_type
             && (m.width - self.width).abs() < 1e-9
             && (m.height - self.height).abs() < 1e-9
-    }
-
-    /// The kind an opening's type names, as its tag and its drawing name it: "Door" for a door type,
-    /// else "Window".
-    #[must_use]
-    pub fn kind_of_type(opo_type: &str) -> &'static str {
-        if opo_type.starts_with("door") {
-            "Door"
-        } else {
-            "Window"
-        }
     }
 
     /// The tag: its kind and its size in millimetres.
