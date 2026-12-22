@@ -177,13 +177,11 @@ impl Curva {
                 .iter()
                 .find(|(_, class)| *class == chosen)
                 .map_or("", |(name, _)| *name);
-            egui::ComboBox::from_id_salt(("curtain-panel", id))
-                .selected_text(shown)
-                .show_ui(ui, |ui| {
-                    for (name, class) in PANEL_CHOICES {
-                        ui.selectable_value(&mut chosen, class.to_owned(), name);
-                    }
-                });
+            ui_kit::dropdown(ui, ("curtain-panel", id), shown, |ui| {
+                for (name, class) in PANEL_CHOICES {
+                    ui_kit::pick(ui, &mut chosen, class.to_owned(), name);
+                }
+            });
         });
         if chosen != current {
             let change = BayClass {
