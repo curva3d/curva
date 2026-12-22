@@ -27,6 +27,8 @@ pub(crate) struct LayoutsUi {
     renaming: Option<Renaming>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The layout whose delete is waiting for an answer (spec §3: Delete asks once).
+    asked_delete: Option<u64>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard.
@@ -53,6 +55,8 @@ enum Asked {
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
+    /// A copy of a layout: its details left out, or with their views copied too.
+    Duplicate(u64, bool),
     NewFolder,
 }
 
@@ -71,6 +75,7 @@ impl Curva {
         if self.doc.layouts().is_empty() {
             ui.label(self.text.render(&Message::new("ui.layouts.none")));
         }
+        self.ask_delete_layout(ui);
         if let Some(asked) = asked {
             self.layouts_asked(asked);
         }
@@ -287,6 +292,52 @@ impl Curva {
         Some(left && !fields.iter().any(egui::Response::has_focus))
     }
 
+    /// The question a layout's delete asks once, naming the views it held (spec §3). Delete is the
+    /// first choice; Keep is the last, so Escape or a click outside keeps the layout.
+    fn ask_delete_layout(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.frames.layouts_ui.asked_delete else {
+            return;
+        };
+        let Some(sheet) = self.doc.layout(id) else {
+            self.frames.layouts_ui.asked_delete = None;
+            return;
+        };
+        let name = sheet.name.clone();
+        let views: Vec<String> = sheet
+            .details
+            .iter()
+            .filter_map(|detail| self.doc.detail_view(detail.frame))
+            .map(|view| view.name.clone())
+            .collect();
+        let text = if views.is_empty() {
+            self.text
+                .render(&Message::with("ui.layouts.delete_ask", vec![name]))
+        } else {
+            self.text.render(&Message::with(
+                "ui.layouts.delete_views",
+                vec![name, views.join(", ")],
+            ))
+        };
+        let title = self.text.render(&Message::new("ui.layouts.delete_title"));
+        let delete = self.text.render(&Message::new("ui.layouts.delete_yes"));
+        let keep = self.text.render(&Message::new("ui.layouts.keep"));
+        let choices = [ui_kit::other_choice(delete), ui_kit::main_choice(keep)];
+        let ctx = ui.ctx().clone();
+        match ui_kit::dialog(&ctx, "layout delete", &title, &choices, |ui| {
+            ui.label(text);
+        }) {
+            Some(0) => {
+                self.frames.layouts_ui.asked_delete = None;
+                if self.open_layout() == Some(id) {
+                    self.go_to_space(None);
+                }
+                self.undoable(|doc| doc.delete_layout(id));
+            }
+            Some(_) => self.frames.layouts_ui.asked_delete = None,
+            None => {}
+        }
+    }
+
     /// The menu on a layout's row: open, rename, copy, paper, turn, folder, delete.
     fn layout_menu(&self, response: &egui::Response, layout: &Layout) -> Option<Asked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -297,6 +348,8 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.duplicate", Asked::Duplicate(id, false)),
+                ("ui.layouts.duplicate_views", Asked::Duplicate(id, true)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -350,11 +403,19 @@ impl Curva {
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
             }
-            Asked::Delete(Row::Layout(id)) => {
-                if self.open_layout() == Some(id) {
-                    self.go_to_space(None);
-                }
-                self.undoable(|doc| doc.delete_layout(id));
+            Asked::Delete(Row::Layout(id)) => self.frames.layouts_ui.asked_delete = Some(id),
+            Asked::Duplicate(id, with_views) => {
+                let name = self
+                    .doc
+                    .layout(id)
+                    .map_or_else(|| "Copy".to_owned(), |sheet| format!("{} copy", sheet.name));
+                self.undoable(|doc| {
+                    if with_views {
+                        doc.duplicate_sheet_with_views(id, name);
+                    } else {
+                        doc.duplicate_sheet(id, name);
+                    }
+                });
             }
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));

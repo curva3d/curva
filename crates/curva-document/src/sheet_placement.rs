@@ -179,8 +179,8 @@ impl Document {
         None
     }
 
-    /// Duplicate: a copy of a sheet with its title block and annotation but no details, since a
-    /// view sits on one sheet only. Returns the copy's id.
+    /// Duplicate: a copy of a sheet with its title block and annotation but no details, since the
+    /// view sits on several sheets (owner, 26 November 2026). Returns the copy's id.
     pub fn duplicate_sheet(&mut self, layout: u64, name: String) -> Option<u64> {
         let (copy, _) = self.copy_layout_frames(layout, name)?;
         let frames: Vec<u64> = self.layout(copy)?.details.iter().map(|d| d.frame).collect();
