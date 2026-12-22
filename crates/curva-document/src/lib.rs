@@ -50,6 +50,7 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+pub mod rooms;
 pub mod spaces;
 pub mod tags;
 mod unsaved;
