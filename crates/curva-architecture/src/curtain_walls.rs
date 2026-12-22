@@ -109,10 +109,16 @@ pub fn line(
 ) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
-    let baseline = Value::Array(vec![
+    // OPO puts the frame behind the glass on the side of the baseline's normal, so a wall on the
+    // right of the drawn line is drawn the other way round.
+    let mut points = vec![
         json!([metres(start[0]), metres(start[1])]),
         json!([metres(end[0]), metres(end[1])]),
-    ]);
+    ];
+    if values.get(ALIGNMENT).and_then(Value::as_str) == Some("Right") {
+        points.reverse();
+    }
+    let baseline = Value::Array(points);
     let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
     // The lean is a setting of the wall, which OPO takes on its surface.
     if let Some(lean) = values.get("lean").and_then(Value::as_f64) {
