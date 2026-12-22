@@ -1254,6 +1254,9 @@ done.detail_unlocked = {0} details unlocked.
 done.detail_scaled = Details set to {0}.
 error.detail_no_layout = Open a layout to put a detail on.
 error.detail_corners = The corners must differ in both directions.
+error.detail_no_view = There is no view with that name.
+prompt.detail.view = Name the view the detail shows
+done.detail_view = Made a detail showing its view.
 error.detail_none_picked = None of those is a detail.
 error.detail_scale = {0} is not a scale; type it as 1:50, 2:1, 1/4" = 1'-0" or 1" = 20'.
 done.detail_perspective = Perspective detail added.
