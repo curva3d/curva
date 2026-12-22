@@ -21,6 +21,8 @@ mod default_tests;
 mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
+#[cfg(test)]
+mod optional_steps_tests;
 mod options;
 mod run;
 mod steps;
@@ -404,6 +406,12 @@ pub trait Recipe: Default + 'static {
 
     /// The steps to ask, given the answers and mode so far. The list may change as they come in,
     /// and the command finishes once every step in it is answered.
+    ///
+    /// The list must run from the first step to the one asked next, indexed by the answers so
+    /// far: a step is asked when its index is the number of answers. A list that stops short of
+    /// that index finishes the command early. To repeat a question until Enter, keep appending an
+    /// optional step after the last answer and stop the list once an answer is Enter (see
+    /// `optional_steps_tests`).
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef>;
 
     /// Checks the answers so far, after each one, so a command stops as soon as it cannot go on
