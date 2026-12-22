@@ -457,6 +457,8 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 - **Placing a view is dragging it** onto a layout's row, or onto the open sheet. Holding it over the Layouts tab
   turns to that list. On a row it takes the first free space, at the view's own scale, or the next smaller one that
   fits, and the command line says which.
+- **One view, one layout,** as approved: dropping a view that is already on another sheet asks to place a duplicate or
+  move it.
 - **A chosen layout with no detail picked** shows its name, paper and folder in Properties.
 - **Tested:** a view dropped on a row, on the tab and on the sheet lands where expected. The sheet beside a view's
   name is always the one it is on.
