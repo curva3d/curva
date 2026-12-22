@@ -15,6 +15,9 @@ use curva_kernel::{Point, Similarity};
 const FURNITURE: &str = "Furniture";
 /// The user-text key a furniture keeps its kind under.
 pub(crate) const KIND_KEY: &str = ".curva.furniture.kind";
+/// The option that makes the furniture from objects picked in the viewport, the only source
+/// until the OPO furniture library is built in.
+pub(crate) const FROM_OBJECTS: &str = "FromObjects";
 
 /// Where the command is waiting for its next answer.
 #[derive(Default, Clone)]
@@ -86,6 +89,7 @@ impl Command for Furniture {
                 self.stage = Stage::Objects;
                 self.ask(self.stage.clone())
             }
+            (Stage::Objects, Some(Answer::Option(FROM_OBJECTS))) => self.ask(Stage::Objects),
             (Stage::Objects, Some(Answer::Empty)) => self.finish(),
             _ => unexpected(),
         }
@@ -98,6 +102,8 @@ impl Furniture {
         let request = match stage {
             Stage::Objects => Request {
                 allow_empty: self.added > 0,
+                options: vec![FROM_OBJECTS],
+                option_labels: vec![FROM_OBJECTS.to_owned()],
                 ..Request::new("prompt.furniture.objects", Kind::Objects)
             },
             Stage::Base(_) => Request::new("prompt.furniture.base", Kind::Point),
