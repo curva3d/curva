@@ -202,7 +202,7 @@ impl Curva {
                 self.doc.edit_opo(id, |o| o.values = values);
                 None
             }
-            Err(message) => Some(message.to_owned()),
+            Err(refusal) => Some(self.text.render(&Message::new(refusal.key()))),
         }
     }
 

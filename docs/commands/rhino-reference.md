@@ -27,6 +27,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Roof | (VisualARQ `vaRoof`) Pick the outline of the roof | (VisualARQ) `Type` `Slope` | Pick a rectangle, then a slope: a gable roof on the current level. Options: `Type` (Gable), `Slope`, and `Undo`. | partial |
+| RoofEdge | Pick the roof, then click its edges: each takes `Slope` in degrees, or `Gable` (90°); Enter ends the run | Not a VisualARQ command: a Curva command for one side of a roof | Each clicked edge gets its own slope, and a gable roof keeps its gable ends. A shed roof, and a roof set by its ridge height, are refused with the reason. One run is one undo step. Options: `Slope`, `Gable` | partial |
 | Line | Start of line; End of line (typed distance, angle, or both) | `BothSides` `Normal` `Angled` `Vertical` `FourPoint` `Bisector` `Perpendicular` `Tangent` `Extension` | `BothSides` `Vertical` `Angled` `Bisector` `FourPoint` `Normal` `Perpendicular` `Tangent` | partly |
 | Polyline | Start; next points; Enter ends | `Close` `Helpers` `Length` `Mode` `Direction` `ThroughPoint` `Center` `PersistentClose` `Undo` | `Close` `Undo` | partly |
 | Curve | Start; next control points; Enter ends | `AutoClose` `Degree` `PersistentClose` `Close` `Sharp` `Undo` | `Degree` `Close` `Undo` | partly |

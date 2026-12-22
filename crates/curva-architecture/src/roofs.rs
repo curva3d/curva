@@ -527,23 +527,45 @@ pub fn gable_ends(boundary: &[Point], along: &str) -> Option<Vec<u64>> {
     Some(ends)
 }
 
+/// Why a roof cannot take one edge's own slope. Each has a message key in the locale file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeRefusal {
+    /// The roof is set by its ridge height, not its slope.
+    Height,
+    /// A shed roof, whose edges are not yet written as a list.
+    Shed,
+    /// A gable on an outline that is not an axis-aligned rectangle.
+    Rectangle,
+}
+
+impl EdgeRefusal {
+    /// The message key of this refusal.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Height => "error.roofedge.height",
+            Self::Shed => "error.roofedge.shed",
+            Self::Rectangle => "error.roofedge.rectangle",
+        }
+    }
+}
+
 /// Gives boundary edge `edge` its own slope of `angle` degrees, 90 for a gable end, so only that
 /// edge changes. A gable's two gable ends are written into the list first, so giving one side
 /// another slope keeps the gables. A hip roof needs nothing more. A shed roof, and a roof set by
-/// its ridge height, are refused for now.
+/// its ridge height, are refused, and nothing is written then.
 ///
 /// # Errors
 ///
-/// When the roof is a shed, when it is set by its ridge height, or when it is a gable on an outline
-/// that is not an axis-aligned rectangle.
+/// The [`EdgeRefusal`] that says why the roof refuses.
 pub fn edge_slope(
     values: &mut Values,
     boundary: &[Point],
     edge: u64,
     angle: f64,
-) -> Result<(), &'static str> {
+) -> Result<(), EdgeRefusal> {
     if values.get("slope_mode").and_then(Value::as_str) == Some("height") {
-        return Err("This roof is set by its ridge height: set its slope first.");
+        return Err(EdgeRefusal::Height);
     }
     let form = values
         .get("form")
@@ -551,7 +573,7 @@ pub fn edge_slope(
         .unwrap_or("gable")
         .to_owned();
     match form.as_str() {
-        "shed" => Err("A shed roof cannot give one edge its own slope yet."),
+        "shed" => Err(EdgeRefusal::Shed),
         "gable" => {
             let along = values
                 .get("ridge_along")
@@ -559,9 +581,7 @@ pub fn edge_slope(
                 .unwrap_or("auto")
                 .to_owned();
             let Some(ends) = gable_ends(boundary, &along) else {
-                return Err(
-                    "A gable roof needs an axis-aligned rectangle to give one edge its own slope.",
-                );
+                return Err(EdgeRefusal::Rectangle);
             };
             for end in ends.into_iter().filter(|end| *end != edge) {
                 set_edge_slope(values, end, 90.0);

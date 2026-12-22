@@ -84,6 +84,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 17.0), (20.0, 17.0));
             pen.dot(2.0, 11.0);
         }
+        "roofedge" => roof(pen),
         _ => return false,
     }
     true
