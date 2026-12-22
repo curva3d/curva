@@ -60,6 +60,15 @@ impl Curva {
         }
     }
 
+    /// The Update action: the model is drawn again for the view, and the details' copies of the
+    /// model with it, so a plan or section waiting for its update shows the model as it is now.
+    pub(crate) fn update_view(&mut self, name: &str) {
+        if self.doc.saved_view(name).is_some() {
+            self.drawn = None;
+            self.sheets.model.forget();
+        }
+    }
+
     /// The one call the view tabs make to choose what the active viewport shows: a saved view by
     /// name, or `None` for the model itself. The view's own annotation then shows and new
     /// annotation joins it (spec `layouts-and-views-panels.md` §2.2a).

@@ -13,6 +13,8 @@ const RENAME: &str = "Rename";
 // §2.2): the same view again, with or without the annotation that belongs to it (§2.2a).
 const DUPLICATE: &str = "Duplicate";
 const DUPLICATE_ANNOTATION: &str = "DuplicateAnnotation";
+// The Update action for a plan or section waiting for its update (`live-plans.md` §3).
+const UPDATE: &str = "Update";
 
 /// The running command.
 #[derive(Default)]
@@ -43,6 +45,7 @@ impl Command for NamedView {
                             LIST,
                             DUPLICATE,
                             DUPLICATE_ANNOTATION,
+                            UPDATE,
                         ],
                         ..Request::new(key, Kind::Choice)
                     })
@@ -89,6 +92,7 @@ impl Command for NamedView {
             DELETE if doc.delete_view(&name) => {
                 Step::Done(Some(Message::with("done.namedview.delete", vec![name])))
             }
+            UPDATE if doc.saved_view(&name).is_some() => Step::View(ViewRequest::UpdateView(name)),
             DUPLICATE => match doc.duplicate_view(&name) {
                 Some(copy) => Step::Done(Some(Message::with(
                     "done.namedview.duplicate",

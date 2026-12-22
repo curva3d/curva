@@ -381,6 +381,7 @@ impl Curva {
     /// Carries out one change of view.
     pub(crate) fn apply_view(&mut self, request: ViewRequest) {
         match request {
+            ViewRequest::UpdateView(name) => self.update_view(&name),
             ViewRequest::UndoView => self.panes[self.active].step_view(false),
             ViewRequest::RedoView => self.panes[self.active].step_view(true),
             ViewRequest::ZoomBy(factor) => {

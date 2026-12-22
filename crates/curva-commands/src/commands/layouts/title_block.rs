@@ -93,16 +93,17 @@ impl TitleBlock {
         let per_mm = 1.0 / layout.unit.millimetres();
         // Paper units per block unit, and the border's margins in paper units.
         let k = if ansi { 6.25 * 25.4 / WIDE } else { 1.0 } * per_mm;
-        let (left, other) = if ansi {
-            (12.7, 12.7)
+        // The sheet's margins in paper units: left, top, right, bottom.
+        let margins = if ansi {
+            [12.7; 4]
         } else {
-            margins_of(layout).unwrap_or((20.0, 10.0))
-        };
+            margins_of(layout).unwrap_or([20.0, 10.0, 10.0, 10.0])
+        }
+        .map(|mm| mm * per_mm);
         let [w, h] = layout.size;
-        let (left, other) = (left * per_mm, other * per_mm);
         // The block's lower left corner, in the border's lower right corner.
-        let corner = [w - other - WIDE * k, other];
-        let lines = sheet_lines([w, h], left, other, corner, k);
+        let corner = [w - margins[2] - WIDE * k, margins[3]];
+        let lines = sheet_lines([w, h], margins, corner, k);
         let scale = main_detail(doc, layout).map_or_else(
             || "-".to_owned(),
             |frame| {
@@ -272,15 +273,16 @@ pub(crate) fn add_standard(doc: &mut Document, layout: u64) {
 
 /// The border inside the sheet's margins, and the block's frame and cell lines, its lower left
 /// corner at `corner`, `k` paper units to a block unit.
-fn sheet_lines(size: [f64; 2], left: f64, other: f64, corner: [f64; 2], k: f64) -> Vec<Curve> {
+fn sheet_lines(size: [f64; 2], margins: [f64; 4], corner: [f64; 2], k: f64) -> Vec<Curve> {
     let [w, h] = size;
+    let [left, top, right, bottom] = margins;
     let point = |x: f64, y: f64| -> Point { [x, y, 0.0] };
     let mut lines = Vec::new();
     let border = [
-        point(left, other),
-        point(w - other, other),
-        point(w - other, h - other),
-        point(left, h - other),
+        point(left, bottom),
+        point(w - right, bottom),
+        point(w - right, h - top),
+        point(left, h - top),
     ];
     lines.extend(Curve::polyline(border.to_vec(), true));
     let at = |u: f64, v: f64| point(corner[0] + u * k, corner[1] + v * k);
@@ -318,10 +320,10 @@ fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Opti
         .map(|(frame, _)| frame)
 }
 
-/// The left and top margins, in millimetres, a sheet's template gave it: its `Margins` user text,
-/// left, top, right and bottom, as the standard templates write it. `None` when there is none, or
-/// it does not read, so the ISO 5457 margins are used.
-fn margins_of(layout: &curva_document::layouts::Layout) -> Option<(f64, f64)> {
+/// The margins, in millimetres, a sheet's template gave it: its `Margins` user text, left, top,
+/// right and bottom, as the standard templates write it. `None` when there is none, or it does
+/// not read, so the ISO 5457 margins are used.
+fn margins_of(layout: &curva_document::layouts::Layout) -> Option<[f64; 4]> {
     let values: Vec<f64> = layout
         .user_text
         .get("Margins")?
@@ -329,7 +331,7 @@ fn margins_of(layout: &curva_document::layouts::Layout) -> Option<(f64, f64)> {
         .filter_map(|v| v.parse().ok())
         .collect();
     match values.as_slice() {
-        &[left, top, _, _] => Some((left, top)),
+        &[left, top, right, bottom] => Some([left, top, right, bottom]),
         _ => None,
     }
 }
