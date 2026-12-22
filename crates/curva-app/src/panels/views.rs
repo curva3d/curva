@@ -97,11 +97,14 @@ impl Curva {
     /// open and the drop is on `pane`'s area.
     pub(crate) fn drop_view_on_sheet(
         &mut self,
+        ui: &egui::Ui,
         pane: usize,
         rect: egui::Rect,
         size: [f64; 2],
         response: &egui::Response,
     ) {
+        // The outline shows while a view is dragged over the sheet, where it would go.
+        ui_kit::drop_outline::<ViewDrag>(ui, response, rect);
         let Some(drag) = response.dnd_release_payload::<ViewDrag>() else {
             return;
         };
@@ -124,39 +127,29 @@ impl Curva {
         let Some(corner) = sheet_point(origin, step(x), step(y), local) else {
             return;
         };
-        self.place_view_at(layout, view, corner);
+        self.place_view_at(layout, view, Some(corner));
     }
 
-    /// Places `view` on `layout` at `corner` as a detail, as one undo step when it is placed.
-    fn place_view_at(&mut self, layout: u64, view: u64, corner: [f64; 2]) -> bool {
+    /// Places `view` on `layout` as a detail, at `near` when that spot is clear, else in the first
+    /// clear space. One undo step, taken only when it is placed.
+    fn place_view_at(&mut self, layout: u64, view: u64, near: Option<[f64; 2]>) -> bool {
         let before = self.doc.state().clone();
         let placed = self
             .doc
-            .place_view_on_layout(layout, view, corner)
-            .is_some();
+            .place_view_in_free_space(view, layout, near)
+            .is_ok();
         if placed {
             self.doc.record_change(before);
         }
         placed
     }
 
-    /// A view dropped on a layout's row is placed down the left edge, below the details already
-    /// there, 70 millimetres apart. A stand-in for the first free space of spec §4, which needs the
-    /// sheet's space searched.
+    /// A view dropped on a layout's row is placed in the sheet's first clear space.
     pub(crate) fn place_view_on_row(&mut self, layout: u64, name: &str) {
         let Some(view) = self.doc.saved_view(name).map(|saved| saved.id) else {
             return;
         };
-        let Some(unit) = self
-            .doc
-            .layout(layout)
-            .map(|sheet| sheet.unit.millimetres())
-        else {
-            return;
-        };
-        let below = self.doc.details_on(layout).len() as f64;
-        let corner = [10.0 / unit, (10.0 + below * 70.0) / unit];
-        self.place_view_at(layout, view, corner);
+        self.place_view_at(layout, view, None);
     }
 
     /// The clone folder controls (spec `layouts-and-views-panels.md` §2.4): a view copied once per

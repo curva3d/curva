@@ -3,8 +3,14 @@
 //! and the caller offers Duplicate instead. Duplicate copies a sheet with its title block and its
 //! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
 
-use super::layouts::Detail;
-use super::{Document, SavedView};
+use super::layouts::{Detail, DetailLook};
+use super::{Document, SavedView, Shape};
+
+/// Paper millimetres kept clear round the sheet's edge, and between a new frame and the others.
+const MARGIN_MM: f64 = 10.0;
+const GAP_MM: f64 = 5.0;
+/// How far apart the candidate spots are tried, in paper millimetres.
+const STEP_MM: f64 = 10.0;
 
 /// Why a view was not placed on a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +23,8 @@ pub enum PlaceError {
     NoFrame,
     /// The view is already on these layouts; Duplicate it to place a copy.
     AlreadyPlaced(Vec<u64>),
+    /// No clear space on the sheet fits the view's frame at its scale.
+    NoSpace,
 }
 
 impl Document {
@@ -54,18 +62,108 @@ impl Document {
             layout,
             Detail {
                 frame,
-                projection: saved.kind.clone(),
+                projection: standard_projection(&saved.kind).to_owned(),
                 target: saved.target,
                 distance: saved.distance,
                 scale: saved.scale,
                 display: saved.display.clone().unwrap_or_else(|| "Shaded".to_owned()),
                 locked: saved.locked,
                 hidden_layers: saved.hidden_layers.clone().unwrap_or_default(),
-                look: saved.look,
+                look: look_of(&saved),
             },
         );
         self.state.detail_views.insert(frame, view);
         Ok(())
+    }
+
+    /// Places a saved view on a sheet in the first clear space that fits its frame, or at `near`
+    /// (the frame's lower left corner, in layout units) when that spot is clear. The frame's
+    /// height is the model height the view shows, its distance, at its scale; its width is four
+    /// to three of that. A view with no scale (a perspective) gets 80 by 60 millimetres. Refused
+    /// when the view is already placed, since Duplicate makes a copy for another sheet, or when no
+    /// clear space fits. Returns the frame's id; nothing is changed when it fails.
+    pub fn place_view_in_free_space(
+        &mut self,
+        view: u64,
+        layout: u64,
+        near: Option<[f64; 2]>,
+    ) -> Result<u64, PlaceError> {
+        let saved = self.view_by_id(view).cloned().ok_or(PlaceError::NoView)?;
+        let sheet = self.layout(layout).ok_or(PlaceError::NoLayout)?;
+        let placed = self.sheets_using_view(view);
+        if !placed.is_empty() {
+            return Err(PlaceError::AlreadyPlaced(placed));
+        }
+        let (paper, mm) = (sheet.size, sheet.unit.millimetres());
+        let (width_mm, height_mm) = frame_size_mm(&saved);
+        let size = [width_mm / mm, height_mm / mm];
+        let [x, y] = near
+            .filter(|corner| self.clear_spot(layout, *corner, size, paper, mm))
+            .or_else(|| self.first_clear_spot(layout, size, paper, mm))
+            .ok_or(PlaceError::NoSpace)?;
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [x, y, 0.0],
+                [x + size[0], y, 0.0],
+                [x + size[0], y + size[1], 0.0],
+                [x, y + size[1], 0.0],
+            ],
+            true,
+        )
+        .map_err(|_| PlaceError::NoFrame)?;
+        self.set_space(Some(layout));
+        let frame = self.add_shape(Shape::Curve(outline));
+        self.set_space(None);
+        self.place_view_on_layout(view, layout, frame)?;
+        Ok(frame)
+    }
+
+    /// Whether a frame of `size` at `corner` lies inside the margins and clear of every detail's
+    /// frame by the gap.
+    fn clear_spot(
+        &self,
+        layout: u64,
+        corner: [f64; 2],
+        size: [f64; 2],
+        paper: [f64; 2],
+        mm: f64,
+    ) -> bool {
+        let (margin, gap) = (MARGIN_MM / mm, GAP_MM / mm);
+        let [x, y] = corner;
+        let inside = x >= margin
+            && y >= margin
+            && x + size[0] <= paper[0] - margin
+            && y + size[1] <= paper[1] - margin;
+        inside
+            && self.details_on(layout).iter().all(|(_, [low, high])| {
+                x + size[0] + gap <= low[0]
+                    || high[0] + gap <= x
+                    || y + size[1] + gap <= low[1]
+                    || high[1] + gap <= y
+            })
+    }
+
+    /// The first clear spot reading from the top left of the sheet, row by row.
+    fn first_clear_spot(
+        &self,
+        layout: u64,
+        size: [f64; 2],
+        paper: [f64; 2],
+        mm: f64,
+    ) -> Option<[f64; 2]> {
+        let (margin, step) = (MARGIN_MM / mm, STEP_MM / mm);
+        let mut y = paper[1] - margin - size[1];
+        while y >= margin {
+            let mut x = margin;
+            while x + size[0] <= paper[0] - margin {
+                if self.clear_spot(layout, [x, y], size, paper, mm) {
+                    return Some([x, y]);
+                }
+                x += step;
+            }
+            y -= step;
+        }
+        None
     }
 
     /// Duplicate: a copy of a sheet with its title block and annotation but no details, since a
@@ -108,6 +206,37 @@ impl Document {
         }
         Some(copy)
     }
+}
+
+/// The frame's size on the paper, in millimetres: its height is the model height the view shows
+/// (its distance) at its scale, and it is four to three wide. A view with no scale gets 80 by 60.
+fn frame_size_mm(view: &SavedView) -> (f64, f64) {
+    match view.scale {
+        Some(scale) if scale > 0.0 && view.distance > 0.0 => {
+            let height = view.distance * scale;
+            (height * 4.0 / 3.0, height)
+        }
+        _ => (80.0, 60.0),
+    }
+}
+
+/// The standard view a detail looks from for a view of this kind: a plan is Top, a section or an
+/// elevation is Front, and the standard keys stay as they are. A view's own turn is its look.
+fn standard_projection(kind: &str) -> &str {
+    match kind {
+        "Plan" | "Parallel" => "Top",
+        kind if kind.contains("Section") || kind.contains("Elevation") => "Front",
+        other => other,
+    }
+}
+
+/// The look a detail takes from its view: the view's own, or else its camera's axes, so a turned
+/// section or elevation shows as it was turned.
+fn look_of(view: &SavedView) -> Option<DetailLook> {
+    view.look.or_else(|| {
+        let [forward, _, up] = view.axes?;
+        DetailLook::new(forward, up, view.lens)
+    })
 }
 
 #[cfg(test)]
