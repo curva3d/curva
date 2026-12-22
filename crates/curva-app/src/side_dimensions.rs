@@ -2,6 +2,7 @@
 //! as a wall's. A side under 80 px on screen shows no length. A click on a length takes a typed
 //! value: the side's end corner moves along the side, as one undo step.
 
+use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout;
 use crate::*;
 use curva_architecture::settings;
@@ -356,28 +357,19 @@ impl Curva {
         let Some(edit) = self.frames.side_edit.as_mut() else {
             return;
         };
-        let response =
-            egui::Area::new(ui.make_persistent_id(("side edit", edit.object, edit.side)))
-                .order(egui::Order::Foreground)
-                .fixed_pos(field.min)
-                .show(ui.ctx(), |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(field.width()))
-                })
-                .inner;
-        response.request_focus();
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
-        if escape {
-            self.frames.side_edit = None;
-        } else if enter
-            && let Some(edit) = self.frames.side_edit.take()
-            && let Ok(value) = edit.text.trim().parse::<f64>()
-        {
-            set_side_length(&mut self.doc, edit.object, edit.side, value);
+        let key = ui.make_persistent_id(("side edit", edit.object, edit.side));
+        match typing_field(ui, key, &mut edit.text, field) {
+            Typing::Pending => {}
+            Typing::Cancel => self.frames.side_edit = None,
+            Typing::Apply => {
+                let Some(edit) = self.frames.side_edit.take() else {
+                    return;
+                };
+                let Some(value) = typed_value(&edit.text) else {
+                    return;
+                };
+                set_side_length(&mut self.doc, edit.object, edit.side, value);
+            }
         }
     }
 }
