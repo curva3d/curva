@@ -93,6 +93,68 @@ pub(crate) fn commit_turn(doc: &mut Document, id: u64, turn: Point) -> bool {
 }
 
 impl Curva {
+    /// The distance from the base to the nearest wall face, drawn and labelled.
+    fn paint_wall_distance(
+        &self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        base: Point,
+        from: egui::Pos2,
+    ) {
+        let camera = &self.panes[pane].camera;
+        let Some((distance, foot)) = nearest_wall(&self.doc, base) else {
+            return;
+        };
+        let face = camera
+            .project(foot, size)
+            .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32));
+        let Some(face) = face else {
+            return;
+        };
+        painter.line_segment([from, face], egui::Stroke::new(1.0, theme::ACCENT));
+        label(
+            painter,
+            ui,
+            from.lerp(face, 0.5) + egui::vec2(6.0, -6.0),
+            &format!("{distance:.0} mm"),
+        );
+    }
+
+    /// The rotate grip's drag: it turns the piece as the pointer moves, and release commits the
+    /// turn, as one undo step.
+    fn turn_drag(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        (pane, size): (usize, [f64; 2]),
+        id: u64,
+        (base, turn, angle): (Point, Point, f64),
+    ) {
+        if response.drag_started() {
+            let start = Turning { object: id, angle };
+            ui.ctx().data_mut(|d| d.insert_temp(turning_key(ui), start));
+        }
+        if response.dragged()
+            && let Some(mut turning) = ui.ctx().data(|d| d.get_temp::<Turning>(turning_key(ui)))
+            && turning.object == id
+            && let Some(target) = self.point_under(ui, response, pane, size, base[2], base)
+        {
+            turning.angle = snapped_angle((target[1] - base[1]).atan2(target[0] - base[0]));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(turning_key(ui), turning));
+        }
+        if response.drag_stopped() {
+            let done = ui.ctx().data(|d| d.get_temp::<Turning>(turning_key(ui)));
+            ui.ctx().data_mut(|d| d.remove::<Turning>(turning_key(ui)));
+            if let Some(done) = done.filter(|t| t.object == id) {
+                commit_turn(&mut self.doc, id, turned_point(base, turn, done.angle));
+            }
+        }
+    }
+
     /// Draws the rotate grip and the distance to the nearest wall of the one selected piece, and
     /// runs the turn drag.
     pub(crate) fn paint_furniture_grips(
@@ -148,18 +210,7 @@ impl Curva {
             return;
         };
         let painter = ui.painter_at(rect);
-        if let Some((distance, foot)) = nearest_wall(&self.doc, base)
-            && let Some(face) = screen(foot)
-        {
-            painter.line_segment([from, face], egui::Stroke::new(1.0, theme::ACCENT));
-            let text = format!("{distance:.0} mm");
-            label(
-                &painter,
-                ui,
-                from.lerp(face, 0.5) + egui::vec2(6.0, -6.0),
-                &text,
-            );
-        }
+        self.paint_wall_distance(ui, &painter, pane, rect, size, base, from);
         let area = egui::Rect::from_center_size(at, egui::Vec2::splat(16.0));
         let response = ui.interact(
             area,
@@ -171,29 +222,14 @@ impl Curva {
             0.0,
             theme::ACCENT,
         );
-        if response.drag_started() {
-            let start = Turning { object: id, angle };
-            ui.ctx().data_mut(|d| d.insert_temp(turning_key(ui), start));
-        }
-        if response.dragged()
-            && let Some(mut turning) = ui.ctx().data(|d| d.get_temp::<Turning>(turning_key(ui)))
-            && turning.object == id
-            && let Some(target) = self.point_under(ui, &response, pane, size, base[2], base)
-        {
-            turning.angle = snapped_angle((target[1] - base[1]).atan2(target[0] - base[0]));
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(turning_key(ui), turning));
-        }
-        if response.drag_stopped() {
-            let done = ui.ctx().data(|d| d.get_temp::<Turning>(turning_key(ui)));
-            ui.ctx().data_mut(|d| d.remove::<Turning>(turning_key(ui)));
-            if let Some(done) = done.filter(|t| t.object == id) {
-                commit_turn(&mut self.doc, id, turned_point(base, turn, done.angle));
-            }
-        }
+        self.turn_drag(ui, &response, (pane, size), id, (base, turn, angle));
         if let Some(turning) = stored.or_else(|| ui.ctx().data(|d| d.get_temp(turning_key(ui)))) {
-            let degrees = format!("{:.0}°", turning.angle.to_degrees().rem_euclid(360.0));
-            label(&painter, ui, at + egui::vec2(10.0, -10.0), &degrees);
+            label(
+                &painter,
+                ui,
+                at + egui::vec2(10.0, -10.0),
+                &format!("{:.0}°", turning.angle.to_degrees().rem_euclid(360.0)),
+            );
         }
     }
 }
