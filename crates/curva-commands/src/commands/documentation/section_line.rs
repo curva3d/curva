@@ -58,7 +58,8 @@ impl Recipe for SectionLine {
             StepDef::number("prompt.sectionline.depth")
                 .remembered("Depth", DEPTH_DEFAULT_MM / unit_mm),
         );
-        steps.push(StepDef::text("prompt.sectionline.reference"));
+        // Enter takes the suggested reference, so the answer may be empty.
+        steps.push(StepDef::text("prompt.sectionline.reference").optional());
         steps
     }
 
