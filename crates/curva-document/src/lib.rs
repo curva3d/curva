@@ -14,6 +14,7 @@ pub use ids::id_set;
 mod bulk_tests;
 
 mod edges;
+mod remembered;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -213,10 +214,10 @@ pub struct Document {
     /// The saved view the active viewport shows, if it shows one: annotation added while it is set
     /// belongs to that view, and the model shows that view's own annotation (spec
     /// `layouts-and-views-panels.md` §2.2a). Not saved.
-    active_view: Option<u64>,
+    pub(crate) active_view: Option<u64>,
     /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
     /// for new annotation. Not saved.
-    entered_view: Option<u64>,
+    pub(crate) entered_view: Option<u64>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -230,9 +231,9 @@ pub struct Document {
     history_made:
         std::collections::BTreeMap<u64, (std::sync::Weak<Object>, std::sync::Weak<Object>)>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
-    remembered: std::collections::BTreeMap<String, f64>,
+    pub(crate) remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
-    remembered_text: std::collections::BTreeMap<String, String>,
+    pub(crate) remembered_text: std::collections::BTreeMap<String, String>,
     /// The states either side of the last recorded change, for `SelLast`. Not saved.
     last_change: Option<Box<(State, State)>>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
@@ -289,29 +290,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -393,23 +371,6 @@ impl Document {
             self.state.annotation_views.insert(id, view);
         }
         id
-    }
-
-    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
-    /// and not part of undo.
-    pub fn set_active_view(&mut self, view: Option<u64>) {
-        self.active_view = view;
-    }
-
-    /// The saved view the active viewport shows, if any.
-    #[must_use]
-    pub fn active_view(&self) -> Option<u64> {
-        self.active_view
-    }
-
-    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
-    pub fn set_entered_view(&mut self, view: Option<u64>) {
-        self.entered_view = view;
     }
 
     /// Adds a curve on a given layer, or the current one if `None`, and returns its id.
