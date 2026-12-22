@@ -75,7 +75,7 @@ pub(super) fn detail_marks(
     let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
     let (cut, others) = cut_model(state, detail, &cuts);
-    let unhatched = fill_marks(state, detail, &cuts, placing, colour_mode, marks);
+    let unhatched = fill_marks(state, detail, &cuts, placing, colour_mode, cut_style, marks);
     let drawn = (detail.display != "Wireframe")
         .then(|| hidden(camera, &cut))
         .flatten();
@@ -307,6 +307,7 @@ fn fill_marks(
     cuts: &[PlaneCut],
     placing: &Placing<'_>,
     colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     for section in sections(state, cuts, |object| {
