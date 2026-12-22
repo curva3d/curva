@@ -101,7 +101,7 @@ pub(super) fn parts_of(
     let samples = sampled_loops(object.id, &regions, cached);
     let (lines, below) = split_below(
         set.curves.iter().filter(|line| line.level == Level::Medium),
-        &place,
+        place,
     );
     let texts: Vec<Text> = set
         .texts

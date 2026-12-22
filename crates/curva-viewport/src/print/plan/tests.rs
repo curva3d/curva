@@ -1607,7 +1607,7 @@ fn sample_outlines_are_kept_for_objects_that_did_not_change() {
 fn a_part_below_the_cut_height_is_split_off_from_the_cut_lines() {
     let cut = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
     let below = Curve::line([0.0, 0.0, 0.0], [400.0, 0.0, 0.0]).unwrap();
-    let curves = vec![
+    let curves = [
         plan_curve(cut.clone(), PlanRole::Cut),
         plan_curve(below.clone(), PlanRole::Below),
     ];
