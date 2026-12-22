@@ -64,7 +64,7 @@ impl Recipe for WallSplit {
             let Some(item) = cx.doc.opo_object(opening) else {
                 continue;
             };
-            let Some(host) = item.host.clone() else {
+            let Some(host) = item.host else {
                 continue;
             };
             let size = DoorSize::of(&item.opo_type, &item.values);
