@@ -202,7 +202,7 @@ impl Curva {
         let volume: f64 = bodies.clone().filter_map(|b| b.volume().ok()).sum();
         let area: f64 = bodies.filter_map(|b| b.area().ok()).sum();
         let unit = self.doc.state().unit;
-        let say = |key: &str| self.text.render(&Message::new(key));
+        let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.quantities.title"));
         let rows = [
             (
