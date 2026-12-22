@@ -173,9 +173,9 @@ tightly as the old one.
 - **The system's title bar goes** (the owner, 22 December 2026: the strip "seems to waste quite a bit of space").
   The file's name, with a dot before it when there are unsaved changes, sits between the tabs and Search, with
   the short folder path under it. Hovering shows the full path; clicking offers Copy path and Open folder.
-- The window's own buttons are at the right end of the row on Windows and Linux. On a Mac the system's buttons
-  stay, at the left of the row. Dragging an empty part of the row or the file's name moves the window, and a
-  double-click maximises it. With the panels hidden, the buttons stay in the Show panels pill.
+- The window's own buttons sit in the row, as each system has them (step 3b). Dragging an empty part of the row or
+  the file's name moves the window, and a double-click does what the system does with a title bar. With the panels
+  hidden, the buttons stay: in the Show panels pill on Windows and Linux, at the top left on a Mac.
 - Curva's version is at the bottom right, under the unit.
 - When the row is too narrow, things give way in this order: Search becomes an icon, the folder path goes,
   Workspaces becomes an icon, the last tabs fold behind dots. The name shortens last. On a wide window
@@ -190,6 +190,35 @@ tightly as the old one.
 - **Tested:** the tabs hold every command once, as now. The name and folder for a new, a saved, a changed and a
   deeply nested file. The order in which things give way. Search and the command line give the same list. At 1000 points wide nothing overlaps.
 - **Picture:** `main-dark.webp`, the top row, and `assistant.webp`.
+
+### Step 3b: Windows, Mac and Linux
+
+![Curva on a Mac](ui-frame/mac.webp)
+
+The panels, commands, icons and colours are the same on all three. What belongs to the system follows it.
+
+| | Windows | Mac | Linux |
+|---|---|---|---|
+| Window buttons | Minimise, maximise, close at the right | The system's own three, at the left. The mark follows them | The ones the desktop's setting asks for, on the side it asks for (GTK's `gtk-decoration-layout`); all three at the right if it says nothing |
+| File, Edit, View, Help | In the row | In the menu bar at the top of the screen: Curva, File, Edit, View, Window, Help | In the row |
+| Settings, About, Quit | Edit, Help and File | The Curva menu | Edit, Help and File |
+| Shortcuts shown | Ctrl+S, Ctrl+Shift+S | ⌘S, ⇧⌘S | Ctrl+S, Ctrl+Shift+S |
+| Search, 1280 wide | An icon | A field, in the menus' place | An icon |
+| Snapping and tiling | Edges, and the choices over maximise | Full screen from the green button | The desktop's own |
+
+- **Today:** Curva draws File, Edit, View and Help in its window on all three. The menus write "Ctrl" on a Mac
+  too (`menus.rs`), although the keys themselves already answer to Command.
+- **Mac menus:** egui has no system menu bar, so this needs a library: `muda` (from the Tauri project, MIT or
+  Apache). One list of commands makes both the row's menus and the Mac's, so they cannot differ. Items that
+  cannot run are greyed, not hidden, as Apple asks.
+- **Mac window:** the system's title bar is made transparent over the row (`ViewportBuilder`:
+  `with_fullsize_content_view`, `with_titlebar_shown(false)`), so its buttons are the real ones.
+- **Windows:** the maximise button must answer `HTMAXBUTTON` for the snap choices to show over it.
+- **Files:** `main.rs` (`native_options`), `menus.rs`, `top_bar.rs`, `shortcut_settings.rs`, `Cargo.toml`.
+- **Tested:** both menus come from one list and hold the same commands. Shortcut text for each system. The
+  row's order of giving way, with the buttons at either side. By hand on a real Windows PC, Mac, and a GNOME
+  and a KDE desktop: move, resize, snap, full screen, close with unsaved changes.
+- **Picture:** `mac.webp`, `linux.webp`.
 
 ### Step 4: the command bar
 
