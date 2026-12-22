@@ -27,6 +27,7 @@ mod snapping;
 mod solids;
 mod typing;
 mod walls;
+mod wall_insert;
 mod windows;
 
 use architecture::*;
@@ -43,6 +44,7 @@ use snapping::*;
 use solids::*;
 use typing::*;
 use walls::*;
+use wall_insert::*;
 use windows::*;
 
 /// The viewport the checks drive: the perspective view, the one the starting layout shows.
@@ -60,6 +62,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "wall-insert" => wall_insert(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),

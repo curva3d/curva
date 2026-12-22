@@ -8,7 +8,6 @@ use curva_architecture::wall_insert::WallInsert;
 use serde_json::Value;
 
 /// Draws the wall insert dialog: the style to use, then its settings group by group.
-#[allow(dead_code)] // Not yet wired to the wall command; that is the next step.
 pub(crate) fn wall_insert_contents(ui: &mut egui::Ui, dialog: &mut WallInsert, styles: &Styles) {
     let names = dialog.style_names(styles);
     let current = dialog.style().unwrap_or("None").to_owned();
@@ -93,5 +92,32 @@ fn edit(
             ui.label(value.to_string());
             None
         }
+    }
+}
+impl Curva {
+    /// Shows the wall insert panel beside the view while the wall command asks for its points. It
+    /// lists the command's own options with their values; it never answers the step.
+    pub(crate) fn wall_insert_window(&mut self, ctx: &egui::Context) {
+        let asking = self
+            .processor
+            .current_request()
+            .is_some_and(|r| r.panel == Some(curva_commands::Panel::WallInsert));
+        if !asking {
+            return;
+        }
+        let options = self.processor.options();
+        egui::Window::new("Wall")
+            .anchor(egui::Align2::RIGHT_TOP, [-12.0, 60.0])
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                egui::Grid::new("wall insert options").show(ui, |ui| {
+                    for (name, value) in &options {
+                        ui.label(*name);
+                        ui.label(value.as_str());
+                        ui.end_row();
+                    }
+                });
+            });
     }
 }
