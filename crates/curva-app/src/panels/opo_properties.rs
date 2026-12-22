@@ -386,6 +386,27 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     true
 }
 
+/// Sets a wall's own thickness, in millimetres, when it has one layer of its own: the wall's copy
+/// of the style's layers, so the style and the other walls keep theirs. False otherwise.
+pub(crate) fn set_wall_thickness(doc: &mut Document, id: u64, mm: f64) -> bool {
+    let single = doc
+        .opo_object(id)
+        .and_then(|wall| wall.values.get("layers"))
+        .and_then(Value::as_array)
+        .is_some_and(|layers| layers.len() == 1);
+    if !single || !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        if let Some(layers) = wall.values.get_mut("layers").and_then(Value::as_array_mut)
+            && let [only] = layers.as_mut_slice()
+        {
+            only["thickness"] = json!(mm / 1000.0);
+        }
+    });
+    true
+}
+
 impl Curva {
     /// The rows of a selected wall, in the wall command's order: Style, Total thickness, Height,
     /// Alignment and Base offset. Each change is one undo step. Flip is the command's geometry, so
@@ -394,10 +415,20 @@ impl Curva {
         let settings = WallSettings::from_values(&opo.values);
         let style = opo.style.as_ref().map(|s| s.name.clone());
         let style_text = style.clone().unwrap_or_else(|| "—".to_owned());
-        let thickness = style.as_deref().and_then(wall_type_layers).map_or_else(
-            || "—".to_owned(),
-            |layers| format!("{:.0} mm", total_thickness(&layers) * 1000.0),
-        );
+        // The wall's own layers, copied from its style, in metres.
+        let layers: Vec<f64> = opo
+            .values
+            .get("layers")
+            .and_then(Value::as_array)
+            .map(|layers| {
+                layers
+                    .iter()
+                    .map(|layer| layer["thickness"].as_f64().unwrap_or(0.0))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let single = layers.len() == 1;
+        let mut thickness = layers.iter().sum::<f64>() * 1000.0;
         let by_level = set_by_level(&self.doc.state().levels, opo, "unconnected_height");
         let mut height = settings.height;
         let mut offset = opo
@@ -406,7 +437,7 @@ impl Curva {
             .and_then(Value::as_f64)
             .unwrap_or(0.0)
             * 1000.0;
-        let (mut height_changed, mut offset_changed) = (false, false);
+        let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
         let mut style_pick = None;
         let mut alignment_pick = None;
         let current = settings.alignment;
@@ -424,11 +455,22 @@ impl Curva {
             ui.end_row();
 
             ui.label("Total thickness");
-            let hint = match &style {
-                Some(name) => format!("Set by the layers of the style {name}."),
-                None => "The wall's own layers set it.".to_owned(),
-            };
-            ui.label(thickness.as_str()).on_hover_text(hint);
+            if single {
+                let drag = egui::DragValue::new(&mut thickness)
+                    .speed(1.0)
+                    .range(0.0..=f64::MAX)
+                    .suffix(" mm");
+                thickness_changed = ui
+                    .add(drag)
+                    .on_hover_text("This wall's own layer. The style keeps its own.")
+                    .changed();
+            } else {
+                let hint = match &style {
+                    Some(name) => format!("The layers of the style {name} set it."),
+                    None => "The wall's own layers set it.".to_owned(),
+                };
+                ui.label(format!("{thickness:.0} mm")).on_hover_text(hint);
+            }
             ui.end_row();
 
             ui.label("Height");
@@ -461,6 +503,9 @@ impl Curva {
 
         if let Some(name) = style_pick {
             set_wall_style(&mut self.doc, id, &name);
+        }
+        if thickness_changed {
+            set_wall_thickness(&mut self.doc, id, thickness);
         }
         if let Some(alignment) = alignment_pick {
             set_wall_alignment(&mut self.doc, id, alignment);
@@ -561,6 +606,39 @@ mod selected_wall_tests {
         assert!((settings_of(&doc, id).height - 2800.0).abs() < 1e-6);
         doc.undo();
         assert!(doc.opo_object(id).expect("a wall").style.is_none());
+    }
+
+    #[test]
+    fn a_single_layer_wall_sets_its_own_thickness_and_leaves_the_style_alone() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        doc.edit_opo(id, |wall| {
+            wall.values.insert(
+                "layers".to_owned(),
+                json!([{"material": "brick", "thickness": 0.2, "function": "structure", "core": true}]),
+            );
+        });
+        assert!(set_wall_thickness(&mut doc, id, 300.0));
+        let layer = &doc.opo_object(id).expect("a wall").values["layers"][0];
+        assert_eq!(layer["thickness"].as_f64(), Some(0.3));
+        assert_eq!(
+            layer["material"].as_str(),
+            Some("brick"),
+            "its other fields stay"
+        );
+    }
+
+    #[test]
+    fn a_wall_with_two_layers_keeps_its_thickness_as_a_readout() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        doc.edit_opo(id, |wall| {
+            wall.values.insert(
+                "layers".to_owned(),
+                json!([{"thickness": 0.1}, {"thickness": 0.1}]),
+            );
+        });
+        assert!(!set_wall_thickness(&mut doc, id, 300.0));
     }
 
     #[test]
