@@ -129,6 +129,7 @@ ui.grid_snap = Grid Snap
 ui.grid_aid = Grid
 ui.planar = Planar
 ui.layer = Layer
+ui.plan.updating = Updating plan
 error.unknown_command = Unknown command: {0}
 error.bad_point = Not a point: {0}. Type x,y or x,y,z.
 error.bad_number = Not a number: {0}

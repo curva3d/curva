@@ -597,7 +597,7 @@ impl Curva {
             let pages = self.plan_pages.borrow();
             let shown = pages.shown_objects();
             held_preview::frame_preview(
-                &mut self.held_preview,
+                &mut self.held_previews,
                 &mut self.last_preview,
                 edits,
                 held_preview::Preview {

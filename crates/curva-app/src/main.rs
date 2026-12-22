@@ -200,8 +200,8 @@ struct Curva {
     prev_objects: Vec<Arc<curva_document::Object>>,
     /// The last frame that had a preview, which an edit holds over the plans.
     last_preview: Option<held_preview::Preview>,
-    /// An edit's preview, held until a plan page that contains the edit is shown.
-    held_preview: Option<held_preview::HeldPreview>,
+    /// Each edit's preview, held until every shown plan page contains that edit.
+    held_previews: Vec<held_preview::HeldPreview>,
     /// Which kinds of object clicking and boxing may pick.
     pick_filter: selection_filter::SelectionFilter,
     /// Whether the selection filter row shows in the status bar.
@@ -302,7 +302,7 @@ impl Curva {
             plan_pages: Default::default(),
             prev_objects: Vec::new(),
             last_preview: None,
-            held_preview: None,
+            held_previews: Vec::new(),
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
@@ -529,7 +529,7 @@ impl Curva {
         // coming until then.
         // A held edit's preview keeps the frames coming until its page is shown, and the status
         // line says the plan is updating after 0.3 s (live-plans spec §3).
-        if self.plan_pages.borrow().busy() || self.held_preview.is_some() {
+        if self.plan_pages.borrow().busy() || !self.held_previews.is_empty() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }
