@@ -44,7 +44,11 @@ impl Recipe for SectionLine {
         let mut steps: Vec<StepDef> = (0..=end)
             .map(|i| {
                 let step = StepDef::point(if i == 0 { START } else { NEXT });
-                if i == end && end >= 2 { step.optional() } else { step }
+                if i == end && end >= 2 {
+                    step.optional()
+                } else {
+                    step
+                }
             })
             .collect();
         // The viewing side, the depth and the reference follow the run.
@@ -138,10 +142,7 @@ fn arrows(points: &[Point], viewer: i32) -> Vec<Curve> {
     let normal = [-along[1] * sign, along[0] * sign, 0.0];
     let size = (length * 0.05).max(1e-6);
     let mut out = Vec::new();
-    for (end, direction) in [
-        (first, along),
-        (last, [-along[0], -along[1], 0.0]),
-    ] {
+    for (end, direction) in [(first, along), (last, [-along[0], -along[1], 0.0])] {
         let tip = [end[0] + normal[0] * size, end[1] + normal[1] * size, 0.0];
         let back = [
             tip[0] - direction[0] * size,
@@ -189,7 +190,11 @@ mod tests {
         doc.state()
             .objects
             .iter()
-            .find(|o| o.curve().and_then(|c| c.length().ok()).is_some_and(|l| l > 9.0))
+            .find(|o| {
+                o.curve()
+                    .and_then(|c| c.length().ok())
+                    .is_some_and(|l| l > 9.0)
+            })
             .expect("a section line")
     }
 
@@ -216,7 +221,10 @@ mod tests {
         assert_eq!(viewer.as_deref(), Some("+1"));
 
         let mut doc = Document::default();
-        run(&mut doc, &["sectionline", "0,0", "10,0", "", "5,-5", "", ""]);
+        run(
+            &mut doc,
+            &["sectionline", "0,0", "10,0", "", "5,-5", "", ""],
+        );
         let viewer = line_of(&doc).user_text.get(VIEWER_KEY).cloned();
         assert_eq!(viewer.as_deref(), Some("-1"));
     }
@@ -226,10 +234,19 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["sectionline", "0,0", "10,0", "", "5,5", "", ""]);
         let line = line_of(&doc);
-        assert_eq!(line.user_text.get(REFERENCE_KEY).map(String::as_str), Some("S1"));
-        assert_eq!(line.user_text.get(DEPTH_KEY).map(String::as_str), Some("10000"));
+        assert_eq!(
+            line.user_text.get(REFERENCE_KEY).map(String::as_str),
+            Some("S1")
+        );
+        assert_eq!(
+            line.user_text.get(DEPTH_KEY).map(String::as_str),
+            Some("10000")
+        );
 
-        run(&mut doc, &["sectionline", "0,4", "10,4", "", "5,9", "", "A"]);
+        run(
+            &mut doc,
+            &["sectionline", "0,4", "10,4", "", "5,9", "", "A"],
+        );
         let references: Vec<String> = doc
             .state()
             .objects
