@@ -1,7 +1,6 @@
 //! The Views panel's logic, apart from its drawing (spec `layouts-and-views-panels.md`): the
 //! folders that hold saved views (kept while empty), moving a view between them, duplicating a
-//! view, clone folders that make one view per level, and the link from a detail to the view it
-//! shows. Names match ignoring case, as saved views do.
+//! view, and the link from a detail to the view it shows. Names match ignoring case, as saved views do.
 
 use super::{Document, SavedView};
 use crate::sheet_placement::PlaceError;
@@ -110,13 +109,7 @@ impl Document {
     /// then "A copy 2" and so on while taken. `None` if there is no view called `name`.
     pub fn duplicate_view(&mut self, name: &str) -> Option<String> {
         let original = self.saved_view(name)?.clone();
-        let base = format!("{} copy", original.name);
-        let mut candidate = base.clone();
-        let mut number = 2;
-        while self.saved_view(&candidate).is_some() {
-            candidate = format!("{base} {number}");
-            number += 1;
-        }
+        let candidate = self.free_view_name(&format!("{} copy", original.name));
         let original_id = original.id;
         let mut copy = original;
         copy.id = 0;
@@ -152,6 +145,11 @@ impl Document {
                 name.clone_from(&new);
             }
         }
+        for clones in &mut self.view_extras.clone_folders {
+            if clones.folder.eq_ignore_ascii_case(old) {
+                clones.folder.clone_from(&new);
+            }
+        }
         for view in &mut self.views {
             if same_folder(view.folder.as_deref(), Some(old)) {
                 view.folder = Some(new.clone());
@@ -173,61 +171,6 @@ impl Document {
             }
         }
         moved
-    }
-
-    /// Adds one view to a folder per level, each a copy of the view `template` with its target
-    /// lifted to the level's height and named "<template> <level>". A level already named is
-    /// skipped. Returns the names added; empty if there is no view called `template`.
-    pub fn add_clone_views(
-        &mut self,
-        template: &str,
-        folder: &str,
-        levels: &[(String, f64)],
-    ) -> Vec<String> {
-        let Some(base) = self.saved_view(template).cloned() else {
-            return Vec::new();
-        };
-        let folder = tidy(Some(folder));
-        self.remember_folders(folder.as_deref());
-        let mut added = Vec::new();
-        for (level, height) in levels {
-            let name = format!("{} {}", base.name, level);
-            if self.saved_view(&name).is_some() {
-                continue;
-            }
-            let mut view = base.clone();
-            view.name.clone_from(&name);
-            view.folder.clone_from(&folder);
-            view.target[2] = *height;
-            self.save_view(view);
-            added.push(name);
-        }
-        added
-    }
-
-    /// The views of a clone folder whose level is no longer in `levels`: named "<template> <level>"
-    /// in the folder, for a level that is gone. Nothing is removed here: a folder's own view with a
-    /// similar name would be taken too, so the caller shows these and removes them only if asked.
-    #[must_use]
-    pub fn stale_clone_views(
-        &self,
-        template: &str,
-        folder: &str,
-        levels: &[(String, f64)],
-    ) -> Vec<String> {
-        let Some(base) = self.saved_view(template) else {
-            return Vec::new();
-        };
-        let prefix = format!("{} ", base.name);
-        let current: Vec<String> = levels
-            .iter()
-            .map(|(level, _)| format!("{prefix}{level}"))
-            .collect();
-        self.views_in_folder(tidy(Some(folder)).as_deref())
-            .into_iter()
-            .map(|view| view.name.clone())
-            .filter(|name| name.starts_with(&prefix) && !current.contains(name))
-            .collect()
     }
 
     /// Places a saved view on a layout as a new detail: a frame of 80 by 60 millimetres on the paper,
@@ -473,42 +416,6 @@ mod tests {
         assert_eq!(doc.delete_view_folder("client"), 2);
         assert_eq!(doc.views().len(), 2);
         assert!(doc.view_folders().is_empty());
-    }
-
-    #[test]
-    fn a_clone_folder_makes_one_view_per_level_and_skips_the_named_ones() {
-        let mut doc = Document::default();
-        doc.save_view(view("Plan", None));
-        let levels = vec![("Level 1".to_owned(), 3.0), ("Level 2".to_owned(), 6.5)];
-        assert_eq!(
-            doc.add_clone_views("Plan", "Floors", &levels),
-            vec!["Plan Level 1", "Plan Level 2"]
-        );
-        assert_eq!(
-            doc.add_clone_views("Plan", "Floors", &levels),
-            Vec::<String>::new()
-        );
-        let second = doc.saved_view("Plan Level 2").unwrap();
-        assert_eq!(second.target, [0.0, 0.0, 6.5]);
-        assert_eq!(second.folder.as_deref(), Some("Floors"));
-        assert!(doc.add_clone_views("Missing", "Floors", &levels).is_empty());
-    }
-
-    #[test]
-    fn a_clone_folder_reports_the_views_of_levels_that_are_gone_and_removes_nothing() {
-        let mut doc = Document::default();
-        doc.save_view(view("Plan", None));
-        let both = vec![("Level 1".to_owned(), 3.0), ("Level 2".to_owned(), 6.5)];
-        doc.add_clone_views("Plan", "Floors", &both);
-        let one = vec![("Level 1".to_owned(), 3.0)];
-        assert_eq!(
-            doc.stale_clone_views("Plan", "Floors", &one),
-            vec!["Plan Level 2"]
-        );
-        assert!(doc.stale_clone_views("Plan", "Floors", &both).is_empty());
-        // Reporting removes nothing: the view is still there until the caller deletes it.
-        assert!(doc.saved_view("Plan Level 2").is_some());
-        assert!(doc.stale_clone_views("Missing", "Floors", &one).is_empty());
     }
 
     #[test]

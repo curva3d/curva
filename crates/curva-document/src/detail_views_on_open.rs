@@ -86,7 +86,8 @@ impl Document {
     }
 
     /// `base`, or `base` with a number after it, whichever no saved view has.
-    pub(crate) fn free_view_name(&self, base: &str) -> String {
+    #[must_use]
+    pub fn free_view_name(&self, base: &str) -> String {
         let mut name = base.to_owned();
         let mut number = 2;
         while self.saved_view(&name).is_some() {

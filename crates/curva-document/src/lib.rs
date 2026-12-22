@@ -33,10 +33,12 @@ pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod annotation_views;
 pub mod clipping;
+pub mod clone_folders;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
+pub mod free_space;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
@@ -62,7 +64,7 @@ pub use shape::Shape;
 mod detail_views_on_open;
 mod layout_views;
 mod sheet_numbers;
-mod sheet_placement;
+pub mod sheet_placement;
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod unsaved;
@@ -78,6 +80,7 @@ mod object;
 mod state;
 #[cfg(test)]
 mod view_links_round_trip;
+pub mod view_positions;
 pub mod view_rows;
 pub use groups::numbered_group_name;
 pub use layer_states::LayerState;
@@ -100,6 +103,9 @@ struct FileContents {
     state: State,
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
+    /// Clone folders and the viewpoints under each view; files leave out none.
+    #[serde(default, skip_serializing_if = "view_positions::ViewExtras::is_empty")]
+    view_extras: view_positions::ViewExtras,
     /// The model's own styles, each as its `.curvastyle` text; none in files saved before
     /// styles were kept.
     #[serde(default, with = "style::kept::as_text")]
@@ -239,6 +245,8 @@ pub struct Document {
     views: Vec<SavedView>,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
+    /// Clone folders and the viewpoints under each view. Saved in the file, but not part of undo.
+    view_extras: view_positions::ViewExtras,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
     styles: Vec<style::ViewStyle>,
     /// Objects showing their control points. Not saved, and not part of undo.
@@ -774,6 +782,7 @@ impl Document {
             state: self.state.clone(),
             views: self.views.clone(),
             cplanes: self.cplanes.clone(),
+            view_extras: self.view_extras.clone(),
             styles: self.styles.clone(),
         };
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -827,6 +836,7 @@ impl Document {
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
+            view_extras: contents.view_extras,
             styles: contents.styles,
             path: Some(path.to_owned()),
             ..Self::default()
@@ -1054,6 +1064,7 @@ mod tests {
             state: doc.state().clone(),
             views: Vec::new(),
             cplanes: Vec::new(),
+            view_extras: view_positions::ViewExtras::default(),
             styles: Vec::new(),
         })
         .unwrap();
