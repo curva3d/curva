@@ -484,16 +484,6 @@ pub(crate) fn dimension_font() -> egui::FontId {
     egui::FontId::proportional(13.0)
 }
 
-/// A dimension's line, from one point to the other.
-pub(crate) fn dimension_line(
-    painter: &egui::Painter,
-    start: egui::Pos2,
-    end: egui::Pos2,
-    colour: egui::Color32,
-) {
-    painter.line_segment([start, end], egui::Stroke::new(1.0, colour));
-}
-
 /// A dimension's number, placed at `at` by `anchor`; returns where it was drawn, to be clicked.
 pub(crate) fn dimension_text(
     painter: &egui::Painter,
@@ -526,4 +516,42 @@ pub(crate) fn handle_square(painter: &egui::Painter, centre: egui::Pos2, side: f
 /// A ring handle of `radius`, centred at `centre`, such as the flip arrow's.
 pub(crate) fn handle_ring(painter: &egui::Painter, centre: egui::Pos2, radius: f32) {
     painter.circle_stroke(centre, radius, egui::Stroke::new(1.5, HANDLE_COLOUR));
+}
+
+/// Draws a dimension's marks: its two extension lines, its line and its two oblique ticks.
+pub(crate) fn dimension_marks(
+    painter: &egui::Painter,
+    placement: &crate::dimension_layout::Placement,
+    colour: egui::Color32,
+) {
+    let stroke = egui::Stroke::new(1.0, colour);
+    for [from, to] in placement.extensions {
+        painter.line_segment([from, to], stroke);
+    }
+    painter.line_segment(placement.line, stroke);
+    for [from, to] in placement.ticks {
+        painter.line_segment([from, to], egui::Stroke::new(1.5, colour));
+    }
+}
+
+/// A dimension's number on a small rounded box in the panel colour, so it reads over any model.
+/// Returns the box's rectangle, to be clicked.
+pub(crate) fn number_label(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+    text: &str,
+    font: &egui::FontId,
+    colour: egui::Color32,
+    panel: egui::Color32,
+) -> egui::Rect {
+    // The box goes behind the number: its slot is reserved first, and filled once the text is placed.
+    let slot = painter.add(egui::Shape::Noop);
+    let text_rect = painter.text(at, anchor, text, font.clone(), colour);
+    let boxed = text_rect.expand(3.0);
+    painter.set(
+        slot,
+        egui::Shape::rect_filled(boxed, egui::CornerRadius::same(3), panel),
+    );
+    boxed
 }
