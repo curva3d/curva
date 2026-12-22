@@ -12,8 +12,8 @@
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::railings::{self, RAILING_TYPE};
 use crate::members;
+use crate::railings::{self, RAILING_TYPE};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -116,7 +116,14 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let mut floors = Vec::new();
     let mut column_beams = Vec::new();
     let mut rails = Vec::new();
-    stale_kinds(doc, stale, &mut walls, &mut floors, &mut column_beams, &mut rails);
+    stale_kinds(
+        doc,
+        stale,
+        &mut walls,
+        &mut floors,
+        &mut column_beams,
+        &mut rails,
+    );
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls

@@ -190,11 +190,7 @@ fn metres(path: &[Point], unit: f64) -> Value {
 }
 
 /// OPO's railing for this path and these settings.
-fn evaluate(
-    path: &[Point],
-    values: &Values,
-    unit: f64,
-) -> Result<Evaluated<'static>, WallError> {
+fn evaluate(path: &[Point], values: &Values, unit: f64) -> Result<Evaluated<'static>, WallError> {
     let (library, railing) = railing_type()?;
     let mut inputs = Map::new();
     inputs.insert(PATH.to_owned(), metres(path, unit));
@@ -294,11 +290,18 @@ mod tests {
     #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_railing_follows_its_path_and_stands_a_metre_high() {
         let solids = solids(&path(3000.0), &Map::new(), 1.0).expect("builds");
-        assert!(solids.len() > 10, "posts, rail and balusters: {}", solids.len());
+        assert!(
+            solids.len() > 10,
+            "posts, rail and balusters: {}",
+            solids.len()
+        );
         let (low, high) = bounds(&solids);
         assert!((high[2] - 4000.0).abs() < 30.0, "top {high:?}");
         assert!((low[2] - 3000.0).abs() < 1.0, "foot {low:?}");
-        assert!(low[0] < 1.0 && high[0] > 2990.0 && high[1] > 1990.0, "{low:?} {high:?}");
+        assert!(
+            low[0] < 1.0 && high[0] > 2990.0 && high[1] > 1990.0,
+            "{low:?} {high:?}"
+        );
     }
 
     #[test]
@@ -329,7 +332,12 @@ mod tests {
         assert_eq!(Infill::from_values(&values), Infill::Handrail);
         let rail = solids(&path(0.0), &values, 1.0).expect("builds");
         let guard = solids(&path(0.0), &Map::new(), 1.0).expect("builds");
-        assert!(rail.len() < guard.len() / 2, "{} {}", rail.len(), guard.len());
+        assert!(
+            rail.len() < guard.len() / 2,
+            "{} {}",
+            rail.len(),
+            guard.len()
+        );
     }
 
     #[test]

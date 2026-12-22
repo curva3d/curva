@@ -374,7 +374,10 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(RAILING).with_input(PATH, path));
         assert!(doc.put_on_level(id, Some(ground)));
         let on = doc.opo_object(id).unwrap();
-        assert_eq!(on.inputs[PATH][0][2], 200.0, "joining a level moves nothing");
+        assert_eq!(
+            on.inputs[PATH][0][2], 200.0,
+            "joining a level moves nothing"
+        );
         assert!(on.values.is_empty(), "no offset: the path holds the height");
         assert!(doc.put_on_level(id, Some(first)));
         assert_eq!(doc.opo_object(id).unwrap().inputs[PATH][1][2], 3200.0);

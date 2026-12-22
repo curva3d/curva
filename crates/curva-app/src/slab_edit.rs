@@ -15,9 +15,9 @@ fn has_grips(opo_type: &str) -> bool {
 
 /// The object's inputs that hold corners: a slab's outline, then each hole, or a railing's path.
 fn rings(slab: &OpoObject) -> impl Iterator<Item = (&String, &Vec<Point>)> {
-    slab.inputs.iter().filter(|(slot, _)| {
-        *slot == BOUNDARY || *slot == PATH || slot.starts_with("hole ")
-    })
+    slab.inputs
+        .iter()
+        .filter(|(slot, _)| *slot == BOUNDARY || *slot == PATH || slot.starts_with("hole "))
 }
 
 /// The corners of the selected slabs, each with its slab.
@@ -46,9 +46,7 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 /// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
 /// did not move.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
-    let is_slab = doc
-        .opo_object(id)
-        .is_some_and(|o| has_grips(&o.opo_type));
+    let is_slab = doc.opo_object(id).is_some_and(|o| has_grips(&o.opo_type));
     if !is_slab || from == to {
         return false;
     }
@@ -116,7 +114,10 @@ mod tests {
         assert!(move_corner(&mut doc, id, from, to));
         assert_eq!(doc.opo_object(id).expect("the railing").inputs[PATH][2], to);
         doc.undo();
-        assert_eq!(doc.opo_object(id).expect("the railing").inputs[PATH][2], from);
+        assert_eq!(
+            doc.opo_object(id).expect("the railing").inputs[PATH][2],
+            from
+        );
     }
 
     #[test]
