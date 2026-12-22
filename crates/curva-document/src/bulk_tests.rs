@@ -165,3 +165,38 @@ fn lock_colour_linetype_text_and_groups_on_many_objects_keep_their_results() {
         2_000
     );
 }
+
+#[test]
+fn last_changed_leaves_out_renamed_hidden_and_recoloured_objects() {
+    let (mut doc, ids) = lines(1_000);
+    let before = doc.state().clone();
+    doc.translate(&[ids[1]], [0.0, 1.0, 0.0]);
+    doc.rename(&[ids[2]], "renamed");
+    doc.hide(&[ids[3]]);
+    doc.set_colour(&[ids[4]], Some([0.0, 1.0, 0.0]));
+    doc.record_change(before);
+    assert_eq!(doc.last_changed(), vec![ids[1]]);
+}
+
+#[test]
+fn last_changed_answers_the_same_after_undo_redo_and_delete() {
+    let (mut doc, ids) = lines(10);
+    assert!(doc.last_changed().is_empty(), "nothing recorded yet");
+    let before = doc.state().clone();
+    doc.translate(&[ids[5]], [0.0, 1.0, 0.0]);
+    doc.record_change(before);
+    assert_eq!(doc.last_changed(), vec![ids[5]]);
+    doc.undo();
+    assert_eq!(
+        doc.last_changed(),
+        vec![ids[5]],
+        "as before undo: the change still stands"
+    );
+    doc.redo();
+    assert_eq!(doc.last_changed(), vec![ids[5]]);
+    doc.remove(&[ids[5]]);
+    assert!(
+        doc.last_changed().is_empty(),
+        "a deleted object is left out"
+    );
+}

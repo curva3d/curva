@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 mod ids;
+mod last_change;
 pub use ids::id_set;
 
 #[cfg(test)]
@@ -208,8 +209,8 @@ pub struct Document {
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
     remembered_text: std::collections::BTreeMap<String, String>,
-    /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
-    last_changed: Vec<u64>,
+    /// The states either side of the last recorded change, for `SelLast`. Not saved.
+    last_change: Option<Box<(State, State)>>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -626,12 +627,6 @@ impl Document {
         }
     }
 
-    /// The objects the last recorded change made or altered that still exist.
-    #[must_use]
-    pub fn last_changed(&self) -> Vec<u64> {
-        self.existing(&self.last_changed)
-    }
-
     /// The selection before it was last replaced, leaving out objects that are gone.
     #[must_use]
     pub fn previous_selection(&self) -> Vec<u64> {
@@ -656,15 +651,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
+        self.keep_last_change(&before);
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
