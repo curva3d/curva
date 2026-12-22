@@ -421,6 +421,75 @@ fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     moved_1m(rebuilt(objects, Vec::new(), plan))
 }
 
+/// Two walls, each its own object, whose plaster layers meet at a 45 degree joint, in millimetres:
+/// the first wall's top plaster and the second wall's left plaster. Each wall is built alone.
+fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let plaster = |points: Vec<[f64; 3]>| PlanHatch {
+        loops: vec![Curve::polyline(points, true).unwrap()],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: "plaster".to_owned(),
+            spec: Some(HatchSpec::Solid {
+                colour: "#ffffff".to_owned(),
+            }),
+        },
+    };
+    let top = plaster(vec![
+        [0.0, 100.0, 0.0],
+        [900.0, 100.0, 0.0],
+        [885.0, 115.0, 0.0],
+        [0.0, 115.0, 0.0],
+    ]);
+    let left = plaster(vec![
+        [885.0, 115.0, 0.0],
+        [900.0, 100.0, 0.0],
+        [900.0, 160.0, 0.0],
+        [885.0, 160.0, 0.0],
+    ]);
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, &object)| Rebuilt {
+            object,
+            key: format!("wall {i}"),
+            shapes: Some(Vec::new()),
+            plan: Some(PlanData {
+                hatches: vec![if i == 0 { top.clone() } else { left.clone() }],
+                ..PlanData::default()
+            }),
+            ..Rebuilt::default()
+        })
+        .collect()
+}
+
+#[test]
+fn two_walls_that_meet_share_no_outline_at_their_joint() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(joined_walls));
+    let first = doc.add_opo(OpoObject::new("wall"));
+    let second = doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let state = doc.state();
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let placed = placed_sheet(state, &[find(first), find(second)], &|_: &[Point]| true);
+    // The joint is the line x + y = 1000 between (900, 100) and (885, 115): no outline of the first
+    // wall runs along it, though the second wall's plaster lies on its other side.
+    let on_joint = |p: &Point| (p[0] + p[1] - 1000.0).abs() < 1.0e-6 && p[0] > 884.0 && p[0] < 901.0;
+    let mut report = Vec::new();
+    for (index, entry) in placed.iter().enumerate() {
+        let outlines = &entry.as_ref().expect("each wall has a plan").cut_outlines;
+        report.push(format!("wall {index}: {} outlines", outlines.len()));
+        for outline in outlines {
+            let points = outline.sample().expect("a sampled outline");
+            if points.windows(2).any(|w| on_joint(&w[0]) && on_joint(&w[1])) {
+                report.push(format!("  joint in wall {index}: {points:?}"));
+            }
+        }
+    }
+    assert!(report.iter().all(|line| !line.contains("joint in")), "{report:#?}");
+}
+
 /// A door whose open leaf is a region hatched with a family of lines 2 mm apart on the sheet.
 fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let family = LineFamily {

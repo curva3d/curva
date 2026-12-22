@@ -339,6 +339,27 @@ fn fill_marks(
     }
 }
 
+/// Whether an object's outline, projected onto the sheet, overlaps the detail's frame. With no frame
+/// everything is shown, and an outline that projects to nothing is not.
+fn inside_frame(points: &[Point], placing: &Placing<'_>) -> bool {
+    let Some([lo, hi]) = placing.frame else {
+        return true;
+    };
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    let mut any = false;
+    for p in points {
+        if let Some(q) = (placing.project)(*p) {
+            any = true;
+            for i in 0..2 {
+                min[i] = min[i].min(q[i]);
+                max[i] = max[i].max(q[i]);
+            }
+        }
+    }
+    any && min[0] <= hi[0] && max[0] >= lo[0] && min[1] <= hi[1] && max[1] >= lo[1]
+}
+
 /// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
 /// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
 /// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
@@ -367,7 +388,10 @@ fn plan_marks(
         })
         .collect();
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
-    let placed = plan::placed_sheet(state, &objects);
+    // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
+    // remove a line from its neighbour.
+    let in_frame = |points: &[Point]| inside_frame(points, placing);
+    let placed = plan::placed_sheet(state, &objects, &in_frame);
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
         let Some(plan) = plan else {
             continue;
