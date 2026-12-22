@@ -75,9 +75,14 @@ impl Recipe for SelBoundary {
             Some((id, object.curve()?.sample().ok()?))
         });
         let Some((id, points)) = curve else {
+            // A boundary curve that cannot be read is said so, rather than ending quietly.
+            let unread = boundary
+                .and_then(|id| cx.doc.state().objects.iter().find(|o| o.id == id))
+                .is_some_and(|o| o.curve().is_some());
             // Enter with anything else selected ends it, with the selection as it was.
             return Ok(Made {
                 edits: vec![Edit::Select(cx.set_aside().to_vec())],
+                message: unread.then(|| Message::with("done.unread_curves", vec!["1".to_owned()])),
                 ..Made::default()
             });
         };

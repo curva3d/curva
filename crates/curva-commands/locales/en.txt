@@ -118,6 +118,7 @@ error.bad_number = Not a number: {0}
 error.needs_input = This step needs an answer.
 error.pick_objects = Click objects in the viewport, then press Enter.
 error.geometry = That could not be made: {0}
+done.unread_curves = {0} curves could not be read and were left out.
 error.dimension_label = The dimension's label could not be read, so no dimension was added.
 warn.door_off_wall.one = {0} door does not fit the wall any more.
 warn.door_off_wall = {0} doors do not fit the wall any more.
