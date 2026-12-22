@@ -47,23 +47,29 @@ impl Recipe for Sweep1 {
         let Some((rail_id, rail)) = curves_of(cx.doc, rail).into_iter().next() else {
             return Ok(Made::default());
         };
-        let sections: Vec<Curve> = curves_of(cx.doc, chosen)
-            .into_iter()
-            .map(|(_, curve)| curve)
-            .collect();
-        let body = if cx.toggle(GLOBAL_SHAPE_BLENDING) {
-            Body::swept_along_globally(&sections, &rail)
+        let sections: Vec<(u64, Curve)> = curves_of(cx.doc, chosen);
+        let section_curves: Vec<Curve> = sections.iter().map(|(_, curve)| curve.clone()).collect();
+        let global = cx.toggle(GLOBAL_SHAPE_BLENDING);
+        let body = if global {
+            Body::swept_along_globally(&section_curves, &rail)
         } else {
             // One surface along the whole rail through every section, as Rhino's Sweep1
             // (#665, #666).
-            Body::swept_along(&sections, &rail)
+            Body::swept_along(&section_curves, &rail)
         }
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        // The record names the rail first, then the sections, as the curves were used.
+        let inputs: Vec<u64> = std::iter::once(rail_id)
+            .chain(sections.iter().map(|(id, _)| *id))
+            .collect();
+        let options = curva_document::SweepOptions {
+            global_shape_blending: global,
+        };
         Ok(Made {
             derived: vec![Derived {
                 shape: Shape::Body(body),
                 from: rail_id,
-                history: None,
+                history: Some(curva_document::Recipe::sweep1(&inputs, &options)),
             }],
             message: Some(Message::new("done.sweep1")),
             ..Made::default()

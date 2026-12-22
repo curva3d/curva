@@ -53,7 +53,9 @@ mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
-pub use history::{LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions};
+pub use history::{
+    LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions, SweepOptions,
+};
 
 mod groups;
 mod linetype;
