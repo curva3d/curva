@@ -20,6 +20,14 @@ static HEIGHT_BEFORE: AtomicU64 = AtomicU64::new(0);
 static CORNER_BEFORE: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn object_grips() -> Vec<Step> {
+    let mut steps = wall_grip_steps();
+    steps.extend(slab_grip_steps());
+    steps.extend(opening_grip_steps());
+    steps
+}
+
+/// The wall: its height grip raised and undone.
+fn wall_grip_steps() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
@@ -54,6 +62,12 @@ pub(super) fn object_grips() -> Vec<Step> {
                 format!("height {before:.0} before, {now:.0} after undo"),
             )
         }),
+    ]
+}
+
+/// The slab: a corner picked with PointsOn, moved and undone.
+fn slab_grip_steps() -> Vec<Step> {
+    vec![
         Step::Command("slab"),
         Step::Command("8000,0"),
         Step::Command("10000,0"),
@@ -87,6 +101,12 @@ pub(super) fn object_grips() -> Vec<Step> {
                 format!("corner y {before:.0} before, {now:.0} after undo"),
             )
         }),
+    ]
+}
+
+/// The window and the doors: the sill, the door stop, and Escape during Move.
+fn opening_grip_steps() -> Vec<Step> {
+    vec![
         Step::Do("place a window and two doors in the wall", place_openings),
         Step::Wait(SETTLE),
         Step::Do("select the window", select_window),
