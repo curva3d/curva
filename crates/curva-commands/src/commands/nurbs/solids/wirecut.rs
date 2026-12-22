@@ -63,10 +63,7 @@ impl Recipe for Wirecut {
         made.message = Some(if unchanged > 0 && made.replace.is_empty() {
             Message::with("missed.wirecut", vec![unchanged.to_string()])
         } else {
-            Message::with(
-                "done.wirecut",
-                vec![made.replace.len().to_string()],
-            )
+            Message::with("done.wirecut", vec![made.replace.len().to_string()])
         });
         Ok(made)
     }
