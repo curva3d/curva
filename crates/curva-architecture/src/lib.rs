@@ -21,6 +21,7 @@ pub mod settings;
 pub mod slab_layers;
 pub mod slabs;
 pub mod style;
+pub mod style_panel;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;
