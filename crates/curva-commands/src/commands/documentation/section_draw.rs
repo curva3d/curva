@@ -31,6 +31,10 @@ pub const MATERIAL_KEY: &str = "curva.va.section.material";
 
 /// The tags a drawn line takes: pairs of user-text key and value.
 type Tags = Vec<(String, String)>;
+/// The outlines drawn, each with the tags of its part.
+type Drawn = Vec<(Curve, Tags)>;
+/// The parts kept behind the cut, each with the tags of its part.
+type Behind = Vec<(Body, Tags)>;
 
 /// The solids of an object, each with the tags its cut lines take. A solid is one part with no
 /// tags. An OPO object, such as a slab, is cut through its built copy: one part for each layer,
@@ -74,10 +78,10 @@ fn parts_of(doc: &Document, object: &Object) -> Vec<(Body, Tags)> {
                 return Some((body, Vec::new()));
             }
             let mut tags = vec![(LAYER_KEY.to_owned(), part.id.to_string())];
-            if let Some((name, _)) = styled {
-                if let Some(material) = layer_material(doc.object_styles(), "slab", name, part.id) {
-                    tags.push((MATERIAL_KEY.to_owned(), material));
-                }
+            if let Some((name, _)) = styled
+                && let Some(material) = layer_material(doc.object_styles(), "slab", name, part.id)
+            {
+                tags.push((MATERIAL_KEY.to_owned(), material));
             }
             Some((body, tags))
         })
@@ -196,6 +200,121 @@ fn cut_at(at: Point, keep: Point) -> PlaneCut {
         keep,
         section: SectionFill::None,
     }
+}
+
+/// The message for a kernel error met while cutting or drawing.
+fn not_made(e: curva_kernel::KernelError) -> Message {
+    Message::with("error.geometry", vec![e.to_string()])
+}
+
+/// The outlines the solids cut by `end_cuts` give, each with the tags of its part, and the parts
+/// that lie behind the cut, kept by `behind_cuts`, with their tags.
+fn cut_solids(
+    doc: &Document,
+    first: Point,
+    towards: [f64; 3],
+    end_cuts: &[PlaneCut],
+    behind_cuts: &[PlaneCut],
+) -> (Drawn, Behind) {
+    let mut drawn = Vec::new();
+    let mut behind = Vec::new();
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !o.hidden)
+    {
+        for (body, part_tags) in parts_of(doc, object) {
+            for curve in cut_outlines(&body, first, towards, end_cuts) {
+                drawn.push((curve, part_tags.clone()));
+            }
+            if let Some(kept) = clip_all(&body, behind_cuts) {
+                behind.push((kept, part_tags));
+            }
+        }
+    }
+    (drawn, behind)
+}
+
+/// The visible edges of the parts behind the cut, seen from the viewer's side: viewed flat, right
+/// along the section and up as up, and placed on the section plane through the line. Each keeps
+/// the tags of the part it came from.
+fn beyond_lines(behind: &[(Body, Tags)], first: Point, away: [f64; 3]) -> Result<Drawn, Message> {
+    if behind.is_empty() {
+        return Ok(Vec::new());
+    }
+    let bodies: Vec<Body> = behind.iter().map(|(body, _)| body.clone()).collect();
+    let right = [away[1], -away[0], 0.0];
+    let view = View {
+        eye: away.map(|c| -c * 1e9),
+        forward: away,
+        right,
+        up: [0.0, 0.0, 1.0],
+        parallel: true,
+    };
+    let offset = first[0] * away[0] + first[1] * away[1];
+    let place = |p: Point| -> Point {
+        [
+            right[0] * p[0] + away[0] * offset,
+            right[1] * p[0] + away[1] * offset,
+            p[1],
+        ]
+    };
+    let lines = hidden_lines(
+        &bodies,
+        &[],
+        &view,
+        Options {
+            tangent_edges: false,
+            first_from: None,
+        },
+    )
+    .map_err(not_made)?;
+    let mut drawn = Vec::new();
+    for line in lines.iter().filter(|l| l.visible) {
+        if let Ok(points) = line.curve.sample() {
+            let placed: Vec<Point> = points.into_iter().map(place).collect();
+            if let Ok(curve) = Curve::polyline(placed, false) {
+                // The line's source is the index of the part it came from.
+                let tags = behind
+                    .get(line.source)
+                    .map(|(_, tags)| tags.clone())
+                    .unwrap_or_default();
+                drawn.push((curve, tags));
+            }
+        }
+    }
+    Ok(drawn)
+}
+
+/// The clipping planes of a section line: the two ends of the line (a solid beyond either end is
+/// cut away), and behind the cut the same ends, the side away from the viewer, and the depth.
+fn cut_planes(
+    first: Point,
+    last: Point,
+    along: [f64; 3],
+    away: [f64; 3],
+    towards: [f64; 3],
+    depth: f64,
+) -> ([PlaneCut; 2], [PlaneCut; 4]) {
+    let end_cuts = [
+        cut_at(first, along),
+        cut_at(last, [-along[0], -along[1], 0.0]),
+    ];
+    let behind_cuts = [
+        cut_at(first, along),
+        cut_at(last, [-along[0], -along[1], 0.0]),
+        cut_at(first, away),
+        cut_at(
+            [
+                first[0] + away[0] * depth,
+                first[1] + away[1] * depth,
+                first[2],
+            ],
+            towards,
+        ),
+    ];
+    (end_cuts, behind_cuts)
 }
 
 #[cfg(test)]
@@ -421,123 +540,4 @@ mod tests {
         draw(&mut doc, line);
         assert!(drawn(&doc).is_empty());
     }
-}
-
-/// The message for a kernel error met while cutting or drawing.
-fn not_made(e: curva_kernel::KernelError) -> Message {
-    Message::with("error.geometry", vec![e.to_string()])
-}
-
-/// The outlines the solids cut by `end_cuts` give, each with the tags of its part, and the parts
-/// that lie behind the cut, kept by `behind_cuts`, with their tags.
-fn cut_solids(
-    doc: &Document,
-    first: Point,
-    towards: [f64; 3],
-    end_cuts: &[PlaneCut],
-    behind_cuts: &[PlaneCut],
-) -> (Vec<(Curve, Tags)>, Vec<(Body, Tags)>) {
-    let mut drawn = Vec::new();
-    let mut behind = Vec::new();
-    for object in doc
-        .state()
-        .objects
-        .iter()
-        .filter(|o| o.space.is_none() && !o.hidden)
-    {
-        for (body, part_tags) in parts_of(doc, object) {
-            for curve in cut_outlines(&body, first, towards, end_cuts) {
-                drawn.push((curve, part_tags.clone()));
-            }
-            if let Some(kept) = clip_all(&body, behind_cuts) {
-                behind.push((kept, part_tags));
-            }
-        }
-    }
-    (drawn, behind)
-}
-
-/// The visible edges of the parts behind the cut, seen from the viewer's side: viewed flat, right
-/// along the section and up as up, and placed on the section plane through the line. Each keeps
-/// the tags of the part it came from.
-fn beyond_lines(
-    behind: &[(Body, Tags)],
-    first: Point,
-    away: [f64; 3],
-) -> Result<Vec<(Curve, Tags)>, Message> {
-    if behind.is_empty() {
-        return Ok(Vec::new());
-    }
-    let bodies: Vec<Body> = behind.iter().map(|(body, _)| body.clone()).collect();
-    let right = [away[1], -away[0], 0.0];
-    let view = View {
-        eye: away.map(|c| -c * 1e9),
-        forward: away,
-        right,
-        up: [0.0, 0.0, 1.0],
-        parallel: true,
-    };
-    let offset = first[0] * away[0] + first[1] * away[1];
-    let place = |p: Point| -> Point {
-        [
-            right[0] * p[0] + away[0] * offset,
-            right[1] * p[0] + away[1] * offset,
-            p[1],
-        ]
-    };
-    let lines = hidden_lines(
-        &bodies,
-        &[],
-        &view,
-        Options {
-            tangent_edges: false,
-            first_from: None,
-        },
-    )
-    .map_err(not_made)?;
-    let mut drawn = Vec::new();
-    for line in lines.iter().filter(|l| l.visible) {
-        if let Ok(points) = line.curve.sample() {
-            let placed: Vec<Point> = points.into_iter().map(place).collect();
-            if let Ok(curve) = Curve::polyline(placed, false) {
-                // The line's source is the index of the part it came from.
-                let tags = behind
-                    .get(line.source)
-                    .map(|(_, tags)| tags.clone())
-                    .unwrap_or_default();
-                drawn.push((curve, tags));
-            }
-        }
-    }
-    Ok(drawn)
-}
-
-/// The clipping planes of a section line: the two ends of the line (a solid beyond either end is
-/// cut away), and behind the cut the same ends, the side away from the viewer, and the depth.
-fn cut_planes(
-    first: Point,
-    last: Point,
-    along: [f64; 3],
-    away: [f64; 3],
-    towards: [f64; 3],
-    depth: f64,
-) -> ([PlaneCut; 2], [PlaneCut; 4]) {
-    let end_cuts = [
-        cut_at(first, along),
-        cut_at(last, [-along[0], -along[1], 0.0]),
-    ];
-    let behind_cuts = [
-        cut_at(first, along),
-        cut_at(last, [-along[0], -along[1], 0.0]),
-        cut_at(first, away),
-        cut_at(
-            [
-                first[0] + away[0] * depth,
-                first[1] + away[1] * depth,
-                first[2],
-            ],
-            towards,
-        ),
-    ];
-    (end_cuts, behind_cuts)
 }
