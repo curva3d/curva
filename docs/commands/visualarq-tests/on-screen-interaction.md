@@ -89,3 +89,15 @@ Index of every section in `parity/` about how objects are handled on screen: ins
 - ## Settings in the properties panel (`18-guides.md`): done 10, differs 0, missing 0, waits on OPO 0, not built 0
 - ## Control points and arrows (`18-guides.md`): done 4, differs 1, missing 1, waits on OPO 0, not built 0
 - ### Constraints: the page in the Properties panel (`18-guides.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+
+## Checked in the app's code
+
+The "done" statuses in `parity/` cite tests of Curva Lite, the Rhino plugin, and not the app. Checked against the app's code, with the file that does the work:
+
+- **Walls:** corner grips (`wall_edit.rs`), the height grip and the flip arrow (`wall_handles.rs`), and a typed length and height (`size_dimensions.rs`). Not in the app: the side arrows that stretch without turning, the arrow down for the base path, and the unextend arrow.
+- **Doors and windows:** the hinge and swing arrows (`wall_edit.rs`, `door_arrows`), and a slide grip at the middle of the opening (`opening_slide.rs`). Not in the app: points at the base left, centre and right.
+- **Openings:** the middles of the four sides, which change the size (`opening_dimensions.rs`). Differs from VisualARQ, as the parity note says.
+- **Slabs:** the corners and the edges (`outline_handles.rs`, `slab_edit.rs`, `outline_slot`). Curved boundaries wait on OPO.
+- **Columns, beams, railings and curtain walls:** no drag points or arrows in the app. Their sizes are rows and typed numbers (`column_rows.rs`, `beam_rows.rs`, `railing_rows.rs`, `curtain_rows.rs`, `size_dimensions.rs`). The parity "done" lines are Curva Lite's.
+- **Spaces:** no handles found in the app. `outline_slot` takes slabs only.
+- **Points on and F10:** `points_of` in `curva-document/src/grips.rs` returns no points for an `Opo` shape, so `PointsOn` shows nothing for columns, beams, walls or doors. F10 is bound to `PointsOn` in `keymap.rs`, so F10 works for curves, meshes, SubDs and surfaces. The parity note "F10 does nothing" is true for OPO objects only.
