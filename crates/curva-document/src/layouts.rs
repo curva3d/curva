@@ -1,7 +1,7 @@
 //! Layouts: paper sheets beside the model, as in Rhino 8 (spec `layouts.md` §1). A layout has a
 //! name and a paper size; objects drawn on it carry its id as their space.
 
-use crate::{Document, Object};
+use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
@@ -463,6 +463,32 @@ impl Document {
         if space != self.space {
             self.space = space;
             self.select(&[]);
+        }
+    }
+
+    /// Adds each copy on its layer, returning (original, copy) id pairs.
+    pub(crate) fn add_copies(&mut self, copies: Vec<(u64, Shape, u64)>) -> Vec<(u64, u64)> {
+        copies
+            .into_iter()
+            .map(|(old, shape, layer)| (old, self.add_shape_on(shape, Some(layer))))
+            .collect()
+    }
+
+    /// A copied detail frame is a detail again: each detail on the same sheet gets a copy of its
+    /// detail that points at the copy of its frame (its view, scale and display are kept).
+    pub(crate) fn copy_details(&mut self, pairs: &[(u64, u64)]) {
+        let mut added: Vec<(u64, Detail)> = Vec::new();
+        for layout in &self.state.layouts {
+            for detail in &layout.details {
+                if let Some((_, new)) = pairs.iter().find(|(old, _)| *old == detail.frame) {
+                    let mut copy = detail.clone();
+                    copy.frame = *new;
+                    added.push((layout.id, copy));
+                }
+            }
+        }
+        for (layout, detail) in added {
+            self.add_detail(layout, detail);
         }
     }
 

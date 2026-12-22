@@ -594,32 +594,6 @@ impl Document {
         pairs.into_iter().map(|(_, new)| new).collect()
     }
 
-    /// Adds each copy on its layer, returning (original, copy) id pairs.
-    fn add_copies(&mut self, copies: Vec<(u64, Shape, u64)>) -> Vec<(u64, u64)> {
-        copies
-            .into_iter()
-            .map(|(old, shape, layer)| (old, self.add_shape_on(shape, Some(layer))))
-            .collect()
-    }
-
-    /// A copied detail frame is a detail again: each detail on the same sheet gets a copy of its
-    /// detail that points at the copy of its frame (its view, scale and display are kept).
-    fn copy_details(&mut self, pairs: &[(u64, u64)]) {
-        let mut added: Vec<(u64, crate::layouts::Detail)> = Vec::new();
-        for layout in &self.state.layouts {
-            for detail in &layout.details {
-                if let Some((_, new)) = pairs.iter().find(|(old, _)| *old == detail.frame) {
-                    let mut copy = detail.clone();
-                    copy.frame = *new;
-                    added.push((layout.id, copy));
-                }
-            }
-        }
-        for (layout, detail) in added {
-            self.add_detail(layout, detail);
-        }
-    }
-
     /// The selected ids, in order.
     #[must_use]
     pub fn selection(&self) -> Vec<u64> {
