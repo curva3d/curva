@@ -35,6 +35,7 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod documentation;
 mod edit;
 mod files;
 mod layouts;
@@ -136,6 +137,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     analyze::COMMANDS,
     select::COMMANDS,
     architecture::COMMANDS,
+    documentation::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
 ];
