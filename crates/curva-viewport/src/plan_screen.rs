@@ -3,9 +3,12 @@
 //! does not have here: no second set of weights, colours or dashes. Fills come later, and each
 //! line is drawn as given, so picking and snapping can join it to its object afterwards.
 
-use crate::lines::{LineKind, NO_OBJECT, Vertex, line_width};
+use crate::lines::{FaceKind, LineKind, MeshVertex, NO_OBJECT, Vertex, line_width};
 use crate::patterns::pattern_number;
 use curva_document::drawing::Mark;
+use lyon_tessellation::math::point;
+use lyon_tessellation::path::Path;
+use lyon_tessellation::{BuffersBuilder, FillOptions, FillTessellator, FillVertex, VertexBuffers};
 
 /// The vertices of a page's lines, two to a segment, each end placed by `to_screen` (the caller's
 /// map from the page's millimetres to model units). Dashes the graphics card holds are drawn by
@@ -103,6 +106,59 @@ fn dash_runs(points: &[[f64; 2]], dashes: &[f64]) -> Vec<Vec<[f64; 2]>> {
     runs
 }
 
+/// The triangles of a page's fills, three vertices each, in the page's colours. A fill's contours
+/// are filled even-odd, as the page's own fill is, so a contour inside another is a hole. Each
+/// corner is placed by `to_screen`, as for the lines.
+#[must_use]
+pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> Vec<MeshVertex> {
+    let mut faces = Vec::new();
+    for mark in marks {
+        let Mark::Fill {
+            contours, colour, ..
+        } = mark
+        else {
+            continue;
+        };
+        let mut path = Path::builder();
+        let mut any = false;
+        for contour in contours.iter().filter(|c| c.len() >= 3) {
+            let [x, y] = contour[0];
+            path.begin(point(x as f32, y as f32));
+            for [x, y] in &contour[1..] {
+                path.line_to(point(*x as f32, *y as f32));
+            }
+            path.end(true);
+            any = true;
+        }
+        if !any {
+            continue;
+        }
+        let path = path.build();
+        let mut buffers: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
+        let filled = FillTessellator::new().tessellate_path(
+            &path,
+            &FillOptions::even_odd(),
+            &mut BuffersBuilder::new(&mut buffers, |vertex: FillVertex| {
+                vertex.position().to_array()
+            }),
+        );
+        if filled.is_err() {
+            continue;
+        }
+        for index in &buffers.indices {
+            let [x, y] = buffers.vertices[*index as usize];
+            faces.push(MeshVertex {
+                position: to_screen([f64::from(x), f64::from(y)]),
+                normal: [0.0, 0.0, 1.0],
+                colour: *colour,
+                object: NO_OBJECT,
+                kind: FaceKind::Given,
+            });
+        }
+    }
+    faces
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,5 +238,33 @@ mod tests {
             source: None,
         }];
         assert!(page_vertices(&marks, &flat).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    #[test]
+    fn a_fill_with_a_hole_covers_its_outline_less_the_hole() {
+        let outer = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        let hole = vec![[4.0, 4.0], [6.0, 4.0], [6.0, 6.0], [4.0, 6.0]];
+        let marks = [Mark::Fill {
+            contours: vec![outer, hole],
+            colour: [0.5; 3],
+            source: None,
+        }];
+        let faces = page_faces(&marks, &|p| [p[0] as f32, p[1] as f32, 0.0]);
+        let area: f64 = faces
+            .chunks_exact(3)
+            .map(|t| {
+                let (a, b, c) = (t[0].position, t[1].position, t[2].position);
+                let cross = (f64::from(b[0] - a[0]) * f64::from(c[1] - a[1]))
+                    - (f64::from(b[1] - a[1]) * f64::from(c[0] - a[0]));
+                cross.abs() / 2.0
+            })
+            .sum();
+        assert!((area - 96.0).abs() < 1e-3, "area {area}");
+        assert!(faces.iter().all(|v| v.kind == FaceKind::Given));
     }
 }
