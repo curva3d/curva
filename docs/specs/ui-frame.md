@@ -1,7 +1,8 @@
 # Spec: the Frame interface, and how it gets built
 
-**Status:** Draft for the owner's approval · 22 December 2026. Not approved yet, and no code follows from it
-until it is. The mockups it describes are the owner's direction B, "Frame", refined with the owner since.
+**Status:** The plan and the three choices in §6 are approved by the owner in chat · 22 December 2026
+("approved and agreed with your three points. show me the visual mock up before going through with it").
+Building waits for the owner's yes to the final pictures, which are the ones here.
 **Covers:** the look and arrangement of Curva's window, and the steps to get there from today's.
 **Builds on:** `panel-system.md`, `ui-floating-panels.md`, `ui-unified-panels.md`, `ui-look-and-layout.md`,
 `command-groups.md` and `layouts-and-views-panels.md`. Section 2 says what each keeps and loses.
@@ -91,8 +92,7 @@ a rounded end follows it.
 | Section labels, the title bar | 11 | 600 for labels |
 | Names under command icons | 11 | 400, 600 when the tool is in use |
 
-The pictures use 12, 11 and 10. The approved sizes stay (`ui-look-and-layout.md` §12), so real panels come
-out slightly fuller than the pictures.
+Body text keeps its approved size (`ui-look-and-layout.md` §12). The pictures use these sizes.
 
 ### Colours
 
@@ -110,6 +110,7 @@ out slightly fuller than the pictures.
 | Chosen: tab, row, menu item | white at 16% | black at 10% |
 | Switched on: Ortho, Grid, Done | `#f2f3f5` with `#2f3138` text | `#1c1d21` with white text |
 | Accent: selection and tool in use | `#e0782f` with `#1c1d21` text | the same |
+| Agent connected | `#7ad389` | `#1f8a3b` |
 | Warning | `#ffb8ae` | `#c2352b` |
 | Grid lines | white at 9% | black at 7% |
 
@@ -169,12 +170,14 @@ tightly as the old one.
 - The specialization menu lists all five of decision 0041. Urban is still missing from the app.
 - The file's name, short folder path and Curva's version go in **the system's own title bar**, so Windows and
   Linux do not get two. "Copy file path" moves to the File menu.
+- The AI Assistant's icon sits beside Search, with a dot when an agent is connected. It opens the assistant as
+  a panel like any other (`assistant_panel.rs`), and a request that needs approval still appears by itself.
 - Search runs the command it finds and shows its key. It uses the command line's matching.
 - **Files:** `top_bar.rs`, `menus.rs`, `main.rs` (`native_options`), `command_line.rs` (sharing the
   matching), `layout.rs`.
 - **Tested:** the tabs hold every command once, as now. The title text for a new, a saved, a changed and a
   deeply nested file. Search and the command line give the same list. At 1000 points wide nothing overlaps.
-- **Picture:** `main-dark.webp`, the top row.
+- **Picture:** `main-dark.webp`, the top row, and `assistant.webp`.
 
 ### Step 4: the command bar
 
@@ -197,7 +200,9 @@ tightly as the old one.
 - The history opens upwards from the arrow at its left, and closes again. Notices and updates show as one
   row above it, as they do now.
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
-- The status panel becomes two pills: the level at the left, the unit at the right (see §6, question 3).
+- The status panel becomes two pills: the level, the pointer's coordinates and the current layer at the
+  left, the unit at the right. The layer can be changed there, as now. When the left pill runs out of room,
+  the level's and the layer's names shorten, never the numbers.
 - **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
 - **Tested:** the existing typing and snapping checks pass unchanged. The options of every command fit or
   scroll inside 560 points. Escape and Enter do what cancel and done do.
@@ -210,15 +215,16 @@ tightly as the old one.
 - **6a, the tabs.** The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
 - **6b, display style and navigation** at the bottom right, in place of the Display panel.
-- **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. The four-view
-  arrangement stays, as one more thing a tab can hold (see §6, question 2).
+- **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. Curva opens with one
+  view, Perspective. The plus offers four views (Top, Perspective, Front, Right) as one tab, and two side by
+  side.
 - 6a uses saved views once they exist (`layouts-and-views-panels.md` step 1, being built in #1402). Until
   then it lists the standard views and the layouts.
 - **Files:** `sheets.rs`, `viewports.rs` (`pane_rects`), `pane_drawing.rs`, `panels/view_picker.rs`,
   `settings.rs` (`display_piece`).
 - **Tested:** opening, closing and reopening keeps each view's camera and style. A selection shows in both
   halves. Dragging the divider keeps a usable minimum on both sides. The existing viewport tests pass.
-- **Picture:** `side-by-side.webp`.
+- **Picture:** `side-by-side.webp`, `four-views.webp`.
 
 ### Step 7: Properties
 
@@ -302,18 +308,12 @@ Two things to settle with #1395, since the mockups and that draft differ. The mo
 the draft says **Bake**, and this spec takes Bake. When an input is deleted, the mockups offer "Restore it"
 or "Pick another", while the draft drops the link.
 
-## 6. Questions for the owner
+## 6. The owner's choices (22 December 2026)
 
-The mockups leave these open. Each has a recommendation, which the steps above assume.
-
-1. **Where do the AI Assistant and the agent connection go?** The mockups show neither.
-   Recommended: one icon beside Search, with a dot when an agent is connected. It opens the assistant as a
-   panel like any other. A request that needs your approval still appears by itself. This goes in step 3.
-2. **One view or four when Curva opens?** Today it opens with four, as Rhino does. The mockups show one.
-   Recommended: one, with four a click away on the plus.
-3. **Where do the pointer's coordinates and the current layer show?** The mockups show only the level and
-   the unit. Recommended: both in the left pill, after the level, since the layer decides where new objects
-   go.
+1. **The AI Assistant and the agent connection** are one icon beside Search, with a dot when an agent is
+   connected (step 3).
+2. **Curva opens with one view** instead of four, with four on the plus beside the tabs (step 6).
+3. **The pointer's coordinates and the current layer** are at the bottom left, next to the level (step 5).
 
 ## 7. How the whole is checked
 
