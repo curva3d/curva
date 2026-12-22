@@ -250,6 +250,11 @@ impl Curva {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
+        // A view dragged from the Views panel onto this sheet's row is placed on it.
+        ui_kit::drop_outline::<crate::panels::views::ViewDrag>(ui, &response, response.rect);
+        if let Some(drag) = response.dnd_release_payload::<crate::panels::views::ViewDrag>() {
+            self.place_view_on_row(layout.id, &drag.0);
+        }
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
         }

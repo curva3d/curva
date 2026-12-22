@@ -40,6 +40,7 @@ impl Curva {
         if let Some(name) = shown {
             self.show_view_row(&name);
         }
+        self.clone_controls(ui);
     }
 
     /// A row's text: its name, its scale, whether it is locked, and where it is placed.
@@ -123,11 +124,125 @@ impl Curva {
         let Some(corner) = sheet_point(origin, step(x), step(y), local) else {
             return;
         };
-        // Recorded before the change, so Undo takes the detail back.
-        let before = self.doc.state().clone();
-        self.doc.record_change(before);
-        self.doc.place_view_on_layout(layout, view, corner);
+        self.place_view_at(layout, view, corner);
     }
+
+    /// Places `view` on `layout` at `corner` as a detail, as one undo step when it is placed.
+    fn place_view_at(&mut self, layout: u64, view: u64, corner: [f64; 2]) -> bool {
+        let before = self.doc.state().clone();
+        let placed = self
+            .doc
+            .place_view_on_layout(layout, view, corner)
+            .is_some();
+        if placed {
+            self.doc.record_change(before);
+        }
+        placed
+    }
+
+    /// A view dropped on a layout's row is placed down the left edge, below the details already
+    /// there, 70 millimetres apart. A stand-in for the first free space of spec §4, which needs the
+    /// sheet's space searched.
+    pub(crate) fn place_view_on_row(&mut self, layout: u64, name: &str) {
+        let Some(view) = self.doc.saved_view(name).map(|saved| saved.id) else {
+            return;
+        };
+        let Some(unit) = self
+            .doc
+            .layout(layout)
+            .map(|sheet| sheet.unit.millimetres())
+        else {
+            return;
+        };
+        let below = self.doc.details_on(layout).len() as f64;
+        let corner = [10.0 / unit, (10.0 + below * 70.0) / unit];
+        self.place_view_at(layout, view, corner);
+    }
+
+    /// The clone folder controls (spec `layouts-and-views-panels.md` §2.4): a view copied once per
+    /// level into a folder, and the copies of levels that are gone. Those are listed first and
+    /// removed only when asked.
+    fn clone_controls(&mut self, ui: &mut egui::Ui) {
+        let heading = self.text.render(&Message::new("ui.views.clone"));
+        let template_hint = self.text.render(&Message::new("ui.views.clone_template"));
+        let folder_hint = self.text.render(&Message::new("ui.views.clone_folder"));
+        let make = self.text.render(&Message::new("ui.views.make_clones"));
+        let find = self.text.render(&Message::new("ui.views.find_stale"));
+        let remove = self.text.render(&Message::new("ui.views.remove_stale"));
+        let hint = self.text.render(&Message::new("ui.views.stale_hint"));
+        let levels: Vec<(String, f64)> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| (level.name.clone(), level.elevation))
+            .collect();
+        ui.separator();
+        ui.strong(heading);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.template)
+                .hint_text(template_hint)
+                .desired_width(f32::INFINITY),
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.folder)
+                .hint_text(folder_hint)
+                .desired_width(f32::INFINITY),
+        );
+        let template = self.frames.views_ui.template.trim().to_owned();
+        let folder = self.frames.views_ui.folder.trim().to_owned();
+        let ready = !template.is_empty() && !folder.is_empty();
+        let (mut make_now, mut find_now) = (false, false);
+        ui.horizontal(|ui| {
+            make_now = ui.add_enabled(ready, egui::Button::new(make)).clicked();
+            find_now = ui.add_enabled(ready, egui::Button::new(find)).clicked();
+        });
+        if make_now {
+            let before = self.doc.state().clone();
+            if !self
+                .doc
+                .add_clone_views(&template, &folder, &levels)
+                .is_empty()
+            {
+                self.doc.record_change(before);
+            }
+        }
+        if find_now {
+            self.frames.views_ui.stale = self.doc.stale_clone_views(&template, &folder, &levels);
+        }
+        let stale = self.frames.views_ui.stale.clone();
+        if stale.is_empty() {
+            return;
+        }
+        ui.label(hint);
+        for name in &stale {
+            ui.label(name.as_str());
+        }
+        if ui.button(remove).clicked() {
+            let before = self.doc.state().clone();
+            let removed = stale
+                .iter()
+                .filter(|name| self.doc.delete_view(name.as_str()))
+                .count();
+            if removed > 0 {
+                self.doc.record_change(before);
+            }
+            self.frames.views_ui.stale.clear();
+        }
+    }
+}
+
+/// The Views panel's own state: what the clone folder controls hold, and the copies found for
+/// levels that are gone.
+#[derive(Default)]
+pub(crate) struct ViewsUi {
+    /// The view to copy, one for each level.
+    template: String,
+    /// The folder the copies go in.
+    folder: String,
+    /// The copies of levels that are gone, once looked for; removed only when asked.
+    stale: Vec<String>,
 }
 
 #[cfg(test)]
