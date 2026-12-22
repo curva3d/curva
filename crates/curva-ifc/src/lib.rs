@@ -14,12 +14,14 @@ mod guid;
 mod layers;
 mod profile;
 mod psets;
+mod roof;
 mod slab;
 mod step;
 mod storeys;
 mod window;
 
-pub use brep::{Face, faceted_brep};
+pub use brep::{Face, faces_of_mesh, faceted_brep};
+pub use roof::Roof;
 pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;
@@ -178,6 +180,19 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
+    storeys_view_with_roofs(name, time_stamp, storeys, slabs, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the roofs on each storey too: `roofs[n]` are those of
+/// `storeys[n]`, their heights measured from it.
+#[must_use]
+pub fn storeys_view_with_roofs(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    roofs: &[Vec<Roof>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -208,6 +223,10 @@ pub fn storeys_view_with_slabs(
             on_it,
             contexts,
             placement,
+        ));
+        let on_it = roofs.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(roof::write_roofs(
+            &mut w, &mut ids, on_it, contexts, placement,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }
