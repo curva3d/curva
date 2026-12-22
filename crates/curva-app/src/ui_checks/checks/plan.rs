@@ -18,6 +18,12 @@ const WALL_END: Point = [5000.0, 3000.0, 0.0];
 const LOCKED_END: Point = [-3000.0, -3000.0, 0.0];
 
 pub(super) fn plan_check() -> Vec<Step> {
+    let mut steps = plan_check_picking();
+    steps.extend(plan_check_snapping());
+    steps
+}
+
+fn plan_check_picking() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
@@ -81,6 +87,11 @@ pub(super) fn plan_check() -> Vec<Step> {
             plan_box_right_to_left,
         ),
         Step::Do("clear the selection", plan_clear),
+    ]
+}
+
+fn plan_check_snapping() -> Vec<Step> {
+    vec![
         Step::Command("Line"),
         Step::Wait(4),
         Step::Check(
