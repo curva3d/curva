@@ -73,7 +73,6 @@ mod tests {
     use curva_document::opo::OpoObject;
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_railing_is_one_mesh_of_its_solids() {
         let path = vec![[0.0, 0.0, 500.0], [3000.0, 0.0, 500.0]];
         let object = OpoObject::new(railings::RAILING_TYPE).with_input(PATH, path);

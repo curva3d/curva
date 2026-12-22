@@ -287,7 +287,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_railing_follows_its_path_and_stands_a_metre_high() {
         let solids = solids(&path(3000.0), &Map::new(), 1.0).expect("builds");
         assert!(
@@ -305,7 +304,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn height_and_infill_are_its_settings() {
         let settings = RailingSettings {
             infill: Infill::Glass,
@@ -322,7 +320,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_handrail_is_a_rail_alone() {
         let settings = RailingSettings {
             infill: Infill::Handrail,
@@ -341,7 +338,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_path_in_inches_is_built_in_inches() {
         let unit = 25.4;
         let inches: Vec<Point> = path(0.0).iter().map(|p| p.map(|c| c / unit)).collect();
@@ -351,7 +347,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
     fn a_railing_object_in_a_document_is_built() {
         let mut doc = Document::default();
         doc.set_opo_builder(Some(crate::builder::rebuild));
