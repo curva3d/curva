@@ -47,23 +47,43 @@ pub enum Recipe {
         /// (`curva_mesh::density_tolerances`).
         density: f64,
     },
-    /// A loft through the curves `sources`, in the order they were made (#loft memory). Its
-    /// input curves stay remembered, so the loft can be edited through them.
+    /// A loft through its curves, in the order they were made (#loft memory).
     Loft {
-        /// The curves it is lofted through, in order.
-        sources: Vec<u64>,
+        /// The curves it is lofted through, in order: objects still in the model, or copies the
+        /// record keeps.
+        inputs: Vec<LoftInput>,
     },
 }
 
+/// One input of a loft: a curve object still in the model, or the record's own copy of a curve
+/// that was deleted, or copied on its own (#loft memory).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LoftInput {
+    /// The curve object with this id.
+    Linked(u64),
+    /// The record's own copy of the curve.
+    Copied(Curve),
+}
+
 impl Recipe {
-    /// The objects it is made from, in order.
+    /// What it is made from, in order.
     #[must_use]
-    pub fn source_ids(&self) -> Vec<u64> {
+    pub fn inputs(&self) -> Vec<LoftInput> {
         match self {
             Self::Mirror { source, .. }
             | Self::Offset { source, .. }
-            | Self::MeshOf { source, .. } => vec![*source],
-            Self::Loft { sources } => sources.clone(),
+            | Self::MeshOf { source, .. } => {
+                vec![LoftInput::Linked(*source)]
+            }
+            Self::Loft { inputs } => inputs.clone(),
+        }
+    }
+
+    /// The same recipe with other inputs, for a loft; other recipes are unchanged.
+    fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
+        match self {
+            Self::Loft { .. } => Self::Loft { inputs },
+            other => other.clone(),
         }
     }
 
@@ -153,17 +173,80 @@ impl Document {
         if !self.recording_history {
             return;
         }
-        let sources: Option<Vec<std::sync::Arc<crate::Object>>> = recipe
-            .source_ids()
-            .into_iter()
-            .map(|source| self.state.objects.iter().find(|o| o.id == source).cloned())
-            .collect();
-        let Some(sources) = sources else {
+        let Some(kept) = self.inputs_now(&recipe) else {
             return;
         };
         if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
             std::sync::Arc::make_mut(object).recipe = Some(recipe);
-            self.made_from.insert(id, sources);
+            self.made_from.insert(id, kept);
+        }
+    }
+
+    /// The objects a recipe's linked inputs are now: one entry per input, `None` for a copied
+    /// curve. `None` if a linked input is missing.
+    fn inputs_now(&self, recipe: &Recipe) -> Option<Vec<Option<std::sync::Arc<crate::Object>>>> {
+        recipe
+            .inputs()
+            .iter()
+            .map(|input| match input {
+                LoftInput::Linked(id) => self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == *id)
+                    .cloned()
+                    .map(Some),
+                LoftInput::Copied(_) => Some(None),
+            })
+            .collect()
+    }
+
+    /// Gives the copies of lofts their memory (#loft memory). A loft copied with its curves is
+    /// linked to the copies; one copied alone keeps its own copies of the curves, transformed
+    /// like the copy, and so is independent of the original.
+    pub(crate) fn copy_memory(
+        &mut self,
+        originals: &[u64],
+        copies: &[u64],
+        change: &dyn Fn(&Shape) -> Shape,
+    ) {
+        for (&original, &copy) in originals.iter().zip(copies) {
+            let Some(Recipe::Loft { inputs }) = self
+                .state
+                .objects
+                .iter()
+                .find(|o| o.id == original)
+                .and_then(|o| o.recipe.clone())
+            else {
+                continue;
+            };
+            let inputs: Vec<LoftInput> = inputs
+                .iter()
+                .map(|input| match input {
+                    LoftInput::Linked(id) => match originals.iter().position(|o| o == id) {
+                        Some(k) => LoftInput::Linked(copies[k]),
+                        None => self
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == *id)
+                            .and_then(|o| change(&o.shape).curve().cloned())
+                            .map_or_else(|| input.clone(), LoftInput::Copied),
+                    },
+                    LoftInput::Copied(curve) => change(&Shape::Curve(curve.clone()))
+                        .curve()
+                        .cloned()
+                        .map_or_else(|| input.clone(), LoftInput::Copied),
+                })
+                .collect();
+            let recipe = Recipe::Loft { inputs };
+            let Some(kept) = self.inputs_now(&recipe) else {
+                continue;
+            };
+            if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == copy) {
+                std::sync::Arc::make_mut(object).recipe = Some(recipe);
+                self.made_from.insert(copy, kept);
+            }
         }
     }
 
@@ -204,62 +287,116 @@ impl Document {
             let Some(recipe) = &object.recipe else {
                 continue;
             };
-            let sources: Option<Vec<_>> = recipe
-                .source_ids()
+            let kept: Option<Vec<_>> = recipe
+                .inputs()
                 .iter()
-                .map(|source| by_id.get(source).cloned())
+                .map(|input| match input {
+                    LoftInput::Linked(id) => by_id.get(id).cloned().map(Some),
+                    LoftInput::Copied(_) => Some(None),
+                })
                 .collect();
-            if let Some(sources) = sources {
-                self.made_from.insert(object.id, sources);
+            if let Some(kept) = kept {
+                self.made_from.insert(object.id, kept);
             }
         }
     }
 
-    /// Remakes the objects made with History from the objects they follow, but only those whose
-    /// inputs changed since they were last made (#912). An input that is the same `Arc` as the one
-    /// kept when the object was made is unchanged, since any edit to it clones it first. A
-    /// different `Arc` with an equal shape (a new colour or name, say) is not a change either.
+    /// Remakes the objects made with History from their inputs, but only those whose inputs
+    /// changed since they were last made (#912). An input that is the same `Arc` as the one kept
+    /// when the object was made is unchanged, since any edit to it clones it first. A different
+    /// `Arc` with an equal shape (a new colour or name, say) is not a change either. A loft's
+    /// copied curves never change, and a loft whose curve was deleted keeps a copy of it, taken
+    /// from the last shape it was made from (#loft memory).
     fn refresh_curve_history(&mut self) {
         for index in 0..self.state.objects.len() {
             let Some(recipe) = self.state.objects[index].recipe.clone() else {
                 continue;
             };
             let id = self.state.objects[index].id;
-            let sources: Option<Vec<std::sync::Arc<crate::Object>>> = recipe
-                .source_ids()
-                .into_iter()
-                .map(|source| {
-                    self.state
-                        .objects
-                        .iter()
-                        .find(|object| object.id == source)
-                        .filter(|object| recipe.takes(&object.shape))
-                        .cloned()
-                })
-                .collect();
-            let Some(sources) = sources else {
+            let kept = self.made_from.get(&id).cloned().unwrap_or_default();
+            let mut inputs = recipe.inputs();
+            let mut converted = false;
+            let mut held: Vec<Option<std::sync::Arc<crate::Object>>> = Vec::new();
+            let mut missing = false;
+            for (k, input) in inputs.iter_mut().enumerate() {
+                match input {
+                    LoftInput::Copied(_) => held.push(None),
+                    LoftInput::Linked(source) => {
+                        let found = self
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == *source)
+                            .filter(|o| recipe.takes(&o.shape))
+                            .cloned();
+                        if let Some(object) = found {
+                            held.push(Some(object));
+                            continue;
+                        }
+                        let last = kept.get(k).cloned().flatten();
+                        match last.and_then(|o| o.shape.curve().cloned()) {
+                            Some(curve) if matches!(recipe, Recipe::Loft { .. }) => {
+                                *input = LoftInput::Copied(curve);
+                                converted = true;
+                                held.push(None);
+                            }
+                            _ => {
+                                missing = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if missing {
                 self.made_from.remove(&id);
                 std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
                 continue;
-            };
-            let unchanged = self.made_from.get(&id).is_some_and(|kept| {
-                kept.len() == sources.len()
-                    && kept.iter().zip(&sources).all(|(old, new)| {
-                        std::sync::Arc::ptr_eq(old, new) || old.shape == new.shape
-                    })
-            });
+            }
+            let unchanged = kept.len() == held.len()
+                && held.iter().zip(&kept).all(|(new, old)| match (new, old) {
+                    (Some(new), Some(old)) => {
+                        std::sync::Arc::ptr_eq(new, old) || new.shape == old.shape
+                    }
+                    (None, _) => true,
+                    (Some(_), None) => false,
+                });
             if unchanged {
-                self.made_from.insert(id, sources);
+                if converted {
+                    std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe =
+                        Some(recipe.with_inputs(inputs));
+                }
+                self.made_from.insert(id, held);
                 continue;
             }
-            let shapes: Vec<&Shape> = sources.iter().map(|object| &object.shape).collect();
-            if let Some(made) = recipe.make(&shapes) {
-                std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
-                self.made_from.insert(id, sources);
+            let shapes: Option<Vec<Shape>> = inputs
+                .iter()
+                .zip(&held)
+                .map(|(input, object)| match (input, object) {
+                    (_, Some(object)) => Some(object.shape.clone()),
+                    (LoftInput::Copied(curve), None) => Some(Shape::Curve(curve.clone())),
+                    (LoftInput::Linked(_), None) => None,
+                })
+                .collect();
+            let Some(shapes) = shapes else {
+                continue;
+            };
+            let refs: Vec<&Shape> = shapes.iter().collect();
+            let made_recipe = recipe.with_inputs(inputs.clone());
+            if let Some(made) = made_recipe.make(&refs) {
+                let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+                object.shape = made;
+                if converted {
+                    object.recipe = Some(made_recipe);
+                }
+                self.made_from.insert(id, held);
                 #[cfg(test)]
                 {
                     self.remakes += 1;
                 }
+            } else if converted {
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe =
+                    Some(recipe.with_inputs(inputs));
             }
         }
     }
@@ -522,5 +659,98 @@ mod tests {
         );
         assert!(doc.redo());
         doc.refresh_history();
+    }
+
+    /// Two circles and a loft through them, remembered, with history on.
+    fn with_loft() -> (Document, u64, u64, u64) {
+        use curva_kernel::Body;
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        let body = Body::lofted(
+            &[
+                Curve::circle([0.0; 3], 2.0).unwrap(),
+                Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap(),
+            ],
+            false,
+        )
+        .unwrap();
+        let loft = doc.add_shape(Shape::Body(body));
+        doc.record_recipe(
+            loft,
+            Recipe::Loft {
+                inputs: vec![LoftInput::Linked(a), LoftInput::Linked(b)],
+            },
+        );
+        doc.refresh_history();
+        (doc, a, b, loft)
+    }
+
+    fn area_of(doc: &Document, id: u64) -> f64 {
+        shape_of(doc, id).body().unwrap().area().unwrap()
+    }
+
+    #[test]
+    fn deleting_a_loft_curve_keeps_a_copy_and_the_loft_still_follows_the_rest() {
+        let (mut doc, a, b, loft) = with_loft();
+        let before = area_of(&doc, loft);
+        doc.remove(&[b]);
+        doc.refresh_history();
+        assert!(doc.recipe_of(loft).is_some(), "the loft keeps its memory");
+        assert!(matches!(
+            doc.recipe_of(loft),
+            Some(Recipe::Loft { inputs }) if matches!(inputs[1], LoftInput::Copied(_))
+        ));
+        assert_eq!(
+            area_of(&doc, loft),
+            before,
+            "deleting nothing changes the loft"
+        );
+        doc.replace(a, Curve::circle([0.0; 3], 4.0).unwrap());
+        doc.remakes = 0;
+        doc.refresh_history();
+        assert_eq!(
+            doc.remakes, 1,
+            "the loft remakes from its copy and the remaining curve"
+        );
+    }
+
+    #[test]
+    fn a_loft_copied_with_its_curves_is_linked_to_the_copies() {
+        let (mut doc, a, b, loft) = with_loft();
+        let copies = doc.copy_transformed(&[a, b, loft], &mirror());
+        let (a2, b2, loft2) = (copies[0], copies[1], copies[2]);
+        assert!(matches!(
+            doc.recipe_of(loft2),
+            Some(Recipe::Loft { inputs }) if inputs == vec![LoftInput::Linked(a2), LoftInput::Linked(b2)]
+        ));
+        let original = area_of(&doc, loft);
+        doc.replace(b2, Curve::circle([0.0, 0.0, 3.0], 5.0).unwrap());
+        doc.refresh_history();
+        assert_eq!(
+            area_of(&doc, loft),
+            original,
+            "editing the copy's curve leaves the original"
+        );
+        assert_ne!(area_of(&doc, loft2), original, "and changes the copy");
+    }
+
+    #[test]
+    fn a_loft_copied_alone_owns_its_curves() {
+        let (mut doc, a, _, loft) = with_loft();
+        let copy = doc.copy_transformed(&[loft], &mirror())[0];
+        assert!(matches!(
+            doc.recipe_of(copy),
+            Some(Recipe::Loft { inputs }) if inputs.iter().all(|i| matches!(i, LoftInput::Copied(_)))
+        ));
+        let before = area_of(&doc, copy);
+        doc.replace(a, Curve::circle([0.0; 3], 6.0).unwrap());
+        doc.refresh_history();
+        assert_eq!(
+            area_of(&doc, copy),
+            before,
+            "editing the original's curve leaves the copy"
+        );
     }
 }

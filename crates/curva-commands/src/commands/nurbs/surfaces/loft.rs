@@ -38,7 +38,10 @@ impl Recipe for Loft {
                 shape: Shape::Body(body),
                 from: curves[0].0,
                 history: Some(curva_document::Recipe::Loft {
-                    sources: curves.iter().map(|(id, _)| *id).collect(),
+                    inputs: curves
+                        .iter()
+                        .map(|(id, _)| curva_document::LoftInput::Linked(*id))
+                        .collect(),
                 }),
             }],
             message: Some(Message::new("done.loft")),
@@ -78,7 +81,10 @@ mod tests {
         assert_eq!(
             doc.recipe_of(lofted),
             Some(curva_document::Recipe::Loft {
-                sources: vec![a, b]
+                inputs: vec![
+                    curva_document::LoftInput::Linked(a),
+                    curva_document::LoftInput::Linked(b),
+                ]
             })
         );
         let before = doc.state().objects[2].shape.body().unwrap().area().unwrap();

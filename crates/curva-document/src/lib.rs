@@ -52,7 +52,7 @@ mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
-pub use history::Recipe;
+pub use history::{LoftInput, Recipe};
 
 mod groups;
 mod linetype;
@@ -201,7 +201,7 @@ pub struct Document {
     /// The input each remembered object was last made from, as it was then (#912). Held so that
     /// a changed input is a different `Arc` (its next edit clones it), and an unchanged one is the
     /// same. Runtime only: not saved, and not part of undo.
-    made_from: std::collections::HashMap<u64, Vec<std::sync::Arc<Object>>>,
+    made_from: std::collections::HashMap<u64, Vec<Option<std::sync::Arc<Object>>>>,
     /// How many remembered objects were remade, for tests (#912).
     #[cfg(test)]
     remakes: usize,
@@ -571,32 +571,31 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
-            .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.copy_with(ids, |shape| shape.mapped(change))
     }
 
-    /// Adds moved copies of objects and returns the new ids.
+    /// Adds copies of objects moved by `by` and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
+        self.copy_with(ids, |shape| shape.translated(by))
+    }
+
+    /// Adds copies of the objects, each changed by `change`, and gives each copy the memory it
+    /// needs (#loft memory).
+    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, change(&object.shape), object.layer))
             .collect();
-        copies
+        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
+        let new: Vec<u64> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.copy_memory(&originals, &new, &change);
+        new
     }
 
     /// The selected ids, in order.
