@@ -256,6 +256,13 @@ fn evaluate_path(
 /// the bottom). `class` is `vision` (glass), `spandrel` (solid) or `empty` (nothing).
 pub const BAY_CLASSES: &str = "bay_classes";
 
+/// The three panel choices, as the command line and Properties word them, and the class each gives.
+pub const PANEL_CHOICES: [(&str, &str); 3] = [
+    ("Glass", "vision"),
+    ("Solid", "spandrel"),
+    ("Nothing", "empty"),
+];
+
 /// One changed cell of a curtain wall.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BayClass {

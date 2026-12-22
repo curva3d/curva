@@ -6,17 +6,13 @@
 
 use crate::commands::support::*;
 use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_architecture::curtain_walls::{self, BayClass, CURTAIN_TYPE};
+use curva_architecture::curtain_walls::{self, BayClass, CURTAIN_TYPE, PANEL_CHOICES};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
 
 /// The three choices, as the command line words them, and the class each one gives.
-const CHOICES: [(&str, &str); 3] = [
-    ("Glass", "vision"),
-    ("Solid", "spandrel"),
-    ("Nothing", "empty"),
-];
+const CHOICES: [(&str, &str); 3] = PANEL_CHOICES;
 
 /// `CurtainPanel`: sets bays of a curtain wall to glass, solid or nothing.
 #[derive(Default)]

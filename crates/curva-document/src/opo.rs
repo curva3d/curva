@@ -346,21 +346,6 @@ impl Document {
             })
     }
 
-    /// Changes the OPO object with this id in place, as `change` says: its values, inputs or host.
-    /// Returns false when there is no OPO object with that id. A command that calls this is one
-    /// undo step, as any command is.
-    pub fn edit_opo(&mut self, id: u64, change: impl FnOnce(&mut OpoObject)) -> bool {
-        let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) else {
-            return false;
-        };
-        let object = std::sync::Arc::make_mut(object);
-        let Shape::Opo(opo) = &mut object.shape else {
-            return false;
-        };
-        change(opo);
-        true
-    }
-
     /// The objects in a wall, by id, in order of making.
     #[must_use]
     pub fn hosted_by(&self, wall: u64) -> Vec<u64> {
