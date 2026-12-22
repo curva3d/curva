@@ -58,9 +58,215 @@ fn cartesian(w: &mut Writer, at: &[f64; 3]) -> u32 {
     )
 }
 
+/// The planar faces of a closed triangle mesh, each as one polygon with its holes, so the shell
+/// written from them closes as the mesh does. Corners that lie together are welded first. Triangles
+/// that share an edge and lie in one plane form a group; a group's boundary edges are chained into
+/// an outside loop and holes. A group that does not chain cleanly (where two of its boundary edges
+/// leave one corner, say) is written as its own triangles, so the shell still closes.
+///
+/// `positions` are the mesh's corners in the model's length unit, and `triangles` index them, each
+/// seen from outside the solid counter-clockwise by the right hand rule.
+#[must_use]
+pub fn faces_of_mesh(positions: &[[f64; 3]], triangles: &[[u32; 3]]) -> Vec<Face> {
+    let mesh = Welded::new(positions, triangles);
+    let mut faces = Vec::new();
+    for group in mesh.planar_groups() {
+        match mesh.group_face(&group) {
+            Some(face) => faces.push(face),
+            None => faces.extend(group.iter().map(|&t| mesh.triangle_face(t))),
+        }
+    }
+    faces
+}
+
+/// Twice the area of a loop, as a vector: its normal, in the loop's sense.
+fn newell_of(corners: &[[f64; 3]]) -> [f64; 3] {
+    let mut n = [0.0; 3];
+    for (i, a) in corners.iter().enumerate() {
+        let b = corners[(i + 1) % corners.len()];
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    n
+}
+
+/// The mesh with its corners welded, its triangles as corner indices, and each triangle's unit
+/// normal and its plane's offset along that normal.
+struct Welded {
+    points: Vec<[f64; 3]>,
+    tris: Vec<[usize; 3]>,
+    normals: Vec<[f64; 3]>,
+    offsets: Vec<f64>,
+}
+
+impl Welded {
+    fn new(positions: &[[f64; 3]], triangles: &[[u32; 3]]) -> Self {
+        // Corners within a millionth of a unit are one corner.
+        let mut index: std::collections::HashMap<[i64; 3], usize> = Default::default();
+        let mut points: Vec<[f64; 3]> = Vec::new();
+        let mut tris = Vec::new();
+        let mut normals = Vec::new();
+        let mut offsets = Vec::new();
+        for t in triangles {
+            let mut v = [0usize; 3];
+            for k in 0..3 {
+                let p = positions[t[k] as usize];
+                let key = p.map(|c| (c * 1e6).round() as i64);
+                v[k] = *index.entry(key).or_insert_with(|| {
+                    points.push(p);
+                    points.len() - 1
+                });
+            }
+            if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] {
+                continue;
+            }
+            let (a, b, c) = (points[v[0]], points[v[1]], points[v[2]]);
+            let n = cross(sub(b, a), sub(c, a));
+            let len = length(n);
+            if len < 1e-12 {
+                continue;
+            }
+            let unit = n.map(|x| x / len);
+            normals.push(unit);
+            offsets.push(dot(unit, a));
+            tris.push(v);
+        }
+        Self {
+            points,
+            tris,
+            normals,
+            offsets,
+        }
+    }
+
+    /// The triangles of each planar group, in the order of their first triangle.
+    fn planar_groups(&self) -> Vec<Vec<usize>> {
+        let n = self.tris.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn root(parent: &mut [usize], mut t: usize) -> usize {
+            while parent[t] != t {
+                parent[t] = parent[parent[t]];
+                t = parent[t];
+            }
+            t
+        }
+        let mut owner: std::collections::HashMap<(usize, usize), usize> = Default::default();
+        for (t, tri) in self.tris.iter().enumerate() {
+            for k in 0..3 {
+                let (a, b) = (tri[k], tri[(k + 1) % 3]);
+                if let Some(&u) = owner.get(&(b, a)) {
+                    let same = dot(self.normals[t], self.normals[u]) > 1.0 - 1e-9
+                        && (self.offsets[t] - self.offsets[u]).abs() < 1e-6;
+                    if same {
+                        let (rt, ru) = (root(&mut parent, t), root(&mut parent, u));
+                        parent[rt] = ru;
+                    }
+                }
+                owner.entry((a, b)).or_insert(t);
+            }
+        }
+        let mut groups: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+        for t in 0..n {
+            let r = root(&mut parent, t);
+            groups.entry(r).or_default().push(t);
+        }
+        let mut groups: Vec<Vec<usize>> = groups.into_values().collect();
+        groups.sort_by_key(|g| g[0]);
+        groups
+    }
+
+    /// The group as one face, or `None` when its boundary does not chain into one outside loop
+    /// and holes.
+    fn group_face(&self, group: &[usize]) -> Option<Face> {
+        let mut edges: std::collections::HashSet<(usize, usize)> = Default::default();
+        for &t in group {
+            let tri = self.tris[t];
+            for k in 0..3 {
+                edges.insert((tri[k], tri[(k + 1) % 3]));
+            }
+        }
+        // Each boundary edge leaves its corner once; two leaving one corner is a pinch.
+        let mut next: std::collections::HashMap<usize, usize> = Default::default();
+        for &(a, b) in &edges {
+            if !edges.contains(&(b, a)) && next.insert(a, b).is_some() {
+                return None;
+            }
+        }
+        let mut starts: Vec<usize> = next.keys().copied().collect();
+        starts.sort_unstable();
+        let mut used: std::collections::HashSet<usize> = Default::default();
+        let mut loops: Vec<Vec<[f64; 3]>> = Vec::new();
+        for start in starts {
+            if used.contains(&start) {
+                continue;
+            }
+            let mut ring = Vec::new();
+            let mut cur = start;
+            loop {
+                if !used.insert(cur) {
+                    return None;
+                }
+                ring.push(self.points[cur]);
+                cur = *next.get(&cur)?;
+                if cur == start {
+                    break;
+                }
+            }
+            loops.push(ring);
+        }
+        let normal = self.normals[group[0]];
+        let mut outer = None;
+        let mut holes = Vec::new();
+        for ring in loops {
+            let sense = dot(newell_of(&ring), normal);
+            if sense > 0.0 {
+                if outer.replace(ring).is_some() {
+                    return None;
+                }
+            } else if sense < 0.0 {
+                holes.push(ring);
+            } else {
+                return None;
+            }
+        }
+        Some(Face {
+            outer: outer?,
+            holes,
+        })
+    }
+
+    fn triangle_face(&self, t: usize) -> Face {
+        Face {
+            outer: self.tris[t].iter().map(|&v| self.points[v]).collect(),
+            holes: Vec::new(),
+        }
+    }
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn length(v: [f64; 3]) -> f64 {
+    dot(v, v).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Face, faceted_brep};
+    use super::{Face, faces_of_mesh, faceted_brep};
     use crate::step::Writer;
     use std::collections::HashMap;
 
@@ -405,5 +611,197 @@ mod tests {
                 .count()
                 == 0
         );
+    }
+
+    /// The triangle with its corners in the order that faces `normal`.
+    fn tri_facing(a: [f64; 3], b: [f64; 3], c: [f64; 3], normal: [f64; 3]) -> [[f64; 3]; 3] {
+        if dot(newell(&[a, b, c]), normal) < 0.0 {
+            [a, c, b]
+        } else {
+            [a, b, c]
+        }
+    }
+
+    /// A quadrilateral's two triangles, both facing `normal`.
+    fn quad_facing(
+        a: [f64; 3],
+        b: [f64; 3],
+        c: [f64; 3],
+        d: [f64; 3],
+        normal: [f64; 3],
+    ) -> Vec<[[f64; 3]; 3]> {
+        vec![tri_facing(a, b, c, normal), tri_facing(a, c, d, normal)]
+    }
+
+    /// The ring of triangles between a square `outer` and a square `inner` inside it, both with
+    /// their corners in order, facing `normal`.
+    fn ring_facing(
+        outer: [[f64; 3]; 4],
+        inner: [[f64; 3]; 4],
+        normal: [f64; 3],
+    ) -> Vec<[[f64; 3]; 3]> {
+        (0..4)
+            .flat_map(|i| {
+                let j = (i + 1) % 4;
+                [
+                    tri_facing(outer[i], outer[j], inner[j], normal),
+                    tri_facing(outer[i], inner[j], inner[i], normal),
+                ]
+            })
+            .collect()
+    }
+
+    /// A mesh's corners and triangles, welding the corners that are equal.
+    fn mesh_of(tris: &[[[f64; 3]; 3]]) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
+        let mut points: Vec<[f64; 3]> = Vec::new();
+        let indices: Vec<[u32; 3]> = tris
+            .iter()
+            .map(|t| {
+                t.map(|p| match points.iter().position(|&q| q == p) {
+                    Some(i) => i as u32,
+                    None => {
+                        points.push(p);
+                        (points.len() - 1) as u32
+                    }
+                })
+            })
+            .collect();
+        (points, indices)
+    }
+
+    #[test]
+    fn a_gable_roof_mesh_gives_five_planar_faces_that_close_with_its_volume() {
+        // A roof 4 m long, 6 m wide at the eaves and 2 m high at the ridge: a prism of 24 m3.
+        let mut tris = Vec::new();
+        tris.extend(quad_facing(
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+            [0.0, 0.0, -1.0],
+        ));
+        tris.extend(quad_facing(
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 3.0, 2.0],
+            [0.0, 3.0, 2.0],
+            [0.0, -2.0, 3.0],
+        ));
+        tris.extend(quad_facing(
+            [0.0, 6.0, 0.0],
+            [4.0, 6.0, 0.0],
+            [4.0, 3.0, 2.0],
+            [0.0, 3.0, 2.0],
+            [0.0, 2.0, 3.0],
+        ));
+        tris.push(tri_facing(
+            [0.0, 0.0, 0.0],
+            [0.0, 6.0, 0.0],
+            [0.0, 3.0, 2.0],
+            [-1.0, 0.0, 0.0],
+        ));
+        tris.push(tri_facing(
+            [4.0, 0.0, 0.0],
+            [4.0, 3.0, 2.0],
+            [4.0, 6.0, 0.0],
+            [1.0, 0.0, 0.0],
+        ));
+        let (points, indices) = mesh_of(&tris);
+        let faces = faces_of_mesh(&points, &indices);
+        assert_eq!(faces.len(), 5, "the floor, two slopes and two gable ends");
+        assert!(is_closed(&faces), "the shell is not closed");
+        assert!((volume(&faces) - 24.0).abs() < 1e-9, "{}", volume(&faces));
+    }
+
+    #[test]
+    fn a_box_with_a_hole_mesh_gives_ten_faces_with_the_holes_that_close_with_its_volume() {
+        let top_outer = [
+            [0.0, 0.0, 2.0],
+            [4.0, 0.0, 2.0],
+            [4.0, 4.0, 2.0],
+            [0.0, 4.0, 2.0],
+        ];
+        let top_inner = [
+            [1.5, 1.5, 2.0],
+            [2.5, 1.5, 2.0],
+            [2.5, 2.5, 2.0],
+            [1.5, 2.5, 2.0],
+        ];
+        let bottom_outer = top_outer.map(|p| [p[0], p[1], 0.0]);
+        let bottom_inner = top_inner.map(|p| [p[0], p[1], 0.0]);
+        let mut tris = Vec::new();
+        tris.extend(ring_facing(top_outer, top_inner, [0.0, 0.0, 1.0]));
+        tris.extend(ring_facing(bottom_outer, bottom_inner, [0.0, 0.0, -1.0]));
+        tris.extend(quad_facing(
+            [0.0, 0.0, 0.0],
+            [0.0, 4.0, 0.0],
+            [0.0, 4.0, 2.0],
+            [0.0, 0.0, 2.0],
+            [-1.0, 0.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [4.0, 0.0, 0.0],
+            [4.0, 0.0, 2.0],
+            [4.0, 4.0, 2.0],
+            [4.0, 4.0, 0.0],
+            [1.0, 0.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 0.0, 2.0],
+            [0.0, 0.0, 2.0],
+            [0.0, -1.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [0.0, 4.0, 0.0],
+            [0.0, 4.0, 2.0],
+            [4.0, 4.0, 2.0],
+            [4.0, 4.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ));
+        // The hole's four walls face into it.
+        tris.extend(quad_facing(
+            [1.5, 1.5, 0.0],
+            [1.5, 2.5, 0.0],
+            [1.5, 2.5, 2.0],
+            [1.5, 1.5, 2.0],
+            [1.0, 0.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [2.5, 1.5, 0.0],
+            [2.5, 1.5, 2.0],
+            [2.5, 2.5, 2.0],
+            [2.5, 2.5, 0.0],
+            [-1.0, 0.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [1.5, 1.5, 0.0],
+            [1.5, 1.5, 2.0],
+            [2.5, 1.5, 2.0],
+            [2.5, 1.5, 0.0],
+            [0.0, 1.0, 0.0],
+        ));
+        tris.extend(quad_facing(
+            [1.5, 2.5, 0.0],
+            [2.5, 2.5, 0.0],
+            [2.5, 2.5, 2.0],
+            [1.5, 2.5, 2.0],
+            [0.0, -1.0, 0.0],
+        ));
+        let (points, indices) = mesh_of(&tris);
+        let faces = faces_of_mesh(&points, &indices);
+        assert_eq!(
+            faces.len(),
+            10,
+            "top, bottom, four outer and four hole walls"
+        );
+        assert_eq!(
+            faces.iter().filter(|f| !f.holes.is_empty()).count(),
+            2,
+            "the top and bottom have holes"
+        );
+        assert!(is_closed(&faces), "the shell is not closed");
+        assert!((volume(&faces) - 30.0).abs() < 1e-9, "{}", volume(&faces));
     }
 }
