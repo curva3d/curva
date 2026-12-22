@@ -115,16 +115,16 @@ impl Document {
             };
             let mut next = object.clone();
             let mut changed = false;
-            if object.opo_type == WALL {
-                if let Some(path) = object.inputs.get(PATH) {
-                    let moved: Vec<Point> = path
-                        .iter()
-                        .map(|p| corners.get(&place(*p)).copied().unwrap_or(*p))
-                        .collect();
-                    if &moved != path {
-                        next.inputs.insert(PATH.to_owned(), moved);
-                        changed = true;
-                    }
+            if object.opo_type == WALL
+                && let Some(path) = object.inputs.get(PATH)
+            {
+                let moved: Vec<Point> = path
+                    .iter()
+                    .map(|p| corners.get(&place(*p)).copied().unwrap_or(*p))
+                    .collect();
+                if &moved != path {
+                    next.inputs.insert(PATH.to_owned(), moved);
+                    changed = true;
                 }
             }
             if let Some(edits) = own.get(&entry.id) {

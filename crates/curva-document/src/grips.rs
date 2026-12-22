@@ -263,6 +263,7 @@ mod tests {
         assert_eq!(grips[1].1, [6000.0, 0.0, 0.0]);
     }
 
+    #[test]
     fn picked_cage_and_mesh_points_move_and_nothing_else() {
         let mut doc = Document::default();
         let frame = curva_mesh::Frame::world();
