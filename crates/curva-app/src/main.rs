@@ -285,16 +285,10 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: theme::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| theme::Settings::load(&file))
-                .unwrap_or_default(),
+            settings: kept(theme::file(), benchmark, theme::Settings::load),
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
-            layout: layout::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| layout::Layout::load(&file))
-                .unwrap_or_default(),
+            layout: kept(layout::file(), benchmark, layout::Layout::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
@@ -316,6 +310,18 @@ impl Curva {
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
+/// standard, so its times compare.
+fn kept<T: Default>(
+    file: Option<std::path::PathBuf>,
+    benchmark: Option<BenchmarkScene>,
+    load: fn(&std::path::Path) -> T,
+) -> T {
+    file.filter(|_| benchmark.is_none())
+        .map(|file| load(&file))
+        .unwrap_or_default()
 }
 
 /// What runs the commands: with `dialogs`, commands that ask for a file show the system's
