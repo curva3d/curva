@@ -33,6 +33,8 @@ pub fn all() -> Arc<Formats> {
 pub fn new_document() -> Document {
     let mut doc = Document::default();
     doc.set_formats(all());
+    // Free modelling remembers how it was made by default (approved 22 December).
+    doc.set_recording_history(true);
     doc
 }
 
