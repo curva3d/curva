@@ -73,8 +73,6 @@ impl ModelScene {
     }
 }
 
-/// Which sheet, if any, the viewport area shows.
-#[derive(Default)]
 impl ModelForDetails {
     /// Drops the drawn model, so that every detail draws it again (the Update action on a view).
     pub(crate) fn forget(&mut self) {
@@ -83,6 +81,8 @@ impl ModelForDetails {
     }
 }
 
+/// Which sheet, if any, the viewport area shows.
+#[derive(Default)]
 pub(crate) struct Sheets {
     pub(crate) open: Option<OpenSheet>,
     /// The model drawn in details.

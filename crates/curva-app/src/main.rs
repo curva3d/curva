@@ -227,6 +227,8 @@ struct Curva {
     update: Option<updates::Release>,
     /// The bodies of the last solid preview, and their ghosted triangles.
     ghosted: (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
+    /// The origin the ghosted triangles were made from, as each pane's scene has its own.
+    ghosted_origin: Point,
     /// The agents' connection and what they asked for.
     agents: Agents,
     /// The AI Assistant panel's chat and connection choices.
@@ -318,6 +320,7 @@ impl Curva {
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
+            ghosted_origin: [0.0; 3],
             agents: Agents::default(),
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),

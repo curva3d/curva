@@ -651,20 +651,8 @@ impl Curva {
         let (drag_lines, drag_bodies) =
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
-        let origin = self.drawing.origin;
-        let edges = self.drawing.mesh_preview.edges(origin);
-        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
-        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
-        let (faces, shapes) = self.faces_shown(cursor);
-        let frame = PaneFrame {
-            overlay,
-            preview_faces,
-            previewed,
-            faces,
-            shapes,
-            hovered,
-            aimed,
-        };
+        // The previews and the faces they replace are made for each pane's own scene, since each
+        // scene has its own origin: see `pane_frame`.
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
                 self.paint_still_sheet(ui, *pane, *rect);
@@ -674,6 +662,7 @@ impl Curva {
             let id = self.scene_id_of(*pane);
             self.use_scene(id);
             self.refresh_scene();
+            let frame = self.pane_frame(cursor, &previewed, drag_bodies.clone(), hovered, aimed);
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
             let painter = ui.painter().with_clip_rect(rect.intersect(area));
             painter.add(egui_wgpu_callback(*rect, drawing));
@@ -810,6 +799,37 @@ impl Curva {
                 egui::Stroke::new(1.5, theme::current().text),
                 egui::StrokeKind::Middle,
             );
+        }
+    }
+
+    /// The frame one pane is drawn with: the previews, and the faces they replace, made for the
+    /// scene that pane draws, so they sit where that scene's origin puts them.
+    fn pane_frame(
+        &mut self,
+        cursor: Option<Point>,
+        previewed: &[Curve],
+        drag_bodies: Vec<curva_kernel::Body>,
+        hovered: Hovered,
+        aimed: Aimed,
+    ) -> PaneFrame {
+        let origin = self.drawing.origin;
+        let edges = self.drawing.mesh_preview.edges(origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(previewed, origin), edges);
+        // The ghost faces are kept for one origin; another pane's origin makes them again.
+        if self.ghosted_origin != origin {
+            self.ghosted.0.clear();
+            self.ghosted_origin = origin;
+        }
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        let (faces, shapes) = self.faces_shown(cursor);
+        PaneFrame {
+            overlay,
+            preview_faces,
+            previewed: previewed.to_vec(),
+            faces,
+            shapes,
+            hovered,
+            aimed,
         }
     }
 
