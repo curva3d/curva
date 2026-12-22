@@ -158,7 +158,7 @@ impl Document {
             .views
             .iter()
             .any(|v| v.name.eq_ignore_ascii_case(new) && !v.name.eq_ignore_ascii_case(old));
-        match self
+        let renamed = match self
             .views
             .iter_mut()
             .find(|v| v.name.eq_ignore_ascii_case(old))
@@ -168,7 +168,11 @@ impl Document {
                 true
             }
             _ => false,
+        };
+        if renamed {
+            self.relink_section_views(old, new);
         }
+        renamed
     }
 }
 
