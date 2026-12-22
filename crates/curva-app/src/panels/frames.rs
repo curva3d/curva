@@ -25,6 +25,8 @@ pub(crate) struct Frames {
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
+    /// A curtain wall whose top is being leaned by its grip.
+    pub(crate) lean_drag: Option<crate::curtain_lean::LeanDrag>,
 }
 
 /// What happened to a panel this frame.
