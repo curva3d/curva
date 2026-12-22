@@ -106,20 +106,34 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
                 .find(|(name, _)| name.eq_ignore_ascii_case(default))
         })
         .map_or(("centre", "centre"), |(_, pair)| *pair);
-    // A named size of the style, when the options name one, gives the width and depth; otherwise
-    // the typed numbers do.
-    let (width, depth) =
-        named_size(cx, member).unwrap_or((cx.number(WIDTH) * unit, cx.number(DEPTH) * unit));
+    // The width and depth take the typed number first; without one, the style's named size; without
+    // that, the default number.
+    let named = named_size(cx, member);
+    let width = if cx.typed(WIDTH) {
+        cx.number(WIDTH) * unit
+    } else {
+        named.map_or(cx.number(WIDTH) * unit, |(width, _)| width)
+    };
+    let depth = if cx.typed(DEPTH) {
+        cx.number(DEPTH) * unit
+    } else {
+        named.map_or(cx.number(DEPTH) * unit, |(_, depth)| depth)
+    };
     let style = style_named(cx, member);
     let size = style.as_ref().and_then(|s| named_size_of(cx, s));
-    // The style's profile, when it holds one, is the member's; its material and the size's thicknesses
-    // are taken too, and nothing else of the style is.
-    let profile = style
+    // The typed profile first; without one, the style's profile when it holds one, else the default.
+    // The material and the size's thicknesses are taken from the style too, and nothing else of it.
+    let style_profile = style
         .as_ref()
         .and_then(|s| s.values.get("profile_kind"))
         .and_then(|kind| kind.as_str())
         .and_then(|kind| PROFILES.iter().find(|(_, opo)| *opo == kind))
-        .map_or(profile, |(_, opo)| *opo);
+        .map(|(_, opo)| *opo);
+    let profile = if cx.typed(PROFILE) {
+        profile
+    } else {
+        style_profile.unwrap_or(profile)
+    };
     let taken = style
         .as_ref()
         .map(|s| curva_architecture::members::taken_from_style(s, size.as_ref()))
@@ -508,6 +522,22 @@ mod tests {
         let columns = members(&doc, "IfcColumn");
         let style_ref = columns[0].style.as_ref().expect("styled");
         assert_eq!(style_ref.size.as_deref(), Some("Small"));
+    }
+
+    #[test]
+    /// Precedence: a typed width beats the style's named size, which beats the default.
+    #[test]
+    fn a_typed_width_beats_the_styles_named_size() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+        run(
+            &mut doc,
+            &[
+                "column", "style", "Concrete", "size", "Small", "width", "250", "0,0",
+            ],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["width"], 0.25);
     }
 
     #[test]
