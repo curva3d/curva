@@ -56,6 +56,8 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
         "top-row" => top_row(),
+        "typeahead" => typeahead(),
+        "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
