@@ -84,8 +84,12 @@ impl Levels {
         self.get(id).is_some_and(|level| level.hidden)
     }
 
-    /// Hides or shows a level. False when there is no such level.
+    /// Hides or shows a level. False when there is no such level, or when it is the current one
+    /// and would be hidden: new walls go on the current level, so it stays shown.
     pub fn set_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        if hidden && self.current == Some(id) {
+            return false;
+        }
         match self.list.iter_mut().find(|level| level.id == id) {
             Some(level) => {
                 level.hidden = hidden;
@@ -95,7 +99,8 @@ impl Levels {
         }
     }
 
-    /// Shows only this level: every other level is hidden. False when there is no such level.
+    /// Shows only this level, and makes it the current one, so new walls are seen. Every other
+    /// level is hidden. False when there is no such level.
     pub fn isolate(&mut self, id: u64) -> bool {
         if self.get(id).is_none() {
             return false;
@@ -103,6 +108,7 @@ impl Levels {
         for level in &mut self.list {
             level.hidden = level.id != id;
         }
+        self.current = Some(id);
         true
     }
 
@@ -438,6 +444,22 @@ mod tests {
         doc.show_all_levels();
         assert!(!doc.state().levels.is_hidden(ground));
         assert!(!doc.state().levels.is_hidden(roof));
+    }
+
+    #[test]
+    fn the_current_level_cannot_be_hidden_and_isolate_makes_its_level_current() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        // The first level added is current.
+        assert!(!doc.set_level_hidden(ground, true));
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(doc.set_current_level(first));
+        assert!(doc.set_level_hidden(ground, true));
+        assert!(doc.isolate_level(ground));
+        assert_eq!(doc.state().levels.current().map(|l| l.id), Some(ground));
+        assert!(!doc.state().levels.is_hidden(ground));
     }
 
     #[test]

@@ -388,16 +388,14 @@ impl Document {
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
         self.state
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden
+                self.state.is_shown(object)
                     && !object.locked
                     && object.space == self.space
-                    && open(object.layer)
-                    && !self.state.on_hidden_level(object)
+                    && !self.state.layer_locked(object.layer)
             })
             .map(|object| object.id)
             .collect()
