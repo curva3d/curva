@@ -196,7 +196,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Save | File name | `Version` `SaveSmall` `GeometryOnly` `SaveTextures` `SavePlugInData` `Browse` | none | partly |
 | SaveAs | Asks for a file name; saves there and keeps saving there | none | none | partly |
 | Import | Choose a file (.3dm, .curva, .dxf or .dwg); its contents join the model, layers merged by name | none | none | partly |
-| Export | Choose a file and its type; the model is written in that format | none | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
+| Export | Choose a file and its type; the model is written in that format | none | Version (`.dwg` only): AutoCAD 2000, 2004, 2007, 2010, 2013 or 2018, remembered for the session; Enter keeps it, and 2000 at first | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
 | ExportSelected | Select objects; choose a file; they are written as .3dm, .dxf or .dwg | none | none | partly |
 
 ## Added for Rhino parity (after 0.3.0)
