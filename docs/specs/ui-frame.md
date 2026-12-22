@@ -59,7 +59,7 @@ else. Sizes are in points, at 100% interface size.
 | Command bar | 64 tall, 6 inside, 8 between groups | 92 |
 | Command line | 102 tall with three past lines, 17 each, up to the command bar when dragged; 42 folded or with nothing run yet; 14 from the bottom | 128 |
 | Aids, status pills | 42 tall, 14 from the bottom | 100 |
-| Command line width | 560 in the middle from 1392 wide; below that it gives way to what stands at its right, down to about 440 | 720 |
+| Command line width | 560 in the middle on a window about 1510 wide or more; below that it gives way to the pills at its two ends, down to about 360 | 720 |
 | Open-view tabs | 32 tall, 3 inside, 10 above the command line | |
 | Controls: buttons, fields, chips, tabs, list rows with a value | 26 tall | 20 |
 | Plain list rows | 24 tall | 20 |
@@ -345,6 +345,7 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - The open-view tabs and the list of suggestions sit above the panel and move with its height. Zoom extents
   leaves the panel's height clear, so the model does not end up behind it.
 - Notices and updates take a line there, as they do now.
+- When the command line is under 430 wide, a running command's options show only in Properties, which is open then.
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
 - **Nothing moves when a switch is pressed.** On and off use the same text weight and the same width; only the
   colours change. The same holds for every button and tab in the window.
@@ -367,11 +368,11 @@ The panels, commands, icons and colours are the same on all three. What belongs 
   row slides to keep the one in use in sight. The wheel slides it without changing the view, Ctrl+PageUp and
   Ctrl+PageDown do what the arrows do, and right-click closes one or all the others. The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
-- **6b, display style, units and navigation** at the bottom right, in place of the Display panel. In the corner, on the
-  same row as the command line, four buttons (the owner, 22 December 2026: they change places with the unit and version),
-  named on hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
-  (back to the starting view), and Focus view (step 8). Above them a pill, 38 tall and 64 from the bottom, holds the
-  display style, the unit and the version. The display style goes when each view shows its own.
+- **6b, display style, units and navigation** at the bottom right, in place of the Display panel. Two bars, the longer one at the
+  bottom (the owner, 22 December 2026). In the corner, on the command line's row and 42 tall, the display style, the unit
+  and the version. Above it, 38 tall and 64 from the bottom, four buttons named on hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
+  (back to the starting view), and Focus view (step 8). The display style goes from the
+  long bar when each view shows its own. It is as wide as its longest name, so nothing moves when it changes.
 - **The unit is a button** (the owner, 22 December 2026). It lists the units Curva has, millimetres, metres, feet and
   inches, with the file's one ticked. Choosing another asks what Settings asks today (`unit_question`): scale the model,
   keep the numbers, or cancel. The question also says what each choice does to a wall in the model. It is one undo step,
@@ -498,7 +499,8 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 ![Collapsed panels](ui-frame/collapsed.webp)
 
 - Double-clicking a title collapses that side to icons. An icon opens its panel, and closes it again. The
-  bars move over to use the room.
+  bars move over to use the room. The arrow under the icons brings the side back, and points away from the window's
+  edge, the way the panels will come (the owner, 22 December 2026).
 - **An arrow at the right end of every title row** does the same (the owner, 22 December 2026). It points to the nearest
   edge of the window: left on the left side, right on the right side. On a floating panel it points to the side the
   panel is closer to, and the panel goes into that side as an icon with the others. On a panel opened from its icon it puts
@@ -529,7 +531,7 @@ beside its name. This is the coordinator's proposal, drawn for the owner to judg
 - Under 1240 points wide, which is also what a larger interface size makes, the right side folds to icons by
   itself and comes back when there is room. A side the user folded stays folded.
 - There, the command line is up to 400 wide, the pill at the left keeps the coordinates and the layer's colour (the names
-  show on hover), Workspaces shows its icon only, and the
+  show on hover), the version shows when hovering the unit, Workspaces shows its icon only, and the
   file's name shortens. Everything else keeps its size. The least width is 1040.
 - A side panel that would reach the command line stops above it.
 - **Files:** `layout.rs`, `layout/arrange.rs`, `top_bar.rs`.
