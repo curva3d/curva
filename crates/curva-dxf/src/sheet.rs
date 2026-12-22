@@ -25,6 +25,49 @@ pub enum SheetMark {
     Fill(SheetFill),
     /// A line of text.
     Text(SheetText),
+    /// An arc, written as an ARC entity and not as short lines.
+    Arc(SheetArc),
+    /// A whole circle, written as a CIRCLE entity and not as short lines.
+    Circle(SheetCircle),
+}
+
+/// An arc: part of a circle, starting `start_deg` counter-clockwise from the paper's horizontal and
+/// turning `sweep_deg` counter-clockwise; a negative sweep turns clockwise.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetArc {
+    /// The centre, in millimetres on the paper.
+    pub centre: [f64; 2],
+    /// The radius, in millimetres.
+    pub radius_mm: f64,
+    /// Where it starts, in degrees counter-clockwise from the paper's horizontal.
+    pub start_deg: f64,
+    /// How far it turns, in degrees; negative turns clockwise.
+    pub sweep_deg: f64,
+    /// The width in millimetres; `0.0` is a hairline.
+    pub width_mm: f64,
+    /// The dash pattern in millimetres, as for a [`SheetLine`]; empty is solid.
+    pub dashes_mm: Vec<f64>,
+    /// The colour, red, green and blue from 0 to 255.
+    pub colour: [u8; 3],
+    /// The layer it is drawn on.
+    pub layer: String,
+}
+
+/// A whole circle, styled as a [`SheetArc`] is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetCircle {
+    /// The centre, in millimetres on the paper.
+    pub centre: [f64; 2],
+    /// The radius, in millimetres.
+    pub radius_mm: f64,
+    /// The width in millimetres; `0.0` is a hairline.
+    pub width_mm: f64,
+    /// The dash pattern in millimetres; empty is solid.
+    pub dashes_mm: Vec<f64>,
+    /// The colour, red, green and blue from 0 to 255.
+    pub colour: [u8; 3],
+    /// The layer it is drawn on.
+    pub layer: String,
 }
 
 /// A line: its points in millimetres, its width and dash pattern in millimetres, its colour, and
@@ -152,6 +195,33 @@ fn build(
                 SheetMark::Line(line) => line_entity(&mut cad, &mut dash_types, line),
                 SheetMark::Fill(fill) => fill_entity(&mut cad, fill),
                 SheetMark::Text(text) => Some(text_entity(&mut cad, text)),
+                SheetMark::Arc(arc) => {
+                    let layer = layer_name(&mut cad, &arc.layer);
+                    let entity =
+                        arc_entity(arc.centre, arc.radius_mm, arc.start_deg, arc.sweep_deg);
+                    Some(styled(
+                        &mut cad,
+                        &mut dash_types,
+                        entity,
+                        &layer,
+                        arc.colour,
+                        arc.width_mm,
+                        &arc.dashes_mm,
+                    ))
+                }
+                SheetMark::Circle(circle) => {
+                    let layer = layer_name(&mut cad, &circle.layer);
+                    let entity = circle_entity(circle.centre, circle.radius_mm);
+                    Some(styled(
+                        &mut cad,
+                        &mut dash_types,
+                        entity,
+                        &layer,
+                        circle.colour,
+                        circle.width_mm,
+                        &circle.dashes_mm,
+                    ))
+                }
             };
             if let Some(entity) = entity {
                 cad.add_entity_to_layout(entity, &name)
@@ -169,28 +239,76 @@ fn line_entity(
     dash_types: &mut std::collections::BTreeMap<String, String>,
     line: &SheetLine,
 ) -> Option<acadrust::entities::EntityType> {
-    use acadrust::types::Color;
-
     if line.points.len() < 2 {
         return None;
     }
     let points: Vec<[f64; 3]> = line.points.iter().map(|p| [p[0], p[1], 0.0]).collect();
-    let mut entity = crate::export::polyline_entity(&points, line.closed);
+    let entity = crate::export::polyline_entity(&points, line.closed);
     let layer = layer_name(cad, &line.layer);
-    let linetype =
-        (!line.dashes_mm.is_empty()).then(|| dash_linetype(cad, dash_types, &line.dashes_mm));
+    Some(styled(
+        cad,
+        dash_types,
+        entity,
+        &layer,
+        line.colour,
+        line.width_mm,
+        &line.dashes_mm,
+    ))
+}
+
+/// Gives an entity its layer, colour, width and dash pattern.
+fn styled(
+    cad: &mut acadrust::CadDocument,
+    dash_types: &mut std::collections::BTreeMap<String, String>,
+    mut entity: acadrust::entities::EntityType,
+    layer: &str,
+    colour: [u8; 3],
+    width_mm: f64,
+    dashes_mm: &[f64],
+) -> acadrust::entities::EntityType {
+    use acadrust::types::Color;
+
+    let linetype = (!dashes_mm.is_empty()).then(|| dash_linetype(cad, dash_types, dashes_mm));
     let common = entity.common_mut();
-    common.layer.clone_from(&layer);
+    layer.clone_into(&mut common.layer);
     common.color = Color::Rgb {
-        r: line.colour[0],
-        g: line.colour[1],
-        b: line.colour[2],
+        r: colour[0],
+        g: colour[1],
+        b: colour[2],
     };
-    common.line_weight = crate::units::line_weight(line.width_mm);
+    common.line_weight = crate::units::line_weight(width_mm);
     if let Some(linetype) = linetype {
         common.linetype = linetype;
     }
-    Some(entity)
+    entity
+}
+
+/// An ARC entity on the paper's plane: `start_deg` counter-clockwise, through `sweep_deg`.
+fn arc_entity(
+    centre: [f64; 2],
+    radius_mm: f64,
+    start_deg: f64,
+    sweep_deg: f64,
+) -> acadrust::entities::EntityType {
+    use acadrust::entities::Arc;
+    use acadrust::types::Vector3;
+
+    let mut arc = Arc::new();
+    arc.center = Vector3::new(centre[0], centre[1], 0.0);
+    arc.radius = radius_mm;
+    arc.start_angle = start_deg.to_radians();
+    arc.end_angle = (start_deg + sweep_deg).to_radians();
+    arc.normal = Vector3::new(0.0, 0.0, 1.0);
+    acadrust::entities::EntityType::Arc(arc)
+}
+
+/// A CIRCLE entity on the paper's plane.
+fn circle_entity(centre: [f64; 2], radius_mm: f64) -> acadrust::entities::EntityType {
+    use acadrust::entities::Circle;
+    use acadrust::types::Vector3;
+
+    let circle = Circle::from_center_radius(Vector3::new(centre[0], centre[1], 0.0), radius_mm);
+    acadrust::entities::EntityType::Circle(circle)
 }
 
 /// The name of the dash line type for `dashes_mm`, made in the drawing on first use.
@@ -434,6 +552,105 @@ mod tests {
                 .filter(|e| matches!(e, EntityType::Hatch(h) if h.pattern.name == "ANSI31"))
                 .count();
             assert_eq!(hatches, 1, "{format:?}: the hatch");
+        }
+    }
+
+    /// A sheet with one arc and one circle, for the read-back test.
+    fn arc_and_circle_sheet() -> Sheet {
+        Sheet {
+            name: "Plan".to_owned(),
+            width_mm: 297.0,
+            height_mm: 210.0,
+            marks: vec![
+                SheetMark::Arc(SheetArc {
+                    centre: [10.0, 20.0],
+                    radius_mm: 5.0,
+                    start_deg: 30.0,
+                    sweep_deg: 90.0,
+                    width_mm: 0.25,
+                    dashes_mm: Vec::new(),
+                    colour: [255, 0, 0],
+                    layer: "Swings".to_owned(),
+                }),
+                SheetMark::Circle(SheetCircle {
+                    centre: [40.0, 50.0],
+                    radius_mm: 7.0,
+                    width_mm: 0.0,
+                    dashes_mm: Vec::new(),
+                    colour: [0, 0, 0],
+                    layer: "Marks".to_owned(),
+                }),
+            ],
+        }
+    }
+
+    #[test]
+    fn arcs_and_circles_go_out_as_arcs_and_circles_and_read_back_in_dxf_and_dwg() {
+        let sheet = arc_and_circle_sheet();
+        let files = [
+            (
+                write_dxf(std::slice::from_ref(&sheet)).unwrap(),
+                Format::Dxf,
+            ),
+            (
+                write_dwg(std::slice::from_ref(&sheet), DwgVersion::Acad2013).unwrap(),
+                Format::Dwg,
+            ),
+        ];
+        for (bytes, format) in files {
+            let entities = paper(&bytes, format, "Plan");
+            let arcs: Vec<_> = entities
+                .iter()
+                .filter_map(|e| match e {
+                    EntityType::Arc(a) => Some(a),
+                    _ => None,
+                })
+                .collect();
+            let circles: Vec<_> = entities
+                .iter()
+                .filter_map(|e| match e {
+                    EntityType::Circle(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(arcs.len(), 1, "{format:?}: arcs");
+            assert_eq!(circles.len(), 1, "{format:?}: circles");
+
+            let arc = arcs[0];
+            assert!(
+                (arc.center.x - 10.0).abs() < 1e-6 && (arc.center.y - 20.0).abs() < 1e-6,
+                "{format:?}: arc centre {:?}",
+                arc.center
+            );
+            assert!(
+                (arc.radius - 5.0).abs() < 1e-6,
+                "{format:?}: arc radius {}",
+                arc.radius
+            );
+            assert!(
+                (arc.start_angle.to_degrees() - 30.0).abs() < 1e-6,
+                "{format:?}: arc start {}",
+                arc.start_angle.to_degrees()
+            );
+            assert!(
+                (arc.end_angle.to_degrees() - 120.0).abs() < 1e-6,
+                "{format:?}: arc end {}",
+                arc.end_angle.to_degrees()
+            );
+            assert_eq!(arc.common.layer, "Swings", "{format:?}: arc layer");
+
+            let circle = circles[0];
+            assert!(
+                (circle.center.x - 40.0).abs() < 1e-6 && (circle.center.y - 50.0).abs() < 1e-6,
+                "{format:?}: circle centre {:?}",
+                circle.center
+            );
+            assert!(
+                (circle.radius - 7.0).abs() < 1e-6,
+                "{format:?}: circle radius {}",
+                circle.radius
+            );
+            assert_eq!(circle.common.layer, "Marks", "{format:?}: circle layer");
         }
     }
 
