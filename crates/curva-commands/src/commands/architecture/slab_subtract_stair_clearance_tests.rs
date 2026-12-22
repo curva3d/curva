@@ -7,7 +7,17 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
     run(&mut doc, &["stair", "0,0", "4500,0", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     // The floor above: its top at 3 m, 290 thick as OPO's slab is.
-    run(&mut doc, &["slab", "-500,-2000,3000", "6000,-2000,3000", "6000,2000,3000", "-500,2000,3000", ""]);
+    run(
+        &mut doc,
+        &[
+            "slab",
+            "-500,-2000,3000",
+            "6000,-2000,3000",
+            "6000,2000,3000",
+            "-500,2000,3000",
+            "",
+        ],
+    );
     let slab = doc.state().objects.last().expect("the slab").id;
     let mut processor = crate::Processor::default();
     processor.submit(&mut doc, "slabsubtractstairclearance");
@@ -21,7 +31,10 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
         (lo.min(p[0]), hi.max(p[0]))
     });
     // Underside at 2710: treads above 610 mm, from the fourth (843 mm along).
-    assert!((lo - 843.75).abs() < 1.0 && (hi - 4500.0).abs() < 1.0, "{lo} {hi}");
+    assert!(
+        (lo - 843.75).abs() < 1.0 && (hi - 4500.0).abs() < 1.0,
+        "{lo} {hi}"
+    );
     assert!(cut.built.is_some(), "the slab is built again with its hole");
 }
 
@@ -36,5 +49,11 @@ fn something_that_is_not_a_slab_is_refused() {
     processor.submit(&mut doc, "");
     doc.select(&[stair]);
     processor.submit(&mut doc, "");
-    assert!(doc.opo_object(stair).expect("the stair").inputs.get("hole 0").is_none());
+    assert!(
+        doc.opo_object(stair)
+            .expect("the stair")
+            .inputs
+            .get("hole 0")
+            .is_none()
+    );
 }

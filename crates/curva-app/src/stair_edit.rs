@@ -11,9 +11,7 @@ use curva_kernel::{Body, Curve, Point};
 pub(crate) fn selected_points(doc: &Document) -> Vec<(u64, Point)> {
     let mut points = Vec::new();
     for id in doc.selection() {
-        let stair = doc
-            .opo_object(id)
-            .filter(|o| stairs::is_stair(&o.opo_type));
+        let stair = doc.opo_object(id).filter(|o| stairs::is_stair(&o.opo_type));
         for path in stair.into_iter().filter_map(|s| s.inputs.get(PATH)) {
             points.extend(path.iter().map(|&p| (id, p)));
         }

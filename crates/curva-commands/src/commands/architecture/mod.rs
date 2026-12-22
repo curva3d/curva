@@ -34,7 +34,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Stair", [], true, Stair),
     recipe!("StairClearanceContour", [], true, StairClearanceContour),
-    recipe!("SlabSubtractStairClearance", [], true, SlabSubtractStairClearance),
+    recipe!(
+        "SlabSubtractStairClearance",
+        [],
+        true,
+        SlabSubtractStairClearance
+    ),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];

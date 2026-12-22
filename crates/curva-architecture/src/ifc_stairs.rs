@@ -31,14 +31,16 @@ pub(crate) fn stair(
     };
     let (origin, angle) = stairs::frame_of(kind, path, &object.values, unit_mm)?;
     let flag = |name: &str, on: &str| {
-        let own = object.values.get(name).and_then(Value::as_str).map(str::to_owned);
+        let own = object
+            .values
+            .get(name)
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         own.or_else(|| get(name).and_then(|v| v.as_str().map(str::to_owned)))
             .is_some_and(|v| v == on)
     };
     let width = match kind {
-        WALKLINE => {
-            metres("left_width").unwrap_or(450.0) + metres("right_width").unwrap_or(450.0)
-        }
+        WALKLINE => metres("left_width").unwrap_or(450.0) + metres("right_width").unwrap_or(450.0),
         _ => metres("width").unwrap_or(1000.0),
     };
     // Whether the stair has a landing part-way, or turns at one.
@@ -68,7 +70,9 @@ pub(crate) fn stair(
                 })
                 .collect::<Option<Vec<[f64; 2]>>>()
         });
-    let going = metres("tread_going").or_else(|| metres("going")).unwrap_or(0.0);
+    let going = metres("tread_going")
+        .or_else(|| metres("going"))
+        .unwrap_or(0.0);
     let left_out = profile.is_none();
     Ok((
         Stair {
@@ -93,8 +97,8 @@ mod tests {
     use crate::stairs::{Size, Style, values};
 
     fn straight() -> OpoObject {
-        let mut stair = OpoObject::new(STRAIGHT)
-            .with_input(PATH, vec![[1000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        let mut stair =
+            OpoObject::new(STRAIGHT).with_input(PATH, vec![[1000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
         stair.values = values(
             Size {
                 rise: 3000.0,

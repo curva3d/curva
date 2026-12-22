@@ -164,7 +164,11 @@ impl Derived<'_> {
         own.get(name)
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .or_else(|| self.get(name).ok().and_then(|v| v.as_str().map(str::to_owned)))
+            .or_else(|| {
+                self.get(name)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+            })
             .unwrap_or_default()
     }
 }
@@ -188,11 +192,7 @@ pub fn footprint(
         .get(PATH)
         .filter(|p| p.len() >= 2)
         .ok_or_else(|| WallError("the stair has no path".into()))?;
-    let derived = Derived {
-        stair,
-        path,
-        unit,
-    };
+    let derived = Derived { stair, path, unit };
     let treads = match stair.opo_type.as_str() {
         STRAIGHT => straight_treads(&derived)?,
         L_SHAPED => l_shaped_treads(&derived)?,
@@ -227,11 +227,7 @@ pub fn footprint(
         .into_iter()
         .flat_map(|m| m.0)
         .map(|polygon| {
-            let mut ring: Vec<Point> = polygon
-                .exterior()
-                .coords()
-                .map(|c| [c.x, c.y, z])
-                .collect();
+            let mut ring: Vec<Point> = polygon.exterior().coords().map(|c| [c.x, c.y, z]).collect();
             if ring.len() > 1 && ring.first() == ring.last() {
                 ring.pop();
             }
@@ -240,7 +236,6 @@ pub fn footprint(
         .filter(|ring| ring.len() >= 3)
         .collect())
 }
-
 
 /// The parts of `rings` that lie inside `outline`, in plan, as rings of their own at the height
 /// of `outline`'s first point: the openings a floor takes from a stair, kept to the floor.
@@ -256,11 +251,7 @@ pub fn within(outline: &[Point], rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
         .iter()
         .flat_map(|ring| floor.intersection(&polygon(ring)).0)
         .map(|polygon| {
-            let mut ring: Vec<Point> = polygon
-                .exterior()
-                .coords()
-                .map(|c| [c.x, c.y, z])
-                .collect();
+            let mut ring: Vec<Point> = polygon.exterior().coords().map(|c| [c.x, c.y, z]).collect();
             if ring.len() > 1 && ring.first() == ring.last() {
                 ring.pop();
             }

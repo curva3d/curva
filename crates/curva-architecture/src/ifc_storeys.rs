@@ -112,13 +112,7 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_stairs(
-        &built.name,
-        &built.time_stamp,
-        &storeys,
-        &slabs,
-        &stairs,
-    )
+    curva_ifc::storeys_view_with_stairs(&built.name, &built.time_stamp, &storeys, &slabs, &stairs)
 }
 
 #[cfg(test)]
