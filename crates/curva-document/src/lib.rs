@@ -372,7 +372,7 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+        if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
             object.recipe = None;
