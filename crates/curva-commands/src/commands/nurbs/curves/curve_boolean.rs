@@ -62,7 +62,7 @@ pub(crate) fn regions(
     if wanted.is_empty() {
         return Err(Message::new("error.curveboolean_outside"));
     }
-    let pieces = cut_where_they_cross(&curves)?;
+    let pieces = cut_where_they_cross(curves)?;
     let size = rings
         .iter()
         .flatten()

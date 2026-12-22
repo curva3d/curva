@@ -53,42 +53,7 @@ impl Recipe for CageEdit {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let ids = objects(cx, 0);
-        // The box around the objects.
-        let mut low = [f64::INFINITY; 3];
-        let mut high = [f64::NEG_INFINITY; 3];
-        let mut unmeasured = 0;
-        for object in cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id))
-        {
-            let points: Vec<Point> = match &object.shape {
-                Shape::Curve(c) => c.sample().unwrap_or_default(),
-                Shape::Body(b) => b.bounds().map(|(l, h)| vec![l, h]).unwrap_or_default(),
-                Shape::Mesh(m) => m.vertices().to_vec(),
-                Shape::SubD(s) => s.cage().vertices().to_vec(),
-                Shape::Instance(_) | Shape::Opo(_) => Vec::new(),
-                Shape::Annotation(_) => object
-                    .shape
-                    .bounds()
-                    .map(|(l, h)| vec![l, h])
-                    .unwrap_or_default(),
-            };
-            // Nothing to measure (a failed sample, or an object with no points): left out of the
-            // box, and counted so the reply can say so.
-            if points.is_empty() {
-                unmeasured += 1;
-                continue;
-            }
-            for p in points {
-                for k in 0..3 {
-                    low[k] = low[k].min(p[k]);
-                    high[k] = high[k].max(p[k]);
-                }
-            }
-        }
+        let (low, high, unmeasured) = box_of(cx, &ids);
         if low[0] > high[0] {
             if unmeasured > 0 {
                 return Err(Message::new("error.cage_unmeasured"));
@@ -143,4 +108,43 @@ impl Recipe for CageEdit {
         }
         Ok(made)
     }
+}
+
+/// The box around the chosen objects: its low and high corners, and how many objects had no
+/// points to measure (a failed sample, or an object with no points), left out of the box.
+fn box_of(cx: &Context<'_>, ids: &[u64]) -> (Point, Point, usize) {
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    let mut unmeasured = 0;
+    for object in cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+    {
+        let points: Vec<Point> = match &object.shape {
+            Shape::Curve(c) => c.sample().unwrap_or_default(),
+            Shape::Body(b) => b.bounds().map(|(l, h)| vec![l, h]).unwrap_or_default(),
+            Shape::Mesh(m) => m.vertices().to_vec(),
+            Shape::SubD(s) => s.cage().vertices().to_vec(),
+            Shape::Instance(_) | Shape::Opo(_) => Vec::new(),
+            Shape::Annotation(_) => object
+                .shape
+                .bounds()
+                .map(|(l, h)| vec![l, h])
+                .unwrap_or_default(),
+        };
+        if points.is_empty() {
+            unmeasured += 1;
+            continue;
+        }
+        for p in points {
+            for k in 0..3 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k]);
+            }
+        }
+    }
+    (low, high, unmeasured)
 }
