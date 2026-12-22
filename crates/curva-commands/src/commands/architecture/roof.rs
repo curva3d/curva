@@ -213,12 +213,16 @@ fn settings(cx: &Context<'_>) -> Values {
         .map_or("gable", |(_, form)| form);
     let mut values = roofs::values(form, cx.number(SLOPE));
     let metres = cx.doc.state().unit.millimetres() / curva_architecture::convert::MM;
+    // A distance is remembered as a number, not as typed text, so a height or an elevation is
+    // taken as set when it is not its zero default.
+    let height = cx.number(HEIGHT);
+    let elevation = cx.number(ELEVATION);
     let placement = roofs::Placement {
-        ridge_height: cx.typed(HEIGHT).then(|| cx.number(HEIGHT) * metres),
+        ridge_height: (height > 0.0).then(|| height * metres),
         reference: cx
             .typed(ALIGNMENT)
             .then(|| reference_of(&cx.name(ALIGNMENT))),
-        elevation_offset: cx.typed(ELEVATION).then(|| cx.number(ELEVATION) * metres),
+        elevation_offset: (elevation != 0.0).then(|| elevation * metres),
         load_bearing: cx.toggle(LOAD_BEARING),
         ridge: cx.typed(RIDGE).then(|| ridge_of(&cx.name(RIDGE))),
     };
