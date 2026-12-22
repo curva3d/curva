@@ -9,7 +9,7 @@ use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
-use curva_document::drawing::Mark;
+use curva_document::drawing::{Mark, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
@@ -561,8 +561,14 @@ fn plan_marks_of(
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(look.placing.line(&points), object.id, line_look, marks);
+                // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
+                let whole = piece == *line;
+                for points in shape_lines(&Shape::Curve(piece.clone())) {
+                    let arc = whole
+                        .then(|| look.placing.arc_of(Some(&piece), &points))
+                        .flatten();
+                    let runs = look.placing.line(&points);
+                    push_lines_arc(runs, object.id, line_look, arc, marks);
                 }
             }
         }
@@ -692,6 +698,17 @@ fn plan_marks(
 
 /// Adds each run of points as a line in the style of its object.
 fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut Vec<Mark>) {
+    push_lines_arc(runs, source, style, None, marks);
+}
+
+/// Adds each run of points as a line in the style of its object, carrying `arc` on each.
+fn push_lines_arc(
+    runs: Vec<Vec<[f64; 2]>>,
+    source: u64,
+    style: &Style,
+    arc: Option<PageArc>,
+    marks: &mut Vec<Mark>,
+) {
     for points in runs {
         marks.push(Mark::Line {
             points,
@@ -700,6 +717,7 @@ fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut 
             width: style.width,
             dashes: style.dashes.clone(),
             source: Some(source),
+            arc: arc.clone(),
         });
     }
 }
