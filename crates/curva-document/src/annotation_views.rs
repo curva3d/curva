@@ -215,6 +215,24 @@ mod tests {
     }
 
     #[test]
+    fn a_detail_being_worked_in_wins_over_the_shown_view() {
+        let mut doc = Document::default();
+        let plan = view_named(&mut doc, "Plan");
+        let detail = view_named(&mut doc, "Kitchen detail");
+        doc.set_active_view(Some(plan));
+        doc.set_entered_view(Some(detail));
+        let inside = annotation(&mut doc);
+        doc.set_entered_view(None);
+        let after = annotation(&mut doc);
+        assert_eq!(doc.view_of_annotation(inside), Some(detail));
+        assert_eq!(
+            doc.view_of_annotation(after),
+            Some(plan),
+            "leaving the detail keeps the shown view"
+        );
+    }
+
+    #[test]
     fn geometry_is_never_given_to_a_view() {
         let mut doc = Document::default();
         let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());

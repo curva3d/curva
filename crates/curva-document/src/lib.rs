@@ -202,9 +202,13 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
-    /// The view being drawn in (the detail entered on a sheet), if any: annotation added while it
-    /// is set belongs to that view (spec `layouts-and-views-panels.md` §2.2a). Not saved.
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
     active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    entered_view: Option<u64>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -371,23 +375,29 @@ impl Document {
             section: None,
             ties: Vec::new(),
         }));
-        // Annotation drawn while a view is active belongs to it; in the model it stays with the model.
-        if let (true, Some(view)) = (is_annotation, self.active_view) {
+        // Annotation drawn while a view is shown or entered belongs to it; in the model it stays
+        // with the model.
+        if let (true, Some(view)) = (is_annotation, self.entered_view.or(self.active_view)) {
             self.state.annotation_views.insert(id, view);
         }
         id
     }
 
-    /// The view being drawn in, or `None` for the model. Annotation added while a view is set
-    /// belongs to it (spec §2.2a). Not saved, and not part of undo.
+    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
+    /// and not part of undo.
     pub fn set_active_view(&mut self, view: Option<u64>) {
         self.active_view = view;
     }
 
-    /// The view being drawn in, if any.
+    /// The saved view the active viewport shows, if any.
     #[must_use]
     pub fn active_view(&self) -> Option<u64> {
         self.active_view
+    }
+
+    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
+    pub fn set_entered_view(&mut self, view: Option<u64>) {
+        self.entered_view = view;
     }
 
     /// Adds a curve on a given layer, or the current one if `None`, and returns its id.

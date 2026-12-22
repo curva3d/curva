@@ -262,6 +262,7 @@ fn ghost_faces_of(
 impl Curva {
     /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
     pub(crate) fn refresh_scene(&mut self) {
+        self.sync_active_view();
         let selection = self.doc.selection();
         // While ShowSelected asks, the hidden objects are drawn alone, as in Rhino (#851).
         let hidden_only = self
@@ -290,13 +291,19 @@ impl Curva {
                 // the model's cache drops every object missing from the state it is given.
                 let mut meshes = MeshCache::default();
                 meshes.fields = self.drawing.meshes.fields.clone();
-                Outlines::of_space(
+                Outlines::of_space_in_view(
                     &only_hidden(&self.doc, &seen),
                     self.doc.space(),
+                    self.doc.active_view(),
                     &mut meshes,
                 )
             } else {
-                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes)
+                Outlines::of_space_in_view(
+                    &seen,
+                    self.doc.space(),
+                    self.doc.active_view(),
+                    &mut self.drawing.meshes,
+                )
             }
             .inked(ink);
             // The trees snapping searches, made away from the frame (#130).
