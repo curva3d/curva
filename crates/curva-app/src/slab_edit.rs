@@ -68,6 +68,77 @@ pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<C
     (lines, solids)
 }
 
+/// Moves the two corners of one edge of a slab's ring by `offset` (in plan, millimetres), as one
+/// undo step. The edge runs from corner `edge` to the next, wrapping at the end. False when the
+/// object is not a slab, the ring or edge is not there, or nothing moves.
+pub(crate) fn move_edge(
+    doc: &mut Document,
+    id: u64,
+    slot: &str,
+    edge: usize,
+    offset: [f64; 2],
+) -> bool {
+    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+        return false;
+    };
+    let Some(ring) = slab.inputs.get(slot) else {
+        return false;
+    };
+    let n = ring.len();
+    if n < 3 || edge >= n || offset == [0.0, 0.0] {
+        return false;
+    }
+    let shift = |p: Point| [p[0] + offset[0], p[1] + offset[1], p[2]];
+    let (first, second) = (shift(ring[edge]), shift(ring[(edge + 1) % n]));
+    doc.edit_opo(id, |slab| {
+        if let Some(points) = slab.inputs.get_mut(slot) {
+            points[edge] = first;
+            points[(edge + 1) % n] = second;
+        }
+    });
+    true
+}
+
+/// Adds a corner at `at` to a slab's ring, on the edge that starts at corner `after`, as one undo
+/// step. False when the object is not a slab or the ring or edge is not there.
+pub(crate) fn add_corner(doc: &mut Document, id: u64, slot: &str, after: usize, at: Point) -> bool {
+    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+        return false;
+    };
+    let Some(ring) = slab.inputs.get(slot) else {
+        return false;
+    };
+    if ring.len() < 3 || after >= ring.len() {
+        return false;
+    }
+    doc.edit_opo(id, |slab| {
+        if let Some(points) = slab.inputs.get_mut(slot) {
+            points.insert(after + 1, at);
+        }
+    });
+    true
+}
+
+/// Removes corner `index` from a slab's ring, as one undo step. A ring keeps at least three
+/// corners, so this is refused on a triangle. False when nothing is removed.
+pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usize) -> bool {
+    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+        return false;
+    };
+    let Some(ring) = slab.inputs.get(slot) else {
+        return false;
+    };
+    if ring.len() <= 3 || index >= ring.len() {
+        return false;
+    }
+    doc.edit_opo(id, |slab| {
+        if let Some(points) = slab.inputs.get_mut(slot) {
+            points.remove(index);
+        }
+    });
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +169,61 @@ mod tests {
         doc.undo();
         let outline = &doc.opo_object(id).expect("the slab").inputs[BOUNDARY];
         assert_eq!(outline[1], from);
+    }
+
+    fn square_slab() -> (Document, u64) {
+        let mut doc = Document::default();
+        let outline = vec![
+            [0.0, 0.0, 3000.0],
+            [4000.0, 0.0, 3000.0],
+            [4000.0, 4000.0, 3000.0],
+            [0.0, 4000.0, 3000.0],
+        ];
+        let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline));
+        (doc, id)
+    }
+
+    fn outline_of(doc: &Document, id: u64) -> Vec<Point> {
+        doc.opo_object(id).expect("the slab").inputs[BOUNDARY].clone()
+    }
+
+    #[test]
+    fn dragging_an_edge_moves_its_two_corners_and_undo_puts_them_back() {
+        let (mut doc, id) = square_slab();
+        let before = outline_of(&doc, id);
+        assert!(move_edge(&mut doc, id, BOUNDARY, 1, [500.0, 0.0]));
+        let after = outline_of(&doc, id);
+        assert_eq!(after[1], [4500.0, 0.0, 3000.0]);
+        assert_eq!(after[2], [4500.0, 4000.0, 3000.0]);
+        assert_eq!((after[0], after[3]), (before[0], before[3]));
+        doc.undo();
+        assert_eq!(outline_of(&doc, id), before);
+    }
+
+    #[test]
+    fn an_edge_that_wraps_moves_its_last_and_first_corners() {
+        let (mut doc, id) = square_slab();
+        assert!(move_edge(&mut doc, id, BOUNDARY, 3, [0.0, -250.0]));
+        let after = outline_of(&doc, id);
+        assert_eq!(after[3], [0.0, 3750.0, 3000.0]);
+        assert_eq!(after[0], [0.0, -250.0, 3000.0]);
+        assert!(!move_edge(&mut doc, id, BOUNDARY, 9, [1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_corner_is_added_on_an_edge_and_removed_again_but_a_triangle_keeps_three() {
+        let (mut doc, id) = square_slab();
+        assert!(add_corner(&mut doc, id, BOUNDARY, 0, [2000.0, 0.0, 3000.0]));
+        let with_one = outline_of(&doc, id);
+        assert_eq!(with_one.len(), 5);
+        assert_eq!(with_one[1], [2000.0, 0.0, 3000.0]);
+        assert!(remove_corner(&mut doc, id, BOUNDARY, 1));
+        assert_eq!(outline_of(&doc, id).len(), 4);
+        assert!(remove_corner(&mut doc, id, BOUNDARY, 0));
+        assert!(
+            !remove_corner(&mut doc, id, BOUNDARY, 0),
+            "a triangle keeps three corners"
+        );
+        assert_eq!(outline_of(&doc, id).len(), 3);
     }
 }
