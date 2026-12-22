@@ -13,19 +13,61 @@ impl Command for Flip {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.flip.objects");
         };
+        // Architecture objects first, each its own way: a wall runs the other way, a door or window
+        // opens to its wall's other side. Anything else in the selection is left to the rest below.
+        let mut walls = Vec::new();
+        let mut openings = Vec::new();
+        for &id in &chosen {
+            let Some(object) = doc.opo_object(id) else {
+                continue;
+            };
+            if object.opo_type == curva_architecture::walls::WALL_TYPE {
+                walls.push(id);
+            } else if curva_architecture::doors::is_opening(&object.opo_type)
+                && object.host.is_some()
+            {
+                openings.push(id);
+            }
+        }
+        for &wall in &walls {
+            curva_architecture::editing::reverse_wall(doc, wall);
+        }
+        for &opening in &openings {
+            curva_architecture::editing::flip_opening(doc, opening);
+        }
         let mut flipped = 0;
         for (id, curve) in curves_of(doc, &chosen) {
             doc.replace(id, curve.reversed());
             flipped += 1;
         }
         // A surface turns over; a closed solid can't, and is left as it is.
+        let mut surfaces = 0;
         for (id, body) in bodies_of(doc, &chosen) {
             if let Ok(turned) = body.turned_over() {
                 doc.replace_shape(id, curva_document::Shape::Body(turned));
-                flipped += 1;
+                surfaces += 1;
             }
         }
-        Step::Done(Some(Message::with("done.flip", vec![flipped.to_string()])))
+        flipped += surfaces;
+        if walls.is_empty() && openings.is_empty() {
+            return Step::Done(Some(Message::with("done.flip", vec![flipped.to_string()])));
+        }
+        // The command line says what was flipped, for example "2 walls, 1 curve".
+        let mut parts = Vec::new();
+        for (count, one, many) in [
+            (walls.len(), "wall", "walls"),
+            (openings.len(), "door or window", "doors or windows"),
+            (flipped - surfaces, "curve", "curves"),
+            (surfaces, "surface", "surfaces"),
+        ] {
+            if count > 0 {
+                parts.push(format!("{count} {}", if count == 1 { one } else { many }));
+            }
+        }
+        Step::Done(Some(Message::with(
+            "done.flip.summary",
+            vec![parts.join(", ")],
+        )))
     }
 }
 

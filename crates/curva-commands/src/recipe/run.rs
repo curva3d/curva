@@ -468,6 +468,12 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::WallReverse(wall) => {
+                    curva_architecture::editing::reverse_wall(doc, wall);
+                }
+                Edit::FlipOpening(id) => {
+                    curva_architecture::editing::flip_opening(doc, id);
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
