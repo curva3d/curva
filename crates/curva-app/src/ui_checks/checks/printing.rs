@@ -218,6 +218,7 @@ fn plan_print_steps(
             all_hatched,
         ),
         Step::Check("Pl3 the two plans print to a PDF", print_plans_to_pdf),
+        Step::Check("Pl5 the two plans write PNG pictures", plans_to_png),
         // A door on the wall, on the room's side: its open leaf and swing are the plan's marks (#987).
         Step::Command("door"),
         Step::Command("1500,300"),
@@ -236,6 +237,18 @@ fn add_paper_plan_sheets(
     run: &mut UiChecks,
 ) -> Result<String, String> {
     add_sheets_shown(c, ui, run, "Paper")
+}
+
+/// Writes both plans as PNG pictures at 150 dpi to the check's folder, for looking at by eye.
+fn plans_to_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut written = Vec::new();
+    for (number, name) in [(0, "plan-1-50.png"), (1, "plan-1-100.png")] {
+        let drawing = plan_drawing(c, run, number)?;
+        let bytes = curva_viewport::print::page_png(&drawing.page, 150.0)?;
+        std::fs::write(run.folder.join(name), &bytes).map_err(debug_text)?;
+        written.push(format!("{name}, {} bytes", bytes.len()));
+    }
+    verdict(written.len() == 2, written.join("; "))
 }
 
 /// The wall is the last object; its id and the two sheets' go in `run.ids`. The sheets' details
