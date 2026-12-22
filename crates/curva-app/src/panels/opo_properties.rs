@@ -2,9 +2,11 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::column_rows::COLUMN_ROW_PARAMETERS;
 use super::opening_rows::{OpeningEdit, OpeningRows, draw_opening_rows};
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::members::COLUMN_TYPE;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::wall_types::{wall_type_values, wall_types};
@@ -116,8 +118,15 @@ impl Curva {
         if opo.opo_type == WALL_TYPE {
             self.selected_wall_rows(ui, id, opo);
         }
+        if opo.opo_type == COLUMN_TYPE {
+            self.column_size_rows(ui, id, opo);
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if opo.opo_type == COLUMN_TYPE && COLUMN_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            {
+                continue;
+            }
             if opo.host.is_some()
                 && is_opening(&opo.opo_type)
                 && OPENING_ROW_PARAMETERS.contains(&parameter.name.as_str())

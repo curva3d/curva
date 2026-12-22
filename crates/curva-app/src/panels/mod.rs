@@ -2,6 +2,7 @@
 
 pub(crate) mod annotation_styles;
 pub(crate) mod blocks;
+pub(crate) mod column_rows;
 pub(crate) mod frames;
 pub(crate) mod layer_table;
 pub(crate) mod layer_tools;
