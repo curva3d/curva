@@ -154,3 +154,110 @@ impl Document {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(name: &str, scale: f64) -> crate::SavedView {
+        serde_json::from_value(serde_json::json!({
+            "name": name, "kind": "Top", "target": [1.0, 2.0, 0.0], "yaw": 0.0, "pitch": 0.0,
+            "distance": 5.0, "parallel": true, "scale": scale,
+        }))
+        .unwrap()
+    }
+
+    /// A model with three levels, a set-up view and a clone folder "Plans" of all three.
+    fn three_levels() -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 0.01));
+        let from = doc.saved_view("Plan").unwrap().id;
+        let levels: Vec<u64> = [
+            ("Ground floor", 0.0),
+            ("Level 1", 3000.0),
+            ("Level 2", 6000.0),
+        ]
+        .iter()
+        .map(|(name, height)| doc.add_level(name, *height).unwrap())
+        .collect();
+        doc.add_clone_folder("Plans", from, &levels).unwrap();
+        (doc, levels)
+    }
+
+    fn sheet_named(doc: &Document, name: &str) -> u64 {
+        doc.layouts().iter().find(|l| l.name == name).unwrap().id
+    }
+
+    #[test]
+    fn three_levels_give_three_sheets_with_following_numbers() {
+        let (mut doc, _) = three_levels();
+        assert!(doc.place_each_on_sheet("Plans", None));
+        let sheets = doc.layouts();
+        assert_eq!(sheets.len(), 3);
+        let names: Vec<&str> = sheets.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Plans, Ground floor", "Plans, Level 1", "Plans, Level 2"]
+        );
+        let numbers: Vec<Option<&str>> = sheets.iter().map(|l| l.number()).collect();
+        assert_eq!(numbers, [Some("1"), Some("2"), Some("3")]);
+        assert!(doc.layout_folders().iter().any(|f| f == "Plans"));
+        assert_eq!(
+            doc.sheet_number(sheet_named(&doc, "Plans, Level 2")),
+            Some("3")
+        );
+    }
+
+    #[test]
+    fn pressing_the_button_twice_makes_no_second_set() {
+        let (mut doc, _) = three_levels();
+        assert!(doc.place_each_on_sheet("Plans", None));
+        assert!(doc.place_each_on_sheet("Plans", None));
+        assert_eq!(doc.layouts().len(), 3);
+    }
+
+    #[test]
+    fn a_fourth_level_adds_one_sheet_numbered_after_the_rest() {
+        let (mut doc, _) = three_levels();
+        assert!(doc.place_each_on_sheet("Plans", None));
+        doc.add_level("Roof", 9000.0).unwrap();
+        doc.follow_levels();
+        assert_eq!(doc.layouts().len(), 4);
+        assert_eq!(
+            doc.sheet_number(sheet_named(&doc, "Plans, Roof")),
+            Some("4")
+        );
+    }
+
+    #[test]
+    fn a_renamed_level_renames_its_sheet_but_not_one_the_user_renamed() {
+        let (mut doc, levels) = three_levels();
+        assert!(doc.place_each_on_sheet("Plans", None));
+        doc.rename_level(levels[1], "First floor");
+        doc.follow_levels();
+        assert!(doc.layouts().iter().any(|l| l.name == "Plans, First floor"));
+        // The user names the ground floor's sheet; renaming its level then leaves it alone.
+        let ground = sheet_named(&doc, "Plans, Ground floor");
+        doc.rename_layout(ground, "Cover sheet".to_owned());
+        doc.rename_level(levels[0], "Basement");
+        doc.follow_levels();
+        assert!(
+            doc.layouts()
+                .iter()
+                .any(|l| l.id == ground && l.name == "Cover sheet")
+        );
+    }
+
+    #[test]
+    fn one_undo_takes_back_the_whole_set() {
+        let (mut doc, _) = three_levels();
+        let before = doc.state().clone();
+        assert!(doc.place_each_on_sheet("Plans", None));
+        doc.record_change(before);
+        assert_eq!(doc.layouts().len(), 3);
+        assert!(doc.undo());
+        assert!(doc.layouts().is_empty());
+        assert!(doc.redo());
+        assert_eq!(doc.layouts().len(), 3);
+    }
+}
