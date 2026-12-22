@@ -12,6 +12,7 @@ fn style_kind(opo_type: &str) -> Option<&'static str> {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
         crate::walls::WALL_TYPE => Some("wall"),
+        crate::roofs::ROOF_TYPE => Some("roof"),
         crate::slabs::SLAB_TYPE => Some("slab"),
         _ => None,
     }

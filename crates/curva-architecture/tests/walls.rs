@@ -139,14 +139,9 @@ fn every_wall_is_a_closed_solid() {
 
 #[test]
 fn a_layer_thickness_from_the_object_changes_its_plan_band() {
-    use curva_architecture::settings::parameters;
     use curva_architecture::walls::{Run, build_runs};
-    let layers = parameters("IfcWall")
-        .into_iter()
-        .find(|p| p.name == "layers")
-        .expect("the layers")
-        .default;
-    let mut layers = layers;
+    // The wall's own build-up, the 230 mm one every wall starts with (the library default is 200 mm).
+    let mut layers = curva_architecture::wall_types::default_build_up();
     let first = layers[0]["thickness"].as_f64().expect("a thickness");
     layers[0]["thickness"] = serde_json::json!(first * 2.0);
     let mut stored = serde_json::Map::new();

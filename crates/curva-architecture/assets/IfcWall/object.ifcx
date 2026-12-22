@@ -4,7 +4,7 @@
     "ifcxVersion": "ifcx_alpha",
     "dataVersion": "0.1.0",
     "author": "opo-format.org",
-    "timestamp": "2026-12-06"
+    "timestamp": "2026-12-22"
   },
   "imports": [
     {
@@ -27,8 +27,6 @@
       "children": {
         "Model_body_1": "b85a0556-7602-5382-b0ce-2d0ba7c955fa",
         "Plan_layer_bands_1": "39d2c28c-1dcc-5e39-aeec-f8c4cec112c0",
-        "Plan_layer_bands_2": "6bba4f4f-c27d-58e6-bdbd-07524ae9fd16",
-        "Plan_layer_bands_3": "2d7f33a6-52d1-5d6c-b354-d5a96bbecfc2",
         "Plan_outline_1": "384c31ea-0bdf-59df-99ed-883f5ffc3623"
       },
       "attributes": {
@@ -105,20 +103,10 @@
             "type": "layers",
             "default": [
               {
-                "material": "plaster",
-                "thickness": 0.015,
-                "function": "finish"
-              },
-              {
                 "material": "concrete_block",
                 "thickness": 0.2,
                 "function": "structure",
                 "core": true
-              },
-              {
-                "material": "plaster",
-                "thickness": 0.015,
-                "function": "finish"
               }
             ],
             "label": "Layers (left to right)",
@@ -229,6 +217,53 @@
             "description": "Which face is outside, for hosted objects and elevations (proposal 0004, decision 0024)."
           },
           {
+            "name": "top_face_on",
+            "type": "boolean",
+            "default": false,
+            "label": "Top cut by a face",
+            "group": "Height",
+            "description": "Proposal 0024: the top of the wall is cut by a plane (the face). On a bent path the plane is set in the frame of the first leg."
+          },
+          {
+            "name": "top_face_height",
+            "type": "length",
+            "default": 3.0,
+            "label": "Face height",
+            "group": "Height",
+            "visible": "top_face_on",
+            "limits": {
+              "min": -10,
+              "max": 50
+            },
+            "description": "Height of the face above the wall base, on the path at distance 0."
+          },
+          {
+            "name": "top_face_slope_along",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Face slope along the wall",
+            "group": "Height",
+            "visible": "top_face_on",
+            "limits": {
+              "min": -79.99,
+              "max": 79.99
+            },
+            "description": "Degrees; positive rises with the distance along the path."
+          },
+          {
+            "name": "top_face_slope_across",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Face slope across the wall",
+            "group": "Height",
+            "visible": "top_face_on",
+            "limits": {
+              "min": -79.99,
+              "max": 79.99
+            },
+            "description": "Degrees; positive rises towards the left of the path direction."
+          },
+          {
             "name": "Pset_ConcreteElementGeneral",
             "type": "property_set",
             "default": {},
@@ -305,7 +340,8 @@
                 "measure": "IfcLabel"
               }
             ],
-            "optional": true
+            "optional": true,
+            "visible": "(list_contains(layers.material, \"reinforced_concrete\"))"
           },
           {
             "name": "Pset_PrecastConcreteElementFabrication",
@@ -343,7 +379,8 @@
                 "measure": "IfcDateTime"
               }
             ],
-            "optional": true
+            "optional": true,
+            "visible": "(list_contains(layers.material, \"reinforced_concrete\"))"
           },
           {
             "name": "Pset_PrecastConcreteElementGeneral",
@@ -433,7 +470,8 @@
                 "measure": "IfcLabel"
               }
             ],
-            "optional": true
+            "optional": true,
+            "visible": "(list_contains(layers.material, \"reinforced_concrete\"))"
           },
           {
             "name": "Pset_ReinforcementBarPitchOfWall",
@@ -475,7 +513,8 @@
                 "measure": "IfcPositiveLengthMeasure"
               }
             ],
-            "optional": false
+            "optional": true,
+            "visible": "(list_contains(layers.material, \"reinforced_concrete\"))"
           },
           {
             "name": "Pset_WallCommon",
@@ -546,14 +585,30 @@
         "opo::slots": [
           {
             "name": "path",
-            "type": "polyline",
+            "type": "path",
             "plane": "xy",
             "default": [[0.0, 0.0], [5.0, 0.0]],
             "rules": {
               "open": true,
               "min_segment_length": 0.01
             },
-            "description": "Wall path in plan. Layers are listed from the left of the direction of travel to the right."
+            "description": "Wall path in plan: straight segments and arcs (proposal 0013); a list of points is a path of lines. Layers are listed from the left of the direction of travel to the right."
+          },
+          {
+            "name": "top_line",
+            "type": "polyline",
+            "plane": "xz",
+            "optional": true,
+            "default": [],
+            "description": "Optional top of the wall as points (s, h): s is the distance along the wall path from its start, through its bends, h the height above the wall base. Straight lines join the points; two points at the same s make a step. The first point is at s = 0 and the last at the end of the path. Over each bend of a bent path the line must be level (see the check top_line_level_at_bends). Empty: flat top at the wall height. An application works the line out from what is above the wall."
+          },
+          {
+            "name": "bottom_line",
+            "type": "polyline",
+            "plane": "xz",
+            "optional": true,
+            "default": [],
+            "description": "Optional underside of the wall as points (s, h), like top_line (proposal 0024). Heights may be negative (a footing below the base). Empty: flat bottom at the wall base."
           }
         ],
         "opo::rules": {
@@ -599,7 +654,240 @@
             },
             {
               "name": "path_length",
-              "expr": "sum(for i in 1..count(path) - 1 return sqrt((path[i + 1][1] - path[i][1]) ** 2 + (path[i + 1][2] - path[i][2]) ** 2))"
+              "expr": "length(path)"
+            },
+            {
+              "name": "has_top_line",
+              "expr": "count(top_line) >= 2"
+            },
+            {
+              "name": "dir_len",
+              "expr": "sqrt((path[2][1] - path[1][1]) ** 2 + (path[2][2] - path[1][2]) ** 2)"
+            },
+            {
+              "name": "dir_x",
+              "expr": "(path[2][1] - path[1][1]) / dir_len"
+            },
+            {
+              "name": "dir_y",
+              "expr": "(path[2][2] - path[1][2]) / dir_len"
+            },
+            {
+              "name": "top_segments",
+              "expr": "if has_top_line then for k in 1..count(top_line) - 1 return {a: top_line[k], b: top_line[k + 1]} else []",
+              "note": "Pieces of the wall between neighbouring top-line points."
+            },
+            {
+              "name": "has_bottom_line",
+              "expr": "count(bottom_line) >= 2"
+            },
+            {
+              "name": "has_top_face",
+              "expr": "top_face_on"
+            },
+            {
+              "name": "top_face",
+              "expr": "if top_face_on then {height: top_face_height, slope_along: top_face_slope_along, slope_across: top_face_slope_across} else null",
+              "note": "The face as one value (proposal 0024)."
+            },
+            {
+              "name": "top_eff",
+              "expr": "if has_top_line then top_line else [[0, height], [path_length, height]]",
+              "note": "The top as a line: the top line, or the flat top."
+            },
+            {
+              "name": "bottom_eff",
+              "expr": "if has_bottom_line then bottom_line else [[0, 0], [path_length, 0]]",
+              "note": "The underside as a line: the bottom line, or the flat base."
+            },
+            {
+              "name": "top_eff_segments",
+              "expr": "for k in 1..count(top_eff) - 1 return {a: top_eff[k], b: top_eff[k + 1]}"
+            },
+            {
+              "name": "bottom_eff_segments",
+              "expr": "for k in 1..count(bottom_eff) - 1 return {a: bottom_eff[k], b: bottom_eff[k + 1]}"
+            },
+            {
+              "name": "bottom_area",
+              "expr": "if has_bottom_line then sum(for q in bottom_eff_segments return (q.a[2] + q.b[2]) / 2 * (q.b[1] - q.a[1])) else 0",
+              "note": "Area between the base and the bottom line, along the path."
+            },
+            {
+              "name": "face_left_0",
+              "expr": "top_face_height + left_face * tan(top_face_slope_across)",
+              "note": "Face height on the left face at the start of the path."
+            },
+            {
+              "name": "face_left_1",
+              "expr": "face_left_0 + path_length * tan(top_face_slope_along)"
+            },
+            {
+              "name": "face_right_0",
+              "expr": "top_face_height + (left_face - total_thickness) * tan(top_face_slope_across)"
+            },
+            {
+              "name": "face_right_1",
+              "expr": "face_right_0 + path_length * tan(top_face_slope_along)"
+            },
+            {
+              "name": "face_centre_0",
+              "expr": "top_face_height + (left_face - total_thickness / 2) * tan(top_face_slope_across)"
+            },
+            {
+              "name": "face_centre_1",
+              "expr": "face_centre_0 + path_length * tan(top_face_slope_along)"
+            },
+            {
+              "name": "face_left_area",
+              "expr": "if has_top_face and not(has_top_line) and count(path) = 2 then if face_left_0 <= height and face_left_1 <= height then (face_left_0 + face_left_1) / 2 * path_length else if face_left_0 >= height and face_left_1 >= height then height * path_length else if face_left_0 < height then (face_left_0 + height) / 2 * ((height - face_left_0) / (face_left_1 - face_left_0) * path_length) + height * (path_length - ((height - face_left_0) / (face_left_1 - face_left_0) * path_length)) else height * ((height - face_left_0) / (face_left_1 - face_left_0) * path_length) + (height + face_left_1) / 2 * (path_length - ((height - face_left_0) / (face_left_1 - face_left_0) * path_length)) - bottom_area else null",
+              "note": "Side area of the left face under a face (proposal 0024); not given with a top line or on a bent path."
+            },
+            {
+              "name": "face_right_area",
+              "expr": "if has_top_face and not(has_top_line) and count(path) = 2 then if face_right_0 <= height and face_right_1 <= height then (face_right_0 + face_right_1) / 2 * path_length else if face_right_0 >= height and face_right_1 >= height then height * path_length else if face_right_0 < height then (face_right_0 + height) / 2 * ((height - face_right_0) / (face_right_1 - face_right_0) * path_length) + height * (path_length - ((height - face_right_0) / (face_right_1 - face_right_0) * path_length)) else height * ((height - face_right_0) / (face_right_1 - face_right_0) * path_length) + (height + face_right_1) / 2 * (path_length - ((height - face_right_0) / (face_right_1 - face_right_0) * path_length)) - bottom_area else null",
+              "note": "Side area of the right face under a face."
+            },
+            {
+              "name": "face_centre_area",
+              "expr": "if has_top_face and not(has_top_line) and count(path) = 2 then if face_centre_0 <= height and face_centre_1 <= height then (face_centre_0 + face_centre_1) / 2 * path_length else if face_centre_0 >= height and face_centre_1 >= height then height * path_length else if face_centre_0 < height then (face_centre_0 + height) / 2 * ((height - face_centre_0) / (face_centre_1 - face_centre_0) * path_length) + height * (path_length - ((height - face_centre_0) / (face_centre_1 - face_centre_0) * path_length)) else height * ((height - face_centre_0) / (face_centre_1 - face_centre_0) * path_length) + (height + face_centre_1) / 2 * (path_length - ((height - face_centre_0) / (face_centre_1 - face_centre_0) * path_length)) - bottom_area else null",
+              "note": "Area on the path under a face; the volume is this times the thickness."
+            },
+            {
+              "name": "side_area",
+              "expr": "if has_top_face and not(has_top_line) then face_centre_area else sum(for q in top_eff_segments return (q.a[2] + q.b[2]) / 2 * (q.b[1] - q.a[1])) - bottom_area",
+              "note": "Side area of the true shape (one face), along the path; under a face (no top line) the face on the path."
+            },
+            {
+              "name": "wall_volume",
+              "expr": "if has_top_face then (if has_top_line or count(path) > 2 or max(face_left_0, face_left_1, face_right_0, face_right_1) > height + 0.000000001 then null else side_area * total_thickness) else side_area * total_thickness",
+              "note": "Volume of the true shape. Under a face it is given where the flat top does not cut the face and there is no top line."
+            },
+            {
+              "name": "max_height",
+              "expr": "if has_top_face then (if has_top_line or has_bottom_line or count(path) > 2 then null else min(max(face_left_0, face_left_1, face_right_0, face_right_1), height)) else max(max(for p in top_eff return max(for q in top_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then max(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else -1000000) - min(for q in bottom_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then min(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else 1000000)), max(for p in bottom_eff return max(for q in top_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then max(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else -1000000) - min(for q in bottom_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then min(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else 1000000)))",
+              "note": "Height quantity: the largest vertical distance between the top and the bottom; under a face, the highest point."
+            },
+            {
+              "name": "lined",
+              "expr": "(has_top_line or has_bottom_line) and count(path) = 2",
+              "note": "Drawn between a top line and a bottom line (straight paths)."
+            },
+            {
+              "name": "faced",
+              "expr": "has_top_face and count(path) = 2",
+              "note": "Drawn under a top face (straight paths)."
+            },
+            {
+              "name": "line_s",
+              "expr": "concatenate(for p in top_eff return p[1], for p in bottom_eff return p[1])",
+              "note": "Distances of every point of the top and the bottom line."
+            },
+            {
+              "name": "line_pieces",
+              "expr": "for k in 1..count(line_s) return if min(for j in 1..k return if abs(line_s[j] - line_s[k]) < 0.000001 then j else 1000000) = k and min(for y in line_s return if y > line_s[k] + 0.000001 then y else 1000000) < 1000000 then {s0: line_s[k], s1: min(for y in line_s return if y > line_s[k] + 0.000001 then y else 1000000)} else null",
+              "note": "Stretches of the wall between neighbouring points of either line (null: a repeated distance)."
+            },
+            {
+              "name": "lined_pieces",
+              "expr": "for q in line_pieces return if q = null then null else {s0: q.s0, s1: q.s1, t0: max(for g in top_eff_segments return if g.b[1] - g.a[1] > 0.000001 and g.a[1] <= q.s0 + 0.000001 and q.s1 <= g.b[1] + 0.000001 then g.a[2] + (g.b[2] - g.a[2]) * (q.s0 - g.a[1]) / (g.b[1] - g.a[1]) else -1000000), t1: max(for g in top_eff_segments return if g.b[1] - g.a[1] > 0.000001 and g.a[1] <= q.s0 + 0.000001 and q.s1 <= g.b[1] + 0.000001 then g.a[2] + (g.b[2] - g.a[2]) * (q.s1 - g.a[1]) / (g.b[1] - g.a[1]) else -1000000), b0: min(for g in bottom_eff_segments return if g.b[1] - g.a[1] > 0.000001 and g.a[1] <= q.s0 + 0.000001 and q.s1 <= g.b[1] + 0.000001 then g.a[2] + (g.b[2] - g.a[2]) * (q.s0 - g.a[1]) / (g.b[1] - g.a[1]) else 1000000), b1: min(for g in bottom_eff_segments return if g.b[1] - g.a[1] > 0.000001 and g.a[1] <= q.s0 + 0.000001 and q.s1 <= g.b[1] + 0.000001 then g.a[2] + (g.b[2] - g.a[2]) * (q.s1 - g.a[1]) / (g.b[1] - g.a[1]) else 1000000)}",
+              "note": "Each stretch with its top and bottom heights (above the wall base) at both ends; the lines are straight inside it."
+            },
+            {
+              "name": "path_seg",
+              "expr": "for k in 1..count(path) - 1 return sqrt((path[k + 1][1] - path[k][1]) ** 2 + (path[k + 1][2] - path[k][2]) ** 2)",
+              "note": "Length of each straight segment of the path."
+            },
+            {
+              "name": "path_s",
+              "expr": "for k in 1..count(path) return if k = 1 then 0 else sum(sublist(path_seg, 1, k - 1))",
+              "note": "Distance along the path of each of its points."
+            },
+            {
+              "name": "bend_zones",
+              "expr": "if count(path) < 3 then [] else for k in 2..count(path) - 1 return {a: path_s[k] - (if path_seg[k - 1] * path_seg[k] + (path[k][1] - path[k - 1][1]) * (path[k + 1][1] - path[k][1]) + (path[k][2] - path[k - 1][2]) * (path[k + 1][2] - path[k][2]) < 0.000000001 then 1000000 else max(left_face, total_thickness - left_face) * abs((path[k][1] - path[k - 1][1]) * (path[k + 1][2] - path[k][2]) - (path[k][2] - path[k - 1][2]) * (path[k + 1][1] - path[k][1])) / (path_seg[k - 1] * path_seg[k] + (path[k][1] - path[k - 1][1]) * (path[k + 1][1] - path[k][1]) + (path[k][2] - path[k - 1][2]) * (path[k + 1][2] - path[k][2]))), b: path_s[k] + (if path_seg[k - 1] * path_seg[k] + (path[k][1] - path[k - 1][1]) * (path[k + 1][1] - path[k][1]) + (path[k][2] - path[k - 1][2]) * (path[k + 1][2] - path[k][2]) < 0.000000001 then 1000000 else max(left_face, total_thickness - left_face) * abs((path[k][1] - path[k - 1][1]) * (path[k + 1][2] - path[k][2]) - (path[k][2] - path[k - 1][2]) * (path[k + 1][1] - path[k][1])) / (path_seg[k - 1] * path_seg[k] + (path[k][1] - path[k - 1][1]) * (path[k + 1][1] - path[k][1]) + (path[k][2] - path[k - 1][2]) * (path[k + 1][2] - path[k][2])))}",
+              "note": "For each bend of the path (proposal 0024): the distances from d - e to d + e, e = f * tan(turn / 2), f the distance from the path to the farthest face. The top line and the bottom line must be level over them."
+            },
+            {
+              "name": "top_level_at_bends",
+              "expr": "sum(for z in bend_zones return sum(for q in top_segments return if abs(q.b[2] - q.a[2]) > 0.000000001 and q.a[1] < z.b - 0.000000001 and q.b[1] > z.a + 0.000000001 then 1 else 0)) = 0",
+              "note": "True where no step or slope of the top line lies over a bend zone."
+            },
+            {
+              "name": "bottom_segments",
+              "expr": "if has_bottom_line then for k in 1..count(bottom_line) - 1 return {a: bottom_line[k], b: bottom_line[k + 1]} else []",
+              "note": "Pieces of the wall between neighbouring bottom-line points."
+            },
+            {
+              "name": "bottom_level_at_bends",
+              "expr": "sum(for z in bend_zones return sum(for q in bottom_segments return if abs(q.b[2] - q.a[2]) > 0.000000001 and q.a[1] < z.b - 0.000000001 and q.b[1] > z.a + 0.000000001 then 1 else 0)) = 0",
+              "note": "True where no step or slope of the bottom line lies over a bend zone."
+            },
+            {
+              "name": "bent_top",
+              "expr": "has_top_line and count(path) > 2 and top_level_at_bends",
+              "note": "A bent path under a top line that is level over its bends: cut by the line on each leg."
+            },
+            {
+              "name": "bent_bottom",
+              "expr": "has_bottom_line and count(path) > 2 and bottom_level_at_bends",
+              "note": "A bent path over a bottom line that is level over its bends: cut by the line on each leg."
+            },
+            {
+              "name": "bent",
+              "expr": "count(path) > 2 and (bent_top or bent_bottom or has_top_face)",
+              "note": "A bent path under a top line, over a bottom line or under a top face: drawn as the plan shape less cutters (proposal 0024)."
+            },
+            {
+              "name": "line_top",
+              "expr": "if bent_top then max(for p in top_line return p[2]) else height",
+              "note": "The highest point of the top line above the base (the wall height without one)."
+            },
+            {
+              "name": "line_bottom",
+              "expr": "if bent_bottom then min(for p in bottom_line return p[2]) else 0",
+              "note": "The lowest point of the bottom line above the base (0 without one)."
+            },
+            {
+              "name": "bent_pieces",
+              "expr": "if bent_top then flatten(for k in 1..count(path) - 1 return for r in [{lo: max(0, if k = 1 then 0 else bend_zones[k - 1].a), hi: min(path_length, if k = count(path) - 1 then path_length else bend_zones[k].b)}] return for q in top_segments return if q.b[1] - q.a[1] > 0.000001 and min(q.b[1], r.hi) - max(q.a[1], r.lo) > 0.000001 then {x: path[k][1], y: path[k][2], ux: (path[k + 1][1] - path[k][1]) / path_seg[k], uy: (path[k + 1][2] - path[k][2]) / path_seg[k], a: max(q.a[1], r.lo) - path_s[k], b: min(q.b[1], r.hi) - path_s[k], h0: q.a[2] + (q.b[2] - q.a[2]) * (max(q.a[1], r.lo) - q.a[1]) / (q.b[1] - q.a[1]), h1: q.a[2] + (q.b[2] - q.a[2]) * (min(q.b[1], r.hi) - q.a[1]) / (q.b[1] - q.a[1])} else []) else []",
+              "note": "Per leg and per stretch of the top line: the leg's start (x, y) and direction (ux, uy), the stretch from a to b along the leg (reaching over the corner zones, where the line is level) and the line's height h0, h1 at both ends."
+            },
+            {
+              "name": "bent_bottom_pieces",
+              "expr": "if bent_bottom then flatten(for k in 1..count(path) - 1 return for r in [{lo: max(0, if k = 1 then 0 else bend_zones[k - 1].a), hi: min(path_length, if k = count(path) - 1 then path_length else bend_zones[k].b)}] return for q in bottom_segments return if q.b[1] - q.a[1] > 0.000001 and min(q.b[1], r.hi) - max(q.a[1], r.lo) > 0.000001 then {x: path[k][1], y: path[k][2], ux: (path[k + 1][1] - path[k][1]) / path_seg[k], uy: (path[k + 1][2] - path[k][2]) / path_seg[k], a: max(q.a[1], r.lo) - path_s[k], b: min(q.b[1], r.hi) - path_s[k], h0: q.a[2] + (q.b[2] - q.a[2]) * (max(q.a[1], r.lo) - q.a[1]) / (q.b[1] - q.a[1]), h1: q.a[2] + (q.b[2] - q.a[2]) * (min(q.b[1], r.hi) - q.a[1]) / (q.b[1] - q.a[1])} else []) else []",
+              "note": "The same for the bottom line."
+            },
+            {
+              "name": "face_margin",
+              "expr": "if count(path) < 3 then 0.1 else 0.1 + max(left_face, total_thickness - left_face) + max(for z in bend_zones return min((z.b - z.a) / 2, 100))",
+              "note": "Room round the plan shape for the cutter of a top face on a bent path (a mitre reaches beyond the vertex by up to the half-width of its zone)."
+            },
+            {
+              "name": "face_path_s",
+              "expr": "for k in 1..count(path) return (path[k][1] - path[1][1]) * dir_x + (path[k][2] - path[1][2]) * dir_y",
+              "note": "Each point of the path along the first leg (the frame of the top face)."
+            },
+            {
+              "name": "face_path_n",
+              "expr": "for k in 1..count(path) return (path[k][2] - path[1][2]) * dir_x - (path[k][1] - path[1][1]) * dir_y",
+              "note": "Each point of the path across the first leg, positive to the left."
+            },
+            {
+              "name": "face_s0",
+              "expr": "min(face_path_s) - face_margin"
+            },
+            {
+              "name": "face_s1",
+              "expr": "max(face_path_s) + face_margin"
+            },
+            {
+              "name": "face_n0",
+              "expr": "min(face_path_n) - face_margin"
+            },
+            {
+              "name": "face_n1",
+              "expr": "max(face_path_n) + face_margin"
             }
           ],
           "checks": [
@@ -620,6 +908,54 @@
               "expr": "height > 0",
               "severity": "error",
               "message": "The wall top is below its base."
+            },
+            {
+              "id": "top_line_level_at_bends",
+              "expr": "not(has_top_line) or count(path) = 2 or top_level_at_bends",
+              "severity": "warning",
+              "message": "Over each bend of a bent path the top line must be level, from the bend's distance less to plus the half-width of its mitre; otherwise the wall keeps its flat top."
+            },
+            {
+              "id": "top_line_ends",
+              "expr": "not(has_top_line) or (abs(top_line[1][1]) < 0.0001 and abs(top_line[count(top_line)][1] - path_length) < 0.0001)",
+              "severity": "warning",
+              "message": "The top line should start at the wall start (s = 0) and end at the wall end."
+            },
+            {
+              "id": "top_line_order",
+              "expr": "not(has_top_line) or min(for k in 1..count(top_line) - 1 return top_line[k + 1][1] - top_line[k][1]) >= 0",
+              "severity": "error",
+              "message": "The points of the top line must follow along the wall."
+            },
+            {
+              "id": "bottom_line_level_at_bends",
+              "expr": "not(has_bottom_line) or count(path) = 2 or bottom_level_at_bends",
+              "severity": "warning",
+              "message": "Over each bend of a bent path the bottom line must be level, from the bend's distance less to plus the half-width of its mitre; otherwise the wall keeps its flat bottom."
+            },
+            {
+              "id": "bottom_line_ends",
+              "expr": "not(has_bottom_line) or (abs(bottom_line[1][1]) < 0.0001 and abs(bottom_line[count(bottom_line)][1] - path_length) < 0.0001)",
+              "severity": "warning",
+              "message": "The bottom line should start at the wall start (s = 0) and end at the wall end."
+            },
+            {
+              "id": "bottom_line_order",
+              "expr": "not(has_bottom_line) or min(for k in 1..count(bottom_line) - 1 return bottom_line[k + 1][1] - bottom_line[k][1]) >= 0",
+              "severity": "error",
+              "message": "The points of the bottom line must follow along the wall."
+            },
+            {
+              "id": "bottom_below_top",
+              "expr": "not(has_bottom_line) or (min(for p in bottom_eff return min(for q in top_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then min(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else 1000000) - p[2]) >= -0.000000001 and min(for p in top_eff return p[2] - max(for q in bottom_eff_segments return if q.a[1] <= p[1] + 0.000000001 and p[1] <= q.b[1] + 0.000000001 then if q.b[1] - q.a[1] < 0.000000001 then max(q.a[2], q.b[2]) else q.a[2] + (q.b[2] - q.a[2]) * (p[1] - q.a[1]) / (q.b[1] - q.a[1]) else -1000000)) >= -0.000000001)",
+              "severity": "error",
+              "message": "The bottom line is above the top of the wall."
+            },
+            {
+              "id": "top_face_slopes",
+              "expr": "not(has_top_face) or (abs(top_face_slope_along) < 80 and abs(top_face_slope_across) < 80)",
+              "severity": "error",
+              "message": "The slopes of the top face must be less than 80 degrees."
             }
           ],
           "rulesets": []
@@ -646,7 +982,8 @@
               "index": "i",
               "do": "extrude(b, bottom, top)"
             },
-            "note": "Each layer as a solid, for applications that hatch a cut by layer; the wall's 3D is the body (decision 0028)."
+            "note": "Each layer as a solid, for applications that hatch a cut by layer; the wall's 3D is the body (decision 0028).",
+            "when": "not(lined) and not(faced) and not(bent)"
           },
           {
             "id": "outline",
@@ -666,7 +1003,8 @@
               "profile": "outline",
               "from": "bottom",
               "to": "top"
-            }
+            },
+            "when": "not(lined) and not(faced) and not(bent)"
           },
           {
             "id": "axis",
@@ -675,6 +1013,37 @@
             "args": {
               "points": "path"
             }
+          },
+          {
+            "id": "lined_body",
+            "op": "for_each",
+            "when": "lined and not(faced)",
+            "args": {
+              "items": "lined_pieces",
+              "as": "q",
+              "do": "if q = null then [] else loft([[[path[1][1] + (q.s0) * dir_x - (left_face) * dir_y, path[1][2] + (q.s0) * dir_y + (left_face) * dir_x, bottom + q.b0], [path[1][1] + (q.s0) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s0) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.b0], [path[1][1] + (q.s0) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s0) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.t0], [path[1][1] + (q.s0) * dir_x - (left_face) * dir_y, path[1][2] + (q.s0) * dir_y + (left_face) * dir_x, bottom + q.t0]], [[path[1][1] + (q.s1) * dir_x - (left_face) * dir_y, path[1][2] + (q.s1) * dir_y + (left_face) * dir_x, bottom + q.b1], [path[1][1] + (q.s1) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s1) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.b1], [path[1][1] + (q.s1) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s1) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.t1], [path[1][1] + (q.s1) * dir_x - (left_face) * dir_y, path[1][2] + (q.s1) * dir_y + (left_face) * dir_x, bottom + q.t1]]])"
+            },
+            "note": "One prism per stretch between neighbouring points of the top and the bottom line; a step (two points at one s) has no length and makes the face step."
+          },
+          {
+            "id": "face_body",
+            "op": "difference",
+            "when": "faced",
+            "args": {
+              "a": "if lined then [for q in lined_pieces return if q = null then [] else loft([[[path[1][1] + (q.s0) * dir_x - (left_face) * dir_y, path[1][2] + (q.s0) * dir_y + (left_face) * dir_x, bottom + q.b0], [path[1][1] + (q.s0) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s0) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.b0], [path[1][1] + (q.s0) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s0) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.t0], [path[1][1] + (q.s0) * dir_x - (left_face) * dir_y, path[1][2] + (q.s0) * dir_y + (left_face) * dir_x, bottom + q.t0]], [[path[1][1] + (q.s1) * dir_x - (left_face) * dir_y, path[1][2] + (q.s1) * dir_y + (left_face) * dir_x, bottom + q.b1], [path[1][1] + (q.s1) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s1) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.b1], [path[1][1] + (q.s1) * dir_x - ((left_face - total_thickness)) * dir_y, path[1][2] + (q.s1) * dir_y + ((left_face - total_thickness)) * dir_x, bottom + q.t1], [path[1][1] + (q.s1) * dir_x - (left_face) * dir_y, path[1][2] + (q.s1) * dir_y + (left_face) * dir_x, bottom + q.t1]]])] else [extrude(outline, bottom, top)]",
+              "b": "loft([[[path[1][1] + (-0.1) * dir_x - (left_face + 0.1) * dir_y, path[1][2] + (-0.1) * dir_y + (left_face + 0.1) * dir_x, bottom + top_face_height + (-0.1) * tan(top_face_slope_along) + (left_face + 0.1) * tan(top_face_slope_across)], [path[1][1] + (-0.1) * dir_x - ((left_face - total_thickness - 0.1)) * dir_y, path[1][2] + (-0.1) * dir_y + ((left_face - total_thickness - 0.1)) * dir_x, bottom + top_face_height + (-0.1) * tan(top_face_slope_along) + ((left_face - total_thickness - 0.1)) * tan(top_face_slope_across)], [path[1][1] + (-0.1) * dir_x - ((left_face - total_thickness - 0.1)) * dir_y, path[1][2] + (-0.1) * dir_y + ((left_face - total_thickness - 0.1)) * dir_x, bottom + top_face_height + (-0.1) * tan(top_face_slope_along) + ((left_face - total_thickness - 0.1)) * tan(top_face_slope_across) + 100], [path[1][1] + (-0.1) * dir_x - (left_face + 0.1) * dir_y, path[1][2] + (-0.1) * dir_y + (left_face + 0.1) * dir_x, bottom + top_face_height + (-0.1) * tan(top_face_slope_along) + (left_face + 0.1) * tan(top_face_slope_across) + 100]], [[path[1][1] + (path_length + 0.1) * dir_x - (left_face + 0.1) * dir_y, path[1][2] + (path_length + 0.1) * dir_y + (left_face + 0.1) * dir_x, bottom + top_face_height + (path_length + 0.1) * tan(top_face_slope_along) + (left_face + 0.1) * tan(top_face_slope_across)], [path[1][1] + (path_length + 0.1) * dir_x - ((left_face - total_thickness - 0.1)) * dir_y, path[1][2] + (path_length + 0.1) * dir_y + ((left_face - total_thickness - 0.1)) * dir_x, bottom + top_face_height + (path_length + 0.1) * tan(top_face_slope_along) + ((left_face - total_thickness - 0.1)) * tan(top_face_slope_across)], [path[1][1] + (path_length + 0.1) * dir_x - ((left_face - total_thickness - 0.1)) * dir_y, path[1][2] + (path_length + 0.1) * dir_y + ((left_face - total_thickness - 0.1)) * dir_x, bottom + top_face_height + (path_length + 0.1) * tan(top_face_slope_along) + ((left_face - total_thickness - 0.1)) * tan(top_face_slope_across) + 100], [path[1][1] + (path_length + 0.1) * dir_x - (left_face + 0.1) * dir_y, path[1][2] + (path_length + 0.1) * dir_y + (left_face + 0.1) * dir_x, bottom + top_face_height + (path_length + 0.1) * tan(top_face_slope_along) + (left_face + 0.1) * tan(top_face_slope_across) + 100]]])"
+            },
+            "note": "The wall (flat top, or between the lines) less everything above the face; the cutter is the face plane with 0.1 m to spare on every side and 100 m of height."
+          },
+          {
+            "id": "bent_body",
+            "op": "difference",
+            "when": "bent",
+            "args": {
+              "a": "[extrude(outline, bottom + line_bottom, bottom + line_top)]",
+              "b": "concatenate(for c in bent_pieces return loft([[[c.x + (c.a) * c.ux - (left_face) * c.uy, c.y + (c.a) * c.uy + (left_face) * c.ux, bottom + c.h0], [c.x + (c.b) * c.ux - (left_face) * c.uy, c.y + (c.b) * c.uy + (left_face) * c.ux, bottom + c.h1], [c.x + (c.b) * c.ux - (left_face) * c.uy, c.y + (c.b) * c.uy + (left_face) * c.ux, bottom + line_top + 1], [c.x + (c.a) * c.ux - (left_face) * c.uy, c.y + (c.a) * c.uy + (left_face) * c.ux, bottom + line_top + 1]], [[c.x + (c.a) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.a) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + c.h0], [c.x + (c.b) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.b) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + c.h1], [c.x + (c.b) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.b) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + line_top + 1], [c.x + (c.a) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.a) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + line_top + 1]]]), for c in bent_bottom_pieces return loft([[[c.x + (c.a) * c.ux - (left_face) * c.uy, c.y + (c.a) * c.uy + (left_face) * c.ux, bottom + line_bottom - 1], [c.x + (c.b) * c.ux - (left_face) * c.uy, c.y + (c.b) * c.uy + (left_face) * c.ux, bottom + line_bottom - 1], [c.x + (c.b) * c.ux - (left_face) * c.uy, c.y + (c.b) * c.uy + (left_face) * c.ux, bottom + c.h1], [c.x + (c.a) * c.ux - (left_face) * c.uy, c.y + (c.a) * c.uy + (left_face) * c.ux, bottom + c.h0]], [[c.x + (c.a) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.a) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + line_bottom - 1], [c.x + (c.b) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.b) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + line_bottom - 1], [c.x + (c.b) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.b) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + c.h1], [c.x + (c.a) * c.ux - ((left_face - total_thickness)) * c.uy, c.y + (c.a) * c.uy + ((left_face - total_thickness)) * c.ux, bottom + c.h0]]]), if has_top_face then [loft([[[path[1][1] + (face_s0) * dir_x - (face_n1) * dir_y, path[1][2] + (face_s0) * dir_y + (face_n1) * dir_x, bottom + top_face_height + (face_s0) * tan(top_face_slope_along) + (face_n1) * tan(top_face_slope_across)], [path[1][1] + (face_s0) * dir_x - (face_n0) * dir_y, path[1][2] + (face_s0) * dir_y + (face_n0) * dir_x, bottom + top_face_height + (face_s0) * tan(top_face_slope_along) + (face_n0) * tan(top_face_slope_across)], [path[1][1] + (face_s0) * dir_x - (face_n0) * dir_y, path[1][2] + (face_s0) * dir_y + (face_n0) * dir_x, bottom + top_face_height + (face_s0) * tan(top_face_slope_along) + (face_n0) * tan(top_face_slope_across) + 100], [path[1][1] + (face_s0) * dir_x - (face_n1) * dir_y, path[1][2] + (face_s0) * dir_y + (face_n1) * dir_x, bottom + top_face_height + (face_s0) * tan(top_face_slope_along) + (face_n1) * tan(top_face_slope_across) + 100]], [[path[1][1] + (face_s1) * dir_x - (face_n1) * dir_y, path[1][2] + (face_s1) * dir_y + (face_n1) * dir_x, bottom + top_face_height + (face_s1) * tan(top_face_slope_along) + (face_n1) * tan(top_face_slope_across)], [path[1][1] + (face_s1) * dir_x - (face_n0) * dir_y, path[1][2] + (face_s1) * dir_y + (face_n0) * dir_x, bottom + top_face_height + (face_s1) * tan(top_face_slope_along) + (face_n0) * tan(top_face_slope_across)], [path[1][1] + (face_s1) * dir_x - (face_n0) * dir_y, path[1][2] + (face_s1) * dir_y + (face_n0) * dir_x, bottom + top_face_height + (face_s1) * tan(top_face_slope_along) + (face_n0) * tan(top_face_slope_across) + 100], [path[1][1] + (face_s1) * dir_x - (face_n1) * dir_y, path[1][2] + (face_s1) * dir_y + (face_n1) * dir_x, bottom + top_face_height + (face_s1) * tan(top_face_slope_along) + (face_n1) * tan(top_face_slope_across) + 100]]])] else [])"
+            },
+            "note": "A bent wall: the plan shape up to the highest point of the top line (or the wall height) from the lowest point of the bottom line, less what lies above the top line and below the bottom line on each leg, and above the top face (one plane in the frame of the first leg). The lines are level over the bends, so the legs meet."
           }
         ],
         "opo::representations": [
@@ -693,6 +1062,24 @@
             "items": [
               {
                 "geometry": "body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "lined_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "bent_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "face_body",
                 "material": "layers[core_index].material",
                 "part": "Wall",
                 "category": "structure"
@@ -718,6 +1105,24 @@
                 "material": "layers[core_index].material",
                 "part": "Wall",
                 "category": "structure"
+              },
+              {
+                "geometry": "lined_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "bent_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "face_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
               }
             ],
             "note": "One closed solid; layers are hatched where the wall is cut (decision 0028)."
@@ -737,6 +1142,24 @@
             "items": [
               {
                 "geometry": "body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "lined_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "bent_body",
+                "material": "layers[core_index].material",
+                "part": "Wall",
+                "category": "structure"
+              },
+              {
+                "geometry": "face_body",
                 "material": "layers[core_index].material",
                 "part": "Wall",
                 "category": "structure"
@@ -1137,14 +1560,14 @@
               "values": {
                 "Length": "path_length",
                 "Width": "total_thickness",
-                "Height": "height"
+                "Height": "max_height",
+                "GrossSideArea": "side_area",
+                "GrossVolume": "wall_volume"
               },
               "from_geometry": [
                 "GrossFootPrintArea",
                 "NetFootPrintArea",
-                "GrossSideArea",
                 "NetSideArea",
-                "GrossVolume",
                 "NetVolume",
                 "GrossWeight",
                 "NetWeight"
@@ -1167,7 +1590,7 @@
       "attributes": {
         "opo::representation": "model.medium",
         "usd::usdgeom::mesh": {
-          "points": [[0.0, 0.115, 0.0], [0.0, -0.115, 0.0], [5.0, -0.115, 0.0], [5.0, 0.115, 0.0], [0.0, 0.115, 3.0], [0.0, -0.115, 3.0], [5.0, -0.115, 3.0], [5.0, 0.115, 3.0]],
+          "points": [[0.0, 0.1, 0.0], [0.0, -0.1, 0.0], [5.0, -0.1, 0.0], [5.0, 0.1, 0.0], [0.0, 0.1, 3.0], [0.0, -0.1, 3.0], [5.0, -0.1, 3.0], [5.0, 0.1, 3.0]],
           "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
         },
         "bsi::ifc::material": {
@@ -1181,29 +1604,7 @@
       "attributes": {
         "opo::representation": "plan.medium",
         "usd::usdgeom::basiscurves": {
-          "points": [[0.0, 0.115, 0.0], [5.0, 0.115, 0.0], [5.0, 0.1, 0.0], [0.0, 0.1, 0.0], [0.0, 0.115, 0.0]],
-          "curveVertexCounts": [5]
-        },
-        "opo::line_class": "cut"
-      }
-    },
-    {
-      "path": "6bba4f4f-c27d-58e6-bdbd-07524ae9fd16",
-      "attributes": {
-        "opo::representation": "plan.medium",
-        "usd::usdgeom::basiscurves": {
           "points": [[0.0, 0.1, 0.0], [5.0, 0.1, 0.0], [5.0, -0.1, 0.0], [0.0, -0.1, 0.0], [0.0, 0.1, 0.0]],
-          "curveVertexCounts": [5]
-        },
-        "opo::line_class": "cut"
-      }
-    },
-    {
-      "path": "2d7f33a6-52d1-5d6c-b354-d5a96bbecfc2",
-      "attributes": {
-        "opo::representation": "plan.medium",
-        "usd::usdgeom::basiscurves": {
-          "points": [[0.0, -0.1, 0.0], [5.0, -0.1, 0.0], [5.0, -0.115, 0.0], [0.0, -0.115, 0.0], [0.0, -0.1, 0.0]],
           "curveVertexCounts": [5]
         },
         "opo::line_class": "cut"
@@ -1214,7 +1615,7 @@
       "attributes": {
         "opo::representation": "plan.medium",
         "usd::usdgeom::basiscurves": {
-          "points": [[0.0, 0.115, 0.0], [5.0, 0.115, 0.0], [5.0, -0.115, 0.0], [0.0, -0.115, 0.0], [0.0, 0.115, 0.0]],
+          "points": [[0.0, 0.1, 0.0], [5.0, 0.1, 0.0], [5.0, -0.1, 0.0], [0.0, -0.1, 0.0], [0.0, 0.1, 0.0]],
           "curveVertexCounts": [5]
         },
         "opo::line_class": "cut"
