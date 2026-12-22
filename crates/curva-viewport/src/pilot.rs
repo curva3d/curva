@@ -1365,6 +1365,71 @@ mod tests {
         );
     }
 
+    /// A style whose background is paper draws the Background layer's grain (#226): lighter and
+    /// darker specks behind the model, fixed to the view's pixels, and not on its faces.
+    #[test]
+    fn a_paper_background_shows_its_grain_behind_the_model() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, queue)) = pilot() else {
+            return;
+        };
+        // A paper beige, with the Background layer's grain at `grain`.
+        let paper = |grain: f32| {
+            let mut view = curva_document::style::ViewStyle::shaded();
+            view.background.fill = curva_document::style::Fill::Paper;
+            view.background.top = curva_document::style::Colour([239, 233, 223]);
+            view.background.grain = grain;
+            crate::Style::of(&view)
+        };
+        let background = |grain: f32| {
+            let mut view = drawing(StandardView::Top, Vec::new());
+            view.style = paper(grain);
+            view.background = epaint::Color32::from_rgb(239, 233, 223);
+            view.background_low = view.background;
+            view
+        };
+        let shades = |pixels: &[u8]| -> std::collections::BTreeSet<u8> {
+            pixels
+                .chunks(4)
+                .filter(|pixel| pixel[3] == 255)
+                .map(|pixel| pixel[0])
+                .collect()
+        };
+        let mean = |pixels: &[u8]| -> f64 {
+            let all: f64 = pixels
+                .chunks(4)
+                .filter(|pixel| pixel[3] == 255)
+                .map(|pixel| f64::from(pixel[0]))
+                .sum();
+            all / f64::from(SIZE[0] * SIZE[1])
+        };
+        let texture = pilot.draw(&background(0.0), SIZE).expect("Bevy's picture");
+        let plain = crate::gpu::read_texture(&device, &queue, &texture, SIZE);
+        let texture = pilot.draw(&background(0.6), SIZE).expect("Bevy's picture");
+        let grained = crate::gpu::read_texture(&device, &queue, &texture, SIZE);
+        assert_eq!(shades(&plain).len(), 1, "no grain: one flat colour");
+        assert!(
+            shades(&grained).len() > 8,
+            "the grain scatters the paper: {:?}",
+            shades(&grained)
+        );
+        assert!(
+            (mean(&plain) - mean(&grained)).abs() < 4.0,
+            "lighter and darker specks: {} against {}",
+            mean(&plain),
+            mean(&grained)
+        );
+        // The grain lies behind the model: a face in front keeps its colour.
+        let mut face = |grain: f32| {
+            let mut view = drawing(StandardView::Top, square([0.0, 0.0, 1.0], [0.6; 3]));
+            view.style = paper(grain);
+            view.background = epaint::Color32::from_rgb(239, 233, 223);
+            view.background_low = view.background;
+            middle(&mut pilot, &device, &queue, &view)
+        };
+        assert_eq!(face(0.6), face(0.0), "the face is not grained");
+    }
+
     /// Curva's lines on a view Bevy draws are hidden behind Bevy's surfaces exactly as behind
     /// Curva's own: seen from above, a red line just above a grey face shows, a blue line just
     /// below it does not. Drawn through the window's own path (`Drawing::prepare`).

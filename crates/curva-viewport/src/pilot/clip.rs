@@ -5,8 +5,12 @@
 //!
 //! The same lines draw a style's Ambient occlusion layer from Bevy's ambient occlusion, with the
 //! layer's strength and colour, which Bevy's has not.
+//!
+//! The same surface, unlit, draws Curva's backdrop, and there the material adds the paper
+//! background's grain (spec `views-and-styles.md` §2.1, Background: paper) behind the model.
 // CUSTOM BEVY PART: clip-planes
 // CUSTOM BEVY PART: occlusion-layer
+// CUSTOM BEVY PART: paper-background
 
 use bevy::{
     asset::uuid_handle,
@@ -62,6 +66,10 @@ pub(super) struct Clipping {
     pub(super) clips: Clips,
     #[uniform(101)]
     pub(super) kind: Vec4,
+    /// x: the paper background's grain, 0 to 1, which the backdrop alone asks for; nought on
+    /// every face (`crate::Style::paper_grain`, #226).
+    #[uniform(102)]
+    pub(super) paper: Vec4,
 }
 
 impl MaterialExtension for Clipping {
