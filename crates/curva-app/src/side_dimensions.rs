@@ -183,63 +183,80 @@ pub(crate) fn side_marks(
             p.x * q.y - q.x * p.y
         })
         .sum();
-    let mut candidates: Vec<SideMark> = Vec::new();
-    for side in 0..n {
-        let (a, b) = (base[side], base[(side + 1) % n]);
-        if !dimension_layout::shows_handles(a.distance(b)) {
-            continue;
-        }
-        // The side's direction as it is drawn, at right angles to it, on the outward side of the
-        // outline.
-        let along = (b - a).normalized();
-        let normal = if area2 >= 0.0 {
-            egui::vec2(along.y, -along.x)
-        } else {
-            egui::vec2(-along.y, along.x)
-        };
-        // Only this side's own points count: its two corners, on the base and on the top face.
-        let (top_a, top_b) = (
-            screen([ring[side][0], ring[side][1], ring[side][2] + thickness]),
-            screen([
-                ring[(side + 1) % n][0],
-                ring[(side + 1) % n][1],
-                ring[(side + 1) % n][2] + thickness,
-            ]),
-        );
-        let outer = [Some(a), Some(b), top_a, top_b]
-            .into_iter()
-            .flatten()
-            .map(|q| q.to_vec2().dot(normal))
-            .fold(f32::MIN, f32::max);
-        let near = a.to_vec2().dot(normal).min(b.to_vec2().dot(normal));
-        let offset = outer + dimension_layout::OFFSET - near;
-        let (pa, pb) = (a + normal * offset, b + normal * offset);
-        // A side whose line would cross the slab on screen, from this view, is left out rather
-        // than drawn across it.
-        let top_face = &faces[n..];
-        let crosses = (0..=10).any(|k| {
-            let p = pa + (pb - pa) * (k as f32 / 10.0);
-            inside_polygon(&base, p) || inside_polygon(top_face, p)
-        });
-        if crosses {
-            continue;
-        }
-        let reach = normal * (offset + 2.0);
-        let tick = (along + normal).normalized() * dimension_layout::TICK;
-        candidates.push(SideMark {
-            side,
-            value: side_length_mm(ring, side),
-            marks: dimension_layout::Placement {
-                line: [pa, pb],
-                extensions: [[a, a + reach], [b, b + reach]],
-                ticks: [[pa - tick, pa + tick], [pb - tick, pb + tick]],
-                label: pa + (pb - pa) * 0.5,
-            },
-            normal,
-        });
-    }
+    let candidates: Vec<SideMark> = (0..n)
+        .filter_map(|side| side_mark(side, ring, thickness, &base, &faces, area2, screen))
+        .collect();
+    keep_one_of_opposites(candidates, ring)
+}
 
-    // Of two opposite sides of equal length, the one lower on screen keeps its number.
+/// The number of one side of the outline, drawn outside the slab. None when the side is too short
+/// to show, or when its line would cross the slab on screen from this view.
+fn side_mark(
+    side: usize,
+    ring: &[Point],
+    thickness: f64,
+    base: &[egui::Pos2],
+    faces: &[egui::Pos2],
+    area2: f32,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+) -> Option<SideMark> {
+    let n = ring.len();
+    let (a, b) = (base[side], base[(side + 1) % n]);
+    if !dimension_layout::shows_handles(a.distance(b)) {
+        return None;
+    }
+    // The side's direction as it is drawn, at right angles to it, on the outward side of the
+    // outline.
+    let along = (b - a).normalized();
+    let normal = if area2 >= 0.0 {
+        egui::vec2(along.y, -along.x)
+    } else {
+        egui::vec2(-along.y, along.x)
+    };
+    // Only this side's own points count: its two corners, on the base and on the top face.
+    let (top_a, top_b) = (
+        screen([ring[side][0], ring[side][1], ring[side][2] + thickness]),
+        screen([
+            ring[(side + 1) % n][0],
+            ring[(side + 1) % n][1],
+            ring[(side + 1) % n][2] + thickness,
+        ]),
+    );
+    let outer = [Some(a), Some(b), top_a, top_b]
+        .into_iter()
+        .flatten()
+        .map(|q| q.to_vec2().dot(normal))
+        .fold(f32::MIN, f32::max);
+    let near = a.to_vec2().dot(normal).min(b.to_vec2().dot(normal));
+    let offset = outer + dimension_layout::OFFSET - near;
+    let (pa, pb) = (a + normal * offset, b + normal * offset);
+    // A side whose line would cross the slab on screen is left out rather than drawn across it.
+    let top_face = &faces[n..];
+    let crosses = (0..=10).any(|k| {
+        let p = pa + (pb - pa) * (k as f32 / 10.0);
+        inside_polygon(base, p) || inside_polygon(top_face, p)
+    });
+    if crosses {
+        return None;
+    }
+    let reach = normal * (offset + 2.0);
+    let tick = (along + normal).normalized() * dimension_layout::TICK;
+    Some(SideMark {
+        side,
+        value: side_length_mm(ring, side),
+        marks: dimension_layout::Placement {
+            line: [pa, pb],
+            extensions: [[a, a + reach], [b, b + reach]],
+            ticks: [[pa - tick, pa + tick], [pb - tick, pb + tick]],
+            label: pa + (pb - pa) * 0.5,
+        },
+        normal,
+    })
+}
+
+/// Of two opposite sides of equal length, the one lower on screen keeps its number.
+fn keep_one_of_opposites(candidates: Vec<SideMark>, ring: &[Point]) -> Vec<SideMark> {
+    let n = ring.len();
     let direction = |side: usize| {
         let (a, b) = (ring[side], ring[(side + 1) % n]);
         let len = crate::wall_dimensions::plan_length(a, b).max(f64::EPSILON);
