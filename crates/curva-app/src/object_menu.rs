@@ -1,7 +1,8 @@
 //! The menu of the object under the pointer. Holding the right button still over an object for
 //! half a second opens it at the pointer. A short right-click stays Enter, as in Rhino (#697).
-//! Each item runs an existing command, so undo and the command line work as they do for it. The
-//! items per kind are one table, so one line adds an item.
+//! Each item selects the object and then does what its table entry says: brings the Properties
+//! panel out, or runs an existing command, so undo and the command line work as they do for it.
+//! The items per kind are one table, so one line adds an item.
 
 use crate::ui_kit;
 use crate::*;
@@ -44,46 +45,57 @@ pub(crate) fn kind_of(opo_type: &str) -> Kind {
     }
 }
 
-/// One item of the menu: its words, and the command it runs. An item with no command only selects
-/// the object, which shows its settings in the Properties panel.
+/// What an item does once it is chosen, after the object is selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Run {
+    /// Only selects the object.
+    Select,
+    /// Brings the Properties panel out, if it is closed or behind another tab.
+    Panel,
+    /// Runs this command.
+    Command(&'static str),
+}
+
+/// One item of the menu: its translation key, and what it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Item {
-    pub(crate) label: &'static str,
-    pub(crate) command: Option<&'static str>,
+    pub(crate) key: &'static str,
+    pub(crate) run: Run,
 }
 
 /// The items every object has.
 const COMMON: &[Item] = &[
     Item {
-        label: "Properties",
-        command: None,
+        key: "ui.object_menu.properties",
+        run: Run::Panel,
     },
     Item {
-        label: "Hide",
-        command: Some("Hide"),
+        key: "ui.object_menu.hide",
+        run: Run::Command("Hide"),
     },
     Item {
-        label: "Lock",
-        command: Some("Lock"),
+        key: "ui.object_menu.lock",
+        run: Run::Command("Lock"),
     },
 ];
 
 /// The items a wall has, after the common ones.
 const WALL: &[Item] = &[
     Item {
-        label: "Flip",
-        command: Some("Flip"),
+        key: "ui.object_menu.flip",
+        run: Run::Command("Flip"),
     },
     Item {
-        label: "Split",
-        command: Some("Split"),
+        key: "ui.object_menu.split",
+        run: Run::Command("Split"),
     },
 ];
 
-/// The items a window has, after the common ones.
+/// The items a window has, after the common ones. A door has no items of its own yet: its Flip side
+/// and Flip swing wait for check/library-inputs-ui to reach main.
 const WINDOW: &[Item] = &[Item {
-    label: "Flip side",
-    command: Some("Flip"),
+    key: "ui.object_menu.flip_side",
+    run: Run::Command("Flip"),
 }];
 
 /// The items of an object of `kind`: the common ones, then its own.
@@ -202,15 +214,19 @@ impl Curva {
             .doc
             .opo_object(open.object)
             .map_or(Kind::Other, |o| kind_of(&o.opo_type));
+        let labelled: Vec<(Item, String)> = items(kind)
+            .into_iter()
+            .map(|item| (item, self.text.render(&Message::new(item.key))))
+            .collect();
         let mut chosen: Option<Item> = None;
         let area = egui::Area::new(egui::Id::new("object menu panel"))
             .order(egui::Order::Foreground)
             .fixed_pos(open.at + egui::vec2(8.0, 8.0))
             .show(&ctx, |ui| {
                 ui_kit::popup_frame(ui).show(ui, |ui| {
-                    for item in items(kind) {
-                        if ui_kit::choice(ui, false, item.label).clicked() {
-                            chosen = Some(item);
+                    for (item, label) in &labelled {
+                        if ui_kit::choice(ui, false, label.as_str()).clicked() {
+                            chosen = Some(*item);
                         }
                     }
                 });
@@ -222,8 +238,10 @@ impl Curva {
                 .is_some_and(|p| !area.response.rect.contains(p));
         if let Some(item) = chosen {
             self.doc.select(&[open.object]);
-            if let Some(command) = item.command {
-                self.processor.submit(&mut self.doc, command);
+            match item.run {
+                Run::Select => {}
+                Run::Panel => self.open_piece(crate::layout::Piece::Properties),
+                Run::Command(command) => self.processor.submit(&mut self.doc, command),
             }
         }
         if chosen.is_some() || escape || clicked_away {
@@ -263,13 +281,31 @@ mod tests {
 
     #[test]
     fn a_wall_has_its_own_items_after_the_common_ones() {
-        let labels: Vec<&str> = items(Kind::Wall).iter().map(|i| i.label).collect();
-        assert_eq!(labels, ["Properties", "Hide", "Lock", "Flip", "Split"]);
+        let keys: Vec<&str> = items(Kind::Wall).iter().map(|i| i.key).collect();
+        assert_eq!(
+            keys,
+            [
+                "ui.object_menu.properties",
+                "ui.object_menu.hide",
+                "ui.object_menu.lock",
+                "ui.object_menu.flip",
+                "ui.object_menu.split",
+            ]
+        );
+    }
+
+    #[test]
+    fn properties_opens_the_panel_rather_than_only_selecting() {
+        assert_eq!(COMMON[0].run, Run::Panel);
     }
 
     #[test]
     fn a_window_has_flip_side_and_a_door_has_only_the_common_items() {
-        assert!(items(Kind::Window).iter().any(|i| i.label == "Flip side"));
+        assert!(
+            items(Kind::Window)
+                .iter()
+                .any(|i| i.key == "ui.object_menu.flip_side")
+        );
         assert_eq!(items(Kind::Door).len(), COMMON.len());
     }
 
