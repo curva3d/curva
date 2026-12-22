@@ -160,6 +160,7 @@ impl Document {
         self.refresh_ties();
         self.refresh_tags();
         self.refresh_spaces();
+        self.refresh_schedules();
     }
 
     /// Remakes the objects made with History from the objects they follow.

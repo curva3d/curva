@@ -1,22 +1,31 @@
-//! `Table`: a table of the model's spaces, each line their name and area, with the doors, windows
-//! and walls counted and any columns picked, and a total, placed where picked. The table is a text
-//! marked with `TABLE_KEY`; the document keeps its lines in step with the spaces and the objects
-//! counted, so a change to either changes the table (spec `visualarq-documentation.md` §2: `Table`).
+//! `Table`: a schedule of one kind of object: one row per object, its values as the columns, a
+//! total of the measures, and grid lines, placed where picked. The title keeps what it lists, and
+//! the document draws the grid again when a value or an object changes (`curva_document::schedule`;
+//! spec `visualarq-documentation.md` §2: `Table`).
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
-use crate::commands::arguments::{objects, point};
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
-use curva_architecture::{doors, walls, windows};
+use crate::commands::arguments::point;
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::{doors, members, slabs, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::spaces::{COLUMNS_KEY, KINDS_KEY, TABLE_KEY, table_words};
+use curva_document::schedule::{SPACE_KIND, Spec};
 
-/// The openings and walls a table counts, each as its label and its OPO type.
-const COUNTED: [(&str, &str); 3] = [
+const KIND: &str = "Kind";
+const FIELDS: &str = "Fields";
+const GROUP: &str = "Group";
+const LEVEL: &str = "Level";
+
+/// The kinds a table can list: its name, and what it lists (`Space`, or an OPO type).
+const KINDS: [(&str, &str); 7] = [
+    ("Spaces", SPACE_KIND),
     ("Doors", doors::DOOR_TYPE),
     ("Windows", windows::WINDOW_TYPE),
     ("Walls", walls::WALL_TYPE),
+    ("Columns", members::COLUMN_TYPE),
+    ("Beams", members::BEAM_TYPE),
+    ("Slabs", slabs::SLAB_TYPE),
 ];
 
 /// The recipe.
@@ -25,37 +34,53 @@ pub struct Table;
 
 impl Recipe for Table {
     const NAME: &'static str = "table";
-    const OPTIONS: &'static [crate::recipe::OptionDef] = &[];
+    /// `Kind`: what to list. `Fields`: its columns, comma apart; empty for the kind's own.
+    /// `Group`: `Yes` to make one row of objects with the same values, with their count. `Level`:
+    /// `Current` to list the current level only.
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(KIND, "Spaces"),
+        OptionDef::name(FIELDS, ""),
+        OptionDef::name(GROUP, "No"),
+        OptionDef::name(LEVEL, "All"),
+    ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![
-            StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place"),
-        ]
+        vec![StepDef::point("prompt.table.place")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.previewing {
             return Ok(Made::default());
         }
-        let Some(at) = point(cx, 1) else {
+        let Some(at) = point(cx, 0) else {
             return Ok(Made::default());
         };
-        let kinds = COUNTED
+        let kind_name = cx.name(KIND);
+        let Some(&(label, kind)) = KINDS
             .iter()
-            .map(|(label, kind)| format!("{label}={kind}"))
-            .collect::<Vec<_>>()
-            .join(";");
-        let columns = objects(cx, 0).to_vec();
-        let picked = columns
-            .iter()
-            .map(u64::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
+            .find(|(name, _)| name.eq_ignore_ascii_case(&kind_name))
+        else {
+            return Err(Message::new("error.table.kind"));
+        };
+        let spec = Spec {
+            kind: kind.to_owned(),
+            fields: fields(&cx.name(FIELDS), kind),
+            group: cx.name(GROUP).eq_ignore_ascii_case("Yes"),
+            level: (cx.name(LEVEL).eq_ignore_ascii_case("Current"))
+                .then(|| {
+                    cx.doc
+                        .state()
+                        .levels
+                        .current()
+                        .map(|level| level.name.clone())
+                        .unwrap_or_default()
+                })
+                .filter(|level| !level.is_empty()),
+        };
         let [x, y] = cx.plane();
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
-            content: table_words(cx.doc, &kinds, &columns),
+            content: label.to_owned(),
             origin: at,
             x,
             y,
@@ -64,25 +89,37 @@ impl Recipe for Table {
             align: TextAlign::Left,
             style: cx.doc.current_annotation_style(),
         })));
-        made.edits.push(Edit::UserText(vec![(
-            0,
-            vec![
-                (TABLE_KEY.to_owned(), "1".to_owned()),
-                (KINDS_KEY.to_owned(), kinds),
-                (COLUMNS_KEY.to_owned(), picked),
-            ],
-        )]));
+        made.edits.push(Edit::UserText(vec![(0, spec.user_text())]));
         Ok(made)
+    }
+}
+
+/// The columns a table lists: those given, else the kind's own.
+fn fields(given: &str, kind: &str) -> Vec<String> {
+    let listed: Vec<String> = given
+        .split(',')
+        .map(str::trim)
+        .filter(|field| !field.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if !listed.is_empty() {
+        listed
+    } else if kind == SPACE_KIND {
+        ["Name", "Area", "Perimeter", "Level"]
+            .map(str::to_owned)
+            .to_vec()
+    } else {
+        ["Type", "Style"].map(str::to_owned).to_vec()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
-    use curva_architecture::{doors, walls, windows};
+    use curva_architecture::{doors, windows};
     use curva_document::annotation::Annotation;
     use curva_document::opo::OpoObject;
-    use curva_document::spaces::TABLE_KEY;
+    use curva_document::schedule::OWNER_KEY;
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -96,41 +133,58 @@ mod tests {
         doc.add(Curve::polyline(corners, true).unwrap())
     }
 
-    fn table_text(doc: &Document) -> String {
+    /// The words of every cell of the schedules in the model.
+    fn cells(doc: &Document) -> Vec<String> {
         doc.state()
             .objects
             .iter()
-            .find_map(|o| match &o.shape {
-                Shape::Annotation(Annotation::Text(text))
-                    if o.user_text.contains_key(TABLE_KEY) =>
-                {
-                    Some(text.content.clone())
-                }
+            .filter(|o| o.user_text.contains_key(OWNER_KEY))
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.content.clone()),
                 _ => None,
             })
-            .expect("a table")
+            .collect()
     }
 
     #[test]
-    fn a_table_lists_each_space_with_its_area() {
+    fn a_schedule_of_spaces_lists_each_with_its_area_and_a_total() {
         let mut doc = Document::default();
         let kitchen = rectangle(&mut doc, 6000.0, 4000.0);
         let hall = rectangle(&mut doc, 3000.0, 4000.0);
         doc.select(&[kitchen, hall]);
         run(&mut doc, &["Space"]);
-        run(&mut doc, &["Table", "20000,0"]);
-        let table = table_text(&doc);
-        assert!(table.contains("24.00 m2"), "{table}");
-        assert!(table.contains("12.00 m2"), "{table}");
+        run(&mut doc, &["Table", "Fields", "Name,Area", "20000,0"]);
+        let words = cells(&doc);
+        assert!(words.contains(&"24.00".to_owned()), "{words:?}");
+        assert!(words.contains(&"12.00".to_owned()), "{words:?}");
+        assert!(words.contains(&"36.00".to_owned()), "{words:?}");
     }
 
     #[test]
-    fn a_table_follows_a_space_that_changes() {
+    fn a_schedule_of_doors_groups_doors_of_one_style_with_a_count() {
+        let mut doc = Document::default();
+        doc.add_opo(OpoObject::new(doors::DOOR_TYPE));
+        doc.add_opo(OpoObject::new(doors::DOOR_TYPE));
+        doc.add_opo(OpoObject::new(windows::WINDOW_TYPE));
+        run(
+            &mut doc,
+            &["Table", "Kind", "Doors", "Group", "Yes", "20000,0"],
+        );
+        let words = cells(&doc);
+        assert!(words.contains(&"door-single-swing".to_owned()), "{words:?}");
+        assert!(words.contains(&"Count".to_owned()), "{words:?}");
+        assert!(words.contains(&"2".to_owned()), "{words:?}");
+        assert!(!words.contains(&"window-casement".to_owned()), "{words:?}");
+    }
+
+    #[test]
+    fn a_schedule_follows_a_space_that_changes() {
         let mut doc = Document::default();
         let kitchen = rectangle(&mut doc, 6000.0, 4000.0);
         doc.select(&[kitchen]);
         run(&mut doc, &["Space"]);
-        run(&mut doc, &["Table", "20000,0"]);
+        run(&mut doc, &["Table", "Fields", "Area", "20000,0"]);
+        assert!(cells(&doc).contains(&"24.00".to_owned()));
         doc.replace_shape(
             kitchen,
             Shape::Curve(
@@ -147,26 +201,8 @@ mod tests {
             ),
         );
         doc.refresh_history();
-        let table = table_text(&doc);
-        assert!(table.contains("12.00 m2"), "{table}");
-        assert!(!table.contains("24.00 m2"), "{table}");
-    }
-
-    #[test]
-    fn a_table_counts_doors_windows_walls_and_the_columns_picked() {
-        let mut doc = Document::default();
-        doc.add_opo(OpoObject::new(doors::DOOR_TYPE));
-        doc.add_opo(OpoObject::new(doors::DOOR_TYPE));
-        doc.add_opo(OpoObject::new(windows::WINDOW_TYPE));
-        doc.add_opo(OpoObject::new(walls::WALL_TYPE));
-        let column = rectangle(&mut doc, 300.0, 300.0);
-        doc.select(&[column]);
-        run(&mut doc, &["Table", "20000,0"]);
-        let table = table_text(&doc);
-        assert!(table.contains("Doors\t2"), "{table}");
-        assert!(table.contains("Windows\t1"), "{table}");
-        assert!(table.contains("Walls\t1"), "{table}");
-        assert!(table.contains("Columns\t1"), "{table}");
-        assert!(table.contains("Total\t5"), "{table}");
+        let words = cells(&doc);
+        assert!(words.contains(&"12.00".to_owned()), "{words:?}");
+        assert!(!words.contains(&"24.00".to_owned()), "{words:?}");
     }
 }
