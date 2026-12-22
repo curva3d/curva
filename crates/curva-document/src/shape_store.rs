@@ -385,8 +385,12 @@ mod tests {
         let mut keeper: ShapeKeeper<u8> = ShapeKeeper::new(1.0);
         let view = Viewpoint::plan(0.0);
         let bx: Box2 = [[0.0, 0.0], [1.0, 1.0]];
+        // Both footprints are set before either result is kept: setting an object drops the kept
+        // result of each object its box overlaps, so setting one after the other would drop the first.
         for id in [1, 2] {
             keeper.set(view, id, Some(Footprint::plan(bx)));
+        }
+        for id in [1, 2] {
             keeper.put(view, id, 7);
         }
         assert_eq!(keeper.entry_count(), 2);
