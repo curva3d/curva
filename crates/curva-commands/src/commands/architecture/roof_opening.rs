@@ -11,7 +11,7 @@ use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs;
 use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, Point};
+use curva_kernel::Point;
 
 const CURVES: &str = "Curves";
 const REMOVE: &str = "Remove";

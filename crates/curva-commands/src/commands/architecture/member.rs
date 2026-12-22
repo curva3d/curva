@@ -368,8 +368,11 @@ impl Recipe for Beam {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::members::BEAM_TYPE;
     use curva_document::opo::OpoObject;
+    use curva_document::opo::PATH;
     use curva_document::{Document, ObjectSize, ObjectStyle};
+    use curva_kernel::Point;
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
         doc.state()
