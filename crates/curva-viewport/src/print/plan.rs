@@ -4,6 +4,7 @@
 //! sheet's scale, and the lines it adds (a jamb, a swing, the outline of each region), each once.
 //! Plan data is read at medium detail, the only level the builder makes yet.
 
+use curva_document::annotation::{Annotation, Text};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
@@ -55,6 +56,25 @@ pub struct Placed {
     pub cut_outlines: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
+    /// Its text, placed; each one's height is its height on paper, in millimetres.
+    pub texts: Vec<Text>,
+}
+
+/// The height a plan text takes in the model, in the model's units, so that it is `paper_mm` tall
+/// on the sheet at a plan whose denominator is `denominator` (1 to `denominator`); `unit_mm` is
+/// how many millimetres a model unit is.
+#[must_use]
+pub fn text_model_height(paper_mm: f64, denominator: f64, unit_mm: f64) -> f64 {
+    paper_mm * denominator / unit_mm
+}
+
+/// The text as a plan at `denominator` draws it: the same text, its height in the model's units.
+#[must_use]
+pub fn text_at_scale(text: &Text, denominator: f64, unit_mm: f64) -> Text {
+    Text {
+        height: text_model_height(text.height, denominator, unit_mm),
+        ..text.clone()
+    }
 }
 
 /// A 128-bit fingerprint of an object's plan parts: two 64-bit hashes of their debug text. The text
@@ -215,6 +235,7 @@ struct Parts {
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     samples: Vec<Vec<Option<Vec<Point>>>>,
     lines: Vec<Curve>,
+    texts: Vec<Text>,
 }
 
 fn parts_of(state: &State, object: &Object) -> Option<Parts> {
@@ -256,10 +277,22 @@ fn parts_of(state: &State, object: &Object) -> Option<Parts> {
     {
         push_line(&mut lines, curve);
     }
+    let texts: Vec<Text> = medium
+        .texts
+        .iter()
+        .filter_map(|text| {
+            let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
+            match shape_placed(&shape, &instance.placement) {
+                Some(Shape::Annotation(Annotation::Text(placed))) => Some(placed),
+                _ => None,
+            }
+        })
+        .collect();
     Some(Parts {
         regions,
         samples,
         lines,
+        texts,
     })
 }
 
@@ -346,6 +379,7 @@ pub fn placed_sheet(
                 lines: part.lines,
                 cut_outlines,
                 regions: part.regions,
+                texts: part.texts,
             })
         })
         .collect()
