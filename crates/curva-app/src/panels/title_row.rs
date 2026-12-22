@@ -184,7 +184,7 @@ impl Curva {
         let grip = if tabs_alone {
             egui::Rect::from_min_max(
                 egui::pos2(
-                    (row.min.x + self.bar.groups_width + 12.0).min(row.max.x),
+                    (row.min.x + self.command_bar.groups_width + 12.0).min(row.max.x),
                     row.min.y,
                 ),
                 row.max,

@@ -36,6 +36,7 @@ mod benchmark;
 mod box_selections;
 mod clipping;
 mod close_prompt;
+mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
@@ -228,6 +229,7 @@ struct Curva {
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
     bar: TopBar,
+    command_bar: command_bar::CommandBar,
     /// What the viewports draw, kept between frames.
     drawing: ViewportCache,
 }
@@ -310,6 +312,7 @@ impl Curva {
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
+            command_bar: command_bar::CommandBar::default(),
             drawing: ViewportCache::default(),
         }
     }

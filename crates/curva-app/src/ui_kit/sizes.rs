@@ -28,6 +28,10 @@ pub(crate) const TITLE_ROW: f32 = ROW;
 pub(crate) const TOOL_BUTTON: f32 = 22.0;
 /// The size of a command button with an icon.
 pub(crate) const COMMAND_BUTTON: f32 = 30.0;
+/// The room a thin line between buttons takes, with the gaps either side.
+pub(crate) const DIVIDER_ROOM: f32 = 13.0;
+/// The room kept for the More menu when a row's buttons do not all fit.
+pub(crate) const MORE_ROOM: f32 = 80.0;
 /// The width of a line: edges, outlines.
 pub(crate) const LINE: f32 = 1.0;
 /// The width of drawn marks: chevrons, crosses, glows.

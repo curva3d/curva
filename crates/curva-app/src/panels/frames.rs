@@ -129,7 +129,7 @@ impl Curva {
             return;
         }
         // The command bar is not fitted: its height is the user's, and the history fills it.
-        let fit = self.bar.tabs_fit;
+        let fit = self.command_bar.fit;
         if fit <= 0.0 {
             return;
         }
