@@ -1769,3 +1769,49 @@ mod awkward_snaps {
         );
     }
 }
+
+#[cfg(test)]
+mod block_snaps {
+    use super::*;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    const SIZE: [f64; 2] = [800.0, 600.0];
+
+    fn only_end() -> SnapSet {
+        SnapSet {
+            end: true,
+            mid: false,
+            center: false,
+            intersection: false,
+            perpendicular: false,
+            tangent: false,
+            near: false,
+            point: false,
+            quad: false,
+            knot: false,
+            vertex: false,
+            on: true,
+            track: true,
+            project: false,
+            visible_only: false,
+        }
+    }
+
+    /// A block made of one line, placed once: its end snaps where the line ends.
+    #[test]
+    fn an_end_of_a_block_instance_snaps_where_it_is() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        doc.define_block("probe".to_owned(), [0.0; 3], &[line]);
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [1500.0, 500.0, 0.0]);
+        let at = camera.project([1000.0, 0.0, 0.0], SIZE).unwrap();
+        let hit = shapes.snap(&camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None);
+        assert!(
+            hit.is_some_and(|h| h.point == [1000.0, 0.0, 0.0]),
+            "block end missed: {hit:?}"
+        );
+    }
+}
