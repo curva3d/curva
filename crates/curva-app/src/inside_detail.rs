@@ -145,29 +145,22 @@ impl Curva {
         self.sheets.still = Some(still);
     }
 
-    /// A click on a detail selects its frame, as Rhino selects a viewport: its grips then show at
-    /// the frame's corners, and dragging them moves or resizes the detail (the detail is drawn from
-    /// its frame). Only a plain click that does not move, outside a running command. Returns
-    /// whether it selected a detail.
-    pub(crate) fn sheet_click_selects_detail(
-        &mut self,
-        pane: usize,
-        response: &egui::Response,
-        size: [f64; 2],
-    ) -> bool {
-        if !self.shows_sheet(pane) || !response.clicked() || self.processor.is_running() {
-            return false;
+    /// The detail's frame under a click on the sheet, for a click that picks nothing on the sheet
+    /// itself: a plain click inside a detail picks its frame, so its grips show, as Rhino picks a
+    /// viewport. `None` when no sheet is open or a command is running.
+    pub(crate) fn detail_under_click(
+        &self,
+        picking: &crate::mouse::Picking,
+        at: egui::Pos2,
+    ) -> Option<u64> {
+        if !self.shows_sheet(PERSPECTIVE) || self.processor.is_running() {
+            return None;
         }
-        let Some(at) = response.interact_pointer_pos() else {
-            return false;
-        };
-        match self.detail_at(pane, response.rect, size, at) {
-            Some((frame, _)) => {
-                self.doc.select(&[frame]);
-                true
-            }
-            None => false,
-        }
+        let size = picking.size;
+        let rect =
+            egui::Rect::from_min_size(picking.origin, egui::vec2(size[0] as f32, size[1] as f32));
+        self.detail_at(PERSPECTIVE, rect, size, at)
+            .map(|(frame, _)| frame)
     }
 
     /// Double-clicks on the sheet, as Rhino takes them: on a detail, it is entered (the newest where
