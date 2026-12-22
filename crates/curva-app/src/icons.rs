@@ -162,7 +162,10 @@ impl Pen<'_> {
     }
 
     fn ellipse(&self, frame: (f32, f32, f32, f32)) {
-        self.path(&self.arc_points(frame, 0.0, 360.0), true);
+        // Without the last point, which is the first again: two in one place draw a stray spike.
+        let mut around = self.arc_points(frame, 0.0, 360.0);
+        around.pop();
+        self.path(&around, true);
     }
 
     fn arc(&self, frame: (f32, f32, f32, f32), start: f32, span: f32) {
