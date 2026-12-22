@@ -147,9 +147,9 @@ impl Curva {
         else {
             return;
         };
-        let edge_key = egui::Id::new(("roof-edge", id));
-        let slope_key = egui::Id::new(("roof-edge-slope", id));
-        let error_key = egui::Id::new(("roof-edge-error", id));
+        let edge_key = egui::Id::unique(("roof-edge", id));
+        let slope_key = egui::Id::unique(("roof-edge-slope", id));
+        let error_key = egui::Id::unique(("roof-edge-error", id));
         let mut edge = ui
             .data(|d| d.get_temp::<u64>(edge_key))
             .unwrap_or(1)
