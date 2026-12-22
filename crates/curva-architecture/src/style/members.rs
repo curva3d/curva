@@ -6,14 +6,12 @@ use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size; a wall or slab takes its style's layers.
+/// beam takes a named size. Walls, roofs and slabs are not refreshed yet: their arms come with
+/// their own changes, each with its test.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
-        crate::walls::WALL_TYPE => Some("wall"),
-        crate::roofs::ROOF_TYPE => Some("roof"),
-        crate::slabs::SLAB_TYPE => Some("slab"),
         _ => None,
     }
 }
@@ -120,17 +118,6 @@ fn refresh_of(
                     size: None,
                 });
             }
-        }
-    } else {
-        // The layers the builder gives, keeping the object's own thickness overrides.
-        let mut settings = crate::slabs::read_style(&object.values);
-        settings.style = Some(record.name.clone());
-        if let Some(layers) = crate::slabs::layers_of(kind, styles, &settings)
-            .ok()
-            .flatten()
-            && object.values.get("layers") != Some(&layers)
-        {
-            refresh.values.push(("layers".to_owned(), layers));
         }
     }
     refresh

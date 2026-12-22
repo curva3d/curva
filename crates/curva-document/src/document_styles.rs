@@ -1,5 +1,4 @@
-//! Document-level style methods: the styles a document holds and the changes that keep the
-//! history in step (see [`Document::record_change`]).
+//! The architecture styles a document holds: reading, adding, bringing in and editing them.
 
 use crate::{Document, ObjectStyle};
 
@@ -32,6 +31,36 @@ impl Document {
         }
         self.state.object_styles.push(style);
         true
+    }
+
+    /// Brings a style from another document (a pasted object's) into this one, and returns the name
+    /// it has here. A style with the same name and the same values is used as it is. A style with
+    /// the same name and other values is kept too, under the first free `Name (2)`, `Name (3)`, …
+    /// The caller records the change with [`Self::record_change`].
+    pub fn bring_object_style(&mut self, from: &ObjectStyle) -> String {
+        let same_here = self
+            .state
+            .object_styles
+            .iter()
+            .any(|s| s.kind == from.kind && s.name == from.name && s.same_values(from));
+        if same_here {
+            return from.name.clone();
+        }
+        let mut name = from.name.clone();
+        let mut n = 2;
+        while self
+            .state
+            .object_styles
+            .iter()
+            .any(|s| s.kind == from.kind && s.name == name)
+        {
+            name = format!("{} ({n})", from.name);
+            n += 1;
+        }
+        let mut copy = from.clone();
+        copy.name = name.clone();
+        self.state.object_styles.push(copy);
+        name
     }
 
     /// Changes the stored style of `kind` named `name` in place. Only that record is touched: the
