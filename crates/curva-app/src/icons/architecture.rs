@@ -15,6 +15,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallsplit" => wall_split(pen),
         "walljoin" => wall_join(pen),
         "curtainwallfromcurves" => curtain_wall_from_curves(pen),
+        "curtainpanel" => curtain_panel(pen),
         "levels" => levels(pen),
         _ => return false,
     }
@@ -146,4 +147,17 @@ fn curtain_wall_from_curves(pen: &Pen<'_>) {
     pen.line((5.0, 4.0), (5.0, 2.0));
     pen.line((9.0, 9.0), (9.0, 7.0));
     pen.line((17.0, 14.0), (17.0, 12.0));
+}
+
+/// A curtain wall in elevation: its mullions and transom, one bay marked as the one changed.
+fn curtain_panel(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 6.0), (20.0, 6.0), (20.0, 16.0), (2.0, 16.0)], true);
+    pen.line((8.0, 6.0), (8.0, 16.0));
+    pen.line((14.0, 6.0), (14.0, 16.0));
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.accent());
+    pen.path_in(
+        &[(8.0, 6.0), (14.0, 6.0), (14.0, 16.0), (8.0, 16.0)],
+        true,
+        pen.accent(),
+    );
 }
