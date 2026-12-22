@@ -6,6 +6,7 @@
 //! wall is drawn from the base point to the wall's face, with its length shown in millimetres.
 //! Typing that distance is not here yet.
 
+use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::furniture::{BASE_POINT, TURN_POINT, is_furniture};
 use curva_architecture::walls::WALL_TYPE;
@@ -95,32 +96,66 @@ pub(crate) fn commit_turn(doc: &mut Document, id: u64, turn: Point) -> bool {
 impl Curva {
     /// The distance from the base to the nearest wall face, drawn and labelled.
     fn paint_wall_distance(
-        &self,
+        &mut self,
         ui: &egui::Ui,
         painter: &egui::Painter,
-        pane: usize,
-        rect: egui::Rect,
-        size: [f64; 2],
+        (pane, id, rect, size): (usize, u64, egui::Rect, [f64; 2]),
         base: Point,
-        from: egui::Pos2,
     ) {
-        let camera = &self.panes[pane].camera;
         let Some((distance, foot)) = nearest_wall(&self.doc, base) else {
             return;
         };
-        let face = camera
-            .project(foot, size)
-            .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32));
-        let Some(face) = face else {
+        let (dx, dy) = (base[0] - foot[0], base[1] - foot[1]);
+        let len = dx.hypot(dy);
+        if len <= f64::EPSILON {
+            return;
+        }
+        let normal = [dx / len, dy / len];
+        let at_mm = |mm: f64| [foot[0] + normal[0] * mm, foot[1] + normal[1] * mm, foot[2]];
+        let shown = self
+            .frames
+            .furniture_drag
+            .as_ref()
+            .filter(|d| d.is(pane, id, FurnitureGrip::Distance))
+            .map_or(distance, |d| d.now);
+        let camera = &self.panes[pane].camera;
+        let screen = |p: Point| {
+            camera
+                .project(p, size)
+                .map(|q| rect.min + egui::vec2(q[0] as f32, q[1] as f32))
+        };
+        let (Some(face), Some(at), Some(up)) = (
+            screen(foot),
+            screen(at_mm(shown)),
+            screen(at_mm(shown + 1000.0)),
+        ) else {
             return;
         };
-        painter.line_segment([from, face], egui::Stroke::new(1.0, theme::ACCENT));
-        label(
-            painter,
+        painter.line_segment([face, at], egui::Stroke::new(1.0, theme::ACCENT));
+        let spot = GripSpot {
+            name: "furniture distance",
+            pane,
+            object: id,
+            key: FurnitureGrip::Distance,
+            drawn: at,
+            per_metre: up - at,
+            colour: theme::ACCENT,
+            signed: false,
+            handle: true,
+            label: true,
+        };
+        let clamp = |mm: f64| mm.max(0.0);
+        if let Some(now) = grip_drag::run_grip(
             ui,
-            from.lerp(face, 0.5) + egui::vec2(6.0, -6.0),
-            &format!("{distance:.0} mm"),
-        );
+            painter,
+            &mut self.frames.furniture_drag,
+            &spot,
+            distance,
+            &clamp,
+            None,
+        ) {
+            move_piece(&mut self.doc, id, normal, now - distance);
+        }
     }
 
     /// The rotate grip's drag: it turns the piece as the pointer moves, and release commits the
@@ -206,11 +241,11 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let (Some(from), Some(at)) = (screen(base), screen(handle)) else {
+        let Some(at) = screen(handle) else {
             return;
         };
         let painter = ui.painter_at(rect);
-        self.paint_wall_distance(ui, &painter, pane, rect, size, base, from);
+        self.paint_wall_distance(ui, &painter, (pane, id, rect, size), base);
         let area = egui::Rect::from_center_size(at, egui::Vec2::splat(16.0));
         let response = ui.interact(
             area,
@@ -243,4 +278,27 @@ fn label(painter: &egui::Painter, ui: &egui::Ui, at: egui::Pos2, text: &str) {
         egui::FontId::proportional(13.0),
         ui.visuals().text_color(),
     );
+}
+
+/// Which control of a furniture piece: its distance to the nearest wall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum FurnitureGrip {
+    Distance,
+}
+
+/// A distance grip being dragged.
+pub(crate) type FurnitureDrag = grip_drag::Drag<FurnitureGrip>;
+
+/// Moves a piece by `mm` along a plan unit `normal`, its base and turn together, as one undo step.
+fn move_piece(doc: &mut Document, id: u64, normal: [f64; 2], mm: f64) {
+    let shift = |p: Point| [p[0] + normal[0] * mm, p[1] + normal[1] * mm, p[2]];
+    doc.edit_opo(id, |o| {
+        for key in [BASE_POINT, TURN_POINT] {
+            if let Some(points) = o.inputs.get_mut(key) {
+                for p in points.iter_mut() {
+                    *p = shift(*p);
+                }
+            }
+        }
+    });
 }

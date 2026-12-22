@@ -46,6 +46,7 @@ mod flat_space;
 mod furniture_grips;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
