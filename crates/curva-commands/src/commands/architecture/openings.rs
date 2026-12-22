@@ -137,6 +137,9 @@ pub struct Opening;
 /// cuts.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
 
+/// The cut depth an opening starts with, in millimetres: 0 is Auto, through the whole wall.
+const CUT_DEPTH: &str = "CutDepth";
+
 impl Recipe for Opening {
     const NAME: &'static str = "opening";
     const OPTIONS: &'static [OptionDef] = &[
@@ -145,6 +148,9 @@ impl Recipe for Opening {
         OptionDef::signed_distance(SILL, TYPE_SIZE[2]),
         OptionDef::name(HORIZONTAL, "Center"),
         OptionDef::name(VERTICAL, "Bottom"),
+        OptionDef::name(ALIGNMENT, "Center"),
+        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::distance(CUT_DEPTH, 0.0, true),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -152,12 +158,14 @@ impl Recipe for Opening {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, HORIZONTAL, VERTICAL];
+        let offered = &[
+            WIDTH, HEIGHT, SILL, HORIZONTAL, VERTICAL, ALIGNMENT, OFFSET, CUT_DEPTH,
+        ];
         vec![StepDef::point_or_number("prompt.opening.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let size = opening_size(cx);
+        let mut size = opening_size(cx);
         let width = size.width.unwrap_or(TYPE_SIZE[0]);
         let Some((pick, distance)) = place(cx, width) else {
             return if cx.previewing || cx.values.is_empty() {
@@ -166,6 +174,10 @@ impl Recipe for Opening {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        // Alignment and Offset place the hole across its wall, as they place a window's frame.
+        if let Kind::Opening(shaped) = &mut size.kind {
+            shaped.offset = frame_offset(cx, pick.wall);
+        }
         let host = Host {
             swing_flipped: !pick.left,
             ..Host::new(pick.wall, distance)
@@ -200,6 +212,8 @@ fn opening_size(cx: &Context<'_>) -> DoorSize {
             sill: own(sill_mm(cx, height), TYPE_SIZE[2]),
             ..Shaped::default()
         }),
+        // Zero is Auto: the hole goes through the whole wall.
+        cut_depth: Some(cx.number(CUT_DEPTH) * unit).filter(|depth| depth.abs() > 1e-6),
         ..DoorSize::default()
     }
 }

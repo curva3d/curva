@@ -336,3 +336,27 @@ fn a_window_held_by_its_top_has_its_sill_below_the_given_height() {
     );
     assert_eq!(last(&doc).values["sill_height"], 0.75);
 }
+
+#[test]
+fn a_cut_depth_is_kept_and_auto_leaves_it_out() {
+    let mut doc = with_wall();
+    run(&mut doc, &["opening", "cutdepth", "100", "2000,300"]);
+    assert!(last(&doc).values.contains_key("cut_depth"));
+
+    let mut auto = with_wall();
+    run(&mut auto, &["opening", "2000,300"]);
+    assert!(!last(&auto).values.contains_key("cut_depth"));
+}
+
+#[test]
+fn alignment_and_offset_move_the_opening_across_the_wall() {
+    let mut doc = with_wall();
+    run(&mut doc, &["opening", "alignment", "interior", "2000,300"]);
+    let interior = last(&doc);
+    assert!(
+        interior.values.contains_key("reveal_offset"),
+        "{:?}",
+        interior.values
+    );
+    assert!(interior.values["reveal_offset"].as_f64().expect("a number") < 0.0);
+}
