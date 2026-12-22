@@ -9,7 +9,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::levels::OnLevel;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, StyleRef};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
@@ -126,7 +126,11 @@ impl Recipe for Slab {
         let values = settings(cx, unit);
         // What the solids are built from: the style's layers, when the document holds the style.
         let built = {
-            let layers = slabs::style_layers(cx.doc.object_styles(), &slabs::read_style(&values))
+            let settings = slabs::StyleSettings {
+                style: Some(cx.name(STYLE)),
+                ..slabs::read_style(&values)
+            };
+            let layers = slabs::style_layers(cx.doc.object_styles(), &settings)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             let mut built = values.clone();
             if let Some(layers) = layers {
@@ -147,6 +151,10 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            slab.style = Some(StyleRef {
+                name: cx.name(STYLE),
+                size: None,
+            });
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -171,9 +179,9 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     );
-    // A new slab is load bearing, as the spec says; it keeps its style by name.
+    // A new slab is load bearing, as the spec says. Its style is the object's, not the values'.
     values.extend(slabs::style_values(&slabs::StyleSettings {
-        style: Some(cx.name(STYLE)),
+        style: None,
         own: slabs::Overrides::new(),
         load_bearing: Some(true),
     }));
@@ -275,12 +283,13 @@ mod tests {
         assert_eq!(slabs.len(), 1);
         assert_eq!(slabs[0].opo_type, "IfcSlab");
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
-        // A new slab keeps only its style and load-bearing flag; every other setting is the type's own.
+        // A new slab keeps only its load-bearing flag in its values; its style is its object's.
+        assert_eq!(
+            slabs[0].style.as_ref().map(|style| style.name.as_str()),
+            Some("Default")
+        );
         assert!(
-            slabs[0]
-                .values
-                .keys()
-                .all(|key| key == "style" || key == "load_bearing"),
+            slabs[0].values.keys().all(|key| key == "load_bearing"),
             "the type's own: {:?}",
             slabs[0].values.keys().collect::<Vec<_>>()
         );
