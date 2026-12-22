@@ -8,9 +8,9 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
-use curva_document::{Document, Shape};
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
@@ -381,6 +381,9 @@ mod tests {
         let mut doc = Document::default();
         assert_eq!(style_names(&doc), vec!["Default".to_owned()]);
         doc.set_object_styles(vec![style("wall", "Brick"), style("slab", "Oak")]);
-        assert_eq!(style_names(&doc), vec!["Default".to_owned(), "Oak".to_owned()]);
+        assert_eq!(
+            style_names(&doc),
+            vec!["Default".to_owned(), "Oak".to_owned()]
+        );
     }
 }

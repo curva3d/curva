@@ -152,10 +152,7 @@ pub fn style_layers(
     let Some(name) = &settings.style else {
         return Ok(None);
     };
-    let Some(style) = styles
-        .iter()
-        .find(|s| s.kind == "slab" && &s.name == name)
-    else {
+    let Some(style) = styles.iter().find(|s| s.kind == "slab" && &s.name == name) else {
         return Ok(None);
     };
     let mut layers = Vec::new();
@@ -251,7 +248,9 @@ pub(crate) fn rebuild_each(
 ) {
     let styles = doc.object_styles();
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit, styles));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, styles));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -458,10 +457,7 @@ mod tests {
     fn an_own_thickness_changes_the_volume_of_the_slab_as_its_layer_does() {
         let outline = square(5000.0, 4000.0);
         let volume = |bodies: Vec<Body>| -> f64 {
-            bodies
-                .iter()
-                .map(|b| b.volume().expect("a volume"))
-                .sum()
+            bodies.iter().map(|b| b.volume().expect("a volume")).sum()
         };
         let plain_settings = StyleSettings {
             style: Some("Default".into()),
@@ -475,17 +471,24 @@ mod tests {
         let mut plain = values("top", 0.0);
         plain.insert(
             "layers".into(),
-            style_layers(&styles, &plain_settings).expect("no error").expect("layers"),
+            style_layers(&styles, &plain_settings)
+                .expect("no error")
+                .expect("layers"),
         );
         let mut own = values("top", 0.0);
         own.insert(
             "layers".into(),
-            style_layers(&styles, &own_settings).expect("no error").expect("layers"),
+            style_layers(&styles, &own_settings)
+                .expect("no error")
+                .expect("layers"),
         );
         let before = volume(solids(&outline, &[], &plain, 1.0).expect("builds"));
         let after = volume(solids(&outline, &[], &own, 1.0).expect("builds"));
         // 290 mm before, 310 mm after: the slab is 310/290 times as much.
-        assert!((after / before - 310.0 / 290.0).abs() < 1e-6, "{after} vs {before}");
+        assert!(
+            (after / before - 310.0 / 290.0).abs() < 1e-6,
+            "{after} vs {before}"
+        );
     }
 
     #[test]
