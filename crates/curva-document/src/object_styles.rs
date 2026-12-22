@@ -6,6 +6,7 @@
 //! Files leave out what a style does not hold, and a file saved before styles were kept has none.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// One style: its kind (such as `column` or `wall`), its name, and its sizes or layers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -24,6 +25,11 @@ pub struct ObjectStyle {
     /// deleted, so an object that refers to a layer by id never finds another layer under it.
     #[serde(default)]
     pub next_layer_id: u32,
+    /// Fields this version does not know, kept exactly as read. A kind this version does not know
+    /// (such as a curtain wall from a newer version) keeps its own fields this way, so opening and
+    /// saving the file again does not lose them.
+    #[serde(default, flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// A named size in millimetres.
@@ -50,6 +56,10 @@ pub struct ObjectLayer {
     pub function: String,
     /// Whether the layer is the core of the build-up.
     pub core: bool,
+    /// The material, such as `concrete` or `brick`. Plans pick their hatch by it, and quantities
+    /// and IFC use it. Files leave it out when the layer has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
 }
 
 #[cfg(test)]
@@ -78,6 +88,7 @@ mod tests {
             }],
             layers: vec![],
             next_layer_id: 0,
+            extra: Default::default(),
         };
         let json = serde_json::to_string(&style).expect("serialises");
         assert!(
@@ -99,6 +110,7 @@ mod tests {
             }],
             layers: vec![],
             next_layer_id: 0,
+            extra: Default::default(),
         }
     }
 
@@ -117,21 +129,49 @@ mod tests {
                     thickness: 0.1,
                     function: "finish".into(),
                     core: false,
+                    material: Some("plaster".into()),
                 },
                 ObjectLayer {
                     id: 1,
                     thickness: 0.2,
                     function: "structure".into(),
                     core: true,
+                    material: None,
                 },
             ],
             next_layer_id: 4,
+            extra: Default::default(),
         };
         let mut doc = crate::Document::default();
         doc.set_object_styles(vec![wall.clone()]);
         doc.save(&path).unwrap();
         let opened = crate::Document::open(&path).unwrap();
         assert_eq!(opened.object_styles(), [wall]);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_kind_this_version_does_not_know_keeps_its_own_fields_on_save() {
+        // A curtain wall from a newer version: its kind and its own fields are not known here.
+        let json = r#"{
+            "kind": "curtain-wall",
+            "name": "Glass",
+            "divisions": {"horizontal": {"spacing": 1200.0}},
+            "member_size": "50 x 150"
+        }"#;
+        let folder = std::env::temp_dir().join(format!("curva-unknown-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("unknown.curva");
+        let style: ObjectStyle = serde_json::from_str(json).expect("reads");
+        assert_eq!(style.kind, "curtain-wall");
+        let mut doc = crate::Document::default();
+        doc.set_object_styles(vec![style]);
+        doc.save(&path).unwrap();
+        let opened = crate::Document::open(&path).unwrap();
+        let saved = serde_json::to_value(&opened.object_styles()[0]).unwrap();
+        assert_eq!(saved["kind"], "curtain-wall");
+        assert_eq!(saved["divisions"]["horizontal"]["spacing"], 1200.0);
+        assert_eq!(saved["member_size"], "50 x 150");
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
