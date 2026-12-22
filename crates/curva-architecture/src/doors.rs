@@ -105,8 +105,16 @@ impl DoorSize {
     /// The values a door object keeps for this size (metres): only those given.
     #[must_use]
     pub fn values(&self) -> Map<String, serde_json::Value> {
-        if let Kind::Window(window) | Kind::Opening(window) = self.kind {
+        if let Kind::Window(window) = self.kind {
             return window.values(self.width, self.height);
+        }
+        if let Kind::Opening(opening) = self.kind {
+            // An opening keeps its cut depth too; Auto (none) leaves the key out.
+            let mut values = opening.values(self.width, self.height);
+            if let Some(mm) = self.cut_depth {
+                values.insert(CUT_DEPTH.to_owned(), serde_json::json!(mm / MM));
+            }
+            return values;
         }
         let mut values = Map::new();
         for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
