@@ -48,6 +48,13 @@ impl Recipe for OffsetSrf {
         {
             return Err(Message::new("error.bad_distance"));
         }
+        // A closed solid has no open surface to thicken: refuse before the engine is called.
+        if cx.toggle(SOLID)
+            && let Some(Value::Objects(ids)) = cx.values.first()
+            && bodies_of(cx.doc, ids).iter().any(|(_, body)| body.is_solid())
+        {
+            return Err(Message::new("error.offset_closed_solid"));
+        }
         Ok(())
     }
 
@@ -147,6 +154,17 @@ mod tests {
             .volume()
             .unwrap();
         assert!((volume - 200.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn solid_on_a_closed_solid_is_refused_and_nothing_is_added() {
+        let mut doc = Document::default();
+        let cube = doc.add_body(Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap());
+        doc.select(&[cube]);
+        run(&mut doc, &["offsetsrf", "Solid", "2"]);
+        assert_eq!(doc.state().objects.len(), 1, "the box was changed");
+        let volume = doc.state().objects[0].shape.body().unwrap().volume().unwrap();
+        assert!((volume - 1000.0).abs() < 1e-6);
     }
 
     #[test]
