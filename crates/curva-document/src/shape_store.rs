@@ -121,6 +121,9 @@ impl Grid {
         for key in self.covered(fp.bx) {
             if let Some(list) = self.cells.get_mut(&key) {
                 list.retain(|&other| other != object);
+                if list.is_empty() {
+                    self.cells.remove(&key);
+                }
             }
         }
     }
@@ -290,6 +293,20 @@ impl<T> ShapeKeeper<T> {
         self.footprints.retain(|object, _| live(*object));
         self.revisions.retain(|object, _| live(*object));
         self.store.retain(|(_, object), _| live(*object));
+        // The grids too: a gone object's box stays in its grid otherwise, so the grids would grow with
+        // the file's history. A grid with no boxes left is dropped.
+        for grid in self.grids.values_mut() {
+            let gone: Vec<u64> = grid
+                .boxes
+                .keys()
+                .copied()
+                .filter(|object| !live(*object))
+                .collect();
+            for object in gone {
+                grid.remove(object);
+            }
+        }
+        self.grids.retain(|_, grid| !grid.boxes.is_empty());
     }
 
     /// The bytes the kept results hold, estimated: each entry's own struct, its dependencies, and
@@ -397,6 +414,24 @@ mod tests {
         keeper.keep_only(&|id| id == 1);
         assert_eq!(keeper.entry_count(), 1);
         assert_eq!(keeper.shown(), vec![1]);
+    }
+
+    #[test]
+    fn deleting_many_objects_leaves_no_grid_behind() {
+        let mut keeper: ShapeKeeper<u8> = ShapeKeeper::new(1.0);
+        let view = Viewpoint::plan(0.0);
+        for id in 0..300 {
+            let x = id as f64 * 2.0;
+            keeper.set(view, id, Some(Footprint::plan([[x, 0.0], [x + 1.0, 1.0]])));
+            keeper.put(view, id, 1);
+        }
+        // Half are deleted one at a time, through `set` with no footprint; the rest by `keep_only`.
+        for id in 0..150 {
+            keeper.set(view, id, None);
+        }
+        keeper.keep_only(&|_| false);
+        assert!(keeper.grids.is_empty(), "{} grids left", keeper.grids.len());
+        assert_eq!(keeper.entry_count(), 0);
     }
 
     /// Whether two boxes overlap, touching included.
