@@ -1,6 +1,7 @@
 # 0016: Decisions for the second round of interface work
 
 **Status:** Decided by the owner in chat · 12 November 2026, after trying 0.2.0.
+The accent colour row is replaced by 0050 (22 December 2026).
 
 The owner's feedback on 0.2.0 (inventory in `docs/specs/feedback-2026-11-12.md`) raised choices that
 only the owner makes. These were asked and answered before any work started.
