@@ -233,7 +233,7 @@ impl Curva {
             ui.label("Style");
             crate::ui_kit::dropdown(ui, ("wall style row", wall), current.as_str(), |ui| {
                 for (name, layers) in &styles {
-                    if crate::ui_kit::choice(ui, *name == current, name.as_str()) {
+                    if crate::ui_kit::choice(ui, *name == current, name.as_str()).clicked() {
                         picked = Some((name.clone(), layers.clone()));
                     }
                 }

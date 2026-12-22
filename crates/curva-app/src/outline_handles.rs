@@ -13,8 +13,8 @@ use curva_kernel::Point;
 /// The corner picked for removal: the object and the corner's index.
 type Pick = (u64, usize);
 
-fn pick_id() -> egui::Id {
-    egui::Id::new("outline corner pick")
+fn pick_id(ui: &egui::Ui) -> egui::Id {
+    ui.make_persistent_id("outline corner pick")
 }
 
 impl Curva {
@@ -46,16 +46,16 @@ impl Curva {
 
         // Escape drops the pick; a Delete removes the picked corner, unless a text field has the keys.
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
         }
-        let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id()));
+        let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id(ui)));
         let picked = picked.filter(|(object, _)| *object == id);
         if let Some((_, index)) = picked
-            && !ui.ctx().wants_keyboard_input()
+            && !ui.ctx().egui_wants_keyboard_input()
             && ui.input(|i| i.key_pressed(egui::Key::Delete))
             && remove_corner(&mut self.doc, id, slot, index)
         {
-            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
             return;
         }
 
@@ -127,12 +127,14 @@ impl Curva {
                 });
             } else if response.double_clicked() {
                 if remove_corner(&mut self.doc, id, slot, index) {
-                    ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
+                    ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
                 } else {
-                    ui.ctx().data_mut(|d| d.insert_temp(pick_id(), (id, index)));
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
                 }
             } else if response.clicked() {
-                ui.ctx().data_mut(|d| d.insert_temp(pick_id(), (id, index)));
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
             }
             if picked.is_some_and(|(_, picked)| picked == index) {
                 grips::handle_ring(&painter, centre, grips::GRIP_SIZE * 1.2);

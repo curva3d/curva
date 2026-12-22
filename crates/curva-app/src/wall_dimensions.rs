@@ -184,7 +184,7 @@ impl Curva {
         let galley =
             grips::dimension_text(&painter, label.at, label.anchor, &label.text, font, colour);
         let id = ui
-            .id()
+            .scope_id()
             .with(("wall dimension", wall, label.kind == DimKind::Length));
         let response = ui.interact(galley, id, egui::Sense::click());
         if response.clicked() {
@@ -225,7 +225,7 @@ impl Curva {
         let Some(edit) = self.frames.dimension_edit.as_mut() else {
             return;
         };
-        let response = egui::Area::new(egui::Id::new(("wall dimension edit", edit.wall)))
+        let response = egui::Area::new(ui.make_persistent_id(("wall dimension edit", edit.wall)))
             .order(egui::Order::Foreground)
             .fixed_pos(field.min)
             .show(ui.ctx(), |ui| {
