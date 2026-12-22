@@ -7,6 +7,7 @@
 //! shape, and says how many it left out.
 
 use crate::commands::unexpected;
+use crate::recipe::OptionDef;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -23,6 +24,15 @@ pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
 const GRID_MAX: u64 = 100;
 /// How far a curve may lie off one plane and still be a flat guide, in millimetres.
 const FLAT: f64 = 1e-3;
+
+/// The options Guide is offered by, on the command line and in Properties.
+pub(super) static OPTIONS: &[OptionDef] = &[
+    OptionDef::name(LABEL, "1"),
+    OptionDef::act(GRID),
+    OptionDef::act(CURVES),
+    OptionDef::name(LABEL_U, "1"),
+    OptionDef::name(LABEL_V, "1"),
+];
 
 /// The label after `prev`: a number counts up, a letter counts on, and anything else is kept.
 fn next_label(prev: &str) -> String {
