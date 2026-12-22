@@ -511,6 +511,8 @@ impl Curva {
         self.recovery_window(ui);
         self.close_prompt(ui);
         self.clone_folder_dialog(ui.ctx());
+        self.delete_view_question(ui.ctx());
+        self.delete_layout_question(ui.ctx());
         Self::carried_view(ui.ctx());
     }
 

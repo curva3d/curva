@@ -2,11 +2,12 @@
 //! every saved view in its folder, with its scale and the layout it is on, or a ring while it is on
 //! none. Its viewpoints fold under it. A click opens the view, a right-click has the rest, and a row
 //! is dragged onto a folder, a layout or the open sheet. The rows come from `Document::view_rows`;
-//! what they ask for is done in `asked`, the clone folders' dialog is in `clones` and putting a
-//! view on a sheet in `placing`.
+//! what they ask for is done in `asked`, the folders are in `groups`, the clone folders' dialog is in
+//! `clones` and putting a view on a sheet in `placing`.
 
 mod asked;
 mod clones;
+mod groups;
 mod placing;
 
 pub(crate) use placing::{Carried, ViewDrag};
@@ -15,7 +16,9 @@ use super::layer_tools::name_matches;
 use crate::icons::panels::{self as icon, PanelIcon};
 use crate::*;
 use asked::Asked;
+use curva_document::Grouping;
 use curva_document::view_rows::ViewRow;
+use groups::Folder;
 use std::collections::BTreeSet;
 
 /// The scales offered for a flat view, as model lengths to one on paper.
@@ -44,6 +47,10 @@ pub(crate) struct ViewsUi {
     renaming: Option<(Row, String, bool)>,
     /// The clone folder being set up.
     clones: Option<clones::Draft>,
+    /// What the views are listed by.
+    grouping: Grouping,
+    /// The placed view asked about before it is deleted.
+    deleting: Option<String>,
 }
 
 /// Where a view that is in no folder of the user's is listed: with those of its kind.
@@ -83,23 +90,6 @@ impl Kind {
             Self::Plan => icon::flat_view,
             Self::Section => icon::section_view,
             Self::Elevation => icon::home,
-        }
-    }
-}
-
-/// A folder as the list shows it: one of the user's, or the standard one of a kind.
-#[derive(Clone, PartialEq, Eq)]
-enum Folder {
-    Standard(Kind),
-    Own(String),
-}
-
-impl Folder {
-    /// What it is told apart by while folded shut.
-    fn key(&self) -> String {
-        match self {
-            Self::Standard(kind) => kind.name_key().to_owned(),
-            Self::Own(name) => format!("own {name}"),
         }
     }
 }
@@ -149,6 +139,16 @@ impl Curva {
                 item(ui, true, say("ui.layouts.new_folder"), Asked::NewFolder);
                 let clone = say("ui.views.new_clones");
                 item(ui, true, clone, Asked::SetUpClones(None));
+                ui.separator();
+                ui.menu_button(say("ui.views.list_by"), |ui| {
+                    for (key, by) in groups::GROUPINGS {
+                        let on = self.frames.views_ui.grouping == by;
+                        if ui_kit::menu_choice(ui, on, &say(key)).clicked() {
+                            asked = Some(Asked::GroupBy(by));
+                            ui.close();
+                        }
+                    }
+                });
             },
         );
         self.frames.views_ui.search = search;
@@ -171,19 +171,11 @@ impl Curva {
             return self.standard_view_rows(ui);
         }
         let search = self.frames.views_ui.search.trim().to_owned();
-        let standard = Kind::ALL.map(Folder::Standard);
-        let own = self.doc.view_folders().into_iter().map(Folder::Own);
         let (mut asked, mut any) = (None, false);
-        for folder in standard.into_iter().chain(own) {
+        for folder in self.shown_folders() {
             let inside: Vec<&ViewRow> = rows
                 .iter()
-                .filter(|row| match &folder {
-                    Folder::Standard(kind) => row.folder.is_none() && Kind::of(&row.kind) == *kind,
-                    Folder::Own(name) => {
-                        let held = row.folder.as_deref();
-                        held.is_some_and(|held| held.eq_ignore_ascii_case(name))
-                    }
-                })
+                .filter(|row| self.is_listed_in(row, &folder))
                 .filter(|row| self.view_found(row, &search))
                 .collect();
             let always = matches!(folder, Folder::Own(_)) && search.is_empty();
@@ -276,7 +268,7 @@ impl Curva {
     ) -> Option<Asked> {
         let clones = match folder {
             Folder::Own(name) => self.doc.clone_folder(name),
-            Folder::Standard(_) => None,
+            Folder::Standard(_) | Folder::Level(_) => None,
         };
         let tail = clones.map_or_else(String::new, |clones| clones.views.len().to_string());
         let drawn = if clones.is_some() {
@@ -288,6 +280,7 @@ impl Curva {
         let (name, row) = match folder {
             Folder::Standard(kind) => (self.text.render(&Message::new(kind.name_key())), None),
             Folder::Own(name) => (name.clone(), Some(Row::Folder(name.clone()))),
+            Folder::Level(level) => (self.level_heading(*level), None),
         };
         let shut = self.frames.views_ui.shut.contains(&folder.key());
         let mut asked = None;
@@ -302,7 +295,8 @@ impl Curva {
         if shown.turned || shown.row.clicked() {
             asked = Some(Asked::Fold(folder.key()));
         }
-        if !is_clones {
+        let takes = !is_clones && self.frames.views_ui.grouping == Grouping::Folder;
+        if takes {
             ui_kit::drop_outline::<ViewDrag>(ui, &shown.row, shown.row.rect);
             if let Some(dragged) = ui_kit::dropped::<ViewDrag>(&shown.row) {
                 let into = row.is_some().then(|| name.clone());

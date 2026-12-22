@@ -2,10 +2,13 @@
 
 use super::{Kind, Row};
 use crate::*;
+use curva_document::Grouping;
 use curva_document::view_positions::ViewPosition;
 
 pub(super) enum Asked {
     Open(String),
+    /// What the views are listed by.
+    GroupBy(Grouping),
     OpenStandard(StandardView),
     OpenSheet(u64),
     /// To a viewpoint, by its view's id and its name.
@@ -51,6 +54,7 @@ impl Curva {
     pub(super) fn views_asked(&mut self, asked: Asked) {
         match asked {
             Asked::Open(name) => self.show_view_row(&name),
+            Asked::GroupBy(by) => self.frames.views_ui.grouping = by,
             Asked::OpenStandard(view) => self.open_view(open_views::Wanted::View(view)),
             Asked::OpenSheet(layout) => self.open_view(open_views::Wanted::Sheet(layout)),
             Asked::GoTo(view, name) => self.go_to_position(view, &name),
@@ -103,7 +107,9 @@ impl Curva {
             Asked::Save => {
                 let shown = open_views::pane_name(&self.text, &self.panes[self.active]);
                 let name = self.doc.free_view_name(&shown);
+                let before = self.doc.state().clone();
                 self.save_view_as(name.clone());
+                self.doc.record_change(before);
                 self.panes[self.active].named = Some(name.clone());
                 self.sync_active_view();
                 self.rename_view_row(Row::View(name));
@@ -136,28 +142,81 @@ impl Curva {
             Asked::MoveTo(name, folder) => {
                 let id = self.doc.saved_view(&name).map(|view| view.id);
                 if id.is_some_and(|id| self.doc.clone_of_view(id).is_none()) {
-                    self.doc.move_view(&name, folder.as_deref());
+                    self.undoable(|doc| {
+                        doc.move_view(&name, folder.as_deref());
+                    });
                 }
             }
             Asked::Delete(name) => {
-                self.undoable(|doc| {
-                    doc.delete_view(&name);
-                });
-                for pane in self.every_pane() {
-                    if pane.named.as_deref() == Some(name.as_str()) {
-                        pane.named = None;
-                    }
+                let id = self.doc.saved_view(&name).map(|view| view.id);
+                if id.is_some_and(|id| !self.doc.sheets_using_view(id).is_empty()) {
+                    self.frames.views_ui.deleting = Some(name);
+                } else {
+                    self.delete_view_row(&name);
                 }
-                self.sync_active_view();
             }
             _ => {}
         }
     }
 
+    fn delete_view_row(&mut self, name: &str) {
+        self.undoable(|doc| {
+            doc.delete_view(name);
+        });
+        for pane in self.every_pane() {
+            if pane.named.as_deref() == Some(name) {
+                pane.named = None;
+            }
+        }
+        self.sync_active_view();
+    }
+
+    /// Asked before a view that is on a layout is deleted, naming the layouts.
+    pub(crate) fn delete_view_question(&mut self, ctx: &egui::Context) {
+        let Some(name) = self.frames.views_ui.deleting.clone() else {
+            return;
+        };
+        let view = self.doc.saved_view(&name).map(|view| view.id);
+        let on = view.map(|view| self.doc.sheets_using_view(view));
+        let on = on.unwrap_or_default();
+        let on: Vec<String> = on.into_iter().map(|id| self.sheet_number(id)).collect();
+        let why = Message::with("ui.views.delete_placed", vec![name.clone(), on.join(", ")]);
+        let why = self.text.render(&why);
+        match self.delete_question(ctx, "ui.views.delete", why) {
+            Some(true) => {
+                self.frames.views_ui.deleting = None;
+                self.delete_view_row(&name);
+            }
+            Some(false) => self.frames.views_ui.deleting = None,
+            None => {}
+        }
+    }
+
+    /// A question before something is deleted: Keep is the main answer, so Return and Escape
+    /// both leave it. `Some(true)` deletes.
+    pub(crate) fn delete_question(
+        &self,
+        ctx: &egui::Context,
+        title: &'static str,
+        why: String,
+    ) -> Option<bool> {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let choices = [
+            ui_kit::other_choice(say("ui.layer.delete")),
+            ui_kit::main_choice(say("ui.layouts.keep")),
+        ];
+        let answer = ui_kit::dialog(ctx, title, &say(title), &choices, |ui| {
+            ui.label(why);
+        });
+        answer.map(|answer| answer == 0)
+    }
+
     fn change_view(&mut self, name: &str, change: impl FnOnce(&mut curva_document::SavedView)) {
         if let Some(mut view) = self.doc.saved_view(name).cloned() {
             change(&mut view);
-            self.doc.save_view(view);
+            self.undoable(|doc| {
+                doc.save_view(view);
+            });
         }
     }
 
@@ -256,7 +315,9 @@ impl Curva {
         }
         match row {
             Row::View(old) => {
-                if self.doc.rename_view(&old, name) {
+                let mut renamed = false;
+                self.undoable(|doc| renamed = doc.rename_view(&old, name));
+                if renamed {
                     self.follow_rename(&old, name);
                 }
             }

@@ -74,7 +74,10 @@ impl Curva {
             if let Some(kind) = StandardView::from_key(&saved.kind)
                 && kind != pane.view
             {
+                // What was on screen is kept, so the camera still flies from there.
+                let glide = std::mem::take(&mut pane.glide);
                 *pane = Pane::new(kind);
+                pane.glide = glide;
             }
             pane.camera = Camera::from_saved(&saved);
             pane.named = Some(saved.name);

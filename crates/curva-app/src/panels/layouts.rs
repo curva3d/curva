@@ -2,12 +2,16 @@
 //! layouts, in the user's folders, each with its sheet number, name and paper, and the views on it
 //! folded under it (plan `ui-frame.md` §7e). A click opens one, dragging puts it elsewhere in the
 //! order (which the sheet index and Print use) or in a folder, and a right-click has the rest. A
-//! view dropped on one from the Views panel goes in its first free space.
+//! view dropped on one from the Views panel goes in its first free space. Copies, templates and the
+//! question before one is deleted are in `making`.
+
+mod making;
 
 use super::layer_tools::name_matches;
 use super::views::{Kind, ViewDrag};
 use crate::icons::panels as icon;
 use crate::*;
+use curva_document::LayoutClip;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Detail, Layout, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
@@ -29,6 +33,10 @@ pub(crate) struct LayoutsUi {
     /// The folders folded shut, and the layouts whose views show.
     shut: BTreeSet<String>,
     unfolded: BTreeSet<u64>,
+    /// The layout on the clipboard, copied out of the model so that it outlives the layout.
+    clip: Option<LayoutClip>,
+    /// The layout asked about before it is deleted.
+    deleting: Option<u64>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard.
@@ -45,6 +53,11 @@ struct Dragged(u64);
 /// What a row asks for, done after the list is drawn.
 enum Asked {
     New,
+    /// A new one made from a template.
+    FromTemplate(u64),
+    /// Onto the clipboard, and from there as a new layout.
+    Copy(u64),
+    Paste,
     Open(u64),
     /// The sheet with the detail in this frame chosen.
     OpenDetail(u64, u64),
@@ -118,6 +131,7 @@ impl Curva {
                         asked = Some(does);
                     }
                 }
+                asked = self.templates_and_paste(ui).or(asked.take());
             },
         );
         self.frames.layouts_ui.search = search;
@@ -353,6 +367,7 @@ impl Curva {
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.duplicate", Asked::Duplicate(id, false)),
                 ("ui.layouts.duplicate_views", Asked::Duplicate(id, true)),
+                ("ui.layouts.copy_to_clip", Asked::Copy(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -397,6 +412,9 @@ impl Curva {
     fn layouts_asked(&mut self, asked: Asked) {
         match asked {
             Asked::New => self.run_from_button("Layout"),
+            Asked::FromTemplate(template) => self.new_from_template(template),
+            Asked::Copy(id) => self.frames.layouts_ui.clip = self.doc.clip_layout(id),
+            Asked::Paste => self.paste_layout(),
             Asked::Open(id) => self.open_view(open_views::Wanted::Sheet(id)),
             Asked::OpenDetail(id, frame) => {
                 self.open_view(open_views::Wanted::Sheet(id));
@@ -409,12 +427,7 @@ impl Curva {
                 self.frames.layouts_ui.unfolded.insert(id);
             }
             Asked::Duplicate(id, views) => self.duplicate_layout(id, views),
-            Asked::Delete(Row::Layout(id)) => {
-                if self.open_layout() == Some(id) {
-                    self.go_to_space(None);
-                }
-                self.undoable(|doc| doc.delete_layout(id));
-            }
+            Asked::Delete(Row::Layout(id)) => self.frames.layouts_ui.deleting = Some(id),
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));
             }
@@ -444,29 +457,6 @@ impl Curva {
                 self.undoable(|doc| name = doc.add_layout_folder(&word));
                 self.rename_row(Row::Folder(name));
             }
-        }
-    }
-
-    /// A copy of a layout beside it, with its title block and annotation, and with copies of its
-    /// views when `views`.
-    fn duplicate_layout(&mut self, id: u64, views: bool) {
-        let layouts = self.doc.layouts();
-        let Some(index) = layouts.iter().position(|layout| layout.id == id) else {
-            return;
-        };
-        let title = sheets::layout_title(&self.text, &layouts[index], index);
-        let name = Message::with("ui.layouts.copy_of", vec![title]);
-        let name = self.text.render(&name);
-        let mut copy = None;
-        self.undoable(|doc| {
-            copy = if views {
-                doc.duplicate_sheet_with_views(id, name)
-            } else {
-                doc.duplicate_sheet(id, name)
-            };
-        });
-        if let Some(copy) = copy {
-            self.rename_row(Row::Layout(copy));
         }
     }
 
