@@ -132,7 +132,7 @@ impl Document {
         if !self.recording_history {
             return;
         }
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+        if let Some(object) = self.state.object_mut(id) {
             std::sync::Arc::make_mut(object).recipe = Some(recipe);
         }
     }

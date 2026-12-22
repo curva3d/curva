@@ -216,7 +216,7 @@ impl Document {
     /// The width in millimetres an object draws at, or `None` for the default line.
     #[must_use]
     pub fn print_width_of(&self, id: u64) -> Option<f64> {
-        let object = self.state.objects.iter().find(|object| object.id == id)?;
+        let object = self.state.object(id)?;
         let layer = self
             .state
             .layers
