@@ -101,10 +101,10 @@ impl Curva {
         let (Some(start), Some(end)) = (screen(a), screen(b)) else {
             return;
         };
-        let painter = ui.painter_at(rect);
-        let colour = ui.visuals().text_color();
-        let font = egui::FontId::proportional(13.0);
-        painter.line_segment([start, end], egui::Stroke::new(1.0, colour));
+        let painter = grips::handle_painter(ui, rect);
+        let colour = grips::dimension_colour(ui);
+        let font = grips::dimension_font();
+        grips::dimension_line(&painter, start, end, colour);
 
         let middle = egui::pos2((start.x + end.x) / 2.0, (start.y + end.y) / 2.0);
         let mut labels = vec![Label {
@@ -124,11 +124,12 @@ impl Curva {
         // The thickness is not typed: a wall that follows a style takes it from the style. A click
         // on it brings Properties forward, where the style is chosen.
         if let Some(thickness) = thickness {
-            let galley = painter.text(
+            let galley = grips::dimension_text(
+                &painter,
                 end + egui::vec2(0.0, 8.0),
                 egui::Align2::LEFT_TOP,
-                format!("Thickness {thickness:.0} mm"),
-                font.clone(),
+                &format!("Thickness {thickness:.0} mm"),
+                &font,
                 colour,
             );
             let id = ui.scope_id().with(("wall thickness", wall_id));
@@ -179,8 +180,9 @@ impl Curva {
             self.typed_dimension(ui, label.at, label.anchor);
             return;
         }
-        let painter = ui.painter_at(rect);
-        let galley = painter.text(label.at, label.anchor, &label.text, font.clone(), colour);
+        let painter = grips::handle_painter(ui, rect);
+        let galley =
+            grips::dimension_text(&painter, label.at, label.anchor, &label.text, font, colour);
         let id = ui
             .id()
             .with(("wall dimension", wall, label.kind == DimKind::Length));
