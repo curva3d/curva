@@ -19,6 +19,8 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         hidden_layers: None,
         sun: None,
         locked: false,
+        folder: None,
+        scale: None,
     }
 }
 
