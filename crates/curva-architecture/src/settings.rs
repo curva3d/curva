@@ -24,6 +24,9 @@ pub fn current_parameters(opo_type: &str) -> Vec<Parameter> {
 /// The parameters of a built-in type, in OPO's order. Empty for any other type.
 #[must_use]
 pub fn parameters(opo_type: &str) -> Vec<Parameter> {
+    if crate::furniture::is_furniture(opo_type) {
+        return crate::furniture::parameters_of(opo_type);
+    }
     let loaded = match opo_type {
         WALL_TYPE => wall_type(),
         SLAB_TYPE => slab_type(),
