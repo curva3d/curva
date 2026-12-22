@@ -25,15 +25,44 @@ pub const ROOF_TYPE: &str = "IfcRoof";
 /// starting slope is 30.
 pub const DEFAULT_SLOPE: f64 = 32.66;
 
-/// The library's pitched roof (class template `IfcRoof`, CC0-1.0), built in.
+/// The least and most slope, in degrees, that OPO's roof takes: the limits of its `slope` input in
+/// the asset (`assets/RoofPitched/object.ifcx`).
+pub const MIN_SLOPE: f64 = 1.0;
+/// See [`MIN_SLOPE`].
+pub const MAX_SLOPE: f64 = 80.0;
+
+/// The style a new roof uses when the document holds no roof style of its own: its layers are the
+/// template's.
+pub const DEFAULT_STYLE: &str = "Default";
+
+/// The library's pitched roof (class template `IfcRoof`, CC0-1.0), built in: version 0.3.0, which
+/// takes no edge list. Roofs keep it until they are given an edge slope.
 const ROOF_OBJECT: &[u8] = include_bytes!("../assets/RoofPitched/object.ifcx");
 
 /// The folder the built-in roof is cached in, and the name it goes by.
 const ROOF_NAME: &str = "RoofPitched";
 
-/// The built-in roof, loaded once.
-pub(crate) fn roof_type() -> Result<&'static (Library, Object), WallError> {
+/// `roof-pitched` 0.13.1, which takes an edge list (`edge_slopes`), built in beside 0.3.0.
+const ROOF_OBJECT_013: &[u8] = include_bytes!("../assets/roof-pitched-0.13.1/object.ifcx");
+
+/// The folder the 0.13.1 roof is cached in.
+const ROOF_NAME_013: &str = "RoofPitched0131";
+
+/// The settings key that names the object version a roof was made with. Not an OPO setting: it is
+/// taken out before the roof is evaluated.
+pub const OBJECT_KEY: &str = "object_version";
+
+/// The version a roof takes once it has an edge slope.
+pub const EDGE_VERSION: &str = "0.13.1";
+
+/// The built-in roof a roof's settings name, loaded once per version: 0.3.0 unless the roof was
+/// given an edge slope.
+pub(crate) fn roof_type(values: &Values) -> Result<&'static (Library, Object), WallError> {
     static ROOF: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    static ROOF_013: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    if values.get(OBJECT_KEY).and_then(Value::as_str) == Some(EDGE_VERSION) {
+        return cached(&ROOF_013, || built_in(ROOF_NAME_013, ROOF_OBJECT_013));
+    }
     cached(&ROOF, || built_in(ROOF_NAME, ROOF_OBJECT))
 }
 
@@ -123,7 +152,7 @@ fn evaluate(
     {
         return Err(WallError("an L-shaped roof is a hip".to_owned()));
     }
-    let (library, roof) = roof_type()?;
+    let (library, roof) = roof_type(values)?;
     let frame = Frame::of(outline);
     let metres = |p: Point| {
         let q = frame.local(p);
@@ -139,7 +168,9 @@ fn evaluate(
         .map(|ring| Value::Array(ring.iter().map(|&p| metres(p)).collect()))
         .collect();
     inputs.insert("holes".to_owned(), Value::Array(holes));
-    roof.evaluate(library, values, &inputs, None)
+    let mut settings = values.clone();
+    settings.remove(OBJECT_KEY);
+    roof.evaluate(library, &settings, &inputs, None)
         .map_err(failed)
 }
 
@@ -587,10 +618,12 @@ pub fn edge_slope(
                 set_edge_slope(values, end, 90.0);
             }
             set_edge_slope(values, edge, angle);
+            values.insert(OBJECT_KEY.to_owned(), json!(EDGE_VERSION));
             Ok(())
         }
         _ => {
             set_edge_slope(values, edge, angle);
+            values.insert(OBJECT_KEY.to_owned(), json!(EDGE_VERSION));
             Ok(())
         }
     }
@@ -652,3 +685,7 @@ mod edge_rule_tests {
         assert!(v.get("edge_slopes").is_none(), "nothing written");
     }
 }
+
+#[cfg(test)]
+#[path = "roofs_volume_tests.rs"]
+mod roofs_volume_tests;
