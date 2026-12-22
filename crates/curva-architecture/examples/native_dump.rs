@@ -29,7 +29,7 @@ fn main() {
     let moved = u.translated([500.0, 0.0, 0.0]);
     let curves: Vec<Curve> = Vec::new();
     let _ = curves;
-    let all = vec![a, b, u, d, e, moved];
+    let all = [a, b, u, d, e, moved];
     let text: Vec<String> = all
         .iter()
         .map(|body| serde_json::to_string(body).expect("serialises"))
