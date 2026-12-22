@@ -1,0 +1,91 @@
+# On-screen interaction: where each section is
+
+Index of every section in `parity/` about how objects are handled on screen: insert dialogs, properties panels, control points and arrows, right-click menus, previews and toolbars. Each line gives the section, its file and the number of lines marked done, differs, missing, waits on OPO and not built. Read the section itself for the detail.
+
+- # Parity: toolbars and menu (`00-toolbar-and-menu.md`): done 1, differs 1, missing 1, waits on OPO 1, not built 0
+- ## How the toolbars work (`00-toolbar-and-menu.md`): done 6, differs 1, missing 0, waits on OPO 0, not built 0
+- ### Row of the wall button (`00-toolbar-and-menu.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the curtain wall button (`00-toolbar-and-menu.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the beam button (`00-toolbar-and-menu.md`): done 2, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the column button (`00-toolbar-and-menu.md`): done 2, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the stair button (`00-toolbar-and-menu.md`): done 2, differs 0, missing 1, waits on OPO 0, not built 0
+- ### Row of the railing button (`00-toolbar-and-menu.md`): done 2, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the slab button (`00-toolbar-and-menu.md`): done 6, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the roof button (`00-toolbar-and-menu.md`): done 0, differs 0, missing 7, waits on OPO 0, not built 0
+- ### Row of the space button (`00-toolbar-and-menu.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the guide button (`00-toolbar-and-menu.md`): done 3, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Row of the select button (`00-toolbar-and-menu.md`): done 23, differs 0, missing 1, waits on OPO 0, not built 0
+- ## Menu bar (`00-toolbar-and-menu.md`): done 23, differs 3, missing 1, waits on OPO 0, not built 0
+- ## Rhino's own menus (`00-toolbar-and-menu.md`): done 1, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`01-walls.md`): done 6, differs 4, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`01-walls.md`): done 6, differs 0, missing 0, waits on OPO 0, not built 0
+- ### Wall joint button (`01-walls.md`): done 0, differs 2, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`01-walls.md`): done 7, differs 0, missing 0, waits on OPO 1, not built 0
+- ## Commands and buttons (`02-doors.md`): done 3, differs 1, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`02-doors.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
+- ### Handle (`02-doors.md`): done 5, differs 0, missing 3, waits on OPO 0, not built 0
+- ## Control points and arrows (`02-doors.md`): done 3, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`03-windows.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`03-windows.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
+- ### Handle (`03-windows.md`): done 2, differs 0, missing 1, waits on OPO 0, not built 0
+- ## Control points and arrows (`03-windows.md`): done 3, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`04-openings.md`): done 3, differs 1, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`04-openings.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`04-openings.md`): done 7, differs 3, missing 5, waits on OPO 0, not built 0
+- ## Control points and arrows (`04-openings.md`): done 1, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`05-levels.md`): done 4, differs 0, missing 1, waits on OPO 0, not built 0
+- ### Right-click menu of the list (`05-levels.md`): done 0, differs 2, missing 4, waits on OPO 0, not built 0
+- ## Commands and buttons (`06-sections-and-drawings.md`): done 4, differs 3, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`06-sections-and-drawings.md`): done 0, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`06-sections-and-drawings.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
+- ## Control points and arrows (`06-sections-and-drawings.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`06-sections-and-drawings.md`): done 6, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points (`06-sections-and-drawings.md`): done 2, differs 0, missing 2, waits on OPO 0, not built 0
+- ## Commands and buttons (`07-slabs.md`): done 8, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`07-slabs.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`07-slabs.md`): done 4, differs 0, missing 0, waits on OPO 1, not built 0
+- # Commands and buttons (`08-common.md`): done 10, differs 3, missing 0, waits on OPO 2, not built 0
+- # The insert dialog (`08-common.md`): done 9, differs 0, missing 0, waits on OPO 0, not built 0
+- # The object properties dialog (`08-common.md`): done 0, differs 4, missing 0, waits on OPO 0, not built 0
+- # The properties panel (`08-common.md`): done 10, differs 2, missing 0, waits on OPO 1, not built 0
+- # Control points and arrows (`08-common.md`): done 2, differs 0, missing 0, waits on OPO 0, not built 1
+- ## Commands and buttons (`09-columns.md`): done 9, differs 1, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`09-columns.md`): done 6, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`09-columns.md`): done 18, differs 2, missing 3, waits on OPO 1, not built 0
+- ## Control points and arrows (`09-columns.md`): done 3, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`10-beams.md`): done 7, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`10-beams.md`): done 6, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`10-beams.md`): done 18, differs 3, missing 2, waits on OPO 6, not built 0
+- ## Control points and arrows (`10-beams.md`): done 3, differs 1, missing 0, waits on OPO 1, not built 0
+- ## Commands and buttons (`11-stairs.md`): done 7, differs 2, missing 1, waits on OPO 0, not built 0
+- ## The insert dialog (`11-stairs.md`): done 6, differs 1, missing 1, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`11-stairs.md`): done 19, differs 2, missing 2, waits on OPO 2, not built 0
+- ## Control points and arrows (`11-stairs.md`): done 2, differs 1, missing 0, waits on OPO 1, not built 0
+- ## Commands and buttons (`12-railings.md`): done 6, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`12-railings.md`): done 6, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`12-railings.md`): done 18, differs 1, missing 0, waits on OPO 1, not built 0
+- ## Control points and arrows (`12-railings.md`): done 2, differs 1, missing 0, waits on OPO 1, not built 0
+- ## Commands and buttons (`13-curtain-walls.md`): done 6, differs 2, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`13-curtain-walls.md`): done 6, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`13-curtain-walls.md`): done 17, differs 1, missing 0, waits on OPO 1, not built 0
+- ## Control points and arrows (`13-curtain-walls.md`): done 5, differs 1, missing 1, waits on OPO 1, not built 0
+- ## Commands and buttons (`14-roofs.md`): done 0, differs 0, missing 6, waits on OPO 1, not built 0
+- ## The insert dialog (`14-roofs.md`): done 0, differs 0, missing 4, waits on OPO 1, not built 0
+- ## Control points and arrows (`14-roofs.md`): done 0, differs 0, missing 1, waits on OPO 5, not built 0
+- ## Commands and buttons (`15-spaces.md`): done 9, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`15-spaces.md`): done 2, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`15-spaces.md`): done 10, differs 0, missing 0, waits on OPO 1, not built 0
+- ## Control points and arrows (`15-spaces.md`): done 3, differs 2, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`16-tags.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`16-tags.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`16-tags.md`): done 10, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`16-tags.md`): done 2, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`17-tables.md`): done 8, differs 0, missing 0, waits on OPO 0, not built 0
+- ## The insert dialog (`17-tables.md`): done 0, differs 1, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`17-tables.md`): done 3, differs 2, missing 0, waits on OPO 0, not built 0
+- ### Columns (property fields) (`17-tables.md`): done 8, differs 0, missing 0, waits on OPO 1, not built 0
+- ## Control points and arrows (`17-tables.md`): done 1, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Commands and buttons (`18-guides.md`): done 7, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Settings in the properties panel (`18-guides.md`): done 10, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`18-guides.md`): done 4, differs 1, missing 1, waits on OPO 0, not built 0
+- ### Constraints: the page in the Properties panel (`18-guides.md`): done 5, differs 0, missing 0, waits on OPO 0, not built 0
