@@ -6,6 +6,7 @@
 
 use crate::Message;
 use crate::commands::arguments::*;
+use crate::recipe::Value;
 use crate::recipe::{Context, Made, Recipe, StepDef};
 use curva_document::Shape;
 use curva_kernel::{Body, Curve, Point, cross, dot, sub, unit};
@@ -27,95 +28,120 @@ fn frame(cx: &Context<'_>, start: Point, end: Point) -> Option<(Point, Point)> {
 impl Recipe for CutPlane {
     const NAME: &'static str = "cutplane";
 
+    /// Objects, then a start and an end for each plane; after the first plane, Rhino asks for
+    /// another start, which Enter ends. The list runs to the step asked next (see `Recipe::steps`).
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.cutplane.objects").offering(&[])];
-        if !cx.values.is_empty() {
-            steps.push(StepDef::point("prompt.cutplane.start"));
-        }
-        if cx.values.len() >= 2 {
-            steps.push(StepDef::point("prompt.cutplane.end"));
-        }
-        steps
+        let ended = cx.values.last() == Some(&Value::Empty);
+        let count = if ended {
+            cx.values.len()
+        } else {
+            cx.values.len() + 1
+        };
+        (0..count)
+            .map(|index| match index {
+                0 => StepDef::objects("prompt.cutplane.objects").offering(&[]),
+                1 => StepDef::point("prompt.cutplane.start"),
+                2 => StepDef::point("prompt.cutplane.end"),
+                i if i % 2 == 1 => StepDef::point("prompt.cutplane.start").optional(),
+                _ => StepDef::point("prompt.cutplane.end"),
+            })
+            .collect()
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if let (Some(start), Some(end)) = (point(cx, 1), point(cx, 2))
-            && frame(cx, start, end).is_none()
-        {
-            return Err(Message::new("error.cutplane_line"));
+        for (start, end) in pairs(cx) {
+            if frame(cx, start, end).is_none() {
+                return Err(Message::new("error.cutplane_line"));
+            }
         }
         Ok(())
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (Some(start), Some(end)) = (point(cx, 1), point(cx, 2)) else {
-            return Ok(Made::default());
-        };
-        let Some((along, up)) = frame(cx, start, end) else {
-            return Err(Message::new("error.cutplane_line"));
-        };
-        // The extent of the selected objects, in the plane's own axes from the line's start.
-        let mut corners = Vec::new();
-        for object in &cx.doc.state().objects {
-            if !objects(cx, 0).contains(&object.id) {
+        let mut made = Made::default();
+        for (start, end) in pairs(cx) {
+            let Some((along, up)) = frame(cx, start, end) else {
+                return Err(Message::new("error.cutplane_line"));
+            };
+            let Some(outline) = outline(cx, start, along, up) else {
+                // Nothing selected reaches this plane, or it lies flat in the construction plane.
+                made.guides
+                    .push(Curve::polyline(vec![start, end], false).map_err(|e| failed(&e))?);
                 continue;
-            }
-            if let Some((lo, hi)) = object.shape.bounds() {
-                for c in [0, 1, 2, 3, 4, 5, 6, 7] {
-                    let pick = |axis: usize, bound: &Point| {
-                        if c >> axis & 1 == 1 {
-                            hi[axis]
-                        } else {
-                            bound[axis]
-                        }
-                    };
-                    corners.push([pick(0, &lo), pick(1, &lo), pick(2, &lo)]);
-                }
-            }
+            };
+            let rectangle = Curve::polyline(outline, true).map_err(|e| failed(&e))?;
+            let sheet = Body::planar(std::slice::from_ref(&rectangle)).map_err(|e| failed(&e))?;
+            made.add.push(Shape::Body(sheet));
+            made.guides.push(rectangle);
         }
-        if corners.is_empty() {
-            return Ok(Made::default());
-        }
-        let (mut s0, mut s1, mut t0, mut t1) = (
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        );
-        for c in &corners {
-            let rel = sub(*c, start);
-            let (s, t) = (dot(rel, along), dot(rel, up));
-            s0 = s0.min(s);
-            s1 = s1.max(s);
-            t0 = t0.min(t);
-            t1 = t1.max(t);
-        }
-        let at = |s: f64, t: f64| -> Point {
-            [
-                start[0] + along[0] * s + up[0] * t,
-                start[1] + along[1] * s + up[1] * t,
-                start[2] + along[2] * s + up[2] * t,
-            ]
-        };
-        let outline = vec![at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)];
-        let rectangle = Curve::polyline(outline, true).map_err(|e| failed(&e))?;
-        // Objects lying flat in the construction plane leave no height for a plane to cover.
-        if t1 - t0 <= 1e-9 || s1 - s0 <= 1e-9 {
-            return Ok(Made {
-                guides: vec![rectangle],
-                message: Some(Message::new("error.cutplane_empty")),
-                ..Made::default()
-            });
-        }
-        let sheet = Body::planar(std::slice::from_ref(&rectangle)).map_err(|e| failed(&e))?;
-        Ok(Made {
-            add: vec![Shape::Body(sheet)],
-            // The outline shows while the plane is drawn, as its edges do in Rhino.
-            guides: vec![rectangle],
-            message: Some(Message::new("done.cutplane")),
-            ..Made::default()
-        })
+        made.message = Some(Message::with(
+            "done.cutplane",
+            vec![made.add.len().to_string()],
+        ));
+        Ok(made)
     }
+}
+
+/// The start and end pairs answered so far, after the objects.
+fn pairs(cx: &Context<'_>) -> Vec<(Point, Point)> {
+    cx.values[1..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| Some((pair[0].point()?, pair[1].point()?)))
+        .collect()
+}
+
+/// The corners of the plane through `start` along `along` and `up`, covering the selected objects'
+/// extent in those two directions; `None` when they leave no area to cover.
+fn outline(cx: &Context<'_>, start: Point, along: Point, up: Point) -> Option<Vec<Point>> {
+    let ids = objects(cx, 0);
+    let mut corners = Vec::new();
+    for object in &cx.doc.state().objects {
+        if !ids.contains(&object.id) {
+            continue;
+        }
+        if let Some((lo, hi)) = object.shape.bounds() {
+            for c in 0..8 {
+                let pick = |axis: usize, bound: &Point| {
+                    if c >> axis & 1 == 1 {
+                        hi[axis]
+                    } else {
+                        bound[axis]
+                    }
+                };
+                corners.push([pick(0, &lo), pick(1, &lo), pick(2, &lo)]);
+            }
+        }
+    }
+    if corners.is_empty() {
+        return None;
+    }
+    let (mut s0, mut s1, mut t0, mut t1) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for c in &corners {
+        let rel = sub(*c, start);
+        let (s, t) = (dot(rel, along), dot(rel, up));
+        s0 = s0.min(s);
+        s1 = s1.max(s);
+        t0 = t0.min(t);
+        t1 = t1.max(t);
+    }
+    if t1 - t0 <= 1e-9 || s1 - s0 <= 1e-9 {
+        return None;
+    }
+    let at = |s: f64, t: f64| -> Point {
+        [
+            start[0] + along[0] * s + up[0] * t,
+            start[1] + along[1] * s + up[1] * t,
+            start[2] + along[2] * s + up[2] * t,
+        ]
+    };
+    Some(vec![at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)])
 }
 
 #[cfg(test)]
@@ -131,7 +157,7 @@ mod tests {
         let mut doc = Document::default();
         let box_id = doc.add_body(Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap());
         doc.select(&[box_id]);
-        run(&mut doc, &["cutplane", "0,0.5,0", "1,0.5,0"]);
+        run(&mut doc, &["cutplane", "0,0.5,0", "1,0.5,0", ""]);
         let sheet = doc.state().objects.last().unwrap().shape.body().unwrap();
         let (lo, hi) = sheet.bounds().unwrap();
         assert!(
@@ -140,6 +166,23 @@ mod tests {
         );
         assert!((hi[0] - lo[0] - 1.0).abs() < 1e-9 && (hi[2] - lo[2] - 1.0).abs() < 1e-9);
         assert!((sheet.area().unwrap() - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn planes_repeat_until_enter() {
+        // Rhino repeats the start prompt after each plane (#846): two lines, then Enter, make two
+        // planes, each covering the box.
+        let mut doc = Document::default();
+        let box_id = doc.add_body(Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap());
+        doc.select(&[box_id]);
+        run(
+            &mut doc,
+            &["cutplane", "0,0.5,0", "1,0.5,0", "0,0.25,0", "1,0.25,0", ""],
+        );
+        assert_eq!(doc.state().objects.len(), 3);
+        for sheet in &doc.state().objects[1..] {
+            assert!((sheet.shape.body().unwrap().area().unwrap() - 1.0).abs() < 1e-9);
+        }
     }
 
     #[test]
