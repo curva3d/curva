@@ -146,6 +146,15 @@ impl Curva {
         if ui.button(new_view).clicked() {
             self.new_view();
         }
+        self.new_plan_controls(ui);
+        let new_section = self.text.render(&Message::new("ui.views.new_section"));
+        if ui.button(new_section).clicked() {
+            self.start_section_line();
+        }
+        let new_elevation = self.text.render(&Message::new("ui.views.new_elevation"));
+        if ui.button(new_elevation).clicked() {
+            self.start_section_line();
+        }
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.new_folder();
@@ -662,6 +671,60 @@ pub(crate) struct ViewsUi {
     renaming: Option<(String, String)>,
     /// The placed view whose delete is waiting for an answer.
     asked_delete: Option<String>,
+    /// The level a new plan is made for, when one is picked; the first level otherwise.
+    plan_level: Option<u64>,
     /// The row last clicked, and when, to tell a slow second click (which renames) from a double-click.
     last_click: Option<(String, f64)>,
+}
+
+impl Curva {
+    /// The level picker and New plan: a plan of the picked level (the first one, by default), at
+    /// the level's height, linked to its cut, as the Viewpoints rows make them (spec §2.2).
+    fn new_plan_controls(&mut self, ui: &mut egui::Ui) {
+        let levels: Vec<(u64, String)> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| (level.id, level.name.clone()))
+            .collect();
+        let Some(first) = levels.first().map(|(id, _)| *id) else {
+            return;
+        };
+        let chosen = self
+            .frames
+            .views_ui
+            .plan_level
+            .filter(|id| levels.iter().any(|(level, _)| level == id))
+            .unwrap_or(first);
+        let shown = levels
+            .iter()
+            .find(|(id, _)| *id == chosen)
+            .map(|(_, name)| name.clone())
+            .unwrap_or_default();
+        egui::ComboBox::from_id_salt("new plan level")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for (id, name) in &levels {
+                    if ui.selectable_label(*id == chosen, name).clicked() {
+                        self.frames.views_ui.plan_level = Some(*id);
+                    }
+                }
+            });
+        let label = self.text.render(&Message::new("ui.views.new_plan"));
+        if ui.button(label).clicked() {
+            let before = self.doc.state().clone();
+            if self.doc.make_view_from_level(chosen).is_some() {
+                self.doc.record_change(before);
+            }
+        }
+    }
+
+    /// Starts the SectionLine command in the pane the pointer is on: drawing the line makes its
+    /// view and links it, as Viewpoints do for an existing line.
+    fn start_section_line(&mut self) {
+        self.processor
+            .submit_at(&mut self.doc, "SectionLine", self.last_aim);
+    }
 }
