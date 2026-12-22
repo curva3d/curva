@@ -48,7 +48,11 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::point_or_number("prompt.door.place").offering(&[WIDTH, HEIGHT, HINGE, OPENS])]
+        vec![
+            StepDef::point_or_number("prompt.door.place")
+                .offering(&[WIDTH, HEIGHT, HINGE, OPENS])
+                .panel(crate::Panel::OpeningInsert),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

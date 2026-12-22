@@ -13,7 +13,7 @@ pub(crate) struct OpeningRows {
     /// The hinge side and its label, when the opening has a hinge to set.
     pub hinge: Option<(bool, String)>,
     /// Whether the swing is flipped, and its label.
-    pub swing: (bool, String),
+    pub swing: Option<(bool, String)>,
 }
 
 /// A change the opening rows report.
@@ -35,7 +35,7 @@ pub(crate) fn draw_opening_rows(
     let mut height = rows.height_mm;
     let mut sill = rows.sill_mm.unwrap_or(0.0);
     let mut hinge = rows.hinge.as_ref().map_or(false, |(on, _)| *on);
-    let mut swing = rows.swing.0;
+    let mut swing = rows.swing.as_ref().map_or(false, |(on, _)| *on);
     let (mut width_changed, mut height_changed, mut sill_changed) = (false, false, false);
     let (mut hinge_changed, mut swing_changed) = (false, false);
 
@@ -72,9 +72,11 @@ pub(crate) fn draw_opening_rows(
             ui.end_row();
         }
 
-        ui.label("Swing");
-        swing_changed = crate::ui_kit::toggle(ui, &mut swing, rows.swing.1.as_str()).changed();
-        ui.end_row();
+        if let Some((_, label)) = &rows.swing {
+            ui.label("Swing");
+            swing_changed = crate::ui_kit::toggle(ui, &mut swing, label.as_str()).changed();
+            ui.end_row();
+        }
     });
 
     let mut edits = Vec::new();

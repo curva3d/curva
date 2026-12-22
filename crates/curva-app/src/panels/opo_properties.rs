@@ -340,7 +340,7 @@ impl Curva {
             height_mm: crate::opening_dimensions::height_mm(&self.doc, opo).unwrap_or(0.0),
             sill_mm: is_window.then(|| crate::opening_dimensions::sill_mm(opo).unwrap_or(0.0)),
             hinge: (!is_window).then(|| (host.hinge_flipped, hinge_right.clone())),
-            swing: (host.swing_flipped, swing.clone()),
+            swing: Some((host.swing_flipped, swing.clone())),
         };
         let salt = ui.make_persistent_id(("selected opening rows", id));
         for edit in draw_opening_rows(ui, salt, &rows) {
@@ -838,5 +838,33 @@ mod selected_wall_tests {
         assert!(set_wall_base_offset(&mut doc, id, 250.0));
         let stored = doc.opo_object(id).expect("a wall").values["base_offset"].as_f64();
         assert_eq!(stored, Some(0.25));
+    }
+}
+
+#[cfg(test)]
+mod opening_row_tests {
+    use super::*;
+
+    #[test]
+    fn a_window_and_a_door_list_each_size_once_and_the_rows_do_not_repeat_it() {
+        for (kind, sizes) in [
+            (WINDOW_TYPE, &["width", "height", "sill_height"][..]),
+            (
+                curva_architecture::doors::DOOR_TYPE,
+                &["nominal_width", "nominal_height"][..],
+            ),
+        ] {
+            let names: Vec<String> = parameters(kind).into_iter().map(|p| p.name).collect();
+            let generic: Vec<&String> = names
+                .iter()
+                .filter(|n| !OPENING_ROW_PARAMETERS.contains(&n.as_str()))
+                .collect();
+            for size in sizes {
+                let listed = names.iter().filter(|n| n.as_str() == size).count();
+                let shown_again = generic.iter().filter(|n| n.as_str() == size).count();
+                assert!(listed <= 1, "{kind}: {size} is listed {listed} times");
+                assert_eq!(shown_again, 0, "{kind}: {size} is also a generic row");
+            }
+        }
     }
 }

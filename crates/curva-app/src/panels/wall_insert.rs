@@ -4,6 +4,7 @@
 //! Properties comes to the front, and the tab that was showing comes back when the command ends
 //! or is cancelled.
 
+use super::opening_rows::{OpeningEdit, OpeningRows, draw_opening_rows};
 use super::opo_properties::{FlipRow, WallEdit, WallRows, draw_wall_rows};
 use crate::layout::Piece;
 use crate::*;
@@ -31,9 +32,12 @@ struct Row {
 impl Curva {
     /// Whether the wall command is asking for its points now.
     pub(crate) fn wall_command_asking(&self) -> bool {
-        self.processor
-            .current_request()
-            .is_some_and(|r| r.panel == Some(curva_commands::Panel::WallInsert))
+        self.processor.current_request().is_some_and(|r| {
+            matches!(
+                r.panel,
+                Some(curva_commands::Panel::WallInsert | curva_commands::Panel::OpeningInsert)
+            )
+        })
     }
 
     /// Brings Properties to the front while the wall command asks for its points, and puts the
@@ -283,5 +287,97 @@ fn wall_thickness_mm(style: &str) -> String {
     match wall_type_layers(style) {
         Some(layers) => format!("{:.0} mm", total_thickness(&layers) * 1000.0),
         None => "—".to_owned(),
+    }
+}
+
+impl Curva {
+    /// The door or window command's rows, while it asks for its place: width, height, a window's
+    /// sill, a door's hinge, then Opens, Panels and Flip. Each change is typed to the command as
+    /// its option and value. Opens is the command's own choice; the stored swing depends on the
+    /// side the pointer is on at placement, so it is not shown as the placed door's swing.
+    pub(crate) fn opening_insert_section(&mut self, ui: &mut egui::Ui) {
+        let options: Vec<(String, String)> = self
+            .processor
+            .options()
+            .into_iter()
+            .filter(|(name, _)| *name != "Undo")
+            .map(|(name, value)| {
+                let value = value
+                    .split_once('=')
+                    .map_or(value.as_str(), |(_, v)| v)
+                    .to_owned();
+                (name.to_owned(), value)
+            })
+            .collect();
+        let value = |option: &str| {
+            options
+                .iter()
+                .find(|(name, _)| name == option)
+                .map(|(_, v)| v.clone())
+        };
+        let length = |option: &str| value(option).and_then(|v| v.parse().ok());
+        let shared = OpeningRows {
+            width_mm: length("Width").unwrap_or(0.0),
+            height_mm: length("Height").unwrap_or(0.0),
+            sill_mm: value("Sill").map(|_| length("Sill").unwrap_or(0.0)),
+            hinge: value("Hinge").map(|v| (v == "Right", "Hinge right".to_owned())),
+            swing: None,
+        };
+        let mut answers: Vec<String> = Vec::new();
+        let salt = ui.make_persistent_id("opening insert rows");
+        for edit in draw_opening_rows(ui, salt, &shared) {
+            match edit {
+                OpeningEdit::Width(mm) => answers.push(format!("Width={mm}")),
+                OpeningEdit::Height(mm) => answers.push(format!("Height={mm}")),
+                OpeningEdit::Sill(mm) => answers.push(format!("Sill={mm}")),
+                OpeningEdit::HingeRight(on) => {
+                    answers.push(format!("Hinge={}", if on { "Right" } else { "Left" }));
+                }
+                OpeningEdit::SwingFlipped(_) => {}
+            }
+        }
+        let rest: Vec<(String, String)> = options
+            .iter()
+            .filter(|(name, _)| !matches!(name.as_str(), "Width" | "Height" | "Sill" | "Hinge"))
+            .cloned()
+            .collect();
+        egui::Grid::new("opening insert options").show(ui, |ui| {
+            for (name, value) in rest {
+                ui.label(name.as_str());
+                match name.as_str() {
+                    "Opens" => {
+                        let mut inside = value == "In";
+                        let text = if inside { "In" } else { "Out" };
+                        if crate::ui_kit::toggle(ui, &mut inside, text).changed() {
+                            let word = if inside { "In" } else { "Out" };
+                            answers.push(format!("Opens={word}"));
+                        }
+                    }
+                    "Flip" => {
+                        let mut on = value == "Yes";
+                        let text = if on { "On" } else { "Off" };
+                        if crate::ui_kit::toggle(ui, &mut on, text).changed() {
+                            answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
+                        }
+                    }
+                    "Panels" => {
+                        let mut panels: f64 = value.parse().unwrap_or(1.0);
+                        let drag = egui::DragValue::new(&mut panels)
+                            .range(1.0..=3.0)
+                            .fixed_decimals(0);
+                        if ui.add(drag).changed() {
+                            answers.push(format!("Panels={}", panels as u32));
+                        }
+                    }
+                    _ => {
+                        ui.label(value.as_str());
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        for answer in answers {
+            self.processor.submit_at(&mut self.doc, &answer, None);
+        }
     }
 }

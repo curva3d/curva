@@ -135,6 +135,9 @@ pub enum Panel {
     /// The wall insert panel, shown while the wall command asks for its points. It does not
     /// answer the step; the points do, and the options it shows are the command's own.
     WallInsert,
+    /// The door and window panel, shown while the door or window command asks for its place. It
+    /// does not answer the step; the place does, and the options it shows are the command's own.
+    OpeningInsert,
 }
 
 /// A kind of file, as a file dialog lists it: the key of its name in `locales/en.txt`, and its
