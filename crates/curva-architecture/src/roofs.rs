@@ -489,3 +489,146 @@ mod edge_slope_tests {
         assert_eq!(v["edge_slopes"], json!([[3, 90.0], [1, 40.0]]));
     }
 }
+
+/// The gable ends of a gable roof on an axis-aligned rectangle, as edge numbers counted from 1
+/// (edge n runs from point n to point n + 1, the last back to point 1). The ridge runs along `along`
+/// (`x`, `y`, or `auto` for the longer side, as the object takes it), and the gable ends are the
+/// edges at a right angle to it. `None` when the outline is not an axis-aligned rectangle.
+#[must_use]
+pub fn gable_ends(boundary: &[Point], along: &str) -> Option<Vec<u64>> {
+    if boundary.len() != 4 {
+        return None;
+    }
+    let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
+    let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
+    for p in boundary {
+        min_x = min_x.min(p[0]);
+        max_x = max_x.max(p[0]);
+        min_y = min_y.min(p[1]);
+        max_y = max_y.max(p[1]);
+    }
+    let along_x = match along {
+        "x" => true,
+        "y" => false,
+        _ => max_x - min_x >= max_y - min_y,
+    };
+    let mut ends = Vec::new();
+    for n in 0..4 {
+        let (a, b) = (boundary[n], boundary[(n + 1) % 4]);
+        let vertical = (a[0] - b[0]).abs() < 1e-9;
+        let horizontal = (a[1] - b[1]).abs() < 1e-9;
+        if !vertical && !horizontal {
+            return None;
+        }
+        if (along_x && vertical) || (!along_x && horizontal) {
+            ends.push(n as u64 + 1);
+        }
+    }
+    Some(ends)
+}
+
+/// Gives boundary edge `edge` its own slope of `angle` degrees, 90 for a gable end, so only that
+/// edge changes. A gable's two gable ends are written into the list first, so giving one side
+/// another slope keeps the gables. A hip roof needs nothing more. A shed roof, and a roof set by
+/// its ridge height, are refused for now.
+///
+/// # Errors
+///
+/// When the roof is a shed, when it is set by its ridge height, or when it is a gable on an outline
+/// that is not an axis-aligned rectangle.
+pub fn edge_slope(
+    values: &mut Values,
+    boundary: &[Point],
+    edge: u64,
+    angle: f64,
+) -> Result<(), &'static str> {
+    if values.get("slope_mode").and_then(Value::as_str) == Some("height") {
+        return Err("This roof is set by its ridge height: set its slope first.");
+    }
+    let form = values
+        .get("form")
+        .and_then(Value::as_str)
+        .unwrap_or("gable")
+        .to_owned();
+    match form.as_str() {
+        "shed" => Err("A shed roof cannot give one edge its own slope yet."),
+        "gable" => {
+            let along = values
+                .get("ridge_along")
+                .and_then(Value::as_str)
+                .unwrap_or("auto")
+                .to_owned();
+            let Some(ends) = gable_ends(boundary, &along) else {
+                return Err(
+                    "A gable roof needs an axis-aligned rectangle to give one edge its own slope.",
+                );
+            };
+            for end in ends.into_iter().filter(|end| *end != edge) {
+                set_edge_slope(values, end, 90.0);
+            }
+            set_edge_slope(values, edge, angle);
+            Ok(())
+        }
+        _ => {
+            set_edge_slope(values, edge, angle);
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod edge_rule_tests {
+    use super::{edge_slope, gable_ends, values};
+    use serde_json::json;
+
+    const RECT: [[f64; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [10.0, 0.0, 0.0],
+        [10.0, 6.0, 0.0],
+        [0.0, 6.0, 0.0],
+    ];
+
+    #[test]
+    fn a_gable_on_the_longer_side_has_its_ends_on_the_short_sides() {
+        assert_eq!(gable_ends(&RECT, "auto"), Some(vec![2, 4]));
+        assert_eq!(gable_ends(&RECT, "x"), Some(vec![2, 4]));
+        assert_eq!(gable_ends(&RECT, "y"), Some(vec![1, 3]));
+    }
+
+    #[test]
+    fn a_skew_outline_has_no_gable_ends() {
+        let skew = [
+            [0.0, 0.0, 0.0],
+            [10.0, 1.0, 0.0],
+            [10.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ];
+        assert_eq!(gable_ends(&skew, "auto"), None);
+    }
+
+    #[test]
+    fn a_gable_keeps_its_ends_when_one_side_gets_its_own_slope() {
+        let mut v = values("gable", 30.0);
+        edge_slope(&mut v, &RECT, 1, 45.0).expect("a rectangle");
+        assert_eq!(v["form"], "by_edge");
+        assert_eq!(
+            v["edge_slopes"],
+            json!([[2, 90.0], [4, 90.0], [1, 45.0]]),
+            "the ends first, then the picked side"
+        );
+    }
+
+    #[test]
+    fn a_hip_gets_only_the_picked_side() {
+        let mut v = values("hip", 30.0);
+        edge_slope(&mut v, &RECT, 3, 40.0).expect("a hip");
+        assert_eq!(v["edge_slopes"], json!([[3, 40.0]]));
+    }
+
+    #[test]
+    fn a_shed_is_refused_with_a_reason() {
+        let mut v = values("shed", 10.0);
+        assert!(edge_slope(&mut v, &RECT, 1, 30.0).is_err());
+        assert!(v.get("edge_slopes").is_none(), "nothing written");
+    }
+}
