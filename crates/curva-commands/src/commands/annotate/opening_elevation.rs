@@ -7,16 +7,16 @@
 //! solids at their real size: its frame, leaf or sashes, glass and swing show. An opening with no
 //! built solids gets a plain rectangle of its size instead. Identical openings (same type and size)
 //! share one drawing, whose text says how many. Each drawing is dimensioned (width, height, and the
-//! sill height above the floor of its level when it has one) and labelled with its tag, and each
-//! opening's tag is written in plan at its place. The drawings are kept in the model and follow
-//! their openings (see `curva_document::opening_drawing`).
+//! sill height above the floor when it has one) and labelled with its tag, and each opening's tag is
+//! written in plan at its place. The drawings are kept in the model and follow their openings (see
+//! `curva_document::opening_drawing`).
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::doors::{DOOR_TYPE, is_opening};
 use curva_document::Document;
-use curva_document::annotation::{Annotation, Dimension, DimensionKind, Text, TextAlign};
-use curva_document::opening_drawing::{self, OpeningDrawing};
+use curva_document::annotation::{Annotation, Text, TextAlign};
+use curva_document::opening_drawing::{self, GAP_MM, OpeningDrawing};
 use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
 
@@ -27,9 +27,6 @@ const NONE: &str = "error.openingelevation.none";
 
 /// The user text each elevation's tag is kept under.
 pub(crate) const TAG_KEY: &str = opening_drawing::TAG_KEY;
-
-/// The gap between two elevations in the row, in millimetres.
-const GAP_MM: f64 = 500.0;
 
 /// A door's size when it has no values of its own, in millimetres: width then height.
 const DOOR_SIZE_MM: [f64; 2] = [900.0, 2100.0];
@@ -46,11 +43,10 @@ pub struct OpeningElevation {
     start: Option<Point>,
 }
 
-/// One drawing to make: its curves, its tag, its lower left corner and size, the opening it is
-/// drawn from, the row's direction, the sill height above the floor, and how many openings it
-/// stands for (identical openings share one drawing).
+/// One drawing to make: its kind and tag, its lower left corner and size, the opening it is drawn
+/// from, the row's direction, and how many openings it stands for.
 struct Elevation {
-    curves: Vec<Curve>,
+    kind: &'static str,
     tag: String,
     origin: Point,
     width: f64,
@@ -58,18 +54,21 @@ struct Elevation {
     count: usize,
     opening: u64,
     along: [f64; 2],
-    sill: f64,
+}
+
+/// The kind of an opening, as its tag names it.
+fn kind_of(opening: &OpoObject) -> &'static str {
+    if opening.opo_type == DOOR_TYPE {
+        "Door"
+    } else {
+        "Window"
+    }
 }
 
 /// The tag an opening's elevation and its plan label carry: its type and its size.
 fn tag_of(opening: &OpoObject) -> String {
     let (width_mm, height_mm) = size_mm(opening);
-    let kind = if opening.opo_type == DOOR_TYPE {
-        "Door"
-    } else {
-        "Window"
-    };
-    format!("{kind} {width_mm:.0} x {height_mm:.0}")
+    format!("{} {width_mm:.0} x {height_mm:.0}", kind_of(opening))
 }
 
 /// The openings among `ids`, in the same order.
@@ -99,20 +98,6 @@ fn size_mm(opening: &OpoObject) -> (f64, f64) {
         value("nominal_width").unwrap_or(width),
         value("nominal_height").unwrap_or(height),
     )
-}
-
-/// The sill height of an opening above the floor of the level its wall stands on, in the model's
-/// unit; above the wall's base when the wall stands on no level. Zero for a door whose bottom is
-/// on the floor.
-fn sill_of(doc: &Document, opening: &OpoObject) -> f64 {
-    let floor = opening
-        .host
-        .as_ref()
-        .and_then(|host| doc.opo_object(host.wall))
-        .and_then(|wall| wall.level.as_ref())
-        .and_then(|on| doc.state().levels.get(on.id))
-        .map_or(0.0, |level| level.elevation);
-    opening.placement[3][2] - floor
 }
 
 /// `p` moved by `v`.
@@ -160,9 +145,8 @@ impl OpeningElevation {
                 continue;
             }
             let origin = moved(start, [ux * offset, uy * offset, 0.0]);
-            let curves = opening_drawing::drawing_curves(doc, id, origin, [ux, uy], width, height);
             out.push(Elevation {
-                curves,
+                kind: kind_of(opening),
                 tag,
                 origin,
                 width,
@@ -170,7 +154,6 @@ impl OpeningElevation {
                 count: 1,
                 opening: id,
                 along: [ux, uy],
-                sill: sill_of(doc, opening),
             });
             offset += width + GAP_MM * per_mm;
         }
@@ -180,99 +163,23 @@ impl OpeningElevation {
     fn finish(&self, doc: &mut Document, start: Point, end: Point) -> Step {
         let made = self.elevations(doc, start, end);
         let openings: usize = made.iter().map(|d| d.count).sum();
-        let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
-        let length = dx.hypot(dy);
-        let across_row = if length > 1e-9 {
-            [dx / length, dy / length, 0.0]
-        } else {
-            [1.0, 0.0, 0.0]
-        };
-        let up = [0.0, 0.0, 1.0];
-        let gap = GAP_MM / doc.state().unit.millimetres();
         let text_height = super::text::usual_height(doc);
         let style = doc.current_annotation_style();
         for drawing in made {
-            let Elevation {
-                curves,
-                tag,
-                origin,
-                width,
-                height,
-                count,
-                opening,
-                along,
-                sill,
-            } = drawing;
-            let x = across_row;
-            let ids: Vec<u64> = curves.into_iter().map(|curve| doc.add(curve)).collect();
-            for id in &ids {
-                doc.set_user_text(&[*id], TAG_KEY, tag.as_str());
-            }
-            doc.record_opening_drawing(OpeningDrawing {
-                opening,
-                origin,
-                along,
-                width,
-                height,
-                tag: tag.clone(),
-                curves: ids,
-            });
-            // Under the drawing, two text heights down; identical openings say how many.
-            let words = if count > 1 {
-                format!("{tag} ({count})")
-            } else {
-                tag.clone()
-            };
-            doc.add_annotation(Annotation::Text(Text {
-                content: words,
-                origin: [origin[0], origin[1], origin[2] - 2.0 * text_height],
-                x,
-                y: up,
-                height: text_height,
-                font: None,
-                align: TextAlign::Left,
+            doc.place_opening_drawing(OpeningDrawing {
+                opening: drawing.opening,
+                origin: drawing.origin,
+                along: drawing.along,
+                width: drawing.width,
+                height: drawing.height,
+                kind: drawing.kind.to_owned(),
+                tag: drawing.tag,
+                count: drawing.count,
                 style,
-            }));
-            // The width along the row, above the drawing, and the height up, beside it.
-            let across = [
-                origin[0] + x[0] * width,
-                origin[1] + x[1] * width,
-                origin[2],
-            ];
-            let top = [origin[0], origin[1], origin[2] + height];
-            let above = [origin[0], origin[1], origin[2] + height + gap];
-            let beside = [
-                origin[0] + x[0] * (width + gap),
-                origin[1] + x[1] * (width + gap),
-                origin[2],
-            ];
-            for (first, second, line) in [(origin, across, above), (origin, top, beside)] {
-                doc.add_annotation(Annotation::Dimension(Dimension {
-                    kind: DimensionKind::Aligned,
-                    first,
-                    second,
-                    line,
-                    x,
-                    y: up,
-                    style,
-                    text: None,
-                }));
-            }
-            // The sill height, from the floor below up to the drawing's bottom, to its left.
-            if sill > 1e-9 {
-                let floor = [origin[0], origin[1], origin[2] - sill];
-                let line = [origin[0] - x[0] * gap, origin[1] - x[1] * gap, origin[2]];
-                doc.add_annotation(Annotation::Dimension(Dimension {
-                    kind: DimensionKind::Vertical,
-                    first: floor,
-                    second: origin,
-                    line,
-                    x,
-                    y: up,
-                    style,
-                    text: None,
-                }));
-            }
+                text_height,
+                curves: Vec::new(),
+                annotations: Vec::new(),
+            });
         }
         // Each opening's tag is written in plan at its place, once.
         let plan: Vec<(u64, String, Point)> = self
@@ -342,7 +249,11 @@ impl Command for OpeningElevation {
         };
         self.elevations(doc, start, end)
             .into_iter()
-            .flat_map(|drawing| drawing.curves)
+            .flat_map(|d| {
+                opening_drawing::drawing_curves(
+                    doc, d.opening, d.origin, d.along, d.width, d.height,
+                )
+            })
             .collect()
     }
 }
@@ -372,21 +283,26 @@ mod tests {
             .collect()
     }
 
+    /// Picks the door and the row, as the command does.
+    fn elevate(doc: &mut Document, door: u64) {
+        let mut command = OpeningElevation::default();
+        assert!(matches!(
+            command.step(doc, Some(Answer::Objects(vec![door]))),
+            Step::Ask(_)
+        ));
+        assert!(matches!(
+            command.step(doc, Some(Answer::Point([0.0, -2000.0, 0.0]))),
+            Step::Ask(_)
+        ));
+        let done = command.step(doc, Some(Answer::Point([3000.0, -2000.0, 0.0])));
+        assert!(matches!(done, Step::Done(_)));
+    }
+
     #[test]
     fn a_door_gets_an_elevation_tagged_with_its_size() {
         let mut doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
-        let mut command = OpeningElevation::default();
-        assert!(matches!(
-            command.step(&mut doc, Some(Answer::Objects(vec![door]))),
-            Step::Ask(_)
-        ));
-        assert!(matches!(
-            command.step(&mut doc, Some(Answer::Point([0.0, -2000.0, 0.0]))),
-            Step::Ask(_)
-        ));
-        let done = command.step(&mut doc, Some(Answer::Point([3000.0, -2000.0, 0.0])));
-        assert!(matches!(done, Step::Done(_)));
+        elevate(&mut doc, door);
         assert!(!tags(&doc).is_empty());
         assert!(tags(&doc).iter().all(|t| t == "Door 900 x 2100"));
         // The same words are written under the drawing, and once in plan at the door.
@@ -420,8 +336,21 @@ mod tests {
             })
             .count();
         assert_eq!(dimensions, 2);
-        // The drawing is kept, so it follows its door.
+        // The drawing is kept, with its label and dimensions, so it follows its door.
         assert_eq!(doc.state().opening_drawings.len(), 1);
+        assert_eq!(doc.state().opening_drawings[0].annotations.len(), 3);
+    }
+
+    #[test]
+    fn a_drawing_is_redrawn_when_its_door_moves() {
+        let mut doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        elevate(&mut doc, door);
+        let before = doc.state().opening_drawings[0].curves.clone();
+        doc.translate(&[door], [0.0, 0.0, 0.0]);
+        let drawing = &doc.state().opening_drawings[0];
+        assert_ne!(drawing.curves, before, "the drawing was not redrawn");
+        assert_eq!(drawing.annotations.len(), 3, "its labels were not redrawn");
     }
 
     #[test]
