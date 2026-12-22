@@ -8,13 +8,28 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
-use curva_document::Shape;
+use curva_architecture::style::layer_values;
 use curva_document::levels::OnLevel;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, StyleRef};
+use curva_document::{ObjectStyle, Shape};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const STYLE: &str = "Style";
+
+/// The slab style the `Style` option names, if one is named and it exists.
+fn slab_style(cx: &Context<'_>) -> Option<ObjectStyle> {
+    let name = cx.name(STYLE);
+    if name.is_empty() {
+        return None;
+    }
+    cx.doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == "slab" && s.name == name)
+        .cloned()
+}
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -39,11 +54,23 @@ impl Recipe for Slab {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
+        OptionDef::name(STYLE, ""),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            REFERENCE => Some(FACES.iter().map(|(name, _)| (*name).to_owned()).collect()),
+            STYLE => Some(
+                cx.doc
+                    .object_styles()
+                    .iter()
+                    .filter(|s| s.kind == "slab")
+                    .map(|s| s.name.clone())
+                    .collect(),
+            ),
+            _ => None,
+        }
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -102,7 +129,13 @@ impl Recipe for Slab {
             points.for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
+        // A typed value wins over the style, which wins over the type's default: the layers are
+        // the style's when it is named, and the type's own otherwise.
+        let style = slab_style(cx);
+        let mut values = settings(cx, unit);
+        if let Some(style) = &style {
+            values.insert("layers".to_owned(), layer_values(style));
+        }
         let mut add = Vec::new();
         for floor in &floors {
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
@@ -116,6 +149,10 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            slab.style = style.as_ref().map(|style| StyleRef {
+                name: style.name.clone(),
+                size: None,
+            });
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -222,6 +259,42 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn a_slab_takes_its_style_layers_and_names_it() {
+        let mut doc = Document::default();
+        doc.add_object_style(curva_document::ObjectStyle {
+            kind: "slab".to_owned(),
+            name: "Deck".to_owned(),
+            sizes: Vec::new(),
+            layers: vec![curva_document::ObjectLayer {
+                id: 1,
+                thickness: 0.2,
+                function: "structure".to_owned(),
+                core: true,
+                material: Some("concrete".to_owned()),
+            }],
+            next_layer_id: 2,
+            values: Default::default(),
+            extra: Default::default(),
+        });
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "Style",
+                "Deck",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let slab = slabs(&doc).remove(0);
+        assert_eq!(slab.style.as_ref().map(|s| s.name.as_str()), Some("Deck"));
+        assert_eq!(slab.values["layers"][0]["thickness"], 0.2);
     }
 
     #[test]

@@ -6,14 +6,34 @@ use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size. Walls, roofs and slabs are not refreshed yet: their arms come with
-/// their own changes, each with its test.
+/// beam takes a named size; a slab takes its style's layers. Walls and roofs are not refreshed yet:
+/// their arms come with their own changes, each with its test.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
+        crate::slabs::SLAB_TYPE => Some("slab"),
         _ => None,
     }
+}
+
+/// A style's layers as a slab or wall keeps them in its values, from the inside outwards.
+#[must_use]
+pub fn layer_values(record: &ObjectStyle) -> Value {
+    Value::Array(
+        record
+            .layers
+            .iter()
+            .map(|layer| {
+                json!({
+                    "material": layer.material,
+                    "thickness": layer.thickness,
+                    "function": layer.function,
+                    "core": layer.core,
+                })
+            })
+            .collect(),
+    )
 }
 
 /// The styles that the copied shapes take, so a paste into any document can bring them. Shapes that
@@ -88,6 +108,16 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
+    if kind == "slab" {
+        // A slab keeps its style's layers; thickness is their sum, so it follows.
+        if object.style.is_some() {
+            let layers = layer_values(record);
+            if object.values.get("layers") != Some(&layers) {
+                refresh.values.push(("layers".to_owned(), layers));
+            }
+        }
+        return refresh;
+    }
     if kind == "column" || kind == "beam" {
         let Some(member) = object.style.as_ref() else {
             return refresh;
