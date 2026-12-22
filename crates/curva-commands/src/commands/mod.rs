@@ -571,6 +571,8 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // Needs a wall to place the door in.
         "Door",
+        // Needs a door or window picked first; tested in its own file.
+        "OpeningElevation",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
         // Needs a wall to place the window in.
