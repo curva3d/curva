@@ -48,6 +48,7 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod detail_views_on_open;
 mod unsaved;
 mod view_folders;
 mod views;
@@ -780,6 +781,7 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.give_missing_view_ids();
+        doc.views_for_details_on_open();
         doc.refresh_opo();
         Ok(doc)
     }

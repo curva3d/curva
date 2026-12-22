@@ -467,6 +467,8 @@ impl Camera {
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
             id: 0,
+            look: None,
+            display: None,
             name,
             kind: kind.key().to_owned(),
             target: self.target,

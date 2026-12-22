@@ -57,6 +57,14 @@ pub struct SavedView {
     /// `None` for a perspective view, and for one saved before scales were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
+    /// The way a detail that showed this view looked, where that is not its standard view's (a
+    /// turned or perspective view). Only set for views made from details (#1387); files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::layouts::DetailLook>,
+    /// The display mode a detail that showed this view drew it in, by name. Only set for views made
+    /// from details; files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
 }
 
 impl Document {
@@ -247,6 +255,8 @@ mod tests {
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -357,6 +367,8 @@ mod opened_tests {
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
             id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
