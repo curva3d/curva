@@ -252,6 +252,22 @@ impl Document {
                 changed |= self.follow_sheet(setup, &clones.folder, *level, id, was.as_deref());
             }
         }
+        changed |= self.put_away_gone(&clones, levels, &mut views, &mut put_away);
+        let kept = &mut self.view_extras.clone_folders[place];
+        (kept.views, kept.put_away) = (views, put_away);
+        kept.sheets = level_sheets;
+        changed
+    }
+
+    /// Takes away the views of levels that are gone or left out, unless a sheet shows them, and
+    /// keeps each one for an undo. Returns whether any was taken away.
+    fn put_away_gone(
+        &mut self,
+        clones: &CloneFolder,
+        levels: &[(u64, String, f64)],
+        views: &mut BTreeMap<u64, u64>,
+        put_away: &mut BTreeMap<u64, SavedView>,
+    ) -> bool {
         let gone: Vec<(u64, u64)> = views
             .iter()
             .filter(|(level, _)| {
@@ -259,6 +275,7 @@ impl Document {
             })
             .map(|(level, view)| (*level, *view))
             .collect();
+        let mut changed = false;
         for (level, view) in gone {
             // A view a sheet shows stays until it is taken off, so no drawing empties by itself.
             if self.sheets_using_view(view).is_empty() {
@@ -268,9 +285,6 @@ impl Document {
                 changed = true;
             }
         }
-        let kept = &mut self.view_extras.clone_folders[place];
-        (kept.views, kept.put_away) = (views, put_away);
-        kept.sheets = level_sheets;
         changed
     }
 

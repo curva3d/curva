@@ -233,7 +233,7 @@ impl Curva {
     fn each_on_sheet_controls(&mut self, ui: &mut egui::Ui, folder: &str) {
         let each = self.text.render(&Message::new("ui.views.each_on_sheet"));
         let plain = self.text.render(&Message::new("ui.views.plain_sheet"));
-        let id = egui::Id::new(("clone sheet template", folder));
+        let id = ui.id().with(("clone sheet template", folder));
         let stored: Option<Option<u64>> = ui.data(|d| d.get_temp(id));
         let mut choice = stored.unwrap_or_else(|| self.doc.sheet_template_for(folder));
         let shown = match choice {
