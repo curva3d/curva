@@ -84,6 +84,36 @@ impl Benchmark {
 /// What the benchmark orbits instead of a generated scene with `--open <file>`, and framing the
 /// views on what it orbits.
 impl Curva {
+    /// One frame of a running benchmark: turns the view, times a snap and a click, and closes the
+    /// window once it has its frames.
+    pub(crate) fn step_benchmark(&mut self, ui: &egui::Ui, frame: &eframe::Frame) {
+        if let Some(benchmark) = &mut self.benchmark {
+            self.panes[PERSPECTIVE].camera.orbit(BENCHMARK_DRAG, 0.0);
+            // Snapping is measured with every snap on, the slowest case.
+            let every_snap = SnapSet {
+                near: true,
+                ..self.snaps
+            };
+            let started = std::time::Instant::now();
+            benchmark.settle_snapping(&self.outlines);
+            let _ = self.outlines.snap(
+                &self.panes[PERSPECTIVE].camera,
+                [400.0, 300.0],
+                [800.0, 600.0],
+                &every_snap,
+                Some([0.0; 3]),
+            );
+            benchmark.note_snap(started);
+            benchmark.select_step(&mut self.doc);
+            if benchmark.record(ui, frame) {
+                benchmark.report(frame);
+                self.window_closing = close_prompt::Closing::Confirmed;
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                self.benchmark = None;
+            }
+        }
+    }
+
     /// Opens `path` as the Open command would (a `.3dm`, `.dwg`, `.dxf` or `.curva` file), and
     /// says how long that took and what came in; the first frame frames the views on it.
     pub(crate) fn open_for_benchmark(&mut self, path: &std::path::Path) {
