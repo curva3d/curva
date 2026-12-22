@@ -227,6 +227,21 @@ mod tests {
     }
 
     #[test]
+    fn a_door_closes_the_gap_between_two_rooms() {
+        // A partition with a door-sized gap between y 4 and y 6: the two rooms run into one.
+        let mut walls = ring();
+        walls.push(rect(4.9, 0.0, 5.1, 4.0));
+        walls.push(rect(4.9, 6.0, 5.1, 10.0));
+        let open = free_face(&walls, [3.0, 5.0, 0.0]).expect("a room");
+        // The interior is 36, less the two stubs of partition (0.2 by 2 each): 35.2.
+        assert!((area(&open) - 35.2).abs() < 1e-6, "leaks: {}", area(&open));
+        // The door, as a closed leaf across the gap, keeps the rooms apart.
+        walls.push(rect(4.9, 4.0, 5.1, 6.0));
+        let closed = free_face(&walls, [3.0, 5.0, 0.0]).expect("a room");
+        assert!((area(&closed) - 17.4).abs() < 1e-6, "{}", area(&closed));
+    }
+
+    #[test]
     fn a_point_in_a_wall_or_outside_gets_no_room() {
         assert!(free_face(&ring(), [1.0, 5.0, 0.0]).is_none());
         assert!(free_face(&ring(), [20.0, 20.0, 0.0]).is_none());

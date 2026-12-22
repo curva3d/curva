@@ -14,6 +14,20 @@ pub fn ahead(cut: &PlaneCut, p: Point) -> f64 {
     (0..3).map(|i| cut.keep[i] * (p[i] - cut.origin[i])).sum()
 }
 
+/// The cut outlines of one solid by a plane through `at` with normal `normal`, kept only where the
+/// `ends` clipping planes keep it (a solid beyond an end is cut away first). Empty when the plane
+/// misses the solid or the engine cannot cut it. Printing, architecture objects and the section
+/// drawings all call this, so they cut the same way.
+#[must_use]
+pub fn cut_outlines(body: &Body, at: Point, normal: Point, ends: &[PlaneCut]) -> Vec<Curve> {
+    let mut kept = Some(body.clone());
+    for cut in ends {
+        kept = kept.and_then(|b| clipped_body(&b, cut).ok().flatten());
+    }
+    kept.and_then(|b| b.section(at, normal).ok())
+        .unwrap_or_default()
+}
+
 /// The cross product of `a` and `b`.
 fn cross(a: Point, b: Point) -> Point {
     [

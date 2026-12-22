@@ -474,6 +474,11 @@ impl<R: Recipe> RecipeCommand<R> {
                         }
                     }
                 }
+                Edit::UserTextId(object, key, target) => {
+                    if let (Some(&id), Some(&to)) = (added.get(object), added.get(target)) {
+                        doc.add_user_text(id, &[(key, to.to_string())]);
+                    }
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);

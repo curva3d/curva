@@ -158,6 +158,9 @@ pub enum Edit {
     WallPath(u64, Vec<curva_kernel::Point>),
     /// Writes user text onto objects just made, by their place in `add`: a tag's link to its object.
     UserText(Vec<(usize, Vec<(String, String)>)>),
+    /// Sets this key of the object just made at the first index to the id of the object just made
+    /// at the second: a space's label names the outline made with it.
+    UserTextId(usize, String, usize),
 }
 
 /// A new object made from an existing one, such as an offset.
