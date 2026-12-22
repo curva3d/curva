@@ -16,6 +16,7 @@ impl Kind {
             Kind::Opening => "opening",
             Kind::Door => "door",
             Kind::Window => "window",
+            Kind::CurtainWall => "curtain_wall",
         }
     }
 
@@ -31,6 +32,7 @@ impl Kind {
             "opening" => Kind::Opening,
             "door" => Kind::Door,
             "window" => Kind::Window,
+            "curtain_wall" => Kind::CurtainWall,
             _ => return None,
         })
     }

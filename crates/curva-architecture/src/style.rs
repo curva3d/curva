@@ -56,6 +56,8 @@ pub enum Kind {
     Door,
     /// A window. Holds sizes.
     Window,
+    /// A curtain wall. Holds sizes: its mullion and transom profiles.
+    CurtainWall,
 }
 
 impl Kind {
@@ -1196,6 +1198,7 @@ mod tests {
             Kind::Opening,
             Kind::Door,
             Kind::Window,
+            Kind::CurtainWall,
         ] {
             assert_eq!(Kind::from_stored_name(kind.stored_name()), Some(kind));
         }
