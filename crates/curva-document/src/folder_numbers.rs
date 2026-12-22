@@ -26,6 +26,20 @@ pub fn number_after(number: &str) -> Option<String> {
     ))
 }
 
+/// A number split into its prefix, its last digits as a value, and how many digits it has.
+fn split_number(number: &str) -> Option<(&str, u64, usize)> {
+    let digits = number
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .count();
+    if digits == 0 {
+        return None;
+    }
+    let split = number.len() - digits;
+    Some((&number[..split], number[split..].parse().ok()?, digits))
+}
+
 impl Document {
     /// The start number of a folder, if it has one.
     #[must_use]
@@ -34,6 +48,31 @@ impl Document {
             .folder_start_numbers
             .get(folder)
             .map(String::as_str)
+    }
+
+    /// The start a new folder suggests: the next free hundred after the highest number in use (sheets
+    /// and folder starts), with that number's prefix; "A-100" when nothing is numbered yet.
+    #[must_use]
+    pub fn suggested_folder_start(&self) -> String {
+        let highest = self
+            .layouts()
+            .iter()
+            .filter_map(|l| l.number().map(str::to_owned))
+            .chain(self.state.folder_start_numbers.values().cloned())
+            .filter_map(|n| {
+                split_number(&n).map(|(prefix, value, width)| (value, prefix.to_owned(), width))
+            })
+            .max_by_key(|(value, _, _)| *value);
+        match highest {
+            Some((value, prefix, width)) => {
+                let next = (value / 100 + 1) * 100;
+                format!(
+                    "{prefix}{next:0width$}",
+                    width = width.max(next.to_string().len())
+                )
+            }
+            None => "A-100".to_owned(),
+        }
     }
 
     /// Sets the start number of a folder, or clears it when `start` is None or blank.
@@ -136,6 +175,15 @@ mod tests {
         doc.place_layout(new, Some(&folder), None);
         assert_eq!(doc.sheet_number(new), Some("A-102"));
         assert_eq!(doc.sheet_number(taken), Some("A-101"));
+    }
+
+    #[test]
+    fn a_new_folder_suggests_the_next_free_hundred() {
+        let mut doc = Document::default();
+        assert_eq!(doc.suggested_folder_start(), "A-100");
+        let folder = doc.add_layout_folder("Licensing");
+        doc.set_folder_start(&folder, Some("A-101"));
+        assert_eq!(doc.suggested_folder_start(), "A-200");
     }
 
     #[test]

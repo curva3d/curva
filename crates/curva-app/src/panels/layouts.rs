@@ -260,7 +260,11 @@ impl Curva {
             let draft_id = ui.scope_id().with(("folder start", name));
             let mut draft = ui
                 .data(|d| d.get_temp::<String>(draft_id))
-                .unwrap_or_else(|| self.doc.folder_start(name).unwrap_or_default().to_owned());
+                .unwrap_or_else(|| {
+                    self.doc
+                        .folder_start(name)
+                        .map_or_else(|| self.doc.suggested_folder_start(), str::to_owned)
+                });
             ui.horizontal(|ui| {
                 ui.label(say("ui.layouts.folder_start"));
                 ui.add(egui::TextEdit::singleline(&mut draft).desired_width(80.0));
