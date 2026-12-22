@@ -1317,7 +1317,6 @@ ui.levels.has_walls = {0} wall(s) or slab(s) are on this level
 ui.levels.show = Show this level
 ui.levels.isolate = Isolate
 ui.levels.floor_plan = Floor plan
-ui.levels.cut_m = Cut above level (m)
 ui.levels.show_all = Show all levels
 ui.levels.current_shown = The current level stays shown: new walls go on it. Make another level current first.
 ui.notes.hint = Notes about this model, kept with the file

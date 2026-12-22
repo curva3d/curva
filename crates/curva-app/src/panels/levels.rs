@@ -14,12 +14,7 @@ enum Change {
     Shown(u64, bool),
     Isolate(u64),
     ShowAll,
-    Cut(u64, Option<f64>),
 }
-
-/// The plan cut height the drawing style starts with, in metres (`cut.plan_height`, 1.2 m). A
-/// level with no cut of its own draws at this above itself.
-const STYLE_CUT_METRES: f64 = 1.2;
 
 /// The first of `Level 2`, `Level 3`… (as `numbered` words it) that no level has.
 fn free_name(
@@ -79,18 +74,6 @@ impl Curva {
                 {
                     plan = Some(*id);
                 }
-                // The plan's cut above this level, in metres: the style's when none is set.
-                let cut_key = ui.make_persistent_id(("level-cut", *id));
-                let cut_now = self
-                    .doc
-                    .state()
-                    .levels
-                    .cut_of(*id)
-                    .unwrap_or(STYLE_CUT_METRES);
-                if let Some(cut) = committed_number(ui, cut_key, cut_now, 0.0..=10.0, 0.05) {
-                    change = Some(Change::Cut(*id, Some(cut)));
-                }
-                ui.label(self.text.render(&Message::new("ui.levels.cut_m")));
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
                     .data(|d| d.get_temp::<String>(key))
@@ -151,9 +134,6 @@ impl Curva {
                     }
                     Change::ShowAll => {
                         doc.show_all_levels();
-                    }
-                    Change::Cut(id, cut) => {
-                        doc.set_level_cut(id, cut);
                     }
                     Change::Rename(id, name) => {
                         doc.rename_level(id, &name);
