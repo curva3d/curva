@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+mod covers;
 mod edges;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;

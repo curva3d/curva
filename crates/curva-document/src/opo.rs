@@ -95,6 +95,22 @@ pub struct OpoObject {
     /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// For a column whose top a slab covers, the link to that slab: its `covered` outline is
+    /// kept from the slab by [`Document::refresh_covers`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
+}
+
+/// A column's link to the slab that covers its top.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cover {
+    /// The slab's object id.
+    pub slab: u64,
+    /// How far the cut goes past the section, in metres.
+    pub extension: f64,
+    /// A fingerprint of what the outline was last worked out from; zero until it is.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub from: u64,
 }
 
 /// The style an object takes its section from: a style's name, and the named size of that style
@@ -122,6 +138,7 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             style: None,
+            cover: None,
         }
     }
 
@@ -289,7 +306,7 @@ fn is_zero(n: &u64) -> bool {
 }
 
 /// A short fingerprint of some text (FNV-1a), never 0, so 0 can mean "never built".
-fn fingerprint(text: &str) -> u64 {
+pub(crate) fn fingerprint(text: &str) -> u64 {
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     });
@@ -412,6 +429,7 @@ impl Document {
     /// when moved on their own, and built copies out of date are rebuilt with the builder.
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
+        self.refresh_covers();
         self.rebuild_opo();
         self.drop_unused_built_copies();
     }
