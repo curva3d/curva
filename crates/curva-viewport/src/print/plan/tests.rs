@@ -580,7 +580,7 @@ fn assert_kept_sheet_matches(
     ids: &[u64],
 ) {
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
-    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id)).collect();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
     let keep = |_: &[Point]| true;
     let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &sheet, &keep);
     let full = placed_sheet(state, &sheet, &keep);
@@ -592,7 +592,7 @@ fn assert_kept_sheet_matches(
 /// The full run's placed plan of the chain's second wall, as text.
 fn b_text(state: &State, ids: &[u64]) -> String {
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
-    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id)).collect();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
     let keep = |_: &[Point]| true;
     format!("{:?}", placed_sheet(state, &sheet, &keep)[1])
 }
@@ -689,7 +689,7 @@ fn a_kept_sheet_gives_what_the_whole_sheet_gives() {
     doc.refresh_history();
     let state = doc.state();
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
-    let pick = |list: &[u64]| list.iter().map(|&id| find(id)).collect::<Vec<_>>();
+    let pick = |list: &[u64]| list.iter().map(|&id| find(id).as_ref()).collect::<Vec<_>>();
     let keep = |_: &[Point]| true;
     let view = Viewpoint::plan(0.0);
     let mut keeper = ShapeKeeper::new(1000.0);

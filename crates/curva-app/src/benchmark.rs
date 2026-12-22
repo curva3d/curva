@@ -846,8 +846,12 @@ mod tests {
         let mut doc = Document::default();
         benchmark_scene(&mut doc, BenchmarkScene::named("house").unwrap()).unwrap();
         let state = doc.state();
-        let objects: Vec<&curva_document::Object> =
-            state.objects.iter().filter(|o| o.space.is_none()).collect();
+        let objects: Vec<&curva_document::Object> = state
+            .objects
+            .iter()
+            .filter(|o| o.space.is_none())
+            .map(|o| o.as_ref())
+            .collect();
         let keep = |_: &[[f64; 3]]| true;
         let view = Viewpoint::plan(0.0);
         let mut keeper = ShapeKeeper::new(1000.0);
