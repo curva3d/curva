@@ -9,6 +9,7 @@
 //! `objects/roof-pitched` with `opo build`, the way the wall and slab templates are built.
 
 use crate::convert::{self, MM, Report};
+use crate::slabs;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{BOUNDARY, OpoObject, Rebuilt};
@@ -75,68 +76,94 @@ pub fn rectangle(points: &[Point]) -> Option<[Point; 4]> {
     (square && closes).then_some([p0, p1, p2, p3])
 }
 
-/// A rectangle turned into the frame `roof-pitched` takes: its first corner the origin, its first
-/// side along x, and its corners in that frame, in plan, in the model's unit.
+/// An outline turned into the frame `roof-pitched` takes: its first corner the origin, its first
+/// side along x. Its points, and any hole's, are kept in that frame, in plan, in the model's unit.
 struct Frame {
     origin: Point,
     cos: f64,
     sin: f64,
-    local: [[f64; 2]; 4],
 }
 
 impl Frame {
-    fn of(corners: &[Point; 4]) -> Self {
-        let p0 = corners[0];
-        let (ex, ey) = (corners[1][0] - p0[0], corners[1][1] - p0[1]);
+    fn of(outline: &[Point]) -> Self {
+        let p0 = outline[0];
+        let (ex, ey) = (outline[1][0] - p0[0], outline[1][1] - p0[1]);
         let length = ex.hypot(ey);
-        let (cos, sin) = (ex / length, ey / length);
-        let local = corners.map(|p| {
-            let (dx, dy) = (p[0] - p0[0], p[1] - p0[1]);
-            [dx * cos + dy * sin, -dx * sin + dy * cos]
-        });
         Self {
             origin: p0,
-            cos,
-            sin,
-            local,
+            cos: ex / length,
+            sin: ey / length,
         }
+    }
+
+    /// A point of the plan in the frame: turned back by the frame's angle, from its origin.
+    fn local(&self, p: Point) -> [f64; 2] {
+        let (dx, dy) = (p[0] - self.origin[0], p[1] - self.origin[1]);
+        [
+            dx * self.cos + dy * self.sin,
+            -dx * self.sin + dy * self.cos,
+        ]
     }
 }
 
-/// OPO's roof for this rectangle and these settings, built in the frame `roof-pitched` takes.
-fn evaluate(frame: &Frame, values: &Values, unit: f64) -> Result<Evaluated<'static>, WallError> {
+/// OPO's roof for this outline, its holes and these settings, built in the frame `roof-pitched`
+/// takes.
+fn evaluate(
+    outline: &[Point],
+    holes: &[Vec<Point>],
+    values: &Values,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, roof) = roof_type()?;
-    let boundary: Vec<Value> = frame
-        .local
-        .iter()
-        .map(|q| json!([q[0] * unit / MM, q[1] * unit / MM]))
-        .collect();
+    let frame = Frame::of(outline);
+    let metres = |p: Point| {
+        let q = frame.local(p);
+        json!([q[0] * unit / MM, q[1] * unit / MM])
+    };
     let mut inputs = Map::new();
-    inputs.insert(BOUNDARY.to_owned(), Value::Array(boundary));
+    inputs.insert(
+        BOUNDARY.to_owned(),
+        Value::Array(outline.iter().map(|&p| metres(p)).collect()),
+    );
+    let holes: Vec<Value> = holes
+        .iter()
+        .map(|ring| Value::Array(ring.iter().map(|&p| metres(p)).collect()))
+        .collect();
+    inputs.insert("holes".to_owned(), Value::Array(holes));
     roof.evaluate(library, values, &inputs, None)
         .map_err(failed)
 }
 
-/// The solids of a roof on the rectangle `corners` (in plan, in the model's unit, at the height of
-/// its corners) with these settings. `unit` is the model's unit in millimetres.
+/// The solids of a roof on `outline` (in plan, in the model's unit, at the height of its first
+/// corner), with `holes` cut through every layer, and these settings. `unit` is the model's unit in
+/// millimetres. The outline is a rectangle at any angle (four corners), or an L (six corners) for
+/// a hip; OPO refuses any other shape.
 ///
 /// # Errors
 ///
-/// When the corners are not a rectangle, or OPO refuses the settings, or a solid cannot be made.
-pub fn solids(corners: &[Point], values: &Values, unit: f64) -> Result<Vec<Body>, WallError> {
-    let corners = rectangle(corners)
-        .ok_or_else(|| WallError("a roof's outline is a rectangle".to_owned()))?;
-    let frame = Frame::of(&corners);
-    let evaluated = evaluate(&frame, values, unit)?;
+/// When the outline is neither, or OPO refuses the shape or the settings, or a solid cannot be made.
+pub fn solids(
+    outline: &[Point],
+    holes: &[Vec<Point>],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    if outline.len() < 4 || (outline.len() == 4 && rectangle(outline).is_none()) {
+        return Err(WallError(
+            "a roof's outline is a rectangle, or an L for a hip".to_owned(),
+        ));
+    }
+    let frame = Frame::of(outline);
+    let evaluated = evaluate(outline, holes, values, unit)?;
     // OPO's solids come in millimetres, at height zero, in the frame. Turned back and lifted, they
-    // are where the rectangle was drawn; the rows are the transform, as the slabs use them.
+    // are where the outline was drawn; the rows are the transform, as the slabs use them.
     let k = 1.0 / unit;
     let (c, s) = (frame.cos, frame.sin);
     let to_model = [
         [c * k, s * k, 0.0, 0.0],
         [-s * k, c * k, 0.0, 0.0],
         [0.0, 0.0, k, 0.0],
-        [frame.origin[0], frame.origin[1], corners[0][2], 1.0],
+        [frame.origin[0], frame.origin[1], outline[0][2], 1.0],
     ];
     let mut report = Report::default();
     let mut solids = Vec::new();
@@ -176,7 +203,10 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .inputs
         .get(BOUNDARY)
         .ok_or_else(|| WallError(format!("roof {id} has no outline")))?;
-    let shapes = solids(corners, &object.values, unit)?
+    let holes: Vec<Vec<Point>> = (0..)
+        .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
+        .collect();
+    let shapes = solids(corners, &holes, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
@@ -194,16 +224,49 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
 mod tests {
     use super::*;
 
-    /// A 10 by 6 metre rectangle turned by `angle_deg` about `origin`, in millimetres, at height 0.
-    fn rectangle_mm(origin: [f64; 2], angle_deg: f64) -> Vec<Point> {
+    /// Points at height 0 from plan pairs, in the order given.
+    fn plan(points: &[[f64; 2]]) -> Vec<Point> {
+        points.iter().map(|p| [p[0], p[1], 0.0]).collect()
+    }
+
+    /// The points turned by `angle_deg` about `origin`, in plan.
+    fn turn(points: &[Point], origin: [f64; 2], angle_deg: f64) -> Vec<Point> {
         let (c, s) = (angle_deg.to_radians().cos(), angle_deg.to_radians().sin());
-        let at = |x: f64, y: f64| [origin[0] + x * c - y * s, origin[1] + x * s + y * c, 0.0];
-        vec![
-            at(0.0, 0.0),
-            at(10000.0, 0.0),
-            at(10000.0, 6000.0),
-            at(0.0, 6000.0),
-        ]
+        points
+            .iter()
+            .map(|p| {
+                [
+                    origin[0] + p[0] * c - p[1] * s,
+                    origin[1] + p[0] * s + p[1] * c,
+                    p[2],
+                ]
+            })
+            .collect()
+    }
+
+    /// A 10 by 6 metre rectangle turned by `angle_deg` about `origin`, in millimetres.
+    fn rectangle_mm(origin: [f64; 2], angle_deg: f64) -> Vec<Point> {
+        let rect = plan(&[[0.0, 0.0], [10000.0, 0.0], [10000.0, 6000.0], [0.0, 6000.0]]);
+        turn(&rect, origin, angle_deg)
+    }
+
+    /// The library sheet's L: 10 by 10 m, arms 4 m wide, in metres.
+    fn l_metres() -> Vec<Point> {
+        plan(&[
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 4.0],
+            [4.0, 4.0],
+            [4.0, 10.0],
+            [0.0, 10.0],
+        ])
+    }
+
+    fn number(roof: &Evaluated<'_>, expr: &str) -> f64 {
+        roof.value(expr)
+            .expect("evaluates")
+            .as_f64()
+            .expect("number")
     }
 
     fn volume(solids: &[Body]) -> f64 {
@@ -223,54 +286,39 @@ mod tests {
 
     #[test]
     fn a_gable_at_30_degrees_has_its_slopes_ridge_and_rise_from_the_library_sheet() {
-        // The library's test values for a 10 by 6 m boundary at 30 degrees, with metres as the unit.
-        let frame = Frame::of(&[
-            [0.0; 3],
-            [10.0, 0.0, 0.0],
-            [10.0, 6.0, 0.0],
-            [0.0, 6.0, 0.0],
-        ]);
-        let roof = evaluate(&frame, &values("gable", 30.0), 1000.0).expect("builds");
-        let number = |expr: &str| {
-            roof.value(expr)
-                .expect("evaluates")
-                .as_f64()
-                .expect("number")
-        };
-        assert!((number("slopes_area") - 69.282).abs() < 1e-3);
-        assert!((number("ridge_length") - 10.0).abs() < 1e-6);
-        assert!((number("ridge_rise") - 1.732).abs() < 1e-3);
+        let rect = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
+        let roof = evaluate(&rect, &[], &values("gable", 30.0), 1000.0).expect("builds");
+        assert!((number(&roof, "slopes_area") - 69.282).abs() < 1e-3);
+        assert!((number(&roof, "ridge_length") - 10.0).abs() < 1e-6);
+        assert!((number(&roof, "ridge_rise") - 1.732).abs() < 1e-3);
     }
 
     #[test]
     fn a_hip_at_30_degrees_has_a_ridge_four_metres_long() {
-        let frame = Frame::of(&[
-            [0.0; 3],
-            [10.0, 0.0, 0.0],
-            [10.0, 6.0, 0.0],
-            [0.0, 6.0, 0.0],
-        ]);
-        let roof = evaluate(&frame, &values("hip", 30.0), 1000.0).expect("builds");
-        let number = |expr: &str| {
-            roof.value(expr)
-                .expect("evaluates")
-                .as_f64()
-                .expect("number")
-        };
-        assert!((number("ridge_length") - 4.0).abs() < 1e-6);
-        assert!((number("slopes_area") - 69.282).abs() < 1e-3);
+        let rect = plan(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]]);
+        let roof = evaluate(&rect, &[], &values("hip", 30.0), 1000.0).expect("builds");
+        assert!((number(&roof, "ridge_length") - 4.0).abs() < 1e-6);
+        assert!((number(&roof, "slopes_area") - 69.282).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_l_hip_with_arms_of_4_metres_has_its_six_slopes_and_valley() {
+        // The library sheet's L at 30 degrees: slopes together 73.901 m2, valley 2.828 m.
+        let roof = evaluate(&l_metres(), &[], &values("hip", 30.0), 1000.0).expect("builds");
+        assert!((number(&roof, "slopes_area") - 73.901).abs() < 1e-3);
+        assert!((number(&roof, "valley_length") - 2.828).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_l_that_is_not_a_hip_is_refused_by_opo() {
+        assert!(evaluate(&l_metres(), &[], &values("gable", 30.0), 1000.0).is_err());
     }
 
     #[test]
     fn a_rectangle_is_one_with_right_angles_and_refused_otherwise() {
         let square = rectangle_mm([0.0, 0.0], 37.0);
         assert!(rectangle(&square).is_some());
-        let skewed = [
-            [0.0, 0.0, 0.0],
-            [10000.0, 0.0, 0.0],
-            [11000.0, 6000.0, 0.0],
-            [0.0, 6000.0, 0.0],
-        ];
+        let skewed = plan(&[[0.0, 0.0], [10000.0, 0.0], [11000.0, 6000.0], [0.0, 6000.0]]);
         assert!(rectangle(&skewed).is_none());
         assert!(rectangle(&square[..3]).is_none(), "three corners");
     }
@@ -280,7 +328,7 @@ mod tests {
         // A 10 by 6 m rectangle turned by 37 degrees about (2, 3) m: its roof's plan extent is the
         // rectangle's own corners, not the axis-aligned box around them.
         let corners = rectangle_mm([2000.0, 3000.0], 37.0);
-        let solids = solids(&corners, &values("gable", 30.0), 1.0).expect("builds");
+        let solids = solids(&corners, &[], &values("gable", 30.0), 1.0).expect("builds");
         let (low, high) = plan_extent(&solids);
         let xs: Vec<f64> = corners.iter().map(|p| p[0]).collect();
         let ys: Vec<f64> = corners.iter().map(|p| p[1]).collect();
@@ -294,10 +342,16 @@ mod tests {
 
     #[test]
     fn a_roof_at_an_odd_angle_has_the_volume_of_the_same_roof_on_the_axes() {
-        let axis =
-            solids(&rectangle_mm([0.0, 0.0], 0.0), &values("gable", 30.0), 1.0).expect("builds");
+        let axis = solids(
+            &rectangle_mm([0.0, 0.0], 0.0),
+            &[],
+            &values("gable", 30.0),
+            1.0,
+        )
+        .expect("builds");
         let turned = solids(
             &rectangle_mm([2000.0, 3000.0], 37.0),
+            &[],
             &values("gable", 30.0),
             1.0,
         )
@@ -307,11 +361,60 @@ mod tests {
     }
 
     #[test]
-    fn a_roof_object_in_a_document_is_built() {
+    fn an_l_at_an_odd_angle_is_where_it_was_drawn() {
+        let corners = turn(
+            &plan(&[
+                [0.0, 0.0],
+                [10000.0, 0.0],
+                [10000.0, 4000.0],
+                [4000.0, 4000.0],
+                [4000.0, 10000.0],
+                [0.0, 10000.0],
+            ]),
+            [2000.0, 3000.0],
+            37.0,
+        );
+        let solids = solids(&corners, &[], &values("hip", 30.0), 1.0).expect("builds");
+        let (low, high) = plan_extent(&solids);
+        let xs: Vec<f64> = corners.iter().map(|p| p[0]).collect();
+        let ys: Vec<f64> = corners.iter().map(|p| p[1]).collect();
+        let min = |v: &[f64]| v.iter().copied().fold(f64::MAX, f64::min);
+        let max = |v: &[f64]| v.iter().copied().fold(f64::MIN, f64::max);
+        assert!((low[0] - min(&xs)).abs() < 1e-3 && (high[0] - max(&xs)).abs() < 1e-3);
+        assert!((low[1] - min(&ys)).abs() < 1e-3 && (high[1] - max(&ys)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_hole_takes_its_area_out_of_every_layer() {
+        // A 10 by 6 m rectangle with a 2 by 2 m hole: the net area is 56 m2 of the 60, so the
+        // roof's volume is 56/60 of the same roof without the hole.
+        let outline = rectangle_mm([0.0, 0.0], 0.0);
+        let hole = plan(&[
+            [4000.0, 2000.0],
+            [6000.0, 2000.0],
+            [6000.0, 4000.0],
+            [4000.0, 4000.0],
+        ]);
+        let plain = solids(&outline, &[], &values("gable", 30.0), 1.0).expect("builds");
+        let holed = solids(&outline, &[hole], &values("gable", 30.0), 1.0).expect("builds");
+        let (a, b) = (volume(&plain), volume(&holed));
+        assert!((b / a - 56.0 / 60.0).abs() < 1e-6, "{a} {b}");
+    }
+
+    #[test]
+    fn a_roof_object_in_a_document_is_built_with_its_holes() {
         let mut doc = Document::default();
         doc.set_opo_builder(Some(crate::builder::rebuild));
+        let hole = plan(&[
+            [4000.0, 2000.0],
+            [6000.0, 2000.0],
+            [6000.0, 4000.0],
+            [4000.0, 4000.0],
+        ]);
         let id = doc.add_opo(
-            OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, rectangle_mm([0.0, 0.0], 37.0)),
+            OpoObject::new(ROOF_TYPE)
+                .with_input(BOUNDARY, rectangle_mm([0.0, 0.0], 0.0))
+                .with_input(&slabs::hole(0), hole),
         );
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());

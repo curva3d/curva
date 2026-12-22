@@ -27,10 +27,10 @@ const FACES: [(&str, &str); 3] = [
 #[derive(Default)]
 pub struct Slab;
 
-/// A slab's outline and the holes in it.
-struct Floor {
-    outline: Vec<Point>,
-    holes: Vec<Vec<Point>>,
+/// A slab's outline and the holes in it (also a roof's: see `roof.rs`).
+pub(crate) struct Floor {
+    pub(crate) outline: Vec<Point>,
+    pub(crate) holes: Vec<Vec<Point>>,
 }
 
 impl Recipe for Slab {
@@ -68,7 +68,7 @@ impl Recipe for Slab {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let floors = if cx.mode == Some(CURVES) {
-            picked(cx)?
+            picked(cx, "error.slab.closed")?
         } else {
             let points = run_points(cx);
             if points.len() < 3 {
@@ -144,7 +144,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
 /// holes. Fails when a picked curve is not a closed flat polyline.
-fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+pub(crate) fn picked(cx: &Context<'_>, closed: &'static str) -> Result<Vec<Floor>, Message> {
     let mut rings = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
@@ -155,7 +155,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
         let ring = curve.and_then(ring);
-        rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
+        rings.push(ring.ok_or_else(|| Message::new(closed))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())

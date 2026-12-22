@@ -1,17 +1,22 @@
-//! `Roof` (spec `docs/specs/roofs.md`, step 2): click the four corners of a rectangle, at any angle,
-//! and press Enter. The preview is the real roof. Options: `Type`, Shed, Gable or Hip, and `Slope`,
-//! in degrees.
+//! `Roof` (spec `docs/specs/roofs.md`, steps 2 and 3): click the corners of a rectangle, at any
+//! angle, or of an L (six corners, for a hip), and press Enter. Or choose `Curves` and pick closed
+//! polylines: one inside another is a hole. The preview is the real roof. Options: `Type`, Shed,
+//! Gable or Hip, and `Slope`, in degrees.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
+use curva_architecture::slabs;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{BOUNDARY, OpoObject};
-use curva_kernel::{Curve, Point};
+use curva_kernel::Curve;
+
+use super::slab::{Floor, picked};
 
 const TYPE: &str = "Type";
 const SLOPE: &str = "Slope";
+const CURVES: &str = "Curves";
 
 /// The `Type` option's names, with OPO's own for each.
 const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
@@ -25,6 +30,7 @@ impl Recipe for Roof {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(TYPE, "Gable"),
         OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE),
+        OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
 
@@ -33,9 +39,16 @@ impl Recipe for Roof {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(CURVES) {
+            return vec![
+                StepDef::objects("prompt.roof.curves")
+                    .curves()
+                    .offering(&[TYPE, SLOPE]),
+            ];
+        }
         let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[TYPE, SLOPE]
+            &[TYPE, SLOPE, CURVES]
         } else {
             &[TYPE, SLOPE, "Undo"]
         };
@@ -46,46 +59,64 @@ impl Recipe for Roof {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let points = run_points(cx);
-        let Some(mut corners) = roofs::rectangle(&points) else {
-            // Not four corners of a rectangle yet. While the preview runs, the sides drawn so far
-            // show; on Enter, four corners that are not a rectangle are refused.
-            if cx.previewing {
-                let side = Curve::polyline(points, false).ok();
-                return Ok(Made {
-                    add: side.map(Shape::Curve).into_iter().collect(),
-                    ..Made::default()
-                });
+        let floors = if cx.mode == Some(CURVES) {
+            picked(cx, "error.roof.closed")?
+        } else {
+            let points = run_points(cx);
+            let outline = points.len() == 6 || roofs::rectangle(&points).is_some();
+            if !outline {
+                // Not an outline yet: while the preview runs, the sides drawn so far show; on Enter,
+                // corners that cannot be an outline are refused.
+                if cx.previewing {
+                    let side = Curve::polyline(points, false).ok();
+                    return Ok(Made {
+                        add: side.map(Shape::Curve).into_iter().collect(),
+                        ..Made::default()
+                    });
+                }
+                if points.len() >= 4 {
+                    return Err(Message::new("error.roof.rectangle"));
+                }
+                return Ok(Made::default());
             }
-            if points.len() == 4 {
-                return Err(Message::new("error.roof.rectangle"));
-            }
-            return Ok(Made::default());
+            vec![Floor {
+                outline: points,
+                holes: Vec::new(),
+            }]
         };
         // Roofs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
-        if let Some(level) = level {
-            corners.iter_mut().for_each(|p| p[2] = level.elevation);
-        }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx);
-        let solids = roofs::solids(&corners, &values, unit)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-        if cx.previewing {
-            return Ok(Made {
-                add: solids.into_iter().map(Shape::Body).collect(),
-                ..Made::default()
+        let mut add = Vec::new();
+        for floor in floors {
+            let (mut outline, mut holes) = (floor.outline, floor.holes);
+            if let Some(level) = level {
+                outline
+                    .iter_mut()
+                    .chain(holes.iter_mut().flatten())
+                    .for_each(|p| p[2] = level.elevation);
+            }
+            let solids = roofs::solids(&outline, &holes, &values, unit)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            if cx.previewing {
+                add.extend(solids.into_iter().map(Shape::Body));
+                continue;
+            }
+            let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
+            for (n, hole) in holes.into_iter().enumerate() {
+                roof = roof.with_input(&slabs::hole(n), hole);
+            }
+            roof.values.clone_from(&values);
+            roof.level = level.map(|level| OnLevel {
+                id: level.id,
+                reaches_above: false,
             });
+            add.push(Shape::Opo(roof));
         }
-        let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, corners.to_vec());
-        roof.values = values;
-        roof.level = level.map(|level| OnLevel {
-            id: level.id,
-            reaches_above: false,
-        });
         Ok(Made {
-            add: vec![Shape::Opo(roof)],
-            message: Some(Message::new("done.roof")),
+            add,
+            message: (!cx.previewing).then(|| Message::new("done.roof")),
             ..Made::default()
         })
     }
@@ -162,6 +193,30 @@ mod tests {
     }
 
     #[test]
+    fn an_l_for_a_hip_is_made_from_its_six_corners() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "hip",
+                "0,0",
+                "10000,0",
+                "10000,4000",
+                "4000,4000",
+                "4000,10000",
+                "0,10000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].inputs["boundary"].len(), 6);
+        assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
     fn a_shape_that_is_not_a_rectangle_is_not_made_into_a_roof() {
         let mut doc = Document::default();
         run(
@@ -169,6 +224,23 @@ mod tests {
             &["roof", "0,0", "6000,0", "6000,4000", "0,2000", ""],
         );
         assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_closed_curve_inside_the_outline_is_a_hole_of_the_roof() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1, "one roof with a hole");
+        assert_eq!(roofs[0].inputs["hole 0"].len(), 4);
+        assert!(roofs[0].built.is_some());
     }
 
     #[test]
