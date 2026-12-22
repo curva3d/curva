@@ -54,7 +54,7 @@ impl Curva {
     pub(super) fn views_asked(&mut self, asked: Asked) {
         match asked {
             Asked::Open(name) => self.show_view_row(&name),
-            Asked::GroupBy(by) => self.frames.views_ui.grouping = by,
+            Asked::GroupBy(by) => self.list_views_by(by),
             Asked::OpenStandard(view) => self.open_view(open_views::Wanted::View(view)),
             Asked::OpenSheet(layout) => self.open_view(open_views::Wanted::Sheet(layout)),
             Asked::GoTo(view, name) => self.go_to_position(view, &name),

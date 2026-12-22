@@ -380,25 +380,24 @@ impl Curva {
                 asked = paper_choices(ui, layout).or(asked.take());
             });
             let [w, h] = layout.size;
-            if ui.button(say("ui.layouts.turn")).clicked() {
+            if ui_kit::menu_item(ui, true, say("ui.layouts.turn"), None).clicked() {
                 asked = Some(Asked::Resize(id, [h, w], layout.unit));
             }
             ui.menu_button(say("ui.layouts.folder"), |ui| {
-                if ui_kit::choice(ui, layout.folder().is_none(), say("ui.layouts.no_folder"))
+                if ui_kit::menu_choice(ui, layout.folder().is_none(), &say("ui.layouts.no_folder"))
                     .clicked()
                 {
                     asked = Some(Asked::Place(id, None, None));
                 }
                 for folder in self.doc.layout_folders() {
-                    if ui_kit::choice(ui, layout.folder() == Some(&folder), folder.as_str())
-                        .clicked()
+                    if ui_kit::menu_choice(ui, layout.folder() == Some(&folder), &folder).clicked()
                     {
                         asked = Some(Asked::Place(id, Some(folder), None));
                     }
                 }
             });
             ui.separator();
-            if ui_kit::danger_button(ui, say("ui.layer.delete")).clicked() {
+            if ui_kit::menu_item(ui, true, say("ui.layer.delete"), None).clicked() {
                 asked = Some(Asked::Delete(Row::Layout(id)));
             }
             if asked.is_some() {
@@ -542,7 +541,7 @@ fn paper_choices(ui: &mut egui::Ui, layout: &Layout) -> Option<Asked> {
     let landscape = layout.size[0] > layout.size[1];
     let mut asked = None;
     for paper in PAPER_SIZES {
-        if ui_kit::choice(ui, layout.paper_name() == Some(paper.name), paper.name).clicked() {
+        if ui_kit::menu_choice(ui, layout.paper_name() == Some(paper.name), paper.name).clicked() {
             let size = lying(paper.size, landscape);
             asked = Some(Asked::Resize(layout.id, size, paper.unit));
         }

@@ -109,6 +109,11 @@ impl Curva {
         }
     }
 
+    /// Lists the views by their folders, kinds or levels.
+    pub(crate) fn list_views_by(&mut self, by: Grouping) {
+        self.frames.views_ui.grouping = by;
+    }
+
     /// The search field, and the plus with what can be made.
     fn views_head(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));

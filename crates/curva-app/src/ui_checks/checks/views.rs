@@ -1,6 +1,7 @@
 //! The Views and Layouts panel's checks (spec `ui-frame.md`, step 7e): saving a view and a viewpoint
 //! from the plus, a clone folder, dragging a view onto the Layouts tab, a layout's row and the open
-//! sheet, and one view on one layout. A view shown from the list becomes the active one, as the
+//! sheet, and one view on two layouts. `list-rows` has the lists' menus: listing by level, a
+//! layout copied, pasted and made from a template, and the questions before one is deleted. A view shown from the list becomes the active one, as the
 //! rest of Curva is told.
 
 use super::*;
@@ -22,6 +23,119 @@ pub(super) fn views() -> Vec<Step> {
     steps.extend(placing());
     steps.extend(on_the_open_sheet());
     steps
+}
+
+/// The menus of the two lists, on two levels with a view each, one of them on a sheet.
+pub(super) fn list_rows() -> Vec<Step> {
+    let plus = Spot::Noted("plus", "list", 0.0, 0.0);
+    let sheet = Spot::Noted("layout", "Plans", 0.0, 0.0);
+    let mut steps = vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("two levels, their views, a sheet and a template", two_plans),
+        Step::Command("views"),
+        Step::Wait(SETTLE),
+        Step::Picture("by-folder.png"),
+        Step::Do("list by level", |c, _, _| {
+            c.list_views_by(curva_document::Grouping::Level);
+            Ok("by level".to_owned())
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("by-level.png"),
+        Step::Check("R1 listed by level, the highest first", |_, ui, _| {
+            let top = |name| spot_rect(ui.ctx(), ("view", name)).map(|rect| rect.min.y);
+            let (upper, ground) = (top("Upper"), top("Ground"));
+            let right = upper.is_some() && upper < ground;
+            verdict(right, format!("Upper at {upper:?}, Ground at {ground:?}"))
+        }),
+        Step::RightClick(view("Ground")),
+        Step::Wait(SETTLE),
+        Step::Click(item("Delete view"), false),
+        Step::Wait(SETTLE),
+        Step::Picture("delete-view.png"),
+        Step::Enter,
+        Step::Wait(SETTLE),
+        Step::Check("R2 Return keeps a view that is on a layout", |c, _, _| {
+            let kept = c.doc.saved_view("Ground").is_some();
+            verdict(kept, format!("kept {kept}"))
+        }),
+        Step::Command("layouts"),
+        Step::Wait(SETTLE),
+        Step::RightClick(sheet),
+        Step::Wait(SETTLE),
+        Step::Picture("layout-menu.png"),
+        Step::Click(item("Copy to clipboard"), false),
+        Step::Wait(SETTLE),
+        Step::Click(plus, false),
+        Step::Wait(SETTLE),
+        Step::Click(item("Paste"), false),
+        Step::Wait(SETTLE),
+        Step::Enter,
+        Step::Wait(SETTLE),
+        Step::Check("R3 a copied layout is pasted with its view", |c, _, _| {
+            let ground = c.doc.saved_view("Ground").ok_or("no view")?.id;
+            let on = c.doc.sheets_using_view(ground).len();
+            verdict(on == 2, format!("Ground is on {on} layouts"))
+        }),
+    ];
+    steps.extend(deleting(sheet));
+    steps
+}
+
+/// The layout deleted from its menu: Escape leaves it, Delete takes it and leaves its view.
+fn deleting(sheet: Spot) -> Vec<Step> {
+    let ask = [
+        Step::RightClick(sheet),
+        Step::Wait(SETTLE),
+        Step::Click(item("Delete"), false),
+        Step::Wait(SETTLE),
+    ];
+    let mut steps = ask.to_vec();
+    steps.extend([
+        Step::Picture("delete-layout.png"),
+        Step::Escape,
+        Step::Wait(SETTLE),
+        Step::Check("R4 Escape keeps the layout", |c, _, _| {
+            let layouts = c.doc.layouts().len();
+            verdict(layouts == 3, format!("{layouts} layouts"))
+        }),
+    ]);
+    steps.extend(ask);
+    steps.extend([
+        Step::Click(
+            Spot::Noted("ui.layouts.delete_title", "first", 0.0, 0.0),
+            false,
+        ),
+        Step::Wait(SETTLE),
+        Step::Check("R5 Delete takes it, and its view stays", |c, _, _| {
+            let layouts = c.doc.layouts().len();
+            let view = c.doc.saved_view("Ground").is_some();
+            let right = layouts == 2 && view;
+            verdict(right, format!("{layouts} layouts, the view {view}"))
+        }),
+    ]);
+    steps
+}
+
+fn two_plans(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    use curva_document::viewpoints::Viewpoint;
+    c.open_view(crate::open_views::Wanted::View(StandardView::Top));
+    for (name, height) in [("Ground", 0.0), ("Upper", 3000.0)] {
+        let level = c.doc.add_level(name, height).ok_or("no level")?;
+        c.save_view_as(name.to_owned());
+        let view = c.doc.saved_view(name).ok_or("no view")?.id;
+        c.doc.set_viewpoint(view, Some(Viewpoint::Level(level)));
+    }
+    let paper = curva_document::layouts::PaperUnit::Millimetres;
+    let sheet = c
+        .doc
+        .add_layout_sized("Plans".to_owned(), [420.0, 297.0], paper);
+    c.place_view_on_row(sheet, "Ground");
+    let template = c
+        .doc
+        .add_layout_sized("A3 title".to_owned(), [420.0, 297.0], paper);
+    c.doc.set_template(template, true);
+    Ok(format!("{} layouts", c.doc.layouts().len()))
 }
 
 /// The list before anything is saved, then a view and a viewpoint from the plus.
