@@ -107,16 +107,18 @@ impl Recipe for Offset {
                 derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
-                    history: Some(curva_document::Recipe::Offset {
+                    history: Some(curva_document::Recipe::offset(
                         source,
-                        normal,
-                        distance,
-                        side: *side,
-                        corner,
-                        piece,
-                        loose,
-                        trim,
-                    }),
+                        &curva_document::OffsetOptions {
+                            normal,
+                            distance,
+                            side: *side,
+                            corner,
+                            piece,
+                            loose,
+                            trim,
+                        },
+                    )),
                 }));
             }
         }

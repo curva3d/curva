@@ -108,11 +108,7 @@ struct StoredObject {
     hidden: bool,
     #[serde(default)]
     name: String,
-    #[serde(
-        default,
-        serialize_with = "crate::history::serialize_optional",
-        deserialize_with = "crate::history::deserialize_optional"
-    )]
+    #[serde(default)]
     recipe: Option<Recipe>,
     #[serde(default, skip_serializing_if = "PrintWidth::is_by_layer")]
     print_width: PrintWidth,
