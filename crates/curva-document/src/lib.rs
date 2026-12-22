@@ -43,6 +43,7 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod shape;
+pub mod shape_store;
 pub mod sheet;
 pub mod style;
 pub mod tie;
