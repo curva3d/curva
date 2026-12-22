@@ -363,7 +363,7 @@ fn door_copy(
             curves,
             parts,
             texts: Vec::new(),
-            from_above: Vec::new(),
+            from_above: Default::default(),
         }),
     })
 }

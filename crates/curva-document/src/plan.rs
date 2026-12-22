@@ -307,6 +307,7 @@ mod tests {
 
     fn sample() -> PlanData {
         PlanData {
+            from_above: Default::default(),
             hatches: vec![PlanHatch {
                 loops: Vec::new(),
                 layer: 2,
@@ -457,7 +458,7 @@ mod level_and_file_tests {
 #[cfg(test)]
 mod shown_on_plan_tests {
     use super::*;
-    use crate::levels::Levels;
+    use crate::Document;
 
     fn line(category: &str) -> PlanCurve {
         PlanCurve {
@@ -480,34 +481,37 @@ mod shown_on_plan_tests {
         }
     }
 
-    fn storeys() -> (Levels, u64, u64, u64) {
-        let mut levels = Levels::default();
-        let ground = levels.add_level("Ground", 0.0).expect("ground");
-        let first = levels.add_level("First", 3000.0).expect("first");
-        let second = levels.add_level("Second", 6000.0).expect("second");
-        (levels, ground, first, second)
+    fn storeys() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("ground");
+        let first = doc.add_level("First", 3000.0).expect("first");
+        let second = doc.add_level("Second", 6000.0).expect("second");
+        (doc, ground, first, second)
     }
 
     #[test]
     fn a_stair_with_no_level_shows_its_own_plan() {
-        let (levels, _, first, _) = storeys();
-        let shown = shown_on_plan(&stair(), None, Some(first), &levels);
+        let (doc, _, first, _) = storeys();
+        let stair = stair();
+        let shown = shown_on_plan(&stair, None, Some(first), &doc.state.levels);
         assert_eq!(shown.curves[0].category, "own");
     }
 
     #[test]
     fn a_plan_with_no_level_shown_shows_the_objects_own_plan() {
-        let (levels, ground, _, _) = storeys();
-        let shown = shown_on_plan(&stair(), Some(ground), None, &levels);
+        let (doc, ground, _, _) = storeys();
+        let stair = stair();
+        let shown = shown_on_plan(&stair, Some(ground), None, &doc.state.levels);
         assert_eq!(shown.curves[0].category, "own");
     }
 
     #[test]
     fn a_stair_is_seen_from_above_on_the_next_level_only() {
-        let (levels, ground, first, second) = storeys();
-        let next = shown_on_plan(&stair(), Some(ground), Some(first), &levels);
+        let (doc, ground, first, second) = storeys();
+        let stair = stair();
+        let next = shown_on_plan(&stair, Some(ground), Some(first), &doc.state.levels);
         assert_eq!(next.curves[0].category, "above");
-        let higher = shown_on_plan(&stair(), Some(ground), Some(second), &levels);
+        let higher = shown_on_plan(&stair, Some(ground), Some(second), &doc.state.levels);
         assert!(
             higher.curves.is_empty(),
             "a stair two floors up is not drawn"
