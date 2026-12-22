@@ -9,7 +9,7 @@ use crate::layouts::Detail;
 const FOLDER: &str = "Details";
 
 /// The view a detail's own camera makes: the same camera, scale, display, hidden layers and lock.
-fn view_of(name: &str, detail: &Detail) -> SavedView {
+fn view_of(name: &str, folder: &str, detail: &Detail) -> SavedView {
     SavedView {
         id: 0,
         name: name.to_owned(),
@@ -25,7 +25,7 @@ fn view_of(name: &str, detail: &Detail) -> SavedView {
         hidden_layers: (!detail.hidden_layers.is_empty()).then(|| detail.hidden_layers.clone()),
         sun: None,
         locked: detail.locked,
-        folder: Some(FOLDER.to_owned()),
+        folder: Some(folder.to_owned()),
         scale: detail.scale,
         look: detail.look,
         display: Some(detail.display.clone()),
@@ -36,6 +36,13 @@ impl Document {
     /// Makes a view of each detail that shows no saved view, and links the detail to it. Returns
     /// how many were made. A detail already linked gets nothing, so opening again makes no more.
     pub(crate) fn views_for_details_on_open(&mut self) -> usize {
+        self.views_for_unlinked_details(|_| FOLDER.to_owned())
+    }
+
+    /// Makes a view of each detail that shows no saved view, in the folder `folder_of` names for
+    /// its sheet's name, and links the detail to it. Returns how many were made. A detail already
+    /// linked gets nothing.
+    pub fn views_for_unlinked_details(&mut self, folder_of: impl Fn(&str) -> String) -> usize {
         let pending: Vec<(String, Detail)> = self
             .state
             .layouts
@@ -51,7 +58,8 @@ impl Document {
         let mut made = 0;
         for (layout, detail) in pending {
             let name = self.free_view_name(&format!("{layout} detail {}", detail.frame));
-            self.save_view(view_of(&name, &detail));
+            let folder = folder_of(&layout);
+            self.save_view(view_of(&name, &folder, &detail));
             if let Some(id) = self.saved_view(&name).map(|view| view.id) {
                 self.state.detail_views.insert(detail.frame, id);
                 made += 1;
