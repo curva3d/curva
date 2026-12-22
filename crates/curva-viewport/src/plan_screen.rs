@@ -176,7 +176,15 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
 /// it, which the style gives in metres. `unit_mm` is the model's unit in millimetres.
 #[must_use]
 pub fn level_plan_cut(elevation: f64, plan_height_metres: f32, unit_mm: f64) -> f64 {
-    elevation + f64::from(plan_height_metres) * 1000.0 / unit_mm
+    elevation + metres_of(plan_height_metres) * 1000.0 / unit_mm
+}
+
+/// A height in metres as the style states it, in 64 bits at the number it was typed as. A plain
+/// widening from 32 bits would turn 1.2 into 1.2000000476837158, so the height takes the shortest
+/// decimal that is the 32-bit number, which is the one typed.
+#[must_use]
+pub fn metres_of(height: f32) -> f64 {
+    height.to_string().parse().unwrap_or(f64::from(height))
 }
 
 /// The cut a viewport's plan shows, answered from its level: `None` where there is no level to cut
@@ -246,7 +254,8 @@ mod tests {
         let vertex = page_vertices(&marks, &flat)[0];
         assert_eq!(vertex.colour, [1.0, 0.0, 0.0]);
         assert_eq!(vertex.width, line_width(Some(0.25), false));
-        assert_eq!(vertex.object, NO_OBJECT);
+        // The line carries the object it came from (its source id, 7 here), so selection reaches it.
+        assert_eq!(vertex.object, 7);
         assert_eq!(vertex.kind, LineKind::Given);
         assert_eq!(vertex.pattern, 0);
     }
@@ -293,7 +302,9 @@ mod face_tests {
         }];
         let faces = page_faces(&marks, &|p| [p[0] as f32, p[1] as f32, 0.0]);
         let area: f64 = faces
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|t| {
                 let (a, b, c) = (t[0].position, t[1].position, t[2].position);
                 let cross = (f64::from(b[0] - a[0]) * f64::from(c[1] - a[1]))
