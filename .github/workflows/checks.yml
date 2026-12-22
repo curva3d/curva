@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - Cargo.lock
+      - Cargo.toml
       - rust-toolchain.toml
       - .github/workflows/checks.yml
   schedule:
@@ -31,6 +32,8 @@ concurrency:
 env:
   # Each run builds once from a clean folder, so incremental state is only extra work.
   CARGO_INCREMENTAL: 0
+  # The tests are built with the `ci` profile in Cargo.toml: the same checks, with the dependencies
+  # optimised, which is what makes the test run several times shorter.
   # No debug information in CI builds. Writing it (on Windows, linking the PDB files) was a large
   # part of the 24-minute Windows test build in run 47650644663. Which tests run, and what they
   # check, are unchanged.
@@ -124,21 +127,21 @@ jobs:
       # Building and running the tests as separate steps changes nothing that runs, but the log
       # then shows how long each takes.
       - name: Build the tests
-        run: cargo nextest run --locked --no-run
+        run: cargo nextest run --locked --cargo-profile ci --no-run
       # Every test of every test program shares the machine's cores (.config/nextest.toml), where
       # `cargo test` ran one test program at a time. The same tests run: the next step checks that
       # nextest finds every test `cargo test` would.
       - name: Tests
-        run: cargo nextest run --locked --profile ci
+        run: cargo nextest run --locked --cargo-profile ci --profile ci
       - name: Same tests as cargo test
         shell: bash
         run: |
-          libtest=$(cargo test --locked -- --list --format terse 2>/dev/null | grep -E ': test$' | grep -vcE ' \(line [0-9]+\)')
-          nextest=$(cargo nextest list --locked --run-ignored all --message-format oneline | grep -c .)
+          libtest=$(cargo test --locked --profile ci -- --list --format terse 2>/dev/null | grep -E ': test$' | grep -vcE ' \(line [0-9]+\)')
+          nextest=$(cargo nextest list --locked --cargo-profile ci --run-ignored all --message-format oneline | grep -c .)
           echo "cargo test lists $libtest tests; nextest lists $nextest"
           test "$libtest" -eq "$nextest"
       # nextest doesn't run the examples in documentation comments; cargo test does.
       - name: Doc-tests
-        run: cargo test --locked --doc
+        run: cargo test --locked --profile ci --doc
       - name: Licences and dependencies
         run: cargo deny check
