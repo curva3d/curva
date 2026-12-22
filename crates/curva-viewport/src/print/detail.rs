@@ -369,7 +369,7 @@ fn inside_frame(points: &[Point], placing: &Placing<'_>) -> bool {
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
 /// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
 /// switch, not a setting.
-const KEPT_PLANS: bool = false;
+const KEPT_PLANS: bool = true;
 
 /// One metre in the model's own units, the store's grid cell: a metre is a fair size for the
 /// objects a plan holds, whichever unit the model is drawn in.

@@ -361,6 +361,12 @@ thread_local! {
     static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// The stale object ids of the last kept sheet, and (now none) the made ones, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static STALE_LOG: std::cell::RefCell<(Vec<u64>, Vec<u64>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
 // The phases of the kept sheet being timed, when recording; see `record_phases`.
 thread_local! {
     static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
@@ -382,7 +388,7 @@ pub fn placed_sheet_kept(
 ) -> Vec<Option<Placed>> {
     let shown = view.shown_level();
     let mut clock = std::time::Instant::now();
-    let mut parts: Vec<Option<Parts>> = objects
+    let parts: Vec<Option<Parts>> = objects
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
@@ -429,36 +435,29 @@ pub fn placed_sheet_kept(
         .collect();
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + stale.len()));
+    #[cfg(test)]
+    STALE_LOG.with(|log| log.borrow_mut().0 = stale.iter().map(|&i| objects[i].id).collect());
     phase("stale lookup (ms)", &mut clock);
     record("stale objects (count)", stale.len() as f64);
     if !stale.is_empty() {
-        // The stale objects and every object near one of them, made in one run, in sheet order.
-        let mut needed = vec![false; objects.len()];
-        for &i in &stale {
-            needed[i] = true;
-            for id in keeper.neighbours(view, objects[i].id) {
-                if let Some(&j) = index.get(&id) {
-                    needed[j] = true;
-                }
-            }
-        }
-        let mut slot = vec![0; objects.len()];
-        let mut subset: Vec<Option<Parts>> = Vec::new();
-        for i in 0..objects.len() {
-            if needed[i] {
-                slot[i] = subset.len();
-                subset.push(parts[i].take());
-            }
-        }
-        let made_count = subset.len();
-        let made = placed_from_parts(subset, compare);
+        // Only the stale objects are made again. Every object's parts are built already, and they
+        // give the edges the joints are looked up in, so a neighbour that is not stale is only read.
+        // A neighbour whose result could change is stale itself, through its revisions.
+        let compared = compared_of(&parts, compare);
+        let (offsets, sheet_edges) = sheet_index(&parts, &compared);
+        let made: Vec<Option<Placed>> = stale
+            .iter()
+            .map(|&i| {
+                parts[i]
+                    .as_ref()
+                    .map(|part| placed_of(part, offsets[i], &sheet_edges))
+            })
+            .collect();
         let sheet_ms = phase("sheet run (ms)", &mut clock);
-        record("objects made (count)", made_count as f64);
-        if made_count > 0 {
-            record("per object (ms)", sheet_ms / made_count as f64);
-        }
-        for &i in &stale {
-            keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
+        record("objects made (count)", stale.len() as f64);
+        record("per object (ms)", sheet_ms / stale.len() as f64);
+        for (&i, placed) in stale.iter().zip(made) {
+            keeper.put(view, objects[i].id, (prints[i], placed));
         }
     }
     let out = objects
@@ -657,19 +656,7 @@ fn placed_from_parts(
     parts: Vec<Option<Parts>>,
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
-    let compared: Vec<bool> = parts
-        .iter()
-        .map(|part| {
-            part.as_ref().is_some_and(|part| {
-                let points: Vec<Point> = part
-                    .samples
-                    .iter()
-                    .flat_map(|loops| loops.iter().flatten().flatten().copied())
-                    .collect();
-                compare(&points)
-            })
-        })
-        .collect();
+    let compared = compared_of(&parts, compare);
     let indexing = std::time::Instant::now();
     let (offsets, sheet_edges) = sheet_index(&parts, &compared);
     add(
@@ -1197,6 +1184,33 @@ fn opo_line(family: &LineFamily) -> OpoLine {
 
 #[cfg(test)]
 mod tests;
+
+/// Whether each object's outline points take part in the sheet's joints, as `compare` says.
+fn compared_of(parts: &[Option<Parts>], compare: &dyn Fn(&[Point]) -> bool) -> Vec<bool> {
+    parts
+        .iter()
+        .map(|part| {
+            part.as_ref().is_some_and(|part| {
+                let points: Vec<Point> = part
+                    .samples
+                    .iter()
+                    .flat_map(|loops| loops.iter().flatten().flatten().copied())
+                    .collect();
+                compare(&points)
+            })
+        })
+        .collect()
+}
+
+/// The placed sheet of one object, its outlines cut by the joints the sheet's edges make.
+fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Placed {
+    Placed {
+        lines: part.lines.clone(),
+        cut_outlines: cut_outlines_of(part, offset, sheet_edges),
+        regions: part.regions.clone(),
+        texts: part.texts.clone(),
+    }
+}
 
 /// Adds `value` to the phase `name`, when recording. A phase that happens once for each object is
 /// summed over them, so the total for the sheet is one line.

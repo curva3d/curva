@@ -1513,3 +1513,64 @@ fn the_kept_sheet_matches_the_full_run_when_a_join_appears_and_goes() {
     doc.refresh_history();
     assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
 }
+
+/// Prints which objects one wall's move makes stale and which the kept sheet makes again, with their
+/// boxes. Run with `--nocapture`; it asserts only that the moved wall is stale.
+#[test]
+fn one_move_lists_the_stale_and_the_needed_objects() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    let mut ids = Vec::new();
+    for row in 0..10 {
+        for column in 0..10 {
+            let (x, y) = (column as f64 * 4200.0, row as f64 * 4200.0);
+            for [x0, y0, x1, y1] in [
+                [x, y, x + 4000.0, y + 100.0],
+                [x + 3900.0, y, x + 4000.0, y + 4000.0],
+                [x, y + 3900.0, x + 4000.0, y + 4000.0],
+                [x, y, x + 100.0, y + 4000.0],
+            ] {
+                ids.push(doc.add_opo(
+                    OpoObject::new("wall").with_input("rect", vec![[x0, y0, 0.0], [x1, y1, 0.0]]),
+                ));
+            }
+        }
+    }
+    doc.refresh_history();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let _ = placed_sheet_kept(&mut keeper, view, state, &objects, &keep);
+    }
+    // The bottom wall of the room at row 5, column 5 moves 500 mm along x.
+    let moved = ids[(5 * 10 + 5) * 4];
+    let (x, y) = (5.0 * 4200.0, 5.0 * 4200.0);
+    set_input(
+        &mut doc,
+        moved,
+        "rect",
+        vec![[x + 500.0, y, 0.0], [x + 4500.0, y + 100.0, 0.0]],
+    );
+    doc.refresh_history();
+    {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let _ = placed_sheet_kept(&mut keeper, view, state, &objects, &keep);
+    }
+    let (stale, needed) = STALE_LOG.with(|log| log.borrow().clone());
+    let rect = |id: u64| {
+        doc.opo_object(id)
+            .and_then(|o| o.inputs.get("rect").cloned())
+    };
+    println!("stale {} objects, needed {}", stale.len(), needed.len());
+    for id in &stale {
+        println!("stale {id} {:?}", rect(*id));
+    }
+    for id in needed.iter().filter(|id| !stale.contains(id)) {
+        println!("needed {id} {:?}", rect(*id));
+    }
+    assert!(stale.contains(&moved), "the moved wall is stale");
+}
