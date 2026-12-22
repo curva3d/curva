@@ -336,6 +336,6 @@ mod cut_tests {
             name: "Ground".to_string(),
             elevation: 0.0,
         };
-        assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), Some(1200.0));
+        assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
     }
 }
