@@ -51,6 +51,8 @@ pub use shape::Shape;
 mod detail_views_on_open;
 mod sheet_numbers;
 mod sheet_placement;
+mod view_browse;
+pub use view_browse::{Grouping, default_folder};
 mod unsaved;
 mod view_folders;
 mod views;
