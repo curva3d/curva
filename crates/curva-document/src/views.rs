@@ -139,6 +139,8 @@ impl Document {
             .map(|v| v.id)
             .collect();
         for id in gone {
+            // Its own annotation goes with it, in the same undo step (spec §2.2a).
+            self.remove_view_annotation(id);
             self.state.detail_views.retain(|_, held| *held != id);
         }
         let before = self.views.len();

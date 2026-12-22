@@ -1,10 +1,24 @@
-//! Annotation that belongs to a view (spec `layouts-and-views-panels.md` §2.2, decided by the
+//! Annotation that belongs to a view (spec `layouts-and-views-panels.md` §2.2a, decided by the
 //! coordinator on 22 Dec 2026): a dimension, text or tag drawn in a view belongs to that view and
 //! shows only there, as in Revit. Annotation drawn in the model, outside any view, shows
-//! everywhere, as it does today. This file holds that rule in one place: every choice of what a
-//! viewport shows, and every copy, goes through it. The owner's decision can still change.
+//! everywhere, as it does today. The rule is `State::annotation_shows`: every place that draws
+//! (the viewports, the details on sheets, the print) asks it, and nothing else decides. The
+//! owner's decision can still change; then only this file changes.
 
-use crate::{Document, Shape};
+use crate::{Document, Shape, State};
+
+impl State {
+    /// Whether an object shows in a viewport that looks at `view` (None for the model itself).
+    /// Model annotation and all geometry show everywhere; annotation that belongs to a view shows
+    /// only in that view.
+    #[must_use]
+    pub fn annotation_shows(&self, object: u64, view: Option<u64>) -> bool {
+        match self.annotation_views.get(&object) {
+            None => true,
+            Some(owner) => view == Some(*owner),
+        }
+    }
+}
 
 impl Document {
     /// The view an annotation object belongs to, if it belongs to one.
@@ -14,14 +28,9 @@ impl Document {
     }
 
     /// Whether an object shows in a viewport that looks at `view` (None for the model itself).
-    /// Model annotation and all geometry show everywhere; annotation that belongs to a view shows
-    /// only in that view.
     #[must_use]
     pub fn shows_in_view(&self, object: u64, view: Option<u64>) -> bool {
-        match self.view_of_annotation(object) {
-            None => true,
-            Some(owner) => view == Some(owner),
-        }
+        self.state.annotation_shows(object, view)
     }
 
     /// Gives an annotation object to a view, or back to the model (None). False when there is no
@@ -59,6 +68,19 @@ impl Document {
             .collect()
     }
 
+    /// Takes away the annotation that belongs to a view, with the view's links to it. Returns the
+    /// objects removed. Called when the view is deleted, so both go in the same undo step.
+    pub(crate) fn remove_view_annotation(&mut self, view: u64) -> Vec<u64> {
+        let gone = self.annotations_of_view(view);
+        if !gone.is_empty() {
+            self.remove(&gone);
+        }
+        self.state
+            .annotation_views
+            .retain(|_, owner| *owner != view);
+        gone
+    }
+
     /// "Duplicate with annotation": the view is duplicated as a plain duplicate is, and each
     /// annotation object that belongs to the original is copied on the same layer and belongs to
     /// the copy. A plain duplicate leaves the annotation out. Returns the copy's name.
@@ -84,7 +106,7 @@ mod tests {
     use curva_kernel::Curve;
 
     fn annotation(doc: &mut Document) -> u64 {
-        let text = crate::annotation::Annotation::Text(crate::annotation::Text {
+        let text = crate::annotation::Text {
             content: "Kitchen".to_owned(),
             origin: [1.0, 1.0, 0.0],
             x: [1.0, 0.0, 0.0],
@@ -93,8 +115,8 @@ mod tests {
             font: None,
             align: crate::annotation::TextAlign::Left,
             style: doc.current_annotation_style(),
-        });
-        doc.add_shape(Shape::Annotation(text))
+        };
+        doc.add_shape(Shape::Annotation(crate::annotation::Annotation::Text(text)))
     }
 
     fn view_named(doc: &mut Document, name: &str) -> u64 {
@@ -151,6 +173,45 @@ mod tests {
             vec![text],
             "the original keeps its own"
         );
+    }
+
+    #[test]
+    fn deleting_a_view_takes_its_annotation_with_it() {
+        let mut doc = Document::default();
+        let text = annotation(&mut doc);
+        let view = view_named(&mut doc, "Plan");
+        doc.set_annotation_view(text, Some(view));
+        assert!(doc.delete_view("Plan"));
+        assert!(doc.state().objects.iter().all(|o| o.id != text));
+        assert!(doc.state().annotation_views.is_empty());
+    }
+
+    #[test]
+    fn the_annotation_link_is_saved_and_read_back() {
+        let folder = std::env::temp_dir().join(format!("curva-annot-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("annotation.curva");
+        let mut doc = Document::default();
+        let text = annotation(&mut doc);
+        let view = view_named(&mut doc, "Plan");
+        doc.set_annotation_view(text, Some(view));
+        doc.write_copy(&path).unwrap();
+        let back = Document::open(&path).unwrap();
+        let view_back = back.saved_view("Plan").unwrap().id;
+        assert_eq!(back.annotations_of_view(view_back), vec![text]);
+        assert!(!back.shows_in_view(text, None));
+    }
+
+    #[test]
+    fn an_annotation_made_in_a_view_belongs_to_it_and_one_in_the_model_does_not() {
+        let mut doc = Document::default();
+        let view = view_named(&mut doc, "Plan");
+        doc.set_active_view(Some(view));
+        let inside = annotation(&mut doc);
+        doc.set_active_view(None);
+        let outside = annotation(&mut doc);
+        assert_eq!(doc.view_of_annotation(inside), Some(view));
+        assert_eq!(doc.view_of_annotation(outside), None);
     }
 
     #[test]

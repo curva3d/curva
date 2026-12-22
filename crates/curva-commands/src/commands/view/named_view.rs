@@ -9,6 +9,10 @@ const RESTORE: &str = "Restore";
 const DELETE: &str = "Delete";
 const LIST: &str = "List";
 const RENAME: &str = "Rename";
+// The Views panel's Duplicate and Duplicate with annotation (spec `layouts-and-views-panels.md`
+// §2.2): the same view again, with or without the annotation that belongs to it (§2.2a).
+const DUPLICATE: &str = "Duplicate";
+const DUPLICATE_ANNOTATION: &str = "DuplicateAnnotation";
 
 /// The running command.
 #[derive(Default)]
@@ -31,7 +35,15 @@ impl Command for NamedView {
                     };
                     Step::Ask(Request {
                         prompt: Message::with(key, vec![names.join(", ")]),
-                        options: vec![SAVE, RESTORE, DELETE, RENAME, LIST],
+                        options: vec![
+                            SAVE,
+                            RESTORE,
+                            DELETE,
+                            RENAME,
+                            LIST,
+                            DUPLICATE,
+                            DUPLICATE_ANNOTATION,
+                        ],
                         ..Request::new(key, Kind::Choice)
                     })
                 }
@@ -77,6 +89,20 @@ impl Command for NamedView {
             DELETE if doc.delete_view(&name) => {
                 Step::Done(Some(Message::with("done.namedview.delete", vec![name])))
             }
+            DUPLICATE => match doc.duplicate_view(&name) {
+                Some(copy) => Step::Done(Some(Message::with(
+                    "done.namedview.duplicate",
+                    vec![name, copy],
+                ))),
+                None => Step::Failed(Message::with("error.no_view", vec![name])),
+            },
+            DUPLICATE_ANNOTATION => match doc.duplicate_view_with_annotation(&name) {
+                Some(copy) => Step::Done(Some(Message::with(
+                    "done.namedview.duplicate_annotation",
+                    vec![name, copy],
+                ))),
+                None => Step::Failed(Message::with("error.no_view", vec![name])),
+            },
             _ => Step::Failed(Message::with("error.no_view", vec![name])),
         }
     }
