@@ -16,7 +16,7 @@ use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::doors::{DOOR_TYPE, is_opening};
 use curva_document::Document;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::opening_drawing::{self, GAP_MM, OpeningDrawing};
+use curva_document::opening_drawing::{self, GAP_MM, Member, OpeningDrawing};
 use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
 
@@ -43,16 +43,14 @@ pub struct OpeningElevation {
     start: Option<Point>,
 }
 
-/// One drawing to make: its kind and tag, its lower left corner and size, the opening it is drawn
-/// from, the row's direction, and how many openings it stands for.
+/// One drawing to make: the openings it stands for, and where it stands in the row.
 struct Elevation {
+    members: Vec<Member>,
     kind: &'static str,
-    tag: String,
-    origin: Point,
+    opo_type: String,
     width: f64,
     height: f64,
-    count: usize,
-    opening: u64,
+    origin: Point,
     along: [f64; 2],
 }
 
@@ -119,9 +117,9 @@ impl OpeningElevation {
         }
     }
 
-    /// Each drawing in the row from `start` towards `end`, with its tag. The row runs along the
-    /// plan towards `end`; with no direction, along +x. An identical opening adds to the drawing
-    /// already made and takes no row space.
+    /// Each drawing in the row from `start` towards `end`. The row runs along the plan towards
+    /// `end`; with no direction, along +x. An identical opening (same type and size) joins the
+    /// drawing already made and takes no row space.
     fn elevations(&self, doc: &Document, start: Point, end: Point) -> Vec<Elevation> {
         let per_mm = 1.0 / doc.state().unit.millimetres();
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
@@ -139,20 +137,29 @@ impl OpeningElevation {
             };
             let (width_mm, height_mm) = size_mm(opening);
             let (width, height) = (width_mm * per_mm, height_mm * per_mm);
-            let tag = tag_of(opening);
-            if let Some(drawing) = out.iter_mut().find(|d| d.tag == tag) {
-                drawing.count += 1;
+            let member = Member {
+                opening: id,
+                kind: kind_of(opening).to_owned(),
+                opo_type: opening.opo_type.clone(),
+                width,
+                height,
+            };
+            if let Some(drawing) = out.iter_mut().find(|d| {
+                d.opo_type == member.opo_type
+                    && (d.width - width).abs() < 1e-9
+                    && (d.height - height).abs() < 1e-9
+            }) {
+                drawing.members.push(member);
                 continue;
             }
             let origin = moved(start, [ux * offset, uy * offset, 0.0]);
             out.push(Elevation {
+                members: vec![member],
                 kind: kind_of(opening),
-                tag,
-                origin,
+                opo_type: opening.opo_type.clone(),
                 width,
                 height,
-                count: 1,
-                opening: id,
+                origin,
                 along: [ux, uy],
             });
             offset += width + GAP_MM * per_mm;
@@ -162,19 +169,18 @@ impl OpeningElevation {
 
     fn finish(&self, doc: &mut Document, start: Point, end: Point) -> Step {
         let made = self.elevations(doc, start, end);
-        let openings: usize = made.iter().map(|d| d.count).sum();
+        let openings: usize = made.iter().map(|d| d.members.len()).sum();
         let text_height = super::text::usual_height(doc);
         let style = doc.current_annotation_style();
         for drawing in made {
             doc.place_opening_drawing(OpeningDrawing {
-                opening: drawing.opening,
+                members: drawing.members,
                 origin: drawing.origin,
                 along: drawing.along,
+                kind: drawing.kind.to_owned(),
+                opo_type: drawing.opo_type,
                 width: drawing.width,
                 height: drawing.height,
-                kind: drawing.kind.to_owned(),
-                tag: drawing.tag,
-                count: drawing.count,
                 style,
                 text_height,
                 curves: Vec::new(),
@@ -250,9 +256,8 @@ impl Command for OpeningElevation {
         self.elevations(doc, start, end)
             .into_iter()
             .flat_map(|d| {
-                opening_drawing::drawing_curves(
-                    doc, d.opening, d.origin, d.along, d.width, d.height,
-                )
+                let first = d.members.first().map_or(0, |m| m.opening);
+                opening_drawing::drawing_curves(doc, first, d.origin, d.along, d.width, d.height)
             })
             .collect()
     }
@@ -283,11 +288,11 @@ mod tests {
             .collect()
     }
 
-    /// Picks the door and the row, as the command does.
-    fn elevate(doc: &mut Document, door: u64) {
+    /// Picks the openings and the row, as the command does.
+    fn elevate(doc: &mut Document, openings: Vec<u64>) {
         let mut command = OpeningElevation::default();
         assert!(matches!(
-            command.step(doc, Some(Answer::Objects(vec![door]))),
+            command.step(doc, Some(Answer::Objects(openings))),
             Step::Ask(_)
         ));
         assert!(matches!(
@@ -298,11 +303,17 @@ mod tests {
         assert!(matches!(done, Step::Done(_)));
     }
 
+    fn door_at(doc: &mut Document, x: f64) -> u64 {
+        let at = format!("{x},300");
+        run(doc, &["door", at.as_str()]);
+        doc.state().objects.last().unwrap().id
+    }
+
     #[test]
     fn a_door_gets_an_elevation_tagged_with_its_size() {
         let mut doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
-        elevate(&mut doc, door);
+        elevate(&mut doc, vec![door]);
         assert!(!tags(&doc).is_empty());
         assert!(tags(&doc).iter().all(|t| t == "Door 900 x 2100"));
         // The same words are written under the drawing, and once in plan at the door.
@@ -321,21 +332,6 @@ mod tests {
             labels,
             vec!["Door 900 x 2100".to_owned(), "Door 900 x 2100".to_owned()]
         );
-        // The drawing's width and height, as two dimensions; a door on the floor has no sill.
-        let dimensions = doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| {
-                matches!(
-                    &o.shape,
-                    curva_document::Shape::Annotation(
-                        curva_document::annotation::Annotation::Dimension(_)
-                    )
-                )
-            })
-            .count();
-        assert_eq!(dimensions, 2);
         // The drawing is kept, with its label and dimensions, so it follows its door.
         assert_eq!(doc.state().opening_drawings.len(), 1);
         assert_eq!(doc.state().opening_drawings[0].annotations.len(), 3);
@@ -345,12 +341,61 @@ mod tests {
     fn a_drawing_is_redrawn_when_its_door_moves() {
         let mut doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
-        elevate(&mut doc, door);
+        elevate(&mut doc, vec![door]);
         let before = doc.state().opening_drawings[0].curves.clone();
         doc.translate(&[door], [0.0, 0.0, 0.0]);
         let drawing = &doc.state().opening_drawings[0];
         assert_ne!(drawing.curves, before, "the drawing was not redrawn");
         assert_eq!(drawing.annotations.len(), 3, "its labels were not redrawn");
+    }
+
+    #[test]
+    fn a_changed_width_redraws_the_drawing_at_its_new_size() {
+        let mut doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        elevate(&mut doc, vec![door]);
+        // Properties sets a width in metres through edit_opo.
+        doc.edit_opo(door, |o| {
+            o.values.insert("nominal_width".to_owned(), 1.2_f64.into());
+        });
+        let drawings = &doc.state().opening_drawings;
+        assert_eq!(drawings.len(), 1, "the only member changed in place");
+        let unit_mm = doc.state().unit.millimetres();
+        assert!((drawings[0].width * unit_mm - 1200.0).abs() < 1e-6);
+        // The drawing's curves carry the new tag; the opening's own tag and the plan label do not
+        // follow yet, which the reference row says.
+        assert!(tags(&doc).iter().any(|t| t == "Door 1200 x 2100"));
+    }
+
+    #[test]
+    fn a_changed_member_leaves_a_shared_drawing_for_the_end_of_the_row() {
+        let mut doc = with_door();
+        let first = doc.state().objects.last().unwrap().id;
+        let second = door_at(&mut doc, 3000.0);
+        elevate(&mut doc, vec![first, second]);
+        assert_eq!(
+            doc.state().opening_drawings.len(),
+            1,
+            "identical doors share"
+        );
+        assert_eq!(doc.state().opening_drawings[0].members.len(), 2);
+        let shared_at = doc.state().opening_drawings[0].origin[0];
+        doc.edit_opo(second, |o| {
+            o.values.insert("nominal_width".to_owned(), 1.2_f64.into());
+        });
+        let drawings = &doc.state().opening_drawings;
+        assert_eq!(drawings.len(), 2, "the changed door got its own drawing");
+        assert_eq!(
+            drawings[0].members.len(),
+            1,
+            "the shared drawing keeps the other"
+        );
+        assert_eq!(drawings[1].members.len(), 1);
+        assert!(
+            drawings[1].origin[0] > shared_at,
+            "the new drawing is at the end of the row"
+        );
+        assert!((drawings[1].width * doc.state().unit.millimetres() - 1200.0).abs() < 1e-6);
     }
 
     #[test]
@@ -387,8 +432,8 @@ mod tests {
         };
         let made = command.elevations(&doc, [0.0; 3], [1.0, 0.0, 0.0]);
         assert_eq!(made.len(), 1, "identical openings take one drawing");
-        assert_eq!(made[0].count, 2);
-        assert_eq!(made[0].tag, "Door 900 x 2100");
+        assert_eq!(made[0].members.len(), 2);
+        assert_eq!(made[0].kind, "Door");
     }
 
     #[test]

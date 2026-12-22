@@ -1,10 +1,10 @@
-//! The elevation drawings of openings, kept in the model so they follow their openings. Each one
-//! remembers its opening, the lower left corner of the row it stands in, the direction of the row,
-//! its size, its tag, and the curves and labels drawn for it. The curves are the opening's front
-//! view (the kernel's hidden lines of its built solids), or a plain rectangle of its size when it
-//! has none. The labels are the tag under the drawing and its width, height and sill dimensions.
-//! When the opening moves, turns or changes its size, the drawing is redrawn at its place in the
-//! row, curves and labels together, as one change with that move.
+//! The elevation drawings of openings, kept in the model so they follow their openings. A drawing
+//! stands for one or more identical openings (the same type and size), its members. It is drawn
+//! from its first member, at its place in its row: its curves (the opening's front view, or a plain
+//! rectangle of its size), its tag under it, and its width, height and sill dimensions. When a
+//! member moves, turns or changes its size, the drawing is redrawn in the same change. A member
+//! that no longer matches leaves the drawing: it joins another drawing of its size, or starts one at
+//! the end of the row. The drawing stays with the members that still match.
 
 use crate::Document;
 use crate::annotation::{Annotation, Dimension, DimensionKind, Text, TextAlign};
@@ -21,27 +21,36 @@ pub const TAG_KEY: &str = ".curva.va.opening.tag";
 /// millimetres.
 pub const GAP_MM: f64 = 500.0;
 
-/// One elevation drawing: the opening it draws, where its row starts, the row's direction, its
-/// size in model units, its kind and tag, how many openings it stands for, the style and text
-/// height of its labels, and the curves and annotations drawn for it.
+/// One opening a drawing stands for, with the type and size it had when last checked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Member {
+    /// The opening.
+    pub opening: u64,
+    /// Its kind, such as "Door".
+    pub kind: String,
+    /// Its type, by key into the document's types.
+    pub opo_type: String,
+    /// Its width and height, in model units.
+    pub width: f64,
+    pub height: f64,
+}
+
+/// One elevation drawing: its members, where its row starts, the row's direction, its key (type and
+/// size), the style and text height of its labels, and the curves and annotations drawn for it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpeningDrawing {
-    /// The opening it is drawn from.
-    pub opening: u64,
+    /// The openings it stands for, the first one drawn from.
+    pub members: Vec<Member>,
     /// The drawing's lower left corner.
     pub origin: Point,
     /// The direction of the row, along the horizontal.
     pub along: [f64; 2],
-    /// The opening's width, in model units.
-    pub width: f64,
-    /// The opening's height, in model units.
-    pub height: f64,
     /// Its kind, such as "Door".
     pub kind: String,
-    /// Its tag: its kind and its size in millimetres.
-    pub tag: String,
-    /// How many openings of this tag it stands for.
-    pub count: usize,
+    /// The type and size its members share.
+    pub opo_type: String,
+    pub width: f64,
+    pub height: f64,
     /// The annotation style its labels take.
     pub style: u64,
     /// The height of its labels, in model units.
@@ -50,6 +59,31 @@ pub struct OpeningDrawing {
     pub curves: Vec<u64>,
     /// The labels and dimensions drawn for it.
     pub annotations: Vec<u64>,
+}
+
+impl OpeningDrawing {
+    /// The opening it is drawn from.
+    #[must_use]
+    pub fn opening(&self) -> Option<u64> {
+        self.members.first().map(|m| m.opening)
+    }
+
+    /// Whether `m` is of this drawing's type and size.
+    fn takes(&self, m: &Member) -> bool {
+        m.opo_type == self.opo_type
+            && (m.width - self.width).abs() < 1e-9
+            && (m.height - self.height).abs() < 1e-9
+    }
+
+    /// The tag: its kind and its size in millimetres.
+    fn tag(&self, unit_mm: f64) -> String {
+        format!(
+            "{} {:.0} x {:.0}",
+            self.kind,
+            self.width * unit_mm,
+            self.height * unit_mm
+        )
+    }
 }
 
 /// `p` moved by `v`.
@@ -236,16 +270,19 @@ fn size_of(doc: &Document, opening: &OpoObject, fallback: (f64, f64)) -> (f64, f
 /// height up, and the sill height from the floor when it is above zero.
 #[must_use]
 pub fn annotations_for(doc: &Document, drawing: &OpeningDrawing, sill: f64) -> Vec<Annotation> {
-    let gap = GAP_MM / doc.state().unit.millimetres();
+    let unit_mm = doc.state().unit.millimetres();
+    let gap = GAP_MM / unit_mm;
     let x = [drawing.along[0], drawing.along[1], 0.0];
     let y = [0.0, 0.0, 1.0];
     let style = drawing.style;
     let o = drawing.origin;
     let (w, h) = (drawing.width, drawing.height);
-    let words = if drawing.count > 1 {
-        format!("{} ({})", drawing.tag, drawing.count)
+    let count = drawing.members.len();
+    let tag = drawing.tag(unit_mm);
+    let words = if count > 1 {
+        format!("{tag} ({count})")
     } else {
-        drawing.tag.clone()
+        tag
     };
     let mut out = vec![Annotation::Text(Text {
         content: words,
@@ -292,12 +329,19 @@ pub fn annotations_for(doc: &Document, drawing: &OpeningDrawing, sill: f64) -> V
     out
 }
 
+fn same_size(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
 impl Document {
-    /// Draws an elevation drawing into the model and keeps it, so it follows its opening from now
+    /// Draws an elevation drawing into the model and keeps it, so it follows its members from now
     /// on: its curves (tagged) and its labels.
     pub fn place_opening_drawing(&mut self, mut drawing: OpeningDrawing) {
+        let Some(first) = drawing.opening() else {
+            return;
+        };
         let sill = self
-            .opo_object(drawing.opening)
+            .opo_object(first)
             .map_or(0.0, |opening| sill_of(self, opening));
         self.draw_into(&mut drawing, sill);
         self.state.opening_drawings.push(drawing);
@@ -305,18 +349,22 @@ impl Document {
 
     /// Writes the curves and labels of `drawing` into the model, and sets their ids on it.
     fn draw_into(&mut self, drawing: &mut OpeningDrawing, sill: f64) {
+        let Some(first) = drawing.opening() else {
+            return;
+        };
         let curves = drawing_curves(
             self,
-            drawing.opening,
+            first,
             drawing.origin,
             drawing.along,
             drawing.width,
             drawing.height,
         );
         let labels = annotations_for(self, drawing, sill);
+        let tag = drawing.tag(self.state.unit.millimetres());
         let ids: Vec<u64> = curves.into_iter().map(|curve| self.add(curve)).collect();
         for id in &ids {
-            self.set_user_text(&[*id], TAG_KEY, &drawing.tag);
+            self.set_user_text(&[*id], TAG_KEY, &tag);
         }
         drawing.curves = ids;
         drawing.annotations = labels
@@ -325,9 +373,116 @@ impl Document {
             .collect();
     }
 
-    /// Redraws each drawing among `moved` from its opening as it now is, at the same place in its
-    /// row: its curves, its labels, its size and its tag. A drawing whose own curves or labels were
-    /// among `moved` was edited by hand, and is left alone.
+    /// Takes the curves and labels of drawing `i` out of the model, and draws it again from its
+    /// first member as it now is.
+    fn redraw_at(&mut self, i: usize) {
+        let mut drawing = self.state.opening_drawings[i].clone();
+        let sill = drawing
+            .opening()
+            .and_then(|id| self.opo_object(id))
+            .map_or(0.0, |opening| sill_of(self, opening));
+        self.remove(&drawing.curves);
+        self.remove(&drawing.annotations);
+        self.draw_into(&mut drawing, sill);
+        self.state.opening_drawings[i] = drawing;
+    }
+
+    /// Where a drawing standing at `origin` along `along` may start, to be the last on its row.
+    fn row_end(&self, origin: Point, along: [f64; 2]) -> Point {
+        let gap = GAP_MM / self.state.unit.millimetres();
+        let mut end = 0.0_f64;
+        for d in &self.state.opening_drawings {
+            if d.members.is_empty() {
+                continue;
+            }
+            let rel = [d.origin[0] - origin[0], d.origin[1] - origin[1]];
+            let across = rel[0] * along[1] - rel[1] * along[0];
+            if across.abs() > 1e-6 || (d.origin[2] - origin[2]).abs() > 1e-6 {
+                continue;
+            }
+            end = end.max(rel[0] * along[0] + rel[1] * along[1] + d.width);
+        }
+        let end = end + gap;
+        [
+            origin[0] + along[0] * end,
+            origin[1] + along[1] * end,
+            origin[2],
+        ]
+    }
+
+    /// Checks drawing `i` against its members as they now are. Members of another size or type
+    /// leave it: each joins a drawing of its size, or starts one at the end of the row. When none
+    /// of its members still matches, it takes the size of its first one.
+    fn regroup(&mut self, i: usize) {
+        let mut drawing = self.state.opening_drawings[i].clone();
+        let mut members = Vec::new();
+        for mut member in drawing.members.clone() {
+            let Some(opening) = self.opo_object(member.opening) else {
+                continue;
+            };
+            let (width, height) = size_of(self, opening, (member.width, member.height));
+            member.width = width;
+            member.height = height;
+            member.opo_type = opening.opo_type.clone();
+            members.push(member);
+        }
+        if !members.iter().any(|m| drawing.takes(m)) {
+            if let Some(first) = members.first() {
+                drawing.kind = first.kind.clone();
+                drawing.opo_type = first.opo_type.clone();
+                drawing.width = first.width;
+                drawing.height = first.height;
+            }
+        }
+        let (stay, leave): (Vec<_>, Vec<_>) = members.into_iter().partition(|m| drawing.takes(m));
+        drawing.members = stay;
+        self.remove(&drawing.curves);
+        self.remove(&drawing.annotations);
+        drawing.curves.clear();
+        drawing.annotations.clear();
+        let origin = drawing.origin;
+        let along = drawing.along;
+        let style = drawing.style;
+        let text_height = drawing.text_height;
+        self.state.opening_drawings[i] = drawing.clone();
+        if !drawing.members.is_empty() {
+            self.redraw_at(i);
+        }
+        for member in leave {
+            let joined = self.state.opening_drawings.iter().position(|d| {
+                !d.members.is_empty()
+                    && d.opo_type == member.opo_type
+                    && same_size(d.width, member.width)
+                    && same_size(d.height, member.height)
+            });
+            match joined {
+                Some(j) if j != i => {
+                    self.state.opening_drawings[j].members.push(member);
+                    self.redraw_at(j);
+                }
+                _ => {
+                    let at = self.row_end(origin, along);
+                    self.place_opening_drawing(OpeningDrawing {
+                        members: vec![member.clone()],
+                        origin: at,
+                        along,
+                        kind: member.kind.clone(),
+                        opo_type: member.opo_type.clone(),
+                        width: member.width,
+                        height: member.height,
+                        style,
+                        text_height,
+                        curves: Vec::new(),
+                        annotations: Vec::new(),
+                    });
+                }
+            }
+        }
+    }
+
+    /// Redraws the drawings that have a member among `moved`, as their members now are, in the same
+    /// change. A drawing whose own curves or labels were among `moved` was edited by hand, and is
+    /// left alone.
     pub(crate) fn refresh_opening_drawings(&mut self, moved: &[u64]) {
         let due: Vec<usize> = self
             .state
@@ -335,7 +490,7 @@ impl Document {
             .iter()
             .enumerate()
             .filter(|(_, d)| {
-                moved.contains(&d.opening)
+                d.members.iter().any(|m| moved.contains(&m.opening))
                     && !d
                         .curves
                         .iter()
@@ -345,25 +500,21 @@ impl Document {
             .map(|(i, _)| i)
             .collect();
         for i in due {
-            let mut drawing = self.state.opening_drawings[i].clone();
-            let Some(opening) = self.opo_object(drawing.opening) else {
-                continue;
-            };
-            let sill = sill_of(self, opening);
-            let (width, height) = size_of(self, opening, (drawing.width, drawing.height));
-            drawing.width = width;
-            drawing.height = height;
-            let unit_mm = self.state.unit.millimetres();
-            drawing.tag = format!(
-                "{} {:.0} x {:.0}",
-                drawing.kind,
-                width * unit_mm,
-                height * unit_mm
-            );
-            self.remove(&drawing.curves);
-            self.remove(&drawing.annotations);
-            self.draw_into(&mut drawing, sill);
-            self.state.opening_drawings[i] = drawing;
+            if i < self.state.opening_drawings.len() {
+                self.regroup(i);
+            }
+        }
+        // A drawing left with no members has nothing to show: it goes.
+        let empty: Vec<usize> = self
+            .state
+            .opening_drawings
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.members.is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        for i in empty.into_iter().rev() {
+            self.state.opening_drawings.remove(i);
         }
     }
 }
