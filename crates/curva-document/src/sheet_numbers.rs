@@ -1,8 +1,9 @@
-//! Sheet numbers and the fields a title block reads (spec `layouts-and-views-panels.md` §3): each
-//! layout's number, as Revit's A-101, unique in the model, and the next number under a prefix, so
-//! that numbering follows a folder (A-1xx, A-2xx).
+//! Sheet numbers and the fields a title block reads (spec `layouts-and-views-panels.md` §3). A
+//! sheet's number is its layout's `Number` text (see `layout_folders`), unique in the model; the
+//! next number under a prefix follows a folder's numbering (A-1xx, A-2xx).
 
 use super::Document;
+use crate::layout_folders::NUMBER;
 
 /// Why a sheet number was not set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,51 +15,55 @@ pub enum SheetNumberError {
 }
 
 impl Document {
-    fn layout_exists(&self, layout: u64) -> bool {
-        self.state.layouts.iter().any(|l| l.id == layout)
-    }
-
     /// The sheet number of a layout, if it has one.
     #[must_use]
     pub fn sheet_number(&self, layout: u64) -> Option<&str> {
-        if !self.layout_exists(layout) {
-            return None;
-        }
-        self.state.sheet_numbers.get(&layout).map(String::as_str)
+        self.state
+            .layouts
+            .iter()
+            .find(|l| l.id == layout)?
+            .number()
+            .filter(|number| !number.is_empty())
     }
 
     /// Sets a layout's sheet number; an empty one clears it. Numbers are unique in the model,
     /// ignoring case, and spaces at the ends do not count.
     pub fn set_sheet_number(&mut self, layout: u64, number: &str) -> Result<(), SheetNumberError> {
-        if !self.layout_exists(layout) {
+        if !self.state.layouts.iter().any(|l| l.id == layout) {
             return Err(SheetNumberError::NoLayout);
         }
         let number = number.trim();
-        if number.is_empty() {
-            self.state.sheet_numbers.remove(&layout);
-            return Ok(());
+        if !number.is_empty() {
+            let taken = self.state.layouts.iter().any(|other| {
+                other.id != layout
+                    && other
+                        .number()
+                        .is_some_and(|held| held.eq_ignore_ascii_case(number))
+            });
+            if taken {
+                return Err(SheetNumberError::Taken);
+            }
         }
-        let taken = self.state.sheet_numbers.iter().any(|(other, held)| {
-            *other != layout && held.eq_ignore_ascii_case(number) && self.layout_exists(*other)
-        });
-        if taken {
-            return Err(SheetNumberError::Taken);
+        if let Some(found) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
+            if number.is_empty() {
+                found.user_text.remove(NUMBER);
+            } else {
+                found.user_text.insert(NUMBER.to_owned(), number.to_owned());
+            }
         }
-        self.state.sheet_numbers.insert(layout, number.to_owned());
         Ok(())
     }
 
     /// The next number under `prefix` with `width` digits: after "A-101" comes "A-102". A prefix
-    /// with no numbers yet gives its first, all zeros but the last digit: "A-1" and 2 give "A-101".
+    /// with no numbers yet gives its first: "A-1" and 2 give "A-101".
     #[must_use]
     pub fn next_sheet_number(&self, prefix: &str, width: usize) -> String {
         let highest = self
             .state
-            .sheet_numbers
+            .layouts
             .iter()
-            .filter(|(other, _)| self.layout_exists(**other))
-            .filter_map(|(_, held)| {
-                let digits = held.strip_prefix(prefix)?;
+            .filter_map(|layout| {
+                let digits = layout.number()?.strip_prefix(prefix)?;
                 if digits.len() != width || !digits.bytes().all(|b| b.is_ascii_digit()) {
                     return None;
                 }
