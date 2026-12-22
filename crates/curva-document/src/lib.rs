@@ -566,6 +566,7 @@ impl Document {
             .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
             .collect();
         self.copy_section_lines(&made);
+        self.copy_view_links(&made);
         made.iter().map(|&(_, to)| to).collect()
     }
 
@@ -584,6 +585,7 @@ impl Document {
             .map(|(from, shape, layer)| (from, self.add_shape_on(shape, Some(layer))))
             .collect();
         self.copy_section_lines(&made);
+        self.copy_view_links(&made);
         made.iter().map(|&(_, to)| to).collect()
     }
 

@@ -97,7 +97,7 @@ impl Curva {
                 &only_hidden(&self.doc, &seen),
                 self.doc.space(),
                 self.current_scene.0.shown,
-                self.doc.view_is_plan(self.current_scene.0.shown),
+                self.current_scene.0.plan,
                 &mut meshes,
             )
         } else {
@@ -105,7 +105,7 @@ impl Curva {
                 &seen,
                 self.doc.space(),
                 self.current_scene.0.shown,
-                self.doc.view_is_plan(self.current_scene.0.shown),
+                self.current_scene.0.plan,
                 &mut self.drawing.meshes,
             )
         }
@@ -123,6 +123,10 @@ impl Curva {
             .as_deref()
             .and_then(|name| self.doc.saved_view(name));
         let shown = view.map(|saved| saved.id);
+        let plan = match view {
+            Some(saved) => saved.kind == "Top",
+            None => self.panes[pane].camera.looks_straight_down(),
+        };
         let hidden = view
             .and_then(|saved| saved.hidden_layers.clone())
             .unwrap_or_default();
@@ -131,7 +135,7 @@ impl Curva {
             .current_request()
             .is_some_and(|request| request.hidden_only);
         (
-            curva_viewport::scene_numbers::SceneKey::new(shown, hidden, [0.0; 3]),
+            curva_viewport::scene_numbers::SceneKey::new(shown, hidden, [0.0; 3]).with_plan(plan),
             hidden_only,
         )
     }

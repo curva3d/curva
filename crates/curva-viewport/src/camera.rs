@@ -805,3 +805,27 @@ mod tests {
         }
     }
 }
+
+impl Camera {
+    /// Whether the view looks straight down, as a plan does, whether it is a plan's fixed view or
+    /// an orbit that has come to the top.
+    #[must_use]
+    pub fn looks_straight_down(&self) -> bool {
+        self.forward()[2] < -(1.0 - 1e-6)
+    }
+}
+
+#[cfg(test)]
+mod straight_down_tests {
+    use super::*;
+
+    #[test]
+    fn a_view_looks_straight_down_only_when_its_forward_is_down() {
+        let mut camera = Camera::default();
+        assert!(!camera.looks_straight_down());
+        camera.fixed_axes = Some([[0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert!(camera.looks_straight_down());
+        camera.fixed_axes = Some([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert!(!camera.looks_straight_down());
+    }
+}

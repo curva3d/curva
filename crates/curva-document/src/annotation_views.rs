@@ -313,3 +313,74 @@ mod plan_mark_tests {
         }
     }
 }
+
+impl Document {
+    /// Gives each copy the view its original belongs to. A copy keeps its original's view
+    /// whichever view is active when it is made; an original in the model gives a model copy.
+    pub(crate) fn copy_view_links(&mut self, pairs: &[(u64, u64)]) {
+        let links: Vec<(u64, u64)> = pairs
+            .iter()
+            .filter_map(|&(from, to)| {
+                self.state
+                    .annotation_views
+                    .get(&from)
+                    .map(|&view| (to, view))
+            })
+            .collect();
+        self.state.annotation_views.extend(links);
+    }
+}
+
+#[cfg(test)]
+mod copy_view_tests {
+    use super::*;
+
+    fn annotation(doc: &mut Document) -> u64 {
+        let text = crate::annotation::Text {
+            content: "Kitchen".to_owned(),
+            origin: [1.0, 1.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: crate::annotation::TextAlign::Left,
+            style: doc.current_annotation_style(),
+        };
+        doc.add_shape(Shape::Annotation(crate::annotation::Annotation::Text(text)))
+    }
+
+    fn view_named(doc: &mut Document, name: &str) -> u64 {
+        let view = serde_json::from_value(serde_json::json!({
+            "name": name,
+            "kind": "Top",
+            "target": [0.0, 0.0, 0.0],
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "distance": 5.0,
+            "parallel": true,
+            "locked": false,
+            "scale": 0.02,
+        }))
+        .unwrap();
+        doc.save_view(view)
+    }
+
+    #[test]
+    fn a_copy_keeps_its_originals_view_from_any_active_view_and_undo_takes_it_back() {
+        let mut doc = Document::default();
+        let kitchen = view_named(&mut doc, "Kitchen");
+        let other = view_named(&mut doc, "Other");
+        let text = annotation(&mut doc);
+        assert!(doc.set_annotation_view(text, Some(kitchen)));
+        doc.set_active_view(Some(other));
+        let before = doc.state().clone();
+        let copies = doc.copy(&[text], [1000.0, 0.0, 0.0]);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(doc.view_of_annotation(copies[0]), Some(kitchen));
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(doc.state().objects.iter().all(|o| o.id != copies[0]));
+        assert_eq!(doc.view_of_annotation(copies[0]), None);
+        assert_eq!(doc.view_of_annotation(text), Some(kitchen));
+    }
+}

@@ -90,6 +90,9 @@ pub struct SceneKey {
     pub hidden_layers: Vec<u64>,
     /// The origin, as bits, so equal origins compare equal.
     pub origin: [u64; 3],
+    /// Whether the drawing is a plan: a Top view, or a pane looking straight down. Section marks show
+    /// in plans only.
+    pub plan: bool,
 }
 
 impl SceneKey {
@@ -102,6 +105,7 @@ impl SceneKey {
             shown,
             hidden_layers,
             origin: origin.map(f64::to_bits),
+            plan: false,
         }
     }
 }
@@ -291,5 +295,29 @@ mod tests {
         assert_eq!(numbers.sync(&[1, 9, 8]), vec![1, 2]);
         assert_eq!(numbers.number_of(9), Some(1));
         assert_eq!(numbers.number_of(8), Some(2));
+    }
+}
+
+impl SceneKey {
+    /// The same key, for a drawing that is a plan (or not): the plan's marks show only in plans.
+    #[must_use]
+    pub fn with_plan(mut self, plan: bool) -> Self {
+        self.plan = plan;
+        self
+    }
+}
+
+#[cfg(test)]
+mod plan_key_tests {
+    use super::SceneKey;
+
+    #[test]
+    fn a_plan_and_a_model_drawing_have_different_keys() {
+        let model = SceneKey::new(None, vec![], [0.0; 3]);
+        assert_ne!(model, SceneKey::new(None, vec![], [0.0; 3]).with_plan(true));
+        assert_eq!(
+            model,
+            SceneKey::new(None, vec![], [0.0; 3]).with_plan(false)
+        );
     }
 }

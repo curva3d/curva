@@ -342,14 +342,18 @@ impl Document {
             .map(|o| (**o).clone())
             .collect();
         let mut copies = Vec::new();
+        let mut links = Vec::new();
         for mut copy in originals {
+            let from = copy.id;
             copy.id = self.state.next_id;
             self.state.next_id += 1;
             copy.layer = layer;
             copy.live = None;
             copies.push(copy.id);
+            links.push((from, copy.id));
             self.state.objects.push(std::sync::Arc::new(copy));
         }
+        self.copy_view_links(&links);
         copies
     }
 
