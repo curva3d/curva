@@ -182,7 +182,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 ## Control points and arrows
 
 - Opening side: drag it across the wall — **done** (`ChangingTests.DraggingTheOpeningSideAcrossTheWallTurnsTheDoorRound`, `DoorSideTests.DraggingTheOpeningSideMovesTheLeafAcross`)
-- Left, center and right of the base — **done** (`DoorSideTests.ADoorIsDraggedByEachPointOfItsBase`)
+- Left, center and right of the base — **missing in the app** (checked: `wall_edit.rs` `door_arrows` has only the hinge and swing arrows, and `opening_slide.rs` the centre slide grip). The cited test is Curva Lite's
 - Drag the door itself along its wall or to another — **done** (`ChangingTests.DraggingADoorSlidesItOrPutsItInAnotherWall`)
 
 ## Edits and other commands

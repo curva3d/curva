@@ -143,7 +143,7 @@ Steps in VisualARQ: the same as way 2, with the button From Planar Surface and a
 | A point on the label, which moves only the label | **done** | `TheTwoControlPointsChangeTheRoomAndTheLabel` |
 | A space from a curve or surface has the points of its outline instead | **done** | `a_space_from_an_outline_has_its_corners` |
 | Outline points on curved edges work as the curve's own points | **differs** | Ours has a curve as short straight pieces, with points only at real corners. Not in description |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show when one space alone is selected; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show when one space alone is selected; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 
 ## Edits and other commands
 

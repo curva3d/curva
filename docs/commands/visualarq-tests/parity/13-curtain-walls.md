@@ -240,7 +240,7 @@ supports can be added and deleted.
 | Up and down arrows cannot be used in the Top view | **done** | An arrow seen end on is not drawn. No test for curtain walls |
 | Top point: lean the curtain wall to one side | **missing** | In the description under Later |
 | A curtain wall from a curve has the points of that curve | **waits on OPO** | Needs curved ones: OPO issue 65 |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 
 ## Edits and other commands
 

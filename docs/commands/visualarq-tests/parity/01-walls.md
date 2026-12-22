@@ -200,12 +200,12 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 ## Control points and arrows
 
 - Start and end point: stretch and turn — **done** (`ChangingTests.DraggingAnEndPointStretchesAndTurnsAndUpdatesCornersAndDoors`, `MouseTests.AnEndPointCanBeDraggedWithTheMouse`)
-- Side arrows: longer or shorter without turning — **done** (`ChangingTests.DraggingASideArrowStretchesWithoutTurning`)
+- Side arrows: longer or shorter without turning — **missing in the app** (checked: no side arrow code in `wall_handles.rs`; corners are in `wall_edit.rs`). Curva Lite test:  (`ChangingTests.DraggingASideArrowStretchesWithoutTurning`)
 - Arrow up: height — **done** (`ChangingTests.DraggingTheTopArrowChangesTheHeight`)
-- Arrow down: the height of the path — **done** (`ChangingTests.DraggingTheBottomArrowMovesTheWallUp`)
+- Arrow down: the height of the path — **missing in the app** (checked: `wall_handles.rs` has the top height grip and the flip arrow only). Curva Lite test:  (`ChangingTests.DraggingTheBottomArrowMovesTheWallUp`)
 - No up and down arrow in a view from above — **unsure**: no test looks at it
 - Points of a curved path — **waits on OPO** (opo 70), as there are no curved walls
-- Arrow to unextend, at the middle of the top of an extended wall — **done** (`ReachTests.TheArrowOfAnExtendedWallLetsGoOfIt`)
+- Arrow to unextend, at the middle of the top of an extended wall — **missing in the app** (checked: no code for unextend in `crates/curva-app/src`). Curva Lite test:  (`ReachTests.TheArrowOfAnExtendedWallLetsGoOfIt`)
 - They come on when one wall is selected — **done** (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
 - Rhino's own commands and keys for control points, for one or several walls — **done** for `PointsOn`, F10 and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`); points picked with Shift move together, arrows one at a time. Rhino's grips on a block do not exist, so only ours show
 

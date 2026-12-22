@@ -197,7 +197,7 @@ VisualARQ lets you set these only after the stair is drawn, and only in its own 
 | The help says the points move the stair | **unsure** | In ours point 0 turns the first flight around the next point. What VisualARQ's first point does: to try in VisualARQ |
 | Type an angle while dragging | **unsure** | Ours is a normal Rhino point prompt, which takes angles. No test |
 | Points of a spiral stair | **waits on OPO** | Library issue 146. To try in VisualARQ |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 
 ## Edits and other commands
 

@@ -186,7 +186,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 ## Control points and arrows
 
 - Opening side — **done** (`WindowTests.ItHasTheControlPointsOfItsBaseAndItsOpeningSide`)
-- Left, center and right of the base — **done** (same)
+- Left, center and right of the base — **missing in the app** (checked as for doors: no base points in `wall_edit.rs`). The note above is Curva Lite's
 - Drag the window itself along its wall or to another — **done** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`)
 
 ## Edits and other commands

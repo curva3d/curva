@@ -219,7 +219,7 @@ Curva Lite a style has one top rail, posts and one kind of infill.
 | One point at each end, and one at each point of the path | **done** | `EachPointMovesInPlanAndUpAndDown` |
 | They move to any side and up or down | **done** | `a_point_moves_to_every_side_and_up_and_down` |
 | A railing from a curve has all control points of that curve | **waits on OPO** | Needs curved paths: OPO issue 65. `docs/behaviour/34` |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 
 ## Edits and other commands
 

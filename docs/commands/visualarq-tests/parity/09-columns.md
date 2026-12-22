@@ -177,7 +177,7 @@ The help names no options for this command. It says that all settings are in the
 |---|---|---|
 | One point at the base, at the alignment place, moves the column | **done** | `AColumnHasAPointAndAnArrowForItsHeight` |
 | One arrow at the top changes the height | **done** | `AColumnHasAPointAndAnArrowForItsHeight` |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 | Points of several columns at once | **done** | `PointsOn` shows them and Shift picks points to move together. `ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`, `SetPointTests.PointsOnShowsThePointsOfSeveralObjectsOfEveryKind` |
 
 ## Edits and other commands

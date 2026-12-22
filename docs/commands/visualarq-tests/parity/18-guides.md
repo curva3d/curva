@@ -149,7 +149,7 @@ Afterwards every guide stands on its own.
 | Arrow down: bottom elevation | **done** | The same test |
 | The arrows cannot be used in the Top view | **done** | An arrow seen end on is not drawn. No test for guides |
 | The upright plane of the guide shows with its points | **missing** | Not in description |
-| They show as Rhino's control points do, with F10 | **differs** | Ours show when one guide alone is selected; F10 does nothing. Not in description |
+| They show as Rhino's control points do, with F10 | **differs** | Ours show when one guide alone is selected; F10 is bound to PointsOn, which shows no points for OPO objects (`points_of` in `curva-document/src/grips.rs` returns none). Checked in the code, not only the note. Not in description |
 
 ## Edits and other commands
 
