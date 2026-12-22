@@ -20,6 +20,7 @@ const ON_CURVE: f64 = 1e-3;
 const NO_ROTATION: &str = "NoRotation";
 const ROADLIKE: &str = "Roadlike";
 const DISTANCE: &str = "Distance";
+const BASEPOINT: &str = "Basepoint";
 
 /// How the copies turn along the path.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -50,6 +51,11 @@ pub struct ArrayCrv {
     orientation: Orientation,
     /// Whether the typed number is a distance rather than a count.
     distance: bool,
+    /// The point that lands on each place, if one was picked; the first place's copies are then
+    /// moved too, so that the original goes onto the first place.
+    base: Option<Point>,
+    /// Waiting for the base point to be picked.
+    picking_base: bool,
 }
 
 fn valid_items(typed: f64) -> Option<usize> {
@@ -82,35 +88,40 @@ fn upright_turn(first: Point, a: Point, b: Point) -> Option<Similarity> {
     (angle.abs() > 1e-12).then(|| Similarity::rotation(first, [0.0, 0.0, 1.0], angle))
 }
 
-/// For each later place on the path: the move from the first place to it, and the turn about the
-/// first place, by the orientation chosen (none when only moving, or where the direction is the
-/// same).
+/// The move and turn for each place on the path. Without a base point, the first place is the
+/// originals' own, so it is left out; with one, the first place is included, its move taking the
+/// originals onto it. Each move is from the base point (the first place without one) to the
+/// place, with the turn about that point, by the orientation chosen (none when only moving, or
+/// where the direction is the same).
 fn moves(
     path: &Curve,
     spacing: Spacing,
     orientation: Orientation,
+    base: Option<Point>,
 ) -> Result<Vec<(Point, Option<Similarity>)>, KernelError> {
     let places = places(path, spacing)?;
     let Some(&first) = places.first() else {
         return Ok(Vec::new());
     };
+    let anchor = base.unwrap_or(first);
     let spline = Spline::of(path)?;
     let direction = |p: Point| unit(spline.derivative(spline.closest(p)));
     let start = direction(first);
     Ok(places
         .into_iter()
-        .skip(1)
-        .map(|p| {
+        .enumerate()
+        .filter(|(index, _)| base.is_some() || *index > 0)
+        .map(|(_, p)| {
             let turn = match (orientation, start, direction(p)) {
                 (Orientation::Freeform, Some(a), Some(b)) => {
                     let axis = cross(a, b);
                     let angle = dot(axis, axis).sqrt().atan2(dot(a, b));
-                    unit(axis).map(|axis| Similarity::rotation(first, axis, angle))
+                    unit(axis).map(|axis| Similarity::rotation(anchor, axis, angle))
                 }
-                (Orientation::Roadlike, Some(a), Some(b)) => upright_turn(first, a, b),
+                (Orientation::Roadlike, Some(a), Some(b)) => upright_turn(anchor, a, b),
                 _ => None,
             };
-            (sub(p, first), turn)
+            (sub(p, anchor), turn)
         })
         .collect())
 }
@@ -119,7 +130,7 @@ impl ArrayCrv {
     /// How many items, or a distance, with the options offered.
     fn ask_items(&self) -> Step {
         Step::Ask(Request {
-            options: vec![NO_ROTATION, ROADLIKE, DISTANCE],
+            options: vec![NO_ROTATION, ROADLIKE, DISTANCE, BASEPOINT],
             ..Request::new("prompt.arraycrv.items", Kind::Number)
         })
     }
@@ -152,8 +163,17 @@ impl Command for ArrayCrv {
                 self.path = Some(path);
                 self.ask_items()
             }
+            (Some(_), Some(Answer::Point(at))) if self.picking_base => {
+                self.picking_base = false;
+                self.base = Some(at);
+                self.ask_items()
+            }
             (Some(_), Some(Answer::Option(name))) => {
                 match name {
+                    BASEPOINT => {
+                        self.picking_base = true;
+                        return Step::Ask(Request::new("prompt.arraycrv.basepoint", Kind::Point));
+                    }
                     NO_ROTATION => {
                         self.orientation = if self.orientation == Orientation::Still {
                             Orientation::Freeform
@@ -182,9 +202,18 @@ impl Command for ArrayCrv {
                     };
                     return Step::Failed(Message::new(key));
                 };
-                match moves(path, spacing, self.orientation) {
+                match moves(path, spacing, self.orientation, self.base) {
                     Ok(list) => {
                         let mut made = 0;
+                        // With a base point, the first entry moves the originals onto the first
+                        // place. That is done last, so the copies are made from the originals as
+                        // they were.
+                        let mut list = list.into_iter();
+                        let first = if self.base.is_some() {
+                            list.next()
+                        } else {
+                            None
+                        };
                         for (by, turn) in list {
                             let copies = match turn {
                                 Some(turn) => {
@@ -195,6 +224,12 @@ impl Command for ArrayCrv {
                                 None => doc.copy(&ids, by),
                             };
                             made += copies.len();
+                        }
+                        if let Some((by, turn)) = first {
+                            if let Some(turn) = &turn {
+                                doc.transform(&ids, turn);
+                            }
+                            doc.translate(&ids, by);
                         }
                         Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
                     }
@@ -213,7 +248,7 @@ impl Command for ArrayCrv {
         ) else {
             return Vec::new();
         };
-        moves(path, spacing, self.orientation)
+        moves(path, spacing, self.orientation, self.base)
             .unwrap_or_default()
             .into_iter()
             .take(MOST_PREVIEWED)
@@ -325,8 +360,8 @@ mod options {
     use curva_document::Document;
     use curva_kernel::{Body, Curve, Point};
 
-    /// A unit square-ish box at the origin, and a path along the x axis from 0 to 10.
-    fn start(path: Curve) -> (Document, Processor) {
+    /// A short line at y 5, and a path along the x axis from 0 to 10.
+    pub(super) fn start(path: Curve) -> (Document, Processor) {
         let mut doc = Document::default();
         let id = doc.add(Curve::line([0.0, 5.0, 0.0], [1.0, 5.0, 0.0]).unwrap());
         doc.add(path);
@@ -337,7 +372,7 @@ mod options {
         (doc, processor)
     }
 
-    fn starts(doc: &Document) -> Vec<Point> {
+    pub(super) fn starts(doc: &Document) -> Vec<Point> {
         doc.state()
             .objects
             .iter()
@@ -411,5 +446,28 @@ mod options {
             near(low, [10.0, 0.0, 10.0]) && near(high, [11.0, 1.0, 11.0]),
             "{low:?} {high:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod basepoint {
+    use super::options::start as options_start;
+    use curva_kernel::{Curve, Point};
+
+    #[test]
+    fn the_base_point_lands_on_each_place_including_the_first() {
+        // The original's base point (0,5,0) is moved onto the path's start, then copies go on
+        // every 3 along the 10-long path: each has its base point at 0, 3, 6 and 9.
+        let (mut doc, mut processor) =
+            options_start(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        processor.submit(&mut doc, "Basepoint");
+        processor.click(&mut doc, [0.0, 5.0, 0.0]);
+        processor.submit(&mut doc, "Distance");
+        processor.submit(&mut doc, "3");
+        assert_eq!(doc.state().objects.len(), 5);
+        let found: Vec<Point> = super::options::starts(&doc);
+        for x in [0.0, 3.0, 6.0, 9.0] {
+            assert!(found.contains(&[x, 0.0, 0.0]), "{x}: {found:?}");
+        }
     }
 }
