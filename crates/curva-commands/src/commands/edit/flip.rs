@@ -64,7 +64,10 @@ impl Command for Flip {
                 parts.push(format!("{count} {}", if count == 1 { one } else { many }));
             }
         }
-        Step::Done(Some(Message::with("done.flip.summary", vec![parts.join(", ")])))
+        Step::Done(Some(Message::with(
+            "done.flip.summary",
+            vec![parts.join(", ")],
+        )))
     }
 }
 
