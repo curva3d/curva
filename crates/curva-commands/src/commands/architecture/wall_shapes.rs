@@ -230,15 +230,15 @@ mod tests {
             .unwrap(),
         );
         let arc = doc.add(Curve::circle([0.0, -9000.0, 0.0], 1000.0).unwrap());
-        // The option first, then the curves picked and Enter.
+        // The curves picked and Enter; the walls wait as a preview until Enter accepts the options.
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "wallfromcurves");
-        processor.submit(&mut doc, "DeleteInput");
         doc.select(&[line, room, arc]);
         processor.submit(&mut doc, "");
-        // The walls wait as a preview until Enter accepts the options.
         assert!(processor.is_running());
         assert_eq!(walls(&doc), 0);
+        // The option, then Enter makes the walls and takes the curves away.
+        processor.submit(&mut doc, "DeleteInput=yes");
         processor.submit(&mut doc, "");
         assert_eq!(walls(&doc), 4);
         // A wall for the line, three joined for the closed triangle; the circle is left.
