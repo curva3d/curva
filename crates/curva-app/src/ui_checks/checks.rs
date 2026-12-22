@@ -25,6 +25,7 @@ mod panels;
 mod previews;
 mod printing;
 mod selection;
+mod selection_more;
 mod slabs;
 mod snapping;
 mod solids;
@@ -44,6 +45,7 @@ use panels::*;
 use previews::*;
 use printing::*;
 use selection::*;
+use selection_more::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
@@ -68,6 +70,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "previews" => previews(),
         "snapping" => snapping(),
         "selection" => selection(),
+        "selection-more" => selection_more(),
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
         "closing" => closing(),
