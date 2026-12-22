@@ -65,7 +65,10 @@ impl From<Parameter> for Setting {
 /// The settings of a built-in type, in OPO's order. Empty for any other type.
 #[must_use]
 pub fn setting_list(opo_type: &str) -> Vec<Setting> {
-    parameters(opo_type).into_iter().map(Setting::from).collect()
+    parameters(opo_type)
+        .into_iter()
+        .map(Setting::from)
+        .collect()
 }
 
 #[cfg(test)]
@@ -111,7 +114,10 @@ mod tests {
         assert_eq!(height.kind, "length");
         assert_eq!(height.unit, Some("mm"));
         assert_eq!(height.range, None);
-        assert!(list.iter().all(|s| !s.name.is_empty() && !s.label.is_empty()));
+        assert!(
+            list.iter()
+                .all(|s| !s.name.is_empty() && !s.label.is_empty())
+        );
     }
 
     #[test]

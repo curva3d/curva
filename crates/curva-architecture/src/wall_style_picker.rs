@@ -78,6 +78,9 @@ mod tests {
         assert_eq!(picked.kind, Kind::Wall);
         assert!(matches!(&picked.content, Content::Layers(l) if l.len() == 2));
         assert!(pick(&styles, "no such wall style").is_none());
-        assert!(pick(&styles, "300 x 300").is_none(), "a column style is not a wall style");
+        assert!(
+            pick(&styles, "300 x 300").is_none(),
+            "a column style is not a wall style"
+        );
     }
 }
