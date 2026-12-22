@@ -37,11 +37,16 @@ impl Layout {
         let mut placed = Vec::new();
         // Top and bottom first, so side panels fit between them.
         for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
-            let on_edge: Vec<&Place> = self
+            let mut on_edge: Vec<&Place> = self
                 .places
                 .iter()
                 .filter(|p| p.dock == dock && counts(p))
                 .collect();
+            // The bars at the ends keep the window's edge, and the command line goes over them when
+            // it does not fit between, as it can grow tall.
+            if dock == Dock::Bottom {
+                on_edge.sort_by_key(|p| p.is_command_alone());
+            }
             // A side column makes room only for the top and bottom panels it overlaps, so a
             // panel elsewhere along an edge never changes it (owner, 22 November 2026: raising the
             // centred command bar shortened the Layers panel beside it).
@@ -86,9 +91,104 @@ impl Layout {
                 placed.push((place.id(), Rect::from_min_size(corner, size)));
             }
         }
+        self.fit_command_line(&mut placed, inner);
         // Back in the order of `places`, so drawing and hit testing agree on what is on top.
         placed.sort_by_key(|(panel, _)| self.places.iter().position(|p| p.id() == *panel));
         (placed, free)
+    }
+
+    /// How tall the command line is: one row while it is folded or has nothing to show, up to
+    /// three past lines above it, or as tall as it was dragged.
+    #[must_use]
+    pub fn command_height(&self, dragged: f32) -> f32 {
+        if self.command_folded || (self.command_lines == 0 && dragged <= COMMAND_HEIGHT) {
+            BAR_HEIGHT
+        } else if dragged <= COMMAND_HEIGHT {
+            BAR_HEIGHT + PAST_GAP + self.command_lines.min(PAST_LINES) as f32 * PAST_LINE
+        } else {
+            dragged
+        }
+    }
+
+    /// Gives the command line, on its own, the height it has now: up to the panels above it, and
+    /// between those at the sides, over the model (owner, 22 December 2026: "extend the command up
+    /// as far as I want").
+    fn fit_command_line(&self, placed: &mut [(PanelId, Rect)], inner: Rect) {
+        let Some(place) = self.places.iter().find(|p| p.is_command_alone()) else {
+            return;
+        };
+        let Some(index) = placed.iter().position(|(p, _)| *p == place.id()) else {
+            return;
+        };
+        let mut rect = placed[index].1;
+        let height = self.command_height(place.size[1]);
+        match place.dock {
+            Dock::Bottom => {
+                let docked = |dock: Dock| {
+                    placed.iter().filter_map(move |(panel, rect)| {
+                        self.place(*panel).filter(|p| p.dock == dock).map(|_| *rect)
+                    })
+                };
+                let top = docked(Dock::Top)
+                    .filter(|r| r.max.x > rect.min.x && r.min.x < rect.max.x)
+                    .map(|r| r.max.y + GAP)
+                    .fold(inner.min.y, f32::max);
+                rect.min.y = (rect.max.y - height).max(top.min(rect.max.y - BAR_HEIGHT));
+                let beside = |r: &Rect| r.max.y > rect.min.y;
+                let left = docked(Dock::Left).filter(beside).map(|r| r.max.x + GAP);
+                let right = docked(Dock::Right).filter(beside).map(|r| r.min.x - GAP);
+                let (left, right) = (
+                    left.fold(rect.min.x, f32::max),
+                    right.fold(rect.max.x, f32::min),
+                );
+                if right - left >= MIN_PANEL.x {
+                    (rect.min.x, rect.max.x) = (left, right);
+                }
+            }
+            Dock::Top | Dock::Floating { .. } => {
+                rect.max.y = (rect.min.y + height).min(inner.max.y.max(rect.min.y + BAR_HEIGHT));
+            }
+            Dock::Left | Dock::Right => {}
+        }
+        placed[index].1 = rect;
+    }
+
+    /// The command line between its three past lines and the whole height of the `window`, as F2
+    /// and a double-click on its top edge make it.
+    #[must_use]
+    pub fn stretched(&self, window: Rect) -> Self {
+        let mut layout = self.clone();
+        let tall = !self.command_folded;
+        layout.command_folded = false;
+        if let Some(place) = layout.places.iter_mut().find(|p| p.is_command_alone()) {
+            place.size[1] = if tall && place.size[1] > COMMAND_HEIGHT {
+                COMMAND_HEIGHT
+            } else {
+                window.height()
+            };
+        }
+        layout
+    }
+
+    /// The bars as wide as what they hold, `wanted` for the coordinates and the drawing aids. At
+    /// the bottom beside the command line the coordinates give way first, down to the numbers.
+    pub fn fit_bars(&mut self, wanted: [f32; 2], window: Rect) {
+        let [coordinates, aids] = wanted;
+        let beside = self
+            .places
+            .iter()
+            .any(|p| p.is_command_alone() && p.dock == Dock::Bottom && !p.hidden);
+        for place in self.places.iter_mut().filter(|p| p.is_fitted_bar()) {
+            place.size[1] = BAR_HEIGHT;
+            place.size[0] = if place.pieces == [Piece::Aids] {
+                aids
+            } else if beside && place.dock == Dock::Bottom {
+                let room = window.width() - 4.0 * GAP - aids - COMMAND_LEAST;
+                coordinates.min(room.max(STATUS_LEAST))
+            } else {
+                coordinates
+            };
+        }
     }
 }
 
@@ -136,19 +236,56 @@ fn capped_size(place: &Place, free: Rect, dock: Dock, cap: f32) -> (f32, f32) {
     } else {
         (place.size[1], place.size[0], free.width() / 2.0)
     };
+    // The command line takes the same room however tall it is: a taller one lies over the model.
+    let thickness = if place.is_command_alone() && across(dock) {
+        COMMAND_HEIGHT
+    } else {
+        thickness
+    };
     let thickness = thickness.min(half).max(0.0);
     if across(dock) {
         let at_end = matches!(place.align, Align::Start | Align::End);
         (
-            if at_end {
-                along_size.min(cap)
-            } else {
-                along_size
-            },
+            if at_end { held(place, cap) } else { along_size },
             thickness,
         )
     } else {
         (along_size, thickness.min(cap))
+    }
+}
+
+/// How long a panel at the end of a top or bottom edge is: a bar as long as what it holds, any
+/// other within `cap`.
+fn held(place: &Place, cap: f32) -> f32 {
+    if place.is_fitted_bar() {
+        place.size[0]
+    } else {
+        place.size[0].min(cap)
+    }
+}
+
+/// How long a centred panel that would take `wanted` is along an edge `length` long, and how far
+/// along it, clear of the panels at the edge's ends: in the exact middle when it keeps a good size
+/// there, else in the middle of what is between them, else, with too little there, as long as it
+/// likes, for a row of its own.
+fn centred(wanted: f32, length: f32, at_start: f32, at_end: f32) -> (f32, f32) {
+    let ends = at_start.max(at_end);
+    let even = if ends > 0.0 {
+        length - 2.0 * (ends + GAP)
+    } else {
+        length
+    };
+    let between = length - at_start - at_end - 2.0 * GAP;
+    if even >= wanted.min(COMMAND_LEAST) || between < COMMAND_SQUEEZED {
+        let size = if even >= wanted.min(COMMAND_LEAST) {
+            wanted.min(even)
+        } else {
+            wanted
+        };
+        (size, (length - size) / 2.0)
+    } else {
+        let size = wanted.min(between);
+        (size, at_start + GAP + (between - size) / 2.0)
     }
 }
 
@@ -163,18 +300,21 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
     };
     let start = if across(dock) { free.min.x } else { free.min.y };
     // A centred panel narrows to leave room for those at the ends of its row, as the command
-    // bar does beside the agent panel in a small window.
-    let ends = on_edge
-        .iter()
-        .filter(|p| matches!(p.align, Align::Start | Align::End))
-        .map(|p| {
-            if across(dock) {
-                p.size[0].min(cap)
-            } else {
-                p.size[1]
-            }
-        })
-        .fold(0.0, f32::max);
+    // line does between the coordinates and the drawing aids.
+    let longest = |align: Align| {
+        on_edge
+            .iter()
+            .filter(|p| p.align == align)
+            .map(|p| {
+                if across(dock) {
+                    held(p, cap)
+                } else {
+                    p.size[1]
+                }
+            })
+            .fold(0.0, f32::max)
+    };
+    let (at_start, at_end) = (longest(Align::Start), longest(Align::End));
     // Each row: whether a filling panel has it, and its panels as their start, length along
     // the edge and thickness.
     let mut rows: Vec<(bool, Vec<RowItem>)> = Vec::new();
@@ -186,15 +326,13 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
         } else {
             along_size.min(length)
         };
-        let along_size = if place.align == Align::Centre && ends > 0.0 {
-            along_size.min((length - 2.0 * (ends + GAP)).max(MIN_PANEL.x))
-        } else {
-            along_size
-        };
-        let from = match place.align {
-            Align::Fill | Align::Start => start,
-            Align::Centre => start + (length - along_size) / 2.0,
-            Align::End => start + length - along_size,
+        let (along_size, from) = match place.align {
+            Align::Fill | Align::Start => (along_size, start),
+            Align::Centre => {
+                let (size, from) = centred(along_size, length, at_start, at_end);
+                (size, start + from)
+            }
+            Align::End => (along_size, start + length - along_size),
         };
         let item = (place.id(), from, along_size, thickness);
         let fits = |row: &[RowItem]| {
@@ -228,4 +366,66 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
 /// its own.
 fn end_cap(inner: Rect) -> f32 {
     ((inner.width() - MIN_PANEL.x) / 2.0 - GAP).max(MIN_PANEL.x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_command_line_gives_way_to_the_bars_beside_it() {
+        let bars = (STATUS_WIDTH, AIDS_WIDTH);
+        let at = |length: f32, (start, end)| centred(COMMAND_WIDTH, length, start, end);
+        // Whole, in the middle.
+        assert_eq!(at(1600.0, bars), (COMMAND_WIDTH, 520.0));
+        // Shorter, still in the middle.
+        let (size, from) = at(1300.0, bars);
+        assert_eq!(size, 1300.0 - 2.0 * (STATUS_WIDTH + GAP));
+        assert_eq!(from + size / 2.0, 650.0);
+        // Between them, off the middle.
+        let narrow = (STATUS_LEAST, AIDS_WIDTH);
+        let (size, from) = at(972.0, narrow);
+        assert!((COMMAND_SQUEEZED..COMMAND_LEAST).contains(&size));
+        assert_eq!(from, STATUS_LEAST + GAP);
+        assert_eq!(from + size + GAP + AIDS_WIDTH, 972.0);
+        // Too little between them: whole, on a row of its own.
+        assert_eq!(at(772.0, narrow).0, COMMAND_WIDTH);
+    }
+
+    #[test]
+    fn the_command_line_is_as_tall_as_what_it_shows_until_it_is_dragged() {
+        let mut layout = Layout::default();
+        let mut tall = |lines, folded, dragged| {
+            layout.command_lines = lines;
+            layout.command_folded = folded;
+            layout.command_height(dragged)
+        };
+        assert_eq!(
+            tall(0, false, COMMAND_HEIGHT),
+            BAR_HEIGHT,
+            "nothing ran yet"
+        );
+        assert_eq!(
+            tall(1, false, COMMAND_HEIGHT),
+            BAR_HEIGHT + PAST_GAP + PAST_LINE
+        );
+        assert_eq!(tall(3, false, COMMAND_HEIGHT), COMMAND_HEIGHT);
+        assert_eq!(tall(3, true, 500.0), BAR_HEIGHT, "folded");
+        assert_eq!(tall(1, false, 500.0), 500.0);
+    }
+
+    #[test]
+    fn a_tall_command_line_leaves_the_model_its_room() {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0));
+        let layout = Layout::default();
+        let tall = layout.stretched(window);
+        let ((before, free), (after, same)) = (layout.arrange(window), tall.arrange(window));
+        assert_eq!(free, same);
+        let of =
+            |placed: &[(PanelId, Rect)], piece| placed.iter().find(|(p, _)| *p == piece).unwrap().1;
+        let (was, is) = (of(&before, Piece::Command), of(&after, Piece::Command));
+        assert_eq!(is.max.y, was.max.y);
+        assert_eq!(is.min.y, of(&after, Piece::CommandTabs).max.y + GAP);
+        assert_eq!(tall.stretched(window), layout, "and back");
+    }
 }

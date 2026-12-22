@@ -74,19 +74,7 @@ pub(crate) fn name_font() -> egui::FontId {
     egui::FontId::new(SMALL_FONT, egui::FontFamily::Name("Bold".into()))
 }
 
-/// Text that comes in quiet and settles to plain text as `glow` falls from 1 to 0, as a new notice:
-/// noticed without the accent, which is kept for the model.
-pub(crate) fn fading_in(text: &str, glow: f32) -> egui::RichText {
-    egui::RichText::new(text).color(colours::mix(colours::text(), colours::quiet(), glow))
-}
-
 /// An error's words, in red.
 pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).color(colours::danger())
-}
-
-/// Numbers that change as they are read, as the pointer's coordinates: in even-width figures,
-/// so they do not shuffle about.
-pub(crate) fn numbers(text: impl Into<String>) -> egui::RichText {
-    egui::RichText::new(text).monospace()
 }

@@ -8,10 +8,12 @@ use crate::*;
 pub(crate) struct Frames {
     /// Focus mode: the panels slid out of view.
     pub(crate) focus: bool,
-    /// The height inside the command bar, and how much of it the prompt, options and toggles
-    /// take when last drawn; the history fills the rest.
-    pub(crate) command_room: f32,
-    pub(crate) command_below: f32,
+    /// The command line's own state.
+    pub(crate) command: crate::command_line::CommandLook,
+    /// The widest one of the pointer's coordinates has been.
+    pub(crate) coordinate_width: f32,
+    /// How wide the coordinates and the drawing aids were when last drawn.
+    pub(crate) bar_widths: Option<[f32; 2]>,
     /// The Layers panel's own state: the layer picked in it, the search and the filters.
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
@@ -47,6 +49,8 @@ pub(crate) enum PanelEvent {
     TabChosen(usize),
     /// A tab was dragged along the row from one place to another.
     TabMoved(usize, usize),
+    /// The command line's top edge was double-clicked: full height, or its three lines again.
+    Stretched,
     /// Its cross was clicked: ask, then close it.
     Close,
 }
@@ -133,7 +137,6 @@ impl Curva {
         if self.frames.panel_drag.is_some() {
             return;
         }
-        // The command bar is not fitted: its height is the user's, and the history fills it.
         let fit = self.command_bar.fit;
         if fit <= 0.0 {
             return;
@@ -164,6 +167,10 @@ impl Curva {
         let full_window = window;
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
+        self.layout.command_lines = self.past_lines();
+        if let Some(widths) = self.frames.bar_widths {
+            self.layout.fit_bars(widths, window);
+        }
         let (placed, free) = self.layout.arrange(window);
         // While a panel is dragged over another, that one lights up to show they would merge.
         let merge_into = self.frames.panel_drag.and_then(|drag| {
@@ -394,6 +401,10 @@ impl Curva {
                     .get_or_insert_with(|| self.layout.clone());
                 self.layout = start.resized_from(panel, sides, by, window);
             }
+            PanelEvent::Stretched => {
+                self.layout = self.layout.stretched(window);
+                self.save_layout();
+            }
             PanelEvent::Reset => {
                 self.reset_layout();
             }
@@ -478,7 +489,12 @@ impl Curva {
             f32::from(u8::from(dragged)),
             ui_kit::QUICK_TIME,
         );
-        let frame = ui_kit::panel_frame_for(glass, lifted);
+        let radius = if place.is_bar() {
+            ui_kit::BAR_RADIUS
+        } else {
+            ui_kit::PANEL_RADIUS
+        };
+        let frame = ui_kit::panel_frame_for(glass, lifted).corner_radius(radius);
         egui::Area::new(egui::Id::NULL.with(("panel", panel)))
             .fixed_pos(rect.min)
             .order(egui::Order::Middle)
@@ -488,7 +504,14 @@ impl Curva {
                 ui.set_clip_rect(rect.expand(SHADOW_ROOM));
                 // The blurred view behind, under the tint the frame paints over it.
                 if glass {
-                    ui_kit::glass_backdrop(ui, rect, ui_kit::PANEL_RADIUS);
+                    ui_kit::glass_backdrop(ui, rect, radius);
+                }
+                // A bar has no title: any empty part of it moves it, so its grip lies under what
+                // it holds.
+                if place.is_bar()
+                    && let Some(grabbed) = self.title_grip(ui, rect, rect, true)
+                {
+                    event = grabbed;
                 }
                 // Where the panel is drawn: its place, or wider when what it holds will not fit
                 // (the Display panel's view field), so the glow and the resize edges follow the
@@ -499,7 +522,7 @@ impl Curva {
                         ui.set_min_size(inner);
                         ui.set_max_size(inner);
                         // The command tabs' groups sit in the title row's place (option E).
-                        if !place.is_command_tabs_alone() && !place.is_command_alone() {
+                        if !place.is_command_tabs_alone() && !place.is_bar() {
                             ui.add_space(TITLE_ROW);
                         }
                         place.showing().entry().show(self, ui);
@@ -510,31 +533,20 @@ impl Curva {
                 // A dragged panel would merge into this one: it glows inside its edge, most
                 // where the mouse is.
                 if glass {
-                    ui_kit::glass_edge_light(ui, shown, ui_kit::PANEL_RADIUS);
+                    ui_kit::glass_edge_light(ui, shown, radius);
                 }
                 if glowing {
                     ui_kit::glow::merge_glow(ui, shown);
                 }
                 // Added after the contents, so these sit above the panel's own controls.
-                event = self.panel_title(ui, place, rect);
+                if !place.is_bar() {
+                    event = self.panel_title(ui, place, rect);
+                }
                 if let Some(resize) = resize_handles(ui, place, shown) {
                     event = resize;
                 }
             });
         event
-    }
-
-    /// The command bar: its lines, kept at the newest, and any long job over them.
-    pub(crate) fn command_piece(&mut self, ui: &mut egui::Ui) {
-        let bar = ui.max_rect();
-        self.frames.command_room = ui.available_height();
-        ui_kit::scroll(ui, ui_kit::Scroll::DownFromBottom, |ui| {
-            self.command_line(ui)
-        });
-        // Long jobs over the bar: a progress line and a chip that can stop them (#480).
-        if self.command_jobs(ui, bar) {
-            self.processor.stop_background(&mut self.doc);
-        }
     }
 
     /// Hides every panel, or brings them all back.

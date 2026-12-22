@@ -175,6 +175,23 @@ pub(crate) fn status(ink: &Ink<'_>) {
     ink.line((16.0, 10.0), (19.5, 10.0));
 }
 
+/// A magnet, as what points catch on.
+pub(crate) fn aids(ink: &Ink<'_>) {
+    ink.line((4.0, 3.0), (4.0, 10.0));
+    ink.line((16.0, 3.0), (16.0, 10.0));
+    let arc: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let angle = k as f32 * std::f32::consts::PI / 8.0;
+            (10.0 - 6.0 * angle.cos(), 10.0 + 6.0 * angle.sin())
+        })
+        .collect();
+    for pair in arc.windows(2) {
+        ink.line(pair[0], pair[1]);
+    }
+    ink.line((2.2, 6.0), (5.8, 6.0));
+    ink.line((14.2, 6.0), (17.8, 6.0));
+}
+
 /// A cog: a ring with teeth.
 pub(crate) fn settings(ink: &Ink<'_>) {
     ink.ring((10.0, 10.0), 5.5);

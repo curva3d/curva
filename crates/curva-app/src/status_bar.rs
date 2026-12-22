@@ -1,8 +1,6 @@
-//! The status panel, as in the approved mockup (owner, 23 November 2026): a compact panel at the
-//! bottom left, level with the command panel and to its left; a panel like the others, which
-//! can be moved, merged and closed (owner, 25 November 2026). Its top row says where the pointer
-//! is, the model's unit and the current layer; its bottom row holds the modelling aids, as
-//! Rhino's status bar.
+//! The bar at the bottom left: the current level, where the pointer is and the current layer (owner,
+//! 22 December 2026). The level and the layer can be changed here; when room runs out their names
+//! shorten, never the numbers. The numbers keep their width, so nothing moves with the pointer.
 
 use crate::*;
 
@@ -11,120 +9,115 @@ pub(crate) fn coordinates(at: Point) -> [(char, String); 3] {
     [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, format!("{:.2}", at[axis])))
 }
 
-/// The drawing aids, by their names' keys, in the order they stand in.
-pub(crate) const AIDS: [&str; 7] = [
-    "ui.ortho",
-    "ui.planar",
-    "ui.snap.project",
-    "ui.grid_aid",
-    "ui.smart_track",
-    "ui.gumball",
-    "ui.filter",
-];
+/// How `room` is shared between two names that would take `level` and `layer`: each whole when
+/// both fit, else the shorter one whole if it takes less than half.
+fn shared(room: f32, level: f32, layer: f32) -> (f32, f32) {
+    if level + layer <= room {
+        return (level, layer);
+    }
+    let half = room / 2.0;
+    if level <= half {
+        (level, room - level)
+    } else if layer <= half {
+        (room - layer, layer)
+    } else {
+        (half, half)
+    }
+}
 
 impl Curva {
-    /// The status panel's contents: where the pointer is, then the modelling aids.
+    /// The level, the coordinates and the layer.
     pub(crate) fn status_piece(&mut self, ui: &mut egui::Ui) {
-        self.status_readouts(ui);
-        self.modelling_aids(ui);
+        let values = match self.last_aim {
+            Some(at) => coordinates(at),
+            // Dashes until the pointer is over a view.
+            None => ['x', 'y', 'z'].map(|letter| (letter, "–".to_owned())),
+        };
+        // As wide as the longest number has needed, so a long one never pushes back and forth.
+        let widest = values
+            .iter()
+            .map(|(_, value)| ui_kit::coordinate_width(ui, value))
+            .fold(self.frames.coordinate_width, f32::max);
+        self.frames.coordinate_width = widest;
+        let current = self.doc.current_layer();
+        let layers = self.doc.layers();
+        let layer = layers.iter().find(|layer| layer.id == current);
+        let (layer, colour) = layer.map_or_else(
+            || (String::new(), [0.0; 3]),
+            |layer| (layer.name.clone(), layer.colour),
+        );
+        let level = self.doc.state().levels.current().map(|l| l.name.clone());
+        let wanted = |name: &str, dotted| ui_kit::name_opener_width(ui, name, dotted);
+        let layer_width = wanted(&layer, true);
+        let level_width = level.as_deref().map_or(0.0, |name| wanted(name, false));
+        let dividers = if level.is_some() { 2.0 } else { 1.0 };
+        let numbers = 3.0 * widest + dividers * ui_kit::DIVIDER_ROOM;
+        let room = ui.available_width() - numbers - ui_kit::BAR_INSET;
+        let least = ui_kit::name_opener_least();
+        // With no room for both, the level goes before the layer.
+        let fits = room >= 2.0 * least;
+        let (level_room, layer_room) = if fits {
+            shared(room, level_width, layer_width)
+        } else {
+            (0.0, layer_width.min(room.max(least)))
+        };
+        ui_kit::close_line(ui, |ui| {
+            ui.add_space(ui_kit::BAR_INSET);
+            if let Some(name) = level.filter(|_| fits) {
+                self.level_choice(ui, level_room, &name);
+                ui_kit::divider(ui);
+            }
+            for (letter, value) in &values {
+                ui_kit::coordinate(ui, widest, *letter, value);
+            }
+            ui_kit::divider(ui);
+            self.layer_choice(ui, layer_room, &layer, colour);
+        });
+        let whole = ui_kit::BAR_INSET + numbers + level_width + layer_width;
+        self.bar_width(0, whole.min(ui_kit::STATUS_WIDTH - 2.0 * ui_kit::PAD));
     }
 
-    /// Where the pointer is and the unit, then the current layer at the row's end, which can be
-    /// changed here.
-    fn status_readouts(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            match self.last_aim {
-                Some(at) => {
-                    for (letter, value) in coordinates(at) {
-                        ui.label(ui_kit::quiet(letter.to_string()));
-                        ui.label(ui_kit::numbers(value));
-                    }
-                }
-                // Dashes until the pointer is over a view, so the panel keeps its shape.
-                None => {
-                    for letter in ['x', 'y', 'z'] {
-                        ui.label(ui_kit::quiet(format!("{letter} –")));
-                    }
+    /// The current level, opening the list of them.
+    fn level_choice(&mut self, ui: &mut egui::Ui, width: f32, name: &str) {
+        let mut about = self.about("ui.level.current");
+        let opener = ui_kit::name_opener(ui, width, name, None);
+        name.clone_into(&mut about.name);
+        let opener = ui_kit::described(opener, || about);
+        let levels = &self.doc.state().levels;
+        let current = levels.current().map(|level| level.id);
+        let mut chosen = None;
+        ui_kit::popup_above(&opener, ui_kit::MENU_WIDTH, |ui| {
+            for level in levels.highest_first() {
+                if ui_kit::menu_choice(ui, Some(level.id) == current, &level.name).clicked() {
+                    chosen = Some(level.id);
                 }
             }
-            ui.label(ui_kit::quiet(self.doc.state().unit.symbol()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.current_layer_choice(ui);
-                // The word "Layer" only where long coordinates leave room for it, so they never run
-                // into each other.
-                let word = self.text.render(&Message::new("ui.layer"));
-                let font = egui::TextStyle::Body.resolve(ui.style());
-                if ui.available_width() > ui_kit::text_width(ui, &word, &font) + ui_kit::ITEM_GAP {
-                    ui.label(ui_kit::quiet(word));
-                }
-            });
         });
+        if let Some(id) = chosen.filter(|id| Some(*id) != current) {
+            self.undoable(|doc| {
+                doc.set_current_level(id);
+            });
+        }
     }
 
-    /// The current layer, as a dropdown of all the layers.
-    fn current_layer_choice(&mut self, ui: &mut egui::Ui) {
+    /// The current layer, opening the list of them.
+    fn layer_choice(&mut self, ui: &mut egui::Ui, width: f32, name: &str, colour: [f32; 3]) {
+        let mut about = self.about("ui.layer.current");
+        let opener = ui_kit::name_opener(ui, width, name, Some(colour));
+        ui_checks::note_spot(ui.ctx(), ("status", "layer"), opener.rect);
+        name.clone_into(&mut about.name);
+        let opener = ui_kit::described(opener, || about);
         let current = self.doc.current_layer();
-        let name = self
-            .doc
-            .layers()
-            .iter()
-            .find(|layer| layer.id == current)
-            .map_or_else(String::new, |layer| layer.name.clone());
         let mut chosen = None;
-        ui_kit::dropdown(ui, "status layer", name, |ui| {
+        ui_kit::popup_above(&opener, ui_kit::MENU_WIDTH, |ui| {
             for layer in self.doc.layers() {
-                if ui_kit::list_item(ui, layer.id == current, layer.name.as_str()).clicked() {
+                if ui_kit::menu_choice(ui, layer.id == current, &layer.name).clicked() {
                     chosen = Some(layer.id);
                 }
             }
         });
         if let Some(id) = chosen.filter(|id| *id != current) {
             self.doc.set_current_layer(id);
-        }
-    }
-
-    /// Ortho, Planar, Project, grid snap, SmartTrack, the gumball and the selection filter, with
-    /// Rhino's keys for ortho and grid snap. Project acts on snapped points, so it is greyed while
-    /// Osnap is off, as before it moved here from the snap row (owner, 5 December 2026).
-    fn modelling_aids(&mut self, ui: &mut egui::Ui) {
-        if ui.input(|input| input.key_pressed(egui::Key::F8)) {
-            self.ortho = !self.ortho;
-        }
-        if ui.input(|input| input.key_pressed(egui::Key::F9)) {
-            self.grid_snap = !self.grid_snap;
-        }
-        let [ortho, planar, project, grid, track, gumball, filter] = AIDS.map(|key| {
-            let mut about = self.about(key);
-            about.keys = match key {
-                "ui.ortho" => "F8",
-                "ui.grid_aid" => "F9",
-                _ => "",
-            }
-            .to_owned();
-            about
-        });
-        let aid = |ui: &mut egui::Ui, on: &mut bool, about: ui_kit::Description| {
-            let chip = ui_kit::toggle(ui, on, about.name.as_str());
-            ui_kit::described(chip, || about);
-        };
-        let filter_lit = self.pick_filter.in_force() || self.filter_row;
-        let mut item = None;
-        // On as many rows as the panel's width needs, so none is cut off in a narrow window
-        // (owner, 5 December 2026); one row where there is room.
-        ui_kit::chip_row(ui, |ui| {
-            aid(ui, &mut self.ortho, ortho);
-            aid(ui, &mut self.planar, planar);
-            let snaps = &mut self.snaps;
-            let chip = ui_kit::toggle_when(ui, snaps.on, &mut snaps.project, project.name.as_str());
-            ui_kit::described(chip, || project);
-            aid(ui, &mut self.grid_snap, grid);
-            aid(ui, &mut self.snaps.track, track);
-            aid(ui, &mut self.gumball_on, gumball);
-            let shown = ui_kit::list_item(ui, filter_lit, filter.name.as_str());
-            item = Some(ui_kit::described(shown, || filter));
-        });
-        if let Some(item) = item {
-            self.selection_filter_panel(ui, &item);
         }
     }
 
@@ -145,5 +138,12 @@ mod tests {
         assert_eq!(shown[0], ('x', "1.00".to_owned()));
         assert_eq!(shown[1], ('y', "-2.50".to_owned()));
         assert_eq!(shown[2], ('z', "0.13".to_owned()));
+    }
+    #[test]
+    fn long_names_share_the_room_left_by_the_numbers() {
+        assert_eq!(shared(200.0, 80.0, 90.0), (80.0, 90.0));
+        assert_eq!(shared(200.0, 80.0, 300.0), (80.0, 120.0));
+        assert_eq!(shared(200.0, 300.0, 60.0), (140.0, 60.0));
+        assert_eq!(shared(200.0, 300.0, 300.0), (100.0, 100.0));
     }
 }

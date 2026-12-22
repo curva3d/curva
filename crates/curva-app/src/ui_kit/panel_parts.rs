@@ -1,30 +1,8 @@
 //! The parts of a panel's own chrome: the title chip, title tabs, the strip a hidden panel
 //! leaves at its edge, and the focus tab. The panel code decides what they do; these draw them.
 
-use super::{CONTROL_RADIUS, MARK, TITLE_ROW, colours};
+use super::{CONTROL_RADIUS, MARK, colours};
 use eframe::egui;
-
-/// A title chip on the middle of the top edge of `rect`, half above it, wide enough for a name
-/// `name_width` wide with `side` room either side for buttons. Returns the row inside it.
-pub(crate) fn title_chip(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    name_width: f32,
-    side: f32,
-) -> egui::Rect {
-    let chip = egui::Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.min.y),
-        egui::vec2(name_width + 2.0 * side, TITLE_ROW),
-    );
-    ui.painter().rect(
-        chip,
-        egui::CornerRadius::same((TITLE_ROW / 2.0) as u8),
-        colours::panel(),
-        egui::Stroke::new(super::LINE, colours::edge()),
-        egui::StrokeKind::Inside,
-    );
-    chip.shrink2(egui::vec2(super::PAD, 0.0))
-}
 
 /// A panel's title or one of its tabs: `galley` at `tab`, middle of `row` height, marked as
 /// chosen when it is the one `showing`, else quiet.
@@ -167,37 +145,44 @@ pub(crate) fn picture_tile(
     response
 }
 
-/// A thin line along the top of `along`, filled from `from` to `to` (fractions of its
+/// A thin line along the top of `along`, between its rounded corners, filled from `from` to `to` (fractions of its
 /// width), for a job's progress.
 pub(crate) fn progress_line(ui: &egui::Ui, along: egui::Rect, from: f32, to: f32) {
+    let along = along.shrink2(egui::vec2(f32::from(super::BAR_RADIUS), 0.0));
     let line = egui::Rect::from_min_size(along.left_top(), egui::vec2(along.width(), 3.0));
     let x = |f: f32| line.left() + line.width() * f.clamp(0.0, 1.0);
     let filled = egui::Rect::from_x_y_ranges(x(from)..=x(to), line.y_range());
     ui.painter().rect_filled(filled, 0.0, colours::text());
 }
 
-/// A round chip with a spinner and `label`, its top right corner at `corner`, washed and
-/// outlined: something is busy, and a click on it says more.
-pub(crate) fn busy_chip(ui: &egui::Ui, corner: egui::Pos2, label: String) -> egui::Response {
-    let painter = ui.painter();
-    let galley = painter.layout_no_wrap(label, super::small_font(), colours::text());
-    let size = egui::vec2(galley.size().x + 34.0, galley.size().y + 8.0);
-    let chip = egui::Rect::from_min_size(corner - egui::vec2(size.x, 0.0), size);
-    let round = size.y / 2.0;
-    painter.rect_filled(chip, round, colours::chosen_fill());
-    painter.rect_stroke(
-        chip,
-        round,
-        colours::strong_line(super::LINE),
-        egui::StrokeKind::Inside,
-    );
-    let spinner = egui::Rect::from_center_size(
-        egui::pos2(chip.left() + 14.0, chip.center().y),
-        egui::vec2(10.0, 10.0),
-    );
-    egui::Spinner::new().size(10.0).paint_at(ui, spinner);
-    let at = egui::pos2(chip.left() + 24.0, chip.center().y - galley.size().y / 2.0);
-    painter.galley(at, galley, colours::text());
-    ui.interact(chip, ui.scope_id().with("busy chip"), egui::Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+/// A round chip with a spinner and `label` over everything, its bottom right corner at `corner`,
+/// solid and outlined: something is busy, and a click on it says more.
+pub(crate) fn busy_chip(ctx: &egui::Context, corner: egui::Pos2, label: String) -> egui::Response {
+    egui::Area::new(egui::Id::NULL.with("busy chip"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(corner)
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .show(ctx, |ui| {
+            let words = super::small_font();
+            let galley = ui.painter().layout_no_wrap(label, words, colours::text());
+            let size = egui::vec2(galley.size().x + 34.0, galley.size().y + 8.0);
+            let (chip, response) = ui.allocate_exact_size(size, egui::Sense::click());
+            let round = size.y / 2.0;
+            ui.painter().rect(
+                chip,
+                round,
+                colours::panel(),
+                colours::strong_line(super::LINE),
+                egui::StrokeKind::Inside,
+            );
+            let spinner = egui::Rect::from_center_size(
+                egui::pos2(chip.left() + 14.0, chip.center().y),
+                egui::vec2(10.0, 10.0),
+            );
+            egui::Spinner::new().size(10.0).paint_at(ui, spinner);
+            let at = egui::pos2(chip.left() + 24.0, chip.center().y - galley.size().y / 2.0);
+            ui.painter().galley(at, galley, colours::text());
+            response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        })
+        .inner
 }

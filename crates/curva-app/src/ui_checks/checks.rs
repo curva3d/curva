@@ -16,6 +16,7 @@ use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
 mod closing;
+mod command_line;
 mod dimensions;
 mod layouts;
 mod levels;
@@ -55,6 +56,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "command-line" => command_line::command_line(),
         "top-row" => top_row(),
         "command-bar" => command_bar_check(),
         "descriptions" => descriptions_check(),
@@ -83,7 +85,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
             ));
         }
     })

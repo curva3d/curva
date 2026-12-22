@@ -116,16 +116,46 @@ pub(crate) const FLOATING_GAP: f32 = 12.0;
 pub(crate) const ALIGN_REACH: f32 = 12.0;
 /// The command bar's height at first: a row of buttons with their groups' names under them.
 pub(crate) const COMMAND_TABS_HEIGHT: f32 = 72.0;
-/// The command bar's and the assistant panel's height at first: the same, so the two sit level
-/// along the bottom (owner, 22 November 2026).
-pub(crate) const BOTTOM_HEIGHT: f32 = 156.0;
-/// The widest the command bar is in the standard arrangement.
-pub(crate) const COMMAND_WIDTH: f32 = 720.0;
-/// The status panel's width in the standard arrangement: room for the pointer's place and the
-/// layer on one row and the modelling aids on the next.
-pub(crate) const STATUS_WIDTH: f32 = 385.0;
-/// The status panel's height in the standard arrangement: its title, a row and the aids on two.
-pub(crate) const STATUS_HEIGHT: f32 = 4.0 * ROW + 3.0 * ROW_GAP + 2.0 * PAD;
+/// The bars along the bottom: one row of controls with a panel's room round them.
+pub(crate) const BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
+/// One past line above the command line's row.
+pub(crate) const PAST_LINE: f32 = 17.0;
+/// Between the past lines and the row being typed in.
+pub(crate) const PAST_GAP: f32 = 9.0;
+/// How many past lines the command line shows at first.
+pub(crate) const PAST_LINES: usize = 3;
+/// The command line's height at first, with its past lines above the row.
+pub(crate) const COMMAND_HEIGHT: f32 = BAR_HEIGHT + PAST_GAP + PAST_LINES as f32 * PAST_LINE;
+/// How far along a past line what was made stands, after the command's name.
+pub(crate) const PAST_TEXT_AT: f32 = 116.0;
+/// A command's option as a button, and one row of them with the gap under it.
+pub(crate) const OPTION_HEIGHT: f32 = 22.0;
+pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
+/// How wide the command line is in the standard arrangement, and the least it goes down to
+/// beside the bars at its ends.
+pub(crate) const COMMAND_WIDTH: f32 = 560.0;
+pub(crate) const COMMAND_LEAST: f32 = 360.0;
+/// Narrower than this between the two, it takes a row of its own over them.
+pub(crate) const COMMAND_SQUEEZED: f32 = 240.0;
+/// The least room for typing before a command's options go on a row of their own.
+pub(crate) const TYPING_ROOM: f32 = 90.0;
+/// The bar at the bottom left, with the level, the pointer's place and the layer, and how narrow
+/// it goes, with the pointer's place and the layer's colour alone.
+pub(crate) const STATUS_WIDTH: f32 = 430.0;
+pub(crate) const STATUS_LEAST: f32 = 304.0;
+/// Words in a bar start this much further in than its controls, clear of its round ends.
+pub(crate) const BAR_INSET: f32 = 8.0;
+/// How wide one of the pointer's coordinates is, whatever its number, so nothing beside it moves.
+pub(crate) const COORDINATE_WIDTH: f32 = 72.0;
+/// The bar of drawing aids until it has been measured.
+pub(crate) const AIDS_WIDTH: f32 = 370.0;
+/// The room of the chevron after a name that opens a list.
+pub(crate) const CHEVRON_ROOM: f32 = 20.0;
+/// The radius of the dot in a layer's colour before its name, and the room it takes.
+pub(crate) const LAYER_DOT: f32 = 4.5;
+pub(crate) const LAYER_DOT_ROOM: f32 = 2.0 * LAYER_DOT + CONTROL_PAD;
+/// How wide the list of object snaps is.
+pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,
 /// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
 pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
@@ -137,10 +167,9 @@ pub(crate) const SIDE_WIDTH: f32 = 400.0;
 pub(crate) const STYLES_WIDTH: f32 = 440.0;
 /// The side column's width in layouts saved before #488, which is taken as never resized.
 pub(crate) const OLD_SIDE_WIDTH: f32 = 325.0;
-/// The bottom panels' height in layouts saved up to 0.2.0, also taken as never resized.
-pub(crate) const OLD_BOTTOM_HEIGHT: f32 = 128.0;
-/// The status panel's height in layouts saved up to 0.2.0, also taken as never resized.
-pub(crate) const OLD_STATUS_HEIGHT: f32 = 100.0;
+/// The command panel's height and width in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_COMMAND_HEIGHT: f32 = 128.0;
+pub(crate) const OLD_COMMAND_WIDTH: f32 = 720.0;
 /// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
 pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
 /// The size a panel brought back without a standard place opens at, as Settings does.

@@ -1,6 +1,6 @@
 //! Rhino's selection filter (owner, 22 November 2026): which kinds of object a click or a window
 //! may pick, Sub-objects to pick faces, edges and points without Ctrl+Shift, and Disable to let
-//! everything through. Shown from the Filter item on the command bar's row of drawing aids, as
+//! everything through. Shown from Filter among the drawing aids, as
 //! Rhino shows it from its status bar.
 
 use crate::*;
@@ -158,7 +158,7 @@ impl Curva {
             .collect()
     }
 
-    /// The panel of boxes above the Filter item on the command bar's drawing aids (`item`),
+    /// The panel of boxes above Filter among the drawing aids (`item`),
     /// shown or hidden by a click on it.
     pub(crate) fn selection_filter_panel(&mut self, ui: &egui::Ui, item: &egui::Response) {
         if item.clicked() {
@@ -175,7 +175,7 @@ impl Curva {
         let filter = &mut self.pick_filter;
         egui::Area::new(egui::Id::NULL.with("selection filter"))
             .order(egui::Order::Foreground)
-            .fixed_pos(item.rect.left_top() - egui::vec2(0.0, 4.0))
+            .fixed_pos(item.rect.left_top() - egui::vec2(0.0, ui_kit::MENU_GAP))
             .pivot(egui::Align2::LEFT_BOTTOM)
             .show(ui.ctx(), |ui| {
                 ui_kit::panel_frame().show(ui, |ui| {

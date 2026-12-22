@@ -97,8 +97,7 @@ pub(crate) fn open_folder(folder: &std::path::Path) {
 
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
-    /// for updates starts in the background, and the command bar says what an update brought and
-    /// welcomes the user.
+    /// for updates starts in the background, and the command line says what an update brought.
     pub(crate) fn opened(mut self, ctx: &egui::Context, file: Option<&std::path::Path>) -> Self {
         if let Some(path) = file
             && let Ok(doc) = Document::open(path)
@@ -119,8 +118,6 @@ impl Curva {
                 NoticeAction::Open(format!("{}{text}", updates::NOTES)),
             ));
         }
-        let welcome = self.text.render(&Message::new("ui.welcome"));
-        self.notices.push(Notice::new(welcome, NoticeAction::None));
         // The first time Curva runs from an AppImage, offer it a place in the applications.
         if !self.settings.desktop_offered
             && desktop::appimage().is_some()
@@ -156,51 +153,31 @@ impl Curva {
         }
     }
 
-    /// The command bar's own lines above the command history: an update on offer, what an update
-    /// brought, Bevy's failure to draw, and the welcome. They glow softly in the accent for their
-    /// first two seconds.
-    pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
-        self.receive_update(ui.ctx());
+    /// Takes in what the command line has to say of its own: an update on offer, what an update
+    /// brought, Bevy's failure to draw, and what the document said.
+    pub(crate) fn notice_news(&mut self, ctx: &egui::Context) {
+        self.receive_update(ctx);
         self.say_bevy_failure();
         self.show_document_notes();
-        let now = ui.input(|input| input.time);
-        let mut clicked = None;
-        for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
-            let born = *notice.born.get_or_insert(now);
-            let age = (now - born) as f32;
-            let glow = (1.0 - age / NOTICE_GLOW).clamp(0.0, 1.0);
-            if glow > 0.0 {
-                ui.ctx().request_repaint();
+    }
+
+    /// Does what the notice at `index` offers.
+    pub(crate) fn notice_clicked(&mut self, ctx: &egui::Context, index: usize) {
+        match self.notices[index].action.clone() {
+            NoticeAction::Update => self.start_update(ctx),
+            NoticeAction::Open(url) => open_link(&url),
+            NoticeAction::AddToApplications => {
+                let line = self
+                    .text
+                    .render(&Message::new(if self.set_in_applications(true) {
+                        "ui.desktop.added"
+                    } else {
+                        "ui.desktop.failed"
+                    }));
+                self.notices
+                    .insert(0, Notice::new(line, NoticeAction::None));
             }
-            let text = ui_kit::fading_in(&notice.text, glow);
-            match notice.action {
-                NoticeAction::None => {
-                    ui.label(text);
-                }
-                NoticeAction::Update | NoticeAction::Open(_) | NoticeAction::AddToApplications => {
-                    if ui.link(text).clicked() {
-                        clicked = Some(index);
-                    }
-                }
-            }
-        }
-        if let Some(index) = clicked {
-            match self.notices[index].action.clone() {
-                NoticeAction::Update => self.start_update(ui.ctx()),
-                NoticeAction::Open(url) => open_link(&url),
-                NoticeAction::AddToApplications => {
-                    let line = self
-                        .text
-                        .render(&Message::new(if self.set_in_applications(true) {
-                            "ui.desktop.added"
-                        } else {
-                            "ui.desktop.failed"
-                        }));
-                    self.notices
-                        .insert(0, Notice::new(line, NoticeAction::None));
-                }
-                NoticeAction::None => {}
-            }
+            NoticeAction::None => {}
         }
     }
 
@@ -248,7 +225,6 @@ impl Curva {
                     "ui.update.available",
                     vec![release.version_text()],
                 ));
-                // The update line comes first, before the welcome.
                 self.notices
                     .insert(0, Notice::new(line, NoticeAction::Update));
                 self.update = Some(release);

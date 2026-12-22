@@ -43,6 +43,7 @@ mod cplane_history;
 mod descriptions;
 mod desktop;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
 mod gestures;

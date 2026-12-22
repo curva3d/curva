@@ -1,7 +1,13 @@
-//! The command line: typing, completions, the log above it and the drawing aids bar.
+//! The command line: typing, completions and the keys it acts on. The row typed in is in `row`,
+//! the past above it in `past`.
 
 use crate::keymap::{self, Action};
 use crate::*;
+
+mod past;
+mod row;
+
+pub(crate) use row::CommandLook;
 
 /// The keys the command line keeps for itself while it has the keyboard (#487): the arrows choose
 /// among completions and move the cursor, and Tab completes. Without this the up and down arrows
@@ -52,6 +58,7 @@ pub(crate) fn log_rows(log: &[String]) -> Vec<&str> {
 }
 
 /// How many history lines `line` points tall fit in `room`: at least one.
+#[cfg(test)]
 pub(crate) fn history_lines(room: f32, line: f32) -> usize {
     ((room / line).floor() as usize).max(1)
 }
@@ -60,50 +67,13 @@ pub(crate) fn history_lines(room: f32, line: f32) -> usize {
 /// history: blank rows first, how many of its own lines to leave out (the oldest), and the history
 /// lines shown. Together they fill `lines` rows, the oldest going as new ones come; the bar shows
 /// as many as its height holds (owner, 22 November 2026: making it taller shows more of the past).
-pub(crate) fn history_rows(
-    log: &[String],
-    notices: usize,
-    lines: usize,
-) -> (usize, usize, &[String]) {
+pub(crate) fn history_rows<T>(log: &[T], notices: usize, lines: usize) -> (usize, usize, &[T]) {
     let total = notices + log.len();
     let skip = total.saturating_sub(lines);
     let blanks = lines.saturating_sub(total);
     let log_skip = skip.saturating_sub(notices);
     (blanks, skip.min(notices), &log[log_skip.min(log.len())..])
 }
-
-/// The switch of a kind of snap.
-fn snap_switch(snaps: &mut SnapSet, kind: SnapKind) -> &mut bool {
-    match kind {
-        SnapKind::End => &mut snaps.end,
-        SnapKind::Mid => &mut snaps.mid,
-        SnapKind::Center => &mut snaps.center,
-        SnapKind::Intersection => &mut snaps.intersection,
-        SnapKind::Perpendicular => &mut snaps.perpendicular,
-        SnapKind::Tangent => &mut snaps.tangent,
-        SnapKind::Quad => &mut snaps.quad,
-        SnapKind::Point => &mut snaps.point,
-        SnapKind::Near => &mut snaps.near,
-        SnapKind::Knot => &mut snaps.knot,
-        SnapKind::Vertex => &mut snaps.vertex,
-        SnapKind::Track => &mut snaps.track,
-    }
-}
-
-/// The kinds of snap, in the order they stand in.
-pub(crate) const SNAP_KINDS: [SnapKind; 11] = [
-    SnapKind::End,
-    SnapKind::Mid,
-    SnapKind::Center,
-    SnapKind::Intersection,
-    SnapKind::Perpendicular,
-    SnapKind::Tangent,
-    SnapKind::Quad,
-    SnapKind::Point,
-    SnapKind::Near,
-    SnapKind::Knot,
-    SnapKind::Vertex,
-];
 
 impl Curva {
     /// The commands to offer for what has been typed. None while a command is asking for input.
@@ -179,89 +149,12 @@ impl Curva {
         )
     }
 
-    /// The row of object snaps, the Osnap switch first, as Rhino's Osnap bar: with it off the
-    /// kinds stay as they are but are greyed and unused. The other modelling aids, Project
-    /// among them, are in the status bar (owner, 5 December 2026).
-    pub(crate) fn drawing_aids_bar(&mut self, ui: &mut egui::Ui) {
-        let text = &self.text;
-        let snaps = &mut self.snaps;
-        let on = snaps.on;
-        let kind = |ui: &mut egui::Ui, value: &mut bool, kind: SnapKind| {
-            let about = descriptions::of_control(text, snap_label(kind));
-            let chip = ui_kit::toggle_when(ui, on, value, about.name.as_str());
-            ui_kit::described(chip, || about);
-        };
-        ui_kit::chip_row(ui, |ui| {
-            let about = descriptions::of_control(text, "ui.osnap");
-            let chip = ui_kit::toggle(ui, &mut snaps.on, about.name.as_str());
-            ui_kit::described(chip, || about);
-            ui_kit::divider(ui);
-            for each in SNAP_KINDS {
-                kind(ui, snap_switch(snaps, each), each);
-            }
-        });
-    }
-
-    /// The command bar's own lines first, then the history, filling the height the bar has above
-    /// its prompt and toggles, flush against them: a taller bar shows more of the past, a
-    /// shorter one less, and nothing else in it moves (owner, 22 November 2026).
-    fn command_history(&mut self, ui: &mut egui::Ui) {
-        let log = self.processor.log().to_vec();
-        let line = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
-        let room = (self.frames.command_room - self.frames.command_below).max(line);
-        let lines = history_lines(room, line);
-        ui.add_space(room - lines as f32 * line);
-        let (blanks, skip, shown) = history_rows(&log, self.notices.len(), lines);
-        for _ in 0..blanks {
-            ui.label(" ");
-        }
-        self.notices(ui, skip);
-        // Errors in red, so they stand apart from notes (owner, 23 November 2026).
-        let first = log.len() - shown.len();
-        for (offset, row) in shown.iter().enumerate() {
-            let words: egui::WidgetText = if self.processor.is_error_line(first + offset) {
-                ui_kit::error(row.as_str()).into()
-            } else {
-                row.as_str().into()
-            };
-            ui.add(egui::Label::new(words).truncate());
-        }
-    }
-
     /// Whether the command line takes the keyboard back this frame: not while a layer is being
     /// named, the gumball's value box is open, or another text box has it (#511).
     fn command_line_takes_keys(&self, ctx: &egui::Context, command_line: egui::Id) -> bool {
         !self.naming_layer
             && self.gumball_state.gumball_typing.is_none()
             && !another_text_box_has_keys(ctx, command_line)
-    }
-
-    /// The current step's options as a row of buttons above the prompt, wrapping onto more lines
-    /// when they do not fit (#515); a button answers as typing its name would. Returns the one
-    /// clicked.
-    fn option_row(&self, ui: &mut egui::Ui) -> Option<&'static str> {
-        let options = self.processor.options();
-        if options.is_empty() {
-            return None;
-        }
-        let mut clicked = None;
-        ui.horizontal_wrapped(|ui| {
-            for (name, label) in options {
-                let chip = ui_kit::option_chip(ui, label);
-                let chip = ui_kit::described(chip, || name.to_owned().into());
-                if crate::ui_checks::recording() {
-                    // The checks find a chip to click by its answer; nothing else reads this.
-                    let rect = chip.rect;
-                    ui.ctx().data_mut(|data| {
-                        data.insert_temp(egui::Id::unique(("ui-checks-option", name)), rect);
-                    });
-                }
-                if chip.clicked() {
-                    clicked = Some(name);
-                }
-            }
-        });
-        clicked
     }
 
     /// Whether Enter came another way than its key: Space, which runs the command as in Rhino
@@ -288,73 +181,6 @@ impl Curva {
         self.processor.submit_at(&mut self.doc, line, self.last_aim);
     }
 
-    pub(crate) fn command_line(&mut self, ui: &mut egui::Ui) {
-        self.command_history(ui);
-        let below_from = ui.cursor().min.y;
-        let prompt = self
-            .processor
-            .prompt()
-            .unwrap_or_else(|| self.text.render(&Message::new("ui.command")));
-        // These keys must be taken before the text box, which would otherwise act on them.
-        let filled = self.completion_keys(ui);
-        // The options on a row of their own, wrapping, so they never crowd the prompt (#515).
-        let clicked_option = self.option_row(ui);
-        let (changed, clicked, mut submit) = self.prompt_row(ui, prompt, filled);
-        if let Some(name) = clicked_option {
-            self.typed.clear();
-            self.processor.submit(&mut self.doc, name);
-        }
-        self.drawing_aids_bar(ui);
-        // What sits below the history, for the next frame to leave room for.
-        self.frames.command_below = ui.cursor().min.y - below_from;
-        if self.other_enter() {
-            submit = true;
-        }
-        if changed && !submit {
-            self.highlight = 0;
-        }
-        self.answer_line(clicked, submit);
-        self.command_keys(ui);
-    }
-
-    /// The prompt and the box typed into, with the rest of the word it would complete and the
-    /// list of matches. Returns whether the text changed, the match clicked, and whether Enter
-    /// was pressed.
-    fn prompt_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        prompt: String,
-        filled: bool,
-    ) -> (bool, Option<&'static str>, bool) {
-        ui.horizontal(|ui| {
-            ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
-            let output = ui_kit::field(&mut self.typed)
-                .event_filter(COMMAND_KEYS)
-                .desired_width(f32::INFINITY)
-                .show(ui);
-            self.command_field = Some(output.response.id);
-            if self.command_line_takes_keys(ui.ctx(), output.response.id) {
-                output.response.request_focus();
-            }
-            let changed = output.response.changed();
-            if filled {
-                // Without this the cursor stays mid-word and the next key lands there.
-                let mut state = output.state.clone();
-                let end = egui::text::CCursor::new(self.typed.chars().count());
-                state
-                    .cursor
-                    .set_char_range(Some(egui::text::CCursorRange::one(end)));
-                state.store(ui.ctx(), output.response.id);
-            }
-            self.paint_remainder(ui, &output);
-            let clicked = self.match_list(ui, output.response.rect.left_top());
-            let submit =
-                !self.naming_layer && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            (changed, clicked, submit)
-        })
-        .inner
-    }
-
     /// Answers the running command with the match clicked, or with the line typed when Enter
     /// came.
     fn answer_line(&mut self, clicked: Option<&'static str>, submit: bool) {
@@ -376,6 +202,17 @@ impl Curva {
         }
     }
 
+    /// What Escape and the row's cancel button do: the running command ends, and what was typed
+    /// goes. With nothing running and nothing typed the selection is cleared.
+    fn escape(&mut self) {
+        if !self.processor.is_running() && self.typed.is_empty() {
+            self.select_nothing();
+        }
+        self.typed.clear();
+        self.highlight = 0;
+        self.processor.cancel(&mut self.doc);
+    }
+
     /// Escape cancels the running command; the Points on, Points off and Delete keys run their
     /// commands when nothing is running and nothing is typed ([`key_command`]). Their keys come
     /// from the active profile, and none runs while the Settings tab waits for a key to set.
@@ -384,13 +221,7 @@ impl Curva {
             return;
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            // With nothing running and nothing typed, Escape clears the selection.
-            if !self.processor.is_running() && self.typed.is_empty() {
-                self.select_nothing();
-            }
-            self.typed.clear();
-            self.highlight = 0;
-            self.processor.cancel(&mut self.doc);
+            self.escape();
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer

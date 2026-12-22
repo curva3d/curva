@@ -61,10 +61,20 @@ fn resize_zones(rect: egui::Rect) -> [(layout::Sides, egui::Rect, egui::CursorIc
     ]
 }
 
+/// Whether a side of the command line's is one a double-click makes it tall from: its top.
+fn stretches(place: &layout::Place, sides: layout::Sides) -> bool {
+    place.is_command_alone() && sides.top && !sides.left && !sides.right
+}
+
 /// The pulsing glow along the panel at `rect` whose edge the pointer is on, strongest by the
 /// mouse (the owner's choice, 22 November 2026).
-fn glow_edges(ui: &egui::Ui, rect: egui::Rect) {
-    ui_kit::glow::resize_glow_now(ui, rect);
+fn glow_edges(ui: &egui::Ui, place: &layout::Place, rect: egui::Rect) {
+    let radius = if place.is_bar() {
+        ui_kit::BAR_RADIUS
+    } else {
+        ui_kit::PANEL_RADIUS
+    };
+    ui_kit::glow::resize_glow_now(ui, rect, radius);
 }
 
 /// The edges and corners a panel can be resized from: near one, the pointer becomes a resize
@@ -87,11 +97,18 @@ pub(crate) fn resize_handles(
             .interact(
                 area,
                 ui.scope_id().with(("resize", key)),
-                egui::Sense::drag(),
+                if stretches(place, sides) {
+                    egui::Sense::click_and_drag()
+                } else {
+                    egui::Sense::drag()
+                },
             )
             .on_hover_cursor(cursor);
+        if response.double_clicked() {
+            event = Some(PanelEvent::Stretched);
+        }
         if response.hovered() || response.dragged() {
-            glow_edges(ui, rect);
+            glow_edges(ui, place, rect);
         }
         // The whole way since the press, not this frame's step, so the edge stays under the
         // pointer even after the panel stopped at its smallest and the pointer went on (#470).
