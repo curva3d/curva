@@ -1678,6 +1678,7 @@ done.subddisplaytoggle = SubD display changed from {0} to {1}. {2} SubDs changed
 prompt.tonurbs.objects = Select SubDs, meshes or curves to turn into NURBS, then press Enter
 error.tonurbs_none = There are no SubDs, meshes or curves among the objects chosen.
 done.tonurbs = Made {0} NURBS objects.
+done.tonurbs_skipped = Made {0} NURBS objects; {1} objects were not SubDs, meshes or curves and are unchanged.
 prompt.crease.edges = Select SubD or mesh edges to crease, then press Enter
 prompt.removecrease.edges = Select creased SubD edges or mesh edges to make smooth, then press Enter
 error.crease_none = Select edges of SubDs or inner edges of meshes.

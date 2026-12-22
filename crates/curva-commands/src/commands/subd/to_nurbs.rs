@@ -51,6 +51,7 @@ impl Recipe for ToNurbs {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let ids = objects(cx, 0);
         let mut made = Made::default();
+        let mut skipped = 0;
         for object in cx
             .doc
             .state()
@@ -59,6 +60,8 @@ impl Recipe for ToNurbs {
             .filter(|o| ids.contains(&o.id))
         {
             let Some(shape) = converted(&object.shape, cx.toggle(PACK_FACES)) else {
+                // Not a SubD, mesh or curve: left as it is, and counted in the reply.
+                skipped += 1;
                 continue;
             };
             made.derived.push(Derived {
@@ -73,10 +76,14 @@ impl Recipe for ToNurbs {
         if made.derived.is_empty() {
             return Err(Message::new("error.tonurbs_none"));
         }
-        made.message = Some(Message::with(
-            "done.tonurbs",
-            vec![made.derived.len().to_string()],
-        ));
+        made.message = Some(if skipped > 0 {
+            Message::with(
+                "done.tonurbs_skipped",
+                vec![made.derived.len().to_string(), skipped.to_string()],
+            )
+        } else {
+            Message::with("done.tonurbs", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
