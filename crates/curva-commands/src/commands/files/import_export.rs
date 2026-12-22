@@ -383,7 +383,11 @@ mod tests {
         run(&mut doc, &["line", "0,0", "5,0", "circle", "10,10", "3"]);
         for name in ["plan.dxf", "plan.dwg"] {
             let file = dir.join(name);
-            run(&mut doc, &["export", file.to_str().unwrap()]);
+            let mut export = run(&mut doc, &["export", file.to_str().unwrap()]);
+            if name.ends_with(".dwg") {
+                // A DWG asks its AutoCAD version: Enter keeps the default.
+                export.submit(&mut doc, "");
+            }
             assert!(file.exists(), "{name} written");
             let mut opened = Document::default();
             run(&mut opened, &["open", file.to_str().unwrap()]);
