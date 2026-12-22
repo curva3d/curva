@@ -131,6 +131,7 @@ pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
+        _ => {}
     }
 }
 
@@ -526,6 +527,17 @@ fn in_frame(
             from: Box::new(in_frame(from, point, vector)),
             minus: minus.iter().map(|p| in_frame(p, point, vector)).collect(),
         },
+        OpoBody::Loft { sections } => OpoBody::Loft {
+            sections: sections
+                .iter()
+                .map(|s| s.iter().map(|p| point(*p)).collect())
+                .collect(),
+        },
+        OpoBody::Face { outer, holes } => OpoBody::Face {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+        },
+        _ => b.clone(),
     }
 }
 

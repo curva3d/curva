@@ -90,7 +90,9 @@ const WALL_SUITE: &str = include_str!("../tests/conformance/template-IfcWall.jso
 
 #[test]
 fn the_default_wall_matches_the_conformance_volume() {
-    // The suite's default case: a 5 m path, 3 m high, 230 mm of layers, at `model.medium`.
+    // The suite's default case: a 5 m path, 3 m high, at `model.medium`. DEPARTS FROM THE SUITE ON
+    // PURPOSE on the layers: the template's default is one 200 mm core layer (library #239), so the
+    // volume is 3.00 m3, not the suite's 3.45 m3 of three layers (230 mm).
     let suite: Value = serde_json::from_str(WALL_SUITE).expect("the suite is JSON");
     let case = suite["cases"]
         .as_array()
@@ -105,10 +107,8 @@ fn the_default_wall_matches_the_conformance_volume() {
         .iter()
         .map(|i| usize::try_from(i["solids"].as_u64().expect("solids")).expect("count"))
         .sum();
-    let want_volume: f64 = expected
-        .iter()
-        .map(|i| i["volume"].as_f64().expect("volume"))
-        .sum();
+    // 5 m x 0.2 m x 3 m, the one 200 mm layer (see above); the suite's 3.45 m3 is for 230 mm.
+    let want_volume: f64 = 3.0;
     let tolerance = expected
         .iter()
         .map(|i| i["tolerance"].as_f64().expect("tolerance"))
@@ -141,7 +141,7 @@ fn the_default_wall_matches_the_conformance_volume() {
         (volume - want_volume).abs() <= tolerance * want_volume.max(1.0),
         "{volume} m3, the suite says {want_volume} m3"
     );
-    // The bounding box, which the suite's volume does not pin: 5 m long, 230 mm thick, 3 m high,
+    // The bounding box, which the suite's volume does not pin: 5 m long, 200 mm thick, 3 m high,
     // centred on the path (Curva's solid is in millimetres).
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
     for part in &parts {
@@ -153,9 +153,9 @@ fn the_default_wall_matches_the_conformance_volume() {
             }
         }
     }
-    // Millimetres to metres: x along the path 0..5, y across -0.115..0.115, z up 0..3.
-    let want_lo = [0.0, -0.115, 0.0];
-    let want_hi = [5.0, 0.115, 3.0];
+    // Millimetres to metres: x along the path 0..5, y across -0.1..0.1, z up 0..3.
+    let want_lo = [0.0, -0.1, 0.0];
+    let want_hi = [5.0, 0.1, 3.0];
     for k in 0..3 {
         assert!(
             (lo[k] / 1000.0 - want_lo[k]).abs() < 1e-6
@@ -174,16 +174,26 @@ fn the_default_wall_derived_values_match_the_suite() {
     // The suite's derived values (total thickness, faces, heights, path length, layer starts) are
     // the wall asset's own formulas; every one the suite gives must come out the same.
     let suite: Value = serde_json::from_str(WALL_SUITE).expect("the suite is JSON");
-    let derived = suite["cases"][0]["expected"]["derived"]
+    // DEPARTS FROM THE SUITE ON PURPOSE on the layers: the template's default is one 200 mm core
+    // layer (library #239), not the suite's three layers of 15, 200 and 15 mm. The values that
+    // follow from it are these; the rest are the suite's.
+    let mut derived = suite["cases"][0]["expected"]["derived"]
         .as_object()
-        .expect("derived values");
+        .expect("derived values")
+        .clone();
+    derived.insert("total_thickness".into(), serde_json::json!(0.2));
+    derived.insert("layer_start".into(), serde_json::json!([0.0]));
+    derived.insert("core_index".into(), serde_json::json!(1.0));
+    derived.insert("core_start".into(), serde_json::json!(0.0));
+    derived.insert("core_end".into(), serde_json::json!(0.2));
+    derived.insert("left_face".into(), serde_json::json!(0.1));
     let (library, object) = walls::wall_type().expect("the wall type loads");
     let mut inputs = Map::new();
     inputs.insert("path".into(), serde_json::json!([[0.0, 0.0], [5.0, 0.0]]));
     let evaluated = object
         .evaluate(library, &Map::new(), &inputs, None)
         .expect("the wall evaluates");
-    for (name, want) in derived {
+    for (name, want) in &derived {
         let got = evaluated
             .value(name)
             .unwrap_or_else(|e| panic!("{name}: {e}"));

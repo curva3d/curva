@@ -17,7 +17,9 @@ mod grips;
 mod history;
 pub use grips::Grip;
 pub mod blocks;
+pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod layers;
 mod live;
 mod migrate;
@@ -55,6 +57,7 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
 
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
@@ -284,6 +287,11 @@ impl Document {
     pub fn remember_text(&mut self, key: &str, value: &str) {
         self.remembered_text
             .insert(key.to_owned(), value.to_owned());
+    }
+
+    /// Forgets a name kept for later runs of a command, so its default applies again.
+    pub fn forget_text(&mut self, key: &str) {
+        self.remembered_text.remove(key);
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.

@@ -221,6 +221,8 @@ struct Curva {
     held_aim: Option<(Point, Option<SnapHit>)>,
     /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
     clipboard: Vec<(Shape, Option<u64>)>,
+    /// The styles the copied objects take, so a paste into any document brings them.
+    clipboard_styles: Vec<curva_document::ObjectStyle>,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -311,6 +313,7 @@ impl Curva {
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
+            clipboard_styles: Vec::new(),
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
@@ -318,10 +321,7 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),

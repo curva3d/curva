@@ -154,7 +154,22 @@ impl WallSettings {
         values.insert("top_mode".into(), json!("unconnected"));
         values.insert("unconnected_height".into(), json!(self.height / MM));
         values.insert("location_line".into(), json!(self.alignment.opo()));
+        // The build-up is kept with the wall, so a saved wall never depends on the library default.
+        values.insert("layers".into(), crate::wall_types::default_build_up());
         values
+    }
+
+    /// These settings laid over `base`, a wall type's values: the settings' own, except that
+    /// the base's layers are kept where it has them, so a type's build-up is not replaced by the
+    /// library default.
+    #[must_use]
+    pub fn over(&self, mut base: Map<String, Value>) -> Map<String, Value> {
+        let layers = base.get("layers").cloned();
+        base.extend(self.values());
+        if let Some(layers) = layers {
+            base.insert("layers".into(), layers);
+        }
+        base
     }
 
     /// The settings a wall object's values give, the defaults for any it lacks.
@@ -570,6 +585,43 @@ fn add_walls(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_type_keeps_its_own_layers_over_the_default() {
+        let mut base = Map::new();
+        base.insert(
+            "layers".into(),
+            json!([{"material": "brick", "thickness": 0.1, "function": "structure", "core": true}]),
+        );
+        let values = WallSettings::default().over(base);
+        assert_eq!(values["layers"].as_array().map(Vec::len), Some(1));
+        assert_eq!(values["layers"][0]["material"], "brick");
+        assert_eq!(values["unconnected_height"], json!(3.0));
+    }
+
+    #[test]
+    fn a_type_without_layers_gets_the_default_build_up() {
+        let values = WallSettings::default().over(Map::new());
+        assert_eq!(values["layers"], crate::wall_types::default_build_up());
+    }
+
+    #[test]
+    fn an_edited_wall_keeps_its_several_layers() {
+        let layers = json!([
+            {"material": "brick", "thickness": 0.1, "function": "structure", "core": true},
+            {"material": "plaster", "thickness": 0.02, "function": "finish"},
+            {"material": "insulation", "thickness": 0.05, "function": "thermal"}
+        ]);
+        let mut stored = Map::new();
+        stored.insert("layers".into(), layers.clone());
+        let run: Run = (
+            vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            stored,
+        );
+        let (paths, ..) = pieces(&[run]);
+        assert_eq!(paths[0].1["layers"], layers);
+    }
     use super::*;
 
     fn wall_volume(built: &Built) -> f64 {

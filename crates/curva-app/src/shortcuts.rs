@@ -141,6 +141,8 @@ impl Curva {
                 .into_iter()
                 .map(|(id, shape)| (shape, self.doc.layer_of(id)))
                 .collect();
+            self.clipboard_styles =
+                curva_architecture::style::copied_styles(&self.doc, &self.clipboard);
             if !self.clipboard.is_empty() {
                 ctx.copy_text(CLIPBOARD_MARK.to_owned());
             }
@@ -151,10 +153,19 @@ impl Curva {
         if paste && !self.clipboard.is_empty() {
             // Pasted in place, as in Rhino, and selected.
             let shapes = self.clipboard.clone();
+            let styles = self.clipboard_styles.clone();
             self.undoable(|doc| {
                 let added: Vec<u64> = shapes
                     .into_iter()
-                    .map(|(shape, layer)| doc.add_shape_on(shape, layer))
+                    .map(|(mut shape, layer)| {
+                        // A column or beam brings its style into this document.
+                        if let curva_document::Shape::Opo(object) = &mut shape {
+                            let style =
+                                curva_architecture::style::paste_style(doc, &styles, object);
+                            object.style = style;
+                        }
+                        doc.add_shape_on(shape, layer)
+                    })
                     .collect();
                 doc.select(&added);
             });

@@ -237,6 +237,9 @@ pub struct Context<'a> {
     cursor: Option<Point>,
     /// The selection set aside by a step that a selection made beforehand does not answer.
     set_aside: &'a [u64],
+    /// Whether the first objects step was answered by the selection made before the command,
+    /// rather than picked at its prompt.
+    pub answered_by_selection: bool,
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
     /// The recipe's starting value for a number option, from the model and the answers so far
@@ -286,10 +289,17 @@ impl Context<'_> {
         }
     }
 
-    /// Whether a name option has been typed or chosen before, so its value is not the default.
+    /// Whether an option has been typed or chosen before, so its value is not the default: a name
+    /// is remembered as text, a number under its memory key (so a number typed as zero counts).
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        if self.doc.remembered_text(&key(self.command, name)).is_some() {
+            return true;
+        }
+        self.options
+            .iter()
+            .find(|o| o.name == name)
+            .is_some_and(|option| self.doc.remembered(&self.memory_key(option)).is_some())
     }
 
     /// A number option's value.
