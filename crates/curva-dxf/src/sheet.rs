@@ -136,13 +136,6 @@ fn build(
     version: acadrust::types::DxfVersion,
 ) -> Result<acadrust::CadDocument, String> {
     use acadrust::CadDocument;
-    use acadrust::entities::hatch::HatchPattern;
-    use acadrust::entities::hatch::{BoundaryEdge, BoundaryPath, PolylineEdge};
-    use acadrust::entities::{
-        EntityType, Hatch as CadHatch, Text as CadText, TextHorizontalAlignment,
-    };
-    use acadrust::tables::{LineType, LineTypeElement, TextStyle};
-    use acadrust::types::{Color, Vector2, Vector3};
 
     let mut cad = CadDocument::with_version(version);
     let mut dash_types: std::collections::BTreeMap<String, String> =
@@ -155,119 +148,161 @@ fn build(
             [sheet.width_mm, sheet.height_mm],
         );
         for mark in &sheet.marks {
-            let (entity, layer) = match mark {
-                SheetMark::Line(line) => {
-                    if line.points.len() < 2 {
-                        continue;
-                    }
-                    let points: Vec<[f64; 3]> =
-                        line.points.iter().map(|p| [p[0], p[1], 0.0]).collect();
-                    let mut entity = crate::export::polyline_entity(&points, line.closed);
-                    let layer = layer_name(&mut cad, &line.layer);
-                    let common = entity.common_mut();
-                    common.layer.clone_from(&layer);
-                    common.color = Color::Rgb {
-                        r: line.colour[0],
-                        g: line.colour[1],
-                        b: line.colour[2],
-                    };
-                    common.line_weight = crate::units::line_weight(line.width_mm);
-                    if !line.dashes_mm.is_empty() {
-                        let key = format!("{:?}", line.dashes_mm);
-                        let next = dash_types.len();
-                        let linetype = dash_types
-                            .entry(key.clone())
-                            .or_insert_with(|| format!("CURVA_SHEET_{next}"))
-                            .clone();
-                        if cad.line_types.get(&linetype).is_none() {
-                            let mut dashes = LineType::new(linetype.clone());
-                            for length in &line.dashes_mm {
-                                dashes.add_element(if *length >= 0.0 {
-                                    LineTypeElement::dash(*length)
-                                } else {
-                                    LineTypeElement::space(-*length)
-                                });
-                            }
-                            dashes.pattern_length = line.dashes_mm.iter().map(|l| l.abs()).sum();
-                            let _ = cad.line_types.add(dashes);
-                        }
-                        common.linetype = linetype;
-                    }
-                    (entity, layer)
-                }
-                SheetMark::Fill(fill) => {
-                    let mut entity = if let FillPattern::Hatch {
-                        name,
-                        scale,
-                        angle_deg,
-                    } = &fill.pattern
-                    {
-                        let mut hatch = CadHatch::with_pattern(HatchPattern::new(name.clone()));
-                        hatch.pattern_scale = *scale;
-                        hatch.pattern_angle = angle_deg.to_radians();
-                        hatch
-                    } else {
-                        CadHatch::solid()
-                    };
-                    for loop_points in &fill.loops {
-                        if loop_points.len() < 3 {
-                            continue;
-                        }
-                        let flat: Vec<Vector2> = loop_points
-                            .iter()
-                            .map(|p| Vector2::new(p[0], p[1]))
-                            .collect();
-                        let mut path = BoundaryPath::new();
-                        path.flags.set_polyline(true);
-                        path.add_edge(BoundaryEdge::Polyline(PolylineEdge::new(flat, true)));
-                        entity.paths.push(path);
-                    }
-                    if entity.paths.is_empty() {
-                        continue;
-                    }
-                    let layer = layer_name(&mut cad, &fill.layer);
-                    entity.common.layer.clone_from(&layer);
-                    entity.common.color = Color::Rgb {
-                        r: fill.colour[0],
-                        g: fill.colour[1],
-                        b: fill.colour[2],
-                    };
-                    (EntityType::Hatch(Box::new(entity)), layer)
-                }
-                SheetMark::Text(text) => {
-                    let mut entity = CadText::new();
-                    entity.value = text.text.clone();
-                    entity.insertion_point = Vector3::new(text.at[0], text.at[1], 0.0);
-                    entity.height = text.height_mm;
-                    entity.rotation = text.rotation_deg.to_radians();
-                    entity.horizontal_alignment = match text.alignment {
-                        TextAlign::Left => TextHorizontalAlignment::Left,
-                        TextAlign::Centre => TextHorizontalAlignment::Center,
-                        TextAlign::Right => TextHorizontalAlignment::Right,
-                    };
-                    if !matches!(text.alignment, TextAlign::Left) {
-                        entity.alignment_point = Some(Vector3::new(text.at[0], text.at[1], 0.0));
-                    }
-                    if let Some(font) = &text.font {
-                        if cad.text_styles.get(font).is_none() {
-                            let mut style = TextStyle::new(font.clone());
-                            style.handle = cad.allocate_handle();
-                            style.true_type_font.clone_from(font);
-                            let _ = cad.text_styles.add(style);
-                        }
-                        entity.style.clone_from(font);
-                    }
-                    let layer = layer_name(&mut cad, &text.layer);
-                    entity.common.layer.clone_from(&layer);
-                    (EntityType::Text(entity), layer)
-                }
+            let entity = match mark {
+                SheetMark::Line(line) => line_entity(&mut cad, &mut dash_types, line),
+                SheetMark::Fill(fill) => fill_entity(&mut cad, fill),
+                SheetMark::Text(text) => Some(text_entity(&mut cad, text)),
             };
-            let _ = layer;
-            cad.add_entity_to_layout(entity, &name)
-                .map_err(|e| e.to_string())?;
+            if let Some(entity) = entity {
+                cad.add_entity_to_layout(entity, &name)
+                    .map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(cad)
+}
+
+/// A sheet line as a polyline on its layer, in its colour, weight and dashes; `None` when it has
+/// fewer than two points.
+fn line_entity(
+    cad: &mut acadrust::CadDocument,
+    dash_types: &mut std::collections::BTreeMap<String, String>,
+    line: &SheetLine,
+) -> Option<acadrust::entities::EntityType> {
+    use acadrust::types::Color;
+
+    if line.points.len() < 2 {
+        return None;
+    }
+    let points: Vec<[f64; 3]> = line.points.iter().map(|p| [p[0], p[1], 0.0]).collect();
+    let mut entity = crate::export::polyline_entity(&points, line.closed);
+    let layer = layer_name(cad, &line.layer);
+    let linetype =
+        (!line.dashes_mm.is_empty()).then(|| dash_linetype(cad, dash_types, &line.dashes_mm));
+    let common = entity.common_mut();
+    common.layer.clone_from(&layer);
+    common.color = Color::Rgb {
+        r: line.colour[0],
+        g: line.colour[1],
+        b: line.colour[2],
+    };
+    common.line_weight = crate::units::line_weight(line.width_mm);
+    if let Some(linetype) = linetype {
+        common.linetype = linetype;
+    }
+    Some(entity)
+}
+
+/// The name of the dash line type for `dashes_mm`, made in the drawing on first use.
+fn dash_linetype(
+    cad: &mut acadrust::CadDocument,
+    dash_types: &mut std::collections::BTreeMap<String, String>,
+    dashes_mm: &[f64],
+) -> String {
+    use acadrust::tables::{LineType, LineTypeElement};
+
+    let next = dash_types.len();
+    let linetype = dash_types
+        .entry(format!("{dashes_mm:?}"))
+        .or_insert_with(|| format!("CURVA_SHEET_{next}"))
+        .clone();
+    if cad.line_types.get(&linetype).is_none() {
+        let mut dashes = LineType::new(linetype.clone());
+        for length in dashes_mm {
+            dashes.add_element(if *length >= 0.0 {
+                LineTypeElement::dash(*length)
+            } else {
+                LineTypeElement::space(-*length)
+            });
+        }
+        dashes.pattern_length = dashes_mm.iter().map(|l| l.abs()).sum();
+        let _ = cad.line_types.add(dashes);
+    }
+    linetype
+}
+
+/// A sheet fill as a hatch on its layer, solid or patterned; `None` when no loop has three points.
+fn fill_entity(
+    cad: &mut acadrust::CadDocument,
+    fill: &SheetFill,
+) -> Option<acadrust::entities::EntityType> {
+    use acadrust::entities::Hatch as CadHatch;
+    use acadrust::entities::hatch::{BoundaryEdge, BoundaryPath, HatchPattern, PolylineEdge};
+    use acadrust::types::{Color, Vector2};
+
+    let mut entity = if let FillPattern::Hatch {
+        name,
+        scale,
+        angle_deg,
+    } = &fill.pattern
+    {
+        let mut hatch = CadHatch::with_pattern(HatchPattern::new(name.clone()));
+        hatch.pattern_scale = *scale;
+        hatch.pattern_angle = angle_deg.to_radians();
+        hatch
+    } else {
+        CadHatch::solid()
+    };
+    for loop_points in &fill.loops {
+        if loop_points.len() < 3 {
+            continue;
+        }
+        let flat: Vec<Vector2> = loop_points
+            .iter()
+            .map(|p| Vector2::new(p[0], p[1]))
+            .collect();
+        let mut path = BoundaryPath::new();
+        path.flags.set_polyline(true);
+        path.add_edge(BoundaryEdge::Polyline(PolylineEdge::new(flat, true)));
+        entity.paths.push(path);
+    }
+    if entity.paths.is_empty() {
+        return None;
+    }
+    let layer = layer_name(cad, &fill.layer);
+    entity.common.layer.clone_from(&layer);
+    entity.common.color = Color::Rgb {
+        r: fill.colour[0],
+        g: fill.colour[1],
+        b: fill.colour[2],
+    };
+    Some(acadrust::entities::EntityType::Hatch(Box::new(entity)))
+}
+
+/// A sheet text as an editable text entity, with its font as a text style when it names one.
+fn text_entity(
+    cad: &mut acadrust::CadDocument,
+    text: &SheetText,
+) -> acadrust::entities::EntityType {
+    use acadrust::entities::{Text as CadText, TextHorizontalAlignment};
+    use acadrust::tables::TextStyle;
+    use acadrust::types::Vector3;
+
+    let mut entity = CadText::new();
+    entity.value = text.text.clone();
+    entity.insertion_point = Vector3::new(text.at[0], text.at[1], 0.0);
+    entity.height = text.height_mm;
+    entity.rotation = text.rotation_deg.to_radians();
+    entity.horizontal_alignment = match text.alignment {
+        TextAlign::Left => TextHorizontalAlignment::Left,
+        TextAlign::Centre => TextHorizontalAlignment::Center,
+        TextAlign::Right => TextHorizontalAlignment::Right,
+    };
+    if !matches!(text.alignment, TextAlign::Left) {
+        entity.alignment_point = Some(Vector3::new(text.at[0], text.at[1], 0.0));
+    }
+    if let Some(font) = &text.font {
+        if cad.text_styles.get(font).is_none() {
+            let mut style = TextStyle::new(font.clone());
+            style.handle = cad.allocate_handle();
+            style.true_type_font.clone_from(font);
+            let _ = cad.text_styles.add(style);
+        }
+        entity.style.clone_from(font);
+    }
+    let layer = layer_name(cad, &text.layer);
+    entity.common.layer.clone_from(&layer);
+    acadrust::entities::EntityType::Text(entity)
 }
 
 /// The DXF layer a sheet's layer is written as: its name with `::` as the file names sublayers,
