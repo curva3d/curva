@@ -600,7 +600,10 @@ mod tests {
         same_as_from_scratch(&moved, identity, &mut keeper);
         // A delete of the second line.
         let second = doc.state().objects[1].id;
+        // A command records its change for undo when it ends; a direct removal must do the same.
+        let before = doc.state().clone();
         doc.remove(&[second]);
+        doc.record_change(before);
         same_as_from_scratch(doc.state(), identity, &mut keeper);
         // An undo brings the second line back, as the state it was.
         assert!(doc.undo(), "the delete can be undone");

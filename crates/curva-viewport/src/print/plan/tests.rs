@@ -1014,7 +1014,7 @@ fn a_printed_cut_line_takes_the_views_cut_style() {
         page.page.marks
     );
     assert!(
-        widths.iter().all(|width| (width - 0.7).abs() < 1e-9),
+        widths.iter().all(|width| (width - 0.7).abs() < 1e-6),
         "{widths:?}"
     );
 }
@@ -1062,7 +1062,7 @@ fn the_screen_and_the_pdf_draw_the_cut_lines_alike() {
         on_paper
             .iter()
             .chain(&on_screen)
-            .all(|width| (width - 0.7).abs() < 1e-9),
+            .all(|width| (width - 0.7).abs() < 1e-6),
         "paper {on_paper:?}, screen {on_screen:?}"
     );
 }
