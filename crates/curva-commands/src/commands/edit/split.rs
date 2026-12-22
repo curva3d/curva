@@ -65,10 +65,17 @@ impl Recipe for Split {
         if made.derived.is_empty() {
             return Err(Message::new("error.nothing_to_cut"));
         }
-        made.message = Some(Message::with(
-            "done.split",
-            vec![made.derived.len().to_string()],
-        ));
+        // Objects the cutters did not divide stay as they are, and the message says how many.
+        let targets_count = curves_of(cx.doc, targets).len() + bodies_of(cx.doc, targets).len();
+        let unchanged = targets_count.saturating_sub(made.remove.len());
+        made.message = Some(if unchanged > 0 {
+            Message::with(
+                "missed.booleansplit.some",
+                vec![unchanged.to_string(), made.derived.len().to_string()],
+            )
+        } else {
+            Message::with("done.split", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
