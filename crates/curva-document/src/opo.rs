@@ -513,10 +513,10 @@ impl Document {
                 },
             };
             // The top line is written before the fingerprint, so the copy built with it is current.
-            if let Some(line) = made.top_line {
-                if let Shape::Opo(o) = &mut Arc::make_mut(&mut self.state.objects[index]).shape {
-                    o.inputs.insert(TOP_LINE.to_owned(), line);
-                }
+            if let Some(line) = made.top_line
+                && let Shape::Opo(o) = &mut Arc::make_mut(&mut self.state.objects[index]).shape
+            {
+                o.inputs.insert(TOP_LINE.to_owned(), line);
             }
             let fingerprint = self.opo_fingerprint(made.object);
             let object = Arc::make_mut(&mut self.state.objects[index]);
