@@ -182,6 +182,38 @@ impl<T> ShapeKeeper<T> {
         }
     }
 
+    /// Sets where `object` lies in `view` alone, or removes it there with `None`, leaving its other
+    /// views as they are. Its neighbours in `view`, before and after, are changed too.
+    pub fn set(&mut self, view: Viewpoint, object: u64, now: Option<Footprint>) {
+        let cell = self.cell;
+        let mut touched = vec![object];
+        if let Some(old) = self.footprint_of(view, object) {
+            if let Some(grid) = self.grids.get_mut(&view) {
+                touched.extend(grid.near(old.bx));
+                grid.remove(object);
+            }
+        }
+        if let Some(fp) = now {
+            let grid = self.grids.entry(view).or_insert_with(|| Grid::new(cell));
+            touched.extend(grid.near(fp.bx));
+            grid.insert(object, fp);
+        }
+        let empty = {
+            let entries = self.footprints.entry(object).or_default();
+            entries.retain(|(v, _)| *v != view);
+            if let Some(fp) = now {
+                entries.push((view, fp));
+            }
+            entries.is_empty()
+        };
+        if empty {
+            self.footprints.remove(&object);
+        }
+        for other in touched {
+            self.bump(other);
+        }
+    }
+
     /// Keeps `value` as the result of `object` from `view`. It depends on `object` and on the objects
     /// in front of it that share its box in `view`. Nothing is kept for an object not shown there.
     pub fn put(&mut self, view: Viewpoint, object: u64, value: T) {
@@ -223,12 +255,33 @@ impl<T> ShapeKeeper<T> {
             .then_some(&entry.value)
     }
 
-    fn footprint_of(&self, view: Viewpoint, object: u64) -> Option<Footprint> {
+    /// Where `object` lies as `view` sees it, if it is shown there.
+    #[must_use]
+    pub fn footprint_of(&self, view: Viewpoint, object: u64) -> Option<Footprint> {
         self.footprints
             .get(&object)?
             .iter()
             .find(|(v, _)| *v == view)
             .map(|&(_, fp)| fp)
+    }
+
+    /// The objects that may cover `object` or be covered by it in `view`, `object` included: every
+    /// object whose box in `view` touches its own. Empty when it is not shown there.
+    #[must_use]
+    pub fn neighbours(&self, view: Viewpoint, object: u64) -> Vec<u64> {
+        let Some(fp) = self.footprint_of(view, object) else {
+            return Vec::new();
+        };
+        match self.grids.get(&view) {
+            Some(grid) => grid.near(fp.bx),
+            None => vec![object],
+        }
+    }
+
+    /// Every object the keeper holds a footprint for, in no particular order.
+    #[must_use]
+    pub fn shown(&self) -> Vec<u64> {
+        self.footprints.keys().copied().collect()
     }
 
     fn bump(&mut self, object: u64) {

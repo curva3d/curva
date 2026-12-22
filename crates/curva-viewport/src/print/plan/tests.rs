@@ -463,6 +463,42 @@ fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .collect()
 }
 
+/// The kept sheet gives what the whole sheet gives: built fresh, read again without a change, and
+/// after an object leaves the sheet. Compared by their debug text, since the placed plans hold curves.
+#[test]
+fn a_kept_sheet_gives_what_the_whole_sheet_gives() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(joined_walls));
+    let ids: Vec<u64> = (0..3)
+        .map(|_| doc.add_opo(OpoObject::new("wall")))
+        .collect();
+    doc.refresh_history();
+    let state = doc.state();
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let pick = |list: &[u64]| list.iter().map(|&id| find(id)).collect::<Vec<_>>();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let text = |placed: &[Option<Placed>]| format!("{placed:?}");
+
+    let sheet = pick(&ids);
+    let want = text(&placed_sheet(state, &sheet, &keep));
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &sheet, &keep)),
+        want
+    );
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &sheet, &keep)),
+        want
+    );
+
+    let fewer = pick(&ids[..2]);
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &fewer, &keep)),
+        text(&placed_sheet(state, &fewer, &keep))
+    );
+}
+
 #[test]
 fn two_walls_that_meet_share_no_outline_at_their_joint() {
     let mut doc = Document::default();

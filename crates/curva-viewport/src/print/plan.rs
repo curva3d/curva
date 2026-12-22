@@ -9,6 +9,7 @@ use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode};
+use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
@@ -44,7 +45,7 @@ pub fn medium_plan(category: &str) -> Shown {
 
 /// A copy's plan at medium detail, placed where the copy's shapes are: the plan and the shapes are
 /// both in the copy's own frame, and the instance that draws the copy places them alike.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Placed {
     /// The plan's own lines, each once: its curves.
     pub lines: Vec<Curve>,
@@ -54,6 +55,75 @@ pub struct Placed {
     pub cut_outlines: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
+}
+
+/// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it
+/// has none. The store uses it to find the objects that can meet this one.
+fn plan_box(parts: Option<&Parts>) -> Box2 {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    if let Some(parts) = parts {
+        for point in parts.samples.iter().flatten().flatten().flatten() {
+            for (axis, value) in point[..2].iter().enumerate() {
+                lo[axis] = lo[axis].min(*value);
+                hi[axis] = hi[axis].max(*value);
+            }
+        }
+    }
+    if lo[0] > hi[0] {
+        return [[0.0; 2]; 2];
+    }
+    [lo, hi]
+}
+
+/// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
+/// is used while it is up to date. A stale one is made again from the objects near it, which gives
+/// what `placed_sheet` gives on the whole sheet: the store's neighbour rule is what makes that so, and
+/// the tests check it. `keeper`'s cell size is the caller's choice, in the model's units.
+#[must_use]
+pub fn placed_sheet_kept(
+    keeper: &mut ShapeKeeper<Option<Placed>>,
+    view: Viewpoint,
+    state: &State,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
+    let parts: Vec<Option<Parts>> = objects
+        .iter()
+        .map(|object| parts_of(state, object))
+        .collect();
+    let present: Vec<u64> = objects.iter().map(|object| object.id).collect();
+    for id in keeper.shown() {
+        if keeper.footprint_of(view, id).is_some() && !present.contains(&id) {
+            keeper.set(view, id, None);
+        }
+    }
+    for (object, part) in objects.iter().zip(&parts) {
+        let footprint = Footprint::plan(plan_box(part.as_ref()));
+        if keeper.footprint_of(view, object.id) != Some(footprint) {
+            keeper.set(view, object.id, Some(footprint));
+        }
+    }
+    for object in objects {
+        if keeper.get(view, object.id).is_none() {
+            let near = keeper.neighbours(view, object.id);
+            let subset: Vec<&Object> = objects
+                .iter()
+                .filter(|other| near.contains(&other.id))
+                .copied()
+                .collect();
+            let made = placed_sheet(state, &subset, compare);
+            let at = subset
+                .iter()
+                .position(|other| other.id == object.id)
+                .expect("an object is among its own neighbours");
+            keeper.put(view, object.id, made[at].clone());
+        }
+    }
+    objects
+        .iter()
+        .map(|object| keeper.get(view, object.id).cloned().flatten())
+        .collect()
 }
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
