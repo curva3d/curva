@@ -1052,4 +1052,84 @@ mod tests {
         };
         faces_and_extrusion_agree(&l);
     }
+
+    fn shoelace(pts: &[[f64; 3]]) -> f64 {
+        let n = pts.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum::<f64>()
+            .abs()
+            / 2.0
+    }
+
+    /// A plain extrusion of the outline `pts` (metres) by `h`: its kernel solid is a solid whose
+    /// volume is the outline's area times the height, in millimetres (the kernel's unit).
+    fn plain_matches_area(pts: &[[f64; 3]], h: f64) {
+        let b = OpoBody::Extrusion {
+            outer: Loop::polygon(pts),
+            holes: vec![],
+            direction: [0.0, 0.0, h],
+        };
+        let solid = plain_extrusion(&b).expect("a plain straight outline takes the extrusion");
+        assert!(solid.is_solid());
+        let want = shoelace(pts) * h * 1e9;
+        let got = solid.volume().expect("volume");
+        assert!((got - want).abs() <= want * 1e-9, "{got} vs {want}");
+    }
+
+    #[test]
+    fn joined_ends_l_t_and_x_walls_extrude_to_their_area() {
+        let t = [
+            [0.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [6.0, 0.23, 0.0],
+            [3.6, 0.23, 0.0],
+            [3.6, 3.0, 0.0],
+            [2.4, 3.0, 0.0],
+            [2.4, 0.23, 0.0],
+            [0.0, 0.23, 0.0],
+        ];
+        let x = [
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 0.2, 0.0],
+            [2.2, 0.2, 0.0],
+            [2.2, 0.0, 0.0],
+            [4.2, 0.0, 0.0],
+            [4.2, 0.23, 0.0],
+            [2.2, 0.23, 0.0],
+            [2.2, 3.0, 0.0],
+            [2.0, 3.0, 0.0],
+            [2.0, 0.23, 0.0],
+            [0.0, 0.23, 0.0],
+        ];
+        plain_matches_area(&t, 2.7);
+        plain_matches_area(&x, 2.7);
+        plain_matches_area(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0], [3.77, 3.0, 0.0], [3.77, 0.23, 0.0], [0.0, 0.23, 0.0]], 2.7);
+    }
+
+    #[test]
+    fn very_thin_and_very_long_walls_extrude_to_their_area() {
+        plain_matches_area(&[[0.0, 0.0, 0.0], [60.0, 0.0, 0.0], [60.0, 0.01, 0.0], [0.0, 0.01, 0.0]], 2.7);
+        plain_matches_area(&[[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.5, 0.23, 0.0], [0.0, 0.23, 0.0]], 0.05);
+    }
+
+    #[test]
+    fn sloped_tops_and_tilted_walls_do_not_take_the_extrusion() {
+        let sloped_top = OpoBody::Extrusion {
+            outer: Loop::polygon(&[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 0.23, 0.5], [0.0, 0.23, 0.0]]),
+            holes: vec![],
+            direction: [0.0, 0.0, 2.7],
+        };
+        assert!(plain_extrusion(&sloped_top).is_none());
+        let tilted = OpoBody::Extrusion {
+            outer: rect(0.0, 0.0, 4.0, 0.23),
+            holes: vec![],
+            direction: [0.3, 0.0, 2.7],
+        };
+        assert!(plain_extrusion(&tilted).is_none());
+    }
 }
