@@ -91,6 +91,21 @@ pub struct OpoObject {
     /// the object's own differs, the copy is out of date.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub built_from: u64,
+    /// The style it takes its section from, and the named size, if it was made with one. Its
+    /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<StyleRef>,
+}
+
+/// The style an object takes its section from: a style's name, and the named size of that style
+/// it takes, or none when it has its own numbers (`Other`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StyleRef {
+    /// The style, by name, within its kind.
+    pub name: String,
+    /// The named size of the style, or `None` for `Other`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 impl OpoObject {
@@ -106,6 +121,7 @@ impl OpoObject {
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
+            style: None,
         }
     }
 

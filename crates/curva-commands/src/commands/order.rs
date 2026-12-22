@@ -371,6 +371,9 @@ pub(super) const ORDER: &[&str] = &[
     "SheetIndex",
     "Revision",
     "Text",
+    "Tag",
+    "Space",
+    "Table",
     "Dim",
     "DimAligned",
     "DimRotated",
@@ -417,5 +420,7 @@ pub(super) const ORDER: &[&str] = &[
     "Door",
     "Slab",
     "Window",
+    "Column",
+    "Beam",
     "Levels",
 ];

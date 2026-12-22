@@ -17,7 +17,9 @@ mod grips;
 mod history;
 pub use grips::Grip;
 pub mod blocks;
+pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod layers;
 mod live;
 mod migrate;
@@ -49,12 +51,15 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+pub mod spaces;
+pub mod tags;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
 
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
