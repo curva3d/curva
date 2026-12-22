@@ -33,6 +33,7 @@ mod form;
 pub(crate) mod glow;
 mod panel_parts;
 mod shapes;
+mod suggestions;
 mod table;
 mod text;
 
@@ -42,6 +43,7 @@ pub(crate) use dialog::*;
 pub(crate) use form::*;
 pub(crate) use panel_parts::*;
 pub(crate) use shapes::*;
+pub(crate) use suggestions::*;
 pub(crate) use table::*;
 pub(crate) use text::*;
 
@@ -262,6 +264,35 @@ mod tests {
         }
     }
 
+    /// The lines of `text` that are not test code, with their numbers from 1. A `#[cfg(test)]` at
+    /// the left edge takes out the one item under it, not the rest of the file: a helper only the
+    /// tests use can stand in the middle, with Curva's own code after it.
+    fn without_tests(text: &str) -> Vec<(usize, &str)> {
+        let mut lines = text.lines().enumerate();
+        let mut kept = Vec::new();
+        while let Some((index, line)) = lines.next() {
+            if !line.starts_with("#[cfg(test)]") {
+                kept.push((index + 1, line));
+                continue;
+            }
+            // The item's first line, after any other attributes and comments.
+            let first = lines.find(|(_, l)| !l.starts_with('#') && !l.starts_with("//"));
+            let whole = first.is_none_or(|(_, l)| l.ends_with(';') || l.ends_with('}'));
+            if !whole {
+                // As rustfmt lays it out, the item ends at the next line that closes at the edge.
+                lines.find(|(_, l)| l.starts_with('}') || *l == "];" || *l == ");");
+            }
+        }
+        kept
+    }
+
+    #[test]
+    fn only_test_code_is_left_out_of_the_kit_check() {
+        let text = "a\n#[cfg(test)]\nuse b;\nc\n#[cfg(test)]\n#[allow(x)]\nfn d(\n    e: f,\n) {\n\
+                    \x20   g\n}\nh\n#[cfg(test)]\nmod tests {\n    i\n}\n";
+        assert_eq!(without_tests(text), [(1, "a"), (4, "c"), (12, "h")]);
+    }
+
     /// The owner's rule (22 November 2026): no custom code on the UI; every panel uses the kit.
     /// Test code is not counted.
     #[test]
@@ -271,11 +302,10 @@ mod tests {
         sources(&src, &src, &mut files);
         let mut found = Vec::new();
         for (path, text) in files.iter().filter(|(path, _)| !may_paint(path)) {
-            let code = text.split("\n#[cfg(test)]").next().unwrap_or(text);
-            for (number, line) in code.lines().enumerate() {
+            for (number, line) in without_tests(text) {
                 let line = line.split("//").next().unwrap_or(line);
                 for pattern in KIT_ONLY.iter().filter(|p| line.contains(*p)) {
-                    found.push(format!("{path}:{}: {pattern}", number + 1));
+                    found.push(format!("{path}:{number}: {pattern}"));
                 }
             }
         }

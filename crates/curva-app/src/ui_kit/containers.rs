@@ -4,6 +4,11 @@
 use super::{LINE, PAD, PANEL_RADIUS, colours};
 use eframe::egui;
 
+/// What the whole window stands on, behind the viewports: plain, edge to edge.
+pub(crate) fn window_frame() -> egui::Frame {
+    egui::Frame::NONE.fill(crate::theme::current().window)
+}
+
 /// The frame every panel is drawn in: rounded, edged and shadowed, glass or solid.
 pub(crate) fn panel_frame() -> egui::Frame {
     egui::Frame::new()

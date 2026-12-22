@@ -128,8 +128,6 @@ const PANE_GAP: f32 = 2.0;
 const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
-/// Rows the list of matching commands shows before it scrolls.
-const MOST_MATCH_ROWS: f32 = 10.0;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
 /// The height of a panel's title row, holding its name or tabs.
 const TITLE_ROW: f32 = ui_kit::TITLE_ROW;
@@ -515,7 +513,7 @@ impl Curva {
         self.apply_view_request();
         self.frame_benchmark();
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::current().window))
+            .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
         if self.processor.take_typed_used() {
             self.typed.clear();
