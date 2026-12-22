@@ -33,8 +33,79 @@ pub fn curve(c: &NurbsCurve) -> Result<Curve, KernelError> {
     )
 }
 
-/// A closed loop of OPO curves as one closed Curva curve.
+/// A full circle that OPO gives as one closed degree-2 rational curve of nine control points: the
+/// first, third and so on on the circle, the others on its square, with weights 1 and √½ in turn,
+/// and the standard knots. Returned as its centre and radius (metres) and the unit directions of
+/// its plane, the second a quarter turn on from the first, in the order the curve runs. `None` for
+/// any other curve. Such a loop is built as a true circle, so its extrusion is a true cylinder
+/// (one round face), not a spline's many faces.
+fn full_circle(c: &NurbsCurve) -> Option<([f64; 3], f64, [f64; 3], [f64; 3])> {
+    if c.degree != 2 || c.points.len() != 9 || c.weights.len() != 9 {
+        return None;
+    }
+    let root_half = std::f64::consts::FRAC_1_SQRT_2;
+    let weights_ok = c.weights.iter().enumerate().all(|(i, w)| {
+        let want = if i % 2 == 0 { 1.0 } else { root_half };
+        (w - want).abs() <= 1e-12
+    });
+    if !weights_ok || len(sub(c.points[0], c.points[8])) > SAME {
+        return None;
+    }
+    let standard = [
+        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+    ];
+    let (first, last) = (c.knots.first()?, c.knots.last()?);
+    if c.knots.len() != standard.len()
+        || (last - first).abs() <= 1e-12
+        || !c
+            .knots
+            .iter()
+            .zip(standard)
+            .all(|(k, s)| ((k - first) / (last - first) - s).abs() <= 1e-9)
+    {
+        return None;
+    }
+    let p = &c.points;
+    let centre = sub(p[0], sub(p[0], p[4]).map(|d| d / 2.0));
+    let radius = len(sub(p[0], centre));
+    if radius <= SAME {
+        return None;
+    }
+    let x = sub(p[0], centre).map(|d| d / radius);
+    // P1 is a corner, x + y: y is what is left of it once x is taken away.
+    let y = sub(sub(p[1], centre).map(|d| d / radius), x);
+    if (len(y) - 1.0).abs() > 1e-6 || dot(x, y).abs() > 1e-6 {
+        return None;
+    }
+    let neg = |v: [f64; 3]| v.map(|d| -d);
+    let expected = [
+        x,
+        sub(x, neg(y)),
+        y,
+        sub(y, x),
+        neg(x),
+        neg(sub(x, neg(y))),
+        neg(y),
+        sub(x, y),
+    ];
+    for (i, e) in expected.iter().enumerate() {
+        let v = sub(p[i], centre).map(|d| d / radius);
+        if len(sub(v, *e)) > 1e-6 {
+            return None;
+        }
+    }
+    Some((centre, radius, x, y))
+}
+
+/// A closed loop of OPO curves as one closed Curva curve. A full circle, as OPO gives it, is a
+/// true circle; anything else is the curves as they are, joined.
 pub fn loop_curve(l: &Loop) -> Result<Curve, KernelError> {
+    if let [only] = l.0.as_slice()
+        && let Some((centre, radius, x, y)) = full_circle(only)
+        && let Ok(circle) = Curve::circle_on(mm(centre), radius * MM, x, y)
+    {
+        return Ok(circle);
+    }
     let mut parts = l.0.iter().map(curve).collect::<Result<Vec<_>, _>>()?;
     if parts.len() == 1 {
         return Ok(parts.remove(0));
@@ -836,5 +907,74 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod circle_tests {
+    use super::*;
+
+    /// OPO's full circle: nine control points, weights 1 and √½ in turn, standard knots.
+    fn circle_spline(centre: [f64; 3], r: f64) -> NurbsCurve {
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        let at = |a: f64, b: f64| [centre[0] + r * a, centre[1] + r * b, centre[2]];
+        NurbsCurve {
+            degree: 2,
+            knots: vec![
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
+            points: vec![
+                at(1.0, 0.0),
+                at(1.0, 1.0),
+                at(0.0, 1.0),
+                at(-1.0, 1.0),
+                at(-1.0, 0.0),
+                at(-1.0, -1.0),
+                at(0.0, -1.0),
+                at(1.0, -1.0),
+                at(1.0, 0.0),
+            ],
+            weights: vec![1.0, s, 1.0, s, 1.0, s, 1.0, s, 1.0],
+        }
+    }
+
+    #[test]
+    fn a_nine_point_full_circle_is_a_true_circle() {
+        let curve =
+            loop_curve(&Loop(vec![circle_spline([0.0, 0.0, 0.0], 0.008)])).expect("the loop");
+        assert!(
+            matches!(curve, Curve::Circle { .. }),
+            "a full circle is a circle"
+        );
+        if let Curve::Circle { radius, .. } = curve {
+            assert!((radius - 8.0).abs() <= 1e-9, "radius {radius} mm");
+        }
+    }
+
+    #[test]
+    fn a_cylinder_from_a_full_circle_has_its_volume() {
+        let cylinder = OpoBody::Extrusion {
+            outer: Loop(vec![circle_spline([0.0, 0.0, 0.0], 0.008)]),
+            holes: vec![],
+            direction: [0.0, 0.0, 1.0],
+        };
+        let mut report = Report::default();
+        let solid = body(&cylinder, &mut report)
+            .expect("builds")
+            .expect("not empty");
+        let v = solid.volume().expect("volume");
+        let want = std::f64::consts::PI * 8.0 * 8.0 * 1000.0;
+        assert!((v - want).abs() <= 1e-6 * want, "{v} vs {want}");
+    }
+
+    #[test]
+    fn a_spline_that_is_not_a_circle_stays_a_spline() {
+        let mut spline = circle_spline([0.0, 0.0, 0.0], 0.008);
+        spline.points[2][1] = 0.012;
+        let curve = loop_curve(&Loop(vec![spline])).expect("the loop");
+        assert!(
+            !matches!(curve, Curve::Circle { .. }),
+            "moved off the circle"
+        );
     }
 }
