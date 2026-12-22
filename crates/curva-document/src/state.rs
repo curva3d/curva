@@ -58,6 +58,10 @@ pub struct State {
     /// pattern of a built-in's name takes its place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hatch_patterns: Vec<hatch::Pattern>,
+    /// The elevation drawings of openings, each following its opening (spec
+    /// `visualarq-documentation.md` §2); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opening_drawings: Vec<crate::opening_drawing::OpeningDrawing>,
     /// Rhino's document user text: keys and values kept with the file, read by the
     /// `DocumentText` field; keys starting with a full stop are hidden from lists, as in Rhino.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -328,6 +332,7 @@ impl State {
             annotation_styles,
             current_annotation_style,
             hatch_patterns,
+            opening_drawings,
             document_text,
             notes,
             linetypes,
@@ -357,6 +362,7 @@ impl State {
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
+            && *opening_drawings == other.opening_drawings
             && *document_text == other.document_text
             && *notes == other.notes
             && *linetypes == other.linetypes
@@ -439,6 +445,7 @@ impl Default for State {
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
             hatch_patterns: Vec::new(),
+            opening_drawings: Vec::new(),
             document_text: std::collections::BTreeMap::new(),
             notes: String::new(),
             linetypes: Vec::new(),

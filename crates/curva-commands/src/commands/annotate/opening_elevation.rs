@@ -5,19 +5,20 @@
 //!
 //! Each opening is drawn from the front, by the kernel's hidden-line projection of its built
 //! solids at their real size: its frame, leaf or sashes, glass and swing show. An opening with no
-//! built solids gets a plain rectangle of its size instead. Each elevation's tag (its type and size)
-//! is kept as user text under [`TAG_KEY`], and written as text under its drawing, reading along the
-//! row, at the text height the text command uses.
+//! built solids gets a plain rectangle of its size instead. Identical openings (same type and size)
+//! share one drawing, whose text says how many. Each drawing is dimensioned (width, height, and the
+//! sill height above the floor of its level when it has one) and labelled with its tag, and each
+//! opening's tag is written in plan at its place. The drawings are kept in the model and follow
+//! their openings (see `curva_document::opening_drawing`).
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::doors::{DOOR_TYPE, is_opening};
 use curva_document::Document;
 use curva_document::annotation::{Annotation, Dimension, DimensionKind, Text, TextAlign};
-use curva_document::blocks::{Placement, shape_placed};
+use curva_document::opening_drawing::{self, OpeningDrawing};
 use curva_document::opo::OpoObject;
-use curva_kernel::hidden::{Options, View, hidden_lines};
-use curva_kernel::{Body, Curve, Point};
+use curva_kernel::{Curve, Point};
 
 const OBJECTS: &str = "prompt.openingelevation.objects";
 const START: &str = "prompt.openingelevation.start";
@@ -25,7 +26,7 @@ const END: &str = "prompt.openingelevation.end";
 const NONE: &str = "error.openingelevation.none";
 
 /// The user text each elevation's tag is kept under.
-pub(crate) const TAG_KEY: &str = ".curva.va.opening.tag";
+pub(crate) const TAG_KEY: &str = opening_drawing::TAG_KEY;
 
 /// The gap between two elevations in the row, in millimetres.
 const GAP_MM: f64 = 500.0;
@@ -45,7 +46,8 @@ pub struct OpeningElevation {
     start: Option<Point>,
 }
 
-/// One drawing: its curves, its tag, its lower left corner and size, and how many openings it
+/// One drawing to make: its curves, its tag, its lower left corner and size, the opening it is
+/// drawn from, the row's direction, the sill height above the floor, and how many openings it
 /// stands for (identical openings share one drawing).
 struct Elevation {
     curves: Vec<Curve>,
@@ -54,6 +56,9 @@ struct Elevation {
     width: f64,
     height: f64,
     count: usize,
+    opening: u64,
+    along: [f64; 2],
+    sill: f64,
 }
 
 /// The tag an opening's elevation and its plan label carry: its type and its size.
@@ -96,103 +101,23 @@ fn size_mm(opening: &OpoObject) -> (f64, f64) {
     )
 }
 
+/// The sill height of an opening above the floor of the level its wall stands on, in the model's
+/// unit; above the wall's base when the wall stands on no level. Zero for a door whose bottom is
+/// on the floor.
+fn sill_of(doc: &Document, opening: &OpoObject) -> f64 {
+    let floor = opening
+        .host
+        .as_ref()
+        .and_then(|host| doc.opo_object(host.wall))
+        .and_then(|wall| wall.level.as_ref())
+        .and_then(|on| doc.state().levels.get(on.id))
+        .map_or(0.0, |level| level.elevation);
+    opening.placement[3][2] - floor
+}
+
 /// `p` moved by `v`.
 fn moved(p: Point, v: [f64; 3]) -> Point {
     [p[0] + v[0], p[1] + v[1], p[2] + v[2]]
-}
-
-fn dot(a: Point, b: Point) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: Point, b: Point) -> Point {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn unit(v: Point) -> Point {
-    let length = dot(v, v).sqrt();
-    if length > 1e-12 {
-        v.map(|c| c / length)
-    } else {
-        v
-    }
-}
-
-/// The opening's built solids, placed where the opening is.
-fn opening_bodies(doc: &Document, id: u64) -> Vec<Body> {
-    let Some(opening) = doc.opo_object(id) else {
-        return Vec::new();
-    };
-    let Some(built) = opening.built else {
-        return Vec::new();
-    };
-    let Some(definition) = doc.definitions().iter().find(|d| d.id == built) else {
-        return Vec::new();
-    };
-    definition
-        .objects
-        .iter()
-        .filter_map(|object| shape_placed(&object.shape, &opening.placement))
-        .filter_map(|shape| shape.body().cloned())
-        .collect()
-}
-
-/// The view from the opening's front: right along its first axis, up along its third, looking
-/// out of the side its second axis points away from.
-fn front_view(placement: &Placement) -> View {
-    let axis = |i: usize| unit([placement[i][0], placement[i][1], placement[i][2]]);
-    let right = axis(0);
-    let up = axis(2);
-    let normal = cross(right, up);
-    let forward = [-normal[0], -normal[1], -normal[2]];
-    let origin = [placement[3][0], placement[3][1], placement[3][2]];
-    View {
-        eye: std::array::from_fn(|i| origin[i] - forward[i] * 1e9),
-        forward,
-        right,
-        up,
-        parallel: true,
-    }
-}
-
-/// The eight corners of a box.
-fn corners(lo: Point, hi: Point) -> impl Iterator<Item = Point> {
-    (0..8u32).map(move |bits| -> Point {
-        std::array::from_fn(|i| if bits >> i & 1 == 1 { hi[i] } else { lo[i] })
-    })
-}
-
-/// The opening's front view as curves in view coordinates (right, up, 0), and the lower left
-/// corner of its drawing in those coordinates. None when it has no built solids to draw.
-fn front_lines(doc: &Document, id: u64) -> Option<(Vec<Curve>, [f64; 2])> {
-    let opening = doc.opo_object(id)?;
-    let bodies = opening_bodies(doc, id);
-    if bodies.is_empty() {
-        return None;
-    }
-    let view = front_view(&opening.placement);
-    let drawn = hidden_lines(&bodies, &[], &view, Options::default()).ok()?;
-    let mut low = [f64::INFINITY; 2];
-    for body in &bodies {
-        let (lo, hi) = body.bounds().ok()?;
-        for corner in corners(lo, hi) {
-            low[0] = low[0].min(dot(corner, view.right));
-            low[1] = low[1].min(dot(corner, view.up));
-        }
-    }
-    Some((drawn.into_iter().map(|line| line.curve).collect(), low))
-}
-
-/// The opening's plain rectangle of its size, in the row's direction and up.
-fn rectangle(origin: Point, along: [f64; 3], width: f64, height: f64) -> Vec<Curve> {
-    let up = [0.0, 0.0, height];
-    let far = moved(origin, [along[0] * width, along[1] * width, 0.0]);
-    let corners = vec![origin, far, moved(far, up), moved(origin, up)];
-    Curve::polyline(corners, true).ok().into_iter().collect()
 }
 
 impl OpeningElevation {
@@ -209,8 +134,9 @@ impl OpeningElevation {
         }
     }
 
-    /// Each opening's elevation in the row from `start` towards `end`, with its tag. The row runs
-    /// along the plan towards `end`; with no direction, along +x.
+    /// Each drawing in the row from `start` towards `end`, with its tag. The row runs along the
+    /// plan towards `end`; with no direction, along +x. An identical opening adds to the drawing
+    /// already made and takes no row space.
     fn elevations(&self, doc: &Document, start: Point, end: Point) -> Vec<Elevation> {
         let per_mm = 1.0 / doc.state().unit.millimetres();
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
@@ -220,7 +146,7 @@ impl OpeningElevation {
         } else {
             (1.0, 0.0)
         };
-        let mut out = Vec::new();
+        let mut out: Vec<Elevation> = Vec::new();
         let mut offset = 0.0;
         for &id in &self.openings {
             let Some(opening) = doc.opo_object(id) else {
@@ -229,34 +155,12 @@ impl OpeningElevation {
             let (width_mm, height_mm) = size_mm(opening);
             let (width, height) = (width_mm * per_mm, height_mm * per_mm);
             let tag = tag_of(opening);
-            // An identical opening adds to the drawing already made, and takes no row space.
             if let Some(drawing) = out.iter_mut().find(|d| d.tag == tag) {
                 drawing.count += 1;
                 continue;
             }
             let origin = moved(start, [ux * offset, uy * offset, 0.0]);
-            let curves = match front_lines(doc, id) {
-                Some((lines, low)) => {
-                    // View coordinates to the row: right along the row, up the model's z, from
-                    // the drawing's lower left corner.
-                    let map = [
-                        [ux, uy, 0.0, 0.0],
-                        [0.0, 0.0, 1.0, 0.0],
-                        [0.0, 0.0, 0.0, 0.0],
-                        [
-                            origin[0] - ux * low[0],
-                            origin[1] - uy * low[0],
-                            origin[2] - low[1],
-                            1.0,
-                        ],
-                    ];
-                    lines
-                        .iter()
-                        .filter_map(|line| line.mapped_affine(map).ok())
-                        .collect()
-                }
-                None => rectangle(origin, [ux, uy, 0.0], width, height),
-            };
+            let curves = opening_drawing::drawing_curves(doc, id, origin, [ux, uy], width, height);
             out.push(Elevation {
                 curves,
                 tag,
@@ -264,6 +168,9 @@ impl OpeningElevation {
                 width,
                 height,
                 count: 1,
+                opening: id,
+                along: [ux, uy],
+                sill: sill_of(doc, opening),
             });
             offset += width + GAP_MM * per_mm;
         }
@@ -272,48 +179,71 @@ impl OpeningElevation {
 
     fn finish(&self, doc: &mut Document, start: Point, end: Point) -> Step {
         let made = self.elevations(doc, start, end);
-        let count = made.len();
+        let openings: usize = made.iter().map(|d| d.count).sum();
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
         let length = dx.hypot(dy);
-        let x = if length > 1e-9 {
+        let across_row = if length > 1e-9 {
             [dx / length, dy / length, 0.0]
         } else {
             [1.0, 0.0, 0.0]
         };
-        let y = [0.0, 0.0, 1.0];
+        let up = [0.0, 0.0, 1.0];
         let gap = GAP_MM / doc.state().unit.millimetres();
-        let height = super::text::usual_height(doc);
+        let text_height = super::text::usual_height(doc);
         let style = doc.current_annotation_style();
         for drawing in made {
-            let origin = drawing.origin;
-            for curve in drawing.curves {
-                let id = doc.add(curve);
-                doc.set_user_text(&[id], TAG_KEY, drawing.tag.as_str());
+            let Elevation {
+                curves,
+                tag,
+                origin,
+                width,
+                height,
+                count,
+                opening,
+                along,
+                sill,
+            } = drawing;
+            let x = across_row;
+            let ids: Vec<u64> = curves.into_iter().map(|curve| doc.add(curve)).collect();
+            for id in &ids {
+                doc.set_user_text(&[*id], TAG_KEY, tag.as_str());
             }
+            doc.record_opening_drawing(OpeningDrawing {
+                opening,
+                origin,
+                along,
+                width,
+                height,
+                tag: tag.clone(),
+                curves: ids,
+            });
             // Under the drawing, two text heights down; identical openings say how many.
-            let words = if drawing.count > 1 {
-                format!("{} ({})", drawing.tag, drawing.count)
+            let words = if count > 1 {
+                format!("{tag} ({count})")
             } else {
-                drawing.tag.clone()
+                tag.clone()
             };
             doc.add_annotation(Annotation::Text(Text {
                 content: words,
-                origin: [origin[0], origin[1], origin[2] - 2.0 * height],
+                origin: [origin[0], origin[1], origin[2] - 2.0 * text_height],
                 x,
-                y,
-                height,
+                y: up,
+                height: text_height,
                 font: None,
                 align: TextAlign::Left,
                 style,
             }));
             // The width along the row, above the drawing, and the height up, beside it.
-            let (w, h) = (drawing.width, drawing.height);
-            let across = [origin[0] + x[0] * w, origin[1] + x[1] * w, origin[2]];
-            let top = [origin[0], origin[1], origin[2] + h];
-            let above = [origin[0], origin[1], origin[2] + h + gap];
+            let across = [
+                origin[0] + x[0] * width,
+                origin[1] + x[1] * width,
+                origin[2],
+            ];
+            let top = [origin[0], origin[1], origin[2] + height];
+            let above = [origin[0], origin[1], origin[2] + height + gap];
             let beside = [
-                origin[0] + x[0] * (w + gap),
-                origin[1] + x[1] * (w + gap),
+                origin[0] + x[0] * (width + gap),
+                origin[1] + x[1] * (width + gap),
                 origin[2],
             ];
             for (first, second, line) in [(origin, across, above), (origin, top, beside)] {
@@ -323,13 +253,28 @@ impl OpeningElevation {
                     second,
                     line,
                     x,
-                    y,
+                    y: up,
+                    style,
+                    text: None,
+                }));
+            }
+            // The sill height, from the floor below up to the drawing's bottom, to its left.
+            if sill > 1e-9 {
+                let floor = [origin[0], origin[1], origin[2] - sill];
+                let line = [origin[0] - x[0] * gap, origin[1] - x[1] * gap, origin[2]];
+                doc.add_annotation(Annotation::Dimension(Dimension {
+                    kind: DimensionKind::Vertical,
+                    first: floor,
+                    second: origin,
+                    line,
+                    x,
+                    y: up,
                     style,
                     text: None,
                 }));
             }
         }
-        // Each opening carries its tag as user text, and its tag is written in plan at its place.
+        // Each opening's tag is written in plan at its place, once.
         let plan: Vec<(u64, String, Point)> = self
             .openings
             .iter()
@@ -346,7 +291,7 @@ impl OpeningElevation {
                 origin: at,
                 x: [1.0, 0.0, 0.0],
                 y: [0.0, 1.0, 0.0],
-                height,
+                height: text_height,
                 font: None,
                 align: TextAlign::Left,
                 style,
@@ -354,7 +299,7 @@ impl OpeningElevation {
         }
         Step::Done(Some(Message::with(
             "done.openingelevation",
-            vec![count.to_string()],
+            vec![openings.to_string()],
         )))
     }
 }
@@ -397,17 +342,18 @@ impl Command for OpeningElevation {
         };
         self.elevations(doc, start, end)
             .into_iter()
-            .flat_map(|(curves, _)| curves)
+            .flat_map(|drawing| drawing.curves)
             .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{OpeningElevation, TAG_KEY, front_lines};
+    use super::{OpeningElevation, TAG_KEY};
     use crate::commands::run;
     use crate::{Answer, Command, Live, Step};
     use curva_document::Document;
+    use curva_document::opening_drawing::drawing_curves;
     use curva_kernel::Curve;
 
     /// A document with a wall along x, 5000 long, and a door in it.
@@ -443,7 +389,7 @@ mod tests {
         assert!(matches!(done, Step::Done(_)));
         assert!(!tags(&doc).is_empty());
         assert!(tags(&doc).iter().all(|t| t == "Door 900 x 2100"));
-        // The same words are written under the drawing, as one text.
+        // The same words are written under the drawing, and once in plan at the door.
         let labels: Vec<String> = doc
             .state()
             .objects
@@ -455,12 +401,11 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // One under the drawing and one in plan at the door.
         assert_eq!(
             labels,
             vec!["Door 900 x 2100".to_owned(), "Door 900 x 2100".to_owned()]
         );
-        // The drawing's width and height, as two dimensions.
+        // The drawing's width and height, as two dimensions; a door on the floor has no sill.
         let dimensions = doc
             .state()
             .objects
@@ -475,14 +420,19 @@ mod tests {
             })
             .count();
         assert_eq!(dimensions, 2);
+        // The drawing is kept, so it follows its door.
+        assert_eq!(doc.state().opening_drawings.len(), 1);
     }
 
     #[test]
     fn a_door_with_built_solids_is_drawn_from_its_front() {
         let doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
-        let (lines, _) = front_lines(&doc, door).expect("the door's solids");
-        assert!(!lines.is_empty(), "the projection drew nothing");
+        let lines = drawing_curves(&doc, door, [0.0; 3], [1.0, 0.0], 900.0, 2100.0);
+        assert!(
+            lines.len() > 1,
+            "the projection drew nothing but a rectangle"
+        );
     }
 
     #[test]
@@ -499,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn each_opening_in_the_selection_gets_its_own_elevation() {
+    fn identical_openings_share_one_drawing_that_says_how_many() {
         let doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
         let command = OpeningElevation {
@@ -507,8 +457,9 @@ mod tests {
             start: Some([0.0, 0.0, 0.0]),
         };
         let made = command.elevations(&doc, [0.0; 3], [1.0, 0.0, 0.0]);
-        assert_eq!(made.len(), 2);
-        assert!(made.iter().all(|(_, tag)| tag == "Door 900 x 2100"));
+        assert_eq!(made.len(), 1, "identical openings take one drawing");
+        assert_eq!(made[0].count, 2);
+        assert_eq!(made[0].tag, "Door 900 x 2100");
     }
 
     #[test]
