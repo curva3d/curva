@@ -2,7 +2,8 @@
 
 **Status:** The plan and the three choices in §6 are approved by the owner in chat · 22 December 2026
 ("approved and agreed with your three points. show me the visual mock up before going through with it").
-Building waits for the owner's yes to the final pictures, which are the ones here.
+The owner accepted the final pictures the same day ("this is good") and asked to test the movements next, so
+§3 now has a Motion part. Building starts when the owner says so after trying them.
 **Covers:** the look and arrangement of Curva's window, and the steps to get there from today's.
 **Builds on:** `panel-system.md`, `ui-floating-panels.md`, `ui-unified-panels.md`, `ui-look-and-layout.md`,
 `command-groups.md` and `layouts-and-views-panels.md`. Section 2 says what each keeps and loses.
@@ -123,6 +124,75 @@ Rules that go with them:
 - **On and off never rest on colour alone:** on is filled, off is outlined.
 - Increase contrast keeps its own set, checked against the same rule.
 
+### Motion
+
+The owner asked on 22 December 2026 to try the movements before building. They were tuned in a working page with
+these same numbers, and are used as they are here.
+
+| Name | Time | For |
+|---|---|---|
+| `quick` | 100 ms | Fills under the pointer, switches, anything closing |
+| `fade` | 150 ms | Anything appearing. Today's `FADE_TIME` |
+| `slide` | 200 ms | Anything changing place or size. Today's `SLIDE_TIME` |
+| `change` | 250 ms | The model following a new value |
+| `view` | 350 ms | The camera |
+
+- **Curves:** `emath::easing::cubic_out` for all but the camera, which uses `cubic_in_out`. `quick` is linear.
+- **What follows the pointer is never eased:** drawing, turning, panning, zooming, and dragging a panel, a divider,
+  a detail or the command line's edge.
+- **Nothing waits.** Clicks and keys act at once, on the final state, while things still move.
+- **Anything can be sent elsewhere half way.** It goes on from where it is. It never jumps and never queues.
+- **Only opacity, place and size change,** and a menu's scale. No bounce, no blur, no movement for its own sake.
+- **Reduce motion** makes every row below immediate, as `ui_kit::fade` and `ui_kit::motion` already do.
+- When nothing moves, nothing is drawn again.
+
+| What moves | Time | Curve | How | Step |
+|---|---|---|---|---|
+| Buttons and rows under the pointer | quick | linear | The fill fades in and out. Nothing changes size. | 1 |
+| A switch, a tick, a tool in use | quick | linear | The fill crossfades to its other colour. The tick fades. | 1 |
+| A menu or a list opens | fade | ease out | Fades in and grows from 96% out of the corner nearest its button. | 2 |
+| A menu, a list or a small window closes | quick | linear | Fades out where it is. | 2 |
+| The next menu along the row | at once | - | Swaps at once, since people sweep across them. | 3 |
+| The suggestions change while typing | at once | - | The list opens as a menu does. Its rows then change at once. | 5 |
+| A tab is chosen | slide | ease out | The filled shape slides from the old tab to the new one and takes its width. | 3 |
+| The command bar changes | slide | ease out | The bar takes its new width. Old buttons fade out in 100 ms, new ones fade in over 150. | 4 |
+| The specialization changes | fade | ease out | The tabs and the buttons crossfade. The model and the panels stay still. | 3 |
+| Another view, Zoom extents or Home | view | ease in and out | The view turns, zooms and moves in one go, the shorter way round. The plan is cut on the way. | 6 |
+| Side by side or four views | view | ease in and out | The view on screen shrinks into its half and the others slide in from the edge. | 6 |
+| A sheet opens | view | ease in and out | The paper fades in and the view settles into its place on it. | 10 |
+| A view opens or closes | slide | ease out | Its tab grows or shrinks, and the others move along. | 6 |
+| A panel changes what it shows | fade | ease out | The new content fades in. The panel takes its new height over 200 ms. | 7 |
+| Panels and bars find their places | slide | ease out | Every panel and bar moves straight to its new place and size. | 2 |
+| A panel is picked up | at once | - | It follows the pointer at once. Its shadow deepens in 100 ms. | 2 |
+| A place to drop | slide | ease out | The outline moves to the nearest place, and the panels there make room. | 2 |
+| A side turns into icons | slide | ease out | The panels slide off their edge while the icons slide in. The bars use the room. | 8 |
+| F12 hides and brings back the panels | slide | ease out | Each one leaves by its nearest edge, together. | 8 |
+| A folder opens | slide | ease out | The rows unroll and the arrow turns. | 2 |
+| A line joins the command line | slide | ease out | The lines roll up by one. | 5 |
+| The command line folds | slide | ease out | It takes its new height. The view tabs ride on top of it. | 5 |
+| An object is selected | fade | ease out | The orange fades in. | 1 |
+| Its dimensions appear | slide | ease out | Each line draws from its middle. The numbers fade in last. | §5 |
+| A value changes the model | change | ease out | Everything that depends on it moves together, once. | §5 |
+| Drawing, turning, panning, dragging | at once | - | Follows the pointer at once. Never eased. | all |
+| Light or dark, or another display style | fade | ease out | Colours crossfade. | 1 |
+| The assistant answers | fade | ease out | A message fades in and rises 6 points. | 3 |
+
+**In egui 0.37.** `animate_value_with_time` goes on from the current value when its target changes, which is
+the rule above, but it is always linear. `animate_bool_with_time_and_easing` has curves, only between 0 and 1.
+So the kit needs one small helper, `ui_kit::glide(ctx, id, target, time, curve)`, that keeps the start value, the
+target and the start time, and asks for another frame only until it arrives. A rectangle is four of them.
+Opacity is `Ui::multiply_opacity`. A menu's scale is a transform of its layer, for the 150 ms only. The filled
+shape behind a tab is painted before the words, at a glided rectangle.
+
+**The camera** glides its angle the shorter way round, its height, the point it looks at, and its scale by ratio
+(so zooming feels even). The plan's cut comes down from above the walls to 1.2 m during the same 350 ms. Turning,
+panning or zooming during a flight stops the camera there and takes over, while the cut and the frames still
+arrive. Zoom extents keeps the angle. Home does not.
+
+**Tested:** the helper with a fixed clock: it arrives exactly, turns back from the middle without a jump, and is
+immediate with Reduce motion. After any action, no frame is requested once the longest time has passed. With a
+panel, a menu and the camera moving together, the interface stays within its 1 ms a frame (§7).
+
 ## 4. The steps
 
 Each step is one or more small pull requests, and leaves Curva whole. The most visible come first. Paths are
@@ -156,6 +226,8 @@ tightly as the old one.
 ### Step 2: floating panels, spacing and corners
 
 - The 14-point gap, 26-point controls, the corner rule and the neutral tabs, on every panel at once.
+- This step adds `ui_kit::glide` (§3, Motion) and moves the panels with it. Each later step brings the movements
+  its number names in the Motion table.
 - **Files:** `ui_kit/mod.rs`, `ui_kit/panel_parts.rs`, `ui_kit/controls.rs`, `layout.rs` (`GAP`),
   `layout/arrange.rs`, `panels/title_row.rs`.
 - **Tested:** panels keep 14 points from each other and from the window's edges, at several window sizes.
