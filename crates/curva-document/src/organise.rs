@@ -31,6 +31,7 @@ impl Document {
     /// Puts objects in one new group, out of any group they were in, and returns its id. It is
     /// called by its number, or by the next free one when a named group has that name.
     pub fn group(&mut self, ids: &[u64]) -> u64 {
+        let ids = crate::id_set(ids);
         let group = self.state.next_group;
         self.state.next_group += 1;
         for object in &mut self.state.objects {
@@ -44,6 +45,7 @@ impl Document {
 
     /// Takes objects out of their groups and returns how many groups were broken up.
     pub fn ungroup(&mut self, ids: &[u64]) -> usize {
+        let ids = crate::id_set(ids);
         let groups: std::collections::BTreeSet<u64> = self
             .state
             .objects
