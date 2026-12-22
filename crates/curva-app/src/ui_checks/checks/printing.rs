@@ -253,7 +253,16 @@ const JOINT_SCALES: [(&str, f64); 3] = [("Plan 50", 0.02), ("Plan 100", 0.01), (
 /// An L joint: two walls meeting at (5000, 0), for the pictures.
 pub(super) fn joint_l_check() -> Vec<Step> {
     joint_steps(
-        &["wall", "0,0", "5000,0", "", "wall", "5000,0", "5000,3000", ""],
+        &[
+            "wall",
+            "0,0",
+            "5000,0",
+            "",
+            "wall",
+            "5000,0",
+            "5000,3000",
+            "",
+        ],
         add_joint_l_sheets,
     )
 }
@@ -261,7 +270,16 @@ pub(super) fn joint_l_check() -> Vec<Step> {
 /// A T joint: a short wall standing on the middle of a long one, at (3000, 0), for the pictures.
 pub(super) fn joint_t_check() -> Vec<Step> {
     joint_steps(
-        &["wall", "0,0", "6000,0", "", "wall", "3000,0", "3000,2000", ""],
+        &[
+            "wall",
+            "0,0",
+            "6000,0",
+            "",
+            "wall",
+            "3000,0",
+            "3000,2000",
+            "",
+        ],
         add_joint_t_sheets,
     )
 }
@@ -281,8 +299,14 @@ fn joint_steps(
     let mut steps = vec![Step::Start, Step::Settle];
     steps.extend(commands.iter().map(|command| Step::Command(*command)));
     steps.push(Step::Wait(6));
-    steps.push(Step::Do("add plan sheets at 1:50, 1:100 and 1:20", add_sheets));
-    steps.push(Step::Check("J1 the joint's three plans write PNG pictures", joint_pictures));
+    steps.push(Step::Do(
+        "add plan sheets at 1:50, 1:100 and 1:20",
+        add_sheets,
+    ));
+    steps.push(Step::Check(
+        "J1 the joint's three plans write PNG pictures",
+        joint_pictures,
+    ));
     steps
 }
 

@@ -475,19 +475,26 @@ fn two_walls_that_meet_share_no_outline_at_their_joint() {
     let placed = placed_sheet(state, &[find(first), find(second)], &|_: &[Point]| true);
     // The joint is the line x + y = 1000 between (900, 100) and (885, 115): no outline of the first
     // wall runs along it, though the second wall's plaster lies on its other side.
-    let on_joint = |p: &Point| (p[0] + p[1] - 1000.0).abs() < 1.0e-6 && p[0] > 884.0 && p[0] < 901.0;
+    let on_joint =
+        |p: &Point| (p[0] + p[1] - 1000.0).abs() < 1.0e-6 && p[0] > 884.0 && p[0] < 901.0;
     let mut report = Vec::new();
     for (index, entry) in placed.iter().enumerate() {
         let outlines = &entry.as_ref().expect("each wall has a plan").cut_outlines;
         report.push(format!("wall {index}: {} outlines", outlines.len()));
         for outline in outlines {
             let points = outline.sample().expect("a sampled outline");
-            if points.windows(2).any(|w| on_joint(&w[0]) && on_joint(&w[1])) {
+            if points
+                .windows(2)
+                .any(|w| on_joint(&w[0]) && on_joint(&w[1]))
+            {
                 report.push(format!("  joint in wall {index}: {points:?}"));
             }
         }
     }
-    assert!(report.iter().all(|line| !line.contains("joint in")), "{report:#?}");
+    assert!(
+        report.iter().all(|line| !line.contains("joint in")),
+        "{report:#?}"
+    );
 }
 
 /// A door whose open leaf is a region hatched with a family of lines 2 mm apart on the sheet.

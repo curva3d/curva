@@ -96,7 +96,13 @@ fn parts_of(state: &State, object: &Object) -> Option<Parts> {
         .collect();
     let samples: Vec<Vec<Option<Vec<Point>>>> = regions
         .iter()
-        .map(|region| region.loops.iter().map(|outline| outline.sample().ok()).collect())
+        .map(|region| {
+            region
+                .loops
+                .iter()
+                .map(|outline| outline.sample().ok())
+                .collect()
+        })
         .collect();
     let mut lines: Vec<Curve> = Vec::new();
     for curve in medium
@@ -439,8 +445,14 @@ fn open_runs(
         points.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min),
     ];
     let hi = [
-        points.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max),
-        points.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max),
+        points
+            .iter()
+            .map(|p| p[0])
+            .fold(f64::NEG_INFINITY, f64::max),
+        points
+            .iter()
+            .map(|p| p[1])
+            .fold(f64::NEG_INFINITY, f64::max),
     ];
     let others: Vec<&OutlineEdge> = edges
         .near(lo, hi)
@@ -713,9 +725,10 @@ mod joins {
         // The bottom edge stays where it is outside the vertical wall.
         // Its end is where the vertical wall's edge meets it: 4.9 up to rounding, within the tolerance.
         let near = |p: Point, q: Point| (0..3).all(|i| (p[i] - q[i]).abs() < COLLINEAR_TOLERANCE);
-        assert!(runs.iter().any(|run| run
-            .windows(2)
-            .any(|w| near(w[0], [0.0, -0.1, 0.0]) && near(w[1], [4.9, -0.1, 0.0]))));
+        assert!(runs.iter().any(|run| {
+            run.windows(2)
+                .any(|w| near(w[0], [0.0, -0.1, 0.0]) && near(w[1], [4.9, -0.1, 0.0]))
+        }));
         // The vertical wall's inner side, inside the horizontal one, is gone too.
         let runs = open_runs(&up, 1, "brick", &all).expect("a shared part");
         assert!(!has_piece(&runs, [4.9, 0.1, 0.0], [4.9, -0.1, 0.0]));
@@ -763,8 +776,18 @@ mod joins {
     fn a_mitre_in_millimetres_between_two_plaster_layers_is_left_out() {
         // The real L's corner, in millimetres: the horizontal wall's top plaster ends in a 45 degree
         // mitre from (900, 100) to (885, 115), and the vertical wall's left plaster ends on it.
-        let top = vec![[0.0, 100.0, 0.0], [900.0, 100.0, 0.0], [885.0, 115.0, 0.0], [0.0, 115.0, 0.0]];
-        let left = vec![[885.0, 115.0, 0.0], [900.0, 100.0, 0.0], [900.0, 160.0, 0.0], [885.0, 160.0, 0.0]];
+        let top = vec![
+            [0.0, 100.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [885.0, 115.0, 0.0],
+            [0.0, 115.0, 0.0],
+        ];
+        let left = vec![
+            [885.0, 115.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [900.0, 160.0, 0.0],
+            [885.0, 160.0, 0.0],
+        ];
         let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
         let runs = open_runs(&top, 0, "plaster", &all).expect("a shared part");
         assert!(!has_piece(&runs, [885.0, 115.0, 0.0], [900.0, 100.0, 0.0]));
@@ -837,8 +860,10 @@ mod joins {
         let all = edges(&[("brick", straight.clone()), ("brick", curved.clone())]);
         let runs = open_runs(&straight, 0, "brick", &all).expect("a shared side");
         let on_shared_side = |runs: &[Vec<Point>]| {
-            runs.iter()
-                .any(|run| run.windows(2).any(|w| w[0][0] == 1000.0 && w[1][0] == 1000.0))
+            runs.iter().any(|run| {
+                run.windows(2)
+                    .any(|w| w[0][0] == 1000.0 && w[1][0] == 1000.0)
+            })
         };
         assert!(!on_shared_side(&runs));
         assert!(has_piece(&runs, [1000.0, 100.0, 0.0], [0.0, 100.0, 0.0]));
