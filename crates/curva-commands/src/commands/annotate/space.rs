@@ -286,7 +286,8 @@ mod tests {
         doc.select(&[outline]);
         run(&mut doc, &["Space"]);
         assert_eq!(hatches(&doc), 1);
-        doc.undo();
+        assert!(doc.undo());
+        assert_eq!(hatches(&doc), 0, "the hatch goes with the undo");
         assert!(doc.state() == &before, "one undo should restore the model");
     }
 }
