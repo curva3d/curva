@@ -181,11 +181,21 @@ impl Curva {
         } else {
             // A row is dragged onto a sheet, and a click shows its view.
             let line = self.view_line(row);
+            let (scale, lock) = self.view_columns(row);
             let id = ui.scope_id().with(("view row", row.name.clone()));
             let placed = !row.placed_on.is_empty();
             ui.dnd_drag_source(id, ViewDrag::new(&row.name), |ui| {
                 ui_kit::list_row(ui, false, false, |ui| {
                     ui_kit::placed_mark(ui, placed);
+                    let height = ui.spacing().interact_size.y;
+                    ui.add_sized(
+                        [SCALE_COLUMN, height],
+                        egui::Label::new(scale).selectable(false),
+                    );
+                    ui.add_sized(
+                        [LOCK_COLUMN, height],
+                        egui::Label::new(lock).selectable(false),
+                    );
                     ui_kit::row_words(ui, line)
                 })
             })
@@ -236,15 +246,9 @@ impl Curva {
         }
     }
 
-    /// A row's text: its name, its scale, whether it is locked, and where it is placed.
+    /// A row's text: its name and where it is placed. Scale and lock have their own columns.
     fn view_line(&self, row: &ViewRow) -> String {
         let mut parts = vec![row.name.clone()];
-        if let Some(scale) = row.scale {
-            parts.push(curva_document::layouts::scale_text(scale));
-        }
-        if row.locked {
-            parts.push(self.text.render(&Message::new("ui.views.locked")));
-        }
         // The number of each sheet the view is on (spec §2.2), or its name when it has none.
         let sheets: Vec<&str> = row
             .placed_on
@@ -726,5 +730,25 @@ impl Curva {
     fn start_section_line(&mut self) {
         self.processor
             .submit_at(&mut self.doc, "SectionLine", self.last_aim);
+    }
+}
+
+/// The width of a row's scale column, and of its lock column, in points.
+const SCALE_COLUMN: f32 = 84.0;
+const LOCK_COLUMN: f32 = 56.0;
+
+impl Curva {
+    /// A row's scale and lock, each for its own column; empty where there is none.
+    fn view_columns(&self, row: &ViewRow) -> (String, String) {
+        let scale = row
+            .scale
+            .map(curva_document::layouts::scale_text)
+            .unwrap_or_default();
+        let lock = if row.locked {
+            self.text.render(&Message::new("ui.views.locked"))
+        } else {
+            String::new()
+        };
+        (scale, lock)
     }
 }
