@@ -164,6 +164,7 @@ impl Curva {
                 alignment: value("Alignment")
                     .and_then(|v| Alignment::named(&v))
                     .unwrap_or_default(),
+                show_flip: false,
                 base_offset_mm: value("BaseOffset")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0.0),
@@ -183,6 +184,8 @@ impl Curva {
                         answers.push(alignment.name().to_owned());
                     }
                     WallEdit::BaseOffset(mm) => answers.push(format!("BaseOffset={mm}")),
+                    // The command shows Flip as its own switch, so the shared button is not used here.
+                    WallEdit::Flip => {}
                 }
             }
         }

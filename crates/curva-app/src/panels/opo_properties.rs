@@ -432,6 +432,8 @@ pub(crate) struct WallRows {
     pub height_by_level: bool,
     pub alignment: Alignment,
     pub base_offset_mm: f64,
+    /// Whether the rows show a Flip button, which swaps the wall's layers over.
+    pub show_flip: bool,
 }
 
 /// A change the shared rows report, for the caller to apply to its own wall or command.
@@ -441,6 +443,7 @@ pub(crate) enum WallEdit {
     Height(f64),
     Alignment(Alignment),
     BaseOffset(f64),
+    Flip,
 }
 
 /// Draws the wall rows in the command's order: Style, Total thickness, Height, Alignment and Base
@@ -451,6 +454,7 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
     let mut height = rows.height_mm;
     let mut offset = rows.base_offset_mm;
     let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
+    let mut flip_clicked = false;
     let mut style_pick = None;
     let mut alignment_pick = None;
     let current = rows.alignment;
@@ -515,6 +519,11 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
         let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
         offset_changed = ui.add(drag).changed();
         ui.end_row();
+        if rows.show_flip {
+            ui.label("Flip");
+            flip_clicked = ui.button("Flip layers").clicked();
+            ui.end_row();
+        }
     });
 
     let mut edits = Vec::new();
@@ -532,6 +541,9 @@ pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows)
     }
     if offset_changed {
         edits.push(WallEdit::BaseOffset(offset));
+    }
+    if flip_clicked {
+        edits.push(WallEdit::Flip);
     }
     edits
 }
@@ -558,6 +570,7 @@ impl Curva {
             height_mm: settings.height,
             height_by_level: set_by_level(&self.doc.state().levels, opo, "unconnected_height"),
             alignment: settings.alignment,
+            show_flip: true,
             base_offset_mm: opo
                 .values
                 .get("base_offset")
@@ -579,6 +592,9 @@ impl Curva {
                 }
                 WallEdit::Alignment(alignment) => {
                     set_wall_alignment(&mut self.doc, id, alignment);
+                }
+                WallEdit::Flip => {
+                    curva_commands::recipe::flip_wall_layers(&mut self.doc, id);
                 }
                 WallEdit::BaseOffset(mm) => {
                     set_wall_base_offset(&mut self.doc, id, mm);
