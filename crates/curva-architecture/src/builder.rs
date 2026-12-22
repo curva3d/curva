@@ -28,12 +28,40 @@ const TOUCHING: f64 = 1.0;
 /// in the catalogue of `curva-commands`).
 pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
 
+/// The notice that a wall was built without its joins, so it is shown with a square end.
+pub const NOT_JOINED: &str = "ui.wall_not_joined";
+
 thread_local! {
     /// The objects of the groups that failed in the last rebuild. Kept per thread: the app
     /// rebuilds on its interface thread, for the one document open there. A second document
     /// rebuilt on the same thread would share this list, so its ids could quieten or say a
     /// failure of the first; the app has one document open at a time.
     static FAILING: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The walls the last rebuild built without their joins, kept as `FAILING` is, so that the
+    /// notice is said once and not on every drag step.
+    static UNJOINED: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Tells the user about the walls built without their joins in this rebuild, once: a wall already
+/// in the last rebuild's list is not said again. The reasons go to the log.
+fn report_unjoined(unjoined: &[(u64, String)]) {
+    let now: Vec<u64> = unjoined.iter().map(|(id, _)| *id).collect();
+    let before = UNJOINED.with(|list| std::mem::replace(&mut *list.borrow_mut(), now));
+    let lines: Vec<String> = unjoined
+        .iter()
+        .filter(|(id, _)| !before.contains(id))
+        .map(|(id, reason)| format!("object {id}: {reason}"))
+        .collect();
+    if !lines.is_empty() {
+        curva_document::log_file::say(
+            NOT_JOINED,
+            Vec::new(),
+            &format!(
+                "A wall was built without its joins and is shown with a square end; {}",
+                lines.join("; ")
+            ),
+        );
+    }
 }
 
 /// Tells the user about the groups that failed in this rebuild, and keeps their objects for the
@@ -74,6 +102,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
     if stale.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
+        UNJOINED.with(|list| list.borrow_mut().clear());
         return Vec::new();
     }
     let mut walls = BTreeSet::new();
@@ -116,9 +145,18 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let all = joins::walls(doc);
     let grid = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
-    let mut out = build_affected(doc, &grid, &grid.affected(&walls, &was), unit, &mut failed);
+    let mut unjoined: Vec<(u64, String)> = Vec::new();
+    let mut out = build_affected(
+        doc,
+        &grid,
+        &grid.affected(&walls, &was),
+        unit,
+        &mut failed,
+        &mut unjoined,
+    );
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     report(&failed);
+    report_unjoined(&unjoined);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
     // A copy kept without its plan data (from before #987) is made again, not taken as it is.
@@ -138,14 +176,16 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
 
 /// The copies of the affected walls, and of the doors in them. They are built with the walls they
 /// meet; when that batch fails, each wall is built with its own neighbours, and when that fails
-/// too, alone. A wall that cannot be built even alone is reported and keeps its copy, so no wall
-/// loses its body because another one failed.
+/// too, alone. A wall built alone is `unjoined`, with the reason its neighbours failed. A wall that
+/// cannot be built even alone is reported and keeps its copy, so no wall loses its body because
+/// another one failed.
 fn build_affected(
     doc: &Document,
     grid: &joins::Grid<'_>,
     affected: &BTreeSet<u64>,
     unit: f64,
     failed: &mut Vec<(Vec<u64>, String)>,
+    unjoined: &mut Vec<(u64, String)>,
 ) -> Vec<Rebuilt> {
     if let Ok(made) = build_kept(doc, &grid.context(affected), affected, unit) {
         return made;
@@ -153,11 +193,15 @@ fn build_affected(
     let mut out = Vec::new();
     for &wall in affected {
         let own = BTreeSet::from([wall]);
-        match build_kept(doc, &grid.context(&own), &own, unit)
-            .or_else(|_| build_kept(doc, &[wall], &own, unit))
-        {
+        match build_kept(doc, &grid.context(&own), &own, unit) {
             Ok(made) => out.extend(made),
-            Err(error) => failed.push((vec![wall], error.to_string())),
+            Err(reason) => match build_kept(doc, &[wall], &own, unit) {
+                Ok(made) => {
+                    unjoined.push((wall, reason.to_string()));
+                    out.extend(made);
+                }
+                Err(error) => failed.push((vec![wall], error.to_string())),
+            },
         }
     }
     out
