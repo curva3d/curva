@@ -201,7 +201,7 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         alignment,
         flip,
     };
-    values.extend(settings.values());
+    let mut values = settings.over(values);
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
