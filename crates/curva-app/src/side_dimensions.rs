@@ -174,25 +174,29 @@ pub(crate) fn side_marks(
     if faces.len() != 2 * n || base.len() != n {
         return Vec::new();
     }
-    let centre = base
-        .iter()
-        .fold(egui::Vec2::ZERO, |sum, p| sum + p.to_vec2())
-        / n as f32;
 
+    // The outline's winding on screen: its outward side is the right of each side when the
+    // outline runs one way, and the left when it runs the other.
+    let area2: f32 = (0..n)
+        .map(|i| {
+            let (p, q) = (base[i], base[(i + 1) % n]);
+            p.x * q.y - q.x * p.y
+        })
+        .sum();
     let mut candidates: Vec<SideMark> = Vec::new();
     for side in 0..n {
         let (a, b) = (base[side], base[(side + 1) % n]);
         if !dimension_layout::shows_handles(a.distance(b)) {
             continue;
         }
-        // The side's direction as it is drawn, at right angles to it, turned away from the slab's
-        // middle on screen.
+        // The side's direction as it is drawn, at right angles to it, on the outward side of the
+        // outline.
         let along = (b - a).normalized();
-        let mut normal = egui::vec2(-along.y, along.x);
-        let mid = (a.to_vec2() + b.to_vec2()) / 2.0;
-        if normal.dot(mid - centre) < 0.0 {
-            normal = -normal;
-        }
+        let mut normal = if area2 >= 0.0 {
+            egui::vec2(along.y, -along.x)
+        } else {
+            egui::vec2(-along.y, along.x)
+        };
         // Only this side's own points count: its two corners, on the base and on the top face.
         let (top_a, top_b) = (
             screen([ring[side][0], ring[side][1], ring[side][2] + thickness]),
@@ -470,30 +474,40 @@ mod tests {
         }
     }
 
-    /// Every point of a mark's line is past the slab's outermost drawn point in the mark's
-    /// direction, by the dimension offset: so no line crosses the slab's outline on screen.
+    /// Whether a point lies inside a polygon on screen (the even-odd rule).
+    fn inside(poly: &[egui::Pos2], p: egui::Pos2) -> bool {
+        let mut inside = false;
+        let n = poly.len();
+        for i in 0..n {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+
+    /// No sampled point of a mark's line lies inside the slab's outline on screen, on its base or
+    /// its top: the line never crosses the drawn slab. This is the outline, not every face's
+    /// projection, so an inner side of a notch (whose line lies in the notch) is clear too.
     fn clears(
         ring: &[Point],
         thickness: f64,
         screen: &dyn Fn(Point) -> Option<egui::Pos2>,
         mark: &SideMark,
     ) {
-        let faces: Vec<egui::Pos2> = ring
+        let base: Vec<egui::Pos2> = ring.iter().copied().filter_map(screen).collect();
+        let top: Vec<egui::Pos2> = ring
             .iter()
-            .copied()
-            .chain(ring.iter().map(|p| [p[0], p[1], p[2] + thickness]))
+            .map(|p| [p[0], p[1], p[2] + thickness])
             .filter_map(screen)
             .collect();
-        let outer = faces
-            .iter()
-            .map(|q| q.to_vec2().dot(mark.normal))
-            .fold(f32::MIN, f32::max);
         let (a, b) = (mark.marks.line[0], mark.marks.line[1]);
         for k in 0..=10 {
             let p = a + (b - a) * (k as f32 / 10.0);
             assert!(
-                p.to_vec2().dot(mark.normal) >= outer + dimension_layout::OFFSET - 0.01,
-                "side {} clears the slab",
+                !inside(&base, p) && !inside(&top, p),
+                "side {} line lies outside the slab",
                 mark.side
             );
         }
