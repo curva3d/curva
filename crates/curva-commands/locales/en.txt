@@ -1388,6 +1388,7 @@ prompt.leader.head = Start of leader, where the arrow points
 prompt.leader.next = Next point of the leader
 prompt.leader.next_or_end = Next point of the leader, or Enter to end
 prompt.leader.words = Text of the leader
+prompt.tag.objects = Pick the objects to tag; each gets a tag beside it showing its type
 done.leader = Leader added.
 prompt.dot.words = Text of the dot
 prompt.dot.height = Height of the dot's letters on screen, in points
