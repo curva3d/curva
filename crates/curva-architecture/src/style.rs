@@ -82,6 +82,9 @@ pub struct StyleLayer {
     pub id: u32,
     /// The layer itself: thickness, function and whether it is the core.
     pub layer: WallLayer,
+    /// The material, such as `concrete` or `brick`, or `None` when the layer has none yet. Kept
+    /// here, not on `WallLayer`, which the wall types share and which has no material.
+    pub material: Option<String>,
 }
 
 /// What a style holds. It matches its kind: sizes for the size kinds, layers for the layer kinds.
@@ -104,6 +107,7 @@ impl Content {
                 .map(|(i, layer)| StyleLayer {
                     id: i as u32 + 1,
                     layer,
+                    material: None,
                 })
                 .collect(),
         )
@@ -362,7 +366,14 @@ impl Styles {
         let id = *next;
         *next += 1;
         let at = at.min(layers.len());
-        layers.insert(at, StyleLayer { id, layer });
+        layers.insert(
+            at,
+            StyleLayer {
+                id,
+                layer,
+                material: None,
+            },
+        );
         Ok(id)
     }
 
@@ -383,6 +394,24 @@ impl Styles {
         let (layers, _) = self.layers_mut(kind, name)?;
         let at = position_of(layers, id)?;
         layers[at].layer = layer;
+        Ok(())
+    }
+
+    /// Sets or clears the material of the layer with `id` in style `name`. The id does not change.
+    ///
+    /// # Errors
+    ///
+    /// When the style or the layer does not exist, or it holds sizes.
+    pub fn set_material(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        id: u32,
+        material: Option<String>,
+    ) -> Result<(), Error> {
+        let (layers, _) = self.layers_mut(kind, name)?;
+        let at = position_of(layers, id)?;
+        layers[at].material = material;
         Ok(())
     }
 
@@ -656,6 +685,7 @@ impl Styles {
                                 thickness: l.layer.thickness,
                                 function: l.layer.function.clone(),
                                 core: l.layer.core,
+                                material: l.material.clone(),
                             })
                             .collect(),
                     ),
@@ -666,6 +696,7 @@ impl Styles {
                     sizes,
                     layers,
                     next_layer_id: style.next_layer_id,
+                    extra: Default::default(),
                 }
             })
             .collect()
@@ -683,33 +714,25 @@ impl Styles {
             let kind = Kind::from_stored_name(&record.kind)
                 .ok_or_else(|| Error::UnknownKind(record.kind.clone()))?;
             let content = if kind.holds_layers() {
-                let layers: Vec<WallLayer> = record
-                    .layers
-                    .iter()
-                    .map(|l| WallLayer {
-                        thickness: l.thickness,
-                        function: l.function.clone(),
-                        core: l.core,
-                    })
-                    .collect();
                 // A file saved before layers had ids gives them in layer order, so every machine
                 // reads the same ids. Files with ids keep them.
                 let without_ids = record.layers.iter().all(|l| l.id == 0);
-                if without_ids {
-                    Content::numbered_layers(layers)
-                } else {
-                    Content::Layers(
-                        record
-                            .layers
-                            .iter()
-                            .zip(layers)
-                            .map(|(stored, layer)| StyleLayer {
-                                id: stored.id,
-                                layer,
-                            })
-                            .collect(),
-                    )
-                }
+                Content::Layers(
+                    record
+                        .layers
+                        .iter()
+                        .enumerate()
+                        .map(|(i, stored)| StyleLayer {
+                            id: if without_ids { i as u32 + 1 } else { stored.id },
+                            layer: WallLayer {
+                                thickness: stored.thickness,
+                                function: stored.function.clone(),
+                                core: stored.core,
+                            },
+                            material: stored.material.clone(),
+                        })
+                        .collect(),
+                )
             } else {
                 Content::Sizes(
                     record
@@ -1129,10 +1152,12 @@ mod tests {
             StyleLayer {
                 id: 1,
                 layer: layer(0.1, true),
+                material: None,
             },
             StyleLayer {
                 id: 1,
                 layer: layer(0.2, false),
+                material: None,
             },
         ]);
         assert_eq!(
@@ -1142,6 +1167,7 @@ mod tests {
         let zero = Content::Layers(vec![StyleLayer {
             id: 0,
             layer: layer(0.1, true),
+            material: None,
         }]);
         assert_eq!(
             styles.create(Kind::Wall, "Zero", zero),
@@ -1215,6 +1241,33 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_keeps_its_material_through_the_document_records() {
+        let mut styles = Styles::new();
+        styles
+            .create(
+                Kind::Wall,
+                "Brick",
+                Content::Layers(vec![
+                    StyleLayer {
+                        id: 1,
+                        layer: layer(0.1, false),
+                        material: Some("brick".into()),
+                    },
+                    StyleLayer {
+                        id: 2,
+                        layer: layer(0.2, true),
+                        material: None,
+                    },
+                ]),
+            )
+            .expect("created");
+        let records = styles.to_records();
+        assert_eq!(records[0].layers[0].material.as_deref(), Some("brick"));
+        assert_eq!(records[0].layers[1].material, None);
+        assert_eq!(Styles::from_records(&records).expect("reads back"), styles);
+    }
+
+    #[test]
     fn styles_round_trip_through_the_document_records() {
         let mut styles = column_styles();
         styles
@@ -1257,6 +1310,7 @@ mod tests {
             }],
             layers: vec![],
             next_layer_id: 0,
+            extra: Default::default(),
         };
         assert_eq!(
             Styles::from_records(&[unknown]),
