@@ -82,6 +82,7 @@ impl Command for TextObject {
                     }
                 };
                 let mut added = Vec::new();
+                let mut skipped = 0;
                 for glyph in glyphs {
                     match self.output {
                         0 => {
@@ -96,13 +97,21 @@ impl Command for TextObject {
                             } else {
                                 Body::extruded(&glyph, [0.0, 0.0, 1.0], height / 5.0, true)
                             };
-                            if let Ok(body) = made {
-                                added.push(doc.add_body(body));
+                            match made {
+                                Ok(body) => added.push(doc.add_body(body)),
+                                // Counted and reported below, not left out without a word.
+                                Err(_) => skipped += 1,
                             }
                         }
                     }
                 }
                 doc.select(&added);
+                if skipped > 0 {
+                    return Step::Done(Some(Message::with(
+                        "done.textobject_skipped",
+                        vec![added.len().to_string(), skipped.to_string()],
+                    )));
+                }
                 Step::Done(Some(Message::with(
                     "done.textobject",
                     vec![added.len().to_string()],

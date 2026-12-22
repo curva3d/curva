@@ -68,9 +68,15 @@ pub(crate) fn regions(
         let mut cuts = Vec::new();
         for (j, other) in curves.iter().enumerate() {
             if i != j {
-                cuts.extend(curva_kernel::crossings(curve, other).unwrap_or_default());
+                // A failed crossing would leave this curve uncut: report it, do not guess.
+                cuts.extend(
+                    curva_kernel::crossings(curve, other)
+                        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?,
+                );
             }
         }
+        // Left as it was in main: a cut that fails keeps the whole curve. Not changed here, since
+        // cuts at ends and on closed curves may fail on purpose; to be checked with a test.
         pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
     }
     let size = rings
