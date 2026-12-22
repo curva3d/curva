@@ -4,8 +4,10 @@
 //! Properties comes to the front, and the tab that was showing comes back when the command ends
 //! or is cancelled.
 
+use super::opo_properties::{FlipRow, WallEdit, WallRows, draw_wall_rows};
 use crate::layout::Piece;
 use crate::*;
+use curva_architecture::wall_types::{total_thickness, wall_type_layers};
 use curva_architecture::walls::Alignment;
 
 /// The tab the wall command pushed Properties over, kept until the command ends.
@@ -134,15 +136,80 @@ impl Curva {
         rows
     }
 
-    /// The wall settings, as the Properties panel shows them while the wall command asks. A change
-    /// is typed to the command as its option and value, so it takes effect at once and is one
-    /// step of the command.
+    /// The wall settings, as the Properties panel shows them while the wall command asks. The
+    /// shared rows draw the style, thickness, height, alignment and base offset; a change is typed
+    /// to the command as its option and value, so it takes effect at once as one step of the command.
     pub(crate) fn wall_insert_section(&mut self, ui: &mut egui::Ui) {
         let rows = self.wall_rows();
+        let value = |option: &str| {
+            rows.iter()
+                .find(|r| r.option == option)
+                .map(|r| r.value.clone())
+        };
+        let style = value("Type");
         // The answers to type, in order: `Name=value`, or the option then its value.
         let mut answers: Vec<String> = Vec::new();
+        let shared = style.is_some();
+        if shared {
+            let model = WallRows {
+                style: style.clone(),
+                thickness_mm: style
+                    .as_deref()
+                    .and_then(wall_type_layers)
+                    .map(|layers| total_thickness(&layers) * 1000.0),
+                // The command's own wall has no layer of its own yet, so the total only reads.
+                own_layer_mm: None,
+                height_mm: value("Height").and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                height_by_level: false,
+                alignment: value("Alignment")
+                    .and_then(|v| Alignment::named(&v))
+                    .unwrap_or_default(),
+                offset_mm: value("Offset").and_then(|v| v.parse().ok()),
+                flip: match value("Flip") {
+                    Some(v) => FlipRow::Switch(v == "Yes"),
+                    None => FlipRow::Hidden,
+                },
+                base_offset_mm: value("BaseOffset")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0),
+            };
+            let salt = ui.make_persistent_id("wall insert rows");
+            for edit in draw_wall_rows(ui, salt, &model) {
+                match edit {
+                    WallEdit::Style(name) => {
+                        answers.push("Type".to_owned());
+                        answers.push(name);
+                    }
+                    // The command has no thickness option, so its total stays a reading.
+                    WallEdit::Thickness(_) => {}
+                    WallEdit::Height(mm) => answers.push(format!("Height={mm}")),
+                    WallEdit::Alignment(alignment) => {
+                        answers.push("Alignment".to_owned());
+                        answers.push(alignment.name().to_owned());
+                    }
+                    WallEdit::BaseOffset(mm) => answers.push(format!("BaseOffset={mm}")),
+                    // The command shows Flip as its own switch, so the shared button is not used here.
+                    WallEdit::Offset(mm) => answers.push(format!("Offset={mm}")),
+                    WallEdit::SetFlip(on) => {
+                        answers.push(format!("Flip={}", if on { "Yes" } else { "No" }));
+                    }
+                    WallEdit::Flip => {}
+                }
+            }
+        }
+        // The options the shared rows do not show, such as Offset and Flip.
+        let rest: Vec<&Row> = rows
+            .iter()
+            .filter(|row| {
+                !(shared
+                    && (matches!(
+                        row.option.as_str(),
+                        "Type" | "Height" | "Alignment" | "BaseOffset" | "Offset" | "Flip"
+                    ) || row.label == "Total thickness"))
+            })
+            .collect();
         egui::Grid::new("wall insert options").show(ui, |ui| {
-            for row in &rows {
+            for row in rest {
                 ui.label(row.label);
                 match row.kind {
                     Kind::Length => {
@@ -163,47 +230,6 @@ impl Curva {
                             answers.push(format!("{}={value}", row.option));
                         }
                     }
-                    Kind::Choice if row.option == "Type" => {
-                        let mut picked = None;
-                        crate::ui_kit::dropdown(
-                            ui,
-                            "wall insert style",
-                            row.value.as_str(),
-                            |ui| {
-                                for wall in curva_architecture::wall_types::wall_types() {
-                                    let on = wall.name == row.value;
-                                    if crate::ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
-                                        picked = Some(wall.name);
-                                    }
-                                }
-                            },
-                        );
-                        if let Some(name) = picked {
-                            answers.push(row.option.clone());
-                            answers.push(name);
-                        }
-                    }
-                    Kind::Choice if row.option == "Alignment" => {
-                        let mut picked = None;
-                        crate::ui_kit::dropdown(
-                            ui,
-                            "wall insert alignment",
-                            row.value.as_str(),
-                            |ui| {
-                                for alignment in Alignment::ALL {
-                                    let name = alignment.name();
-                                    if crate::ui_kit::choice(ui, name == row.value, name).clicked()
-                                    {
-                                        picked = Some(name.to_owned());
-                                    }
-                                }
-                            },
-                        );
-                        if let Some(name) = picked {
-                            answers.push(row.option.clone());
-                            answers.push(name);
-                        }
-                    }
                     Kind::Choice | Kind::Readout => {
                         ui.label(row.value.as_str());
                     }
@@ -216,7 +242,6 @@ impl Curva {
         }
     }
 }
-
 /// How an option's value reads in the panel.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -255,7 +280,6 @@ fn label_of(name: &str) -> &'static str {
 /// The total thickness of a wall style in millimetres, or a dash when the style sets no layers
 /// (the default, whose layers are the built-in wall's own).
 fn wall_thickness_mm(style: &str) -> String {
-    use curva_architecture::wall_types::{total_thickness, wall_type_layers};
     match wall_type_layers(style) {
         Some(layers) => format!("{:.0} mm", total_thickness(&layers) * 1000.0),
         None => "—".to_owned(),
