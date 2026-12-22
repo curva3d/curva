@@ -1,30 +1,109 @@
 //! A layout as sheet data for the DXF and DWG writers (`curva_dxf::sheet`): the layout's page as the
 //! PDF prints it, in millimetres at the sheet's size, in the plain form the writers take. Each mark
 //! goes on the layer of the object it was drawn from. Part A of the sheet-as-lines plan: lines keep
-//! their width and dashes, fills keep their loops; hatches and text are not yet marks on a page.
+//! their width and dashes, fills keep their loops, and the sheet's text objects are carried as
+//! editable text (their outlines from the page are left out). Hatches are lines; dimensions are
+//! still outlines from the page.
 
 // Nothing calls this module yet: the export command is wired in by a later step of part A.
 #![allow(dead_code)]
 
+use curva_document::annotation::{Annotation, LINE_SPACING, Text, TextAlign};
 use curva_document::drawing::{Colour, Mark, Page};
 use curva_document::fields::FieldContext;
-use curva_document::{Document, State};
-use curva_dxf::sheet::{FillPattern, Sheet, SheetFill, SheetLine, SheetMark};
+use curva_document::{Document, Shape, State};
+use curva_dxf::sheet::{
+    FillPattern, Sheet, SheetFill, SheetLine, SheetMark, SheetText, TextAlign as SheetAlign,
+};
 use curva_viewport::print::{PrintColour, layout_page};
 
 /// The layer for a mark with no object, as Rhino's default layer is named.
 const DEFAULT_LAYER: &str = "Default";
 
-/// The sheet of layout `layout`, as the PDF prints it; `None` when there is no such layout.
+/// The sheet of layout `layout`, as the PDF prints it; `None` when there is no such layout. The text
+/// objects on the sheet are carried as editable text, so the page's outlines of them are left out.
 pub(crate) fn sheet_of_layout(
     doc: &Document,
     layout: u64,
     fields: &FieldContext,
     colour: PrintColour,
 ) -> Option<Sheet> {
-    let page = layout_page(doc, layout, fields, colour)?;
+    let mut page = layout_page(doc, layout, fields, colour)?;
     let state = doc.state();
-    Some(sheet_of_page(&page, |source| layer_of(state, source)))
+    let mm = state
+        .layouts
+        .iter()
+        .find(|l| l.id == layout)?
+        .unit
+        .millimetres();
+    let texts = sheet_texts(state, layout, mm);
+    let carried: Vec<u64> = texts.iter().map(|(id, _)| *id).collect();
+    page.marks
+        .retain(|mark| !source_of(mark).is_some_and(|id| carried.contains(&id)));
+    let mut sheet = sheet_of_page(&page, |source| layer_of(state, source));
+    sheet.marks.extend(
+        texts
+            .into_iter()
+            .flat_map(|(_, rows)| rows)
+            .map(SheetMark::Text),
+    );
+    Some(sheet)
+}
+
+/// The object a mark was drawn from, if any.
+fn source_of(mark: &Mark) -> Option<u64> {
+    match mark {
+        Mark::Line { source, .. } | Mark::Fill { source, .. } => *source,
+    }
+}
+
+/// The text objects on layout `layout`, each with its lines as editable text, in millimetres.
+fn sheet_texts(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<SheetText>)> {
+    state
+        .objects
+        .iter()
+        .filter(|object| object.space == Some(layout))
+        .filter_map(|object| match &object.shape {
+            Shape::Annotation(Annotation::Text(text)) => Some((
+                object.id,
+                text_rows(text, mm, layer_of(state, Some(object.id))),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A text as one editable line per row, as its drawing sets them: each row steps down from the
+/// first by the line spacing, and each keeps the text's direction, alignment and font.
+fn text_rows(text: &Text, mm: f64, layer: String) -> Vec<SheetText> {
+    let rotation_deg = text.x[1].atan2(text.x[0]).to_degrees();
+    text.content
+        .lines()
+        .enumerate()
+        .map(|(row, line)| {
+            let down = row as f64 * text.height * LINE_SPACING;
+            SheetText {
+                at: [
+                    (text.origin[0] - text.y[0] * down) * mm,
+                    (text.origin[1] - text.y[1] * down) * mm,
+                ],
+                height_mm: text.height * mm,
+                rotation_deg,
+                alignment: sheet_alignment(text.align),
+                font: text.font.clone(),
+                text: line.to_owned(),
+                layer: layer.clone(),
+            }
+        })
+        .collect()
+}
+
+fn sheet_alignment(align: TextAlign) -> SheetAlign {
+    match align {
+        TextAlign::Left => SheetAlign::Left,
+        TextAlign::Centre => SheetAlign::Centre,
+        TextAlign::Right => SheetAlign::Right,
+    }
 }
 
 /// The sheet form of a page: its name and size, and each mark, with the layer `layer_of` gives its
@@ -176,5 +255,44 @@ mod tests {
         let state = doc.state();
         assert_eq!(layer_of(state, Some(door)), "Walls::Doors");
         assert_eq!(layer_of(state, None), DEFAULT_LAYER);
+    }
+
+    fn note(content: &str, x: [f64; 3]) -> Text {
+        Text {
+            content: content.to_owned(),
+            origin: [100.0, 200.0, 0.0],
+            x,
+            y: [-x[1], x[0], 0.0],
+            height: 4.0,
+            font: None,
+            align: TextAlign::Centre,
+            style: 0,
+        }
+    }
+
+    #[test]
+    fn a_two_line_text_steps_down_in_millimetres_and_keeps_its_alignment() {
+        let rows = text_rows(
+            &note("Kitchen\nOak floor", [1.0, 0.0, 0.0]),
+            2.0,
+            "Notes".to_owned(),
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].text, "Kitchen");
+        assert_eq!(rows[1].text, "Oak floor");
+        assert_eq!(rows[0].at, [200.0, 400.0]);
+        // The second row steps down by the height times the line spacing, 4 mm times 1.6, scaled
+        // from model units to millimetres by 2.
+        assert!((rows[1].at[1] - (200.0 - 4.0 * LINE_SPACING) * 2.0).abs() < 1e-9);
+        assert_eq!(rows[0].height_mm, 8.0);
+        assert_eq!(rows[0].alignment, SheetAlign::Centre);
+        assert_eq!(rows[1].layer, "Notes");
+        assert_eq!(rows[0].rotation_deg, 0.0);
+    }
+
+    #[test]
+    fn vertical_text_is_rotated_a_quarter_turn() {
+        let rows = text_rows(&note("Stair", [0.0, 1.0, 0.0]), 1.0, "Notes".to_owned());
+        assert!((rows[0].rotation_deg - 90.0).abs() < 1e-9);
     }
 }
