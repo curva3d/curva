@@ -23,6 +23,7 @@ Objects: OPO's library, `curtain-wall-stick` and its members (`curtain-wall-mull
   until Enter.
 - Settings: height (from the style, 2700 mm, and can be its own), alignment (left, centre, right;
   starts at centre), alignment offset (starts at 0), elevation and link to level as for walls.
+- In plan and section from this step: the cut mullions and the glass lines show, so the wall does not vanish from a plan. The full drawing set (frame, panels, hatches) is later.
 - The curtain wall is a straight line in this step. Its length, area (length times height) and
   volume are shown, not typed.
 
