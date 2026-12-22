@@ -1,0 +1,87 @@
+//! Object snaps on a plan page: the ends, middles and crossings of the page's lines, where the page shows
+//! them, on the level's floor (live-plans spec §2). The other snaps come from the 3D view.
+
+use std::collections::HashSet;
+
+use crate::*;
+use curva_viewport::plan_pick::PageSnap;
+
+/// How far a page snap reaches on screen, in pixels, as the 3D snaps do.
+const PAGE_SNAP_REACH: f64 = 12.0;
+
+impl Curva {
+    /// The page's snap for a cursor at `screen` in viewport `pane`: an end, middle or crossing that `set`
+    /// asks for, within reach, on the level's floor. `None` when the viewport shows no page or none is in
+    /// reach, so the 3D snaps answer.
+    pub(crate) fn page_snap(
+        &self,
+        pane: usize,
+        screen: [f64; 2],
+        size: [f64; 2],
+        set: &SnapSet,
+    ) -> Option<SnapHit> {
+        let kinds = [set.end, set.mid, set.intersection];
+        if !kinds.iter().any(|&asked| asked) {
+            return None;
+        }
+        let index = self.plan_pages.borrow().index(pane)?;
+        let state = self.doc.state();
+        let unit = state.unit.millimetres();
+        let camera = &self.panes[pane].camera;
+        let model = camera.ground_point(screen, size)?;
+        let beside = camera.ground_point([screen[0] + 1.0, screen[1]], size)?;
+        let at = [model[0] * unit, model[1] * unit];
+        // The reach is PAGE_SNAP_REACH screen pixels, in the page's millimetres.
+        let per_pixel = (beside[0] - model[0]).hypot(beside[1] - model[1]) * unit;
+        let reach = PAGE_SNAP_REACH * per_pixel;
+        // Objects that can be snapped to, locked ones too as in Rhino, and that the page shows as they
+        // are: not one with an edit held over the page.
+        let held: HashSet<u64> = self
+            .held_previews
+            .iter()
+            .flat_map(|held| held.ids())
+            .collect();
+        let snappable: HashSet<u64> = self.doc.snappable().into_iter().collect();
+        let allowed = |id: u64| snappable.contains(&id) && !held.contains(&id);
+        let (kind, page) = index.snap(at, reach, kinds, &allowed)?;
+        let floor = state.levels.current().map_or(0.0, |level| level.elevation);
+        let kind = match kind {
+            PageSnap::End => SnapKind::End,
+            PageSnap::Mid => SnapKind::Mid,
+            PageSnap::Crossing => SnapKind::Intersection,
+        };
+        Some(SnapHit {
+            kind,
+            point: [page[0] / unit, page[1] / unit, floor],
+            tie: None,
+        })
+    }
+
+    /// The 3D view's centre, perpendicular and nearest snaps, when the viewport shows its plan, land on
+    /// the level's floor: their x and y stay as they are, and the height becomes the floor's. They come
+    /// from the objects' own curves, so the page does not need arcs. Other snaps are left as they are.
+    pub(crate) fn plan_floor(
+        &self,
+        pane: usize,
+        aimed: Option<(Point, Option<SnapHit>)>,
+    ) -> Option<(Point, Option<SnapHit>)> {
+        let Some((_, Some(hit))) = aimed else {
+            return aimed;
+        };
+        let on_plan = matches!(
+            hit.kind,
+            SnapKind::Center | SnapKind::Perpendicular | SnapKind::Near
+        );
+        if !on_plan || self.plan_pages.borrow().index(pane).is_none() {
+            return aimed;
+        }
+        let floor = self
+            .doc
+            .state()
+            .levels
+            .current()
+            .map_or(0.0, |level| level.elevation);
+        let point = [hit.point[0], hit.point[1], floor];
+        Some((point, Some(SnapHit { point, ..hit })))
+    }
+}

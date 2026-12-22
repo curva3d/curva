@@ -526,7 +526,28 @@ impl Curva {
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
         // The previews and the faces they replace are made for each pane's own scene, since each
-        // scene has its own origin: see `pane_frame`.
+        // scene has its own origin: see `pane_frame`. The held previews are one list for all panes:
+        // an edit's preview stays over the plans until every plan page shows the edit (live-plans
+        // spec §3, decision B), and each pane draws the holds its own page does not yet contain.
+        // Only the object list is compared, and only when it changed.
+        let edits = if held_preview::same_objects(&self.prev_objects, &self.doc.state().objects) {
+            Vec::new()
+        } else {
+            let edits = held_preview::edits_since(&self.prev_objects, &self.doc.state().objects);
+            self.prev_objects = self.doc.state().objects.clone();
+            edits
+        };
+        {
+            let pages = self.plan_pages.borrow();
+            let shown_pages = pages.shown_objects();
+            held_preview::update_holds(
+                &mut self.held_previews,
+                &mut self.last_preview,
+                edits,
+                &shown_pages,
+                std::time::Instant::now(),
+            );
+        }
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
                 self.paint_still_sheet(ui, *pane, *rect);
@@ -536,7 +557,14 @@ impl Curva {
             let id = self.scene_id_of(*pane);
             self.use_scene(id);
             self.refresh_scene();
-            let frame = self.pane_frame(cursor, &previewed, drag_bodies.clone(), hovered, aimed);
+            let frame = self.pane_frame(
+                *pane,
+                cursor,
+                &previewed,
+                drag_bodies.clone(),
+                hovered,
+                aimed,
+            );
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
             let painter = ui.painter().with_clip_rect(rect.intersect(area));
             painter.add(egui_wgpu_callback(*rect, drawing));
@@ -683,6 +711,7 @@ impl Curva {
     /// scene that pane draws, so they sit where that scene's origin puts them.
     fn pane_frame(
         &mut self,
+        pane: usize,
         cursor: Option<Point>,
         previewed: &[Curve],
         drag_bodies: Vec<curva_kernel::Body>,
@@ -698,10 +727,22 @@ impl Curva {
             self.ghosted_origin = origin;
         }
         let preview_faces = self.ghosted_preview(cursor, drag_bodies);
-        let (faces, shapes) = self.faces_shown(cursor);
-        PaneFrame {
+        // This frame's live preview is remembered for the next edit to hold; the holds this pane
+        // draws are moved from the origin they were built for to this pane's origin.
+        let live = held_preview::Preview {
             overlay,
             preview_faces,
+            origin,
+        };
+        held_preview::remember_live(&mut self.last_preview, &live);
+        let drawn = {
+            let pages = self.plan_pages.borrow();
+            held_preview::pane_preview(&self.held_previews, pages.pane_objects(pane), origin, &live)
+        };
+        let (faces, shapes) = self.faces_shown(cursor);
+        PaneFrame {
+            overlay: drawn.overlay,
+            preview_faces: drawn.preview_faces,
             previewed: previewed.to_vec(),
             faces,
             shapes,

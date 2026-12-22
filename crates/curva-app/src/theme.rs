@@ -157,6 +157,10 @@ pub struct Settings {
     pub glass: bool,
     /// Whether the grid shows.
     pub grid: bool,
+    /// Whether a plan shown in a viewport is drawn from its vector page, the one the PDF prints,
+    /// rather than from the 3D model (live-plans spec §2). Off until the screen and the PDF are
+    /// shown to match.
+    pub plan_pages: bool,
     /// The grid's colour chosen for each display mode.
     pub grid_colours: crate::grid::GridColours,
     /// Whether Curva looks for a newer release on GitHub when it opens.
@@ -195,6 +199,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             glass: true,
             grid: true,
+            plan_pages: false,
             grid_colours: crate::grid::GridColours::default(),
             check_updates: true,
             assistant: crate::assistant::Connection::default(),

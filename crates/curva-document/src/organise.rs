@@ -17,6 +17,19 @@ impl Document {
         count
     }
 
+    /// The objects that can be snapped to: as [`Self::selectable`], but locked objects too, since Rhino
+    /// snaps to what it cannot pick.
+    #[must_use]
+    pub fn snappable(&self) -> Vec<u64> {
+        let open = |layer: u64| self.state.layer_shown(layer);
+        self.state
+            .objects
+            .iter()
+            .filter(|object| !object.hidden && object.space == self.space && open(object.layer))
+            .map(|object| object.id)
+            .collect()
+    }
+
     /// Unlocks every locked object and returns how many there were.
     pub fn unlock_all(&mut self) -> usize {
         let mut count = 0;

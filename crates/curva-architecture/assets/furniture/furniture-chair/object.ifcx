@@ -1,0 +1,559 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-chair/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "83926b8e-20d8-5368-99ce-80fb725e0fa8",
+      "children": {
+        "Model_seat_1": "66f8a72e-61e7-5d53-b546-3963ead094a1",
+        "Model_back_1": "78f1ec2b-ff7a-5722-9539-69698c5b8f43",
+        "Model_legs_1": "9a9b6e7f-e4b8-5fd3-8832-e6f35e47c3fc",
+        "Model_legs_2": "d7fe2c9e-1a4d-5cf8-b238-40246260935b",
+        "Model_legs_3": "aad5a81b-664f-5cf2-b59e-9c5990c1406f",
+        "Model_legs_4": "6e893354-b718-59e5-bdd8-f92f015db95a",
+        "Plan_plan_seat_1": "ec5b8d19-6cc7-5bd2-a43d-47ce2f0060ef",
+        "Plan_plan_back_1": "26011199-ad38-59dd-b860-cd271954aa65"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Chair / stool",
+        "bsi::ifc::prop::TypeName": "Chair / stool",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-chair",
+          "name": "Chair / stool",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Chair or stool: a seat on four square legs and, when the back height is above zero, a back on the rear edge. Plan shows the seat and the back, with the legs hidden. Sizes are illustrative design values, not maker or norm values; none is cited.",
+          "tags": [
+            "furniture",
+            "chair"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "width",
+            "type": "length",
+            "default": 0.45,
+            "label": "Seat width",
+            "group": "Size",
+            "limits": {
+              "min": 0.25,
+              "max": 1.2
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.45,
+            "label": "Seat depth",
+            "group": "Size",
+            "limits": {
+              "min": 0.25,
+              "max": 1.0
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "seat_height",
+            "type": "length",
+            "default": 0.46,
+            "label": "Seat height",
+            "group": "Size",
+            "limits": {
+              "min": 0.25,
+              "max": 0.9
+            },
+            "description": "Illustrative default, to_verify (dining, counter and bar heights differ)."
+          },
+          {
+            "name": "seat_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Seat thickness",
+            "group": "Size",
+            "limits": {
+              "min": 0.01,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "back_height",
+            "type": "length",
+            "default": 0.45,
+            "label": "Back above the seat",
+            "group": "Size",
+            "limits": {
+              "min": 0,
+              "max": 1.0
+            },
+            "description": "Zero gives a stool without a back."
+          },
+          {
+            "name": "back_thickness",
+            "type": "length",
+            "default": 0.03,
+            "label": "Back thickness",
+            "group": "Size",
+            "visible": "back_height > 0",
+            "limits": {
+              "min": 0.01,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "leg_size",
+            "type": "length",
+            "default": 0.04,
+            "label": "Leg size",
+            "group": "Legs",
+            "limits": {
+              "min": 0.02,
+              "max": 0.15
+            },
+            "description": "Side of a square leg."
+          },
+          {
+            "name": "leg_inset",
+            "type": "length",
+            "default": 0.02,
+            "label": "Leg inset from the edge",
+            "group": "Legs",
+            "limits": {
+              "min": 0,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "seat_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Seat",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "back_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Back",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leg_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Legs",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "leg_height",
+              "expr": "seat_height - seat_thickness"
+            }
+          ],
+          "checks": [
+            {
+              "id": "legs_fit",
+              "expr": "2 * (leg_inset + leg_size) < min(width, depth)",
+              "severity": "error",
+              "message": "The legs do not fit under the seat."
+            },
+            {
+              "id": "seat_thinner_than_height",
+              "expr": "seat_thickness < seat_height",
+              "severity": "error",
+              "message": "The seat is as thick as the chair is high."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "seat",
+            "op": "box",
+            "args": {
+              "min": "[-width / 2, 0, leg_height]",
+              "max": "[width / 2, depth, seat_height]"
+            }
+          },
+          {
+            "id": "back",
+            "op": "box",
+            "when": "back_height > 0",
+            "args": {
+              "min": "[-width / 2, 0, seat_height]",
+              "max": "[width / 2, back_thickness, seat_height + back_height]"
+            }
+          },
+          {
+            "id": "legs",
+            "op": "for_each",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "box([if c[1] < 0 then -width / 2 + leg_inset else width / 2 - leg_inset - leg_size, if c[2] < 0 then leg_inset else depth - leg_inset - leg_size, 0], [if c[1] < 0 then -width / 2 + leg_inset + leg_size else width / 2 - leg_inset, if c[2] < 0 then leg_inset + leg_size else depth - leg_inset, leg_height])"
+            }
+          },
+          {
+            "id": "plan_seat",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-width / 2, 0]",
+              "max": "[width / 2, depth]"
+            }
+          },
+          {
+            "id": "plan_back",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "back_height > 0",
+            "args": {
+              "min": "[-width / 2, 0]",
+              "max": "[width / 2, back_thickness]"
+            }
+          },
+          {
+            "id": "plan_legs",
+            "op": "for_each",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "rectangle([if c[1] < 0 then -width / 2 + leg_inset else width / 2 - leg_inset - leg_size, if c[2] < 0 then leg_inset else depth - leg_inset - leg_size], [if c[1] < 0 then -width / 2 + leg_inset + leg_size else width / 2 - leg_inset, if c[2] < 0 then leg_inset + leg_size else depth - leg_inset])"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "seat",
+                "material": "seat_material",
+                "part": "Seat"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back"
+              },
+              {
+                "geometry": "legs",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "seat",
+                "material": "seat_material",
+                "part": "Seat"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back"
+              },
+              {
+                "geometry": "legs",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "seat",
+                "material": "seat_material",
+                "part": "Seat"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back"
+              },
+              {
+                "geometry": "legs",
+                "material": "leg_material",
+                "part": "Legs"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_seat",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_seat",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_back",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_seat",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_back",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs",
+                "class": "hidden"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"CHAIR\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "66f8a72e-61e7-5d53-b546-3963ead094a1",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.225, 0.0, 0.42], [0.225, 0.0, 0.42], [0.225, 0.45, 0.42], [-0.225, 0.45, 0.42], [-0.225, 0.0, 0.46], [0.225, 0.0, 0.46], [0.225, 0.45, 0.46], [-0.225, 0.45, 0.46]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "78f1ec2b-ff7a-5722-9539-69698c5b8f43",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.225, 0.0, 0.46], [0.225, 0.0, 0.46], [0.225, 0.03, 0.46], [-0.225, 0.03, 0.46], [-0.225, 0.0, 0.91], [0.225, 0.0, 0.91], [0.225, 0.03, 0.91], [-0.225, 0.03, 0.91]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "9a9b6e7f-e4b8-5fd3-8832-e6f35e47c3fc",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.205, 0.02, 0.0], [-0.165, 0.02, 0.0], [-0.165, 0.06, 0.0], [-0.205, 0.06, 0.0], [-0.205, 0.02, 0.42], [-0.165, 0.02, 0.42], [-0.165, 0.06, 0.42], [-0.205, 0.06, 0.42]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d7fe2c9e-1a4d-5cf8-b238-40246260935b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.165, 0.02, 0.0], [0.205, 0.02, 0.0], [0.205, 0.06, 0.0], [0.165, 0.06, 0.0], [0.165, 0.02, 0.42], [0.205, 0.02, 0.42], [0.205, 0.06, 0.42], [0.165, 0.06, 0.42]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "aad5a81b-664f-5cf2-b59e-9c5990c1406f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.165, 0.39, 0.0], [0.205, 0.39, 0.0], [0.205, 0.43, 0.0], [0.165, 0.43, 0.0], [0.165, 0.39, 0.42], [0.205, 0.39, 0.42], [0.205, 0.43, 0.42], [0.165, 0.43, 0.42]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "6e893354-b718-59e5-bdd8-f92f015db95a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.205, 0.39, 0.0], [-0.165, 0.39, 0.0], [-0.165, 0.43, 0.0], [-0.205, 0.43, 0.0], [-0.205, 0.39, 0.42], [-0.165, 0.39, 0.42], [-0.165, 0.43, 0.42], [-0.205, 0.43, 0.42]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "ec5b8d19-6cc7-5bd2-a43d-47ce2f0060ef",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.225, 0.0, 0.0], [0.225, 0.0, 0.0], [0.225, 0.45, 0.0], [-0.225, 0.45, 0.0], [-0.225, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "26011199-ad38-59dd-b860-cd271954aa65",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.225, 0.0, 0.0], [0.225, 0.0, 0.0], [0.225, 0.03, 0.0], [-0.225, 0.03, 0.0], [-0.225, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

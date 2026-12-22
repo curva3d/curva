@@ -163,6 +163,51 @@ pub(crate) fn ghost_bodies(
         .collect()
 }
 
+/// The outline of chosen objects while their base is asked for: moved so the middle of their extent
+/// is at `at`, where the base will be picked.
+pub(crate) fn base_outline(doc: &curva_document::Document, ids: &[u64], at: Point) -> Vec<Curve> {
+    match extent_middle(doc, ids) {
+        Some(centre) => {
+            let by: Point = std::array::from_fn(|i| at[i] - centre[i]);
+            ghosts(doc, ids, |curve| curve.translated(by))
+        }
+        None => Vec::new(),
+    }
+}
+
+/// The outline of chosen objects while the turn is asked for: turned about `base` to the pointer
+/// `at`, as `make` turns what it places, and the line from the base to the pointer, which is the
+/// direction it faces.
+pub(crate) fn turn_outline(
+    doc: &curva_document::Document,
+    ids: &[u64],
+    base: Point,
+    at: Point,
+) -> Vec<Curve> {
+    let angle = (at[1] - base[1]).atan2(at[0] - base[0]);
+    let turned = curva_kernel::Similarity::rotation(base, [0.0, 0.0, 1.0], angle);
+    let mut shown = ghosts(doc, ids, |curve| curve.mapped(&turned));
+    shown.extend(Curve::line(base, at).ok());
+    shown
+}
+
+/// The middle of the extent of chosen objects, or None when none has one.
+fn extent_middle(doc: &curva_document::Document, ids: &[u64]) -> Option<Point> {
+    let (low, high) = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| ids.contains(&object.id))
+        .filter_map(|object| crate::commands::edit::support::bounds_of(doc, object))
+        .reduce(|(lo, hi), (a, b)| {
+            (
+                std::array::from_fn(|i| lo[i].min(a[i])),
+                std::array::from_fn(|i| hi[i].max(b[i])),
+            )
+        })?;
+    Some(crate::commands::edit::support::middle((low, high)))
+}
+
 /// Shapes for a preview with block instances opened into the shapes they draw (#507).
 pub(crate) fn opened(
     doc: &curva_document::Document,

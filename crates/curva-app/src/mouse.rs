@@ -118,6 +118,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) plane: &'a CPlane,
     pub(crate) display: DisplayMode,
     pub(crate) snaps: SnapSet,
+    /// The snap on the plan page under the cursor, if the viewport shows a plan; the 3D snaps come after.
+    pub(crate) page: Option<SnapHit>,
     pub(crate) guides: curva_viewport::Guides,
     pub(crate) ortho: bool,
     /// Rhino's Planar: the pointer stays level with the last point.
@@ -160,8 +162,9 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             ),
             ..set
         };
-        let hit = outlines
-            .snap_while_drawing(camera, screen, size, &set, base, drawing)
+        let hit = aiming
+            .page
+            .or_else(|| outlines.snap_while_drawing(camera, screen, size, &set, base, drawing))
             .or_else(|| {
                 guides
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
@@ -236,6 +239,8 @@ pub(crate) struct Picking {
     /// How the view draws, which says whether a crossing box also takes objects by the faces
     /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
     pub(crate) style: curva_viewport::Style,
+    /// The viewport the pick is made in, which says which plan page it picks on.
+    pub(crate) pane: usize,
 }
 
 impl Picking {
@@ -360,7 +365,14 @@ impl Curva {
         let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
         let request = self.processor.current_request()?;
         let view = &self.panes[pane];
-        aim_at(&Aiming {
+        // The plan page's snap comes first, where the viewport shows a plan and Alt is not held.
+        let page = if alt {
+            None
+        } else {
+            let (set, _, _) = aiming::snaps_for(request, self.snaps);
+            self.page_snap(pane, screen, size, &set)
+        };
+        let aimed = aim_at(&Aiming {
             outlines: &self.outlines,
             request,
             camera: &view.camera,
@@ -375,9 +387,11 @@ impl Curva {
             square: shift && request.corner,
             grid_snap: self.grid_snap,
             snaps_off: alt,
+            page,
             screen,
             size,
-        })
+        });
+        self.plan_floor(pane, aimed)
     }
 
     /// Sketch draws while the mouse button is held: a point each few pixels the pointer moves,
@@ -502,6 +516,7 @@ impl Curva {
             remove: keys.command,
             parts: self.picks_parts(keys),
             style: self.pane_style(pane),
+            pane,
         };
         // Checked once, so the click that ends a command does not also change the selection.
         if self.takes_position() {
@@ -645,7 +660,11 @@ impl Curva {
             self.doc.select_faces(&[]);
             self.doc.select_mesh_parts(&[]);
         }
-        let hits = if boxed {
+        // A viewport that shows its plan picks on the page; the page's answer goes through the same
+        // filters, groups and selection as the 3D view's.
+        let hits = if let Some(page) = self.page_picks(p, from, to, boxed) {
+            page
+        } else if boxed {
             self.outlines
                 .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
@@ -1010,6 +1029,7 @@ mod tests {
                     plane: &pane.plane,
                     display,
                     snaps: SnapSet::default(),
+                    page: None,
                     guides: curva_viewport::Guides::default(),
                     ortho: false,
                     planar: false,
@@ -1035,6 +1055,7 @@ mod tests {
                 plane: &pane.plane,
                 display,
                 snaps: SnapSet::default(),
+                page: None,
                 guides: curva_viewport::Guides::default(),
                 ortho: false,
                 planar: false,
