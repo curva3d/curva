@@ -57,6 +57,15 @@ pub fn values(form: &str, slope: f64) -> Values {
     values
 }
 
+/// Sets a roof's slope to `slope` degrees and puts it back in angle mode: the ridge height that a
+/// height-mode roof was given is dropped, so the slope is what decides the roof. Other settings
+/// (form, reference, offsets, layers) stay as they are.
+pub fn set_slope(values: &mut Values, slope: f64) {
+    values.insert("slope".to_owned(), json!(slope));
+    values.remove("slope_mode");
+    values.remove("ridge_height");
+}
+
 /// Where a roof sits and how it stands, as the options give it. Each part is set only when given;
 /// lengths are in metres and angles in degrees.
 #[derive(Clone, Copy, Debug)]
