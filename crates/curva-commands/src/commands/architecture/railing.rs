@@ -1,7 +1,9 @@
 //! `Railing` (spec `docs/specs/railings.md`): click the points of the path and press Enter, or
 //! choose `FromCurves` and pick open lines and polylines. The preview is the real railing.
 //! Options: `Height` of the top rail, `Elevation` of the path above the level, `Alignment` of the
-//! railing on the path with a sideways `Offset`, `Style` (the infill) and the sizes of its parts.
+//! railing on the path with a sideways `Offset`, `Infill` (balusters, rails, glass or mesh), `Style`
+//! (a railing style, whose values the railing takes but for its own height, side and mount) and
+//! the sizes of its parts.
 //!
 //! One railing object is made for each path, kept with its path and the values the options set;
 //! the document builds it with `curva_architecture::builder`.
@@ -12,17 +14,24 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::railings::{
-    self, Infill, PATH, RAILING_TYPE, RailingSettings, post_size_mm,
+    self, Infill, PATH, RAILING_TYPE, RailingSettings, Values, post_size_mm,
 };
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, StyleRef};
+use curva_document::{Document, ObjectStyle, Shape};
 use curva_kernel::{Curve, Point};
 
 const FROM_CURVES: &str = "FromCurves";
 const HEIGHT: &str = "Height";
 const ELEVATION: &str = "Elevation";
+const INFILL: &str = "Infill";
 const STYLE: &str = "Style";
+/// The kind a railing style is stored as.
+const RAILING_KIND: &str = "railing";
+/// The values a style holds that a railing takes from it: never its own height, side or mount.
+const OWN_VALUES: [&str; 4] = ["height", "outside", "mount", "path"];
+/// The first choice of `Style`: a railing made with no style, from its own numbers.
+const NO_STYLE: &str = "None";
 const POST_SIZE: &str = "PostSize";
 const POST_SPACING: &str = "PostSpacing";
 const RAIL_DIAMETER: &str = "RailDiameter";
@@ -34,11 +43,12 @@ const DELETE_INPUT: &str = "DeleteInput";
 const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
 
 /// The options a path point or a curve pick offers.
-const SETTINGS: [&str; 9] = [
+const SETTINGS: [&str; 10] = [
     HEIGHT,
     ELEVATION,
     ALIGNMENT,
     OFFSET,
+    INFILL,
     STYLE,
     POST_SIZE,
     POST_SPACING,
@@ -57,7 +67,8 @@ impl Recipe for Railing {
         OptionDef::signed_distance(ELEVATION, 0.0),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::signed_distance(OFFSET, 0.0),
-        OptionDef::name(STYLE, "Balusters"),
+        OptionDef::name(INFILL, "Balusters"),
+        OptionDef::name(STYLE, NO_STYLE),
         OptionDef::distance(POST_SIZE, 50.0, false),
         OptionDef::distance(POST_SPACING, 1200.0, false),
         OptionDef::distance(RAIL_DIAMETER, 50.0, false),
@@ -68,10 +79,21 @@ impl Recipe for Railing {
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             ALIGNMENT => Some(ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect()),
-            STYLE => Some(Infill::ALL.iter().map(|i| i.name().to_owned()).collect()),
+            INFILL => Some(Infill::ALL.iter().map(|i| i.name().to_owned()).collect()),
+            STYLE => Some(
+                std::iter::once(NO_STYLE.to_owned())
+                    .chain(
+                        cx.doc
+                            .object_styles()
+                            .iter()
+                            .filter(|s| s.kind == RAILING_KIND)
+                            .map(|s| s.name.clone()),
+                    )
+                    .collect(),
+            ),
             _ => None,
         }
     }
@@ -157,7 +179,11 @@ impl Recipe for Railing {
                 continue;
             }
             let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
-            railing.values.clone_from(&values);
+            // The style's values first, then the command's own on top: a railing's height,
+            // side and mount always stay its own.
+            railing.values = style_values(cx.doc, &cx.name(STYLE));
+            railing.values.extend(values.clone());
+            railing.style = style_ref(cx.doc, &cx.name(STYLE));
             railing.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -193,7 +219,7 @@ fn preview(path: &[Point], values: &railings::Values, unit: f64) -> Result<Vec<S
 fn settings(cx: &Context<'_>) -> RailingSettings {
     let typed = |name: &str| cx.typed(name).then(|| cx.number(name));
     RailingSettings {
-        infill: Infill::named(&cx.name(STYLE)).unwrap_or_default(),
+        infill: Infill::named(&cx.name(INFILL)).unwrap_or_default(),
         height: typed(HEIGHT),
         post_size: typed(POST_SIZE),
         rail_diameter: typed(RAIL_DIAMETER),
@@ -208,6 +234,7 @@ mod tests {
     use crate::commands::run;
     use curva_architecture::railings::RAILING_TYPE;
     use curva_document::Document;
+    use curva_document::ObjectStyle;
     use curva_document::opo::OpoObject;
     use curva_kernel::Curve;
 
@@ -239,7 +266,15 @@ mod tests {
         run(
             &mut doc,
             &[
-                "railing", "height", "1100", "elevation", "250", "style", "glass", "0,0", "3000,0",
+                "railing",
+                "height",
+                "1100",
+                "elevation",
+                "250",
+                "style",
+                "glass",
+                "0,0",
+                "3000,0",
                 "",
             ],
         );
@@ -254,13 +289,25 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["railing", "alignment", "left", "offset", "100", "0,0", "3000,0", ""],
+            &[
+                "railing",
+                "alignment",
+                "left",
+                "offset",
+                "100",
+                "0,0",
+                "3000,0",
+                "",
+            ],
         );
         // Left of a path along x is +y: half the 50 mm post, then the offset.
         let path = &railings(&doc)[0].inputs["path"];
         assert!((path[0][1] - 125.0).abs() < 1e-6, "{path:?}");
         let mut doc = Document::default();
-        run(&mut doc, &["railing", "alignment", "right", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "alignment", "right", "0,0", "3000,0", ""],
+        );
         let path = &railings(&doc)[0].inputs["path"];
         assert!((path[0][1] + 25.0).abs() < 1e-6, "{path:?}");
     }
@@ -268,7 +315,10 @@ mod tests {
     #[test]
     fn a_handrail_style_keeps_a_wall_handrail() {
         let mut doc = Document::default();
-        run(&mut doc, &["railing", "style", "handrail", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "style", "handrail", "0,0", "3000,0", ""],
+        );
         assert_eq!(railings(&doc)[0].values["mount"], "wall");
     }
 
@@ -278,7 +328,11 @@ mod tests {
         let line = doc.add(Curve::line([0.0; 3], [4000.0, 0.0, 0.0]).unwrap());
         let poly = doc.add(
             Curve::polyline(
-                vec![[0.0, 3000.0, 0.0], [2000.0, 3000.0, 0.0], [2000.0, 5000.0, 0.0]],
+                vec![
+                    [0.0, 3000.0, 0.0],
+                    [2000.0, 3000.0, 0.0],
+                    [2000.0, 5000.0, 0.0],
+                ],
                 false,
             )
             .unwrap(),
@@ -300,7 +354,10 @@ mod tests {
         let mut doc = Document::default();
         let first = doc.add_level("First floor", 3000.0).expect("a level");
         doc.set_current_level(first);
-        run(&mut doc, &["railing", "elevation", "100", "0,0", "3000,0", ""]);
+        run(
+            &mut doc,
+            &["railing", "elevation", "100", "0,0", "3000,0", ""],
+        );
         let railing = railings(&doc).remove(0);
         assert_eq!(railing.level.map(|l| l.id), Some(first));
         assert_eq!(railing.inputs["path"][0][2], 3100.0);
@@ -318,5 +375,103 @@ mod tests {
         let shown = processor.preview(&doc, Some([3000.0, 0.0, 0.0]), "");
         assert!(!shown.is_empty());
         assert!(doc.state().objects.is_empty());
+    }
+}
+
+/// The railing style of this name, if the document has one.
+fn railing_style<'a>(doc: &'a Document, name: &str) -> Option<&'a ObjectStyle> {
+    doc.object_styles()
+        .iter()
+        .find(|s| s.kind == RAILING_KIND && s.name == name)
+}
+
+/// The values a railing takes from its style: all of them but its own height, side and mount.
+fn style_values(doc: &Document, name: &str) -> Values {
+    railing_style(doc, name)
+        .map(|style| {
+            style
+                .values
+                .iter()
+                .filter(|(key, _)| !OWN_VALUES.contains(&key.as_str()))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The reference to the style a railing made now takes, or none for `None`.
+fn style_ref(doc: &Document, name: &str) -> Option<StyleRef> {
+    railing_style(doc, name).map(|style| StyleRef {
+        name: style.name.clone(),
+        size: None,
+    })
+}
+
+#[cfg(test)]
+mod style_values_tests {
+    use crate::commands::run;
+    use curva_architecture::railings::RAILING_TYPE;
+    use curva_document::opo::OpoObject;
+    use curva_document::{Document, ObjectStyle};
+
+    fn railing_of(doc: &Document) -> OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .find(|o| o.opo_type == RAILING_TYPE)
+            .cloned()
+            .expect("a railing")
+    }
+
+    /// A railing style with a post turn of its own, and a height and side that a railing must
+    /// not take from it.
+    fn with_style(doc: &mut Document) {
+        let mut style = ObjectStyle {
+            kind: "railing".into(),
+            name: "Turned".into(),
+            sizes: vec![],
+            layers: vec![],
+            next_layer_id: 0,
+            values: Default::default(),
+            extra: Default::default(),
+        };
+        style.values.insert("post_turn".to_owned(), 0.3.into());
+        style.values.insert("height".to_owned(), 5.0.into());
+        style.values.insert("outside".to_owned(), "left".into());
+        assert!(doc.add_object_style(style));
+    }
+
+    #[test]
+    fn a_railing_takes_its_style_values_but_not_its_height_or_side() {
+        let mut doc = Document::default();
+        with_style(&mut doc);
+        run(
+            &mut doc,
+            &[
+                "railing", "style", "Turned", "height", "1100", "0,0", "3000,0", "",
+            ],
+        );
+        let railing = railing_of(&doc);
+        assert_eq!(railing.values["post_turn"], 0.3);
+        assert_ne!(
+            railing.values["height"], 5.0,
+            "the style's height is not taken"
+        );
+        assert_ne!(
+            railing.values.get("outside").and_then(|v| v.as_str()),
+            Some("left")
+        );
+        assert_eq!(railing.style.expect("a style").name, "Turned");
+    }
+
+    #[test]
+    fn a_railing_without_a_style_has_none_and_its_own_values() {
+        let mut doc = Document::default();
+        with_style(&mut doc);
+        run(&mut doc, &["railing", "0,0", "3000,0", ""]);
+        let railing = railing_of(&doc);
+        assert!(railing.style.is_none());
+        assert!(!railing.values.contains_key("post_turn"));
     }
 }
