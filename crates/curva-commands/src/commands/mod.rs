@@ -50,10 +50,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
-    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
-    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step, yes_no,
+    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, base_outline, bodies_of, circle_through,
+    curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts,
+    guide, instances_of, objects_or_selection, opened, option_on, plane_normal, plane_through,
+    result_bodies, turn_outline, unexpected, unexpected_step, yes_no,
 };
 
 /// How a command is listed.
@@ -932,6 +932,34 @@ mod tests {
             let shown = processor.preview(&doc, Some([3.0, 7.0, 0.0]), "");
             assert!(!shown.is_empty(), "{name} shows no preview");
             assert_eq!(doc.state().objects.len(), 1, "{name} changed the model");
+        }
+    }
+
+    /// Placing an element or furniture shows the chosen line's outline at the pointer before the
+    /// base is picked: the line from (1,1) to (4,1) has its middle at (2.5,1), so at a pointer of
+    /// (3,7) its ends move to (1.5,7) and (4.5,7).
+    #[test]
+    fn placing_shows_the_chosen_outline_at_the_pointer_before_the_base() {
+        for name in ["Element", "Furniture"] {
+            let mut doc = curva_document::Document::default();
+            let id = doc.add(curva_kernel::Curve::line([1.0, 1.0, 0.0], [4.0, 1.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            let mut processor = crate::Processor::default();
+            processor.submit(&mut doc, name);
+            processor.submit(&mut doc, "");
+            let points: Vec<Point> = processor
+                .preview(&doc, Some([3.0, 7.0, 0.0]), "")
+                .iter()
+                .flat_map(|curve| curve.sample().unwrap())
+                .collect();
+            assert!(
+                shows(&points, [1.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
+            assert!(
+                shows(&points, [4.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
         }
     }
 
