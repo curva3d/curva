@@ -2,6 +2,8 @@ name: Checks
 
 on:
   pull_request:
+    # ready_for_review starts the macOS run, which drafts skip (see the plan job).
+    types: [opened, synchronize, reopened, ready_for_review]
   # Run again in GitHub's merge queue, on top of everything merged before (AGENTS.md).
   merge_group:
   # Fill the dependency cache that pull requests and the merge queue restore. GitHub lets those
@@ -39,14 +41,31 @@ env:
   CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld.exe
 
 jobs:
+  # Chooses the systems to test. A draft pull request gets Linux and Windows only. The macOS job
+  # is then left out, not skipped: a skipped required check counts as passed, but a left-out one
+  # is missing, so a draft cannot be queued on a macOS result it never had. Ready pull
+  # requests, the merge queue, main and scheduled runs get all three.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      systems: ${{ steps.choose.outputs.systems }}
+    steps:
+      - id: choose
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            echo 'systems=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'systems=["ubuntu-latest","windows-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+          fi
   checks:
     name: checks (${{ matrix.os }})
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       # Let every system finish, so one failure doesn't hide another.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.systems) }}
     steps:
       - uses: actions/checkout@v4
       # The Windows runner has no graphics card, so the viewport tests draw on DirectX's software
