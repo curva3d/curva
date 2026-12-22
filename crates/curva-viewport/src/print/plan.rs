@@ -51,6 +51,8 @@ pub fn medium_plan(category: &str) -> Shown {
 pub struct Placed {
     /// The plan's own lines, each once: its curves.
     pub lines: Vec<Curve>,
+    /// The lines of parts wholly below the cut height, drawn thinner (`PlanRole::Below`).
+    pub below: Vec<Curve>,
     /// The outlines of its regions, each once, with the parts that lie inside another region of their
     /// material left out (so joined regions read as one area, with no line through their joint).
     /// Drawn as cut outlines, heavier than `lines`.

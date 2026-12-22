@@ -1410,6 +1410,7 @@ fn parts_with_every_field() -> Parts {
         }],
         samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
         lines: vec![line(2.0)],
+        below: vec![line(3.0)],
         texts: vec![Text {
             content: "UP".to_owned(),
             origin: [0.0; 3],
@@ -1463,6 +1464,7 @@ fn a_change_to_any_field_changes_the_fingerprint() {
             }
         }),
         ("line removed", |p| p.lines.clear()),
+        ("below line removed", |p| p.below.clear()),
         ("text content", |p| p.texts[0].content = "DN".to_owned()),
         ("text origin", |p| p.texts[0].origin = [0.5, 0.0, 0.0]),
         ("text x axis", |p| p.texts[0].x = [0.0, 1.0, 0.0]),
@@ -1597,4 +1599,19 @@ fn sample_outlines_are_kept_for_objects_that_did_not_change() {
     let second = run(&mut keeper);
     assert_eq!(SAMPLES.with(|known| known.borrow().len()), sampled);
     assert_eq!(first, second);
+}
+
+/// A part wholly below the cut height is split off from the lines the cut draws, so it prints
+/// thinner; a line of the cut stays in the full-weight lines.
+#[test]
+fn a_part_below_the_cut_height_is_split_off_from_the_cut_lines() {
+    let cut = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let below = Curve::line([0.0, 0.0, 0.0], [400.0, 0.0, 0.0]).unwrap();
+    let curves = vec![
+        plan_curve(cut.clone(), PlanRole::Cut),
+        plan_curve(below.clone(), PlanRole::Below),
+    ];
+    let (lines, thin) = super::split_below(curves.iter(), |c| Some(c.clone()));
+    assert_eq!(lines, vec![cut]);
+    assert_eq!(thin, vec![below]);
 }

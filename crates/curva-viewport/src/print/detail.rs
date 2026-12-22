@@ -17,6 +17,9 @@ use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
 
+/// The share of a cut's width a line below the cut height prints at.
+const BELOW_WIDTH: f64 = 0.5;
+
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
 
@@ -517,6 +520,19 @@ fn plan_marks_of(
                 for points in shape_lines(&Shape::Curve(piece)) {
                     push_lines(look.placing.line(&points), object.id, line_look, marks);
                 }
+            }
+        }
+    }
+    // Parts wholly below the cut height print thinner than the cut (#987 plan, Below).
+    let thin = Style {
+        colour: style.colour,
+        width: style.width * BELOW_WIDTH,
+        dashes: style.dashes.clone(),
+    };
+    for line in &plan.below {
+        for piece in clipped_curve(line, look.cuts, None) {
+            for points in shape_lines(&Shape::Curve(piece)) {
+                push_lines(look.placing.line(&points), object.id, &thin, marks);
             }
         }
     }

@@ -2,6 +2,7 @@
 //! from them.
 
 use super::*;
+use curva_document::plan::{PlanCurve, PlanRole};
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
 /// for an object with no plan at that level.
@@ -20,7 +21,31 @@ pub(super) struct Parts {
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
     pub(super) lines: Vec<Curve>,
+    /// The lines of parts wholly below the cut height, drawn thinner.
+    pub(super) below: Vec<Curve>,
     pub(super) texts: Vec<Text>,
+}
+
+/// The placed curves split into those at full weight (`lines`) and those wholly below the cut height
+/// (`below`), each once. `curves` are the medium-level curves of the plan, in order.
+pub(super) fn split_below<'a>(
+    curves: impl Iterator<Item = &'a PlanCurve>,
+    place: impl Fn(&Curve) -> Option<Curve>,
+) -> (Vec<Curve>, Vec<Curve>) {
+    let mut lines: Vec<Curve> = Vec::new();
+    let mut below: Vec<Curve> = Vec::new();
+    for line in curves {
+        let Some(curve) = place(&line.curve) else {
+            continue;
+        };
+        let kept = if line.role == PlanRole::Below {
+            &mut below
+        } else {
+            &mut lines
+        };
+        push_line(kept, curve);
+    }
+    (lines, below)
 }
 
 /// The level an OPO object stands on, by id, if it has one.
@@ -74,16 +99,10 @@ pub(super) fn parts_of(
         placing.elapsed().as_secs_f64() * 1000.0,
     );
     let samples = sampled_loops(object.id, &regions, cached);
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in set
-        .curves
-        .iter()
-        .filter(|line| line.level == Level::Medium)
-        .map(|line| &line.curve)
-        .filter_map(place)
-    {
-        push_line(&mut lines, curve);
-    }
+    let (lines, below) = split_below(
+        set.curves.iter().filter(|line| line.level == Level::Medium),
+        &place,
+    );
     let texts: Vec<Text> = set
         .texts
         .iter()
@@ -100,6 +119,7 @@ pub(super) fn parts_of(
         regions,
         samples,
         lines,
+        below,
         texts,
     })
 }
@@ -197,6 +217,7 @@ fn placed_from_parts(
             let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
             Some(Placed {
                 lines: part.lines,
+                below: part.below,
                 cut_outlines,
                 regions: part.regions,
                 texts: part.texts,
@@ -229,6 +250,7 @@ pub(super) fn compared_of(
 pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Placed {
     Placed {
         lines: part.lines.clone(),
+        below: part.below.clone(),
         cut_outlines: cut_outlines_of(part, offset, sheet_edges),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
