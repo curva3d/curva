@@ -92,6 +92,7 @@ impl Curva {
         self.paint_opening_slide(ui, pane, rect, size);
         self.paint_sill_head(ui, pane, rect, size);
         self.paint_wall_arrows(ui, pane, rect, size);
+        self.paint_opo_points(ui, pane, rect, size);
         self.paint_wall_handles(ui, pane, rect, size);
         self.paint_outline_handles(ui, pane, rect, size);
         self.paint_picked_edges(ui, pane, rect, size);

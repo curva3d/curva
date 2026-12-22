@@ -62,6 +62,7 @@ mod navigation;
 mod notices;
 mod opening_dimensions;
 mod opening_slide;
+mod opo_points;
 mod opo_select;
 mod outline_handles;
 mod pan;
