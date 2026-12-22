@@ -85,6 +85,7 @@ impl Curva {
         self.paint_frame(ui, pane, rect);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);
+        self.paint_section_grips(ui, pane, rect, size);
         self.paint_wall_edit(ui, pane, rect, size);
         self.paint_picked_edges(ui, pane, rect, size);
         self.paint_picked_faces(ui, pane, rect, size);
