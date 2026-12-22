@@ -3,16 +3,19 @@
 //! out), then a start point and an end point: the elevations stand in a row from the start point
 //! towards the end point, each one's width along the row and its height up, with a gap between.
 //!
-//! Each elevation is a closed polyline on the model's plan with its size as the tag, kept as user
-//! text under [`TAG_KEY`]; the tag text shows once the Tag command lands. The size comes from the
-//! opening's own values, or from its type's size when it has none.
+//! Each opening is drawn from the front, by the kernel's hidden-line projection of its built
+//! solids at their real size: its frame, leaf or sashes, glass and swing show. An opening with no
+//! built solids gets a plain rectangle of its size instead. Each elevation's tag (its type and size)
+//! is kept as user text under [`TAG_KEY`]; the tag text in the drawing comes with the Tag command.
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::doors::{DOOR_TYPE, is_opening};
 use curva_document::Document;
+use curva_document::blocks::{Placement, shape_placed};
 use curva_document::opo::OpoObject;
-use curva_kernel::{Curve, Point};
+use curva_kernel::hidden::{Options, View, hidden_lines};
+use curva_kernel::{Body, Curve, Point};
 
 const OBJECTS: &str = "prompt.openingelevation.objects";
 const START: &str = "prompt.openingelevation.start";
@@ -39,6 +42,9 @@ pub struct OpeningElevation {
     /// Where the row starts, once picked.
     start: Option<Point>,
 }
+
+/// One opening's drawing: its curves, and its tag.
+type Elevation = (Vec<Curve>, String);
 
 /// The openings among `ids`, in the same order.
 fn openings_in(doc: &Document, ids: &[u64]) -> Vec<u64> {
@@ -74,6 +80,100 @@ fn moved(p: Point, v: [f64; 3]) -> Point {
     [p[0] + v[0], p[1] + v[1], p[2] + v[2]]
 }
 
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn unit(v: Point) -> Point {
+    let length = dot(v, v).sqrt();
+    if length > 1e-12 {
+        v.map(|c| c / length)
+    } else {
+        v
+    }
+}
+
+/// The opening's built solids, placed where the opening is.
+fn opening_bodies(doc: &Document, id: u64) -> Vec<Body> {
+    let Some(opening) = doc.opo_object(id) else {
+        return Vec::new();
+    };
+    let Some(built) = opening.built else {
+        return Vec::new();
+    };
+    let Some(definition) = doc.definitions().iter().find(|d| d.id == built) else {
+        return Vec::new();
+    };
+    definition
+        .objects
+        .iter()
+        .filter_map(|object| shape_placed(&object.shape, &opening.placement))
+        .filter_map(|shape| shape.body().cloned())
+        .collect()
+}
+
+/// The view from the opening's front: right along its first axis, up along its third, looking
+/// out of the side its second axis points away from.
+fn front_view(placement: &Placement) -> View {
+    let axis = |i: usize| unit([placement[i][0], placement[i][1], placement[i][2]]);
+    let right = axis(0);
+    let up = axis(2);
+    let normal = cross(right, up);
+    let forward = [-normal[0], -normal[1], -normal[2]];
+    let origin = [placement[3][0], placement[3][1], placement[3][2]];
+    View {
+        eye: std::array::from_fn(|i| origin[i] - forward[i] * 1e9),
+        forward,
+        right,
+        up,
+        parallel: true,
+    }
+}
+
+/// The eight corners of a box.
+fn corners(lo: Point, hi: Point) -> impl Iterator<Item = Point> {
+    (0..8u32).map(move |bits| -> Point {
+        std::array::from_fn(|i| if bits >> i & 1 == 1 { hi[i] } else { lo[i] })
+    })
+}
+
+/// The opening's front view as curves in view coordinates (right, up, 0), and the lower left
+/// corner of its drawing in those coordinates. None when it has no built solids to draw.
+fn front_lines(doc: &Document, id: u64) -> Option<(Vec<Curve>, [f64; 2])> {
+    let opening = doc.opo_object(id)?;
+    let bodies = opening_bodies(doc, id);
+    if bodies.is_empty() {
+        return None;
+    }
+    let view = front_view(&opening.placement);
+    let drawn = hidden_lines(&bodies, &[], &view, Options::default()).ok()?;
+    let mut low = [f64::INFINITY; 2];
+    for body in &bodies {
+        let (lo, hi) = body.bounds().ok()?;
+        for corner in corners(lo, hi) {
+            low[0] = low[0].min(dot(corner, view.right));
+            low[1] = low[1].min(dot(corner, view.up));
+        }
+    }
+    Some((drawn.into_iter().map(|line| line.curve).collect(), low))
+}
+
+/// The opening's plain rectangle of its size, in the row's direction and up.
+fn rectangle(origin: Point, along: [f64; 3], width: f64, height: f64) -> Vec<Curve> {
+    let up = [0.0, 0.0, height];
+    let far = moved(origin, [along[0] * width, along[1] * width, 0.0]);
+    let corners = vec![origin, far, moved(far, up), moved(origin, up)];
+    Curve::polyline(corners, true).ok().into_iter().collect()
+}
+
 impl OpeningElevation {
     fn ask(&self) -> Step {
         if self.openings.is_empty() {
@@ -90,7 +190,7 @@ impl OpeningElevation {
 
     /// Each opening's elevation in the row from `start` towards `end`, with its tag. The row runs
     /// along the plan towards `end`; with no direction, along +x.
-    fn elevations(&self, doc: &Document, start: Point, end: Point) -> Vec<(Curve, String)> {
+    fn elevations(&self, doc: &Document, start: Point, end: Point) -> Vec<Elevation> {
         let per_mm = 1.0 / doc.state().unit.millimetres();
         let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
         let length = dx.hypot(dy);
@@ -108,23 +208,35 @@ impl OpeningElevation {
             let (width_mm, height_mm) = size_mm(opening);
             let (width, height) = (width_mm * per_mm, height_mm * per_mm);
             let origin = moved(start, [ux * offset, uy * offset, 0.0]);
-            let along = moved([0.0; 3], [ux * width, uy * width, 0.0]);
-            let up = [0.0, 0.0, height];
-            let corners = vec![
-                origin,
-                moved(origin, along),
-                moved(moved(origin, along), up),
-                moved(origin, up),
-            ];
-            if let Ok(curve) = Curve::polyline(corners, true) {
-                let kind = if opening.opo_type == DOOR_TYPE {
-                    "Door"
-                } else {
-                    "Window"
-                };
-                let tag = format!("{kind} {width_mm:.0} x {height_mm:.0}");
-                out.push((curve, tag));
-            }
+            let curves = match front_lines(doc, id) {
+                Some((lines, low)) => {
+                    // View coordinates to the row: right along the row, up the model's z, from
+                    // the drawing's lower left corner.
+                    let map = [
+                        [ux, uy, 0.0, 0.0],
+                        [0.0, 0.0, 1.0, 0.0],
+                        [0.0, 0.0, 0.0, 0.0],
+                        [
+                            origin[0] - ux * low[0],
+                            origin[1] - uy * low[0],
+                            origin[2] - low[1],
+                            1.0,
+                        ],
+                    ];
+                    lines
+                        .iter()
+                        .filter_map(|line| line.mapped_affine(map).ok())
+                        .collect()
+                }
+                None => rectangle(origin, [ux, uy, 0.0], width, height),
+            };
+            let kind = if opening.opo_type == DOOR_TYPE {
+                "Door"
+            } else {
+                "Window"
+            };
+            let tag = format!("{kind} {width_mm:.0} x {height_mm:.0}");
+            out.push((curves, tag));
             offset += width + GAP_MM * per_mm;
         }
         out
@@ -133,9 +245,11 @@ impl OpeningElevation {
     fn finish(&self, doc: &mut Document, start: Point, end: Point) -> Step {
         let made = self.elevations(doc, start, end);
         let count = made.len();
-        for (curve, tag) in made {
-            let id = doc.add(curve);
-            doc.set_user_text(&[id], TAG_KEY, tag.as_str());
+        for (curves, tag) in made {
+            for curve in curves {
+                let id = doc.add(curve);
+                doc.set_user_text(&[id], TAG_KEY, tag.as_str());
+            }
         }
         Step::Done(Some(Message::with(
             "done.openingelevation",
@@ -182,14 +296,14 @@ impl Command for OpeningElevation {
         };
         self.elevations(doc, start, end)
             .into_iter()
-            .map(|(curve, _)| curve)
+            .flat_map(|(curves, _)| curves)
             .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{OpeningElevation, TAG_KEY};
+    use super::{OpeningElevation, TAG_KEY, front_lines};
     use crate::commands::run;
     use crate::{Answer, Command, Live, Step};
     use curva_document::Document;
@@ -226,7 +340,16 @@ mod tests {
         ));
         let done = command.step(&mut doc, Some(Answer::Point([3000.0, -2000.0, 0.0])));
         assert!(matches!(done, Step::Done(_)));
-        assert_eq!(tags(&doc), vec!["Door 900 x 2100".to_owned()]);
+        assert!(!tags(&doc).is_empty());
+        assert!(tags(&doc).iter().all(|t| t == "Door 900 x 2100"));
+    }
+
+    #[test]
+    fn a_door_with_built_solids_is_drawn_from_its_front() {
+        let doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        let (lines, _) = front_lines(&doc, door).expect("the door's solids");
+        assert!(!lines.is_empty(), "the projection drew nothing");
     }
 
     #[test]
@@ -244,7 +367,7 @@ mod tests {
 
     #[test]
     fn each_opening_in_the_selection_gets_its_own_elevation() {
-        let mut doc = with_door();
+        let doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
         let command = OpeningElevation {
             openings: vec![door, door],
@@ -257,7 +380,7 @@ mod tests {
 
     #[test]
     fn the_preview_draws_without_changing_the_model() {
-        let mut doc = with_door();
+        let doc = with_door();
         let door = doc.state().objects.last().unwrap().id;
         let command = OpeningElevation {
             openings: vec![door],
@@ -270,7 +393,7 @@ mod tests {
                 number: None,
             },
         );
-        assert_eq!(shown.len(), 1);
+        assert!(!shown.is_empty());
         assert_eq!(
             doc.state().objects.len(),
             2,
