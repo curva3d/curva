@@ -310,9 +310,12 @@ impl Document {
     /// Replaces this model with `other`, which keeps this one's formats, as `Open` and `New` do.
     pub fn replace_with(&mut self, mut other: Document) {
         other.formats = Arc::clone(&self.formats);
+        // The history setting belongs to the session, not to the file (#loft memory).
+        other.recording_history = self.recording_history;
         other.just_opened = true;
         other.arrivals = self.arrivals + 1;
         *self = other;
+        self.remember_inputs();
         // What was just opened or made counts as saved (#996).
         self.mark_saved();
     }
