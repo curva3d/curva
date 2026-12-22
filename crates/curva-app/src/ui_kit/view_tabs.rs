@@ -98,6 +98,7 @@ pub(crate) fn view_tabs(
         }
         ui.painter().add(
             super::panel_frame_for(glass, 0.0)
+                .inner_margin(0.0)
                 .corner_radius(radius)
                 .paint(rect),
         );
