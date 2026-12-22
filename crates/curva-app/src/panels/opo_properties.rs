@@ -405,15 +405,128 @@ pub(crate) fn set_wall_thickness(doc: &mut Document, id: u64, mm: f64) -> bool {
     true
 }
 
+/// The values of the wall rows, as the selected wall or the wall command gives them. Each row's
+/// value is in the units the panel shows: millimetres for lengths.
+pub(crate) struct WallRows {
+    /// The style's name, or `None` when the wall has none.
+    pub style: Option<String>,
+    /// The total thickness in millimetres, or `None` when no layers set it.
+    pub thickness_mm: Option<f64>,
+    /// The wall's own single layer in millimetres, when it has one: only then is the total typed.
+    pub own_layer_mm: Option<f64>,
+    pub height_mm: f64,
+    /// Whether a level above sets the height, so the row only reads it.
+    pub height_by_level: bool,
+    pub alignment: Alignment,
+    pub base_offset_mm: f64,
+}
+
+/// A change the shared rows report, for the caller to apply to its own wall or command.
+pub(crate) enum WallEdit {
+    Style(String),
+    Thickness(f64),
+    Height(f64),
+    Alignment(Alignment),
+    BaseOffset(f64),
+}
+
+/// Draws the wall rows in the command's order: Style, Total thickness, Height, Alignment and Base
+/// offset. Returns what the user changed; the caller applies it.
+pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows) -> Vec<WallEdit> {
+    let style_text = rows.style.clone().unwrap_or_else(|| "—".to_owned());
+    let mut thickness = rows.own_layer_mm.or(rows.thickness_mm).unwrap_or(0.0);
+    let mut height = rows.height_mm;
+    let mut offset = rows.base_offset_mm;
+    let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
+    let mut style_pick = None;
+    let mut alignment_pick = None;
+    let current = rows.alignment;
+
+    egui::Grid::new(salt).show(ui, |ui| {
+        ui.label("Style");
+        ui_kit::dropdown(ui, ("wall rows style", salt), style_text.as_str(), |ui| {
+            for wall in wall_types() {
+                let on = wall.name == style_text;
+                if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
+                    style_pick = Some(wall.name);
+                }
+            }
+        });
+        ui.end_row();
+
+        ui.label("Total thickness");
+        if rows.own_layer_mm.is_some() {
+            let drag = egui::DragValue::new(&mut thickness)
+                .speed(1.0)
+                .range(0.0..=f64::MAX)
+                .suffix(" mm");
+            thickness_changed = ui
+                .add(drag)
+                .on_hover_text("This wall's own layer. The style keeps its own.")
+                .changed();
+        } else {
+            let text = rows
+                .thickness_mm
+                .map_or("—".to_owned(), |mm| format!("{mm:.0} mm"));
+            let hint = match &rows.style {
+                Some(name) => format!("The layers of the style {name} set it."),
+                None => "The wall's own layers set it.".to_owned(),
+            };
+            ui.label(text).on_hover_text(hint);
+        }
+        ui.end_row();
+
+        ui.label("Height");
+        if rows.height_by_level {
+            ui.label("Set by the level above");
+        } else {
+            let drag = egui::DragValue::new(&mut height)
+                .speed(10.0)
+                .range(0.0..=f64::MAX)
+                .suffix(" mm");
+            height_changed = ui.add(drag).changed();
+        }
+        ui.end_row();
+
+        ui.label("Alignment");
+        ui_kit::dropdown(ui, ("wall rows alignment", salt), current.name(), |ui| {
+            for alignment in Alignment::ALL {
+                if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
+                    alignment_pick = Some(alignment);
+                }
+            }
+        });
+        ui.end_row();
+
+        ui.label("Base offset");
+        let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
+        offset_changed = ui.add(drag).changed();
+        ui.end_row();
+    });
+
+    let mut edits = Vec::new();
+    if let Some(name) = style_pick {
+        edits.push(WallEdit::Style(name));
+    }
+    if thickness_changed {
+        edits.push(WallEdit::Thickness(thickness));
+    }
+    if height_changed {
+        edits.push(WallEdit::Height(height));
+    }
+    if let Some(alignment) = alignment_pick {
+        edits.push(WallEdit::Alignment(alignment));
+    }
+    if offset_changed {
+        edits.push(WallEdit::BaseOffset(offset));
+    }
+    edits
+}
+
 impl Curva {
-    /// The rows of a selected wall, in the wall command's order: Style, Total thickness, Height,
-    /// Alignment and Base offset. Each change is one undo step. Flip is the command's geometry, so
-    /// it is not here yet.
+    /// The rows of a selected wall, drawn by the shared rows, each change one undo step.
     pub(crate) fn selected_wall_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let settings = WallSettings::from_values(&opo.values);
-        let style = opo.style.as_ref().map(|s| s.name.clone());
-        let style_text = style.clone().unwrap_or_else(|| "—".to_owned());
-        // The wall's own layers, copied from its style, in metres.
         let layers: Vec<f64> = opo
             .values
             .get("layers")
@@ -425,94 +538,39 @@ impl Curva {
                     .collect()
             })
             .unwrap_or_default();
-        let single = layers.len() == 1;
-        let mut thickness = layers.iter().sum::<f64>() * 1000.0;
-        let by_level = set_by_level(&self.doc.state().levels, opo, "unconnected_height");
-        let mut height = settings.height;
-        let mut offset = opo
-            .values
-            .get("base_offset")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0)
-            * 1000.0;
-        let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
-        let mut style_pick = None;
-        let mut alignment_pick = None;
-        let current = settings.alignment;
-
-        egui::Grid::new(("selected wall rows", id)).show(ui, |ui| {
-            ui.label("Style");
-            ui_kit::dropdown(ui, "selected wall style", style_text.as_str(), |ui| {
-                for wall in wall_types() {
-                    let on = wall.name == style_text;
-                    if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
-                        style_pick = Some(wall.name);
-                    }
+        let rows = WallRows {
+            style: opo.style.as_ref().map(|s| s.name.clone()),
+            thickness_mm: (!layers.is_empty()).then(|| layers.iter().sum::<f64>() * 1000.0),
+            own_layer_mm: (layers.len() == 1).then(|| layers[0] * 1000.0),
+            height_mm: settings.height,
+            height_by_level: set_by_level(&self.doc.state().levels, opo, "unconnected_height"),
+            alignment: settings.alignment,
+            base_offset_mm: opo
+                .values
+                .get("base_offset")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                * 1000.0,
+        };
+        let salt = ui.make_persistent_id(("selected wall rows", id));
+        for edit in draw_wall_rows(ui, salt, &rows) {
+            match edit {
+                WallEdit::Style(name) => {
+                    set_wall_style(&mut self.doc, id, &name);
                 }
-            });
-            ui.end_row();
-
-            ui.label("Total thickness");
-            if single {
-                let drag = egui::DragValue::new(&mut thickness)
-                    .speed(1.0)
-                    .range(0.0..=f64::MAX)
-                    .suffix(" mm");
-                thickness_changed = ui
-                    .add(drag)
-                    .on_hover_text("This wall's own layer. The style keeps its own.")
-                    .changed();
-            } else {
-                let hint = match &style {
-                    Some(name) => format!("The layers of the style {name} set it."),
-                    None => "The wall's own layers set it.".to_owned(),
-                };
-                ui.label(format!("{thickness:.0} mm")).on_hover_text(hint);
-            }
-            ui.end_row();
-
-            ui.label("Height");
-            if by_level {
-                ui.label("Set by the level above");
-            } else {
-                let drag = egui::DragValue::new(&mut height)
-                    .speed(10.0)
-                    .range(0.0..=f64::MAX)
-                    .suffix(" mm");
-                height_changed = ui.add(drag).changed();
-            }
-            ui.end_row();
-
-            ui.label("Alignment");
-            ui_kit::dropdown(ui, "selected wall alignment", current.name(), |ui| {
-                for alignment in Alignment::ALL {
-                    if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
-                        alignment_pick = Some(alignment);
-                    }
+                WallEdit::Thickness(mm) => {
+                    set_wall_thickness(&mut self.doc, id, mm);
                 }
-            });
-            ui.end_row();
-
-            ui.label("Base offset");
-            let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
-            offset_changed = ui.add(drag).changed();
-            ui.end_row();
-        });
-
-        if let Some(name) = style_pick {
-            set_wall_style(&mut self.doc, id, &name);
-        }
-        if thickness_changed {
-            set_wall_thickness(&mut self.doc, id, thickness);
-        }
-        if let Some(alignment) = alignment_pick {
-            set_wall_alignment(&mut self.doc, id, alignment);
-        }
-        if height_changed {
-            set_wall_height(&mut self.doc, id, height);
-        }
-        if offset_changed {
-            set_wall_base_offset(&mut self.doc, id, offset);
+                WallEdit::Height(mm) => {
+                    set_wall_height(&mut self.doc, id, mm);
+                }
+                WallEdit::Alignment(alignment) => {
+                    set_wall_alignment(&mut self.doc, id, alignment);
+                }
+                WallEdit::BaseOffset(mm) => {
+                    set_wall_base_offset(&mut self.doc, id, mm);
+                }
+            }
         }
     }
 }
