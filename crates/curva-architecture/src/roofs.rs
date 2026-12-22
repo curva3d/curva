@@ -69,13 +69,12 @@ pub struct Placement {
     pub elevation_offset: Option<f64>,
     /// Whether the roof is load bearing; OPO's default is yes.
     pub load_bearing: bool,
-    /// The ridge's direction, in degrees from the roof's own x axis.
-    pub ridge: Option<f64>,
+    /// A gable's ridge: `x` (along the roof's own x axis), `y`, or `auto` (the longer side).
+    pub ridge: Option<&'static str>,
 }
 
-/// Sets `placement` in `values` for a roof of `form`. The ridge direction only applies to a shed,
-/// which turns to that angle, and to a gable, whose ridge OPO takes along x or y of the roof's own
-/// frame. A gable snaps to whichever of the two is nearer. A hip has no ridge direction.
+/// Sets `placement` in `values` for a roof of `form`. The ridge applies to a gable only; a shed
+/// and a hip have none, so it is left out for them.
 pub fn place(form: &str, values: &mut Values, placement: &Placement) {
     if let Some(height) = placement.ridge_height {
         values.insert("slope_mode".to_owned(), json!("height"));
@@ -90,20 +89,8 @@ pub fn place(form: &str, values: &mut Values, placement: &Placement) {
     if !placement.load_bearing {
         values.insert("load_bearing".to_owned(), json!(false));
     }
-    match (form, placement.ridge) {
-        ("shed", Some(degrees)) => {
-            values.insert("shed_direction".to_owned(), json!(degrees));
-        }
-        ("gable", Some(degrees)) => {
-            let turn = degrees.rem_euclid(180.0);
-            let along = if !(45.0..135.0).contains(&turn) {
-                "x"
-            } else {
-                "y"
-            };
-            values.insert("ridge_along".to_owned(), json!(along));
-        }
-        _ => {}
+    if let Some(along) = placement.ridge.filter(|_| form == "gable") {
+        values.insert("ridge_along".to_owned(), json!(along));
     }
 }
 
@@ -542,5 +529,28 @@ mod tests {
         let a = evaluate(&axis, &[], &values("gable", 30.0), 1000.0).expect("builds");
         let b = evaluate(&quarter, &[], &values("gable", 30.0), 1000.0).expect("builds");
         assert!((number(&a, "slopes_area") - number(&b, "slopes_area")).abs() < 1e-6);
+    }
+
+    /// The lowest point of the solids, in millimetres (the test unit).
+    fn lowest(solids: &[Body]) -> f64 {
+        solids
+            .iter()
+            .flat_map(|body| body.mesh().expect("meshes").positions)
+            .map(|p| p[2])
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    #[test]
+    fn a_roof_on_an_upper_level_is_lifted_once_by_its_elevation_offset() {
+        let outline: Vec<Point> = rectangle_mm([0.0, 0.0], 0.0)
+            .iter()
+            .map(|p| [p[0], p[1], 3000.0])
+            .collect();
+        let plain = solids(&outline, &[], &values("gable", 30.0), 1.0).expect("builds");
+        let mut offset = values("gable", 30.0);
+        offset.insert("elevation_offset".to_owned(), json!(0.5));
+        let lifted = solids(&outline, &[], &offset, 1.0).expect("builds");
+        let rise = lowest(&lifted) - lowest(&plain);
+        assert!((rise - 500.0).abs() < 1.0, "lifted by {rise} mm, not 500");
     }
 }

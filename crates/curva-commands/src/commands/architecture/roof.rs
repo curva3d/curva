@@ -24,6 +24,9 @@ const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const RIDGE: &str = "Ridge";
 
+/// The ridge choices for a gable: the longer side, or along x or y of the roof.
+const RIDGES: [&str; 3] = ["Auto", "Along", "Across"];
+
 /// The alignment choices, with OPO's `reference` name for each.
 const ALIGNMENTS: [(&str, &str); 4] = [
     ("Top", "top"),
@@ -64,7 +67,7 @@ impl Recipe for Roof {
         OptionDef::name(ALIGNMENT, "Top"),
         OptionDef::distance(ELEVATION, 0.0, true),
         OptionDef::toggle(LOAD_BEARING, true),
-        OptionDef::number(RIDGE, 0.0),
+        OptionDef::name(RIDGE, "Auto"),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
@@ -79,6 +82,7 @@ impl Recipe for Roof {
                     .map(|(name, _)| (*name).to_owned())
                     .collect(),
             ),
+            RIDGE => Some(RIDGES.iter().map(|name| (*name).to_owned()).collect()),
             _ => None,
         }
     }
@@ -196,10 +200,19 @@ fn settings(cx: &Context<'_>) -> Values {
             .then(|| reference_of(&cx.name(ALIGNMENT))),
         elevation_offset: cx.typed(ELEVATION).then(|| cx.number(ELEVATION) * metres),
         load_bearing: cx.toggle(LOAD_BEARING),
-        ridge: cx.typed(RIDGE).then(|| cx.number(RIDGE)),
+        ridge: cx.typed(RIDGE).then(|| ridge_of(&cx.name(RIDGE))),
     };
     roofs::place(form, &mut values, &placement);
     values
+}
+
+/// OPO's `ridge_along` for a ridge choice: `Along` is x of the roof, `Across` is y, and `Auto` the longer side.
+fn ridge_of(name: &str) -> &'static str {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "along" => "x",
+        "across" => "y",
+        _ => "auto",
+    }
 }
 
 /// OPO's `reference` for an alignment name; `top` when the name is not one of them.
@@ -426,14 +439,14 @@ mod tests {
     }
 
     #[test]
-    fn a_gable_ridge_snaps_to_the_y_axis_of_the_roof_when_nearer() {
+    fn a_gable_ridge_across_runs_along_the_roofs_y_axis() {
         let mut doc = Document::default();
         run(
             &mut doc,
             &[
                 "roof",
                 "ridge",
-                "80",
+                "Across",
                 "0,0",
                 "6000,0",
                 "6000,4000",
