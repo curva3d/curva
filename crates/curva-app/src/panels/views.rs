@@ -189,6 +189,19 @@ impl Curva {
             // A double-click shows the view and fills the viewport with it (spec §2.2).
             Some((row.name.clone(), true))
         } else if response.clicked() {
+            // A second click on the same row half a second to two seconds after the first renames it
+            // in place, as files do. The view is shown either way.
+            let now = ui.input(|input| input.time);
+            let slow = self
+                .frames
+                .views_ui
+                .last_click
+                .as_ref()
+                .is_some_and(|(name, at)| *name == row.name && (0.5..2.0).contains(&(now - at)));
+            self.frames.views_ui.last_click = Some((row.name.clone(), now));
+            if slow {
+                self.frames.views_ui.renaming = Some((row.name.clone(), row.name.clone()));
+            }
             Some((row.name.clone(), false))
         } else {
             None
@@ -649,4 +662,6 @@ pub(crate) struct ViewsUi {
     renaming: Option<(String, String)>,
     /// The placed view whose delete is waiting for an answer.
     asked_delete: Option<String>,
+    /// The row last clicked, and when, to tell a slow second click (which renames) from a double-click.
+    last_click: Option<(String, f64)>,
 }
