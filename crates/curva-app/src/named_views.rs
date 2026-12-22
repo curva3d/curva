@@ -83,17 +83,6 @@ impl Curva {
         }
     }
 
-    /// The one call the view tabs make to choose what the active viewport shows: a saved view by
-    /// name, or `None` for the model itself. The view's own annotation then shows and new
-    /// annotation joins it (spec `layouts-and-views-panels.md` §2.2a).
-    pub(crate) fn activate_view(&mut self, name: Option<&str>) {
-        match name {
-            Some(name) => self.restore_view(name),
-            None => self.panes[self.active].named = None,
-        }
-        self.sync_active_view();
-    }
-
     /// Tells the document which saved view the active viewport shows, for the annotation added
     /// there. Each pane's drawing follows its own view in `viewports`.
     pub(crate) fn sync_active_view(&mut self) {
