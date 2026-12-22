@@ -149,6 +149,12 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
     let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
     let (pane, object, grip) = (spot.pane, spot.object, spot.key);
+    if ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
+    {
+        *slot = None;
+        return None;
+    }
     if response.drag_started() {
         *slot = Some(Drag::begin(pane, object, grip, value));
     }
