@@ -80,6 +80,12 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        // A chair in plan: the seat square, the back across its far side, and the front edge.
+        "furniture" => {
+            pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
+            pen.line((5.0, 6.0), (17.0, 6.0));
+            pen.line_in((5.0, 18.0), (17.0, 18.0), pen.accent());
+        }
         // An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
         "element" => {
             pen.ellipse((5.0, 3.0, 12.0, 12.0));
