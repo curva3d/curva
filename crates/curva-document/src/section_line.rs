@@ -462,6 +462,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_that_takes_a_section_view_cuts_as_the_section_does() {
+        use crate::clipping::ClipView;
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        let view = doc
+            .section_line(object)
+            .and_then(|l| l.view)
+            .expect("a view");
+        assert!(doc.planes_cutting(ClipView::Viewport(1)).is_empty());
+        doc.pane_takes_view_cut(view, 1);
+        let cuts = doc.planes_cutting(ClipView::Viewport(1));
+        assert_eq!(cuts.len(), 2);
+        assert!(cuts.iter().any(|c| c.cuts([5.0, -1.0, 0.0])));
+    }
+
+    #[test]
     fn a_line_with_no_length_makes_no_frame() {
         assert!(super::section_frame(&[[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]], false).is_none());
     }
