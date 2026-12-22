@@ -12,6 +12,8 @@ pub enum SheetNumberError {
     NoLayout,
     /// Another layout has that number.
     Taken,
+    /// It is a template, which is never numbered.
+    Template,
 }
 
 impl Document {
@@ -31,6 +33,14 @@ impl Document {
     pub fn set_sheet_number(&mut self, layout: u64, number: &str) -> Result<(), SheetNumberError> {
         if !self.state.layouts.iter().any(|l| l.id == layout) {
             return Err(SheetNumberError::NoLayout);
+        }
+        if self
+            .state
+            .layouts
+            .iter()
+            .any(|l| l.id == layout && l.is_template())
+        {
+            return Err(SheetNumberError::Template);
         }
         let number = number.trim();
         if !number.is_empty() {

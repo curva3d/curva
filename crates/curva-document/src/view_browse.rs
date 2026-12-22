@@ -113,6 +113,7 @@ impl Document {
         let needle = text.trim().to_lowercase();
         self.layouts()
             .iter()
+            .filter(|layout| !layout.is_template())
             .filter(|layout| {
                 needle.is_empty()
                     || format!(
