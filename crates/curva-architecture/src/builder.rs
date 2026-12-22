@@ -118,14 +118,6 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
     let mut column_beams = Vec::new();
-<<<<<<< HEAD
-    stale_kinds(doc, stale, &mut walls, &mut floors, &mut column_beams);
-    for id in corner_beams {
-        if !column_beams.contains(&id) {
-            column_beams.push(id);
-        }
-    }
-=======
     let mut roofs = Vec::new();
     stale_kinds(
         doc,
@@ -135,7 +127,11 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         &mut column_beams,
         &mut roofs,
     );
->>>>>>> origin/roofs-style
+    for id in corner_beams {
+        if !column_beams.contains(&id) {
+            column_beams.push(id);
+        }
+    }
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls
