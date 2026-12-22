@@ -52,28 +52,9 @@ impl Curva {
             return;
         };
         let wall_id = *only;
-        let Some(wall) = self.doc.opo_object(wall_id) else {
+        let Some(spot) = wall_spot(&self.doc, wall_id) else {
             return;
         };
-        if wall.opo_type != WALL_TYPE {
-            return;
-        }
-        let tied_to_level = wall.level.is_some();
-        let stored_mm = wall
-            .values
-            .get("unconnected_height")
-            .and_then(serde_json::Value::as_f64)
-            .map_or(3000.0, |metres| metres * 1000.0);
-        let ends = crate::wall_edit::corners(&self.doc, wall_id);
-        let [a, b] = ends.as_slice() else {
-            return;
-        };
-        let (a, b) = (*a, *b);
-        let base_z = a[2];
-        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, base_z];
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let len = dx.hypot(dy);
-
         // Escape ends a height drag and leaves the wall as it was.
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.frames.height_drag = None;
@@ -84,7 +65,7 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, wall_id, ()))
             .cloned();
-        let shown_mm = drag.as_ref().map_or(stored_mm, |d| d.now);
+        let shown_mm = drag.as_ref().map_or(spot.stored_mm, |d| d.now);
 
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
@@ -93,75 +74,72 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         // A wall too small on screen shows neither its dimensions nor its handles.
-        if let (Some(p), Some(q)) = (screen(a), screen(b))
-            && !crate::dimension_layout::shows_handles(p.distance(q))
-        {
+        if wall_too_small(&screen, spot.a, spot.b) {
             return;
         }
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
-
         // While the height is dragged: the new top, as an outline.
         if drag.is_some() {
-            let top_a = screen([a[0], a[1], base_z + shown_mm]);
-            let top_b = screen([b[0], b[1], base_z + shown_mm]);
-            if let (Some(p), Some(q)) = (top_a, top_b) {
-                grips::handle_outline(&painter, p, q);
-            }
+            outline_top(&painter, &screen, spot.a, spot.b, spot.base_z + shown_mm);
         }
-
+        // The flip arrow is found now, while the screen mapping is still held.
+        let flip_at = flip_point(&spot).and_then(|at| screen(at));
         // The height grip, at the top of the wall. Not on a wall whose top a level sets.
-        if !tied_to_level && len > f64::EPSILON {
-            let top = [mid[0], mid[1], base_z + shown_mm];
-            if let (Some(centre), Some(up)) = (
-                screen(top),
-                screen([mid[0], mid[1], base_z + shown_mm + 1000.0]),
-            ) {
-                // A pointer on a snap point takes that point's height, as the scene's own snap does.
-                // Alt turns snapping off.
-                let snap = |cursor: egui::Pos2| -> Option<f64> {
-                    if ui.input(|i| i.modifiers.alt) {
-                        return None;
-                    }
-                    let local = [cursor.x - rect.min.x, cursor.y - rect.min.y].map(f64::from);
-                    let hit = self.outlines.snap(camera, local, size, &self.snaps, None)?;
-                    snapped_height(hit.point, a, b, base_z)
-                };
-                let grip = HeightGrip {
-                    pane,
-                    wall: wall_id,
-                    centre,
-                    per_metre: up - centre,
-                    colour,
-                    stored_mm,
-                    shown_mm,
-                    dragging: drag.is_some(),
-                };
-                height_grip(
-                    ui,
-                    &painter,
-                    &mut self.frames.height_drag,
-                    &mut self.doc,
-                    &grip,
-                    &snap,
-                );
-            }
+        let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm];
+        let above = [top[0], top[1], top[2] + 1000.0];
+        let heights = (!spot.tied && spot.len > f64::EPSILON)
+            .then(|| (screen(top), screen(above)))
+            .and_then(|(centre, up)| Some((centre?, up?)));
+        if let Some((centre, up)) = heights {
+            let grip = HeightGrip {
+                pane,
+                wall: wall_id,
+                centre,
+                per_metre: up - centre,
+                colour,
+                stored_mm: spot.stored_mm,
+                shown_mm,
+                dragging: drag.is_some(),
+            };
+            self.paint_height_grip(ui, &painter, rect, size, &spot, &grip);
         }
+        if let Some(at) = flip_at
+            && flip_handle(ui, &painter, at, wall_id)
+        {
+            flip_wall(&mut self.doc, wall_id);
+        }
+    }
 
-        // The flip arrow, beside the wall on the side its normal points to.
-        if len > f64::EPSILON {
-            let normal = [-dy / len, dx / len];
-            let beside = [
-                mid[0] + normal[0] * FLIP_OFFSET,
-                mid[1] + normal[1] * FLIP_OFFSET,
-                base_z,
-            ];
-            if let Some(at) = screen(beside)
-                && flip_handle(ui, &painter, at, wall_id)
-            {
-                flip_wall(&mut self.doc, wall_id);
+    /// Runs the height grip's drag, with the snap to the wall's own heights.
+    fn paint_height_grip(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        size: [f64; 2],
+        wall: &WallSpot,
+        grip: &HeightGrip,
+    ) {
+        let camera = &self.panes[grip.pane].camera;
+        // A pointer on a snap point takes that point's height, as the scene's own snap does.
+        // Alt turns snapping off.
+        let snap = |cursor: egui::Pos2| -> Option<f64> {
+            if ui.input(|i| i.modifiers.alt) {
+                return None;
             }
-        }
+            let local = [cursor.x - rect.min.x, cursor.y - rect.min.y].map(f64::from);
+            let hit = self.outlines.snap(camera, local, size, &self.snaps, None)?;
+            snapped_height(hit.point, wall.a, wall.b, wall.base_z)
+        };
+        height_grip(
+            ui,
+            painter,
+            &mut self.frames.height_drag,
+            &mut self.doc,
+            grip,
+            &snap,
+        );
     }
 }
 
@@ -491,4 +469,81 @@ fn height_grip(
     if grip.dragging {
         height_label(painter, grip.centre, grip.shown_mm, grip.colour);
     }
+}
+
+/// A wall's plan and height, as the handles read them: its ends, the middle of its base, the
+/// height it stores, and whether a level sets its top.
+struct WallSpot {
+    tied: bool,
+    stored_mm: f64,
+    a: Point,
+    b: Point,
+    base_z: f64,
+    mid: Point,
+    dx: f64,
+    dy: f64,
+    len: f64,
+}
+
+/// The plan and height of a wall, or None for anything but a wall with two ends.
+fn wall_spot(doc: &Document, wall_id: u64) -> Option<WallSpot> {
+    let wall = doc
+        .opo_object(wall_id)
+        .filter(|w| w.opo_type == WALL_TYPE)?;
+    let ends = crate::wall_edit::corners(doc, wall_id);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    let (a, b) = (*a, *b);
+    let base_z = a[2];
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    Some(WallSpot {
+        tied: wall.level.is_some(),
+        stored_mm: wall
+            .values
+            .get("unconnected_height")
+            .and_then(serde_json::Value::as_f64)
+            .map_or(3000.0, |metres| metres * 1000.0),
+        a,
+        b,
+        base_z,
+        mid: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, base_z],
+        dx,
+        dy,
+        len: dx.hypot(dy),
+    })
+}
+
+/// Whether a wall is too small on screen to show its dimensions or its handles.
+fn wall_too_small(screen: &dyn Fn(Point) -> Option<egui::Pos2>, a: Point, b: Point) -> bool {
+    match (screen(a), screen(b)) {
+        (Some(p), Some(q)) => !crate::dimension_layout::shows_handles(p.distance(q)),
+        _ => false,
+    }
+}
+
+/// The new top of a wall while its height is dragged, as an outline.
+fn outline_top(
+    painter: &egui::Painter,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    a: Point,
+    b: Point,
+    top: f64,
+) {
+    if let (Some(p), Some(q)) = (screen([a[0], a[1], top]), screen([b[0], b[1], top])) {
+        grips::handle_outline(painter, p, q);
+    }
+}
+
+/// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
+/// for a wall with no length.
+fn flip_point(spot: &WallSpot) -> Option<Point> {
+    (spot.len > f64::EPSILON).then(|| {
+        let normal = [-spot.dy / spot.len, spot.dx / spot.len];
+        [
+            spot.mid[0] + normal[0] * FLIP_OFFSET,
+            spot.mid[1] + normal[1] * FLIP_OFFSET,
+            spot.base_z,
+        ]
+    })
 }
