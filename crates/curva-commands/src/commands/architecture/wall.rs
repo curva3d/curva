@@ -691,5 +691,8 @@ mod tests {
 
 /// The point steps of the wall command show the wall insert panel while they ask.
 fn with_panel(steps: Vec<StepDef>) -> Vec<StepDef> {
-    steps.into_iter().map(|s| s.panel(crate::Panel::WallInsert)).collect()
+    steps
+        .into_iter()
+        .map(|s| s.panel(crate::Panel::WallInsert))
+        .collect()
 }
