@@ -21,10 +21,10 @@ use std::sync::OnceLock;
 
 pub use curva_document::opo::PATH;
 
-/// The type key of the straight stair.
 /// The notice for a stair made without its plan, which OPO could not give.
 const PLAN_NOT_MADE: &str = "ui.stair_plan_not_made";
 
+/// The type key of the straight stair.
 pub const STRAIGHT: &str = "stair-straight";
 /// The type key of the L-shaped stair, two flights at right angles round a quarter landing.
 pub const L_SHAPED: &str = "stair-l-shaped";
