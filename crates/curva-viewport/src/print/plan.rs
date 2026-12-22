@@ -155,12 +155,12 @@ pub fn placed_sheet_kept(
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
-    phase("parts", &mut clock);
+    phase("parts (ms)", &mut clock);
     let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
     let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
-    phase("fingerprint", &mut clock);
+    phase("fingerprint (ms)", &mut clock);
     let index: std::collections::HashMap<u64, usize> = objects
         .iter()
         .enumerate()
@@ -198,7 +198,8 @@ pub fn placed_sheet_kept(
         .collect();
     #[cfg(test)]
     MADE.with(|made| made.set(made.get() + stale.len()));
-    phase("stale lookup", &mut clock);
+    phase("stale lookup (ms)", &mut clock);
+    record("stale objects (count)", stale.len() as f64);
     if !stale.is_empty() {
         // The stale objects and every object near one of them, made in one run, in sheet order.
         let mut needed = vec![false; objects.len()];
@@ -218,8 +219,13 @@ pub fn placed_sheet_kept(
                 subset.push(parts[i].take());
             }
         }
+        let made_count = subset.len();
         let made = placed_from_parts(subset, compare);
-        phase("sheet run", &mut clock);
+        let sheet_ms = phase("sheet run (ms)", &mut clock);
+        record("objects made (count)", made_count as f64);
+        if made_count > 0 {
+            record("per object (ms)", sheet_ms / made_count as f64);
+        }
         for &i in &stale {
             keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
         }
@@ -236,7 +242,7 @@ pub fn placed_sheet_kept(
                 .and_then(|(_, placed)| placed.clone())
         })
         .collect();
-    phase("output", &mut clock);
+    phase("output (ms)", &mut clock);
     out
 }
 
@@ -258,14 +264,21 @@ pub fn take_phases() -> Vec<(&'static str, f64)> {
 }
 
 /// Records the time since `clock` as the phase `name`, when recording, and restarts `clock`.
-fn phase(name: &'static str, clock: &mut std::time::Instant) {
+fn phase(name: &'static str, clock: &mut std::time::Instant) -> f64 {
     let now = std::time::Instant::now();
+    let ms = now.duration_since(*clock).as_secs_f64() * 1000.0;
+    record(name, ms);
+    *clock = now;
+    ms
+}
+
+/// Records `value` as `name`, when recording.
+fn record(name: &'static str, value: f64) {
     PHASES.with(|phases| {
         if let Some(list) = phases.borrow_mut().as_mut() {
-            list.push((name, now.duration_since(*clock).as_secs_f64() * 1000.0));
+            list.push((name, value));
         }
     });
-    *clock = now;
 }
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`

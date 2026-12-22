@@ -868,7 +868,7 @@ mod tests {
         let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &objects, &keep);
         let kept_ms = started.elapsed().as_secs_f64() * 1000.0;
         for (name, ms) in take_phases() {
-            println!("{label}:   {name} {ms:.1} ms");
+            println!("{label}:   {name}: {ms:.1}");
         }
         record_phases(false);
         for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
