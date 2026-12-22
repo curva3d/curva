@@ -16,6 +16,7 @@ use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
 mod closing;
+mod detail_double;
 mod dimensions;
 mod layouts;
 mod levels;
@@ -35,6 +36,7 @@ mod windows;
 use architecture::*;
 use clipboard::*;
 use closing::*;
+use detail_double::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
@@ -61,6 +63,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "typing" => typing(),
         "move-line" => move_line(),
         "sheet-move" => sheet_move(),
+        "detail-double" => detail_double(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),

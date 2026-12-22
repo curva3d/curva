@@ -449,8 +449,11 @@ impl eframe::App for Curva {
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if let Some(checks) = self.startup.ui_checks.as_mut() {
+            // A check's frames can take seconds in a debug build, far more than egui's 0.3 s
+            // for two clicks to make a double-click, so the checks allow a longer gap.
+            ctx.options_mut(|options| options.input_options.max_double_click_delay = 120.0);
             raw_input.events.extend(checks.due_events());
         }
     }
