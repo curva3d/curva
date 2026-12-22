@@ -288,7 +288,11 @@ impl Curva {
                 .max_rect(place)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
+        // A fixed id: the option buttons beside the field come and go, and an id made from the
+        // widgets before it would change with them, losing the focus and the keys typed straight
+        // after Enter (#810).
         let output = ui_kit::bare_field(&mut self.typed, hint)
+            .id_salt("command line field")
             .event_filter(COMMAND_KEYS)
             .desired_width(place.width())
             .show(&mut inside);
