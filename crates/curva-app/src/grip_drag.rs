@@ -44,6 +44,7 @@ impl<K: Copy + PartialEq> Drag<K> {
 
 /// One grip as it is drawn: its name for the interaction, which object and grip it is, where its
 /// square is, how far 1000 mm moves it on screen, and its colour.
+#[derive(Debug)]
 pub(crate) struct GripSpot<K> {
     pub(crate) name: &'static str,
     pub(crate) pane: usize,

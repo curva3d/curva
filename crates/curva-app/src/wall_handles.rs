@@ -8,6 +8,7 @@
 //! A flip arrow sits beside the wall. A click reverses the wall's path, which lays the build-up
 //! the other way across the drawn line, as one undo step.
 
+use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
