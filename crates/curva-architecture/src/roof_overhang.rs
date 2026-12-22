@@ -1,7 +1,8 @@
-//! A roof's overhang: its outline moved outward, and its eaves lowered by `overhang × tan(slope)`,
-//! so the sloped planes still pass through the drawn outline. A gable's ends move outward and go
-//! no lower. This needs every sloped side to share one slope; otherwise it is refused, because a
-//! single drop cannot keep both slopes through the drawn outline.
+//! A roof's overhang: its outline moved outward in plan, and its whole base lowered by
+//! `overhang × tan(slope)`. With one slope all round every eave goes down by the same amount, so the
+//! planes keep their slope and the ridge stays where it was; only the edges reach further. A gable's
+//! ends move outward with the rest. Sides with different slopes are refused, since one drop could not
+//! keep both slopes.
 
 use crate::roofs::{self, Values, gable_ends};
 use curva_kernel::Point;
@@ -77,22 +78,15 @@ pub fn edge_angles(values: &Values, boundary: &[Point]) -> Result<Vec<f64>, Over
     Ok(angles)
 }
 
-/// The outline of a roof with `overhang` mm of overhang: each side moved outward by `overhang`,
-/// its corners where the moved sides meet, and its height lowered by `overhang × tan(slope)` at
-/// the sloped sides. A gable end (90°) moves outward at the height of its corners, which sit on
-/// the eaves. `angles` is each side's slope, edge 1 first, as [`edge_angles`] gives it.
+/// How far the whole base of a roof comes down for `overhang`: `overhang × tan(slope)`, for the one
+/// slope every sloped side shares. Zero when no side is sloped.
 ///
 /// # Errors
 ///
 /// [`OverhangRefusal::Slopes`] when two sloped sides differ; [`OverhangRefusal::Shape`] when the
-/// outline has fewer than three sides, a side has no length, or the counts disagree.
-pub fn overhang_outline(
-    boundary: &[Point],
-    angles: &[f64],
-    overhang: f64,
-) -> Result<Vec<Point>, OverhangRefusal> {
-    let n = boundary.len();
-    if n < 3 || angles.len() != n || overhang < 0.0 {
+/// overhang is negative.
+pub fn overhang_drop(angles: &[f64], overhang: f64) -> Result<f64, OverhangRefusal> {
+    if overhang < 0.0 {
         return Err(OverhangRefusal::Shape);
     }
     let sloped: Vec<f64> = angles.iter().copied().filter(|a| *a < 90.0).collect();
@@ -102,27 +96,41 @@ pub fn overhang_outline(
     if differ {
         return Err(OverhangRefusal::Slopes);
     }
-    let sides = sides(boundary, angles, overhang)?;
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let prev = &sides[(i + n - 1) % n];
-        let this = &sides[i];
-        let (x, y) = corner(prev, this);
-        let drop = prev.drop.min(this.drop);
-        out.push([x, y, boundary[i][2] + drop]);
-    }
-    Ok(out)
+    Ok(sloped
+        .first()
+        .map_or(0.0, |a| overhang * a.to_radians().tan()))
 }
 
-/// One side of the outline moved out: a point on it, its direction, and its drop in height.
+/// The outline of `boundary` moved outward in plan by `overhang`, each side moved and its corners
+/// where the moved sides meet. The heights are the drawn ones: the drop is applied to the whole
+/// base by the caller (see [`overhang_drop`]).
+///
+/// # Errors
+///
+/// [`OverhangRefusal::Shape`] when the outline has fewer than three sides, a side has no length, or
+/// the overhang is negative.
+pub fn offset_outline(boundary: &[Point], overhang: f64) -> Result<Vec<Point>, OverhangRefusal> {
+    let n = boundary.len();
+    if n < 3 || overhang < 0.0 {
+        return Err(OverhangRefusal::Shape);
+    }
+    let sides = sides(boundary, overhang)?;
+    Ok((0..n)
+        .map(|i| {
+            let (x, y) = corner(&sides[(i + n - 1) % n], &sides[i]);
+            [x, y, boundary[i][2]]
+        })
+        .collect())
+}
+
+/// One side of the outline moved out: a point on it and its direction.
 struct Side {
     base: (f64, f64),
     dir: (f64, f64),
-    drop: f64,
 }
 
-/// The sides of `boundary` moved outward by `overhang`, with their drops.
-fn sides(boundary: &[Point], angles: &[f64], overhang: f64) -> Result<Vec<Side>, OverhangRefusal> {
+/// The sides of `boundary` moved outward by `overhang`.
+fn sides(boundary: &[Point], overhang: f64) -> Result<Vec<Side>, OverhangRefusal> {
     let n = boundary.len();
     let twice_area: f64 = (0..n)
         .map(|i| {
@@ -130,6 +138,7 @@ fn sides(boundary: &[Point], angles: &[f64], overhang: f64) -> Result<Vec<Side>,
             a[0] * b[1] - b[0] * a[1]
         })
         .sum();
+    // Outward for a counter-clockwise outline; the sign turns a clockwise one round.
     let sign = if twice_area >= 0.0 { 1.0 } else { -1.0 };
     let mut sides = Vec::with_capacity(n);
     for i in 0..n {
@@ -139,17 +148,10 @@ fn sides(boundary: &[Point], angles: &[f64], overhang: f64) -> Result<Vec<Side>,
         if length < 1e-9 {
             return Err(OverhangRefusal::Shape);
         }
-        // Outward for a counter-clockwise outline; the sign turns a clockwise one round.
         let (nx, ny) = (sign * dy / length, -sign * dx / length);
-        let drop = if angles[i] >= 90.0 {
-            0.0
-        } else {
-            -overhang * angles[i].to_radians().tan()
-        };
         sides.push(Side {
             base: (a[0] + overhang * nx, a[1] + overhang * ny),
             dir: (dx, dy),
-            drop,
         });
     }
     Ok(sides)
@@ -170,7 +172,7 @@ fn corner(prev: &Side, this: &Side) -> (f64, f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{OverhangRefusal, edge_angles, overhang_outline};
+    use super::{OverhangRefusal, edge_angles, offset_outline, overhang_drop};
     use crate::roofs::values;
     use curva_kernel::Point;
     use serde_json::json;
@@ -188,9 +190,8 @@ mod tests {
     }
 
     #[test]
-    fn a_hip_moves_out_and_its_eaves_drop_by_overhang_times_tan() {
-        let drop = -500.0 * 30f64.to_radians().tan();
-        let out = overhang_outline(&RECT, &[30.0; 4], 500.0).expect("a rectangle");
+    fn a_hip_moves_out_at_the_drawn_height_and_the_base_drops_by_overhang_times_tan() {
+        let out = offset_outline(&RECT, 500.0).expect("a rectangle");
         let corners = [
             [-500.0, -500.0],
             [6500.0, -500.0],
@@ -199,46 +200,55 @@ mod tests {
         ];
         for (p, c) in out.iter().zip(corners) {
             assert!(close(p[0], c[0]) && close(p[1], c[1]), "{p:?} vs {c:?}");
-            assert!(close(p[2], drop), "drop {} vs {drop}", p[2]);
+            assert!(close(p[2], 0.0), "the outline stays flat: {}", p[2]);
         }
+        let drop = overhang_drop(&[30.0; 4], 500.0).expect("one slope");
+        assert!(close(drop, 500.0 * 30f64.to_radians().tan()), "drop {drop}");
     }
 
     #[test]
-    fn a_gable_end_moves_out_without_lowering_its_side() {
+    fn a_gable_end_moves_out_with_the_rest_and_the_drop_is_the_same() {
         // Ridge along x: sides 1 and 3 slope, the gable ends 2 and 4 are at 90°.
         let values = values("gable", 30.0);
         let angles = edge_angles(&values, &RECT).expect("a gable");
         assert_eq!(angles, vec![30.0, 90.0, 30.0, 90.0]);
-        let drop = -500.0 * 30f64.to_radians().tan();
-        let out = overhang_outline(&RECT, &angles, 500.0).expect("a rectangle");
-        // The end at x = 6000 moves to x = 6500; its corners are on the eaves, so they sit at the
-        // eaves' drop, and the end itself is not lowered further.
+        let out = offset_outline(&RECT, 500.0).expect("a rectangle");
         assert!(close(out[1][0], 6500.0) && close(out[2][0], 6500.0));
-        assert!(close(out[1][2], drop) && close(out[2][2], drop));
+        assert_eq!(
+            overhang_drop(&angles, 500.0),
+            overhang_drop(&[30.0; 4], 500.0),
+            "a gable end does not change the drop"
+        );
     }
 
     #[test]
-    fn zero_overhang_leaves_the_outline_as_drawn() {
-        let out = overhang_outline(&RECT, &[30.0; 4], 0.0).expect("a rectangle");
+    fn zero_overhang_leaves_the_outline_and_the_base_as_drawn() {
+        let out = offset_outline(&RECT, 0.0).expect("a rectangle");
         for (p, q) in out.iter().zip(RECT) {
             assert!(close(p[0], q[0]) && close(p[1], q[1]) && close(p[2], q[2]));
         }
+        assert!(close(
+            overhang_drop(&[30.0; 4], 0.0).expect("one slope"),
+            0.0
+        ));
     }
 
     #[test]
-    fn sides_with_different_slopes_are_refused_and_nothing_is_made() {
-        let refused = overhang_outline(&RECT, &[30.0, 45.0, 30.0, 45.0], 500.0);
-        assert_eq!(refused, Err(OverhangRefusal::Slopes));
+    fn sides_with_different_slopes_are_refused() {
+        assert_eq!(
+            overhang_drop(&[30.0, 45.0, 30.0, 45.0], 500.0),
+            Err(OverhangRefusal::Slopes)
+        );
     }
 
     #[test]
-    fn an_edge_list_names_its_own_slopes_and_gable_ends_stay_at_90() {
+    fn an_edge_list_naming_another_slope_is_refused() {
         let mut values = values("hip", 30.0);
         values.insert("edge_slopes".to_owned(), json!([[3, 40.0]]));
         let angles = edge_angles(&values, &RECT).expect("a hip");
         assert_eq!(angles, vec![30.0, 30.0, 40.0, 30.0]);
         assert_eq!(
-            overhang_outline(&RECT, &angles, 500.0),
+            overhang_drop(&angles, 500.0),
             Err(OverhangRefusal::Slopes),
             "a side at another slope is refused"
         );
