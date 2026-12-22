@@ -10,17 +10,19 @@ use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+pub(crate) use crate::ui_kit::{
+    ALIGN_REACH, BOTTOM_HEIGHT, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
+    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, OLD_SIDE_WIDTH, PEEK,
+    SIDE_WIDTH, STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, STYLES_WIDTH,
+    TAB_LENGTH,
+};
+
 mod arrange;
 use arrange::across;
 mod drop;
 pub use drop::*;
 mod widths;
 pub use widths::*;
-
-/// Space between a panel and the window's edge, and between panels: the grid's step.
-pub const GAP: f32 = 24.0;
-/// How near a floating panel's edge must be to another edge to line up with it.
-pub const ALIGN_REACH: f32 = 12.0;
 
 /// The pieces of the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -226,24 +228,6 @@ pub struct Layout {
     pub layer_columns: [f32; 6],
 }
 
-/// The Layers panel's columns as they start, and after Reset layout.
-pub const STANDARD_LAYER_COLUMNS: [f32; 6] = [120.0, 22.0, 26.0, 32.0, 72.0, 64.0];
-
-/// The narrowest each of the Layers panel's columns can be made.
-pub const LEAST_LAYER_COLUMNS: [f32; 6] = [60.0, 20.0, 24.0, 28.0, 56.0, 52.0];
-
-/// The command tabs' height at first: the groups, their tabs and one row of buttons (owner,
-/// 22 November 2026: the bar had a title row and room to spare).
-pub const COMMAND_TABS_HEIGHT: f32 = 92.0;
-/// The command bar's and the assistant panel's height at first: the same, so the two sit level
-/// along the bottom (owner, 22 November 2026).
-pub const BOTTOM_HEIGHT: f32 = 128.0;
-
-/// The status panel's size in the standard arrangement: room for the pointer's place and the
-/// layer on one row and the modelling aids on the next, below its title.
-pub const STATUS_WIDTH: f32 = 385.0;
-pub const STATUS_HEIGHT: f32 = 100.0;
-
 fn standard_layer_columns() -> [f32; 6] {
     STANDARD_LAYER_COLUMNS
 }
@@ -313,9 +297,6 @@ impl Default for Layout {
     }
 }
 
-/// The size a panel brought back without a standard place opens at, as Settings does.
-pub const FLOATING_STANDARD: Vec2 = vec2(560.0, 460.0);
-
 /// Where a panel brought back without a standard place opens, from the window's top left, and
 /// its size: the Style panel as a tall column beside the Layers panel, as in its mock-up; the
 /// others in the middle, as Settings opens.
@@ -329,9 +310,6 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
     let size = FLOATING_STANDARD;
     (window.center() - size / 2.0 - window.min.to_vec2(), size)
 }
-
-/// The widest the command bar is in the standard arrangement.
-pub const COMMAND_WIDTH: f32 = 720.0;
 
 impl Layout {
     /// The place of a panel.
@@ -667,7 +645,6 @@ impl Layout {
     /// floating panel is there, otherwise beside the one it would cover, to its right if that fits
     /// in `window`, else to its left (#482: a panel opened from Settings landed on top of it).
     fn beside_floating(&self, corner: Pos2, size: Vec2, window: Rect) -> Pos2 {
-        const GAP: f32 = 12.0;
         let wanted = Rect::from_min_size(corner, size);
         let covered = self.places.iter().find_map(|place| match place.dock {
             Dock::Floating { x, y } => {
@@ -679,8 +656,8 @@ impl Layout {
         let Some(other) = covered else {
             return corner;
         };
-        let right = other.max.x + GAP;
-        let left = other.min.x - GAP - size.x;
+        let right = other.max.x + FLOATING_GAP;
+        let left = other.min.x - FLOATING_GAP - size.x;
         if right + size.x <= window.width() {
             pos2(right, corner.y)
         } else if left >= 0.0 {

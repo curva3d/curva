@@ -108,22 +108,19 @@ use curva_viewport::{
 };
 use eframe::egui;
 use std::sync::Arc;
+use ui_kit::{
+    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
+    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
+    VIEW_TITLE_HEIGHT,
+};
 
 /// How close to a curve a click must be, in pixels.
 const PICK_REACH: f64 = 6.0;
-/// How far, in points, a left press must travel to draw a selection box and not be a click.
-const BOX_MIN_DRAG: f32 = 6.0;
-const SNAP_MARKER_SIZE: f32 = 10.0;
 /// What Curva puts on the system clipboard when it copies objects, so that the next Ctrl+V
 /// (which the window only reports as a paste of text) is known to be theirs.
 const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)";
-/// How long the pointer rests on a snap point to hold it, or let it go, in seconds.
-const HOLD_AFTER: f64 = 0.5;
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
-/// The band at the top of a viewport that holds its title, in points.
-const TITLE_HEIGHT: f32 = 22.0;
-const PANE_GAP: f32 = 2.0;
 /// Which viewport fills the window when Curva opens.
 const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
 #[cfg(test)]
@@ -131,16 +128,6 @@ const LOG_LINES: usize = 3;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
 /// The height of a panel's title row, holding its name or tabs.
 const TITLE_ROW: f32 = ui_kit::TITLE_ROW;
-/// How near a panel's edge, in points, the pointer turns into a resize arrow.
-const RESIZE_REACH: f32 = 6.0;
-/// Room left around a panel for its shadow, beyond which nothing it holds is drawn.
-const SHADOW_ROOM: f32 = 20.0;
-/// How long a panel takes to slide in or out, in seconds.
-const SLIDE_TIME: f32 = 0.2;
-/// How far the pointer moves, in points, between the points Sketch takes while drawing.
-const SKETCH_STEP: f32 = 4.0;
-/// How long the command bar's opening lines glow, in seconds.
-const NOTICE_GLOW: f32 = 2.0;
 /// Views kept for each viewport's `UndoView`.
 const MOST_VIEWS_KEPT: usize = 50;
 /// How fast Ctrl + right-drag zooms, per pixel dragged.
@@ -505,8 +492,7 @@ impl Curva {
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
         }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);

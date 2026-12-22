@@ -172,7 +172,7 @@ impl Curva {
         let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
         let response = ui_kit::list_row(ui, picked, false, |ui| {
             ui_kit::tight(ui);
-            if ui_kit::tree_arrow(ui, ARROW, ui_kit::ROW, shut, true).clicked() {
+            if ui_kit::tree_arrow(ui, ui_kit::SHEET_ARROW, ui_kit::ROW, shut, true).clicked() {
                 asked = Some(Asked::Fold(name.to_owned()));
             }
             if let Some(done) = self.rename_fields(ui, &row) {
@@ -220,7 +220,7 @@ impl Curva {
             .number()
             .map_or_else(|| (index + 1).to_string(), str::to_owned);
         let indent = if layout.folder().is_some() {
-            ARROW
+            ui_kit::SHEET_ARROW
         } else {
             0.0
         };
@@ -232,7 +232,7 @@ impl Curva {
             ui.add_space(indent);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
-                ui_kit::drag_grip(ui, GRIP, ui_kit::ROW)
+                ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
             })
             .inner
             .on_hover_cursor(egui::CursorIcon::Grab);
@@ -268,7 +268,7 @@ impl Curva {
         let mut fields = Vec::new();
         if matches!(row, Row::Layout(_)) {
             let field = egui::TextEdit::singleline(&mut renaming.number).hint_text(hint);
-            fields.push(ui.add(field.desired_width(NUMBER_WIDTH)));
+            fields.push(ui.add(field.desired_width(ui_kit::SHEET_NUMBER_WIDTH)));
         }
         let room = ui.available_width();
         let field = egui::TextEdit::singleline(&mut renaming.name).desired_width(room);
@@ -433,11 +433,6 @@ impl Curva {
         }
     }
 }
-
-/// Room for a row's arrow, its drag grip, and the number being typed.
-const ARROW: f32 = 14.0;
-const GRIP: f32 = 12.0;
-const NUMBER_WIDTH: f32 = 52.0;
 
 /// A layout's paper in short: `A3`, or its size.
 /// The layouts a row stands for: itself, or a folder's, in the panel's order.

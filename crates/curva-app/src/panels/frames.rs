@@ -61,9 +61,6 @@ pub(crate) struct PanelDrag {
     pub(crate) size: egui::Vec2,
 }
 
-/// The size of the tab at the top centre that turns focus mode on and off.
-const FOCUS_TAB: egui::Vec2 = egui::vec2(44.0, 14.0);
-
 /// A hidden panel's `tab` moved aside if it would lie under the focus tab at the top centre of
 /// `window`, as a wide top panel's does in focus mode (#473), so both can be seen and clicked.
 fn clear_of_focus_tab(tab: egui::Rect, window: egui::Rect) -> egui::Rect {

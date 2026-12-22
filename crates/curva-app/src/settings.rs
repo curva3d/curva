@@ -343,7 +343,7 @@ impl Curva {
                 self.save_layout();
             }
         }
-        ui.add_space(8.0);
+        ui.add_space(ui_kit::ITEM_GAP);
         if ui
             .button(self.text.render(&Message::new("ui.layout.reset")))
             .clicked()

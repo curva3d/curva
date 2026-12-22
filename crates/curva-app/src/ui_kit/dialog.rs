@@ -4,12 +4,8 @@
 //! panel, the contents, then the buttons in a row at the bottom right, the main one marked
 //! in the accent. Escape answers with the last button, which is Cancel or its like.
 
-use super::{CONTROL_PAD, ITEM_GAP, ROW, ROW_GAP, colours};
+use super::{CONTROL_PAD, DIALOG_NARROWEST, DIALOG_WIDEST, ITEM_GAP, ROW, ROW_GAP, colours};
 use eframe::egui;
-
-/// The narrowest and widest a dialog is.
-const NARROWEST: f32 = 320.0;
-const WIDEST: f32 = 440.0;
 
 /// A button in a dialog's row: its words, and whether it is the main answer.
 pub(crate) struct Choice {
@@ -47,8 +43,8 @@ pub(crate) fn dialog(
         .frame(super::panel_frame_for(false))
         .backdrop_color(colours::backdrop())
         .show(ctx, |ui| {
-            ui.set_min_width(NARROWEST);
-            ui.set_max_width(WIDEST);
+            ui.set_min_width(DIALOG_NARROWEST);
+            ui.set_max_width(DIALOG_WIDEST);
             ui.vertical_centered(|ui| {
                 ui.label(
                     egui::RichText::new(title)

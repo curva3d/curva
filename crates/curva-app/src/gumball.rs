@@ -17,9 +17,6 @@ pub(crate) struct GumballState {
     pub(crate) last_click: Option<(Handle, std::time::Instant)>,
 }
 
-/// How soon a second click on the same handle must come to make a double-click.
-const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
-
 /// Whether a click on `handle` at `now` is the second of a double-click after `last`.
 fn is_double(
     last: Option<(Handle, std::time::Instant)>,
@@ -522,7 +519,9 @@ impl Curva {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
-                    let field = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(90.0));
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::VALUE_BOX),
+                    );
                     field.request_focus();
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)

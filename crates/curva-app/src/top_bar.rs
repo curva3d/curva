@@ -27,9 +27,6 @@ pub(crate) struct TopBar {
     pub(crate) wanted_edit: Option<crate::menus::EditAction>,
 }
 
-/// How long the glow and the note show after the path is copied, in seconds.
-const COPIED_FOR: f64 = 1.6;
-
 /// `path` shortened in the middle until `fits` accepts it: the first part and as many of the
 /// last parts as fit, with `…` between (spec `feedback-0.4.2.md` §4).
 pub(crate) fn shortened_path(path: &str, fits: impl Fn(&str) -> bool) -> String {
@@ -162,9 +159,6 @@ fn command_buttons_row(
     chosen
 }
 
-/// How long the tabs and buttons take to fade in when the group changes, in seconds.
-const GROUP_FADE: f64 = 0.18;
-
 /// The group a command tab belongs to.
 pub(crate) fn group_of(tab: usize) -> usize {
     TAB_GROUPS
@@ -180,12 +174,6 @@ pub(crate) const SPECIALIZATIONS: [&str; 4] = [
     "ui.specialization.publisher",
     "ui.specialization.analysis",
 ];
-
-/// The width of the specializations dial in the top bar, in points.
-pub(crate) const DIAL_WIDTH: f32 = 440.0;
-
-/// The height of the top bar, in points.
-pub(crate) const TOP_BAR_HEIGHT: f32 = 36.0;
 
 impl Curva {
     /// The command tabs, as the owner chose (option E, 22 November 2026): the groups (NURBS,
@@ -280,7 +268,7 @@ impl Curva {
                             if let Some(mark) = mark {
                                 ui.add(
                                     egui::Image::new(&mark)
-                                        .fit_to_exact_size(egui::Vec2::splat(18.0)),
+                                        .fit_to_exact_size(egui::Vec2::splat(ui_kit::BRAND_MARK)),
                                 );
                             }
                             ui.label(ui_kit::brand("Curva"));
@@ -292,7 +280,7 @@ impl Curva {
                     // Centre: the specialization dial, centred on the window.
                     let dial = egui::Rect::from_center_size(
                         egui::pos2(rect.center().x, inner.center().y),
-                        egui::vec2(DIAL_WIDTH, 22.0),
+                        egui::vec2(ui_kit::DIAL_WIDTH, ui_kit::DIAL_HEIGHT),
                     );
                     self.specialization_dial(ui, dial);
                     // Right: the file's name over its path, right-aligned.
@@ -507,7 +495,7 @@ mod tests {
         assert!(((left + right) / 2.0 - 500.0).abs() < 1e-4, "centred");
         assert!((segments[1].1 - segments[1].0 - (90.0 + 2.0 * ui_kit::PILL_PAD.x)).abs() < 1e-4);
         assert!(
-            right - left + 2.0 * ui_kit::PILL_INSET < DIAL_WIDTH,
+            right - left + 2.0 * ui_kit::PILL_INSET < ui_kit::DIAL_WIDTH,
             "fits the space the dial had"
         );
     }

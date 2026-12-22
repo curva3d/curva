@@ -3,9 +3,6 @@
 
 use eframe::egui;
 
-/// Rows the list of names shows before it scrolls.
-const MOST_ROWS: f32 = 10.0;
-
 /// Greys in `rest`, the part of a suggested name not yet typed, after the text in `output`.
 pub(crate) fn typed_remainder(ui: &egui::Ui, output: &egui::text_edit::TextEditOutput, rest: &str) {
     ui.painter().text(
@@ -43,7 +40,7 @@ pub(crate) fn suggestions(
                     .fold(0.0, f32::max);
                 ui.set_min_width(widest + 2.0 * ui.spacing().button_padding.x);
                 let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                super::scroll_list(ui, row * MOST_ROWS, |ui| {
+                super::scroll_list(ui, row * super::MOST_SUGGESTIONS, |ui| {
                     for (index, name) in names.iter().enumerate() {
                         let shown = super::list_item(ui, index == highlight, *name);
                         if follow && index == highlight {

@@ -2,7 +2,10 @@
 //! choices, dropdowns, the opener with its chevron, and icon buttons. Stock egui buttons, fields
 //! and sliders are themed by [`super::apply`] and used as they are.
 
-use super::{CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_RADIUS, ROW, colours};
+use super::{
+    CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_INSET, PILL_PAD, PILL_RADIUS, ROW,
+    colours,
+};
 use eframe::egui;
 
 /// A named on/off chip: marked as chosen when on (see [`super::chosen_shape`]), like a control
@@ -133,11 +136,6 @@ fn chosen_label(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, &name));
     response
 }
-
-/// Room either side of a name inside its part of a pill, above and below it, and between the
-/// pill's edge and its parts.
-pub(crate) const PILL_PAD: egui::Vec2 = egui::vec2(12.0, 4.0);
-pub(crate) const PILL_INSET: f32 = 3.0;
 
 /// The left and right edges of each part of a pill, for names `widths` wide, side by side and
 /// centred on `centre`.
