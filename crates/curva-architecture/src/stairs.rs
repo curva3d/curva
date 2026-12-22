@@ -9,9 +9,10 @@
 use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, cached, failed, put_in_place};
 use curva_document::Shape;
+use curva_document::annotation::{Text, TextAlign};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
-use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -375,6 +376,44 @@ pub fn plan_curves(
     Ok(plan)
 }
 
+/// The height on paper of a stair's plan text, in millimetres.
+const PLAN_TEXT_PAPER_MM: f64 = 2.5;
+
+/// The text a stair's plan draws: its UP, at the start of the walkline and 150 mm to its left,
+/// reading along the stair. Curva places it until OPO gives its label, which the plan symbols do
+/// not carry yet (opo-format/opo-rs#200).
+#[must_use]
+pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
+    let (Some(a), Some(b)) = (path.first(), path.get(1)) else {
+        return Vec::new();
+    };
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return Vec::new();
+    }
+    let x = [dx / length, dy / length, 0.0];
+    let y = [-x[1], x[0], 0.0];
+    // 150 mm in the model's units: a model unit is `unit` millimetres.
+    let side = 150.0 / unit;
+    let origin = [a[0] + y[0] * side, a[1] + y[1] * side, a[2]];
+    vec![PlanText {
+        text: Text {
+            content: "UP".to_owned(),
+            origin,
+            x,
+            y,
+            height: PLAN_TEXT_PAPER_MM,
+            font: None,
+            align: TextAlign::default(),
+            style: 0,
+        },
+        role: PlanRole::Symbol,
+        category: "symbol".to_owned(),
+        level: Level::Medium,
+    }]
+}
+
 /// Rebuilds each stair of `ids`, adding its copy to `out`, or its id and the reason to `failed`.
 pub(crate) fn rebuild_each(
     doc: &curva_document::Document,
@@ -412,6 +451,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         opo_type: None,
         plan: Some(PlanData {
             curves: plan_curves(&object.opo_type, path, &object.values, unit)?,
+            texts: plan_texts(path, unit),
             ..PlanData::default()
         }),
     })
