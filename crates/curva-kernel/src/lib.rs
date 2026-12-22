@@ -12,6 +12,8 @@ use solidcore::{Kernel, Point3, Vec3};
 use std::f64::consts::TAU;
 
 mod vectors;
+#[cfg(test)]
+mod fillet_timing;
 #[allow(clippy::wildcard_imports)]
 pub use vectors::*;
 mod engine_curves;
