@@ -21,8 +21,8 @@ All value handles share one look: a grey square that turns accent while you hove
 keep their own shape.
 
 These keys and the shared look are on `check/shared-grips` until it merges. Slab corners and edges
-are the exception: Escape drops the picked corner, and Alt does not turn off their snapping yet.
-
+keep their own drags, with the same keys: Escape during a drag cancels it, and a second Escape drops
+the picked corner.
 ## Walls
 
 - **Corners and edges** (on main): drag a corner to move it, or the middle of an edge to move its two
