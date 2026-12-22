@@ -2,7 +2,7 @@
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
 use crate::{Document, Shape};
-use curva_kernel::{Curve, Point, Similarity};
+use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 /// How an object was made from another.
@@ -14,6 +14,11 @@ pub const OFFSET: &str = "offset";
 pub const MESH_OF: &str = "mesh-of";
 /// The maker of a loft through curves; it takes no options.
 pub const LOFT: &str = "loft";
+/// The maker of a surface or solid spun from a curve about an axis (`RevolveOptions`).
+pub const REVOLVE: &str = "revolve";
+/// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
+/// its curve is closed.
+const FULL_TURN_DEGREES: f64 = 360.0;
 
 /// The version of the record each maker writes now. A record of a later version is kept as it
 /// was read, and is never made or followed.
@@ -48,6 +53,21 @@ pub struct OffsetOptions {
     /// away.
     #[serde(default)]
     pub trim: bool,
+}
+
+/// The options of a revolve: the axis it turns about, from `start` to `end`, the angle it starts
+/// at (`start_angle`, 0 when not asked) and the degrees it turns through (`degrees`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RevolveOptions {
+    /// The start of the axis.
+    pub start: Point,
+    /// The end of the axis.
+    pub end: Point,
+    /// How far round the axis from the curve the turn starts, in degrees.
+    #[serde(default)]
+    pub start_angle: f64,
+    /// How far it turns, in degrees, up to a whole turn.
+    pub degrees: f64,
 }
 
 /// The options of a mesh: how fine, from 0 (coarse) to 1 (fine), as Rhino's slider
@@ -114,6 +134,12 @@ impl Recipe {
         )
     }
 
+    /// A surface or solid spun from the curve `source` about an axis.
+    #[must_use]
+    pub fn revolve(source: u64, options: &RevolveOptions) -> Self {
+        Self::new(REVOLVE, options, vec![LoftInput::Linked(source)])
+    }
+
     /// A loft through `inputs`, in order.
     #[must_use]
     pub fn loft(inputs: Vec<LoftInput>) -> Self {
@@ -157,7 +183,10 @@ impl Recipe {
     /// followed. Any other record is kept as it is.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        matches!(self.maker.as_str(), MIRROR | OFFSET | MESH_OF | LOFT) && self.version <= VERSION
+        matches!(
+            self.maker.as_str(),
+            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE
+        ) && self.version <= VERSION
     }
 
     fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
@@ -184,6 +213,9 @@ impl Recipe {
         }
         match self.maker.as_str() {
             MIRROR | OFFSET => source.curve().is_some(),
+            REVOLVE => source
+                .curve()
+                .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             LOFT => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
@@ -230,6 +262,26 @@ impl Recipe {
                     copy
                 };
                 Some(Shape::Curve(copy))
+            }
+            REVOLVE => {
+                let o: RevolveOptions = self.options_as()?;
+                let curve = source.curve()?;
+                if matches!(curve, Curve::Point { .. }) {
+                    return None;
+                }
+                let axis = sub(o.end, o.start);
+                let turned = match unit(axis) {
+                    Some(a) if o.start_angle != 0.0 => curve.mapped(&Similarity::rotation(
+                        o.start,
+                        a,
+                        o.start_angle.to_radians(),
+                    )),
+                    _ => curve.clone(),
+                };
+                let cap = o.degrees < FULL_TURN_DEGREES && curve.is_closed().unwrap_or(false);
+                let body =
+                    Body::revolved(&[turned], o.start, axis, o.degrees.to_radians(), cap).ok()?;
+                Some(Shape::Body(body))
             }
             MESH_OF => {
                 let options: MeshOptions = self.options_as()?;
@@ -1015,5 +1067,62 @@ mod tests {
             before,
             "the paste does not follow the original"
         );
+    }
+}
+
+#[cfg(test)]
+mod revolve_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_revolve_follows_its_curve_when_the_curve_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+        let options = RevolveOptions {
+            start: [0.0; 3],
+            end: [0.0, 0.0, 1.0],
+            start_angle: 0.0,
+            degrees: 360.0,
+        };
+        let recipe = Recipe::revolve(source, &options);
+        let shape = doc.state().objects[0].shape.clone();
+        let made = recipe.make(&[&shape]).unwrap();
+        let solid = doc.add_shape(made);
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[source], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == solid)
+            .unwrap()
+            .shape
+            .clone();
+        let (low, _) = shape.body().unwrap().bounds().unwrap();
+        assert!(
+            (low[2] - 3.0).abs() < 1e-6,
+            "the surface moved with its curve: {low:?}"
+        );
+    }
+
+    #[test]
+    fn a_revolve_of_a_point_curve_is_not_made() {
+        let recipe = Recipe::revolve(
+            1,
+            &RevolveOptions {
+                start: [0.0; 3],
+                end: [0.0, 0.0, 1.0],
+                start_angle: 0.0,
+                degrees: 360.0,
+            },
+        );
+        let point = Shape::Curve(Curve::Point {
+            at: [1.0, 0.0, 0.0],
+        });
+        assert!(!recipe.takes(&point));
+        assert!(recipe.make(&[&point]).is_none());
     }
 }

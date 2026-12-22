@@ -146,10 +146,16 @@ impl Recipe for Revolve {
             let cap = degrees < FULL_TURN && curve.is_closed().unwrap_or(false);
             let body = Body::revolved(&[curve], start, sub(end, start), degrees.to_radians(), cap)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let options = curva_document::RevolveOptions {
+                start,
+                end,
+                start_angle,
+                degrees,
+            };
             made.derived.push(Derived {
                 shape: Shape::Body(body),
                 from: id,
-                history: None,
+                history: Some(curva_document::Recipe::revolve(id, &options)),
             });
             if cx.toggle(DELETE_INPUT) {
                 made.remove.push(id);
