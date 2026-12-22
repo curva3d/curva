@@ -19,7 +19,7 @@ pub fn pick<'a>(styles: &'a Styles, name: &str) -> Option<&'a Style> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::style::Size;
+    use crate::style::{Content, Size};
     use crate::wall_types::WallLayer;
 
     fn layer(thickness: f64, core: bool) -> WallLayer {
