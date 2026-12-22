@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(window_tags, 1, "the opening's tag names the new kind");
         let planned = doc.state().objects.iter().any(|o| {
             o.user_text
-                .get(opening_drawing::PLAN_KEY)
+                .get(curva_document::opening_drawing::PLAN_KEY)
                 .is_some_and(|r| r.ends_with("\tWindow"))
         });
         assert!(planned, "the plan label record names the new kind");
