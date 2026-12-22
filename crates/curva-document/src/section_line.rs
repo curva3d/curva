@@ -30,6 +30,21 @@ pub struct SectionLine {
     pub placement: Option<Placement>,
 }
 
+/// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
+#[must_use]
+pub fn reference_name(mut n: usize) -> String {
+    let mut letters = Vec::new();
+    loop {
+        letters.push(b'A' + (n % 26) as u8);
+        if n < 26 {
+            break;
+        }
+        n = n / 26 - 1;
+    }
+    letters.reverse();
+    String::from_utf8(letters).unwrap_or_default()
+}
+
 impl Document {
     /// The section line that `object` is, if it is one and still in the model.
     #[must_use]
@@ -68,6 +83,22 @@ impl Document {
         Some(object)
     }
 
+    /// The first reference no section line has yet: A, B, … Z, then AA, AB, and so on. Two
+    /// sections called the same would be wrong on a drawing.
+    #[must_use]
+    pub fn next_section_reference(&self) -> String {
+        (0usize..)
+            .map(reference_name)
+            .find(|name| {
+                !self
+                    .state
+                    .section_lines
+                    .iter()
+                    .any(|line| line.reference.eq_ignore_ascii_case(name))
+            })
+            .unwrap_or_default()
+    }
+
     /// Turns the side a section line looks to. Returns false when `object` is no section line.
     pub fn flip_section_line(&mut self, object: u64) -> bool {
         match self
@@ -78,6 +109,53 @@ impl Document {
         {
             Some(line) => {
                 line.flip = !line.flip;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets the depth of a section line, in model units. Returns false when `object` is no section
+    /// line or the depth is not above zero.
+    pub fn set_section_line_depth(&mut self, object: u64, depth: f64) -> bool {
+        if depth <= 0.0 {
+            return false;
+        }
+        match self
+            .state
+            .section_lines
+            .iter_mut()
+            .find(|line| line.object == object)
+        {
+            Some(line) => {
+                line.depth = depth;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets the reference of a section line. Returns false when `object` is no section line, the
+    /// reference is empty, or another section line already has it.
+    pub fn set_section_line_reference(&mut self, object: u64, reference: &str) -> bool {
+        let reference = reference.trim();
+        if reference.is_empty()
+            || self
+                .state
+                .section_lines
+                .iter()
+                .any(|line| line.object != object && line.reference.eq_ignore_ascii_case(reference))
+        {
+            return false;
+        }
+        match self
+            .state
+            .section_lines
+            .iter_mut()
+            .find(|line| line.object == object)
+        {
+            Some(line) => {
+                line.reference = reference.to_owned();
                 true
             }
             None => false,
@@ -182,6 +260,17 @@ mod tests {
         assert!(doc.section_line(object).expect("the line").flip);
         assert!(doc.undo());
         assert!(!doc.section_line(object).expect("the line").flip);
+    }
+
+    #[test]
+    fn references_run_a_to_z_then_on_and_skip_those_in_use() {
+        assert_eq!(super::reference_name(0), "A");
+        assert_eq!(super::reference_name(25), "Z");
+        assert_eq!(super::reference_name(26), "AA");
+        assert_eq!(super::reference_name(27), "AB");
+        // The line_doc's line takes A, so the next is B.
+        let (doc, _) = line_doc();
+        assert_eq!(doc.next_section_reference(), "B");
     }
 
     #[test]

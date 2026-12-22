@@ -38,7 +38,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         repeatable: true,
         records_undo: true,
         make: || Box::<section_line::SectionLine>::default(),
-        options: section_line::OPTIONS,
+        options: &[],
         recipe: false,
     },
     listed!("Hatch", [], true, true, hatch::Hatch),
