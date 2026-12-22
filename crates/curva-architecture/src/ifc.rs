@@ -173,6 +173,10 @@ fn exported(doc: &Document) -> Exported {
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
+        // What is drawn on a sheet is not part of the building, so it is not exported.
+        if object.space.is_some() {
+            continue;
+        }
         let id = object.id;
         match &object.shape {
             Shape::Opo(o) if o.opo_type == WALL_TYPE => match o.inputs.get(PATH) {
@@ -235,7 +239,7 @@ fn doors_of(
         let Shape::Opo(o) = &object.shape else {
             continue;
         };
-        if !is_opening(&o.opo_type) {
+        if object.space.is_some() || !is_opening(&o.opo_type) {
             continue;
         }
         let id = object.id;
@@ -466,6 +470,24 @@ mod tests {
     use crate::doors::DOOR_TYPE;
     use crate::walls::WallSettings;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
+
+    /// What is drawn on a sheet is not part of the building: it is neither exported nor reported
+    /// as left out.
+    #[test]
+    fn a_sheet_object_is_not_exported_or_reported() {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A3").unwrap();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        doc.add(
+            curva_kernel::Curve::polyline(
+                vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 500.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        assert!(exported(&doc).left_out.is_empty());
+    }
 
     /// Each wall names its library type when it has that type's layers, the default wall type
     /// when it has no layers, and its own type when its layers were changed by hand. The file
