@@ -350,6 +350,7 @@ prompt.arraypolar.fill = Angle to fill, Enter for 360
 prompt.arraypolar.step = Step angle, Enter to go round evenly
 prompt.option.zoffset = Z axis offset distance
 error.bad_items = The number of items must be a whole number of at least 2.
+error.bad_spacing = The spacing must be a positive number.
 error.bad_fill = The angle to fill must be between -360 and 360, and not 0.
 done.select = Selected {0} objects.
 prompt.hide.objects = Select objects to hide, then press Enter
@@ -451,6 +452,7 @@ done.divide.split = Split into {0} curves.
 error.bad_segments = The number of segments must be a whole number of at least 1.
 prompt.arraycrv.objects = Select objects to array, then press Enter
 prompt.arraycrv.path = Select the path curve
+prompt.arraycrv.items = Number of items, or Distance and then the spacing along the path
 prompt.orient.objects = Select objects to orient, then press Enter
 prompt.orient.ref1 = First reference point (Copy={0}  Scale={1})
 prompt.orient.ref2 = Second reference point
