@@ -496,6 +496,57 @@ mod tests {
     }
 
     #[test]
+    fn choosing_a_style_clears_the_size_typed_before() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+        run(
+            &mut doc,
+            &[
+                "column", "style", "Concrete", "size", "Small", "style", "Concrete", "0,0",
+            ],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns.len(), 1);
+        let style_ref = columns[0].style.as_ref().expect("styled");
+        assert_eq!(style_ref.name, "Concrete");
+        assert_eq!(
+            style_ref.size, None,
+            "the typed size is cleared by the style"
+        );
+    }
+
+    #[test]
+    fn a_size_typed_after_a_style_wins_again() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+        run(
+            &mut doc,
+            &[
+                "column", "style", "Concrete", "size", "Small", "style", "Concrete", "size",
+                "Small", "0,0",
+            ],
+        );
+        let columns = members(&doc, "IfcColumn");
+        let style_ref = columns[0].style.as_ref().expect("styled");
+        assert_eq!(style_ref.size.as_deref(), Some("Small"));
+    }
+
+    /// Precedence: a typed width beats the style's named size, which beats the default.
+    #[test]
+    fn a_typed_width_beats_the_styles_named_size() {
+        let mut doc = Document::default();
+        assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+        run(
+            &mut doc,
+            &[
+                "column", "style", "Concrete", "size", "Small", "width", "250", "0,0",
+            ],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["width"], 0.25);
+    }
+
+    #[test]
     fn a_beam_on_a_style_without_that_size_keeps_its_own_numbers() {
         let mut doc = Document::default();
         assert!(doc.add_object_style(style("beam", "Steel", "Small", 250.0)));
