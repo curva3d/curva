@@ -19,6 +19,7 @@ mod closing;
 mod command_line;
 mod corner;
 mod dimensions;
+mod folding;
 mod layers;
 mod layouts;
 mod levels;
@@ -63,6 +64,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "typing" => typing(),
         "corner" => corner::corner(),
         "open-views" => open_views::open_views(),
+        "folding" => folding::folding(),
         "layers" => layers::layers(),
         "properties" => properties::properties(),
         "side-by-side" => side_by_side::side_by_side(),
@@ -95,7 +97,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
             ));
         }
     })

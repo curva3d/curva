@@ -5,7 +5,7 @@ use super::{CHIP_RADIUS, CONTROL_RADIUS, MARK, colours};
 use eframe::egui;
 
 /// A V pointing along `towards` (a unit direction on screen), centred on `centre`, as the hide
-/// control, the focus tab and the view picker draw it.
+/// control and the view picker draw it.
 pub(crate) fn chevron(
     painter: &egui::Painter,
     centre: egui::Pos2,
@@ -44,8 +44,6 @@ pub(crate) fn page_on_desk(
 
 /// The way down, for a chevron that opens a list.
 pub(crate) const DOWN: egui::Vec2 = egui::Vec2::DOWN;
-/// The way up.
-pub(crate) const UP: egui::Vec2 = egui::Vec2::UP;
 /// Towards the left, for a chevron that goes back.
 pub(crate) const LEFT: egui::Vec2 = egui::Vec2::LEFT;
 /// Towards the right, for a chevron that goes on.

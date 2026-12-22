@@ -211,8 +211,9 @@ pub(crate) const STRIP: f32 = 22.0;
 pub(crate) const PEEK: f32 = 48.0;
 /// The length of a hidden panel's edge tab along its edge, at most.
 pub(crate) const TAB_LENGTH: f32 = 140.0;
-/// The size of the tab at the top centre that turns focus mode on and off.
-pub(crate) const FOCUS_TAB: egui::Vec2 = egui::vec2(44.0, 14.0);
+/// The strip of icons a folded side leaves: how wide it is and how big its round buttons are.
+pub(crate) const SIDE_STRIP: f32 = 44.0;
+pub(crate) const ROUND_BUTTON: f32 = 32.0;
 /// Room kept at each end of a title row for the hide and close buttons, so the tabs stay centred
 /// and never run under them.
 pub(crate) const TITLE_BUTTONS_ROOM: f32 = 48.0;

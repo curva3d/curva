@@ -24,7 +24,9 @@ mod columns;
 use arrange::across;
 pub use columns::{Column, Columns};
 mod drop;
+mod folding;
 pub use drop::*;
+pub use folding::Folds;
 mod widths;
 pub use widths::*;
 
@@ -212,6 +214,9 @@ pub struct Layout {
     /// The Layers panel's columns: how wide each is and which are shown.
     #[serde(default)]
     pub layer_table: Columns,
+    /// Which sides are folded to a strip of icons.
+    #[serde(default)]
+    pub folds: Folds,
     /// Whether the command line is folded to the one row being typed in.
     #[serde(default)]
     pub command_folded: bool,
@@ -277,6 +282,7 @@ impl Default for Layout {
                 .map(|panel| panel.piece)
                 .collect(),
             layer_table: Columns::default(),
+            folds: Folds::default(),
             command_folded: false,
             command_lines: PAST_LINES,
         }
@@ -399,9 +405,10 @@ impl Layout {
             hidden: false,
             ..old
         });
+        // Where it lands is in sight, so a folded side opens.
         Self {
             places,
-            ..self.clone()
+            ..self.with_folded(dock, false)
         }
     }
 
@@ -583,7 +590,7 @@ impl Layout {
     pub fn is_in_view(&self, piece: Piece) -> bool {
         self.places
             .iter()
-            .any(|p| p.showing() == piece && !p.hidden)
+            .any(|p| p.showing() == piece && !p.hidden && !self.is_tucked(p))
     }
 
     /// The arrangement with a closed `piece` brought back: to its standard place if it has one,

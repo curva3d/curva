@@ -64,6 +64,7 @@ impl Layout {
         super::Layout {
             places,
             closed: Vec::new(),
+            folds: super::Folds::default(),
             command_folded: false,
             command_lines: super::PAST_LINES,
             layer_table: super::Columns::default(),
@@ -73,6 +74,19 @@ impl Layout {
 }
 
 impl super::Layout {
+    /// A panel at a side was hidden alone, leaving a tab at the edge; now its side folds.
+    fn fold_hidden_sides(&mut self) {
+        for side in [Dock::Left, Dock::Right] {
+            let mut hidden = false;
+            for place in self.places.iter_mut().filter(|p| p.dock == side) {
+                hidden |= std::mem::take(&mut place.hidden);
+            }
+            if hidden {
+                *self = self.with_folded(side, true);
+            }
+        }
+    }
+
     /// The arrangement with any piece it lacks (a piece newer than the file) given its standard
     /// place, or closed if it starts closed, as Settings does.
     #[must_use]
@@ -91,6 +105,7 @@ impl super::Layout {
             self.closed.insert(0, Piece::Agent);
         }
         self.close_unmoved_display();
+        self.fold_hidden_sides();
         for piece in Piece::ALL {
             let has = self.places.iter().any(|p| p.pieces.contains(&piece))
                 || self.closed.contains(&piece);

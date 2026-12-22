@@ -139,8 +139,8 @@ impl Curva {
         }
         ui.separator();
         let focus = self.text.render(&Message::new("ui.menu.focus"));
-        if ui_kit::menu_item(ui, true, focus, None).clicked() {
-            self.toggle_focus();
+        if ui_kit::menu_item(ui, true, focus, Some("F12")).clicked() {
+            self.toggle_panels();
             ui.close();
         }
         let items: [(&str, &str, Option<&str>, bool); 1] =

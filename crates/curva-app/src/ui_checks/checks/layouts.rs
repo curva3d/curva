@@ -96,7 +96,7 @@ pub(super) fn layouts_folded(
         .panel_of(layout::Piece::Layouts)
         .and_then(|panel| c.layout.place(panel));
     let placed = place.is_some();
-    let hidden = place.is_some_and(|place| place.hidden);
+    let hidden = place.is_some_and(|place| c.layout.is_tucked(place));
     verdict(
         hidden,
         format!(

@@ -43,7 +43,9 @@ fn title_tab(
         };
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let in_row = pointer.is_some_and(|at| row.expand2(egui::vec2(0.0, 10.0)).contains(at));
-        if response.clicked() {
+        if response.double_clicked() {
+            event = Some(PanelEvent::Hide);
+        } else if response.clicked() {
             event = Some(PanelEvent::TabChosen(index));
         } else if response.dragged()
             && !in_row
@@ -208,6 +210,9 @@ impl Curva {
                 egui::Sense::click_and_drag(),
             )
             .on_hover_cursor(egui::CursorIcon::Grab);
+        if grip.double_clicked() && !bare {
+            event = Some(PanelEvent::Hide);
+        }
         if grip.drag_started()
             && let Some(at) = grip.interact_pointer_pos()
         {
@@ -244,13 +249,17 @@ impl Curva {
         rect: egui::Rect,
     ) -> Option<PanelEvent> {
         let mut event = None;
-        let edge = self.layout.edge_of(place.id(), rect, self.window_rect);
+        let window = self.window_rect;
+        let side = self.layout.tucks_to(place.id(), rect, window);
+        let edge = self.layout.edge_of(place.id(), rect, window);
         let (hide_at, close_at) = title_button_centres(row);
         let close =
             egui::Rect::from_center_size(close_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
         let hide =
             egui::Rect::from_center_size(hide_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
         let towards = match edge {
+            _ if side == Some(layout::Dock::Left) => egui::vec2(-1.0, 0.0),
+            _ if side == Some(layout::Dock::Right) => egui::vec2(1.0, 0.0),
             layout::Edge::Top => egui::vec2(0.0, -1.0),
             layout::Edge::Bottom => egui::vec2(0.0, 1.0),
             layout::Edge::Left => egui::vec2(-1.0, 0.0),
@@ -261,10 +270,15 @@ impl Curva {
             .ctx()
             .pointer_hover_pos()
             .is_some_and(|at| rect.contains(at));
-        let hint = self.about("ui.panel.hide");
+        let hint = self.about(if side.is_some() {
+            "ui.panel.fold"
+        } else {
+            "ui.panel.hide"
+        });
         let hidden = ui_kit::mark_button(ui, hide, "hide", hint, near, |painter, at, stroke| {
             ui_kit::chevron(painter, at, towards, stroke);
         });
+        ui_checks::note_spot(ui.ctx(), ("fold", place.showing().name_key()), hide);
         if hidden.clicked() {
             event = Some(PanelEvent::Hide);
         }

@@ -1,7 +1,7 @@
 //! The parts of a panel's own chrome: the title chip, title tabs, the strip a hidden panel
-//! leaves at its edge, and the focus tab. The panel code decides what they do; these draw them.
+//! leaves at its edge. The panel code decides what they do; these draw them.
 
-use super::{CONTROL_RADIUS, MARK, colours};
+use super::{CONTROL_RADIUS, colours};
 use eframe::egui;
 
 /// A panel's title or one of its tabs: `galley` at `tab`, middle of `row` height, marked as
@@ -79,31 +79,6 @@ pub(crate) fn edge_strip(
     };
     ui.painter()
         .add(egui::epaint::TextShape::new(position, galley, colours::quiet()).with_angle(angle));
-}
-
-/// The tab hanging from the top of the window at `rect` that hides and brings back the panels:
-/// a chevron pointing down when `down`, else up.
-pub(crate) fn hanging_tab(ui: &egui::Ui, rect: egui::Rect, hovered: bool, down: bool) {
-    let fill = if hovered {
-        colours::edge()
-    } else {
-        colours::panel()
-    };
-    let round = CONTROL_RADIUS + 1;
-    let radius = egui::CornerRadius {
-        nw: 0,
-        ne: 0,
-        sw: round,
-        se: round,
-    };
-    ui.painter().rect_filled(rect, radius, fill);
-    let towards = if down { super::DOWN } else { super::UP };
-    super::chevron(
-        ui.painter(),
-        rect.center(),
-        towards,
-        colours::mark(MARK, false),
-    );
 }
 
 /// A filled tile `size` big with a drawing above its name, marked as chosen when `chosen`: one

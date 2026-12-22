@@ -1,6 +1,7 @@
 //! Laying the panels out in the window: along each edge in rows, then the floating ones.
 
 use super::*;
+use crate::ui_kit::SIDE_STRIP;
 
 /// Whether a dock runs along the top or bottom.
 pub(super) fn across(dock: Dock) -> bool {
@@ -13,22 +14,26 @@ impl Layout {
     /// leaves its space to the viewports.
     #[must_use]
     pub fn arrange(&self, window: Rect) -> (Vec<(PanelId, Rect)>, Rect) {
-        let (all, _) = self.arrange_these(window, |_| true);
-        let (shown, free) = self.arrange_these(window, |place| !place.hidden);
+        // Where each would be with everything showing, which the ones away slide from.
+        let (all, _) = self.arrange_these(window, false, |_| true);
+        let away = |place: &Place| place.hidden || self.is_tucked(place);
+        let (shown, free) = self.arrange_these(window, true, |place| !away(place));
         let placed = self
             .places
             .iter()
             .filter_map(|place| {
-                let from = if place.hidden { &all } else { &shown };
+                let from = if away(place) { &all } else { &shown };
                 from.iter().find(|(p, _)| *p == place.id()).copied()
             })
             .collect();
         (placed, free)
     }
 
+    /// Lays out the panels that `counts`, beside the strips of the folded sides when `folds`.
     fn arrange_these(
         &self,
         window: Rect,
+        folds: bool,
         counts: impl Fn(&Place) -> bool,
     ) -> (Vec<(PanelId, Rect)>, Rect) {
         let inner = window.shrink(GAP);
@@ -37,6 +42,12 @@ impl Layout {
         let mut placed = Vec::new();
         // Top and bottom first, so side panels fit between them.
         for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+            if folds && self.is_folded(dock) {
+                match dock {
+                    Dock::Left => free.min.x += SIDE_STRIP + GAP,
+                    _ => free.max.x -= SIDE_STRIP + GAP,
+                }
+            }
             let mut on_edge: Vec<&Place> = self
                 .places
                 .iter()

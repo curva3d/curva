@@ -351,7 +351,8 @@ impl Curva {
             self.layout = self
                 .layout
                 .with_active(panel, index)
-                .with_hidden(panel, false);
+                .with_hidden(panel, false)
+                .with_opened(piece);
         }
         self.save_layout();
     }

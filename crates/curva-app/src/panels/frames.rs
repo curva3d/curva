@@ -6,8 +6,9 @@ use crate::*;
 /// The panels' focus, sliding and dragging.
 #[derive(Default)]
 pub(crate) struct Frames {
-    /// Focus mode: the panels slid out of view.
-    pub(crate) focus: bool,
+    /// Whether the panels are out of the way (F12), all but the command line, the drawing aids and
+    /// the corner.
+    pub(crate) bare: bool,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
     /// The command whose settings Properties shows.
@@ -20,8 +21,6 @@ pub(crate) struct Frames {
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
-    /// In focus mode, the one panel brought back out by clicking its strip.
-    pub(crate) revealed: Option<layout::PanelId>,
     /// Where each panel was last drawn, for hovering over a hidden one.
     pub(crate) drawn_panels: Vec<(layout::PanelId, egui::Rect)>,
     /// A panel being moved by its grip.
@@ -36,7 +35,7 @@ pub(crate) struct Frames {
 /// What happened to a panel this frame.
 pub(crate) enum PanelEvent {
     Nothing,
-    /// A hidden panel's strip was clicked, in focus mode.
+    /// A hidden panel's tab at the window's edge was clicked.
     StripClicked,
     /// Its title began to be dragged, held this far from its corner: one tab's piece, or the
     /// whole panel.
@@ -69,28 +68,13 @@ pub(crate) struct PanelDrag {
     pub(crate) size: egui::Vec2,
 }
 
-/// A hidden panel's `tab` moved aside if it would lie under the focus tab at the top centre of
-/// `window`, as a wide top panel's does in focus mode (#473), so both can be seen and clicked.
-fn clear_of_focus_tab(tab: egui::Rect, window: egui::Rect) -> egui::Rect {
-    let focus = egui::Rect::from_min_size(
-        egui::pos2(window.center().x - FOCUS_TAB.x / 2.0, window.min.y),
-        FOCUS_TAB,
-    )
-    .expand2(egui::vec2(4.0, 0.0));
-    if tab.intersects(focus) {
-        tab.translate(egui::vec2(focus.max.x - tab.min.x, 0.0))
-    } else {
-        tab
-    }
-}
-
 /// What every panel drawn in one frame shares: the window below the top bar, whether a command
 /// is being typed, the pointer, whether the mouse button is up, the panel a dragged one would
 /// merge into, and the rectangles of the panels not being dragged.
 struct PanelPass<'a> {
     window: egui::Rect,
-    /// The window hidden panels slide to the edges of: the whole window in focus mode, where the
-    /// top bar has slid away too, else the window below the top bar (#473).
+    /// The window hidden panels slide to the edges of: the whole window while F12 has hidden them,
+    /// where the top bar has slid away too, else the window below the top bar (#473).
     edges: egui::Rect,
     typing: bool,
     pointer: Option<egui::Pos2>,
@@ -153,8 +137,7 @@ impl Curva {
         }
     }
 
-    /// Lays out and draws the panels, sliding hidden ones to their edges (all of them in focus
-    /// mode). Returns the area left for the viewports, and how far they may reach to be seen
+    /// Lays out and draws the panels, sliding hidden ones to their edges. Returns the area left for the viewports, and how far they may reach to be seen
     /// through glass panels.
     pub(crate) fn panels(
         &mut self,
@@ -162,7 +145,7 @@ impl Curva {
         window: egui::Rect,
     ) -> (egui::Rect, egui::Rect) {
         if ctx.input(|input| input.key_pressed(egui::Key::F12)) {
-            self.toggle_focus();
+            self.toggle_panels();
         }
         self.history_keys(ctx);
         self.window_rect = window;
@@ -174,7 +157,13 @@ impl Curva {
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);
         }
-        let (placed, free) = self.layout.arrange(window);
+        let bare = self.frames.bare;
+        let arranged = bare.then(|| self.layout.bare());
+        let arranged = arranged.as_ref().unwrap_or(&self.layout);
+        let (placed, mut free) = arranged.arrange(window);
+        if bare {
+            free.min.y = full_window.min.y + layout::GAP;
+        }
         // While a panel is dragged over another, that one lights up to show they would merge.
         let merge_into = self.frames.panel_drag.and_then(|drag| {
             let at = ctx.pointer_latest_pos()?;
@@ -187,11 +176,7 @@ impl Curva {
         let floating = settle_obstacles(&placed, self.frames.panel_drag);
         let pass = PanelPass {
             window,
-            edges: if self.frames.focus {
-                full_window
-            } else {
-                window
-            },
+            edges: if bare { full_window } else { window },
             // Typing brings the command line's panel out until the command ends.
             typing: !self.typed.is_empty() || self.processor.is_running(),
             pointer: ctx.pointer_hover_pos(),
@@ -208,13 +193,9 @@ impl Curva {
         if pass.released && self.frames.resize_from.take().is_some() {
             self.save_layout();
         }
-        self.focus_tab(ctx, full_window);
-        self.open_views_row(ctx, free, full_window);
-        // In focus mode the viewports take the window, short of the tabs left at its edges.
-        if self.frames.focus {
-            let shrunk = full_window.shrink(layout::STRIP);
-            return (shrunk, shrunk);
-        }
+        self.side_strips(ctx, window, bare);
+        self.show_panels_button(ctx, full_window);
+        self.open_views_row(ctx, free);
         // What a view frames stays clear of the open views' tabs too.
         let tabs = ui_kit::VIEW_TABS_HEIGHT + ui_kit::VIEW_TABS_GAP;
         let free = free.with_max_y((free.max.y - tabs).max(free.min.y));
@@ -229,7 +210,7 @@ impl Curva {
         self.save_layout();
     }
 
-    /// The top bar, fixed along the top and sliding up out of view in focus mode; returns the
+    /// The top bar, fixed along the top and sliding up out of view while the panels are hidden; returns the
     /// window below it, where the other panels are laid out.
     fn top_bar_slot(&mut self, ctx: &egui::Context, window: egui::Rect) -> egui::Rect {
         let bar = egui::Rect::from_min_size(
@@ -239,8 +220,8 @@ impl Curva {
         let lift = ui_kit::glide(
             ctx,
             egui::Id::NULL.with("top bar slide"),
-            if self.frames.focus {
-                bar.max.y - window.min.y
+            if self.frames.bare {
+                bar.max.y - window.min.y + SHADOW_ROOM
             } else {
                 0.0
             },
@@ -263,14 +244,20 @@ impl Curva {
         let Some(place) = self.layout.place(panel).cloned() else {
             return;
         };
-        let shown = (!self.frames.focus && !place.hidden)
-            || self.frames.revealed == Some(panel)
+        let bare = self.frames.bare;
+        let away = if bare {
+            self.layout.bare().place(panel).is_none_or(|p| p.hidden)
+        } else {
+            place.hidden || self.layout.is_tucked(&place)
+        };
+        let shown = !away
             || (place.pieces.contains(&layout::Piece::Command) && pass.typing && !place.hidden);
+        // Behind an icon, or hidden with all the others, it leaves no tab at the edge.
+        let has_tab = !shown && place.hidden && !bare;
         let edge = self.layout.edge_of(panel, rect, window);
         let (tab, upright) = layout::edge_tab(rect, edge, pass.edges);
-        let tab = clear_of_focus_tab(tab, pass.edges);
         let hovered = pass.pointer.is_some_and(|at| {
-            tab.contains(at)
+            (has_tab && tab.contains(at))
                 || self
                     .frames
                     .drawn_panels
@@ -280,7 +267,11 @@ impl Curva {
         let target = if shown {
             rect
         } else {
-            let visible = if hovered { layout::PEEK } else { 0.0 };
+            let visible = if hovered && has_tab {
+                layout::PEEK
+            } else {
+                0.0
+            };
             layout::slid(rect, edge, pass.edges, visible)
         };
         // It follows the pointer at once, and finds its place gently when let go.
@@ -295,7 +286,7 @@ impl Curva {
             self.frames.drawn_panels.push((panel, drawn));
         }
         let mut events = Vec::new();
-        if !shown {
+        if has_tab {
             events.push(self.edge_tab(ctx, &place, tab, upright));
         }
         if shown || hovered || drawn != target {
@@ -385,12 +376,8 @@ impl Curva {
         match event {
             PanelEvent::Nothing => {}
             PanelEvent::StripClicked => {
-                if place.hidden {
-                    self.layout = self.layout.with_hidden(panel, false);
-                    self.save_layout();
-                } else {
-                    self.frames.revealed = Some(panel);
-                }
+                self.layout = self.layout.with_hidden(panel, false);
+                self.save_layout();
             }
             PanelEvent::DragStarted(grab, piece) => {
                 self.frames.panel_drag = Some(PanelDrag {
@@ -415,12 +402,11 @@ impl Curva {
                 self.reset_layout();
             }
             PanelEvent::Hide => {
-                if self.frames.revealed == Some(panel) {
-                    self.frames.revealed = None;
-                } else {
-                    self.layout = self.layout.with_hidden(panel, true);
-                    self.save_layout();
-                }
+                self.layout = match self.layout.tucks_to(panel, drawn, window) {
+                    Some(side) => self.layout.tucked(panel, side),
+                    None => self.layout.with_hidden(panel, true),
+                };
+                self.save_layout();
             }
             PanelEvent::TabMoved(from, to) => {
                 self.layout = self.layout.reordered(panel, from, to);
@@ -555,37 +541,9 @@ impl Curva {
         event
     }
 
-    /// Hides every panel, or brings them all back.
-    pub(crate) fn toggle_focus(&mut self) {
-        self.frames.focus = !self.frames.focus;
-        self.frames.revealed = None;
-    }
-
-    /// The small tab with an arrow at the top centre that turns focus mode on and off. With one
-    /// panel brought out of focus mode, it hides that panel again.
-    pub(crate) fn focus_tab(&mut self, ctx: &egui::Context, window: egui::Rect) {
-        let size = FOCUS_TAB;
-        let corner = egui::pos2(window.center().x - size.x / 2.0, window.min.y);
-        egui::Area::new(egui::Id::NULL.with("focus tab"))
-            .fixed_pos(corner)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-                // A V while the panels are hidden, to bring them down; turned over to hide them.
-                ui_kit::hanging_tab(ui, rect, response.hovered(), self.frames.focus);
-                let tip_text = if self.frames.focus {
-                    "ui.focus.off"
-                } else {
-                    "ui.focus.on"
-                };
-                if ui_kit::described(response, || self.about(tip_text)).clicked() {
-                    if self.frames.revealed.is_some() {
-                        self.frames.revealed = None;
-                    } else {
-                        self.toggle_focus();
-                    }
-                }
-            });
+    /// Hides the panels, or brings back those that were showing.
+    pub(crate) fn toggle_panels(&mut self) {
+        self.frames.bare = !self.frames.bare;
     }
 
     /// Keeps the panel arrangement for the next session. Losing it only loses the arrangement.
@@ -640,9 +598,7 @@ fn settle_obstacles(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        FOCUS_TAB, PanelDrag, clear_of_focus_tab, closes_without_asking, settle_obstacles,
-    };
+    use super::{PanelDrag, closes_without_asking, settle_obstacles};
     use crate::layout::Piece;
     use crate::{egui, layout};
 
@@ -658,29 +614,16 @@ mod tests {
         assert!(!closes_without_asking(&[]));
     }
 
-    /// In focus mode a panel at the top, as the Operations bar is, slides to the top of the whole
-    /// window, as the others slide to theirs, and its tab there moves aside from the focus tab at
-    /// the top centre instead of lying under it (#473).
+    /// While F12 hides the panels, one at the top slides to the top of the whole window, as the
+    /// others slide to theirs, and not to where the top bar was (#473).
     #[test]
-    fn a_top_panel_in_focus_mode_goes_to_the_window_edge_beside_the_focus_tab() {
+    fn a_top_panel_hidden_with_the_others_goes_to_the_window_edge() {
         let full = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0));
         let bar = egui::Rect::from_min_max(egui::pos2(24.0, 90.0), egui::pos2(1576.0, 170.0));
         let hidden = layout::slid(bar, layout::Edge::Top, full, 0.0);
         assert!(hidden.max.y <= full.min.y + 0.5, "{hidden:?}");
         let (tab, _) = layout::edge_tab(bar, layout::Edge::Top, full);
         assert_eq!(tab.min.y, full.min.y);
-        let moved = clear_of_focus_tab(tab, full);
-        let focus = egui::Rect::from_center_size(
-            egui::pos2(full.center().x, full.min.y + FOCUS_TAB.y / 2.0),
-            FOCUS_TAB,
-        );
-        assert!(
-            !moved.intersects(focus) && moved.min.y == tab.min.y,
-            "{moved:?}"
-        );
-        // A tab away from the centre stays where it is.
-        let side = egui::Rect::from_min_size(egui::pos2(100.0, 0.0), egui::vec2(140.0, 22.0));
-        assert_eq!(clear_of_focus_tab(side, full), side);
     }
 
     #[test]
