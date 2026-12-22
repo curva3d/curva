@@ -90,7 +90,7 @@ impl Recipe for WallJoin {
             let Some(item) = cx.doc.opo_object(opening) else {
                 continue;
             };
-            let Some(mut host) = item.host.clone() else {
+            let Some(mut host) = item.host else {
                 continue;
             };
             host.wall = upstream;
