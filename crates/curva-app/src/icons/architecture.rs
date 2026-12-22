@@ -77,12 +77,6 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
             pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
         }
-        "roof" => {
-            // A gable roof seen from the side: a shallow triangle on its eaves, its ridge marked.
-            pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
-            pen.line((2.0, 18.0), (20.0, 18.0));
-            pen.dot(11.0, 4.0);
-        }
         "levels" => {
             // Three floors seen from the side, the current one marked.
             pen.line((2.0, 5.0), (20.0, 5.0));
