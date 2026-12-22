@@ -321,6 +321,7 @@ impl Document {
         let before = self.state.clone();
         edit(&mut object);
         self.replace_shape(id, Shape::Opo(object));
+        self.refresh_opening_drawings(&[id]);
         self.refresh_history();
         if self.state != before {
             self.record_change(before);
