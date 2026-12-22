@@ -158,6 +158,7 @@ fn rebuilt(objects: &[u64], shapes: Vec<Shape>, plan: PlanData) -> Vec<Rebuilt> 
     objects
         .iter()
         .map(|&object| Rebuilt {
+            top_line: None,
             object,
             key: "test door".to_owned(),
             shapes: Some(shapes.clone()),

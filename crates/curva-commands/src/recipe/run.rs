@@ -6,6 +6,7 @@ use std::ops::ControlFlow;
 
 mod pieces;
 mod preview;
+mod top;
 
 use pieces::{add_derived, piece_looks};
 use preview::shown_shapes;
@@ -468,6 +469,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::WallTop(wall, object, line) => top::apply(doc, wall, object, line),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
