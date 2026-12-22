@@ -169,6 +169,7 @@ impl Curva {
                 drawn: crate::wall_arrows::step_aside(at, &taken),
                 per_metre: up - at,
                 colour: theme::ACCENT,
+                signed: false,
             };
             let clamp = |mm: f64| clamp_for(grip, mm, span);
             if let Some(now) = grip_drag::run_grip(

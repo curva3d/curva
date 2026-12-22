@@ -51,6 +51,8 @@ pub(crate) struct GripSpot<K> {
     pub(crate) drawn: egui::Pos2,
     pub(crate) per_metre: egui::Vec2,
     pub(crate) colour: egui::Color32,
+    /// Whether a minus sign may be typed, for a value that can go below zero.
+    pub(crate) signed: bool,
 }
 
 /// The movement in millimetres a drag makes: the pointer's movement along `per_metre`, the screen
@@ -65,14 +67,18 @@ pub(crate) fn typed_mm(text: &str) -> Option<f64> {
     text.parse::<f64>().ok().filter(|mm| mm.is_finite())
 }
 
-/// The digits and points typed while a grip is held, added to `current`; Backspace takes one away.
-pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str) -> String {
+/// The digits and points typed while a grip is held, added to `current`; a minus sign too when
+/// `signed`. Backspace takes one away.
+pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str, signed: bool) -> String {
     ui.input(|i| {
         let mut text = current.to_owned();
         for event in &i.events {
             match event {
                 egui::Event::Text(s) => {
-                    text.extend(s.chars().filter(|c| c.is_ascii_digit() || *c == '.'));
+                    text.extend(
+                        s.chars()
+                            .filter(|c| c.is_ascii_digit() || *c == '.' || (signed && *c == '-')),
+                    );
                 }
                 egui::Event::Key {
                     key: egui::Key::Backspace,
@@ -128,7 +134,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash>(
         {
             current.now = clamp(current.start + mm);
         }
-        let typed = typed_so_far(ui, &current.typed);
+        let typed = typed_so_far(ui, &current.typed, spot.signed);
         if typed != current.typed {
             current.typed = typed;
             if let Some(mm) = typed_mm(&current.typed) {
