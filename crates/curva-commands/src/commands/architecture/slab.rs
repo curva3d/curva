@@ -1,5 +1,6 @@
 //! `Slab` (spec `docs/specs/slabs.md`): click the corners of the outline and press Enter, or choose
-//! `Curves` and pick closed polylines, where one inside another is a hole. The preview is the real
+//! `Curves` and pick closed curves (curved ones are sampled into straight sides), where one inside
+//! another is a hole. The preview is the real
 //! slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face that
 //! sits there.
 
@@ -179,10 +180,17 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
     Ok(floors)
 }
 
-/// The corners of a closed flat polyline, the last not repeating the first.
+/// The straight sides a curved outline or hole is sampled into. Its true curve is not kept yet:
+/// that waits for the engine, which takes straight boundaries (VisualARQ keeps true curves,
+/// notes 28). At 96 sides a circle of 1 m radius is within about 0.5 mm of its true edge.
+const CURVE_SIDES: usize = 96;
+
+/// The corners of a closed flat curve, the last not repeating the first. A polyline is taken as it
+/// is; any other closed curve, such as a circle or an arc that closes, is sampled into
+/// [`CURVE_SIDES`] sides. An open curve gives none.
 fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
-        return None;
+        return curved_ring(curve);
     };
     let mut points = points.clone();
     let repeated =
@@ -193,6 +201,20 @@ fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let z = points.first()?[2];
     let flat = points.iter().all(|p| (p[2] - z).abs() < 1e-9);
     ((*closed || repeated) && flat && points.len() >= 3).then_some(points)
+}
+
+/// A closed curve that is not a polyline, sampled into straight sides. Its ends must meet: an open
+/// curve gives none, and so does one that is not flat.
+fn curved_ring(curve: &Curve) -> Option<Vec<Point>> {
+    let path = curve.sample().ok()?;
+    let (first, last) = (*path.first()?, *path.last()?);
+    if curva_kernel::gap(first, last) > 1e-6 {
+        return None;
+    }
+    let points = curve.divided(CURVE_SIDES).ok()?;
+    let z = points.first()?[2];
+    let flat = points.iter().all(|p| (p[2] - z).abs() < 1e-9);
+    (flat && points.len() >= 3).then_some(points)
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
@@ -260,6 +282,20 @@ mod tests {
         let slabs = slabs(&doc);
         assert_eq!(slabs[0].values["reference"], "bottom");
         assert_eq!(slabs[0].values["elevation_offset"], -0.2);
+    }
+
+    #[test]
+    fn a_closed_circle_is_sampled_into_sides_and_an_open_line_is_refused() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
+        let sides = ring(&circle).expect("a closed circle is an outline");
+        assert_eq!(sides.len(), CURVE_SIDES);
+        let on_edge = sides
+            .iter()
+            .all(|p| (p[0].hypot(p[1]) - 1000.0).abs() < 1.0);
+        assert!(on_edge, "every side corner lies within 1 mm of the circle");
+        let open = Curve::line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]).expect("a line");
+        assert!(ring(&open).is_none(), "an open curve is not an outline");
     }
 
     #[test]
