@@ -41,6 +41,8 @@ pub enum Kind {
     Count { min: u32, max: u32 },
     /// One of these option values.
     Choice(&'static [&'static str]),
+    /// On or off.
+    Flag,
 }
 
 /// One input offered as a choice.
@@ -153,11 +155,89 @@ pub const DOOR: &[Input] = &[
     },
 ];
 
+/// The window's inputs offered as choices.
+pub const WINDOW: &[Input] = &[
+    Input {
+        name: "outline_mode",
+        group: Group::Shape,
+        label: "Shape",
+        kind: Kind::Choice(&["rectangle", "round", "arch", "custom"]),
+    },
+    Input {
+        name: "panels",
+        group: Group::Frame,
+        label: "Panels",
+        kind: Kind::Count { min: 1, max: 8 },
+    },
+    Input {
+        name: "interior_sill",
+        group: Group::Frame,
+        label: "Interior sill board",
+        kind: Kind::Flag,
+    },
+    Input {
+        name: "exterior_sill",
+        group: Group::Frame,
+        label: "Exterior sill",
+        kind: Kind::Flag,
+    },
+    Input {
+        name: "inner_sill_projection",
+        group: Group::Frame,
+        label: "Inner sill: projection beyond the wall face",
+        kind: Kind::Length {
+            min: 0.0,
+            max: 0.15,
+        },
+    },
+    Input {
+        name: "outer_sill_projection",
+        group: Group::Frame,
+        label: "Outer sill: projection beyond the wall face",
+        kind: Kind::Length {
+            min: 0.0,
+            max: 0.15,
+        },
+    },
+    Input {
+        name: "bar_rows",
+        group: Group::Glass,
+        label: "Glazing bar rows",
+        kind: Kind::Count { min: 0, max: 8 },
+    },
+    Input {
+        name: "bar_columns",
+        group: Group::Glass,
+        label: "Glazing bar columns (per panel)",
+        kind: Kind::Count { min: 0, max: 8 },
+    },
+    Input {
+        name: "bar_width",
+        group: Group::Glass,
+        label: "Glazing bar width",
+        kind: Kind::Length {
+            min: 0.01,
+            max: 0.06,
+        },
+    },
+    Input {
+        name: "opening_angle",
+        group: Group::Drawing,
+        label: "Plan opening angle",
+        kind: Kind::Angle {
+            min: 0.0,
+            max: 120.0,
+        },
+    },
+];
+
 /// The inputs offered as choices for an object of this type; none for a type not listed.
 #[must_use]
 pub fn of(opo_type: &str) -> &'static [Input] {
     if opo_type == crate::doors::DOOR_TYPE {
         DOOR
+    } else if opo_type == crate::windows::WINDOW_TYPE {
+        WINDOW
     } else {
         &[]
     }
@@ -186,21 +266,32 @@ mod tests {
     }
 
     #[test]
-    fn a_door_lists_its_inputs_and_no_other_type_does() {
+    fn a_door_and_a_window_list_their_inputs_and_no_other_type_does() {
         assert_eq!(of(crate::doors::DOOR_TYPE).len(), DOOR.len());
+        assert_eq!(of(crate::windows::WINDOW_TYPE).len(), WINDOW.len());
         assert!(of("IfcWall").is_empty());
     }
 
     #[test]
     fn a_choice_has_options_and_a_range_is_ordered() {
-        for input in DOOR {
+        for input in DOOR.iter().chain(WINDOW) {
             match input.kind {
                 Kind::Choice(options) => assert!(!options.is_empty(), "{}", input.name),
                 Kind::Length { min, max } | Kind::Angle { min, max } => {
                     assert!(min < max, "{}", input.name);
                 }
                 Kind::Count { min, max } => assert!(min < max, "{}", input.name),
+                Kind::Flag => {}
             }
         }
+    }
+
+    #[test]
+    fn a_window_input_name_is_not_repeated() {
+        let mut names: Vec<&str> = WINDOW.iter().map(|i| i.name).collect();
+        names.sort_unstable();
+        let before = names.len();
+        names.dedup();
+        assert_eq!(before, names.len());
     }
 }
