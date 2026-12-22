@@ -372,6 +372,30 @@ thread_local! {
     static PHASES: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// The sampled outlines of an object's placed regions, as `parts_of` makes them.
+type Samples = Vec<Vec<Option<Vec<Point>>>>;
+
+// The sampled outlines, by `sample_key`. Sampling reads only the object's placed loops, so a kept
+// sheet samples an object again only when its loops change, whichever keeper asks for it.
+thread_local! {
+    static SAMPLES: std::cell::RefCell<std::collections::HashMap<u128, Samples>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The key of an object's sampled outlines: its id and every loop of its placed regions.
+fn sample_key(id: u64, regions: &[PlanHatch]) -> u128 {
+    let mut hash = PlanHash::new();
+    hash.word(id);
+    hash.count(regions.len());
+    for region in regions {
+        hash.count(region.loops.len());
+        for curve in &region.loops {
+            hash_curve(&mut hash, curve);
+        }
+    }
+    hash.finish()
+}
+
 /// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
 /// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
 /// gives no lines and no joint, so its result is `None`. The stale results are made again together,
@@ -388,9 +412,15 @@ pub fn placed_sheet_kept(
 ) -> Vec<Option<Placed>> {
     let shown = view.shown_level();
     let mut clock = std::time::Instant::now();
+    SAMPLES.with(|known| {
+        let mut known = known.borrow_mut();
+        if known.len() > 4 * objects.len() + 64 {
+            known.clear();
+        }
+    });
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object, shown))
+        .map(|object| parts_of(state, object, shown, true))
         .collect();
     phase("parts (ms)", &mut clock);
     let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
@@ -550,7 +580,7 @@ pub fn shown_level(levels: &curva_document::levels::Levels, cut: f64) -> Option<
         .map(|level| level.id)
 }
 
-fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts> {
+fn parts_of(state: &State, object: &Object, shown: Option<u64>, cached: bool) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let medium = plan.at(Level::Medium).ok()?;
@@ -588,16 +618,29 @@ fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts>
         placing.elapsed().as_secs_f64() * 1000.0,
     );
     let sampling = std::time::Instant::now();
-    let samples: Vec<Vec<Option<Vec<Point>>>> = regions
-        .iter()
-        .map(|region| {
-            region
-                .loops
+    let key = sample_key(object.id, &regions);
+    let known = cached
+        .then(|| SAMPLES.with(|known| known.borrow().get(&key).cloned()))
+        .flatten();
+    let samples: Samples = match known {
+        Some(samples) => samples,
+        None => {
+            let samples: Samples = regions
                 .iter()
-                .map(|outline| outline.sample().ok())
-                .collect()
-        })
-        .collect();
+                .map(|region| {
+                    region
+                        .loops
+                        .iter()
+                        .map(|outline| outline.sample().ok())
+                        .collect()
+                })
+                .collect();
+            if cached {
+                SAMPLES.with(|known| known.borrow_mut().insert(key, samples.clone()));
+            }
+            samples
+        }
+    };
     add(
         "sample outlines (ms)",
         sampling.elapsed().as_secs_f64() * 1000.0,
@@ -646,7 +689,7 @@ pub fn placed_sheet(
 ) -> Vec<Option<Placed>> {
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object, shown))
+        .map(|object| parts_of(state, object, shown, false))
         .collect();
     placed_from_parts(parts, compare)
 }

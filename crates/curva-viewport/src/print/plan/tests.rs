@@ -1574,3 +1574,35 @@ fn one_move_lists_the_stale_and_the_needed_objects() {
     }
     assert!(stale.contains(&moved), "the moved wall is stale");
 }
+
+/// Once an object's outlines are sampled, a kept sheet with nothing changed samples nothing again.
+#[test]
+fn sample_outlines_are_kept_for_objects_that_did_not_change() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    for i in 0..3 {
+        let x = f64::from(i) * 4200.0;
+        doc.add_opo(
+            OpoObject::new("wall")
+                .with_input("rect", vec![[x, 0.0, 0.0], [x + 4000.0, 100.0, 0.0]]),
+        );
+    }
+    doc.refresh_history();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let run = |keeper: &mut ShapeKeeper<(u128, Option<Placed>)>| {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        format!(
+            "{:?}",
+            placed_sheet_kept(keeper, view, state, &objects, &keep)
+        )
+    };
+    let first = run(&mut keeper);
+    let sampled = SAMPLES.with(|known| known.borrow().len());
+    assert_eq!(sampled, 3, "each object's outlines are sampled once");
+    let second = run(&mut keeper);
+    assert_eq!(SAMPLES.with(|known| known.borrow().len()), sampled);
+    assert_eq!(first, second);
+}
