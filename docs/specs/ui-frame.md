@@ -17,7 +17,7 @@ Building waits for the owner's yes to the final pictures, which are the ones her
 | A mid-grey 3D view and grey panels in dark mode | A near-black view and black glass |
 | One top row: File, Edit, View, Help, then the tabs of the specialization | A top bar, and a separate Commands panel under it |
 | A short command bar with names under the icons, and Move, Copy, Rotate, Scale and Trim always in the same place | Rows of up to 40 icons that change with the tab |
-| A command line one row tall at the bottom, with Ortho, Grid, Gumball, Planar and Snap beside it | A command panel 128 points tall, and a status panel beside it |
+| A command line at the bottom, one row with the last three lines above it, with Ortho, Grid, Gumball, Planar and Snap beside it | A command panel 128 points tall, and a status panel beside it |
 | Tabs for the views and sheets you have open | Tabs for the model and each layout |
 | Orange only for what is selected and the tool in use | Orange for every active control, and in the icons |
 | Named workspaces, and a command bar you can change | One arrangement, remembered |
@@ -56,7 +56,8 @@ else. Sizes are in points, at 100% interface size.
 | Panel to panel, and the snapping grid | 14 | 24 |
 | Top row | 38 tall | |
 | Command bar | 64 tall, 6 inside, 8 between groups | 92 |
-| Command line, aids, status pills | 42 tall, 14 from the bottom | 128 and 100 |
+| Command line | 102 tall with three past lines, 17 each; 42 folded or with nothing run yet; 14 from the bottom | 128 |
+| Aids, status pills | 42 tall, 14 from the bottom | 100 |
 | Command line width | 560 | 720 |
 | Open-view tabs | 32 tall, 3 inside, 10 above the command line | |
 | Controls: buttons, fields, chips, tabs, list rows with a value | 26 tall | 20 |
@@ -205,17 +206,24 @@ tightly as the old one.
 
 ### Step 5: the command line and the aids
 
-- One row: the command, what it asks, the options as buttons, then cancel and done.
-- The history opens upwards from the arrow at its left, and closes again. Notices and updates show as one
-  row above it, as they do now.
+- One row to type in: the command, what it asks, the options as buttons, then cancel and done.
+- **The last three lines** show above it, in the same panel (the owner, 22 December 2026). A line is what ran
+  and what it made: "Wall, 10000 long, Exterior 300". While a command runs, the answers given so far are lines
+  too. The newest line is in the main text colour, the older ones in the quiet one, and errors stay red.
+- Clicking a command's line runs it again. Dragging the panel's top edge shows more lines, as a taller bar does
+  now. The arrow at its right folds it to the one row, and Curva remembers that. A new file starts as one row.
+- The open-view tabs and the list of suggestions sit above the panel and move with its height. Zoom extents
+  leaves the panel's height clear, so the model does not end up behind it.
+- Notices and updates take a line there, as they do now.
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
 - The status panel becomes two pills: the level, the pointer's coordinates and the current layer at the
   left, the unit with Curva's version under it at the right. The layer can be changed there, as now. When the left pill runs out of room,
   the level's and the layer's names shorten, never the numbers.
 - **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
-- **Tested:** the existing typing and snapping checks pass unchanged. The options of every command fit or
+- **Tested:** the existing typing and snapping checks pass unchanged. Three lines, one, none and many, and
+  running a line again. The options of every command fit or
   scroll inside 560 points. Escape and Enter do what cancel and done do.
-- **Picture:** `command-running.webp`, the bottom row.
+- **Picture:** `command-running.webp` and `main-dark.webp`, the bottom.
 
 ### Step 6: open views, display style and navigation
 
