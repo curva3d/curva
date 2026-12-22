@@ -364,11 +364,19 @@ mod tests {
         assert_eq!(drawings.len(), 1, "one drawing, now for the window");
         assert_eq!(drawings[0].kind, "Window");
         assert_eq!(drawings[0].members[0].kind, "Window");
-        let window_tags = tags(&doc)
+        // Every curve of the window's drawing carries the drawing's tag too, so the opening's own
+        // tag is read from its object, not counted among all the tags.
+        let opening_tag = doc
+            .state()
+            .objects
             .iter()
-            .filter(|t| t.starts_with("Window"))
-            .count();
-        assert_eq!(window_tags, 1, "the opening's tag names the new kind");
+            .find(|o| o.id == door)
+            .and_then(|o| o.user_text.get(TAG_KEY).cloned())
+            .unwrap_or_default();
+        assert!(
+            opening_tag.starts_with("Window"),
+            "the opening's tag names the new kind: {opening_tag}"
+        );
         let planned = doc.state().objects.iter().any(|o| {
             o.user_text
                 .get(curva_document::opening_drawing::PLAN_KEY)
