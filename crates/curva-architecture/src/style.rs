@@ -37,7 +37,7 @@ use std::fmt;
 
 mod members;
 mod records;
-pub use members::{copied_styles, paste_style, refresh_members};
+pub use members::{copied_styles, paste_style, refresh_members, rename_style};
 
 /// The kinds of object a style can belong to. Each kind has its own styles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
