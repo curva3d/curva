@@ -10,7 +10,7 @@
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
 //! `--splines` and `--trees` change its counts of spline curves and tree instances, and
 //! `--wireframe` spins it in Wireframe rather than Shaded, and `--occlusion` in Shaded with the
-//! Ambient occlusion layer on.
+//! Ambient occlusion layer on, `--shadows` with the Shadows layer on.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -71,6 +71,7 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
@@ -375,10 +376,11 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
     // Shaded with the Ambient occlusion layer on, kept in the model as a style of its own.
-    if benchmark.is_some_and(|scene| scene.occlusion) {
+    if let Some(scene) = benchmark.filter(|scene| scene.occlusion || scene.shadows) {
         let mut style = curva_document::style::ViewStyle::shaded();
-        style.name = "Shaded with ambient occlusion".to_owned();
-        style.occlusion.shown = true;
+        style.name = "Shaded with extra layers".to_owned();
+        style.occlusion.shown = scene.occlusion;
+        style.shadows.shown = scene.shadows;
         let name = style.name.clone();
         if doc.save_style(style).is_ok() {
             panes[PERSPECTIVE].set_style(&name);
@@ -526,6 +528,7 @@ impl Curva {
                 ..self.snaps
             };
             let started = std::time::Instant::now();
+            benchmark.settle_snapping(&self.outlines);
             let _ = self.outlines.snap(
                 &self.panes[PERSPECTIVE].camera,
                 [400.0, 300.0],
@@ -533,9 +536,7 @@ impl Curva {
                 &every_snap,
                 Some([0.0; 3]),
             );
-            benchmark
-                .snapping
-                .push(started.elapsed().as_secs_f64() * 1000.0);
+            benchmark.note_snap(started);
             benchmark.select_step(&mut self.doc);
             if benchmark.record(ui, frame) {
                 benchmark.report(frame);
@@ -581,6 +582,16 @@ fn run() -> Result<(), String> {
     }
     if let Some(path) = value("--picture") {
         return picture_from_arguments(&arguments, path);
+    }
+    // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
+    if let Some(folder) = value("--sheets-png") {
+        let model = value("--open").ok_or("--sheets-png needs --open <model>")?;
+        for name in
+            sheets_png::sheets_png(std::path::Path::new(model), std::path::Path::new(folder))?
+        {
+            println!("{name}");
+        }
+        return Ok(());
     }
     // The engine's one-off set-up, done now on a thread of its own rather than during the first
     // command (#835: it froze the first Box preview for seconds on a busy machine).
@@ -689,6 +700,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 select: arguments.iter().any(|argument| argument == "--select"),
                 wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
                 occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
+                shadows: arguments.iter().any(|argument| argument == "--shadows"),
                 ..scene
             }
         })

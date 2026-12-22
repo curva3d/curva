@@ -9,6 +9,7 @@ use curva_document::{Document, Unit};
 
 const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
+const TITLE_BLOCK: &str = "TitleBlock";
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
@@ -47,6 +48,8 @@ pub struct Layout {
     landscape: bool,
     /// The paper chosen, while it asks how many details (Rhino's Detail Count, #687).
     paper: Option<PaperSize>,
+    /// Whether the new sheet gets the standard border and title block (Curva's own option).
+    title_block: bool,
 }
 
 impl Default for Layout {
@@ -54,6 +57,7 @@ impl Default for Layout {
         Self {
             landscape: true,
             paper: None,
+            title_block: false,
         }
     }
 }
@@ -90,8 +94,20 @@ impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
+        options.push(TITLE_BLOCK);
+        let labels = options
+            .iter()
+            .map(|word| {
+                if *word == TITLE_BLOCK {
+                    format!("{word}={}", if self.title_block { "Yes" } else { "No" })
+                } else {
+                    (*word).to_owned()
+                }
+            })
+            .collect();
         Step::Ask(Request {
             options,
+            option_labels: labels,
             allow_empty: true,
             ..Request::new("prompt.layout.size", Kind::Choice)
         })
@@ -112,6 +128,9 @@ impl Layout {
         let id = doc.add_layout(name, paper, self.landscape);
         doc.set_space(Some(id));
         add_details(doc, id, details);
+        if self.title_block {
+            super::title_block::add_standard(doc, id);
+        }
         Step::Done(Some(Message::with(
             "done.layout",
             vec![paper.name.to_owned()],
@@ -136,6 +155,10 @@ impl Command for Layout {
             None => self.ask(),
             Some(Answer::Option(PORTRAIT)) => {
                 self.landscape = false;
+                self.ask()
+            }
+            Some(Answer::Option(TITLE_BLOCK)) => {
+                self.title_block = !self.title_block;
                 self.ask()
             }
             Some(Answer::Option(LANDSCAPE)) => {
@@ -192,6 +215,25 @@ mod tests {
         assert_eq!(views, ["Top", "Perspective", "Front", "Right"]);
     }
 
+    #[test]
+    fn the_title_block_option_gives_the_new_sheet_a_border_and_title_block() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        assert!(doc.state().objects.is_empty());
+        run(&mut doc, &["Layout", "TitleBlock", "", "0"]);
+        let sheet = doc.layouts()[1].id;
+        let on_sheet = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(sheet))
+            .count();
+        assert!(on_sheet > 10, "{on_sheet}");
+        assert_eq!(
+            doc.layouts()[1].user_text.get("Title").map(String::as_str),
+            Some("Page 2")
+        );
+    }
     #[test]
     fn an_imperial_model_starts_on_ansi_b() {
         let mut doc = Document::default();
