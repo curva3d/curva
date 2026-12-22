@@ -1,0 +1,132 @@
+//! A railing's rows in the Properties panel: its height above the path and the width of its posts.
+//! The generic list leaves these two out. Each change is one undo step.
+
+use curva_architecture::railings::RAILING_TYPE;
+use curva_document::Document;
+use curva_document::opo::OpoObject;
+use serde_json::{Value, json};
+
+/// The settings a railing shows in its rows, which the generic list leaves out.
+pub(crate) const RAILING_ROW_PARAMETERS: [&str; 2] = ["height", "post_size"];
+
+/// The height a railing has when it keeps none of its own, in millimetres.
+const DEFAULT_HEIGHT_MM: f64 = 1000.0;
+/// The post width a railing has when it keeps none of its own, in millimetres.
+const DEFAULT_POST_MM: f64 = 50.0;
+
+/// A railing's sizes as its rows show them, in millimetres.
+pub(crate) struct RailingSize {
+    pub height_mm: f64,
+    pub post_mm: f64,
+}
+
+/// A railing's sizes, or `None` for an object that is not a railing.
+pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
+    if railing.opo_type != RAILING_TYPE {
+        return None;
+    }
+    // OPO keeps these in metres.
+    let mm = |key: &str, default: f64| {
+        railing
+            .values
+            .get(key)
+            .and_then(Value::as_f64)
+            .map_or(default, |m| m * 1000.0)
+    };
+    Some(RailingSize {
+        height_mm: mm("height", DEFAULT_HEIGHT_MM),
+        post_mm: mm("post_size", DEFAULT_POST_MM),
+    })
+}
+
+fn is_a_railing(doc: &Document, id: u64) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|r| r.opo_type == RAILING_TYPE)
+}
+
+/// Sets a railing's height or post width (the value key), in millimetres. False when it is not a
+/// railing or the size is not positive.
+pub(crate) fn set_railing_size(doc: &mut Document, id: u64, key: &str, mm: f64) -> bool {
+    if !mm.is_finite() || mm <= 0.0 || !is_a_railing(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |railing| {
+        railing.values.insert(key.to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
+
+impl crate::Curva {
+    /// A railing's height and post width rows. Each change is one undo step.
+    pub(crate) fn railing_size_rows(
+        &mut self,
+        ui: &mut eframe::egui::Ui,
+        id: u64,
+        railing: &OpoObject,
+    ) {
+        use eframe::egui;
+        let Some(size) = railing_size(railing) else {
+            return;
+        };
+        let (mut height, mut post) = (size.height_mm, size.post_mm);
+        let (mut height_changed, mut post_changed) = (false, false);
+        let salt = ui.make_persistent_id(("railing size rows", id));
+        egui::Grid::new(salt).show(ui, |ui| {
+            ui.label("Height");
+            let drag = egui::DragValue::new(&mut height)
+                .speed(10.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm");
+            height_changed = ui.add(drag).changed();
+            ui.end_row();
+            ui.label("Post width");
+            let drag = egui::DragValue::new(&mut post)
+                .speed(1.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm");
+            post_changed = ui.add(drag).changed();
+            ui.end_row();
+        });
+        if height_changed {
+            set_railing_size(&mut self.doc, id, "height", height);
+        }
+        if post_changed {
+            set_railing_size(&mut self.doc, id, "post_size", post);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn railing(doc: &mut Document) -> u64 {
+        let railing = OpoObject::new(RAILING_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0]],
+        );
+        doc.add_opo(railing)
+    }
+
+    #[test]
+    fn a_railing_shows_its_type_sizes_until_it_keeps_its_own() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        let size = railing_size(doc.opo_object(id).expect("a railing")).expect("sized");
+        assert!((size.height_mm - DEFAULT_HEIGHT_MM).abs() < 1e-6);
+        assert!((size.post_mm - DEFAULT_POST_MM).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_height_is_stored_in_metres_and_a_bad_size_changes_nothing() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        assert!(set_railing_size(&mut doc, id, "height", 1100.0));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["height"].as_f64(),
+            Some(1.1)
+        );
+        assert!(!set_railing_size(&mut doc, id, "post_size", 0.0));
+        assert!(!set_railing_size(&mut doc, 999_999, "height", 900.0));
+    }
+}
