@@ -90,7 +90,7 @@ fn an_l_shaped_stair_turns_a_quarter() {
 }
 
 #[test]
-#[ignore = "blocked on opo-format/library#209: OPO has no exact geometry for winders on a walkline stair yet"]
+#[ignore = "blocked on opo-format/opo-rs#205: OPO has no exact geometry for the winder soffits of a walkline stair yet"]
 fn a_walkline_stair_follows_its_walkline() {
     let path = [
         [0.0, 0.0, 0.0],
@@ -108,7 +108,6 @@ fn a_walkline_stair_follows_its_walkline() {
 }
 
 #[test]
-#[ignore = "blocked on opo-format/library#208: OPO has no exact geometry for the default railing step yet"]
 fn a_stair_object_in_a_document_is_built() {
     let mut doc = Document::default();
     doc.set_opo_builder(Some(crate::builder::rebuild));

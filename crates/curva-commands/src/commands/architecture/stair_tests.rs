@@ -174,9 +174,9 @@ fn the_stair_starts_at_the_current_level_and_climbs_to_the_next() {
 
 #[test]
 fn a_step_rule_outside_the_range_is_said() {
-    // A 2.8 m stair in a 2 m run has treads far short of 540 to 700 mm in 2R+T.
+    // A 3 m stair in a 1 m run: 15 risers of 200 mm and treads of about 70 mm, so 2R+T is near 470.
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "2000,0", ""]);
+    run(&mut doc, &["stair", "height", "3000", "0,0", "1000,0", ""]);
     let stair = stairs(&doc).remove(0);
     let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
     assert!(outside && rule < STEP_RULE.0, "{rule}");
