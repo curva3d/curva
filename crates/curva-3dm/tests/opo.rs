@@ -24,6 +24,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
             Some(if object.opo_type == WALL {
                 let path = object.inputs.get(PATH)?.clone();
                 Rebuilt {
+                    top_line: None,
                     object: id,
                     key: format!("wall {id}"),
                     shapes: Some(vec![Shape::Curve(Curve::polyline(path, false).ok()?)]),
@@ -39,6 +40,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     )]
                 });
                 Rebuilt {
+                    top_line: None,
                     object: id,
                     key,
                     shapes,

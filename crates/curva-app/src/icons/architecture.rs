@@ -15,6 +15,19 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "levels" => levels(pen),
         "column" => column(pen),
         "beam" => beam(pen),
+        "wallextend" => {
+            // A wall rising from the floor to the line above it, which it now meets.
+            pen.line((4.0, 20.0), (4.0, 4.0));
+            pen.line((9.0, 20.0), (9.0, 4.0));
+            pen.line_in((2.0, 4.0), (20.0, 4.0), pen.accent());
+        }
+        "wallunextend" => {
+            // The same wall taken back down to its own top: the part above it dashed away.
+            pen.line((4.0, 20.0), (4.0, 10.0));
+            pen.line((9.0, 20.0), (9.0, 10.0));
+            pen.dashed(&[(4.0, 10.0), (4.0, 4.0)], 1.0);
+            pen.line((2.0, 4.0), (20.0, 4.0));
+        }
         _ => return false,
     }
     true

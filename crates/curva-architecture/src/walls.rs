@@ -392,9 +392,14 @@ pub(crate) fn build_runs_on(
     let walls = paths
         .iter()
         .map(|(path, values)| {
+            // The top line is an input, as the path is, not a value: it is taken out of the values.
+            let mut values = values.clone();
             let mut inputs = Map::new();
             inputs.insert("path".into(), Value::clone(path));
-            wall.evaluate(library, values, &inputs, None)
+            if let Some(line) = values.remove(curva_document::opo::TOP_LINE) {
+                inputs.insert(curva_document::opo::TOP_LINE.into(), line);
+            }
+            wall.evaluate(library, &values, &inputs, None)
                 .map_err(failed)
         })
         .collect::<Result<Vec<_>, _>>()?;

@@ -23,6 +23,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     shapes.push(Shape::Curve(Curve::line(at, top).ok()?));
                 }
                 Some(Rebuilt {
+                    top_line: None,
                     object: id,
                     key: format!("wall {id}"),
                     shapes: Some(shapes),
@@ -44,6 +45,7 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                     )]
                 });
                 Some(Rebuilt {
+                    top_line: None,
                     object: id,
                     key,
                     shapes,
@@ -271,6 +273,7 @@ fn build_bringing_types(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
                 .map(|o| o.opo_type.clone())
                 .unwrap_or_default();
             Rebuilt {
+                top_line: None,
                 opo_type: Some(OpoType {
                     key,
                     bytes: Arc::from(&b"built-in"[..]),

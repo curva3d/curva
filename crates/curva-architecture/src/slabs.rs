@@ -280,6 +280,7 @@ fn rebuild(
         .map(Shape::Body)
         .collect();
     Ok(Rebuilt {
+        top_line: None,
         object: id,
         key: format!("slab {id}"),
         shapes: Some(shapes),

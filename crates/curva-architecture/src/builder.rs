@@ -124,6 +124,8 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         &mut column_beams,
         &mut curtains,
     );
+    // A wall that follows an object out of date is out of date too: it takes the object's top.
+    walls.extend(crate::follow::followers_of(doc, stale));
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls
@@ -285,7 +287,8 @@ fn rebuild_group(
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
+    let tops = crate::follow::tops(doc, walls, unit);
+    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved, &tops)?;
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
@@ -300,6 +303,10 @@ fn rebuild_group(
         // the model's frame, with the material's definition.
         let hatches = wall_hatches(&built, &range, to_model)?;
         out.push(Rebuilt {
+            top_line: tops
+                .iter()
+                .find(|(wall, _)| *wall == id)
+                .and_then(|(_, line)| line.clone()),
             object: id,
             key: format!("wall {id}"),
             shapes: Some(shapes),
@@ -381,6 +388,7 @@ fn door_copy(
         })
         .collect();
     Ok(Rebuilt {
+        top_line: None,
         object: door,
         key,
         shapes: Some(shapes),
@@ -416,7 +424,7 @@ fn mapped(curves: &[Curve], m: [[f64; 4]; 4]) -> Result<Vec<Curve>, WallError> {
 }
 
 /// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
-fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
+pub(crate) fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
     [
         [k, 0.0, 0.0, 0.0],
         [0.0, k, 0.0, 0.0],
@@ -493,6 +501,7 @@ fn group_inputs(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
+    tops: &[(u64, Option<Vec<Point>>)],
 ) -> Result<GroupInputs, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
@@ -538,7 +547,9 @@ fn group_inputs(
         first_solid += solids;
         let base = path.first().map_or(0.0, |p| p[2]);
         let levels = &doc.state().levels;
-        let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
+        let mut values =
+            crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
+        crate::follow::with_top(doc, id, tops, &mut values);
         runs.push(crate::walls::run_of(path, &values));
     }
     Ok((runs, doors, hosted, starts))
