@@ -256,6 +256,30 @@ impl Curva {
                 ui.close();
             }
             ui.separator();
+            // The folder's start number, for new layouts in it, and Renumber folder (spec §3).
+            let draft_id = ui.scope_id().with(("folder start", name));
+            let mut draft = ui
+                .data(|d| d.get_temp::<String>(draft_id))
+                .unwrap_or_else(|| self.doc.folder_start(name).unwrap_or_default().to_owned());
+            ui.horizontal(|ui| {
+                ui.label(say("ui.layouts.folder_start"));
+                ui.add(egui::TextEdit::singleline(&mut draft).desired_width(80.0));
+            });
+            if ui.button(say("ui.layouts.set_start")).clicked() {
+                let before = self.doc.state().clone();
+                self.doc.set_folder_start(name, Some(&draft));
+                self.doc.record_change(before);
+                ui.close();
+            }
+            if ui.button(say("ui.layouts.renumber_folder")).clicked() {
+                let before = self.doc.state().clone();
+                if self.doc.renumber_folder(name) {
+                    self.doc.record_change(before);
+                }
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(draft_id, draft));
+            ui.separator();
             let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
             if delete
                 .on_hover_text(say("ui.layouts.folder_keeps"))
