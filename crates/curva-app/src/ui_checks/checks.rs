@@ -17,11 +17,14 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod dimensions;
+mod hits;
+mod hits_moved;
 mod layouts;
 mod levels;
 mod panels;
 mod previews;
 mod printing;
+mod selection;
 mod slabs;
 mod snapping;
 mod solids;
@@ -33,11 +36,14 @@ use architecture::*;
 use clipboard::*;
 use closing::*;
 use dimensions::*;
+use hits::*;
+use hits_moved::*;
 use layouts::*;
 use levels::*;
 use panels::*;
 use previews::*;
 use printing::*;
+use selection::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
@@ -53,12 +59,15 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "hits" => hits_at_sizes(),
+        "hits-moved" => hits_moved(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
         "snapping" => snapping(),
+        "selection" => selection(),
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
         "closing" => closing(),
