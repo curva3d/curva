@@ -273,10 +273,8 @@ impl Curva {
         });
         if escape {
             self.frames.dimension_edit = None;
-        } else if enter {
-            if let Some(edit) = self.frames.dimension_edit.take() {
-                self.apply_dimension(edit);
-            }
+        } else if enter && let Some(edit) = self.frames.dimension_edit.take() {
+            self.apply_dimension(edit);
         }
     }
 

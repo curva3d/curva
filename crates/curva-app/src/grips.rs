@@ -411,60 +411,6 @@ fn add_tinted_triangle(mesh: &mut egui::Mesh, corners: &[egui::Pos2], tint: egui
     mesh.add_triangle(first, first + 1, first + 2);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A thin triangle, as a curved face is cut into, fills only between its corners, with
-    /// nothing reaching past them; a corner off screen leaves the triangle out.
-    #[test]
-    fn a_picked_face_is_tinted_only_between_its_corners() {
-        let tint = egui::Color32::from_rgba_unmultiplied(255, 220, 60, 90);
-        let sliver = [
-            egui::pos2(100.0, 100.0),
-            egui::pos2(600.0, 100.2),
-            egui::pos2(100.0, 100.4),
-        ];
-        let mut mesh = egui::Mesh::default();
-        add_tinted_triangle(&mut mesh, &sliver, tint);
-        add_tinted_triangle(&mut mesh, &sliver[..2], tint);
-        assert_eq!((mesh.vertices.len(), mesh.indices.len()), (3, 3));
-        let around = egui::Rect::from_points(&sliver);
-        assert!(mesh.vertices.iter().all(|v| around.contains(v.pos)));
-        assert!(mesh.vertices.iter().all(|v| v.color == tint));
-    }
-
-    /// A picked point is its position, an edge its two ends and a face its corners in order,
-    /// for highlighting; a part the mesh lacks is nothing (#334).
-    #[test]
-    fn picked_mesh_parts_are_found_where_they_are() {
-        let square = curva_mesh::Mesh::new(
-            vec![
-                [0.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                [1.0, 1.0, 0.0],
-                [0.0, 1.0, 0.0],
-            ],
-            &[[0, 1, 2, 3]],
-        )
-        .unwrap();
-        assert_eq!(
-            part_corners(&square, MeshPart::Point(2)),
-            Some(vec![[1.0, 1.0, 0.0]])
-        );
-        assert_eq!(
-            part_corners(&square, MeshPart::edge(3, 0)),
-            Some(vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-        );
-        assert_eq!(
-            part_corners(&square, MeshPart::Face(0)).map(|c| c.len()),
-            Some(4)
-        );
-        assert_eq!(part_corners(&square, MeshPart::Point(9)), None);
-        assert_eq!(part_corners(&square, MeshPart::Face(1)), None);
-    }
-}
-
 /// The colour of the handles a selected wall shows: its height grip, the outline of a height being
 /// dragged and its flip arrow.
 pub(crate) const HANDLE_COLOUR: egui::Color32 = egui::Color32::from_rgb(200, 120, 40);
@@ -554,4 +500,57 @@ pub(crate) fn number_label(
         egui::Shape::rect_filled(boxed, egui::CornerRadius::same(3), panel),
     );
     boxed
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A thin triangle, as a curved face is cut into, fills only between its corners, with
+    /// nothing reaching past them; a corner off screen leaves the triangle out.
+    #[test]
+    fn a_picked_face_is_tinted_only_between_its_corners() {
+        let tint = egui::Color32::from_rgba_unmultiplied(255, 220, 60, 90);
+        let sliver = [
+            egui::pos2(100.0, 100.0),
+            egui::pos2(600.0, 100.2),
+            egui::pos2(100.0, 100.4),
+        ];
+        let mut mesh = egui::Mesh::default();
+        add_tinted_triangle(&mut mesh, &sliver, tint);
+        add_tinted_triangle(&mut mesh, &sliver[..2], tint);
+        assert_eq!((mesh.vertices.len(), mesh.indices.len()), (3, 3));
+        let around = egui::Rect::from_points(&sliver);
+        assert!(mesh.vertices.iter().all(|v| around.contains(v.pos)));
+        assert!(mesh.vertices.iter().all(|v| v.color == tint));
+    }
+
+    /// A picked point is its position, an edge its two ends and a face its corners in order,
+    /// for highlighting; a part the mesh lacks is nothing (#334).
+    #[test]
+    fn picked_mesh_parts_are_found_where_they_are() {
+        let square = curva_mesh::Mesh::new(
+            vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            &[[0, 1, 2, 3]],
+        )
+        .unwrap();
+        assert_eq!(
+            part_corners(&square, MeshPart::Point(2)),
+            Some(vec![[1.0, 1.0, 0.0]])
+        );
+        assert_eq!(
+            part_corners(&square, MeshPart::edge(3, 0)),
+            Some(vec![[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+        );
+        assert_eq!(
+            part_corners(&square, MeshPart::Face(0)).map(|c| c.len()),
+            Some(4)
+        );
+        assert_eq!(part_corners(&square, MeshPart::Point(9)), None);
+        assert_eq!(part_corners(&square, MeshPart::Face(1)), None);
+    }
 }

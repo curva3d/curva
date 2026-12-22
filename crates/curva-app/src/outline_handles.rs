@@ -134,8 +134,8 @@ impl Curva {
         // The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as
         // it is for walls), a double click removes it, a click picks it. Only these three read
         // the corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px.
-        for index in 0..n {
-            let Some(centre) = screen(ring[index]) else {
+        for (index, &point) in ring.iter().enumerate() {
+            let Some(centre) = screen(point) else {
                 continue;
             };
             grips::handle_square(&painter, centre, CORNER_SIDE);
@@ -151,7 +151,7 @@ impl Curva {
             if response.drag_started() {
                 self.corner_drag = Some(crate::wall_edit::CornerDrag {
                     slab: Some(id),
-                    ..crate::wall_edit::CornerDrag::start(ring[index])
+                    ..crate::wall_edit::CornerDrag::start(point)
                 });
             } else if response.double_clicked() {
                 if remove_corner(&mut self.doc, id, slot, index) {

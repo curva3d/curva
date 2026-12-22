@@ -11,7 +11,7 @@ pub(crate) const TICK: f32 = 4.0;
 /// the selection colour and the gumball show, which is what hiding them leaves.
 pub(crate) const HANDLES_MIN_PX: f32 = 80.0;
 /// How near a handle may sit to a gumball square before it slides along its edge, in pixels.
-pub(crate) const GUMBALL_CLEAR_PX: f32 = 16.0;
+pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
 /// The area around a handle that reacts to the mouse, in pixels.
 pub(crate) const REACH_PX: f32 = 16.0;
 
