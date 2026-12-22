@@ -105,20 +105,25 @@ fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
     let door = doors[0];
     // Saved before versions: no `object_version`, so the bundled object builds it.
     let before = solids(&doc, door);
-    let (lo, hi) = bounds(&before);
     let volume_before = volume(&before);
     doc.edit_opo(door, |o| {
         crate::library_versions::switch_to_current(DOOR_TYPE, &mut o.values);
     });
     let after = solids(&doc, door);
-    let (alo, ahi) = bounds(&after);
-    for k in 0..3 {
-        assert!((lo[k] - alo[k]).abs() < 0.01, "axis {k} low {lo:?} {alo:?}");
-        assert!(
-            (hi[k] - ahi[k]).abs() < 0.01,
-            "axis {k} high {hi:?} {ahi:?}"
-        );
+    // Part by part, each box to 0.01 mm on every axis; every part that moves is listed.
+    let boxes = |parts: &[Shape]| parts.iter().filter_map(Shape::bounds).collect::<Vec<_>>();
+    let (before_boxes, after_boxes) = (boxes(&before), boxes(&after));
+    assert_eq!(before_boxes.len(), after_boxes.len(), "the same parts");
+    let mut moved = Vec::new();
+    for (i, ((lo, hi), (alo, ahi))) in before_boxes.iter().zip(&after_boxes).enumerate() {
+        let off = (0..3)
+            .map(|k| (lo[k] - alo[k]).abs().max((hi[k] - ahi[k]).abs()))
+            .fold(0.0, f64::max);
+        if off >= 0.01 {
+            moved.push(format!("part {i}: {lo:?}..{hi:?} became {alo:?}..{ahi:?}"));
+        }
     }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
     let volume_after = volume(&after);
     assert!(
         (volume_before - volume_after).abs() < 1e-6 * volume_before,
