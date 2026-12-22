@@ -14,6 +14,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
         "roof" => roof(pen),
+        "roofopening" => roof(pen),
         "column" => column(pen),
         "beam" => beam(pen),
         _ => return false,

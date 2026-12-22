@@ -218,7 +218,7 @@ pub(crate) fn picked(cx: &Context<'_>, closed: &'static str) -> Result<Vec<Floor
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
-fn ring(curve: &Curve) -> Option<Vec<Point>> {
+pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return None;
     };
@@ -234,7 +234,7 @@ fn ring(curve: &Curve) -> Option<Vec<Point>> {
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
-fn contains(ring: &[Point], p: Point) -> bool {
+pub(crate) fn contains(ring: &[Point], p: Point) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
         let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);

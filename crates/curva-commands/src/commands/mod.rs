@@ -576,6 +576,8 @@ mod tests {
         "Slab",
         // Needs four corners of a rectangle before there is a roof, tested in its own file.
         "Roof",
+        // Needs a roof to pick, tested in its own file.
+        "RoofOpening",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
