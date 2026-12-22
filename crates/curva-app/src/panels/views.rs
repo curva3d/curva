@@ -266,21 +266,25 @@ impl Curva {
         let template_hint = self.text.render(&Message::new("ui.views.clone_template"));
         let folder_hint = self.text.render(&Message::new("ui.views.clone_folder"));
         let make = self.text.render(&Message::new("ui.views.make_clones"));
-        // Every level, by id: the clone folder follows the levels on its own from here.
-        let levels: Vec<u64> = self
+        // Every level, by id, each ticked as the form has it: the clone folder follows the levels
+        // on its own from here.
+        let now: Vec<(u64, String)> = self
             .doc
             .state()
             .levels
             .highest_first()
             .iter()
-            .map(|level| level.id)
+            .map(|level| (level.id, level.name.clone()))
             .collect();
+        let before = std::mem::take(&mut self.frames.views_ui.make_levels);
+        self.frames.views_ui.make_levels = synced_levels(&before, now);
         ui.separator();
         ui.strong(heading);
-        ui.add(
-            egui::TextEdit::singleline(&mut self.frames.views_ui.template)
-                .hint_text(template_hint)
-                .desired_width(f32::INFINITY),
+        clone_fields(
+            ui,
+            &mut self.frames.views_ui.template,
+            template_hint,
+            &mut self.frames.views_ui.make_levels,
         );
         ui.add(
             egui::TextEdit::singleline(&mut self.frames.views_ui.folder)
@@ -289,12 +293,13 @@ impl Curva {
         );
         let template = self.frames.views_ui.template.trim().to_owned();
         let folder = self.frames.views_ui.folder.trim().to_owned();
+        let chosen = ticked(&self.frames.views_ui.make_levels);
         let ready = !template.is_empty() && !folder.is_empty();
         if ui.add_enabled(ready, egui::Button::new(make)).clicked() {
             // The set-up view is named in the template field; the folder is made from it.
             if let Some(from) = self.doc.saved_view(&template).map(|saved| saved.id) {
                 let before = self.doc.state().clone();
-                if self.doc.add_clone_folder(&folder, from, &levels).is_ok() {
+                if self.doc.add_clone_folder(&folder, from, &chosen).is_ok() {
                     self.doc.record_change(before);
                 }
             }
@@ -656,11 +661,15 @@ pub(crate) struct CloneChange {
     levels: Vec<(u64, String, bool)>,
     /// The views on sheets that the change would remove, while the user is asked.
     asking: Option<Vec<String>>,
+    /// Why the last change failed, shown in the form.
+    message: Option<String>,
 }
 
 pub(crate) struct ViewsUi {
     /// The clone folder being changed, while its form is open.
     change: Option<CloneChange>,
+    /// The levels the make form offers, each with its tick.
+    make_levels: Vec<(u64, String, bool)>,
     /// The view to copy, one for each level.
     template: String,
     /// The folder the copies go in.
@@ -675,9 +684,52 @@ pub(crate) struct ViewsUi {
     asked_delete: Option<String>,
 }
 
+/// The clone form's fields, shared by making a folder and changing one: the set-up view's name and
+/// each level with its tick.
+fn clone_fields(
+    ui: &mut egui::Ui,
+    template: &mut String,
+    hint: String,
+    levels: &mut [(u64, String, bool)],
+) {
+    ui.add(
+        egui::TextEdit::singleline(template)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+    );
+    for (_, name, included) in levels.iter_mut() {
+        ui.checkbox(included, name.as_str());
+    }
+}
+
+/// The levels of a clone form, each with its tick: a level the form did not have starts ticked.
+fn synced_levels(
+    before: &[(u64, String, bool)],
+    now: Vec<(u64, String)>,
+) -> Vec<(u64, String, bool)> {
+    now.into_iter()
+        .map(|(id, name)| {
+            let on = before
+                .iter()
+                .find(|(old, _, _)| *old == id)
+                .is_none_or(|(_, _, on)| *on);
+            (id, name, on)
+        })
+        .collect()
+}
+
+/// The ids of the levels that are ticked.
+fn ticked(levels: &[(u64, String, bool)]) -> Vec<u64> {
+    levels
+        .iter()
+        .filter(|(_, _, on)| *on)
+        .map(|(id, _, _)| *id)
+        .collect()
+}
+
 impl Curva {
     /// Opens the change form of the clone folder `folder`: its set-up view and its levels, each
-    /// in or out as the folder has them now.
+    /// ticked as the folder has them now.
     fn start_clone_change(&mut self, folder: &str) {
         let Some(clones) = self.doc.clone_folder(folder) else {
             return;
@@ -706,11 +758,12 @@ impl Curva {
             template,
             levels,
             asking: None,
+            message: None,
         });
     }
 
     /// The change form of the clone folder being changed, when one is open. It asks first when the
-    /// change would remove views that sit on sheets.
+    /// change would remove views that sit on sheets, and says why a change failed.
     fn clone_change_form(&mut self, ui: &mut egui::Ui) {
         let Some(mut change) = self.frames.views_ui.change.take() else {
             return;
@@ -732,13 +785,9 @@ impl Curva {
         let (mut apply, mut close, mut answer) = (false, false, None);
         ui.separator();
         ui.strong(change.folder.clone());
-        ui.add(
-            egui::TextEdit::singleline(&mut change.template)
-                .hint_text(hint)
-                .desired_width(f32::INFINITY),
-        );
-        for (_, name, included) in &mut change.levels {
-            ui.checkbox(included, name.as_str());
+        clone_fields(ui, &mut change.template, hint, &mut change.levels);
+        if let Some(message) = change.message.clone() {
+            ui.label(message);
         }
         if let Some(names) = change.asking.clone() {
             ui.label(format!("{} {}", ask, names.join(", ")));
@@ -763,20 +812,15 @@ impl Curva {
                 }
             });
         }
-        let chosen: Vec<u64> = change
-            .levels
-            .iter()
-            .filter(|(_, _, included)| *included)
-            .map(|(id, _, _)| *id)
-            .collect();
+        let chosen = ticked(&change.levels);
         match answer {
             Some(remove_on_sheets) => {
-                close |= self.apply_clone_change(&change, &chosen, remove_on_sheets);
+                close |= self.finish_clone_change(&mut change, &chosen, remove_on_sheets);
             }
             None if apply => {
                 let on_sheets = self.doc.clone_views_on_sheets(&change.folder, &chosen);
                 if on_sheets.is_empty() {
-                    close |= self.apply_clone_change(&change, &chosen, false);
+                    close |= self.finish_clone_change(&mut change, &chosen, false);
                 } else {
                     change.asking = Some(on_sheets);
                 }
@@ -788,25 +832,46 @@ impl Curva {
         }
     }
 
-    /// Makes the change to the clone folder, one undo step. False when the set-up view is gone.
+    /// Makes the change; true when the form may close. On a failure the form keeps open and says why.
+    fn finish_clone_change(
+        &mut self,
+        change: &mut CloneChange,
+        chosen: &[u64],
+        remove_on_sheets: bool,
+    ) -> bool {
+        match self.apply_clone_change(change, chosen, remove_on_sheets) {
+            None => true,
+            Some(key) => {
+                change.message = Some(self.text.render(&Message::new(key)));
+                false
+            }
+        }
+    }
+
+    /// Makes the change to the clone folder as one undo step. Returns the key of the message for a
+    /// failure, or None when it was made.
     fn apply_clone_change(
         &mut self,
         change: &CloneChange,
         chosen: &[u64],
         remove_on_sheets: bool,
-    ) -> bool {
+    ) -> Option<&'static str> {
         let Some(from) = self.doc.saved_view(&change.template).map(|view| view.id) else {
-            return false;
+            return Some("ui.views.change_clone_no_view");
         };
         let before = self.doc.state().clone();
-        if self
+        match self
             .doc
             .change_clone_folder(&change.folder, from, chosen, remove_on_sheets)
-            .is_err()
         {
-            return false;
+            Ok(()) => {
+                self.doc.record_change(before);
+                None
+            }
+            Err(_) if self.doc.clone_folder(&change.folder).is_none() => {
+                Some("error.clone_no_folder")
+            }
+            Err(_) => Some("ui.views.change_clone_no_view"),
         }
-        self.doc.record_change(before);
-        true
     }
 }
