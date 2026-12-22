@@ -264,9 +264,7 @@ fn a_layer_style_changes_its_layers_for_every_user() {
     styles
         .add_layer(Kind::Wall, "Wall", 1, layer(0.05, false))
         .expect("added");
-    assert!(
-        (styles.layers_thickness(Kind::Wall, "Wall").expect("layers") - 0.15).abs() < 1e-12
-    );
+    assert!((styles.layers_thickness(Kind::Wall, "Wall").expect("layers") - 0.15).abs() < 1e-12);
 }
 
 #[test]

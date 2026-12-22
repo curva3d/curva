@@ -56,11 +56,11 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
 
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
 mod state;
-mod document_styles;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;

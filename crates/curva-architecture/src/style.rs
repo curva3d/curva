@@ -627,7 +627,6 @@ impl Styles {
     }
 }
 
-
 /// True when two contents hold the same sizes, or the same layers in the same order. Ids are not
 /// compared: the same build-up from another file is the same style.
 fn same_values(a: &Content, b: &Content) -> bool {
@@ -693,7 +692,6 @@ fn check_content(kind: Kind, name: &str, content: &Content) -> Result<(), Error>
         (false, Content::Layers(_)) => Err(Error::HoldsSizes(name.to_owned())),
     }
 }
-
 
 #[cfg(test)]
 #[path = "style_tests.rs"]
