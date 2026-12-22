@@ -160,6 +160,31 @@ impl Document {
         self.refresh_ties();
     }
 
+    /// Remembers the objects made with History as they are in a file just opened, so that opening
+    /// does not remake them: the stored results stand until an input changes (spec
+    /// `object-memory.md` §9).
+    pub(crate) fn remember_history_as_opened(&mut self) {
+        self.history_made.clear();
+        for index in 0..self.state.objects.len() {
+            let Some(recipe) = self.state.objects[index].recipe else {
+                continue;
+            };
+            let source = self
+                .state
+                .objects
+                .iter()
+                .find(|object| object.id == recipe.source())
+                .filter(|object| recipe.takes(&object.shape))
+                .cloned();
+            if let Some(source) = source {
+                let id = self.state.objects[index].id;
+                let made = std::sync::Arc::downgrade(&self.state.objects[index]);
+                self.history_made
+                    .insert(id, (std::sync::Arc::downgrade(&source), made));
+            }
+        }
+    }
+
     /// Remakes the objects made with History from the objects they follow, but only those whose
     /// source or own copy is a different object from the one the last refresh left. Holding a
     /// weak reference makes any later change to an object a new allocation, so "same allocation"
@@ -300,6 +325,37 @@ mod tests {
         doc.translate(&[sources[7]], [0.0, 2.0, 0.0]);
         doc.refresh_history();
         assert_eq!(replaced(&doc, &before), 2);
+    }
+
+    #[test]
+    fn opening_a_file_keeps_stored_results_until_an_input_changes() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        // A stored result that the mirror of the source would not give today.
+        let child = doc.add(Curve::line([9.0, 9.0, 0.0], [10.0, 9.0, 0.0]).unwrap());
+        doc.record_recipe(
+            child,
+            Recipe::Mirror {
+                source,
+                change: mirror(),
+            },
+        );
+        let path = std::env::temp_dir().join(format!("curva-open-{}.curva", std::process::id()));
+        doc.save(&path).unwrap();
+        let mut opened = Document::open(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+
+        opened.refresh_history();
+        assert_eq!(
+            start_of(&opened, child),
+            [9.0, 9.0, 0.0],
+            "opening and refreshing must not change the stored result"
+        );
+
+        opened.translate(&[source], [0.0, 1.0, 0.0]);
+        opened.refresh_history();
+        assert_eq!(start_of(&opened, child), [-1.0, 1.0, 0.0]);
     }
 
     #[test]

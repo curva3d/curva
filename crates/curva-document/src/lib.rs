@@ -780,6 +780,7 @@ impl Document {
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        doc.remember_history_as_opened();
         doc.refresh_opo();
         Ok(doc)
     }
