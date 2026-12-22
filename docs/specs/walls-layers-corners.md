@@ -14,13 +14,15 @@ review rather than several.
 
 1. **Layers come from the wall's style.** A wall's build-up is the layers of its style, as the wall types
    already are (`wall_types.rs`, OPO's examples). Each layer has a thickness and a top and bottom offset.
-   One layer is marked **core** (structural); the others are **normal**. The style rules come from the
-   shared styles mechanism in `docs/specs/columns-and-beams.md` (see the columns thread), not a second one.
+   Layers have a top and bottom offset each. Layers are marked **core** (structural) or **normal**. The data
+   model allows several core layers; whether VisualARQ allows several is pending the test notes. The style
+   rules come from the shared styles mechanism in `docs/specs/columns-and-beams.md` (see the columns thread),
+   not a second one.
 2. **Corners.** Each wall has a corner rule: `None`, `Miter` or `Butt`, with a sort order that decides which
    wall is cut by which when two meet. Today's joins are mitre only; `Miter` keeps that behaviour as the
    default. `Butt` is a new geometry rule in `corner_geometry.rs`.
-3. **Core and normal layers wrap.** At a wall's ends and at openings, normal layers wrap around the core.
-   The core layer is not wrapped.
+3. **Wrapping is a setting.** Whether normal layers wrap around the core at a wall's ends and at openings is
+   a setting of the wall, not a fixed rule. The default follows the test notes.
 4. **Extend.** `WallExtend` extends a wall up or down to picked geometry. It records how far it moved so
    that `Undo` puts it back.
 5. **From solid.** `WallFromSolid` makes a wall from a picked solid, kept as the wall's own solid.
@@ -33,7 +35,7 @@ review rather than several.
 
 - All default values: height, width, sill and so on. They wait for the test notes, and are marked pending in
   code until then.
-- Curved walls and corners on curved paths (OPO).
+- Curved walls and corners on curved paths (OPO). Filed as opo-format/library#255.
 - Styles' command set. That belongs to the shared styles PR.
 
 ## Order
