@@ -459,6 +459,7 @@ fn rebuild(
         placement: Some(PLACED_AS_IS),
         opo_type: None,
         plan: Some(plan),
+        top_line: None,
     })
 }
 

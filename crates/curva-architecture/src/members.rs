@@ -196,6 +196,7 @@ fn rebuild(
         placement: Some(curva_document::blocks::PLACED_AS_IS),
         opo_type: None,
         plan: None,
+        top_line: None,
     })
 }
 
