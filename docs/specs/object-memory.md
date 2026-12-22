@@ -1,6 +1,6 @@
 # Spec: object memory (objects that remember how they were made)
 
-**Status:** Draft for the owner's approval, revised 22 December 2026 after his reading (memory on by default for free modelling; loft inputs editable from the result). Not approved yet. No code follows from this spec until it is approved.
+**Status:** Approved by the owner on 22 December 2026, with the copy rule in §6 and the recommendations in §14. The first code step is #912, then #913, then the memory record with Loft.
 **Covers:** the owner's question of 22 December 2026, after the interface review: how an object remembers how it was made, with parameters and relationships, for free modelling as well as for walls and doors.
 **Builds on:** `m1-history.md` (approved 9 November 2026: Mirror and Offset remember their source), `docs/architecture.md` §4 (the dependency graph), audit findings F-02, F-03 and F-06 (`docs/audit/AUDIT-2026-12-04.md`), OPO decisions 0003, 0022 and 0029, and Curva decision 0043 (OPO is the object format).
 **Rules:** 100% pure Rust. The record uses data only, never code or scripts.
