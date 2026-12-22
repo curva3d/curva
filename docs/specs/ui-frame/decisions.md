@@ -41,14 +41,38 @@ over earlier ones. New decisions are added at the end, never by changing an old 
 | 14:02 | The arrow that opens a minimised side points away from the nearest edge | Agreed | Step 8 |
 | 14:02 | The longer bar, with Shaded, mm and the version, at the bottom, and the four icons above it | Agreed. This settles the 13:43 request to swap the two | Step 6b |
 | 14:20 | "I think this is good." Document everything, and keep the design modular, clean and easy to adjust | This list, §3a and step 0 | §3a, step 0 |
+| 14:24 | "Approved, lets go with your recommendations" | Building starts with step 0, then a step at a time | Status |
+| 18:59 | Away for some days: keep going as fast as possible, and the coordinator's decisions count as the owner's | Steps are built one on the other and sent in turn. Whatever differs from the accepted look is listed below | |
 
 ## Proposed by us, and seen by the owner in the working test
 
 Not asked for in words, so they are the first to change if they feel wrong in use.
 
 - A running command's settings show in Properties, not in a window of their own (step 7).
-- Viewpoints fold under the view they belong to, and one view sits on one layout (step 7e, `layouts-and-views-panels.md`).
+- Viewpoints fold under the view they belong to (step 7e, `layouts-and-views-panels.md`).
 - The right side folds to icons by itself on a window under 1240 wide (step 8b).
 - The arrow on a floating panel sends it to its nearest side, and that side turns into icons (step 8).
 - On a window under about 1510 wide the command line gets shorter, so the bars at its two ends keep their size (§3).
 - In feet, the layers of a style are shown in inches (step 6b).
+
+## Changed since the working test
+
+What was built differently from the pictures, and why. Added to as each step is sent.
+
+| Step | In the working test or the plan | In Curva | Why |
+|---|---|---|---|
+| 1 | The light mode's live green and red, and the dark mode's red | A little stronger: `#156b2b`, `#a6281f` and `#ffc6be` | Words in them reach a contrast of 4.5 |
+| 7c | A material column in Layers | No column yet | Layers have no material of their own in Curva yet |
+| 7c | A print colour beside each layer's colour | Drawn faintly while it follows the layer's colour | It shows at a glance which layers print in another colour |
+| 7c | Column widths kept from before | They go back to the standard widths once | The columns are new, so the old widths no longer fit them |
+| 7e | One view on one layout, asking to duplicate or move | A view can sit on several layouts | The owner's own answer of 26 November 2026, which the plan had wrong |
+| 8 | A small tab hanging from the edge opens a side that is folded away | No tab: the arrow in its icons, or the icon of a panel | One way to do it, and nothing over the 3D view |
+| 8 | Opening a panel while everything is hidden with F12 | The other panels come back with it | Otherwise the panel asked for would stand alone, with no sign of the rest |
+| 8 | Focus view hides all but the model | The dividers between views stay, without the views' names, and the pointer keeps its signs while a command runs | Views can still be resized, and a command still shows what it waits for |
+| 8b | No least size named | The window is at least 640 high | Below that the bars and panels overlap |
+| 9 | Documentation: Layers, Properties and Layouts | Layers and Properties share one panel as tabs, and the panel at the left turns to Layouts | The right side keeps room for long lists |
+| 9 | Presentation | Without side panels | The picture is what matters there |
+| 8c | Closing asks how many changes to save | It asks without the number | Curva counts undo steps, which is not what a person would count |
+| 8c | Settings in the new look | Also keeps the slider for any other text size, and the grid's colours | Settings the app already has are not taken away |
+| 10 | A Sheet tab on a sheet | In Freeform it takes the place of Polygon | The row has no room for one more |
+| 11 | Recent files by name | Each also shows its folder's name | Two files are often called the same |
