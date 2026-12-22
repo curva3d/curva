@@ -687,7 +687,10 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
@@ -703,7 +706,10 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);

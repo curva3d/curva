@@ -116,9 +116,18 @@ impl Document {
             candidate = format!("{base} {number}");
             number += 1;
         }
+        let original_id = original.id;
         let mut copy = original;
+        copy.id = 0;
         copy.name.clone_from(&candidate);
         self.save_view(copy);
+        // The copy looks from the same viewpoint as the original.
+        if let (Some(viewpoint), Some(id)) = (
+            self.viewpoint_of(original_id).cloned(),
+            self.saved_view(&candidate).map(|v| v.id),
+        ) {
+            self.state.view_viewpoints.insert(id, viewpoint);
+        }
         Some(candidate)
     }
 

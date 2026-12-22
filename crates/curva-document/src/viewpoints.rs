@@ -206,6 +206,58 @@ mod tests {
     }
 
     #[test]
+    fn a_view_keeps_its_viewpoint_through_save_undo_and_duplicate() {
+        let mut doc = Document::default();
+        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let plan = view(&mut doc, "Plan", None);
+        doc.set_viewpoint(plan, Some(Viewpoint::Level(ground)));
+        let folder = std::env::temp_dir().join(format!("curva-viewpoints-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("viewpoints.curva");
+        doc.write_copy(&path).unwrap();
+        let mut back = Document::open(&path).unwrap();
+        std::fs::remove_dir_all(&folder).ok();
+        let kept = back.saved_view("Plan").unwrap().id;
+        assert_eq!(
+            back.viewpoint_of(kept),
+            Some(&Viewpoint::Level(ground)),
+            "after save"
+        );
+        let before = back.state().clone();
+        back.add_shape(Shape::Curve(
+            curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap(),
+        ));
+        back.record_change(before);
+        assert!(back.undo());
+        assert_eq!(
+            back.viewpoint_of(kept),
+            Some(&Viewpoint::Level(ground)),
+            "after undo"
+        );
+        let copy = back.duplicate_view("Plan").unwrap();
+        let copy_id = back.saved_view(&copy).unwrap().id;
+        assert_ne!(copy_id, kept, "the copy has its own id");
+        assert_eq!(
+            back.viewpoint_of(copy_id),
+            Some(&Viewpoint::Level(ground)),
+            "after duplicate"
+        );
+    }
+
+    #[test]
+    fn views_group_by_their_level_with_the_rest_apart() {
+        let mut doc = Document::default();
+        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let plan = view(&mut doc, "Plan", None);
+        view(&mut doc, "Perspective", None);
+        doc.set_viewpoint(plan, Some(Viewpoint::Level(ground)));
+        let groups = doc.grouped_views(crate::Grouping::Level);
+        let sizes: Vec<(&str, usize)> = groups.iter().map(|(k, v)| (k.as_str(), v.len())).collect();
+        assert!(sizes.contains(&("Ground", 1)), "{sizes:?}");
+        assert!(sizes.contains(&("No level", 1)), "{sizes:?}");
+    }
+
+    #[test]
     fn one_sheet_per_level_for_the_views_in_a_folder() {
         let mut doc = Document::default();
         let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
