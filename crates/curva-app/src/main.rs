@@ -84,6 +84,7 @@ mod style_panel;
 mod styles;
 mod text_edit;
 mod theme;
+mod thumbnails;
 mod top_bar;
 mod ui_checks;
 mod ui_kit;

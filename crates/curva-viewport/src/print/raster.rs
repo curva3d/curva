@@ -4,11 +4,11 @@
 
 use curva_document::drawing::{Mark, Page};
 
-/// The page as PNG bytes at `dpi`: white paper, the marks drawn in order.
+/// The page as pixels at `dpi`: white paper, the marks drawn in order, as width, height and RGB bytes.
 ///
 /// # Errors
 /// Returns the PNG encoder's error text if the picture cannot be encoded.
-pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
+pub fn page_pixels(page: &Page, dpi: f64) -> (usize, usize, Vec<u8>) {
     let scale = dpi / 25.4;
     let width = (page.size[0] * scale).ceil().max(1.0) as usize;
     let height = (page.size[1] * scale).ceil().max(1.0) as usize;
@@ -54,6 +54,15 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
             }
         }
     }
+    (width, height, pixels)
+}
+
+/// The page as PNG bytes at `dpi`: white paper, the marks drawn in order.
+///
+/// # Errors
+/// Returns the PNG encoder's error text if the picture cannot be encoded.
+pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
+    let (width, height, pixels) = page_pixels(page, dpi);
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);

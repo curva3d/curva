@@ -16,7 +16,7 @@ mod detail;
 mod plan;
 mod raster;
 
-pub use raster::page_png;
+pub use raster::{page_pixels, page_png};
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
