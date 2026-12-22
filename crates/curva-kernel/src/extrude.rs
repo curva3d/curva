@@ -2,7 +2,7 @@
 //! outlines, with curves inside others making holes.
 
 use crate::body::failed;
-use crate::{Body, Curve, KernelError, Point, cross};
+use crate::{Body, Curve, KernelError, Point, cross, dot, sub, unit};
 use solidcore_ops::sweep::{
     Affine, Curve as SweepCurve, DraftCorner, Ends, extrude, loft_to_point, planar_faces,
     sweep_stations,
@@ -275,6 +275,15 @@ impl Body {
     }
 }
 
+/// The unit direction of an extrusion picked as two points (Rhino's `Direction`). `None` when the
+/// points coincide, or when the direction lies in the plane of `normal`, where nothing can be
+/// extruded along it.
+#[must_use]
+pub fn extrusion_direction(normal: Point, from: Point, to: Point) -> Option<Point> {
+    let direction = unit(sub(to, from))?;
+    (dot(direction, normal).abs() >= 1e-9).then_some(direction)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{Body, Curve, TaperCorners};
@@ -442,5 +451,20 @@ mod tests {
         // Its top edge lies on the circle.
         let (low, high) = solid.bounds().unwrap();
         assert!(close(high[0] - low[0], 10.0) && close(high[1] - low[1], 10.0));
+    }
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::extrusion_direction;
+
+    /// A slanted direction from two points is unit length, and a direction in the plane is refused.
+    #[test]
+    fn two_points_give_a_unit_direction_out_of_the_plane() {
+        let up = [0.0, 0.0, 1.0];
+        let d = extrusion_direction(up, [0.0; 3], [3.0, 0.0, 4.0]).unwrap();
+        assert!((d[0] - 0.6).abs() < 1e-12 && (d[2] - 0.8).abs() < 1e-12);
+        assert!(extrusion_direction(up, [0.0; 3], [1.0, 0.0, 0.0]).is_none());
+        assert!(extrusion_direction(up, [2.0; 3], [2.0; 3]).is_none());
     }
 }
