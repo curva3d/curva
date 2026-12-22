@@ -6,12 +6,13 @@ use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size. Walls, roofs and slabs are not refreshed yet: their arms come with
-/// their own changes, each with its test.
+/// beam takes a named size; a curtain wall takes its style's values. Walls, roofs and slabs are not
+/// refreshed yet: their arms come with their own changes, each with its test.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
+        crate::curtain_walls::CURTAIN_TYPE => Some("curtain_wall"),
         _ => None,
     }
 }
@@ -88,6 +89,17 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
+    if kind == "curtain_wall" {
+        // A curtain wall that takes the style keeps its values: each one that differs is refreshed.
+        if object.style.is_some() {
+            for (key, value) in &record.values {
+                if object.values.get(key) != Some(value) {
+                    refresh.values.push((key.clone(), value.clone()));
+                }
+            }
+        }
+        return refresh;
+    }
     if kind == "column" || kind == "beam" {
         let Some(member) = object.style.as_ref() else {
             return refresh;

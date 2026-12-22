@@ -11,9 +11,30 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::curtain_walls::{self, Anchor, Bays, CURTAIN_TYPE, Rows};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH, StyleRef};
+use curva_document::{ObjectStyle, Shape};
+
+/// The kind of style a curtain wall takes: its record's kind, as the style list names it.
+const CURTAIN_STYLE: &str = "curtain_wall";
+/// The `Style` option: a curtain wall style, whose values the options that are not typed take.
+const STYLE: &str = "Style";
+
+/// Which OPO values each option sets, so that a style fills in only the options left untyped.
+const STYLED: &[(&str, &[&str])] = &[
+    (ALIGNMENT_OPTION, &["alignment", "alignment_rule"]),
+    (HEIGHT_OPTION, &["height"]),
+    (COLUMNS_BY, &["columns_mode"]),
+    (COLUMN_COUNT, &["columns_count"]),
+    (COLUMN_SIZE, &["frame"]),
+    (COLUMNS_FROM, &["columns_anchor"]),
+    (ROWS_BY, &["rows_mode"]),
+    (ROW_COUNT, &["rows_count"]),
+    (UP, &["frame"]),
+    (ROWS_FROM, &["rows_anchor"]),
+    (PANEL_PLACE, &["panel_place"]),
+    (LEAN, &["lean"]),
+];
 
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
@@ -62,10 +83,21 @@ impl Recipe for CurtainWall {
         OptionDef::name(ROWS_FROM, "Start"),
         OptionDef::name(PANEL_PLACE, "Front"),
         OptionDef::number(LEAN, 0.0),
+        OptionDef::name(STYLE, ""),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(
+                cx.doc
+                    .object_styles()
+                    .iter()
+                    .filter(|s| s.kind == CURTAIN_STYLE)
+                    .map(|s| s.name.clone())
+                    .collect(),
+            );
+        }
         let words: &[&str] = if option == ALIGNMENT_OPTION {
             &ALIGNMENTS
         } else if option == COLUMNS_BY {
@@ -127,7 +159,11 @@ impl Recipe for CurtainWall {
             points.iter_mut().for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
+        let mut values = settings(cx, unit);
+        let style = curtain_style(cx);
+        if let Some(style) = &style {
+            apply_style(cx, style, &mut values);
+        }
         // The whole run is one wall: OPO builds its corners where the run turns.
         let mut add = Vec::new();
         if cx.previewing {
@@ -137,6 +173,10 @@ impl Recipe for CurtainWall {
         } else {
             let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, points.clone());
             wall.values.clone_from(&values);
+            wall.style = style.as_ref().map(|style| StyleRef {
+                name: style.name.clone(),
+                size: None,
+            });
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -232,6 +272,38 @@ impl Recipe for CurtainWallFromCurves {
     }
 }
 
+/// The curtain wall style the `Style` option names, if one is named and it exists.
+fn curtain_style(cx: &Context<'_>) -> Option<ObjectStyle> {
+    let name = cx.name(STYLE);
+    if name.is_empty() {
+        return None;
+    }
+    cx.doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == CURTAIN_STYLE && s.name == name)
+        .cloned()
+}
+
+/// Fills in the values of `style` that the options set by hand do not: a typed option wins over the
+/// style, and the style wins over the default the command set.
+fn apply_style(
+    cx: &Context<'_>,
+    style: &ObjectStyle,
+    values: &mut curva_architecture::slabs::Values,
+) {
+    for (option, keys) in STYLED {
+        if cx.typed(option) {
+            continue;
+        }
+        for key in *keys {
+            if let Some(value) = style.values.get(*key) {
+                values.insert((*key).to_owned(), value.clone());
+            }
+        }
+    }
+}
+
 /// The settings the options ask for: the alignment, the glass offset, the height, and how the
 /// columns and the rows divide the wall, in millimetres.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
@@ -307,6 +379,29 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn a_curtain_wall_takes_its_style_values_and_names_the_style() {
+        let mut doc = Document::default();
+        doc.add_object_style(curva_document::ObjectStyle {
+            kind: CURTAIN_STYLE.to_owned(),
+            name: "Four".to_owned(),
+            sizes: Vec::new(),
+            layers: Vec::new(),
+            next_layer_id: 1,
+            values: [("columns_count".to_owned(), 4.into())]
+                .into_iter()
+                .collect(),
+            extra: Default::default(),
+        });
+        run(
+            &mut doc,
+            &["curtainwall", "Style", "Four", "0,0", "6000,0", ""],
+        );
+        let wall = walls(&doc).remove(0);
+        assert_eq!(wall.style.as_ref().map(|s| s.name.as_str()), Some("Four"));
+        assert_eq!(wall.values["columns_count"].as_u64(), Some(4));
     }
 
     #[test]
