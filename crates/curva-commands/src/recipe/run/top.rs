@@ -7,6 +7,21 @@ use curva_document::Document;
 use curva_document::opo::TOP_LINE;
 use curva_kernel::Point;
 
+/// Makes wall `wall` follow `object` with `line` as its top line, or, with both `None`, stops it.
+pub(super) fn apply(doc: &mut Document, wall: u64, object: Option<u64>, line: Option<Vec<Point>>) {
+    doc.edit_opo(wall, |o| {
+        o.follows = object;
+        match line {
+            Some(line) => {
+                o.inputs.insert(TOP_LINE.to_owned(), line);
+            }
+            None => {
+                o.inputs.remove(TOP_LINE);
+            }
+        }
+    });
+}
+
 /// Makes curtain wall `wall` follow `object` at `height` mm, keeping the height it had in
 /// `HEIGHT_BEFORE` (once, so a second extension keeps the first), or, with both `None`, puts back
 /// the height it had before.
@@ -63,19 +78,4 @@ mod tests {
         assert_eq!(back.values.get(HEIGHT), Some(&height_value(2700.0)));
         assert!(!back.values.contains_key(HEIGHT_BEFORE));
     }
-}
-
-/// Makes wall `wall` follow `object` with `line` as its top line, or, with both `None`, stops it.
-pub(super) fn apply(doc: &mut Document, wall: u64, object: Option<u64>, line: Option<Vec<Point>>) {
-    doc.edit_opo(wall, |o| {
-        o.follows = object;
-        match line {
-            Some(line) => {
-                o.inputs.insert(TOP_LINE.to_owned(), line);
-            }
-            None => {
-                o.inputs.remove(TOP_LINE);
-            }
-        }
-    });
 }
