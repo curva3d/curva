@@ -9,10 +9,10 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::members;
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};

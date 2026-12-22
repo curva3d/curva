@@ -59,7 +59,7 @@ pub enum Kind {
     Door,
     /// A window. Holds sizes.
     Window,
-    /// A curtain wall. Holds sizes: its mullion and transom profiles.
+    /// A curtain wall. Holds values: its mullion and transom profile widths and depths (metres).
     CurtainWall,
     /// A railing. Holds sizes: its post, rail and baluster sections.
     Railing,

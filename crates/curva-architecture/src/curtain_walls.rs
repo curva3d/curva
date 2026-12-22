@@ -9,7 +9,7 @@ use crate::walls::{Detail, WallError, cached, failed, fingerprint};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, PATH, Rebuilt};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
-use curva_document::{Document, Shape};
+use curva_document::{Document, ObjectStyle, Shape};
 use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -268,30 +268,82 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let styles = doc.object_styles();
     for &id in ids {
         let Some(object) = doc.opo_object(id) else {
             continue;
         };
-        match rebuild(id, object, unit) {
+        match rebuild(id, object, styles, unit) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),
         }
     }
 }
 
-/// A curtain wall's copy, as the document keeps it, from its line and settings.
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+/// The kind a curtain wall's style has, as the document stores it.
+pub const STYLE_KIND: &str = "curtain_wall";
+
+/// The inputs a curtain wall's style supplies, in metres: its frame profiles.
+pub const PROFILE_KEYS: [&str; 4] = [
+    "mullion_width",
+    "mullion_depth",
+    "transom_width",
+    "transom_depth",
+];
+
+/// The values a curtain wall's style gives its profiles: the ones the named style holds. Empty
+/// when there is no such style, so the wall keeps the library's profiles.
+#[must_use]
+pub fn style_profile(styles: &[ObjectStyle], name: &str) -> Map<String, Value> {
+    styles
+        .iter()
+        .find(|style| style.kind == STYLE_KIND && style.name == name)
+        .map(|style| {
+            PROFILE_KEYS
+                .iter()
+                .filter_map(|key| {
+                    style
+                        .values
+                        .get(*key)
+                        .map(|value| ((*key).to_owned(), value.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The values a curtain wall is built from: its own, and where it has none of a profile input,
+/// its style's. The wall's own values (height, alignment, spacing) are never taken from a style.
+#[must_use]
+pub fn built_values(object: &OpoObject, styles: &[ObjectStyle]) -> Map<String, Value> {
+    let mut values = object.values.clone();
+    if let Some(style) = &object.style {
+        for (key, value) in style_profile(styles, &style.name) {
+            values.entry(key).or_insert(value);
+        }
+    }
+    values
+}
+
+/// A curtain wall's copy, as the document keeps it, from its line, settings and style.
+fn rebuild(
+    id: u64,
+    object: &OpoObject,
+    styles: &[ObjectStyle],
+    unit: f64,
+) -> Result<Rebuilt, WallError> {
     let line = object
         .inputs
         .get(PATH)
         .filter(|line| line.len() == 2)
         .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
-    let shapes = solids(line[0], line[1], &object.values, unit)?
+    let values = built_values(object, styles);
+    let shapes = solids(line[0], line[1], &values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
     let plan = PlanData {
-        curves: plan_lines(line[0], line[1], &object.values, unit)?,
+        curves: plan_lines(line[0], line[1], &values, unit)?,
         ..PlanData::default()
     };
     Ok(Rebuilt {
@@ -396,6 +448,33 @@ mod tests {
                 "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
             );
         }
+    }
+
+    fn slim_style(width: f64) -> ObjectStyle {
+        ObjectStyle {
+            kind: STYLE_KIND.into(),
+            name: "Slim".into(),
+            sizes: Default::default(),
+            layers: Default::default(),
+            next_layer_id: Default::default(),
+            extra: Default::default(),
+            values: std::collections::BTreeMap::from([("mullion_width".to_owned(), json!(width))]),
+        }
+    }
+
+    #[test]
+    fn a_style_profile_is_taken_unless_the_wall_has_its_own() {
+        let styles = [slim_style(0.1)];
+        let mut wall = OpoObject::new(CURTAIN_TYPE);
+        wall.style = Some(curva_document::opo::StyleRef {
+            name: "Slim".into(),
+            size: None,
+        });
+        assert_eq!(built_values(&wall, &styles)["mullion_width"], json!(0.1));
+        wall.values.insert("mullion_width".into(), json!(0.2));
+        assert_eq!(built_values(&wall, &styles)["mullion_width"], json!(0.2));
+        // Its own height is never taken from a style, whatever the style holds.
+        assert!(!built_values(&wall, &styles).contains_key("height"));
     }
 
     #[test]

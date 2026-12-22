@@ -9,9 +9,9 @@ use super::wall::OFFSET;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::curtain_walls::{self, ALIGNMENT, CURTAIN_TYPE, HEIGHT};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH, StyleRef};
+use curva_document::{Document, Shape};
 use curva_kernel::Point;
 
 /// The alignments, as the command lists them.
@@ -20,6 +20,22 @@ const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 /// The spacing of the mullions along the wall, and the row height up it, as the options name them.
 const ACROSS: &str = "Across";
 const UP: &str = "Up";
+
+/// The style the wall takes its frame profiles from, and the choice that takes none.
+const STYLE: &str = "Style";
+const DEFAULT_STYLE: &str = "Default";
+
+/// The curtain wall styles of the document, with `Default` first.
+fn style_names(doc: &Document) -> Vec<String> {
+    let mut names = vec![DEFAULT_STYLE.to_owned()];
+    names.extend(
+        doc.object_styles()
+            .iter()
+            .filter(|style| style.kind == curtain_walls::STYLE_KIND && style.name != DEFAULT_STYLE)
+            .map(|style| style.name.clone()),
+    );
+    names
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -33,10 +49,14 @@ impl Recipe for CurtainWall {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
         OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
+        OptionDef::name(STYLE, DEFAULT_STYLE),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_names(cx.doc));
+        }
         (option == ALIGNMENT).then(|| ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect())
     }
 
@@ -45,7 +65,7 @@ impl Recipe for CurtainWall {
         if let Some(last) = steps.last_mut() {
             *last = last
                 .clone()
-                .offering(&[HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, "Undo"]);
+                .offering(&[HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, STYLE, "Undo"]);
         }
         steps
     }
@@ -63,17 +83,27 @@ impl Recipe for CurtainWall {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
+        // The frame profiles the style gives, where the settings do not; the solids are built from them.
+        let style = cx.name(STYLE);
+        let mut built = values.clone();
+        for (key, value) in curtain_walls::style_profile(cx.doc.object_styles(), &style) {
+            built.entry(key).or_insert(value);
+        }
         let mut add = Vec::new();
         for pair in points.windows(2) {
             let (start, end): (Point, Point) = (pair[0], pair[1]);
             if cx.previewing {
-                let bodies = curtain_walls::solids(start, end, &values, unit)
+                let bodies = curtain_walls::solids(start, end, &built, unit)
                     .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
                 add.extend(bodies.into_iter().map(Shape::Body));
                 continue;
             }
             let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, vec![start, end]);
             wall.values.clone_from(&values);
+            wall.style = Some(StyleRef {
+                name: style.clone(),
+                size: None,
+            });
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -126,6 +156,27 @@ mod tests {
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].opo_type, CURTAIN_TYPE);
         assert_eq!(made[0].inputs[PATH].len(), 2);
+    }
+
+    #[test]
+    fn the_style_choices_are_the_curtain_wall_styles_with_default_first() {
+        let mut doc = Document::default();
+        assert_eq!(style_names(&doc), vec!["Default".to_owned()]);
+        for (kind, name) in [("wall", "Brick"), ("curtain_wall", "Slim")] {
+            doc.add_object_style(curva_document::ObjectStyle {
+                kind: kind.into(),
+                name: name.into(),
+                sizes: Default::default(),
+                layers: Default::default(),
+                next_layer_id: 0,
+                extra: Default::default(),
+                values: Default::default(),
+            });
+        }
+        assert_eq!(
+            style_names(&doc),
+            vec!["Default".to_owned(), "Slim".to_owned()]
+        );
     }
 
     #[test]
