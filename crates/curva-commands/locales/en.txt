@@ -1320,6 +1320,7 @@ ui.layouts.delete_yes = Delete
 ui.layouts.keep = Keep
 ui.layouts.delete_ask = Delete {0}?
 ui.layouts.delete_views = {0} holds the views {1}. The views stay in the Views panel. Delete the layout?
+ui.layout.from_template = From template
 ui.views.new_view = New view
 ui.views.new_view_name = View
 ui.views.place_on = Place on sheet
