@@ -388,10 +388,37 @@ fn metre_in_model_units(state: &State) -> f64 {
 struct PlanLook<'a> {
     state: &'a State,
     cuts: &'a [PlaneCut],
+    /// The height the plan is cut at.
+    cut: f64,
     placing: &'a Placing<'a>,
     denominator: f64,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
+}
+
+/// Whether an opening (an OPO object in a wall, so hosted) lies wholly above the plan's cut height:
+/// its lowest point is above it. Such an opening is drawn dashed over the wall, which stays whole.
+fn above_the_cut(state: &State, object: &Object, cut: f64) -> bool {
+    let hosted = matches!(&object.shape, Shape::Opo(opo) if opo.host.is_some());
+    let Some(instance) = object.shape.as_instance().filter(|_| hosted) else {
+        return false;
+    };
+    let low = state
+        .instance_shapes(instance)
+        .iter()
+        .filter_map(|(shape, _)| shape.bounds())
+        .map(|(low, _)| low[2])
+        .fold(f64::INFINITY, f64::min);
+    low.is_finite() && low > cut
+}
+
+/// The cut planes without the level planes: what clips an opening above the cut, which the level
+/// plane would otherwise take away.
+fn without_level_planes(cuts: &[PlaneCut]) -> Vec<PlaneCut> {
+    cuts.iter()
+        .filter(|cut| cut.keep[0].abs() >= 1e-9 || cut.keep[1].abs() >= 1e-9)
+        .cloned()
+        .collect()
 }
 
 /// The cut lines' width and colour from a view's style, for a plan on screen (live-plans spec §1), so
@@ -496,27 +523,41 @@ fn plan_marks_of(
         object.id,
         marks,
     );
+    // An opening above the cut is drawn dashed, and clipped only by the planes that are not the
+    // level plane, so it shows over the wall, which the cut leaves whole there.
+    let above = above_the_cut(look.state, object, look.cut);
+    let kept = if above {
+        without_level_planes(look.cuts)
+    } else {
+        Vec::new()
+    };
+    let cuts: &[PlaneCut] = if above { &kept } else { look.cuts };
+    let dashes = if above {
+        curva_document::Linetype::Hidden.pattern().to_vec()
+    } else {
+        style.dashes.clone()
+    };
     // Layer lines and cut outlines, each in its Paper weight.
     let layer_look = Style {
         colour: style.colour,
         width: super::paper_weights::LAYER_MM,
-        dashes: style.dashes.clone(),
+        dashes: dashes.clone(),
     };
     let cut_look = match look.cut_style {
         Some(cut) => Style {
             colour: cut.colour,
             width: cut.width,
-            dashes: style.dashes.clone(),
+            dashes: dashes.clone(),
         },
         None => Style {
             colour: style.colour,
             width: super::paper_weights::CUT_OUTLINE_MM,
-            dashes: style.dashes.clone(),
+            dashes: dashes.clone(),
         },
     };
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
-            for piece in clipped_curve(line, look.cuts, None) {
+            for piece in clipped_curve(line, cuts, None) {
                 for points in shape_lines(&Shape::Curve(piece)) {
                     push_lines(look.placing.line(&points), object.id, line_look, marks);
                 }
@@ -591,6 +632,7 @@ pub fn plan_page(
     let look = PlanLook {
         state,
         cuts,
+        cut,
         placing: &placing,
         denominator,
         colour_mode,
@@ -638,6 +680,7 @@ fn plan_marks(
     let look = PlanLook {
         state,
         cuts,
+        cut: plan_cut(cuts),
         placing,
         denominator,
         colour_mode,

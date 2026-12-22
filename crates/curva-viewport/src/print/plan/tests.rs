@@ -1615,3 +1615,37 @@ fn a_part_below_the_cut_height_is_split_off_from_the_cut_lines() {
     assert_eq!(lines, vec![cut]);
     assert_eq!(thin, vec![below]);
 }
+
+/// A door standing above the plan's cut: its swing lies at 1000 in height, the cut at 500.
+fn raised_swing(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let swing = Curve::line([0.0, 0.0, 1000.0], [0.0, 400.0, 1000.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![plan_curve(swing.clone(), PlanRole::Cut)],
+        ..PlanData::default()
+    };
+    rebuilt(objects, vec![Shape::Curve(swing)], plan)
+}
+
+/// An opening wholly above the cut, in a wall, prints its line once and dashed: the cut's level
+/// plane does not take it away, as the wall stays whole there.
+#[test]
+fn an_opening_above_the_cut_prints_dashed_and_is_not_cut_away() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(raised_swing));
+    let window = doc.add_opo(OpoObject::new("window"));
+    doc.edit_opo(window, |o| {
+        o.host = Some(curva_document::opo::Host::new(0, 0.0))
+    });
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let marks = printed(&doc, sheet);
+    assert_eq!(lines_from(&marks, window), 1, "{marks:?}");
+    assert!(
+        marks.iter().any(|mark| matches!(
+            mark,
+            Mark::Line { source: Some(s), dashes, .. } if *s == window && !dashes.is_empty()
+        )),
+        "the opening is dashed: {marks:?}"
+    );
+}
