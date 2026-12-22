@@ -231,18 +231,13 @@ impl Curva {
         let mut picked = None;
         ui.horizontal(|ui| {
             ui.label("Style");
-            crate::ui_kit::controls::dropdown(
-                ui,
-                ("wall style row", wall),
-                current.as_str(),
-                |ui| {
-                    for (name, layers) in &styles {
-                        if crate::ui_kit::controls::choice(ui, *name == current, name.as_str()) {
-                            picked = Some((name.clone(), layers.clone()));
-                        }
+            crate::ui_kit::dropdown(ui, ("wall style row", wall), current.as_str(), |ui| {
+                for (name, layers) in &styles {
+                    if crate::ui_kit::choice(ui, *name == current, name.as_str()) {
+                        picked = Some((name.clone(), layers.clone()));
                     }
-                },
-            );
+                }
+            });
         });
         if let Some((name, layers)) = picked {
             let layers: Vec<serde_json::Value> = layers
