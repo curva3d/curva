@@ -26,7 +26,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Roof | (VisualARQ `vaRoof`) Pick the outline of the roof | (VisualARQ) `Type` `Slope` | Pick a rectangle, then a slope: a gable roof on the current level. Options: `Type` (Gable), `Slope`, and `Undo`. | partial |
+| Roof | (VisualARQ `vaRoof`) Pick the outline of the roof | (VisualARQ) `Type` `Slope` | Pick a rectangle, then a slope: a gable roof on the current level. Options: `Type` (Gable), `Slope`, `Style`, `Height`, `Alignment`, `Elevation`, `Load bearing`, `Ridge`, `Curves` and `Undo`. | partial |
 | RoofOpening | Pick the roof, then closed curves over it (they become its openings), or `Remove` and then a point in an opening | Not a Rhino 8 command: Rhino has no openings in a roof | Curva's own command; the roof keeps its id, style and level. Options: `Curves`, `Remove`, `Undo` | partly |
 | Line | Start of line; End of line (typed distance, angle, or both) | `BothSides` `Normal` `Angled` `Vertical` `FourPoint` `Bisector` `Perpendicular` `Tangent` `Extension` | `BothSides` `Vertical` `Angled` `Bisector` `FourPoint` `Normal` `Perpendicular` `Tangent` | partly |
 | Polyline | Start; next points; Enter ends | `Close` `Helpers` `Length` `Mode` `Direction` `ThroughPoint` `Center` `PersistentClose` `Undo` | `Close` `Undo` | partly |
