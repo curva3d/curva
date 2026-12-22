@@ -225,7 +225,9 @@ fn plain_extrusion(b: &OpoBody) -> Option<Body> {
     }
     let dir = direction.map(|d| d / len);
     let curve = loop_curve(outer).ok()?;
+    let started = crate::timing::start();
     let solid = Body::extruded(&[curve], dir, len * MM, true).ok()?;
+    crate::timing::add(crate::timing::Phase::Extrude, started);
     solid.is_solid().then_some(solid)
 }
 
@@ -1232,5 +1234,27 @@ mod tests {
             close(a0[k], b0[k], 1e-3);
             close(a1[k], b1[k], 1e-3);
         }
+    }
+
+    #[test]
+    fn a_true_plus_of_two_joined_walls_extrudes_to_its_area() {
+        let t = 0.23;
+        let (c, a) = (2.0, 4.0);
+        let h = t / 2.0;
+        let plus = [
+            [c - h, 0.0, 0.0],
+            [c + h, 0.0, 0.0],
+            [c + h, c - h, 0.0],
+            [a, c - h, 0.0],
+            [a, c + h, 0.0],
+            [c + h, c + h, 0.0],
+            [c + h, a, 0.0],
+            [c - h, a, 0.0],
+            [c - h, c + h, 0.0],
+            [0.0, c + h, 0.0],
+            [0.0, c - h, 0.0],
+            [c - h, c - h, 0.0],
+        ];
+        plain_matches_area(&plus, 2.7);
     }
 }
