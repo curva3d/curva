@@ -531,10 +531,23 @@ mod frame_repair_tests {
         let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
         let frame = doc.add(rectangle());
         doc.add_detail(sheet, detail(frame));
-        assert_eq!(doc.state().objects.iter().find(|o| o.id == frame).unwrap().space, None);
+        assert_eq!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == frame)
+                .unwrap()
+                .space,
+            None
+        );
         assert_eq!(doc.put_frames_on_their_sheets(), 1);
         assert_eq!(
-            doc.state().objects.iter().find(|o| o.id == frame).unwrap().space,
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == frame)
+                .unwrap()
+                .space,
             Some(sheet)
         );
         assert_eq!(doc.put_frames_on_their_sheets(), 0);
@@ -547,7 +560,15 @@ mod frame_repair_tests {
         let orphan = doc.add(rectangle());
         doc.add_detail(sheet, detail(9_999));
         assert_eq!(doc.put_frames_on_their_sheets(), 0);
-        assert_eq!(doc.state().objects.iter().find(|o| o.id == orphan).unwrap().space, None);
+        assert_eq!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == orphan)
+                .unwrap()
+                .space,
+            None
+        );
     }
 }
 
