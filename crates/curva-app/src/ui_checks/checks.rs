@@ -53,6 +53,8 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "typeahead" => typeahead(),
+        "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
