@@ -37,6 +37,13 @@ pub(crate) struct HeldPreview {
     started: Instant,
 }
 
+impl HeldPreview {
+    /// The ids of the objects this preview holds an edit of.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.edits.iter().map(|edit| edit.id)
+    }
+}
+
 /// Whether two object lists are the same objects, each the same `Arc`. This is the usual frame's
 /// check, so it makes no allocation.
 pub(crate) fn same_objects(before: &[Arc<Object>], after: &[Arc<Object>]) -> bool {
