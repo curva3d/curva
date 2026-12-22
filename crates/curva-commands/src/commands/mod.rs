@@ -462,6 +462,7 @@ mod tests {
         "Import",
         "Text",
         "Tag",
+        "Space",
         "ClippingPlane",
         "EnableClippingPlane",
         "DisableClippingPlane",
