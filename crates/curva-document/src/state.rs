@@ -65,6 +65,9 @@ pub struct State {
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
+    /// The section lines (spec `layouts.md` §3); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
     /// The document's own annotation styles; empty means the standard ones for its unit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotation_styles: Vec<annotation::AnnotationStyle>,
@@ -325,6 +328,7 @@ impl State {
             view_viewpoints,
             annotation_views,
             clipping_planes,
+            section_lines,
             annotation_styles,
             current_annotation_style,
             hatch_patterns,
@@ -358,6 +362,7 @@ impl State {
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
+            && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -444,6 +449,7 @@ impl Default for State {
             view_viewpoints: std::collections::BTreeMap::new(),
             annotation_views: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
+            section_lines: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
             hatch_patterns: Vec::new(),
