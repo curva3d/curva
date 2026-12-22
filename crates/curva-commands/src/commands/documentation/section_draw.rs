@@ -284,7 +284,6 @@ mod tests {
     use super::{LAYER_KEY, MATERIAL_KEY, SOURCE_KEY};
     use crate::commands::documentation::section_line::VIEWER_KEY;
     use crate::commands::run;
-    use curva_architecture::slabs::{StyleSettings, style_values};
     use curva_document::{Document, Object};
     use curva_document::{ObjectLayer, ObjectStyle};
     use curva_kernel::Body;
@@ -477,11 +476,12 @@ mod tests {
             .map(|o| o.id)
             .find(|id| doc.opo_object(*id).is_some())
             .expect("a slab");
-        let values = style_values(&StyleSettings {
-            style: Some("Floor".into()),
-            ..StyleSettings::default()
+        doc.edit_opo(slab, |o| {
+            o.style = Some(curva_document::opo::StyleRef {
+                name: "Floor".into(),
+                size: None,
+            });
         });
-        doc.edit_opo(slab, |o| o.values.extend(values));
         let line = section_line_between(&mut doc, "3000,-1000", "3000,5000", "2000,0");
         draw(&mut doc, line);
         assert_eq!(materials(&doc), ["cement_screed", "insulation", "concrete"]);
