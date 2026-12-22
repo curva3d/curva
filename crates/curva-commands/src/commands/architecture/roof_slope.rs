@@ -11,9 +11,10 @@ use curva_document::Shape;
 
 const SLOPE: &str = "Slope";
 
-/// The slopes a roof can take, in degrees: above zero and below a flat-on-its-side 90.
+/// Whether a slope in degrees is one OPO's roof takes: within the limits of its `slope` input.
+/// Beyond them the ridge has no finite height, so the roof is refused rather than built.
 fn slope_ok(slope: f64) -> bool {
-    slope > 0.0 && slope < 90.0
+    (roofs::MIN_SLOPE..=roofs::MAX_SLOPE).contains(&slope)
 }
 
 /// The recipe.
@@ -128,13 +129,28 @@ mod tests {
         );
     }
 
+    /// Both ends of the limits are taken; just beyond either end is refused and the roof stays as it was.
     #[test]
-    fn a_slope_of_zero_or_a_right_angle_is_refused() {
-        let mut doc = Document::default();
-        let id = a_roof(&mut doc);
-        let before = roof_of(&doc, id).values.clone();
-        doc.select(&[id]);
-        run(&mut doc, &["roofchangeslopeangle", "Slope", "90"]);
-        assert_eq!(roof_of(&doc, id).values, before);
+    fn the_slope_limits_are_taken_at_both_ends_and_refused_beyond_them() {
+        for (typed, accepted) in [
+            ("1", true),
+            ("80", true),
+            ("0.5", false),
+            ("80.5", false),
+            ("90", false),
+        ] {
+            let mut doc = Document::default();
+            let id = a_roof(&mut doc);
+            let before = roof_of(&doc, id).values.clone();
+            doc.select(&[id]);
+            run(&mut doc, &["roofchangeslopeangle", "Slope", typed]);
+            let after = roof_of(&doc, id).values.clone();
+            if accepted {
+                let slope: f64 = typed.parse().unwrap();
+                assert_eq!(after.get("slope").and_then(|v| v.as_f64()), Some(slope));
+            } else {
+                assert_eq!(after, before, "{typed} degrees must be refused");
+            }
+        }
     }
 }

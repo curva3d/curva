@@ -25,6 +25,12 @@ pub const ROOF_TYPE: &str = "IfcRoof";
 /// starting slope is 30.
 pub const DEFAULT_SLOPE: f64 = 32.66;
 
+/// The least and most slope, in degrees, that OPO's roof takes: the limits of its `slope` input in
+/// the asset (`assets/RoofPitched/object.ifcx`).
+pub const MIN_SLOPE: f64 = 1.0;
+/// See [`MIN_SLOPE`].
+pub const MAX_SLOPE: f64 = 80.0;
+
 /// The style a new roof uses when the document holds no roof style of its own: its layers are the
 /// template's.
 pub const DEFAULT_STYLE: &str = "Default";
