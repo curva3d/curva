@@ -425,6 +425,7 @@ fn column_record(name: &str, size: &str, width: f64) -> curva_document::ObjectSt
         layers: vec![],
         next_layer_id: 0,
         extra: Default::default(),
+        values: Default::default(),
     }
 }
 
@@ -547,6 +548,7 @@ fn styles_round_trip_through_the_document_records() {
         layers: vec![],
         next_layer_id: 0,
         extra: Default::default(),
+        values: Default::default(),
     };
     assert_eq!(
         Styles::from_records(&[unknown]),
@@ -581,6 +583,7 @@ fn layered_record(kind: &str, name: &str, thickness: f64) -> curva_document::Obj
         }],
         next_layer_id: 2,
         extra: Default::default(),
+        values: Default::default(),
     }
 }
 
