@@ -147,14 +147,69 @@ impl Body {
             moved.push(back);
         }
         let closed = curve.is_closed()?;
-        Curve::interpolated(
-            if closed {
-                moved[..moved.len() - 1].to_vec()
-            } else {
-                moved
-            },
-            closed,
-        )
+        if closed {
+            return Curve::interpolated(moved[..moved.len() - 1].to_vec(), true);
+        }
+        // Rhino (#981) runs the offset on to the edges of the surface, not just over the
+        // curve's own length: both ends continue along their tangent until they leave the face.
+        if moved.len() < 2 {
+            return Curve::interpolated(moved, false);
+        }
+        let step = gap(moved[0], moved[moved.len() - 1]) / (moved.len() - 1) as f64;
+        if step <= 0.0 {
+            return Curve::interpolated(moved, false);
+        }
+        let reversed: Vec<Point> = moved.iter().rev().copied().collect();
+        let tail = self.extend_on_surface(moved[moved.len() - 1], &moved, step)?;
+        let head = self.extend_on_surface(moved[0], &reversed, step)?;
+        let mut all: Vec<Point> = head.into_iter().rev().collect();
+        all.extend(moved.iter().copied());
+        all.extend(tail);
+        Curve::interpolated(all, false)
+    }
+
+    /// Points continuing the offset past its end `last`, along the direction of the two last
+    /// points of `run` (`run` ends at `last`), until the next step leaves the body's faces. The
+    /// final point is found by halving, so it lies on the edge within 1e-9 of the step length.
+    fn extend_on_surface(
+        &self,
+        last: Point,
+        run: &[Point],
+        step: f64,
+    ) -> Result<Vec<Point>, KernelError> {
+        let before = run[run.len() - 2];
+        let Some(dir) = unit(sub(last, before)) else {
+            return Ok(Vec::new());
+        };
+        let on_face = |p: Point| -> Result<bool, KernelError> {
+            let (_, _, back) = self.nearest_face(p)?;
+            Ok(gap(back, p) < 1e-7 * step.max(1.0))
+        };
+        let mut inside = last;
+        let mut out = Vec::new();
+        for _ in 0..100_000 {
+            let candidate = plus(inside, dir, step);
+            if on_face(candidate)? {
+                out.push(candidate);
+                inside = candidate;
+                continue;
+            }
+            // Find the edge between `inside` (on the face) and `candidate` (off it).
+            let (mut lo, mut hi) = (inside, candidate);
+            for _ in 0..60 {
+                let mid = plus(lo, sub(hi, lo), 0.5);
+                if on_face(mid)? {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            if gap(lo, inside) > 1e-9 {
+                out.push(lo);
+            }
+            break;
+        }
+        Ok(out)
     }
 
     /// The outline of the body seen along `view`: where its faces turn from facing the viewer
