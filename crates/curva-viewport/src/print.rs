@@ -13,7 +13,21 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
-mod plan;
+pub mod plan;
+mod raster;
+
+pub use raster::page_png;
+
+/// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
+/// are set here, in one place, so a view can change them later.
+pub(crate) mod paper_weights {
+    /// A cut outline: the outline of everything the plane cuts, heavier than the rest.
+    pub const CUT_OUTLINE_MM: f64 = 0.35;
+    /// A line between layers, and an object seen beyond the cut.
+    pub const LAYER_MM: f64 = 0.18;
+    /// A hatch line.
+    pub const HATCH_MM: f64 = 0.13;
+}
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

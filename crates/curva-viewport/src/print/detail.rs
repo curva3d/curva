@@ -12,6 +12,7 @@ use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
+use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
@@ -326,7 +327,7 @@ fn fill_marks(
         }
         let hatch = Style {
             colour: colour_mode.ink(section.colour),
-            width: 0.0,
+            width: super::paper_weights::HATCH_MM,
             dashes: Vec::new(),
         };
         for &(a, b) in &section.hatch {
@@ -340,10 +341,42 @@ fn fill_marks(
     }
 }
 
+/// Whether an object's outline, projected onto the sheet, overlaps the detail's frame. With no frame
+/// everything is shown, and an outline that projects to nothing is not.
+fn inside_frame(points: &[Point], placing: &Placing<'_>) -> bool {
+    let Some([lo, hi]) = placing.frame else {
+        return true;
+    };
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    let mut any = false;
+    for p in points {
+        if let Some(q) = (placing.project)(*p) {
+            any = true;
+            for i in 0..2 {
+                min[i] = min[i].min(q[i]);
+                max[i] = max[i].max(q[i]);
+            }
+        }
+    }
+    any && min[0] <= hi[0] && max[0] >= lo[0] && min[1] <= hi[1] && max[1] >= lo[1]
+}
+
 /// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
 /// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
 /// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
 /// model, so the sheet's denominator is its reciprocal.
+/// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
+/// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
+/// switch, not a setting.
+const KEPT_PLANS: bool = false;
+
+/// One metre in the model's own units, the store's grid cell: a metre is a fair size for the
+/// objects a plan holds, whichever unit the model is drawn in.
+fn metre_in_model_units(state: &State) -> f64 {
+    1000.0 / state.unit.millimetres()
+}
+
 fn plan_marks(
     state: &State,
     detail: &Detail,
@@ -356,12 +389,45 @@ fn plan_marks(
     let denominator = detail
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
-        let object: &Object = entry;
-        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
-            continue;
-        };
-        let Some(plan) = plan::placed(state, object) else {
+    // The objects this detail draws: a joint is left out only between objects it shows, so a hidden
+    // or off-layer neighbour cannot remove a line.
+    let shown: Vec<_> = state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none())
+        .filter_map(|entry| {
+            let object: &Object = entry;
+            prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
+        })
+        .collect();
+    let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
+    // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
+    // remove a line from its neighbour.
+    let in_frame = |points: &[Point]| inside_frame(points, placing);
+    // The plan's cut is its highest plane, which keeps what lies below it; the level it shows is the
+    // highest level at or below that cut.
+    let cut = cuts
+        .iter()
+        .map(|plane| plane.origin[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let cut = if cut.is_finite() { cut } else { 0.0 };
+    let shown_level = plan::shown_level(&state.levels, cut);
+    let placed = if KEPT_PLANS {
+        // A keeper for this sheet alone: it gives what the full run gives, and is the path a
+        // print keeps between sheets once the store has been used for a while.
+        let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
+        plan::placed_sheet_kept(
+            &mut keeper,
+            Viewpoint::plan_on(cut, shown_level),
+            state,
+            &objects,
+            &in_frame,
+        )
+    } else {
+        plan::placed_sheet(state, shown_level, &objects, &in_frame)
+    };
+    for ((object, layer), plan) in shown.into_iter().zip(placed) {
+        let Some(plan) = plan else {
             continue;
         };
         plan::unhatched(&plan.regions, &mut unhatched);
@@ -375,10 +441,23 @@ fn plan_marks(
             object.id,
             marks,
         );
-        for line in &plan.lines {
-            for piece in clipped_curve(line, cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(placing.line(&points), object.id, &style, marks);
+        // Layer lines and cut outlines, each in its Paper weight.
+        let layer = Style {
+            colour: style.colour,
+            width: super::paper_weights::LAYER_MM,
+            dashes: style.dashes.clone(),
+        };
+        let cut = Style {
+            colour: style.colour,
+            width: super::paper_weights::CUT_OUTLINE_MM,
+            dashes: style.dashes.clone(),
+        };
+        for (curves, look) in [(&plan.lines, &layer), (&plan.cut_outlines, &cut)] {
+            for line in curves {
+                for piece in clipped_curve(line, cuts, None) {
+                    for points in shape_lines(&Shape::Curve(piece)) {
+                        push_lines(placing.line(&points), object.id, look, marks);
+                    }
                 }
             }
         }

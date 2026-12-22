@@ -32,7 +32,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
         "slab" => slab(pen),
-        "stair" => {
+        "stair" | "stairclearancecontour" | "slabsubtractstairclearance" => {
             // A stair from the side: four steps climbing right, the walking line accented.
             pen.path(
                 &[

@@ -9,9 +9,12 @@ use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
-use curva_document::plan::{HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode};
+use curva_document::plan::{
+    HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
+};
+use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
 
 use super::{Placing, PrintColour, Style};
 use crate::page_hatch::{OpoHatch, OpoLine, OpoScale, colour_of, pattern_of, sheet_scale};
@@ -45,10 +48,14 @@ pub fn medium_plan(category: &str) -> Shown {
 
 /// A copy's plan at medium detail, placed where the copy's shapes are: the plan and the shapes are
 /// both in the copy's own frame, and the instance that draws the copy places them alike.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Placed {
-    /// The plan's lines, each once: its curves, then the outlines of its regions.
+    /// The plan's own lines, each once: its curves.
     pub lines: Vec<Curve>,
+    /// The outlines of its regions, each once, with the parts that lie inside another region of their
+    /// material left out (so joined regions read as one area, with no line through their joint).
+    /// Drawn as cut outlines, heavier than `lines`.
+    pub cut_outlines: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
     /// Its text, placed; each one's height is its height on paper, in millimetres.
@@ -72,33 +79,208 @@ pub fn text_at_scale(text: &Text, denominator: f64, unit_mm: f64) -> Text {
     }
 }
 
+/// A 128-bit fingerprint of an object's plan parts: two 64-bit hashes of their debug text. The text
+/// is streamed into the hashers as it is written, so it is never held in memory, in debug or release.
+/// The second hash starts from a different prefix, so the halves are not the same number.
+fn fingerprint(part: &Option<Parts>) -> u128 {
+    use std::fmt::Write as _;
+    use std::hash::{DefaultHasher, Hasher};
+    struct Both(DefaultHasher, DefaultHasher);
+    impl std::fmt::Write for Both {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.write(text.as_bytes());
+            self.1.write(text.as_bytes());
+            Ok(())
+        }
+    }
+    let mut both = Both(DefaultHasher::new(), DefaultHasher::new());
+    both.1.write_u8(1);
+    write!(both, "{part:?}").expect("hashing does not fail");
+    (u128::from(both.0.finish()) << 64) | u128::from(both.1.finish())
+}
+
+/// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it
+/// has none. The store uses it to find the objects that can meet this one.
+fn plan_box(parts: Option<&Parts>) -> Box2 {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    if let Some(parts) = parts {
+        for point in parts.samples.iter().flatten().flatten().flatten() {
+            for (axis, value) in point[..2].iter().enumerate() {
+                lo[axis] = lo[axis].min(*value);
+                hi[axis] = hi[axis].max(*value);
+            }
+        }
+    }
+    if lo[0] > hi[0] {
+        return [[0.0; 2]; 2];
+    }
+    [lo, hi]
+}
+
+// How many objects the kept sheet made again, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
+/// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
+/// gives no lines and no joint, so its result is `None`. The stale results are made again together,
+/// from the objects near any of them, which gives what `placed_sheet` gives on the whole sheet: the
+/// store's neighbour rule is what makes that so, and the tests check it. `keeper`'s cell size is the
+/// caller's choice, in the model's units.
+#[must_use]
+pub fn placed_sheet_kept(
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
+    view: Viewpoint,
+    state: &State,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
+    let shown = view.shown_level();
+    let parts: Vec<Option<Parts>> = objects
+        .iter()
+        .map(|object| parts_of(state, object, shown))
+        .collect();
+    // What each object's placed plan depends on besides its box: its regions' materials and styles
+    // and its lines. A change to any of these makes its result and its neighbours' results stale.
+    let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
+    let index: std::collections::HashMap<u64, usize> = objects
+        .iter()
+        .enumerate()
+        .map(|(i, object)| (object.id, i))
+        .collect();
+    // An object that left the sheet, or lost its plan, leaves the store.
+    for id in keeper.shown() {
+        let planned = index.get(&id).is_some_and(|&i| parts[i].is_some());
+        if !planned && keeper.footprint_of(view, id).is_some() {
+            keeper.set(view, id, None);
+        }
+    }
+    for (i, object) in objects.iter().enumerate() {
+        let Some(part) = &parts[i] else {
+            continue;
+        };
+        let footprint = Footprint::plan(plan_box(Some(part)));
+        let moved = keeper.footprint_of(view, object.id) != Some(footprint);
+        let restyled = keeper
+            .kept(view, object.id)
+            .is_some_and(|(seen, _)| *seen != prints[i]);
+        if moved || restyled {
+            // Leaving and rejoining the sheet changes the object and the neighbours it meets.
+            keeper.set(view, object.id, None);
+            keeper.set(view, object.id, Some(footprint));
+        }
+    }
+    let stale: Vec<usize> = (0..objects.len())
+        .filter(|&i| parts[i].is_some())
+        .filter(|&i| {
+            !keeper
+                .get(view, objects[i].id)
+                .is_some_and(|(seen, _)| *seen == prints[i])
+        })
+        .collect();
+    #[cfg(test)]
+    MADE.with(|made| made.set(made.get() + stale.len()));
+    if !stale.is_empty() {
+        // The stale objects and every object near one of them, made in one run, in sheet order.
+        let mut needed = vec![false; objects.len()];
+        for &i in &stale {
+            needed[i] = true;
+            for id in keeper.neighbours(view, objects[i].id) {
+                if let Some(&j) = index.get(&id) {
+                    needed[j] = true;
+                }
+            }
+        }
+        let mut slot = vec![0; objects.len()];
+        let mut subset: Vec<&Object> = Vec::new();
+        for (i, object) in objects.iter().enumerate() {
+            if needed[i] {
+                slot[i] = subset.len();
+                subset.push(*object);
+            }
+        }
+        let made = placed_sheet(state, shown, &subset, compare);
+        for &i in &stale {
+            keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
+        }
+    }
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, object)| {
+            parts[i].as_ref()?;
+            keeper
+                .get(view, object.id)
+                .and_then(|(_, placed)| placed.clone())
+        })
+        .collect()
+}
+
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
 /// for an object with no plan at that level.
 #[must_use]
 pub fn placed(state: &State, object: &Object) -> Option<Placed> {
+    placed_sheet(state, None, &[object], &|_: &[Point]| true)
+        .into_iter()
+        .next()
+        .flatten()
+}
+
+/// The parts of one object's plan, placed, before any joint between objects is left out.
+#[derive(Debug)]
+struct Parts {
+    regions: Vec<PlanHatch>,
+    /// Each region's loops, sampled; `None` where a loop could not be sampled.
+    samples: Vec<Vec<Option<Vec<Point>>>>,
+    lines: Vec<Curve>,
+    texts: Vec<Text>,
+}
+
+/// The level an OPO object stands on, by id, if it has one.
+fn level_of(object: &Object) -> Option<u64> {
+    match &object.shape {
+        Shape::Opo(opo) => opo.level.map(|level| level.id),
+        _ => None,
+    }
+}
+
+/// The level a plan at `cut` shows: the highest level at or below it, or none when the model has no
+/// levels or none lies that low.
+#[must_use]
+pub fn shown_level(levels: &curva_document::levels::Levels, cut: f64) -> Option<u64> {
+    levels
+        .highest_first()
+        .into_iter()
+        .find(|level| level.elevation <= cut)
+        .map(|level| level.id)
+}
+
+fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let medium = plan.at(Level::Medium).ok()?;
+    // What the object shows on the shown level: its own plan, or the set seen from above on the
+    // level above it, or nothing. A stair's cut-through hatches show only on its own level.
+    let object_level = level_of(object);
+    let set = shown_on_plan(plan, object_level, shown, &state.levels);
+    let own_only = !plan.from_above.is_empty()
+        && shown.is_some()
+        && object_level.is_some()
+        && shown != object_level;
+    let hatches: Vec<PlanHatch> = if own_only {
+        Vec::new()
+    } else {
+        medium.hatches.iter().map(|h| (*h).clone()).collect()
+    };
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {
             Some(Shape::Curve(placed)) => Some(placed),
             _ => None,
         };
-    let outlines = medium.hatches.iter().flat_map(|region| region.loops.iter());
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in medium
-        .curves
-        .iter()
-        .map(|line| &line.curve)
-        .chain(outlines)
-        .filter_map(place)
-    {
-        if !lines.contains(&curve) {
-            lines.push(curve);
-        }
-    }
-    let regions = medium
-        .hatches
+    let regions: Vec<PlanHatch> = hatches
         .iter()
         .map(|region| {
             let loops: Vec<Curve> = region.loops.iter().filter_map(place).collect();
@@ -108,9 +290,30 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
-    let texts = medium
+    let samples: Vec<Vec<Option<Vec<Point>>>> = regions
+        .iter()
+        .map(|region| {
+            region
+                .loops
+                .iter()
+                .map(|outline| outline.sample().ok())
+                .collect()
+        })
+        .collect();
+    let mut lines: Vec<Curve> = Vec::new();
+    for curve in set
+        .curves
+        .iter()
+        .filter(|line| line.level == Level::Medium)
+        .map(|line| &line.curve)
+        .filter_map(place)
+    {
+        push_line(&mut lines, curve);
+    }
+    let texts: Vec<Text> = set
         .texts
         .iter()
+        .filter(|text| text.level == Level::Medium)
         .filter_map(|text| {
             let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
             match shape_placed(&shape, &instance.placement) {
@@ -119,11 +322,375 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
-    Some(Placed {
-        lines,
+    Some(Parts {
         regions,
+        samples,
+        lines,
         texts,
     })
+}
+
+/// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
+/// no plan. A joint between two objects' regions of one material is left out of both outlines, so
+/// two walls that meet read as one region, with no line through the joint. `compare` is given each
+/// object's sampled outline points and says whether its regions take part in that comparison, so
+/// the caller can leave out what the sheet does not show. Every object still gets its own output.
+#[must_use]
+pub fn placed_sheet(
+    state: &State,
+    shown: Option<u64>,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
+    let parts: Vec<Option<Parts>> = objects
+        .iter()
+        .map(|object| parts_of(state, object, shown))
+        .collect();
+    let compared: Vec<bool> = parts
+        .iter()
+        .map(|part| {
+            part.as_ref().is_some_and(|part| {
+                let points: Vec<Point> = part
+                    .samples
+                    .iter()
+                    .flat_map(|loops| loops.iter().flatten().flatten().copied())
+                    .collect();
+                compare(&points)
+            })
+        })
+        .collect();
+    // Every region of the sheet, numbered across the objects, with the edges of its loops.
+    let mut edges: Vec<OutlineEdge> = Vec::new();
+    let mut offsets: Vec<usize> = Vec::new();
+    let mut next = 0;
+    for (part, &compare_it) in parts.iter().zip(&compared) {
+        offsets.push(next);
+        let Some(part) = part else {
+            continue;
+        };
+        if !compare_it {
+            next += part.regions.len();
+            continue;
+        }
+        for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+            for points in samples.iter().flatten() {
+                for (a, b) in edges_of(points) {
+                    edges.push(OutlineEdge {
+                        region: next + index,
+                        material: region.hatch.material.clone(),
+                        a,
+                        b,
+                    });
+                }
+            }
+        }
+        next += part.regions.len();
+    }
+    let sheet_edges = EdgeIndex::new(edges);
+    parts
+        .into_iter()
+        .zip(offsets)
+        .map(|(part, offset)| {
+            let part = part?;
+            let mut cut_outlines: Vec<Curve> = Vec::new();
+            for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+                for (outline, points) in region.loops.iter().zip(samples) {
+                    let runs = points.as_ref().and_then(|points| {
+                        open_runs(points, offset + index, &region.hatch.material, &sheet_edges)
+                    });
+                    match runs {
+                        None => push_line(&mut cut_outlines, outline.clone()),
+                        Some(runs) => {
+                            for run in runs {
+                                if let Ok(curve) = Curve::polyline(run, false) {
+                                    push_line(&mut cut_outlines, curve);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Placed {
+                lines: part.lines,
+                cut_outlines,
+                regions: part.regions,
+                texts: part.texts,
+            })
+        })
+        .collect()
+}
+
+/// Adds `curve` to `lines` unless it is there already.
+fn push_line(lines: &mut Vec<Curve>, curve: Curve) {
+    if !lines.contains(&curve) {
+        lines.push(curve);
+    }
+}
+
+/// Two edges count as one line when their ends are within this distance, in metres, of it.
+const COLLINEAR_TOLERANCE: f64 = 1.0e-6;
+
+/// The edges of a closed loop of points, each as its two ends; a zero-length edge is left out.
+fn edges_of(points: &[Point]) -> Vec<(Point, Point)> {
+    let mut edges = Vec::new();
+    for i in 0..points.len() {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        if a != b {
+            edges.push((a, b));
+        }
+    }
+    edges
+}
+
+fn sub(p: Point, q: Point) -> Point {
+    [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+}
+
+fn dot(u: Point, v: Point) -> f64 {
+    u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+}
+
+fn cross(u: Point, v: Point) -> Point {
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
+}
+
+/// One edge of a region's outline, with the region it belongs to and that region's material.
+struct OutlineEdge {
+    region: usize,
+    material: String,
+    a: Point,
+    b: Point,
+}
+
+/// The side of a grid cell, in model units, that the sheet's outline edges are binned by.
+const CELL_SIZE: f64 = 500.0;
+
+fn cell_of(v: f64) -> i64 {
+    (v / CELL_SIZE).floor() as i64
+}
+
+/// The sheet's outline edges, binned in a grid, so that the edges near a box are found without
+/// comparing every edge with every other.
+pub(super) struct EdgeIndex {
+    edges: Vec<OutlineEdge>,
+    cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
+    max_x: f64,
+}
+
+impl EdgeIndex {
+    fn new(edges: Vec<OutlineEdge>) -> Self {
+        let mut cells: std::collections::HashMap<(i64, i64), Vec<usize>> =
+            std::collections::HashMap::new();
+        let mut max_x = f64::NEG_INFINITY;
+        for (index, edge) in edges.iter().enumerate() {
+            let (x0, x1) = (edge.a[0].min(edge.b[0]), edge.a[0].max(edge.b[0]));
+            let (y0, y1) = (edge.a[1].min(edge.b[1]), edge.a[1].max(edge.b[1]));
+            max_x = max_x.max(x1);
+            for cx in cell_of(x0)..=cell_of(x1) {
+                for cy in cell_of(y0)..=cell_of(y1) {
+                    cells.entry((cx, cy)).or_default().push(index);
+                }
+            }
+        }
+        Self {
+            edges,
+            cells,
+            max_x,
+        }
+    }
+
+    /// The indices of the edges that share a cell with the box from `lo` to `hi`, each once.
+    fn near(&self, lo: [f64; 2], hi: [f64; 2]) -> Vec<usize> {
+        let mut found = Vec::new();
+        for cx in cell_of(lo[0])..=cell_of(hi[0]) {
+            for cy in cell_of(lo[1])..=cell_of(hi[1]) {
+                if let Some(list) = self.cells.get(&(cx, cy)) {
+                    found.extend(list.iter().copied());
+                }
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
+/// How far, in model units, the probe beside an outline's edge reaches to tell which side is inside.
+const EDGE_PROBE: f64 = 1.0e-5;
+
+/// The point at `t` along the edge `a`-`b`, from `a` at 0 to `b` at 1.
+fn point_at(a: Point, b: Point, t: f64) -> Point {
+    if t <= 0.0 {
+        a
+    } else if t >= 1.0 {
+        b
+    } else {
+        [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+    }
+}
+
+/// Where `p` lies along the edge `a`-`b`, from 0 at `a` to 1 at `b`, when it is on that edge's line
+/// and strictly between its ends.
+fn param_on(a: Point, b: Point, p: Point) -> Option<f64> {
+    let r = sub(b, a);
+    let len2 = dot(r, r);
+    if len2 <= 0.0 {
+        return None;
+    }
+    let w = sub(p, a);
+    let off = cross(w, r).iter().map(|c| c * c).sum::<f64>().sqrt() / len2.sqrt();
+    let t = dot(w, r) / len2;
+    (off <= COLLINEAR_TOLERANCE && t > 0.0 && t < 1.0).then_some(t)
+}
+
+/// Where the edge `a`-`b` crosses the edge `c`-`d` inside both, as its parameter along `a`-`b`.
+fn crossing_param(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
+    let r = sub(b, a);
+    let s = sub(d, c);
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1.0e-12 {
+        return None;
+    }
+    let qp = sub(c, a);
+    let t = (qp[0] * s[1] - qp[1] * s[0]) / denom;
+    let u = (qp[0] * r[1] - qp[1] * r[0]) / denom;
+    (t > 0.0 && t < 1.0 && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
+/// Whether the plan point `p` is inside `region`, counting the crossings of a ray to its right with
+/// every loop of the region (so a hole is outside).
+fn inside_region(p: Point, region: usize, edges: &EdgeIndex) -> bool {
+    let mut inside = false;
+    // Only the edges in the row of `p` that lie to its right can cross the ray.
+    for index in edges.near([p[0], p[1]], [edges.max_x, p[1]]) {
+        let edge = &edges.edges[index];
+        if edge.region != region {
+            continue;
+        }
+        let (a, b) = (edge.a, edge.b);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if x > p[0] {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Whether the piece of the edge `a`-`b` at `mid`, of `region`, has another region of its material
+/// on its outside: then the piece is a line inside the joined area, and is left out.
+fn inside_another(
+    a: Point,
+    b: Point,
+    mid: Point,
+    region: usize,
+    others: &[&OutlineEdge],
+    edges: &EdgeIndex,
+) -> bool {
+    let d = sub(b, a);
+    let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+    if len <= 0.0 {
+        return false;
+    }
+    let step = |side: f64| {
+        [
+            mid[0] - side * d[1] / len * EDGE_PROBE,
+            mid[1] + side * d[0] / len * EDGE_PROBE,
+            mid[2],
+        ]
+    };
+    let outside = if inside_region(step(1.0), region, edges) {
+        step(-1.0)
+    } else {
+        step(1.0)
+    };
+    others
+        .iter()
+        .any(|other| inside_region(outside, other.region, edges))
+}
+
+/// The pieces of the edge `a`-`b` of `region`, in order along it, each as its start and end and
+/// whether it lies inside another region of its material. The edge is cut where the other regions'
+/// edges cross or end on it, so each piece is wholly inside or wholly outside.
+fn split_edge(
+    a: Point,
+    b: Point,
+    region: usize,
+    others: &[&OutlineEdge],
+    edges: &EdgeIndex,
+) -> Vec<(Point, Point, bool)> {
+    let mut ts = vec![0.0, 1.0];
+    for other in others {
+        ts.extend(crossing_param(a, b, other.a, other.b));
+        for p in [other.a, other.b] {
+            ts.extend(param_on(a, b, p));
+        }
+    }
+    ts.sort_by(|x, y| x.total_cmp(y));
+    ts.dedup_by(|x, y| (*x - *y).abs() < 1.0e-12);
+    ts.windows(2)
+        .filter(|w| w[0] < w[1])
+        .map(|w| {
+            let mid = point_at(a, b, (w[0] + w[1]) / 2.0);
+            let inside = inside_another(a, b, mid, region, others, edges);
+            (point_at(a, b, w[0]), point_at(a, b, w[1]), inside)
+        })
+        .collect()
+}
+
+/// The runs of a region's outline that lie outside every other region of its material. `None` when
+/// no part of the outline lies inside one: it is then drawn whole.
+fn open_runs(
+    points: &[Point],
+    region: usize,
+    material: &str,
+    edges: &EdgeIndex,
+) -> Option<Vec<Vec<Point>>> {
+    // Only the edges near this outline can meet it, so only those are compared with it.
+    let lo = [
+        points.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min),
+        points.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min),
+    ];
+    let hi = [
+        points
+            .iter()
+            .map(|p| p[0])
+            .fold(f64::NEG_INFINITY, f64::max),
+        points
+            .iter()
+            .map(|p| p[1])
+            .fold(f64::NEG_INFINITY, f64::max),
+    ];
+    let others: Vec<&OutlineEdge> = edges
+        .near(lo, hi)
+        .into_iter()
+        .map(|index| &edges.edges[index])
+        .filter(|edge| edge.region != region && edge.material == material)
+        .collect();
+    let mut any_inside = false;
+    let mut runs: Vec<Vec<Point>> = Vec::new();
+    for (a, b) in edges_of(points) {
+        for (from, to, inside) in split_edge(a, b, region, &others, edges) {
+            if inside {
+                any_inside = true;
+                continue;
+            }
+            let continues = runs.last().and_then(|run| run.last()) == Some(&from);
+            if continues {
+                if let Some(run) = runs.last_mut() {
+                    run.push(to);
+                }
+            } else {
+                runs.push(vec![from, to]);
+            }
+        }
+    }
+    any_inside.then_some(runs)
 }
 
 /// The plan data of an object's built copy, if it has any.
@@ -243,7 +810,7 @@ pub(super) fn region_marks(
                         points: vec![from, to],
                         closed: false,
                         colour: style.colour,
-                        width: 0.0,
+                        width: super::paper_weights::HATCH_MM,
                         dashes: Vec::new(),
                         source: Some(source),
                     });
@@ -274,3 +841,282 @@ fn opo_line(family: &LineFamily) -> OpoLine {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod joins {
+    use super::*;
+
+    fn square(x0: f64) -> Vec<Point> {
+        vec![
+            [x0, 0.0, 0.0],
+            [x0 + 1.0, 0.0, 0.0],
+            [x0 + 1.0, 1.0, 0.0],
+            [x0, 1.0, 0.0],
+        ]
+    }
+
+    fn edges(regions: &[(&str, Vec<Point>)]) -> EdgeIndex {
+        let mut out = Vec::new();
+        for (index, (material, points)) in regions.iter().enumerate() {
+            for (a, b) in edges_of(points) {
+                out.push(OutlineEdge {
+                    region: index,
+                    material: (*material).to_owned(),
+                    a,
+                    b,
+                });
+            }
+        }
+        EdgeIndex::new(out)
+    }
+
+    fn has_piece(runs: &[Vec<Point>], from: Point, to: Point) -> bool {
+        runs.iter()
+            .any(|run| run.windows(2).any(|w| w[0] == from && w[1] == to))
+    }
+
+    #[test]
+    fn a_shared_edge_of_one_material_is_left_out_of_both_outlines() {
+        let (a, b) = (square(0.0), square(1.0));
+        let all = edges(&[("brick", a.clone()), ("brick", b.clone())]);
+        // The right side of the first square, from (1,0) to (1,1), is the second square's left.
+        let runs = open_runs(&a, 0, "brick", &all).expect("a shared edge");
+        assert!(!has_piece(&runs, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]));
+        assert!(has_piece(&runs, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        let runs = open_runs(&b, 1, "brick", &all).expect("a shared edge");
+        assert!(!has_piece(&runs, [1.0, 1.0, 0.0], [1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_short_wall_meeting_a_long_one_in_a_t_leaves_the_long_one_its_ends() {
+        // A long wall from (0,0) to (4,1), and a short one standing on its top edge from x 1 to 3.
+        let long = vec![
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let short = vec![
+            [1.0, 1.0, 0.0],
+            [3.0, 1.0, 0.0],
+            [3.0, 2.0, 0.0],
+            [1.0, 2.0, 0.0],
+        ];
+        let all = edges(&[("brick", long.clone()), ("brick", short.clone())]);
+        let runs = open_runs(&long, 0, "brick", &all).expect("a shared part");
+        // The part of the top edge under the short wall is gone; its two ends remain.
+        assert!(!has_piece(&runs, [3.0, 1.0, 0.0], [1.0, 1.0, 0.0]));
+        assert!(has_piece(&runs, [4.0, 1.0, 0.0], [3.0, 1.0, 0.0]));
+        assert!(has_piece(&runs, [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]));
+        // The short wall's bottom, all of it under the long wall's top, is gone.
+        let runs = open_runs(&short, 1, "brick", &all).expect("a shared edge");
+        assert!(!has_piece(&runs, [1.0, 1.0, 0.0], [3.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_mitred_corner_has_no_line_through_the_joined_square() {
+        // A horizontal wall mitred at 45 degrees where it meets a vertical wall that covers the
+        // corner square. The mitre runs inside the vertical wall, so it is no outline; the outside
+        // edges stay.
+        let across = vec![
+            [0.0, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [4.9, 0.1, 0.0],
+            [0.0, 0.1, 0.0],
+        ];
+        let up = vec![
+            [4.9, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [5.1, 3.0, 0.0],
+            [4.9, 3.0, 0.0],
+        ];
+        let all = edges(&[("brick", across.clone()), ("brick", up.clone())]);
+        let runs = open_runs(&across, 0, "brick", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [5.1, -0.1, 0.0], [4.9, 0.1, 0.0]));
+        assert!(has_piece(&runs, [4.9, 0.1, 0.0], [0.0, 0.1, 0.0]));
+        // The bottom edge stays where it is outside the vertical wall.
+        // Its end is where the vertical wall's edge meets it: 4.9 up to rounding, within the tolerance.
+        let near = |p: Point, q: Point| (0..3).all(|i| (p[i] - q[i]).abs() < COLLINEAR_TOLERANCE);
+        assert!(runs.iter().any(|run| {
+            run.windows(2)
+                .any(|w| near(w[0], [0.0, -0.1, 0.0]) && near(w[1], [4.9, -0.1, 0.0]))
+        }));
+        // The vertical wall's inner side, inside the horizontal one, is gone too.
+        let runs = open_runs(&up, 1, "brick", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [4.9, 0.1, 0.0], [4.9, -0.1, 0.0]));
+        assert!(has_piece(&runs, [5.1, 3.0, 0.0], [4.9, 3.0, 0.0]));
+    }
+
+    #[test]
+    fn a_mitre_sampled_on_two_grids_is_left_out() {
+        // Two plaster layers meet at the 45 degree mitre x + y = 5000 (in mm), from the inner corner
+        // (4900, 100) to the outer one (4885, 115). Each samples that mitre on its own grid, as the
+        // real outlines do: one walks from the inner corner, the other from the outer one.
+        let steps = 37;
+        let mitre_from_inner: Vec<Point> = (0..=steps)
+            .map(|k| {
+                let t = 15.0 * k as f64 / steps as f64;
+                [4900.0 - t, 100.0 + t, 0.0]
+            })
+            .collect();
+        let mitre_from_outer: Vec<Point> = (0..=steps)
+            .map(|k| {
+                let t = 15.0 * k as f64 / steps as f64;
+                [4885.0 + t, 115.0 - t, 0.0]
+            })
+            .collect();
+        let mut top = vec![[4800.0, 100.0, 0.0]];
+        top.extend(mitre_from_inner.iter().copied());
+        top.push([4885.0, 115.0, 0.0]);
+        top.push([4800.0, 115.0, 0.0]);
+        // The mitre from the outer corner runs to the inner one: the left wall's end.
+        let mut left: Vec<Point> = mitre_from_outer.clone();
+        left.push([4900.0, 160.0, 0.0]);
+        left.push([4885.0, 160.0, 0.0]);
+        let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
+        let runs = open_runs(&top, 0, "plaster", &all).expect("a shared part");
+        let mitre_kept = runs.iter().any(|run| {
+            run.windows(2).any(|w| {
+                let on_mitre = |p: Point| (p[0] + p[1] - 5000.0).abs() < 1.0e-6;
+                on_mitre(w[0]) && on_mitre(w[1])
+            })
+        });
+        assert!(!mitre_kept, "the mitre between the two plasters is drawn");
+    }
+
+    #[test]
+    fn a_mitre_in_millimetres_between_two_plaster_layers_is_left_out() {
+        // The real L's corner, in millimetres: the horizontal wall's top plaster ends in a 45 degree
+        // mitre from (900, 100) to (885, 115), and the vertical wall's left plaster ends on it.
+        let top = vec![
+            [0.0, 100.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [885.0, 115.0, 0.0],
+            [0.0, 115.0, 0.0],
+        ];
+        let left = vec![
+            [885.0, 115.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [900.0, 160.0, 0.0],
+            [885.0, 160.0, 0.0],
+        ];
+        let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
+        let runs = open_runs(&top, 0, "plaster", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [885.0, 115.0, 0.0], [900.0, 100.0, 0.0]));
+        assert!(!has_piece(&runs, [900.0, 100.0, 0.0], [885.0, 115.0, 0.0]));
+    }
+
+    #[test]
+    fn an_l_of_two_materials_keeps_the_line_at_its_mitre() {
+        // The same mitred corner, the vertical wall of another material: the mitre stays an outline,
+        // since the joint is between materials.
+        let across = vec![
+            [0.0, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [4.9, 0.1, 0.0],
+            [0.0, 0.1, 0.0],
+        ];
+        let up = vec![
+            [4.9, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [5.1, 3.0, 0.0],
+            [4.9, 3.0, 0.0],
+        ];
+        let all = edges(&[("brick", across.clone()), ("concrete", up.clone())]);
+        assert!(open_runs(&across, 0, "brick", &all).is_none());
+        assert!(open_runs(&up, 1, "concrete", &all).is_none());
+    }
+
+    #[test]
+    fn two_plaster_loops_meeting_at_a_chamfer_lose_it_from_both() {
+        let top = vec![
+            [0.0, 100.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [885.0, 115.0, 0.0],
+            [0.0, 115.0, 0.0],
+        ];
+        let left = vec![
+            [885.0, 115.0, 0.0],
+            [900.0, 100.0, 0.0],
+            [900.0, 160.0, 0.0],
+            [885.0, 160.0, 0.0],
+        ];
+        let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
+        let left_runs = open_runs(&left, 1, "plaster", &all).expect("a shared chamfer");
+        let top_runs = open_runs(&top, 0, "plaster", &all).expect("a shared chamfer");
+        assert!(
+            !has_piece(&left_runs, [885.0, 115.0, 0.0], [900.0, 100.0, 0.0]),
+            "left keeps the chamfer: {left_runs:?}"
+        );
+        assert!(
+            !has_piece(&top_runs, [900.0, 100.0, 0.0], [885.0, 115.0, 0.0]),
+            "top keeps the chamfer: {top_runs:?}"
+        );
+    }
+
+    #[test]
+    fn a_curved_wall_meeting_a_straight_one_loses_the_shared_stretch() {
+        // A straight wall whose end side lies along a curved wall's side, which is sampled as many
+        // short pieces: the shared stretch is left out of both, whatever the samples are.
+        let straight = vec![
+            [1000.0, 0.0, 0.0],
+            [1000.0, 100.0, 0.0],
+            [0.0, 100.0, 0.0],
+            [0.0, 0.0, 0.0],
+        ];
+        let mut curved: Vec<Point> = (0..=20)
+            .map(|i| [1000.0, 100.0 * i as f64 / 20.0, 0.0])
+            .collect();
+        curved.push([1100.0, 100.0, 0.0]);
+        curved.push([1100.0, 0.0, 0.0]);
+        let all = edges(&[("brick", straight.clone()), ("brick", curved.clone())]);
+        let runs = open_runs(&straight, 0, "brick", &all).expect("a shared side");
+        let on_shared_side = |runs: &[Vec<Point>]| {
+            runs.iter().any(|run| {
+                run.windows(2)
+                    .any(|w| w[0][0] == 1000.0 && w[1][0] == 1000.0)
+            })
+        };
+        assert!(!on_shared_side(&runs));
+        assert!(has_piece(&runs, [1000.0, 100.0, 0.0], [0.0, 100.0, 0.0]));
+        let runs = open_runs(&curved, 1, "brick", &all).expect("a shared side");
+        assert!(!on_shared_side(&runs));
+    }
+
+    #[test]
+    fn two_thousand_walls_are_joined_in_time() {
+        // Two thousand separate walls on a grid: each is compared only with the walls near it.
+        let mut walls: Vec<(&str, Vec<Point>)> = Vec::new();
+        for i in 0..2000usize {
+            let x = (i % 40) as f64 * 1000.0;
+            let y = (i / 40) as f64 * 1000.0;
+            walls.push((
+                "brick",
+                vec![
+                    [x, y, 0.0],
+                    [x + 900.0, y, 0.0],
+                    [x + 900.0, y + 200.0, 0.0],
+                    [x, y + 200.0, 0.0],
+                ],
+            ));
+        }
+        let start = std::time::Instant::now();
+        let all = edges(&walls);
+        let joined = walls
+            .iter()
+            .enumerate()
+            .filter(|(i, (material, points))| open_runs(points, *i, material, &all).is_some())
+            .count();
+        let elapsed = start.elapsed();
+        eprintln!("joins of 2000 walls: {elapsed:?}");
+        assert_eq!(joined, 0);
+        assert!(elapsed.as_secs() < 20, "took {elapsed:?}");
+    }
+
+    #[test]
+    fn different_materials_keep_their_shared_edge() {
+        let all = edges(&[("brick", square(0.0)), ("concrete", square(1.0))]);
+        assert!(open_runs(&square(0.0), 0, "brick", &all).is_none());
+        assert!(open_runs(&square(1.0), 1, "concrete", &all).is_none());
+    }
+}

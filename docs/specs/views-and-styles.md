@@ -115,6 +115,15 @@ Each layer draws one kind of thing with its own look. Every layer has an on/off 
 Widths are in millimetres on paper, as layer and object print widths are. A width can be **fixed**
 (e.g. 0.35 mm) or **follow the object** (its print width, times a factor).
 
+**Paper's default widths** (the standard pen sizes; `curva-viewport/src/print.rs`, `paper_weights`,
+so a view can change them later):
+
+| Line | Width | Where it is used |
+|---|---|---|
+| Cut outline | 0.35 mm | The outline of everything the plane cuts, heavier than the rest. Where two regions of one material meet, their shared edge is not drawn, so they read as one region. |
+| Layer line | 0.18 mm | Lines between layers, and objects seen beyond the cut |
+| Hatch | 0.13 mm | Each hatch line, in a plan or a section |
+
 ### 2.2 Rules: settings that change
 
 Any width, colour or opacity can follow a rule instead of a fixed value:
