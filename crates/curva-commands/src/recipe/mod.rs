@@ -161,6 +161,9 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Sets these user texts on each object just made, in turn: the first list on the first
+    /// object, and so on, for lists in the order the objects were made.
+    UserTextEach(Vec<Vec<(String, String)>>),
 }
 
 /// A new object made from an existing one, such as an offset.

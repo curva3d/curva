@@ -472,6 +472,13 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::UserTextEach(each) => {
+                    for (id, texts) in added.iter().zip(each) {
+                        for (key, value) in texts {
+                            doc.set_user_text(&[*id], &key, &value);
+                        }
+                    }
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
