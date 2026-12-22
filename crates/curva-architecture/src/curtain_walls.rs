@@ -112,26 +112,90 @@ pub fn line(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
-    if values.get(ALIGNMENT_RULE).and_then(Value::as_f64) != Some(ALIGNMENT_RULE_NOW) {
-        return evaluate(start, end, height, values, unit, 0.0);
+    line_path(&[start, end], height, values, unit)
+}
+
+/// OPO's stick curtain wall along the polyline `points`, `height` high. Each corner of the run is
+/// OPO's own: it builds the corner posts where the baseline turns. The alignment offsets the whole
+/// polyline, and each corner moves to where the offset segments meet (a mitre), so the frame
+/// closes without a gap. The alignment is measured on the first segment.
+///
+/// # Errors
+///
+/// As for [`line`].
+pub fn line_path(
+    points: &[Point],
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
+    if values.get(ALIGNMENT_RULE).and_then(Value::as_f64) != Some(ALIGNMENT_RULE_NOW)
+        || points.len() < 2
+    {
+        return evaluate_path(points, height, values, unit, 0.0);
     }
     // OPO draws the frame behind the baseline, on the left of the path. Its frame is measured in
     // OPO's own plan cut, and the baseline moves so that the face the alignment names lies on the
     // drawn line: the outer face for Left, the middle for Centre, the inner face for Right.
-    let first = evaluate(start, end, height, values, unit, 0.0)?;
+    let (start, end) = (points[0], points[1]);
+    let first = evaluate_path(points, height, values, unit, 0.0)?;
     let (lo, hi) = frame_span(&plan_items(&first, start, height, unit)?, start, end)?;
     let target = match values.get(ALIGNMENT).and_then(Value::as_str) {
         Some("Right") => hi,
         Some("Centre") => (lo + hi) / 2.0,
         _ => lo,
     };
-    evaluate(start, end, height, values, unit, -target * unit / MM)
+    evaluate_path(points, height, values, unit, -target * unit / MM)
 }
 
-/// The wall as OPO evaluates it, its baseline moved `shift` metres along the left of the path.
-fn evaluate(
-    start: Point,
-    end: Point,
+/// The points of a baseline moved `shift` metres to the left of the path at each segment, with
+/// each interior corner at the mitre of its two segments. `points` are in metres, in the plane.
+fn offset_path(points: &[[f64; 2]], shift: f64) -> Vec<[f64; 2]> {
+    let n = points.len();
+    if n < 2 {
+        return points.to_vec();
+    }
+    // The unit left normal of each segment.
+    let normals: Vec<[f64; 2]> = points
+        .windows(2)
+        .map(|w| {
+            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let length = dx.hypot(dy);
+            if length > 0.0 {
+                [-dy / length, dx / length]
+            } else {
+                [0.0, 0.0]
+            }
+        })
+        .collect();
+    (0..n)
+        .map(|i| {
+            let offset = if i == 0 {
+                normals[0]
+            } else if i == n - 1 {
+                normals[n - 2]
+            } else {
+                // The mitre: the two normals' sum over 1 plus their dot product.
+                let (a, b) = (normals[i - 1], normals[i]);
+                let k = 1.0 + a[0] * b[0] + a[1] * b[1];
+                if k.abs() < 1e-9 {
+                    a
+                } else {
+                    [(a[0] + b[0]) / k, (a[1] + b[1]) / k]
+                }
+            };
+            [
+                points[i][0] + shift * offset[0],
+                points[i][1] + shift * offset[1],
+            ]
+        })
+        .collect()
+}
+
+/// The wall as OPO evaluates it along `points`, its baseline moved `shift` metres along the left of
+/// the path.
+fn evaluate_path(
+    points: &[Point],
     height: f64,
     values: &Map<String, Value>,
     unit: f64,
@@ -139,19 +203,16 @@ fn evaluate(
 ) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
-    let length = (end[0] - start[0]).hypot(end[1] - start[1]);
-    let normal = if length > 0.0 {
-        [-(end[1] - start[1]) / length, (end[0] - start[0]) / length]
-    } else {
-        [0.0, 0.0]
-    };
-    let moved = |p: Point| {
-        json!([
-            metres(p[0]) + shift * normal[0],
-            metres(p[1]) + shift * normal[1]
-        ])
-    };
-    let baseline = Value::Array(vec![moved(start), moved(end)]);
+    let path: Vec<[f64; 2]> = points
+        .iter()
+        .map(|p| [metres(p[0]), metres(p[1])])
+        .collect();
+    let baseline = Value::Array(
+        offset_path(&path, shift)
+            .into_iter()
+            .map(|p| json!([p[0], p[1]]))
+            .collect(),
+    );
     let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
     // The lean is a setting of the wall, which OPO takes on its surface.
     if let Some(lean) = values.get("lean").and_then(Value::as_f64) {
@@ -725,6 +786,25 @@ mod tests {
     }
 
     /// The transoms of the tests: rows of 1200 mm from the bottom.
+    #[test]
+    fn an_offset_corner_is_a_mitre_so_the_offset_lines_meet() {
+        // An L: east 1000, then north 1000. The left of the first is north, of the second west.
+        // Offset by 100 to the left, the corner's mitre is at (900, 100): where both offset lines
+        // meet.
+        let offset = offset_path(&[[0.0, 0.0], [1000.0, 0.0], [1000.0, 1000.0]], 100.0);
+        assert_eq!(offset.len(), 3);
+        assert!((offset[0][0] - 0.0).abs() < 1e-9 && (offset[0][1] - 100.0).abs() < 1e-9);
+        assert!((offset[1][0] - 900.0).abs() < 1e-9 && (offset[1][1] - 100.0).abs() < 1e-9);
+        assert!((offset[2][0] - 900.0).abs() < 1e-9 && (offset[2][1] - 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_polyline_of_one_segment_offsets_like_a_line() {
+        let offset = offset_path(&[[0.0, 0.0], [6000.0, 0.0]], -75.0);
+        assert!((offset[0][1] + 75.0).abs() < 1e-9);
+        assert!((offset[1][1] + 75.0).abs() < 1e-9);
+    }
+
     fn rows() -> Rows {
         Rows::Size {
             size: 1200.0,
