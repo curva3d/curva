@@ -58,3 +58,20 @@ file named; "agree" or "differs" is against Rhino's number in the same row.
 | Contour | 2 cube, z from 0 to 2, spacing 0.5 | `Brep.CreateContourCurves(brep, start, end, 0.5)` | 5 curves, each a square of length 8 | z = 0, 0.5, 1, 1.5, 2: five squares of perimeter 8 | needs a kernel test |
 | OffsetSurfaceAsSolid | 4 x 4 plane, offset 1 as a solid | `Brep.CreateOffsetBrep(plane, 1.0, solid=True, ...)` | 1 solid, volume -16.0 (sign reversed; magnitude 16) | 16 | needs a kernel test; sign convention to check |
 | ProjectLine | line z=5, x 2 to 8, projected down onto a 10 x 10 plane | `Curve.ProjectToBrep(line, plane, (0,0,-1), 0.001)` | 1 curve, length 6.0 | 6 | needs a kernel test |
+
+## Batch 4: loft surfaces on a grid, SubD count, sphere mesh, QuadRemesh
+
+Loft shapes are read from `Brep.CreateFromLoft` and the underlying surface: degree and control point count in U (along the loft) and V (across the sections), and the point at a 5 x 5 grid of parameters (`PointAt`, ends included). The grid is given as the first row, the middle point and the last point, all rounded to 4 places. "Needs a kernel test" means a cloud thread writes the test from these numbers.
+
+| Command | Shape | Result (degree U, V; control points U, V) | Grid points | Curva |
+|---|---|---|---|---|
+| Loft3 Normal | circles r=1 at z=0, r=2.5 at z=2, r=1.2 at z=5, open | degU 3, degV 2; cpU 5, cpV 9 | first row (1,0,0) (0,1,0) (-1,0,0) (0,-1,0) (1,0,0); middle (-2.5255, 0, 2.232); last (1.2, 0, 5) | needs a kernel test; main's loft is Normal only |
+| Loft3 Loose | same sections | degU 2, degV 2; cpU 3, cpV 9 | first row as Normal; middle (-1.8, 0, 2.25); last (1.2, 0, 5) | needs a kernel test; not in main |
+| Loft3 Tight | same sections | degU 3, degV 2; cpU 5, cpV 9 | first row as Normal; middle (-2.5128, 0, 2.1163); last (1.2, 0, 5) | needs a kernel test; not in main |
+| Loft3 Straight | same sections | degU 1, degV 2; cpU 3, cpV 9 | first row as Normal; middle (-2.3886, 0, 2.2571); last (1.2, 0, 5) | needs a kernel test; not in main |
+| Loft3 Normal closed | same sections, closed | degU 3, degV 2; cpU 6, cpV 9 | first row as Normal; middle (-1.5809, 0, 4.9071); last (1, 0, 0) | needs a kernel test; closed is not in main |
+| Loft open curves, Normal | three open polylines of 3, 6 and 8 points, at z=0, 2, 4 | degU 3, degV 1; cpU 5, cpV 9 | first row (0,0,0) (1.312, 0.656, 0) (2.3842, 0.8079, 0) (3.1921, 0.4039, 0) (4, 0, 0); middle (3.4408, 1.2796, 2); last (8, 0, 4) | needs a kernel test |
+| Loft open curves, Straight | same polylines | degU 1, degV 1; cpU 3, cpV 9 | first row as Normal; middle (3.4408, 1.2796, 2); last (8, 0, 4) | needs a kernel test |
+| SubDFromMesh | box mesh with one face per side, welded and compacted | 6 faces, 12 edges, 8 vertices | not applicable | needs a kernel test. The earlier count of 13 came from an unwelded mesh, so it is resolved |
+| MeshSphere | sphere r=1, `SimplePlanes` off, `RefineGrid` on | 512 faces, 559 vertices at max edge 0.5 and also at 0.25 | not applicable | not reliable: the setting did not change the count. Do not write a test from it |
+| QuadRemesh | sphere | no `CreateQuadRemeshBrep` or `QuadRemesh` method in this RhinoCommon; three names tried | not applicable | not measured; the method is not in this API |
