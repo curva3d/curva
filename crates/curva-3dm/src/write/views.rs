@@ -316,6 +316,35 @@ pub(super) fn write_page_unit(w: &mut Writer, model: &Model) {
     w.end();
 }
 
+/// A document-level record of a class Rhino does not know, in a user table of its own, saved
+/// even when the plug-in is missing.
+pub(super) fn write_document_record(w: &mut Writer, class: Uuid, bytes: &[u8]) {
+    w.begin(tcode::USER_TABLE);
+    w.begin(tcode::USER_TABLE_UUID);
+    w.uuid(class);
+    w.begin_versioned(tcode::USER_TABLE_RECORD_HEADER, 1, 0);
+    w.bool(true); // kept for a plug-in that is missing
+    w.i32(70);
+    w.u32(OPENNURBS_VERSION as u32);
+    w.end();
+    w.end();
+    w.begin(tcode::USER_RECORD);
+    w.begin(tcode::OPENNURBS_CLASS);
+    w.begin(tcode::OPENNURBS_CLASS_UUID);
+    w.uuid(class);
+    w.end();
+    w.begin(tcode::OPENNURBS_CLASS_DATA);
+    for byte in bytes {
+        w.u8(*byte);
+    }
+    w.end();
+    w.short(tcode::OPENNURBS_CLASS_END, 0);
+    w.end();
+    w.end();
+    w.short(tcode::ENDOFTABLE, 0);
+    w.end();
+}
+
 /// The document user text as openNURBS keeps it (`ONX_Model`'s step 17): a user table for the
 /// plug-in `ON_DocumentUserStringList`, whose record is that object, with the keys and values as
 /// its user data.
