@@ -12,6 +12,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "wallsplit" => wall_split(pen),
+        "walljoin" => wall_join(pen),
+        "curtainwallfromcurves" => curtain_wall_from_curves(pen),
         "levels" => levels(pen),
         _ => return false,
     }
@@ -109,4 +112,38 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.accent());
+}
+
+/// A wall cut in two: the two thick pieces with a gap between, the cut marked across it.
+fn wall_split(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 8.0), (10.0, 8.0), (10.0, 12.0), (2.0, 12.0)], true);
+    pen.path(
+        &[(12.0, 8.0), (20.0, 8.0), (20.0, 12.0), (12.0, 12.0)],
+        true,
+    );
+    pen.line_in((11.0, 5.0), (11.0, 15.0), pen.accent());
+}
+
+/// Two walls meeting end to end: one thick wall, the join marked where they meet.
+fn wall_join(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 8.0), (11.0, 8.0), (11.0, 12.0), (2.0, 12.0)], true);
+    pen.path(
+        &[(11.0, 8.0), (20.0, 8.0), (20.0, 12.0), (11.0, 12.0)],
+        true,
+    );
+    pen.dot(11.0, 10.0);
+    pen.line_in((11.0, 8.0), (11.0, 12.0), pen.accent());
+}
+
+/// A curtain wall along a dashed curve: its glass line, thin, with the mullions across it.
+fn curtain_wall_from_curves(pen: &Pen<'_>) {
+    pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
+    pen.path_in(
+        &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
+        false,
+        pen.accent(),
+    );
+    pen.line((5.0, 4.0), (5.0, 2.0));
+    pen.line((9.0, 9.0), (9.0, 7.0));
+    pen.line((17.0, 14.0), (17.0, 12.0));
 }
