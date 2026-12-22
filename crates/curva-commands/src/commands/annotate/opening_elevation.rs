@@ -6,12 +6,14 @@
 //! Each opening is drawn from the front, by the kernel's hidden-line projection of its built
 //! solids at their real size: its frame, leaf or sashes, glass and swing show. An opening with no
 //! built solids gets a plain rectangle of its size instead. Each elevation's tag (its type and size)
-//! is kept as user text under [`TAG_KEY`]; the tag text in the drawing comes with the Tag command.
+//! is kept as user text under [`TAG_KEY`], and written as text under its drawing, reading along the
+//! row, at the text height the text command uses.
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::doors::{DOOR_TYPE, is_opening};
 use curva_document::Document;
+use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::blocks::{Placement, shape_placed};
 use curva_document::opo::OpoObject;
 use curva_kernel::hidden::{Options, View, hidden_lines};
@@ -43,8 +45,8 @@ pub struct OpeningElevation {
     start: Option<Point>,
 }
 
-/// One opening's drawing: its curves, and its tag.
-type Elevation = (Vec<Curve>, String);
+/// One opening's drawing: its curves, its tag, and the drawing's lower left corner.
+type Elevation = (Vec<Curve>, String, Point);
 
 /// The openings among `ids`, in the same order.
 fn openings_in(doc: &Document, ids: &[u64]) -> Vec<u64> {
@@ -236,7 +238,7 @@ impl OpeningElevation {
                 "Window"
             };
             let tag = format!("{kind} {width_mm:.0} x {height_mm:.0}");
-            out.push((curves, tag));
+            out.push((curves, tag, origin));
             offset += width + GAP_MM * per_mm;
         }
         out
@@ -245,11 +247,32 @@ impl OpeningElevation {
     fn finish(&self, doc: &mut Document, start: Point, end: Point) -> Step {
         let made = self.elevations(doc, start, end);
         let count = made.len();
-        for (curves, tag) in made {
+        let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+        let length = dx.hypot(dy);
+        let x = if length > 1e-9 {
+            [dx / length, dy / length, 0.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        };
+        let height = super::text::usual_height(doc);
+        let style = doc.current_annotation_style();
+        for (curves, tag, origin) in made {
             for curve in curves {
                 let id = doc.add(curve);
                 doc.set_user_text(&[id], TAG_KEY, tag.as_str());
             }
+            // Under the drawing, two text heights down, so the label is clear of its lines.
+            let label = Text {
+                content: tag,
+                origin: [origin[0], origin[1], origin[2] - 2.0 * height],
+                x,
+                y: [0.0, 0.0, 1.0],
+                height,
+                font: None,
+                align: TextAlign::Left,
+                style,
+            };
+            doc.add_annotation(Annotation::Text(label));
         }
         Step::Done(Some(Message::with(
             "done.openingelevation",
@@ -342,6 +365,19 @@ mod tests {
         assert!(matches!(done, Step::Done(_)));
         assert!(!tags(&doc).is_empty());
         assert!(tags(&doc).iter().all(|t| t == "Door 900 x 2100"));
+        // The same words are written under the drawing, as one text.
+        let labels: Vec<String> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                curva_document::Shape::Annotation(
+                    curva_document::annotation::Annotation::Text(text),
+                ) => Some(text.content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, vec!["Door 900 x 2100".to_owned()]);
     }
 
     #[test]
