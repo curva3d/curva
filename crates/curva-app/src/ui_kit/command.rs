@@ -42,11 +42,7 @@ pub(crate) fn command_tile(
     }
     paint_tile(ui, rect, name, named, ink);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    if named {
-        response
-    } else {
-        response.on_hover_text(name)
-    }
+    response
 }
 
 /// A command's icon in `rect` with, when `named` or when it has none, its name.
@@ -93,7 +89,7 @@ pub(crate) fn command_dots(
     rect: egui::Rect,
     id: usize,
     open: bool,
-    hint: &str,
+    about: super::Description,
 ) -> egui::Response {
     let id = ui.scope_id().with(("command dots", id));
     let response = ui.interact(rect, id, egui::Sense::click());
@@ -105,8 +101,8 @@ pub(crate) fn command_dots(
         crate::icons::panels::dots,
         colours::text(),
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
-    response.on_hover_text(hint)
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about.name));
+    super::described(response, || about)
 }
 
 /// The round ground of a bare icon: marked when chosen, washed under the pointer.
@@ -124,14 +120,14 @@ pub(crate) fn sheet_button(
     ui: &mut egui::Ui,
     icon: PanelIcon,
     on: bool,
-    hint: &str,
+    about: super::Description,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(ROW), egui::Sense::click());
     round_ground(ui, rect, on, response.hovered());
     let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(super::BAR_ICON));
     bar_icon(ui.painter(), place, icon, colours::text());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, hint));
-    response.on_hover_text(hint)
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &about.name));
+    super::described(response, || about)
 }
 
 /// A group's name in the sheet, with room above it.

@@ -666,6 +666,7 @@ ui.settings.in = Inches
 ui.settings.fractions = Fractions to
 ui.settings.decimals = Decimals
 ui.settings.grid = Show the grid
+ui.settings.descriptions = Descriptions on hover
 ui.settings.grid_colours = Grid colour in each display mode
 ui.settings.grid_standard = Standard
 ui.settings.trackpad = Trackpad: two fingers orbit, Shift and two fingers pan, pinch zooms

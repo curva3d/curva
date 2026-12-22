@@ -53,7 +53,7 @@ fn title_tab(
             .on_hover_cursor(egui::CursorIcon::Grab);
         // A tab shown as its icon says its name on hover.
         let response = if iconic {
-            response.on_hover_text(galley.text())
+            ui_kit::whole_text(response, galley.text().to_owned())
         } else {
             response
         };
@@ -267,14 +267,14 @@ impl Curva {
             .ctx()
             .pointer_hover_pos()
             .is_some_and(|at| rect.contains(at));
-        let hint = self.text.render(&Message::new("ui.panel.hide"));
+        let hint = self.about("ui.panel.hide");
         let hidden = ui_kit::mark_button(ui, hide, "hide", hint, near, |painter, at, stroke| {
             ui_kit::chevron(painter, at, towards, stroke);
         });
         if hidden.clicked() {
             event = Some(PanelEvent::Hide);
         }
-        let hint = self.text.render(&Message::new("ui.panel.close"));
+        let hint = self.about("ui.panel.close");
         let closed = ui_kit::mark_button(ui, close, "close", hint, near, ui_kit::cross);
         if ui
             .ctx()

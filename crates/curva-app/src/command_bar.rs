@@ -307,7 +307,6 @@ impl Curva {
             })
             .collect();
         let fit = fit::fitting(row.width(), &widths);
-        let hint = self.text.render(&Message::new("ui.sheet.open"));
         let mut left = row.min.x;
         for (index, tab) in tabs.iter().enumerate() {
             let count = fit.counts[index];
@@ -318,7 +317,9 @@ impl Curva {
             if let Some(dots) = place.dots {
                 let open = self.command_bar.sheet.opened_by(index);
                 ui_checks::note_spot(ui.ctx(), ("dots", tab.name), dots);
-                if ui_kit::command_dots(ui, dots, index, open, &hint).clicked() {
+                if ui_kit::command_dots(ui, dots, index, open, self.about("ui.sheet.open"))
+                    .clicked()
+                {
                     pressed.dots = Some(index);
                 }
             }
@@ -351,6 +352,7 @@ impl Curva {
             if response.clicked() {
                 pressed.run = Some(*name);
             }
+            let response = ui_kit::described(response, || self.about_command(ui.ctx(), name));
             response.context_menu(|ui| {
                 if self.bar_item(ui, true) {
                     pressed.off = Some((group, *name));

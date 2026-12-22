@@ -560,10 +560,7 @@ impl Curva {
                 } else {
                     "ui.focus.on"
                 };
-                if response
-                    .on_hover_text(self.text.render(&Message::new(tip_text)))
-                    .clicked()
-                {
+                if ui_kit::described(response, || self.about(tip_text)).clicked() {
                     if self.frames.revealed.is_some() {
                         self.frames.revealed = None;
                     } else {

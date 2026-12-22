@@ -180,6 +180,72 @@ fn command_bar_dragging() -> Vec<Step> {
     ]
 }
 
+/// Resting the pointer says what a button does, under it or beside a row; a key puts that away,
+/// and Settings' switch turns all of it off.
+pub(super) fn descriptions_check() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("make the window 1000 wide", narrow),
+        Step::Wait(SETTLE),
+        Step::Hover(Spot::Noted("bar", "Loft", 0.0, 0.0)),
+        Step::Do("wait for it", rest),
+        Step::Wait(SETTLE),
+        Step::Check("H1 resting on Loft says what it does", described),
+        Step::Picture("describe-bar.png"),
+        Step::Hover(Spot::Noted("top", "last tab", 0.0, 0.0)),
+        Step::Wait(SETTLE),
+        Step::Check("H2 the next one comes almost at once", described),
+        Step::Picture("describe-tab.png"),
+        Step::Do("press a key", press_f1),
+        Step::Wait(SETTLE),
+        Step::Check("H3 a key puts it away", not_described),
+        Step::Escape,
+        Step::Hover(Spot::Noted("top", "workspaces", 0.0, 0.0)),
+        Step::Do("wait for it", rest),
+        Step::Wait(SETTLE),
+        Step::Picture("describe-edge.png"),
+        Step::Click(Spot::Noted("dots", "ui.tab.curves", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Hover(Spot::Noted("sheet", "Helix", 0.0, 0.0)),
+        Step::Do("wait for it", rest),
+        Step::Wait(SETTLE),
+        Step::Check("H4 the sheet says it too", described),
+        Step::Picture("describe-sheet.png"),
+        Step::Do("turn descriptions off", descriptions_off),
+        Step::Hover(Spot::Noted("sheet", "Circle", 0.0, 0.0)),
+        Step::Do("wait for it", rest),
+        Step::Wait(SETTLE),
+        Step::Check("H5 turned off, nothing shows", not_described),
+    ]
+}
+
+/// Lets the time pass that the pointer must rest.
+fn rest(_c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    Ok("rested".to_owned())
+}
+
+fn press_f1(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    run.key(egui::Key::F1);
+    Ok("F1".to_owned())
+}
+
+fn described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
+    verdict(since < 0.15, format!("one showed {since:.2} s ago"))
+}
+
+fn not_described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
+    verdict(since > 0.15, format!("one showed {since:.2} s ago"))
+}
+
+fn descriptions_off(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.descriptions = false;
+    Ok("off".to_owned())
+}
+
 fn sheet_open(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let open = c.command_bar.sheet.open;
     verdict(open, format!("open {open}"))

@@ -157,12 +157,12 @@ impl Curva {
             let count = Message::with("ui.sheet.count", vec![say(group.name), count.to_string()]);
             ui.label(ui_kit::quiet(self.text.render(&count)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let close = say("ui.sheet.close");
+                let close = self.about("ui.sheet.close");
                 answer.close =
-                    ui_kit::sheet_button(ui, icons::panels::cross, false, &close).clicked();
-                let pin = say("ui.sheet.pin");
+                    ui_kit::sheet_button(ui, icons::panels::cross, false, close).clicked();
+                let pin = self.about("ui.sheet.pin");
                 answer.pin =
-                    ui_kit::sheet_button(ui, icons::panels::pin, sheet.pinned, &pin).clicked();
+                    ui_kit::sheet_button(ui, icons::panels::pin, sheet.pinned, pin).clicked();
             });
         });
     }
@@ -225,6 +225,7 @@ impl Curva {
             if response.clicked() {
                 answer.run = Some(*name);
             }
+            let response = ui_kit::described(response, || self.about_command(ui.ctx(), name));
             response.context_menu(|ui| {
                 if self.bar_item(ui, on_bar) {
                     answer.turned = Some((stands.unwrap_or(BarGroup::Tab(tab)), *name));

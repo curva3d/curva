@@ -272,6 +272,8 @@ pub struct Settings {
     pub increased_contrast: bool,
     /// No fades, slides or pulsing glow, as Apple's Reduce motion.
     pub reduce_motion: bool,
+    /// Whether resting the pointer on a button says what it does.
+    pub descriptions: bool,
     /// Two fingers on a trackpad orbit and pan the views instead of zooming (#876).
     pub trackpad: bool,
     /// What each drag does to a view, tried in order and the first that fits wins: Curva's own
@@ -301,6 +303,7 @@ impl Default for Settings {
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,
+            descriptions: true,
             trackpad: false,
             navigation: crate::navigation::curva_rules(),
             keys: crate::keymap::curva_keys(),
