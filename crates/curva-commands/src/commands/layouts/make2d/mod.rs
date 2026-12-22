@@ -385,10 +385,11 @@ impl Make2D {
         let mut sections = Vec::new();
         if !self.without_clip_cuts {
             // Each cut through the body once, for both its fill and its outline lines.
+            // A cut that fails is an error for the drawing, not a cut left out without a word.
             let outlines: Vec<Option<Vec<Curve>>> = cuts
                 .iter()
-                .map(|cut| body.section(cut.origin, cut.keep).ok())
-                .collect();
+                .map(|cut| body.section(cut.origin, cut.keep).map(Some))
+                .collect::<Result<_, _>>()?;
             fills = fills::fills_of(doc, id, &outlines, cuts, layer);
             for (cut, outline) in cuts.iter().zip(&outlines) {
                 for piece in outline.iter().flatten().flat_map(straight_pieces) {
