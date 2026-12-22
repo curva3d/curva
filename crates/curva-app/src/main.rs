@@ -35,6 +35,7 @@ mod assistant_panel;
 mod benchmark;
 mod box_selections;
 mod clipping;
+mod curtain_lean;
 mod close_prompt;
 mod command_jobs;
 mod command_line;
