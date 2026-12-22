@@ -32,7 +32,7 @@ yet (for example "a slope for each side is not supported yet"), so nobody thinks
 broken.
 
 A rectangle drawn at any angle works. `roof-pitched` is axis-aligned, so Curva places it and
-rotates it to the drawn angle. Step 1 tests this at an odd angle, not only at 0 and 90 degrees.
+rotates it to the drawn angle. Step 2 tests this at an odd angle, not only at 0 and 90 degrees.
 
 ## In plan and section
 
@@ -72,8 +72,9 @@ Later steps, each with its own line in the spec, since the goal is every VisualA
 Steps 1, 2 and 3 do not need OPO #136. #136 blocks only the shapes `roof-pitched` cannot make.
 
 1. Cut `roof-pitched` for a rectangle, shed, gable or hip, and test it: volume, area of each slope,
-   the ridge and hip lines, the low edge, a rectangle at an odd angle as well as 0 and 90 degrees.
-2. The `Roof` command with its preview, for a rectangle drawn by its corners.
+   the ridge and hip lines, the low edge.
+2. The `Roof` command with its preview, for a rectangle drawn by its corners at any angle. Tests: a
+   rectangle at 37 degrees has its roof where it was drawn, with the volume of the same roof on the axes.
 3. A hip on an L with two arms of the same width, and holes cut through every layer. `roof-pitched`
    covers both, so no #136 is needed. Tests: the six slopes and the valley of the L-shaped hip, and a
    hole through every layer.
