@@ -90,7 +90,20 @@ impl Out {
                 &t.detail_ids,
             ),
             None => match t.state.clipping_planes.iter().find(|c| c.frame == o.id) {
-                Some(clip) => clipping_plane(o, clip, &self.model.model_views, &t.detail_ids),
+                Some(clip) => {
+                    if clip
+                        .views
+                        .iter()
+                        .any(|v| matches!(v, curva_document::clipping::ClipView::View(_)))
+                    {
+                        let note = "a saved view's own cut is not written to the .3dm file yet; \
+                            the clipping planes keep the other views they cut";
+                        if !self.report.notes.iter().any(|n| n == note) {
+                            self.report.notes.push(note.to_string());
+                        }
+                    }
+                    clipping_plane(o, clip, &self.model.model_views, &t.detail_ids)
+                }
                 None => geometry_of(
                     &o.shape,
                     o.space,

@@ -285,4 +285,90 @@ mod tests {
         doc.remove(&[frame]);
         assert!(doc.planes_cutting(ClipView::Detail(7)).is_empty());
     }
+
+    /// A saved view built from JSON, as the view tests do, so the fields left out are defaults.
+    fn view(name: &str) -> crate::views::SavedView {
+        serde_json::from_value(serde_json::json!({
+            "name": name,
+            "kind": "Top",
+            "target": [0.0, 0.0, 0.0],
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "distance": 5.0,
+            "parallel": true,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_view_saved_from_a_pane_carries_that_panes_cut() {
+        let mut doc = Document::default();
+        let frame = doc.add(square(5.0));
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        doc.save_view(view("Plan"));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.planes_cutting(ClipView::View(id)).is_empty());
+        doc.save_pane_cut_to_view(id, 0);
+        assert_eq!(doc.planes_cutting(ClipView::View(id)).len(), 1);
+        // Pane 1 is not the pane saved from, so the view does not cut for it.
+        assert!(doc.planes_cutting(ClipView::Viewport(1)).is_empty());
+    }
+
+    #[test]
+    fn a_pane_edit_reaches_the_view_only_on_update() {
+        let mut doc = Document::default();
+        let first = doc.add(square(5.0));
+        let second = doc.add(square(7.0));
+        doc.add_clipping_plane(ClippingPlane {
+            frame: first,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        doc.save_view(view("Plan"));
+        let id = doc.saved_view("Plan").unwrap().id;
+        doc.save_pane_cut_to_view(id, 0);
+        // A pane showing the view takes the view's cut.
+        doc.pane_takes_view_cut(id, 1);
+        assert_eq!(doc.planes_cutting(ClipView::Viewport(1)).len(), 1);
+        // Its own edit: a second plane is added to pane 1 only.
+        doc.add_clipping_plane(ClippingPlane {
+            frame: second,
+            flipped: false,
+            views: vec![ClipView::Viewport(1)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        assert_eq!(doc.planes_cutting(ClipView::Viewport(1)).len(), 2);
+        assert_eq!(doc.planes_cutting(ClipView::View(id)).len(), 1);
+        // Update from pane 1 gives the view pane 1's cut.
+        doc.save_pane_cut_to_view(id, 1);
+        assert_eq!(doc.planes_cutting(ClipView::View(id)).len(), 2);
+    }
+
+    #[test]
+    fn a_detail_showing_a_view_takes_the_views_cut() {
+        let mut doc = Document::default();
+        let frame = doc.add(square(5.0));
+        doc.save_view(view("Section A"));
+        let id = doc.saved_view("Section A").unwrap().id;
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: false,
+            views: vec![ClipView::View(id)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        doc.state.detail_views.insert(42, id);
+        assert_eq!(doc.planes_cutting(ClipView::Detail(42)).len(), 1);
+        // Another detail, showing no view, takes no cut from it.
+        assert!(doc.planes_cutting(ClipView::Detail(43)).is_empty());
+    }
 }
