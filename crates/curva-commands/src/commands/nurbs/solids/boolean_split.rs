@@ -35,7 +35,10 @@ impl Recipe for BooleanSplit {
         };
         let cutters = bodies_of(cx.doc, with);
         let mut made = Made::default();
+        // Objects no cutter divided: left as they are, and not deleted with DeleteInput.
+        let mut unchanged = 0;
         for (id, body) in bodies_of(cx.doc, split) {
+            let before = made.derived.len();
             for (_, cutter) in &cutters {
                 // An open surface cuts the solid into closed pieces, each capped where it was
                 // cut, as in Rhino (#711); a solid cutter gives what is outside it and inside it.
@@ -59,14 +62,22 @@ impl Recipe for BooleanSplit {
                     }
                 }
             }
-            if cx.toggle("DeleteInput") {
+            if made.derived.len() == before {
+                unchanged += 1;
+            } else if cx.toggle("DeleteInput") {
                 made.remove.push(id);
             }
         }
-        made.message = Some(Message::with(
-            "done.booleansplit",
-            vec![made.derived.len().to_string()],
-        ));
+        made.message = Some(if unchanged > 0 && made.derived.is_empty() {
+            Message::with("missed.booleansplit", vec![unchanged.to_string()])
+        } else if unchanged > 0 {
+            Message::with(
+                "missed.booleansplit.some",
+                vec![unchanged.to_string(), made.derived.len().to_string()],
+            )
+        } else {
+            Message::with("done.booleansplit", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -107,5 +118,26 @@ mod tests {
             halves.iter().all(|v| (v - 500.0).abs() < 1e-6),
             "{halves:?}"
         );
+    }
+
+    #[test]
+    fn a_cutter_that_misses_leaves_the_box_and_deletes_nothing() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        // a plane above the box: it does not go through it
+        for step in [
+            "box", "0,0,0", "10,10,0", "10", "plane", "-1,-1,20", "11,11,20",
+        ] {
+            processor.submit(&mut doc, step);
+        }
+        let (cube, plane) = (doc.state().objects[0].id, doc.state().objects[1].id);
+        processor.submit(&mut doc, "booleansplit");
+        doc.select(&[cube]);
+        processor.submit(&mut doc, "");
+        doc.select(&[plane]);
+        processor.submit(&mut doc, "");
+        let kept: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        assert!(kept.contains(&cube), "the box was deleted: {kept:?}");
+        assert_eq!(doc.state().objects.len(), 2, "{kept:?}");
     }
 }
