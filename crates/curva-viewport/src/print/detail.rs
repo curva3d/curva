@@ -396,6 +396,16 @@ fn plan_cut(cuts: &[PlaneCut]) -> f64 {
     if cut.is_finite() { cut } else { 0.0 }
 }
 
+/// What a plan page keeps between its builds: each object's placed plan, with the fingerprint it was
+/// placed from. An object that has not changed is not placed again.
+pub type PlanKeeper = ShapeKeeper<(u128, Option<plan::Placed>)>;
+
+/// An empty keeper for a plan page of `state`, whose grids suit the model's units.
+#[must_use]
+pub fn plan_keeper(state: &State) -> PlanKeeper {
+    ShapeKeeper::new(metre_in_model_units(state))
+}
+
 /// The placed plans of `objects` on the cut at `cut`, from the kept results when `KEPT_PLANS` is on.
 fn placed_plans(
     state: &State,
@@ -403,21 +413,33 @@ fn placed_plans(
     cut: f64,
     in_frame: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<plan::Placed>> {
-    let shown_level = plan::shown_level(&state.levels, cut);
     if KEPT_PLANS {
         // A keeper for this sheet alone: it gives what the full run gives, and is the path a
         // print keeps between sheets once the store has been used for a while.
-        let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
-        plan::placed_sheet_kept(
-            &mut keeper,
-            Viewpoint::plan_on(cut, shown_level),
-            state,
-            objects,
-            in_frame,
-        )
+        placed_plans_kept(&mut plan_keeper(state), state, objects, cut, in_frame)
     } else {
+        let shown_level = plan::shown_level(&state.levels, cut);
         plan::placed_sheet(state, shown_level, objects, in_frame)
     }
+}
+
+/// The placed plans of `objects` on the cut at `cut`, from `keeper`'s results for the objects that have
+/// not changed since it last placed them.
+fn placed_plans_kept(
+    keeper: &mut PlanKeeper,
+    state: &State,
+    objects: &[&Object],
+    cut: f64,
+    in_frame: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<plan::Placed>> {
+    let shown_level = plan::shown_level(&state.levels, cut);
+    plan::placed_sheet_kept(
+        keeper,
+        Viewpoint::plan_on(cut, shown_level),
+        state,
+        objects,
+        in_frame,
+    )
 }
 
 /// The marks of one object's placed plan, each with the object as its source.
@@ -474,8 +496,11 @@ fn plan_marks_of(
 /// lines, fills and text, with the object as each mark's source. `project` maps model points to the
 /// page's millimetres (`None` for a point it cannot place), and `frame` clips to a box on the page.
 /// Layers in `hidden_layers` are left out. This is the page a sheet's detail draws, so a plan on
-/// screen and in the PDF are the same marks.
+/// screen and in the PDF are the same marks. `keeper` holds the placed plans between builds, so only
+/// the objects that changed are placed again; what it holds for objects that are gone is dropped.
+#[allow(clippy::too_many_arguments)] // The keeper is the one argument over the usual seven.
 pub fn plan_page(
+    keeper: &mut PlanKeeper,
     state: &State,
     cut: f64,
     hidden_layers: &[u64],
@@ -501,7 +526,10 @@ pub fn plan_page(
         cuts,
     };
     let in_frame = |points: &[Point]| inside_frame(points, &placing);
-    let placed = placed_plans(state, &objects, cut, &in_frame);
+    let placed = placed_plans_kept(keeper, state, &objects, cut, &in_frame);
+    let live: std::collections::HashSet<u64> =
+        state.objects.iter().map(|object| object.id).collect();
+    keeper.keep_only(&|id| live.contains(&id));
     let look = PlanLook {
         state,
         cuts,

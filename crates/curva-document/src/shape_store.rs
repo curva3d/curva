@@ -284,6 +284,14 @@ impl<T> ShapeKeeper<T> {
         self.store.len()
     }
 
+    /// Drops everything kept for objects that `live` does not name, so a deleted object leaves the
+    /// keeper and it does not grow with the file's history.
+    pub fn keep_only(&mut self, live: &dyn Fn(u64) -> bool) {
+        self.footprints.retain(|object, _| live(*object));
+        self.revisions.retain(|object, _| live(*object));
+        self.store.retain(|(_, object), _| live(*object));
+    }
+
     /// The bytes the kept results hold, estimated: each entry's own struct, its dependencies, and
     /// `size` of its value, which the caller measures.
     #[must_use]
@@ -371,6 +379,21 @@ mod tests {
     use super::*;
     use curva_kernel::hidden::{Options, View, hidden_lines_in_scene};
     use curva_kernel::{Body, Curve};
+
+    #[test]
+    fn keep_only_drops_what_gone_objects_left_behind() {
+        let mut keeper: ShapeKeeper<u8> = ShapeKeeper::new(1.0);
+        let view = Viewpoint::plan(0.0);
+        let bx: Box2 = [[0.0, 0.0], [1.0, 1.0]];
+        for id in [1, 2] {
+            keeper.set(view, id, Some(Footprint::plan(bx)));
+            keeper.put(view, id, 7);
+        }
+        assert_eq!(keeper.entry_count(), 2);
+        keeper.keep_only(&|id| id == 1);
+        assert_eq!(keeper.entry_count(), 1);
+        assert_eq!(keeper.shown(), vec![1]);
+    }
 
     /// Whether two boxes overlap, touching included.
     fn overlaps(a: Box2, b: Box2) -> bool {

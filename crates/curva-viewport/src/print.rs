@@ -13,7 +13,7 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
-pub use detail::plan_page;
+pub use detail::{PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
 mod raster;
 

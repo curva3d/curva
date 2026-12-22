@@ -2,14 +2,16 @@
 //! Behind the `plan_pages` setting, off until the screen and the PDF are shown to match (live-plans
 //! spec §2). Only a top view is drawn this way; the other views keep the 3D model.
 //!
-//! Each viewport keeps the page it last built. A page is built again in the background when what it
-//! reads changes, and the old page stays on screen until the new one is ready (spec §3).
+//! Each viewport keeps the page it last built, and the keeper of the placed plans behind it. A page
+//! is built again in the background when what it reads changes; the old page stays on screen until
+//! the new one is ready (spec §3). The keeper is what makes a rebuild after an edit cheap: only the
+//! objects that changed are placed again.
 
 use crate::*;
 use curva_document::State;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
-use curva_viewport::print::{PrintColour, plan_page};
+use curva_viewport::print::{PlanKeeper, PrintColour, plan_keeper, plan_page};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -45,7 +47,7 @@ impl PlanPages {
         self.slots[pane].page(state, identity, &[], cut, style)
     }
 
-    /// Forgets viewport `pane`'s page, when it no longer shows a plan.
+    /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
     pub(crate) fn forget(&mut self, pane: usize) {
         self.slots[pane] = PageCache::default();
     }
@@ -56,11 +58,13 @@ impl PlanPages {
     }
 }
 
-/// One viewport's page: the page it has, and a rebuild in progress.
+/// One viewport's page: the page it has, a rebuild in progress, and the keeper between builds. While
+/// a build runs, its keeper is with that build, and comes back to the slot when the build is used.
 #[derive(Default)]
 pub(crate) struct PageCache {
     built: Option<Built>,
     pending: Option<Receiver<Built>>,
+    keeper: Option<PlanKeeper>,
 }
 
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
@@ -73,15 +77,27 @@ struct Built {
     style: ViewStyle,
     lines: Arc<Vec<Vertex>>,
     faces: Arc<Vec<MeshVertex>>,
+    /// The keeper the page was built with, until it is taken back into its slot.
+    keeper: Option<PlanKeeper>,
 }
 
 impl Built {
-    /// The page for these inputs. Pure, so it can run on another thread.
+    /// The page for these inputs, built with `keeper` (or a new one). Pure apart from the keeper, so
+    /// it can run on another thread.
     #[allow(clippy::cast_possible_truncation)]
-    fn build(state: State, identity: u64, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Self {
+    fn build(
+        state: State,
+        identity: u64,
+        hidden: Vec<u64>,
+        cut: f64,
+        style: ViewStyle,
+        keeper: Option<PlanKeeper>,
+    ) -> Self {
+        let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
         let marks = plan_page(
+            &mut keeper,
             &state,
             cut,
             &hidden,
@@ -103,6 +119,7 @@ impl Built {
             style,
             lines: Arc::new(lines),
             faces: Arc::new(faces),
+            keeper: Some(keeper),
         }
     }
 
@@ -110,10 +127,10 @@ impl Built {
         (Arc::clone(&self.lines), Arc::clone(&self.faces))
     }
 
-    /// Whether this page is still the one for these inputs. Every input the page reads is compared:
-    /// the document, the cut, the hidden layers, the whole plan style (its widths, colours, hatches and
-    /// heights), and the document parts that set how objects draw.
-    fn matches(
+    /// Whether the page was built for this setup: the document, the cut, the hidden layers, the whole
+    /// plan style (its widths, colours, hatches and heights), and the document parts that set how
+    /// objects draw. The objects themselves may have changed; see `matches`.
+    fn same_setup(
         &self,
         state: &State,
         identity: u64,
@@ -125,14 +142,26 @@ impl Built {
             && self.cut.to_bits() == cut.to_bits()
             && self.hidden == hidden
             && self.style == *style
-            && same_document_parts(&self.state, state)
+            && same_setting(&self.state, state)
+    }
+
+    /// Whether this page is current: the same setup, and the same objects.
+    fn matches(
+        &self,
+        state: &State,
+        identity: u64,
+        hidden: &[u64],
+        cut: f64,
+        style: &ViewStyle,
+    ) -> bool {
+        self.same_setup(state, identity, hidden, cut, style) && same_objects(&self.state, state)
     }
 }
 
-/// Whether the parts of the document the page reads are unchanged: the objects by `Arc`, and the
-/// layers, linetypes, hatch patterns, clipping planes, levels, blocks and unit by value (which is how
-/// object colours and patterns come out, so they are covered too).
-fn same_document_parts(built: &State, now: &State) -> bool {
+/// Whether the document parts that set how objects draw are unchanged: the layers, linetypes, hatch
+/// patterns, clipping planes, levels, blocks and unit, by value. Object colours and patterns come from
+/// these, so they are covered too.
+fn same_setting(built: &State, now: &State) -> bool {
     built.unit == now.unit
         && built.layers == now.layers
         && built.linetypes == now.linetypes
@@ -140,7 +169,11 @@ fn same_document_parts(built: &State, now: &State) -> bool {
         && built.clipping_planes == now.clipping_planes
         && built.levels == now.levels
         && built.blocks == now.blocks
-        && built.objects.len() == now.objects.len()
+}
+
+/// Whether the objects are the same ones, each the same `Arc`.
+fn same_objects(built: &State, now: &State) -> bool {
+    built.objects.len() == now.objects.len()
         && built
             .objects
             .iter()
@@ -158,9 +191,26 @@ impl PageCache {
         style: &ViewStyle,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
         self.take_finished(state, identity, hidden, cut, style);
+        let same_setup = self
+            .built
+            .as_ref()
+            .is_some_and(|built| built.same_setup(state, identity, hidden, cut, style));
+        if !same_setup {
+            // The cut, view, style or document setting changed, so the kept results were made for
+            // other inputs and go; the next build starts from an empty keeper.
+            self.keeper = None;
+        }
         if self.built.is_none() {
             // Nothing is on screen yet, so the first page is built here rather than shown empty.
-            let built = Built::build(state.clone(), identity, hidden.to_vec(), cut, style.clone());
+            let mut built = Built::build(
+                state.clone(),
+                identity,
+                hidden.to_vec(),
+                cut,
+                style.clone(),
+                self.keeper.take(),
+            );
+            self.keeper = built.keeper.take();
             let pages = built.pages();
             self.built = Some(built);
             return pages;
@@ -177,13 +227,16 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                self.keeper.take(),
             ));
         }
         self.built.as_ref().map(Built::pages).unwrap_or_default()
     }
 
-    /// Takes the page a background build has finished, if it has. A page begun for other inputs, or for
-    /// another document, is dropped rather than shown; the next frame asks again if it is needed.
+    /// Takes the page a background build has finished, if it has. A build for another document, cut,
+    /// hidden layers, style or setting is dropped. One for the same setup is shown even when an object
+    /// has changed since it began, since it is newer than the page on screen; the next frame then
+    /// starts the build for the current objects.
     fn take_finished(
         &mut self,
         state: &State,
@@ -196,9 +249,10 @@ impl PageCache {
             return;
         };
         match receiver.try_recv() {
-            Ok(built) => {
+            Ok(mut built) => {
                 self.pending = None;
-                if built.matches(state, identity, hidden, cut, style) {
+                if built.same_setup(state, identity, hidden, cut, style) {
+                    self.keeper = built.keeper.take();
                     self.built = Some(built);
                 }
             }
@@ -216,11 +270,12 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
+    keeper: Option<PlanKeeper>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, identity, hidden, cut, style));
+        let _ = sender.send(Built::build(state, identity, hidden, cut, style, keeper));
     });
     receiver
 }
@@ -276,7 +331,12 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            None,
         )
+    }
+
+    fn a_line(doc: &mut Document, end: f64) {
+        doc.add(Curve::line([0.0; 3], [end, 0.0, 0.0]).unwrap());
     }
 
     #[test]
@@ -291,7 +351,7 @@ mod tests {
         let mut doc = sample();
         let style = ViewStyle::default();
         let page = built(&doc, &style);
-        doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        a_line(&mut doc, 1000.0);
         assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
     }
 
@@ -397,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_for_older_inputs_or_another_document_is_dropped() {
+    fn a_build_for_another_setup_or_document_is_dropped() {
         let doc = sample();
         let other = sample();
         let style = ViewStyle::default();
@@ -411,6 +471,7 @@ mod tests {
                 Vec::new(),
                 1300.0,
                 style.clone(),
+                None,
             ),
             Built::build(
                 other.state().clone(),
@@ -418,6 +479,7 @@ mod tests {
                 Vec::new(),
                 1200.0,
                 style.clone(),
+                None,
             ),
         ];
         for finished in stale {
@@ -428,6 +490,59 @@ mod tests {
             assert!(Arc::ptr_eq(&current, &again), "the stale page is not shown");
             assert!(cache.pending.is_none(), "and is not kept");
         }
+    }
+
+    #[test]
+    fn edits_faster_than_builds_show_the_finished_page_and_start_the_next() {
+        let mut doc = sample();
+        let style = ViewStyle::default();
+        let mut cache = PageCache::default();
+        let (first, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        // A build for the state after one edit finishes, but a second edit has arrived since it began.
+        a_line(&mut doc, 1000.0);
+        let finished = Built::build(
+            doc.state().clone(),
+            doc.identity(),
+            Vec::new(),
+            1200.0,
+            style.clone(),
+            None,
+        );
+        let expected = finished.pages().0;
+        a_line(&mut doc, 2000.0);
+        let (sender, receiver) = mpsc::channel();
+        let _ = sender.send(finished);
+        cache.pending = Some(receiver);
+        let (shown, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        assert!(
+            Arc::ptr_eq(&shown, &expected),
+            "the finished page is shown, one edit behind"
+        );
+        assert!(
+            !Arc::ptr_eq(&shown, &first),
+            "and it replaces the older page"
+        );
+        assert!(
+            cache.pending.is_some(),
+            "the build for the current objects is started at once"
+        );
+    }
+
+    #[test]
+    fn a_changed_cut_empties_the_keeper() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut cache = PageCache::default();
+        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        assert!(
+            cache.keeper.is_some(),
+            "the first build leaves its keeper behind"
+        );
+        cache.page(doc.state(), doc.identity(), &[], 1300.0, &style);
+        assert!(
+            cache.keeper.is_none(),
+            "a new cut starts from an empty keeper"
+        );
     }
 
     #[test]

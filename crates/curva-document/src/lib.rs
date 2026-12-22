@@ -15,6 +15,7 @@ mod part_moves;
 pub use part_moves::CornerPick;
 mod grips;
 mod history;
+mod identity;
 pub use grips::Grip;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
@@ -192,7 +193,7 @@ pub struct Document {
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
     /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
-    identity: Identity,
+    identity: identity::Identity,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -253,24 +254,7 @@ pub struct Document {
     opo_builder: Option<opo::Builder>,
 }
 
-/// A number no other document in the run has. Each document made, by new, open or load, gets one, so
-/// a view can tell that the model it shows was replaced, not just changed. Not saved.
-#[derive(Debug)]
-struct Identity(u64);
-
-impl Default for Identity {
-    fn default() -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-    }
-}
-
 impl Document {
-    /// This model's identity: it changes when a different document is made, not when this one is edited.
-    pub fn identity(&self) -> u64 {
-        self.identity.0
-    }
-
     /// The X and Y directions of the plane new flat objects go on, the ground unless set.
     #[must_use]
     pub fn work_plane(&self) -> [Point; 2] {
