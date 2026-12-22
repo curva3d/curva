@@ -1,11 +1,11 @@
 //! `curva --sheets-png <folder> --open <model>`: writes each sheet of a saved model to `<folder>` as
-//! a PNG at 150 dpi, with no window (#1372). The pages are the ones `Print` makes, through the same
+//! a PNG at 300 dpi, with no window (#1372). The pages are the ones `Print` makes, through the same
 //! drawing code.
 
 use std::path::Path;
 
 /// The picture's resolution, in dots per inch.
-const DPI: f64 = 150.0;
+const DPI: f64 = 300.0;
 
 /// Writes every sheet of the model at `model` to `folder`, named after the sheet; returns the file
 /// names in the model's sheet order.

@@ -15,6 +15,7 @@ mod part_moves;
 pub use part_moves::CornerPick;
 mod grips;
 mod history;
+mod identity;
 pub use grips::Grip;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
@@ -44,6 +45,7 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod shape;
+pub mod shape_store;
 pub mod sheet;
 pub mod style;
 pub mod tie;
@@ -191,6 +193,8 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
+    identity: identity::Identity,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.

@@ -421,6 +421,440 @@ fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     moved_1m(rebuilt(objects, Vec::new(), plan))
 }
 
+/// Two walls, each its own object, whose plaster layers meet at a 45 degree joint, in millimetres:
+/// the first wall's top plaster and the second wall's left plaster. Each wall is built alone.
+fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let plaster = |points: Vec<[f64; 3]>| PlanHatch {
+        loops: vec![Curve::polyline(points, true).unwrap()],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: "plaster".to_owned(),
+            spec: Some(HatchSpec::Solid {
+                colour: "#ffffff".to_owned(),
+            }),
+        },
+    };
+    let top = plaster(vec![
+        [0.0, 100.0, 0.0],
+        [900.0, 100.0, 0.0],
+        [885.0, 115.0, 0.0],
+        [0.0, 115.0, 0.0],
+    ]);
+    let left = plaster(vec![
+        [885.0, 115.0, 0.0],
+        [900.0, 100.0, 0.0],
+        [900.0, 160.0, 0.0],
+        [885.0, 160.0, 0.0],
+    ]);
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, &object)| Rebuilt {
+            object,
+            key: format!("wall {i}"),
+            shapes: Some(Vec::new()),
+            plan: Some(PlanData {
+                hatches: vec![if i == 0 { top.clone() } else { left.clone() }],
+                ..PlanData::default()
+            }),
+            ..Rebuilt::default()
+        })
+        .collect()
+}
+
+thread_local! {
+    /// The rectangles `rect_walls` draws, one for each object, as [x0, y0, x1, y1].
+    static RECTS: std::cell::RefCell<Vec<[f64; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A chain wall: 1000 mm long from x `x0`, with its tint: 0 white, 1 red. Its path and tint are its
+/// own inputs, so the builder finds them by object id, and moving or restyling one wall rebuilds
+/// only that wall.
+fn chain_wall(x0: f64, tint: f64) -> OpoObject {
+    OpoObject::new("wall")
+        .with_input("path", chain_path(x0))
+        .with_input("tint", vec![[tint, 0.0, 0.0]])
+}
+
+fn chain_path(x0: f64) -> Vec<[f64; 3]> {
+    vec![[x0, 0.0, 0.0], [x0 + 1000.0, 0.0, 0.0]]
+}
+
+/// Sets one input of a wall, and so changes what the builder makes of it.
+fn set_input(doc: &mut Document, id: u64, slot: &str, points: Vec<[f64; 3]>) {
+    let slot = slot.to_owned();
+    doc.edit_opo(id, |o| {
+        o.inputs.insert(slot, points);
+    });
+}
+
+/// Builds each chain wall from its own inputs, found by its id.
+fn chained_walls(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    objects
+        .iter()
+        .map(|&object| {
+            let found = doc.opo_object(object).unwrap();
+            let x0 = found.inputs["path"][0][0];
+            let tint = found.inputs["tint"][0][0];
+            let colour = if tint > 0.5 { "#ff0000" } else { "#ffffff" };
+            let plaster = PlanHatch {
+                loops: vec![
+                    Curve::polyline(
+                        vec![
+                            [x0, 0.0, 0.0],
+                            [x0 + 1000.0, 0.0, 0.0],
+                            [x0 + 1000.0, 100.0, 0.0],
+                            [x0, 100.0, 0.0],
+                        ],
+                        true,
+                    )
+                    .unwrap(),
+                ],
+                layer: 0,
+                level: Level::Medium,
+                hatch: HatchDef {
+                    material: "plaster".to_owned(),
+                    spec: Some(HatchSpec::Solid {
+                        colour: colour.to_owned(),
+                    }),
+                },
+            };
+            Rebuilt {
+                object,
+                key: format!("chain {object} {x0} {tint}"),
+                shapes: Some(Vec::new()),
+                plan: Some(PlanData {
+                    hatches: vec![plaster],
+                    ..PlanData::default()
+                }),
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Draws one plaster rectangle for each object, from `RECTS`, for the joint tests.
+fn rect_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let rects = RECTS.with(|r| r.borrow().clone());
+    objects
+        .iter()
+        .enumerate()
+        .map(|(i, &object)| {
+            let [x0, y0, x1, y1] = rects[i];
+            let plaster = PlanHatch {
+                loops: vec![
+                    Curve::polyline(
+                        vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+                        true,
+                    )
+                    .unwrap(),
+                ],
+                layer: 0,
+                level: Level::Medium,
+                hatch: HatchDef {
+                    material: "plaster".to_owned(),
+                    spec: Some(HatchSpec::Solid {
+                        colour: "#ffffff".to_owned(),
+                    }),
+                },
+            };
+            Rebuilt {
+                object,
+                key: format!("rect {i} {:?}", rects[i]),
+                shapes: Some(Vec::new()),
+                plan: Some(PlanData {
+                    hatches: vec![plaster],
+                    ..PlanData::default()
+                }),
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Asserts that the kept sheet for `ids` gives what the full run gives, object by object.
+fn assert_kept_sheet_matches(
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
+    state: &State,
+    ids: &[u64],
+) {
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
+    let keep = |_: &[Point]| true;
+    let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &sheet, &keep);
+    let full = placed_sheet(state, None, &sheet, &keep);
+    for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+        assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
+    }
+}
+
+/// The full run's placed plan of the chain's second wall, as text.
+fn b_text(state: &State, ids: &[u64]) -> String {
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
+    let keep = |_: &[Point]| true;
+    format!("{:?}", placed_sheet(state, None, &sheet, &keep)[1])
+}
+
+/// The chain as it changes: C overlaps B less, then clears it; then B changes colour; then C is
+/// deleted. At each step B's full run must change where the change reaches it, and the kept sheet
+/// must match the full run, with A and B both.
+#[test]
+fn a_chain_of_walls_keeps_what_a_full_run_gives_as_it_changes() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(chained_walls));
+    let ids: Vec<u64> = [(0.0, 0.0), (900.0, 0.0), (1800.0, 0.0)]
+        .iter()
+        .map(|&(x0, tint)| doc.add_opo(chain_wall(x0, tint)))
+        .collect();
+    doc.refresh_history();
+    let mut keeper = ShapeKeeper::new(1000.0);
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    let before = b_text(doc.state(), &ids);
+
+    // C moves to 1850: it overlaps B by 50 mm now, less than the 100 mm before: the corner changes.
+    set_input(&mut doc, ids[2], "path", chain_path(1850.0));
+    doc.refresh_history();
+    let partial = b_text(doc.state(), &ids);
+    assert_ne!(
+        before, partial,
+        "B's full run must change when C overlaps it less"
+    );
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // C moves to 2100: clear of B, so their joint goes.
+    set_input(&mut doc, ids[2], "path", chain_path(2100.0));
+    doc.refresh_history();
+    let clear = b_text(doc.state(), &ids);
+    assert_ne!(partial, clear, "B's full run must change when C clears it");
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // B turns red: a material change alone changes its own result.
+    set_input(&mut doc, ids[1], "tint", vec![[1.0, 0.0, 0.0]]);
+    doc.refresh_history();
+    assert_ne!(
+        clear,
+        b_text(doc.state(), &ids),
+        "B's full run must change when B is restyled"
+    );
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+
+    // C is deleted: the sheet holds A and B only.
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids[..2]);
+}
+
+/// The L, T and butt joints of the print checks, as plaster rectangles: each is run through the
+/// kept sheet and the full run, fresh and read again without a change.
+#[test]
+fn the_l_t_and_butt_joints_keep_what_a_full_run_gives() {
+    let joints: [Vec<[f64; 4]>; 3] = [
+        // L: a wall along x and one up y, overlapping at the corner (5000, 0).
+        vec![
+            [0.0, -100.0, 5000.0, 100.0],
+            [4900.0, -100.0, 5100.0, 3000.0],
+        ],
+        // T: a short wall standing on the middle of a long one, at x 3000.
+        vec![[0.0, -100.0, 6000.0, 100.0], [2900.0, 0.0, 3100.0, 2000.0]],
+        // Butt: two walls end to end, sharing the end at x 5000 with no overlap.
+        vec![
+            [0.0, -100.0, 5000.0, 100.0],
+            [5000.0, -100.0, 10000.0, 100.0],
+        ],
+    ];
+    for rects in joints {
+        RECTS.with(|r| *r.borrow_mut() = rects.clone());
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(rect_walls));
+        let ids: Vec<u64> = rects
+            .iter()
+            .map(|_| doc.add_opo(OpoObject::new("wall")))
+            .collect();
+        doc.refresh_history();
+        let mut keeper = ShapeKeeper::new(1000.0);
+        assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+        assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    }
+}
+
+/// Builds each rectangle from its own `rect` input, found by its id; one with a `noplan` input gets
+/// no plan. Built by id, so moving one rebuilds only that one.
+fn counted_rects(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    objects
+        .iter()
+        .map(|&object| {
+            let found = doc.opo_object(object).unwrap();
+            let [x0, y0, _] = found.inputs["rect"][0];
+            let [x1, y1, _] = found.inputs["rect"][1];
+            let plan = if found.inputs.contains_key("noplan") {
+                None
+            } else {
+                Some(PlanData {
+                    hatches: vec![PlanHatch {
+                        loops: vec![
+                            Curve::polyline(
+                                vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+                                true,
+                            )
+                            .unwrap(),
+                        ],
+                        layer: 0,
+                        level: Level::Medium,
+                        hatch: HatchDef {
+                            material: "plaster".to_owned(),
+                            spec: Some(HatchSpec::Solid {
+                                colour: "#ffffff".to_owned(),
+                            }),
+                        },
+                    }],
+                    ..PlanData::default()
+                })
+            };
+            Rebuilt {
+                object,
+                key: format!("counted {object} {x0} {y0} {x1} {y1}"),
+                shapes: Some(Vec::new()),
+                plan,
+                ..Rebuilt::default()
+            }
+        })
+        .collect()
+}
+
+/// Makes the kept sheet of 2,000 touching rectangles, some without a plan, and counts what it makes
+/// again: each planned object once at a first fill, none on a second read, and after one moves, the
+/// moved one with the objects near it, not all of them.
+#[test]
+fn a_kept_sheet_remakes_only_what_a_change_reaches() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    for index in 0..2000 {
+        let (x0, y0) = ((index % 50) as f64 * 1000.0, (index / 50) as f64 * 1000.0);
+        let mut object = OpoObject::new("wall")
+            .with_input("rect", vec![[x0, y0, 0.0], [x0 + 1000.0, y0 + 1000.0, 0.0]]);
+        if index % 7 == 3 {
+            object = object.with_input("noplan", vec![[0.0, 0.0, 0.0]]);
+        }
+        doc.add_opo(object);
+    }
+    doc.refresh_history();
+    let planned = (0..2000).filter(|index| index % 7 != 3).count();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+
+    let check = |doc: &Document, keeper: &mut ShapeKeeper<(u128, Option<Placed>)>| {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        MADE.with(|made| made.set(0));
+        let kept = placed_sheet_kept(keeper, view, state, &objects, &keep);
+        let made = MADE.with(std::cell::Cell::get);
+        let full = placed_sheet(state, None, &objects, &keep);
+        for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
+        }
+        made
+    };
+    assert_eq!(
+        check(&doc, &mut keeper),
+        planned,
+        "a first fill makes each planned object once"
+    );
+    assert_eq!(check(&doc, &mut keeper), 0, "a second read makes none");
+
+    // The object at index 1000 moves 100 mm along x: it stays in its cell and still touches its
+    // neighbours, so the joints around it change.
+    let moved = ids[1000];
+    doc.edit_opo(moved, |o| {
+        o.inputs.insert(
+            "rect".to_owned(),
+            vec![[100.0, 20_000.0, 0.0], [1100.0, 21_000.0, 0.0]],
+        );
+    });
+    doc.refresh_history();
+    let made = check(&doc, &mut keeper);
+    assert!(
+        (1..=20).contains(&made),
+        "a move remade {made} objects; expected the moved one and its neighbours"
+    );
+}
+
+/// The kept sheet gives what the whole sheet gives: built fresh, read again without a change, and
+/// after an object leaves the sheet. Compared by their debug text, since the placed plans hold curves.
+#[test]
+fn a_kept_sheet_gives_what_the_whole_sheet_gives() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(joined_walls));
+    let ids: Vec<u64> = (0..3)
+        .map(|_| doc.add_opo(OpoObject::new("wall")))
+        .collect();
+    doc.refresh_history();
+    let state = doc.state();
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let pick = |list: &[u64]| list.iter().map(|&id| find(id).as_ref()).collect::<Vec<_>>();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let text = |placed: &[Option<Placed>]| format!("{placed:?}");
+
+    let sheet = pick(&ids);
+    let want = text(&placed_sheet(state, None, &sheet, &keep));
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &sheet, &keep)),
+        want
+    );
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &sheet, &keep)),
+        want
+    );
+
+    let fewer = pick(&ids[..2]);
+    assert_eq!(
+        text(&placed_sheet_kept(&mut keeper, view, state, &fewer, &keep)),
+        text(&placed_sheet(state, None, &fewer, &keep))
+    );
+}
+
+#[test]
+fn two_walls_that_meet_share_no_outline_at_their_joint() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(joined_walls));
+    let first = doc.add_opo(OpoObject::new("wall"));
+    let second = doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let state = doc.state();
+    let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
+    let placed = placed_sheet(
+        state,
+        None,
+        &[find(first), find(second)],
+        &|_: &[Point]| true,
+    );
+    // The joint is the line x + y = 1000 between (900, 100) and (885, 115): no outline of the first
+    // wall runs along it, though the second wall's plaster lies on its other side.
+    let on_joint =
+        |p: &Point| (p[0] + p[1] - 1000.0).abs() < 1.0e-6 && p[0] > 884.0 && p[0] < 901.0;
+    let mut report = Vec::new();
+    for (index, entry) in placed.iter().enumerate() {
+        let outlines = &entry.as_ref().expect("each wall has a plan").cut_outlines;
+        report.push(format!("wall {index}: {} outlines", outlines.len()));
+        for outline in outlines {
+            let points = outline.sample().expect("a sampled outline");
+            if points
+                .windows(2)
+                .any(|w| on_joint(&w[0]) && on_joint(&w[1]))
+            {
+                report.push(format!("  joint in wall {index}: {points:?}"));
+            }
+        }
+    }
+    assert!(
+        report.iter().all(|line| !line.contains("joint in")),
+        "{report:#?}"
+    );
+}
+
 /// A door whose open leaf is a region hatched with a family of lines 2 mm apart on the sheet.
 fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let family = LineFamily {
@@ -523,6 +957,114 @@ fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         vec![Shape::Body(layer_a), Shape::Body(layer_b)],
         plan,
     )
+}
+
+/// A view's cut style, as the screen and the sheet both take it, reaches the printed cut lines: every
+/// line in the cut colour takes the cut width, not a paper weight (live-plans spec §1).
+/// A view whose cut lines are 0.7 mm and blue, the colour of [`CUT_BLUE`].
+fn blue_cut_view() -> curva_document::style::ViewStyle {
+    let mut view = curva_document::style::ViewStyle::default();
+    view.drawings.cut.width = 0.7;
+    view.drawings.cut.colour = curva_document::style::Colour([0, 0, 255]);
+    view
+}
+
+/// The colour [`blue_cut_view`] gives its cut lines, as a page draws it.
+const CUT_BLUE: [f32; 3] = [0.0, 0.0, 1.0];
+
+/// The widths of the lines of `marks` in `colour`.
+fn cut_line_widths(marks: &[curva_document::drawing::Mark], colour: [f32; 3]) -> Vec<f64> {
+    marks
+        .iter()
+        .filter_map(|mark| match mark {
+            curva_document::drawing::Mark::Line {
+                colour: line_colour,
+                width,
+                ..
+            } if *line_colour == colour => Some(*width),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A printed cut line takes the view's cut width, not a paper weight. The fixture is a wall, which
+/// draws cut outlines: the test first checks that there are cut lines in the view's colour at all,
+/// so it cannot pass on a page with none (live-plans spec §1).
+#[test]
+fn a_printed_cut_line_takes_the_views_cut_style() {
+    let view = blue_cut_view();
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(wall_layers));
+    doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let page = crate::print::layout_drawing_styled(
+        &doc,
+        sheet,
+        &FieldContext::default(),
+        crate::print::PrintColour::Display,
+        Some(&view),
+    )
+    .expect("the sheet has a page");
+    let widths = cut_line_widths(&page.page.marks, CUT_BLUE);
+    assert!(
+        !widths.is_empty(),
+        "the wall prints no cut line in the view's colour: {:?}",
+        page.page.marks
+    );
+    assert!(
+        widths.iter().all(|width| (width - 0.7).abs() < 1e-6),
+        "{widths:?}"
+    );
+}
+
+/// The screen and the PDF of one view draw its cut lines alike: the same colour and the same width,
+/// both taken from the one style by [`crate::print::CutStyle::of_view`].
+#[test]
+fn the_screen_and_the_pdf_draw_the_cut_lines_alike() {
+    let view = blue_cut_view();
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(wall_layers));
+    doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let printed = crate::print::layout_drawing_styled(
+        &doc,
+        sheet,
+        &FieldContext::default(),
+        crate::print::PrintColour::Display,
+        Some(&view),
+    )
+    .expect("the sheet has a page");
+    let state = doc.state();
+    let mut keeper = crate::print::plan_keeper(state);
+    let project = |point: curva_kernel::Point| Some([point[0], point[1]]);
+    let shown = crate::print::plan_page(
+        &mut keeper,
+        state,
+        500.0,
+        &[],
+        &project,
+        None,
+        crate::page_hatch::MODEL_VIEW_DENOMINATOR,
+        crate::print::PrintColour::Display,
+        Some(crate::print::CutStyle::of_view(&view)),
+    );
+    let on_paper = cut_line_widths(&printed.page.marks, CUT_BLUE);
+    let on_screen = cut_line_widths(&shown, CUT_BLUE);
+    assert!(
+        !on_paper.is_empty() && !on_screen.is_empty(),
+        "paper {on_paper:?}, screen {on_screen:?}"
+    );
+    assert!(
+        on_paper
+            .iter()
+            .chain(&on_screen)
+            .all(|width| (width - 0.7).abs() < 1e-6),
+        "paper {on_paper:?}, screen {on_screen:?}"
+    );
 }
 
 #[test]
@@ -783,4 +1325,276 @@ fn a_wall_still_hides_what_is_behind_it_on_a_shaded_plan() {
     let (wire, frame) = sheet_with_detail_as(&mut doc, "Wireframe");
     level_plane(&mut doc, frame, 500.0);
     assert_eq!(lines_from(&printed(&doc, wire), under), 1);
+}
+
+#[test]
+fn a_plan_text_is_its_paper_height_at_its_scale() {
+    // 2.5 mm on the sheet: 125 mm in a millimetre model at 1:50, and 0.125 in a metre model.
+    assert!((text_model_height(2.5, 50.0, 1.0) - 125.0).abs() < 1e-9);
+    assert!((text_model_height(2.5, 50.0, 1000.0) - 0.125).abs() < 1e-9);
+    // At 1:100 it is twice as big in the model.
+    assert!((text_model_height(2.5, 100.0, 1.0) - 250.0).abs() < 1e-9);
+    assert!((text_model_height(2.5, 100.0, 1000.0) - 0.25).abs() < 1e-9);
+}
+
+#[test]
+fn a_plan_shows_the_highest_level_at_or_below_its_cut() {
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground", 0.0).expect("ground");
+    let first = doc.add_level("First", 3000.0).expect("first");
+    assert_eq!(shown_level(&doc.state().levels, 0.0), Some(ground));
+    assert_eq!(shown_level(&doc.state().levels, 2999.0), Some(ground));
+    assert_eq!(shown_level(&doc.state().levels, 3000.0), Some(first));
+    assert_eq!(shown_level(&doc.state().levels, -1.0), None);
+}
+
+#[test]
+fn a_plan_on_two_levels_is_two_store_keys() {
+    use curva_document::shape_store::Viewpoint;
+    assert_ne!(
+        Viewpoint::plan_on(3000.0, Some(1)),
+        Viewpoint::plan_on(3000.0, Some(2))
+    );
+    assert_eq!(Viewpoint::plan(0.0), Viewpoint::plan_on(0.0, None));
+    assert_eq!(Viewpoint::plan_on(0.0, Some(7)).shown_level(), Some(7));
+}
+
+#[test]
+fn the_edges_looked_at_per_room_stay_the_same_as_the_sheet_grows() {
+    fn looked_per_room(rooms: usize) -> f64 {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(counted_rects));
+        let side = (rooms as f64).sqrt().ceil() as usize;
+        for index in 0..rooms {
+            let (x0, y0) = (
+                (index % side) as f64 * 1000.0,
+                (index / side) as f64 * 1000.0,
+            );
+            doc.add_opo(
+                OpoObject::new("wall")
+                    .with_input("rect", vec![[x0, y0, 0.0], [x0 + 1000.0, y0 + 1000.0, 0.0]]),
+            );
+        }
+        doc.refresh_history();
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let keep = |_: &[Point]| true;
+        EDGES_LOOKED.with(|looked| looked.set(0));
+        let _ = placed_sheet(state, None, &objects, &keep);
+        EDGES_LOOKED.with(std::cell::Cell::get) as f64 / rooms as f64
+    }
+    let (small, large) = (looked_per_room(100), looked_per_room(400));
+    assert!(
+        large < small * 1.5,
+        "{small:.1} edges per room at 100 rooms, {large:.1} at 400"
+    );
+}
+
+/// One object's plan parts with a value in every field the fingerprint hashes.
+fn parts_with_every_field() -> Parts {
+    let line = |end: f64| Curve::Line {
+        start: [0.0; 3],
+        end: [end, 0.0, 0.0],
+    };
+    Parts {
+        regions: vec![PlanHatch {
+            loops: vec![line(1.0)],
+            layer: 0,
+            level: Level::Medium,
+            hatch: curva_document::plan::HatchDef {
+                material: "plaster".to_owned(),
+                spec: Some(HatchSpec::Solid {
+                    colour: "#ffffff".to_owned(),
+                }),
+            },
+        }],
+        samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
+        lines: vec![line(2.0)],
+        texts: vec![Text {
+            content: "UP".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: curva_document::annotation::TextAlign::Left,
+            style: 0,
+        }],
+    }
+}
+
+#[test]
+fn a_change_to_any_field_changes_the_fingerprint() {
+    use curva_document::annotation::TextAlign;
+    let base = fingerprint(&Some(parts_with_every_field()));
+    type Change = fn(&mut Parts);
+    let changes: &[(&str, Change)] = &[
+        ("hatch material", |p| {
+            p.regions[0].hatch.material = "brick".to_owned()
+        }),
+        ("hatch colour", |p| {
+            p.regions[0].hatch.spec = Some(HatchSpec::Solid {
+                colour: "#000000".to_owned(),
+            });
+        }),
+        ("hatch spec kind", |p| {
+            p.regions[0].hatch.spec = Some(HatchSpec::Lines {
+                scale: ScaleMode::Model,
+                families: Vec::new(),
+            });
+        }),
+        ("hatch spec removed", |p| p.regions[0].hatch.spec = None),
+        ("region layer", |p| p.regions[0].layer = 1),
+        ("region level", |p| p.regions[0].level = Level::High),
+        ("region loop point", |p| {
+            p.regions[0].loops[0] = Curve::Line {
+                start: [0.0; 3],
+                end: [1.5, 0.0, 0.0],
+            };
+        }),
+        ("sample point", |p| {
+            p.samples[0][0] = Some(vec![[0.0; 3], [2.0, 0.0, 0.0]]);
+        }),
+        ("sample missing", |p| p.samples[0][0] = None),
+        ("line point", |p| {
+            p.lines[0] = Curve::Line {
+                start: [0.0; 3],
+                end: [2.5, 0.0, 0.0],
+            }
+        }),
+        ("line removed", |p| p.lines.clear()),
+        ("text content", |p| p.texts[0].content = "DN".to_owned()),
+        ("text origin", |p| p.texts[0].origin = [0.5, 0.0, 0.0]),
+        ("text x axis", |p| p.texts[0].x = [0.0, 1.0, 0.0]),
+        ("text y axis", |p| p.texts[0].y = [-1.0, 0.0, 0.0]),
+        ("text height", |p| p.texts[0].height = 3.0),
+        ("text font", |p| p.texts[0].font = Some("Arial".to_owned())),
+        ("text align", |p| p.texts[0].align = TextAlign::Right),
+        ("text style", |p| p.texts[0].style = 1),
+    ];
+    for (what, change) in changes {
+        let mut parts = parts_with_every_field();
+        change(&mut parts);
+        assert_ne!(fingerprint(&Some(parts)), base, "{what} did not change it");
+    }
+    assert_ne!(
+        fingerprint(&None),
+        base,
+        "no plan is not the same as a plan"
+    );
+}
+
+#[test]
+fn the_kept_sheet_matches_the_full_run_when_a_join_appears_and_goes() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    let rect = |x0: f64| vec![[x0, 0.0, 0.0], [x0 + 1000.0, 1000.0, 0.0]];
+    let a = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(0.0)));
+    let b = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(1200.0)));
+    let c = doc.add_opo(OpoObject::new("wall").with_input("rect", rect(2200.0)));
+    doc.refresh_history();
+    let ids = [a, b, c];
+    let mut keeper = ShapeKeeper::new(1000.0);
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves against a: a join appears, and a's result must show it.
+    set_input(&mut doc, b, "rect", rect(1000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+    // b moves away from a: the join goes, and a's result must lose it.
+    set_input(&mut doc, b, "rect", rect(5000.0));
+    doc.refresh_history();
+    assert_kept_sheet_matches(&mut keeper, doc.state(), &ids);
+}
+
+/// Prints which objects one wall's move makes stale and which the kept sheet makes again, with their
+/// boxes. Run with `--nocapture`; it asserts only that the moved wall is stale.
+#[test]
+fn one_move_lists_the_stale_and_the_needed_objects() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    let mut ids = Vec::new();
+    for row in 0..10 {
+        for column in 0..10 {
+            let (x, y) = (column as f64 * 4200.0, row as f64 * 4200.0);
+            for [x0, y0, x1, y1] in [
+                [x, y, x + 4000.0, y + 100.0],
+                [x + 3900.0, y, x + 4000.0, y + 4000.0],
+                [x, y + 3900.0, x + 4000.0, y + 4000.0],
+                [x, y, x + 100.0, y + 4000.0],
+            ] {
+                ids.push(doc.add_opo(
+                    OpoObject::new("wall").with_input("rect", vec![[x0, y0, 0.0], [x1, y1, 0.0]]),
+                ));
+            }
+        }
+    }
+    doc.refresh_history();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let _ = placed_sheet_kept(&mut keeper, view, state, &objects, &keep);
+    }
+    // The bottom wall of the room at row 5, column 5 moves 500 mm along x.
+    let moved = ids[(5 * 10 + 5) * 4];
+    let (x, y) = (5.0 * 4200.0, 5.0 * 4200.0);
+    set_input(
+        &mut doc,
+        moved,
+        "rect",
+        vec![[x + 500.0, y, 0.0], [x + 4500.0, y + 100.0, 0.0]],
+    );
+    doc.refresh_history();
+    {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let _ = placed_sheet_kept(&mut keeper, view, state, &objects, &keep);
+    }
+    let (stale, needed) = STALE_LOG.with(|log| log.borrow().clone());
+    let rect = |id: u64| {
+        doc.opo_object(id)
+            .and_then(|o| o.inputs.get("rect").cloned())
+    };
+    println!("stale {} objects, needed {}", stale.len(), needed.len());
+    for id in &stale {
+        println!("stale {id} {:?}", rect(*id));
+    }
+    for id in needed.iter().filter(|id| !stale.contains(id)) {
+        println!("needed {id} {:?}", rect(*id));
+    }
+    assert!(stale.contains(&moved), "the moved wall is stale");
+}
+
+/// Once an object's outlines are sampled, a kept sheet with nothing changed samples nothing again.
+#[test]
+fn sample_outlines_are_kept_for_objects_that_did_not_change() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(counted_rects));
+    for i in 0..3 {
+        let x = f64::from(i) * 4200.0;
+        doc.add_opo(
+            OpoObject::new("wall")
+                .with_input("rect", vec![[x, 0.0, 0.0], [x + 4000.0, 100.0, 0.0]]),
+        );
+    }
+    doc.refresh_history();
+    let keep = |_: &[Point]| true;
+    let view = Viewpoint::plan(0.0);
+    let mut keeper = ShapeKeeper::new(1000.0);
+    let run = |keeper: &mut ShapeKeeper<(u128, Option<Placed>)>| {
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        format!(
+            "{:?}",
+            placed_sheet_kept(keeper, view, state, &objects, &keep)
+        )
+    };
+    let first = run(&mut keeper);
+    let sampled = SAMPLES.with(|known| known.borrow().len());
+    assert_eq!(sampled, 3, "each object's outlines are sampled once");
+    let second = run(&mut keeper);
+    assert_eq!(SAMPLES.with(|known| known.borrow().len()), sampled);
+    assert_eq!(first, second);
 }

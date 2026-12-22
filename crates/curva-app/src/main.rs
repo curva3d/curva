@@ -49,6 +49,7 @@ mod grid;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod held_preview;
 mod icons;
 mod inside_detail;
 mod keymap;
@@ -64,6 +65,7 @@ mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+mod plan_pages;
 mod printing;
 mod recovery;
 mod scenes;
@@ -193,6 +195,14 @@ struct Curva {
     /// Rhino's Planar: points picked with the pointer stay level with the last one.
     planar: bool,
     grid_snap: bool,
+    /// Each viewport's plan drawn from its page, kept while what it reads is unchanged (live-plans spec §2).
+    plan_pages: std::cell::RefCell<plan_pages::PlanPages>,
+    /// The last frame's objects, to find what an edit changed (live-plans spec §3).
+    prev_objects: Vec<Arc<curva_document::Object>>,
+    /// The last frame that had a preview, which an edit holds over the plans.
+    last_preview: Option<held_preview::Preview>,
+    /// Each edit's preview, held until every shown plan page contains that edit.
+    held_previews: Vec<held_preview::HeldPreview>,
     /// Which kinds of object clicking and boxing may pick.
     pick_filter: selection_filter::SelectionFilter,
     /// Whether the selection filter row shows in the status bar.
@@ -285,6 +295,10 @@ impl Curva {
             ortho: false,
             planar: false,
             grid_snap: false,
+            plan_pages: Default::default(),
+            prev_objects: Vec::new(),
+            last_preview: None,
+            held_previews: Vec::new(),
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
@@ -531,6 +545,14 @@ impl Curva {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }
+        // A plan page being built in the background shows when it is ready, so the frames keep
+        // coming until then.
+        // A held edit's preview keeps the frames coming until its page is shown, and the status
+        // line says the plan is updating after 0.3 s (live-plans spec §3).
+        if self.plan_pages.borrow().busy() || !self.held_previews.is_empty() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);
         self.apply_view_request();
@@ -579,6 +601,16 @@ fn run() -> Result<(), String> {
     }
     if let Some(path) = value("--picture") {
         return arguments::picture_from_arguments(&arguments, path);
+    }
+    // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
+    if let Some(folder) = value("--sheets-png") {
+        let model = value("--open").ok_or("--sheets-png needs --open <model>")?;
+        for name in
+            sheets_png::sheets_png(std::path::Path::new(model), std::path::Path::new(folder))?
+        {
+            println!("{name}");
+        }
+        return Ok(());
     }
     // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
     if let Some(folder) = value("--sheets-png") {
