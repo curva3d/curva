@@ -490,107 +490,34 @@ impl Document {
         self.history_made
             .retain(|_, made| made.result.strong_count() > 0);
         for index in 0..self.state.objects.len() {
-            let Some(recipe) = self.state.objects[index].recipe.clone() else {
-                continue;
-            };
-            let id = self.state.objects[index].id;
-            let previous = self.history_made.get(&id).cloned();
-            let kept = previous
-                .as_ref()
-                .map(|made| made.inputs.clone())
-                .unwrap_or_default();
-            let mut inputs = recipe.inputs().to_vec();
-            let mut held: Vec<Option<std::sync::Arc<crate::Object>>> = Vec::new();
-            let mut converted = false;
-            let mut missing = false;
-            for (k, input) in inputs.iter_mut().enumerate() {
-                match input {
-                    LoftInput::Copied(_) => held.push(None),
-                    LoftInput::Linked(source) => {
-                        let found = self
-                            .state
-                            .objects
-                            .iter()
-                            .find(|o| o.id == *source)
-                            .filter(|o| recipe.takes(&o.shape))
-                            .cloned();
-                        if let Some(object) = found {
-                            held.push(Some(object));
-                            continue;
-                        }
-                        let last = kept.get(k).cloned().flatten();
-                        match last.and_then(|o| o.shape.curve().cloned()) {
-                            Some(curve) if recipe.is_loft() => {
-                                *input = LoftInput::Copied(curve);
-                                converted = true;
-                                held.push(None);
-                            }
-                            _ => {
-                                missing = true;
-                                break;
-                            }
-                        }
-                    }
-                }
+            self.refresh_object(index);
+        }
+    }
+
+    /// Remakes the object at `index` if one of its inputs changed (see [`Self::refresh_curve_history`]).
+    fn refresh_object(&mut self, index: usize) {
+        let Some(recipe) = self.state.objects[index].recipe.clone() else {
+            return;
+        };
+        let id = self.state.objects[index].id;
+        let previous = self.history_made.get(&id).cloned();
+        let kept = previous
+            .as_ref()
+            .map(|made| made.inputs.clone())
+            .unwrap_or_default();
+        let Some((inputs, held, converted)) = resolve_inputs(&self.state, &recipe, &kept) else {
+            self.history_made.remove(&id);
+            std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
+            return;
+        };
+        let result = std::sync::Arc::downgrade(&self.state.objects[index]);
+        let unchanged = previous
+            .is_some_and(|made| made.result.ptr_eq(&result) && same_inputs(&made.inputs, &held));
+        if unchanged {
+            if converted {
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe =
+                    Some(recipe.with_inputs(inputs));
             }
-            if missing {
-                self.history_made.remove(&id);
-                std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
-                continue;
-            }
-            let unchanged = previous.is_some_and(|made| {
-                made.inputs.len() == held.len()
-                    && held
-                        .iter()
-                        .zip(&made.inputs)
-                        .all(|(new, old)| match (new, old) {
-                            (Some(new), Some(old)) => std::sync::Arc::ptr_eq(new, old),
-                            (None, _) => true,
-                            (Some(_), None) => false,
-                        })
-                    && made
-                        .result
-                        .ptr_eq(&std::sync::Arc::downgrade(&self.state.objects[index]))
-            });
-            if unchanged {
-                if converted {
-                    std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe =
-                        Some(recipe.with_inputs(inputs));
-                }
-                self.history_made.insert(
-                    id,
-                    Made {
-                        inputs: held,
-                        result: std::sync::Arc::downgrade(&self.state.objects[index]),
-                    },
-                );
-                continue;
-            }
-            let shapes: Option<Vec<Shape>> = inputs
-                .iter()
-                .zip(&held)
-                .map(|(input, object)| match (input, object) {
-                    (_, Some(object)) => Some(object.shape.clone()),
-                    (LoftInput::Copied(curve), None) => Some(Shape::Curve(curve.clone())),
-                    (LoftInput::Linked(_), None) => None,
-                })
-                .collect();
-            let Some(shapes) = shapes else {
-                continue;
-            };
-            let refs: Vec<&Shape> = shapes.iter().collect();
-            let made_recipe = recipe.with_inputs(inputs);
-            let object = &mut self.state.objects[index];
-            if let Some(made) = made_recipe.make(&refs) {
-                let arc = std::sync::Arc::make_mut(object);
-                arc.shape = made;
-                if converted {
-                    arc.recipe = Some(made_recipe);
-                }
-            } else if converted {
-                std::sync::Arc::make_mut(object).recipe = Some(made_recipe);
-            }
-            let result = std::sync::Arc::downgrade(&self.state.objects[index]);
             self.history_made.insert(
                 id,
                 Made {
@@ -598,7 +525,32 @@ impl Document {
                     result,
                 },
             );
+            return;
         }
+        let made_recipe = recipe.with_inputs(inputs);
+        if let Some(shapes) = input_shapes(&made_recipe, &held) {
+            let refs: Vec<&Shape> = shapes.iter().collect();
+            let object = &mut self.state.objects[index];
+            match made_recipe.make(&refs) {
+                Some(made) => {
+                    let arc = std::sync::Arc::make_mut(object);
+                    arc.shape = made;
+                    if converted {
+                        arc.recipe = Some(made_recipe);
+                    }
+                }
+                None if converted => std::sync::Arc::make_mut(object).recipe = Some(made_recipe),
+                None => {}
+            }
+        }
+        let result = std::sync::Arc::downgrade(&self.state.objects[index]);
+        self.history_made.insert(
+            id,
+            Made {
+                inputs: held,
+                result,
+            },
+        );
     }
 }
 
@@ -609,6 +561,87 @@ pub(crate) struct Made {
     pub(crate) inputs: Vec<Option<std::sync::Arc<crate::Object>>>,
     /// The object made, weakly: a later change to it is a new allocation.
     pub(crate) result: std::sync::Weak<crate::Object>,
+}
+
+/// The inputs a recipe was resolved to, the objects they are now, and whether a curve was kept.
+type Resolved = (
+    Vec<LoftInput>,
+    Vec<Option<std::sync::Arc<crate::Object>>>,
+    bool,
+);
+
+/// The inputs of a recipe as they are now: the linked objects still in the model (`held`), and
+/// for a deleted loft curve, the copy kept from the last shape it was made from (`converted`).
+/// `None` when a linked input is gone and cannot be kept.
+fn resolve_inputs(
+    state: &crate::State,
+    recipe: &Recipe,
+    kept: &[Option<std::sync::Arc<crate::Object>>],
+) -> Option<Resolved> {
+    let mut inputs = recipe.inputs().to_vec();
+    let mut held = Vec::with_capacity(inputs.len());
+    let mut converted = false;
+    for (k, input) in inputs.iter_mut().enumerate() {
+        let LoftInput::Linked(source) = input else {
+            held.push(None);
+            continue;
+        };
+        let found = state
+            .objects
+            .iter()
+            .find(|o| o.id == *source)
+            .filter(|o| recipe.takes(&o.shape))
+            .cloned();
+        if found.is_some() {
+            held.push(found);
+            continue;
+        }
+        let curve = kept
+            .get(k)
+            .cloned()
+            .flatten()
+            .and_then(|o| o.shape.curve().cloned());
+        match curve {
+            Some(curve) if recipe.is_loft() => {
+                *input = LoftInput::Copied(curve);
+                converted = true;
+                held.push(None);
+            }
+            _ => return None,
+        }
+    }
+    Some((inputs, held, converted))
+}
+
+/// Whether every linked input is the allocation kept when the object was made (a copied curve
+/// never changes).
+fn same_inputs(
+    kept: &[Option<std::sync::Arc<crate::Object>>],
+    held: &[Option<std::sync::Arc<crate::Object>>],
+) -> bool {
+    kept.len() == held.len()
+        && held.iter().zip(kept).all(|(new, old)| match (new, old) {
+            (Some(new), Some(old)) => std::sync::Arc::ptr_eq(new, old),
+            (None, _) => true,
+            (Some(_), None) => false,
+        })
+}
+
+/// The shapes a recipe is made from: the held objects' shapes, and the copies of deleted curves.
+fn input_shapes(
+    recipe: &Recipe,
+    held: &[Option<std::sync::Arc<crate::Object>>],
+) -> Option<Vec<Shape>> {
+    recipe
+        .inputs()
+        .iter()
+        .zip(held)
+        .map(|(input, object)| match (input, object) {
+            (_, Some(object)) => Some(object.shape.clone()),
+            (LoftInput::Copied(curve), None) => Some(Shape::Curve(curve.clone())),
+            (LoftInput::Linked(_), None) => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
