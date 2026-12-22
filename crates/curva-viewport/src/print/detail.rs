@@ -470,6 +470,56 @@ fn plan_marks_of(
     }
 }
 
+/// The marks of the plan of every visible object on the cut at `cut`, as a page: each object's
+/// lines, fills and text, with the object as each mark's source. `project` maps model points to the
+/// page's millimetres (`None` for a point it cannot place), and `frame` clips to a box on the page.
+/// Layers in `hidden_layers` are left out. This is the page a sheet's detail draws, so a plan on
+/// screen and in the PDF are the same marks.
+pub fn plan_page(
+    state: &State,
+    cut: f64,
+    hidden_layers: &[u64],
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+    frame: Option<[[f64; 2]; 2]>,
+    denominator: f64,
+    colour_mode: PrintColour,
+) -> Vec<Mark> {
+    let shown: Vec<(&Object, Option<&Layer>)> = state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none())
+        .filter_map(|entry| {
+            let object: &Object = entry;
+            prints(state, object, hidden_layers).map(|layer| (object, layer))
+        })
+        .collect();
+    let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
+    let cuts: &[PlaneCut] = &[];
+    let placing = Placing {
+        project,
+        frame,
+        cuts,
+    };
+    let in_frame = |points: &[Point]| inside_frame(points, &placing);
+    let placed = placed_plans(state, &objects, cut, &in_frame);
+    let look = PlanLook {
+        state,
+        cuts,
+        placing: &placing,
+        denominator,
+        colour_mode,
+    };
+    let mut marks = Vec::new();
+    for ((object, layer), plan) in shown.into_iter().zip(placed) {
+        let Some(plan) = plan else {
+            continue;
+        };
+        let style = style_of(state, object, layer, colour_mode);
+        plan_marks_of(&look, object, &style, &plan, &mut marks);
+    }
+    marks
+}
+
 fn plan_marks(
     state: &State,
     detail: &Detail,

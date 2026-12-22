@@ -6,6 +6,7 @@
 use crate::lines::{FaceKind, LineKind, MeshVertex, NO_OBJECT, Vertex, line_width};
 use crate::patterns::pattern_number;
 use curva_document::drawing::Mark;
+use curva_document::levels::Level;
 use lyon_tessellation::math::point;
 use lyon_tessellation::path::Path;
 use lyon_tessellation::{BuffersBuilder, FillOptions, FillTessellator, FillVertex, VertexBuffers};
@@ -159,6 +160,21 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
     faces
 }
 
+/// The cut a plan of a level is taken at: the level's elevation plus the plan's cut height above
+/// it, which the style gives in metres. `unit_mm` is the model's unit in millimetres.
+#[must_use]
+pub fn level_plan_cut(elevation: f64, plan_height_metres: f32, unit_mm: f64) -> f64 {
+    elevation + f64::from(plan_height_metres) * 1000.0 / unit_mm
+}
+
+/// The cut a viewport's plan shows, answered from its level: `None` where there is no level to cut
+/// at. This is the one place a pane's plan is answered; when the layouts stream comes in, only this
+/// function needs to change.
+#[must_use]
+pub fn pane_plan_cut(level: Option<&Level>, plan_height_metres: f32, unit_mm: f64) -> Option<f64> {
+    level.map(|level| level_plan_cut(level.elevation, plan_height_metres, unit_mm))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +282,27 @@ mod face_tests {
             .sum();
         assert!((area - 96.0).abs() < 1e-3, "area {area}");
         assert!(faces.iter().all(|v| v.kind == FaceKind::Given));
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn a_level_plan_is_cut_its_plan_height_above_the_level() {
+        assert_eq!(level_plan_cut(0.0, 1.2, 1.0), 1200.0);
+        assert_eq!(level_plan_cut(3000.0, 1.2, 10.0), 3120.0);
+    }
+
+    #[test]
+    fn a_pane_with_no_level_has_no_plan_cut() {
+        assert_eq!(pane_plan_cut(None, 1.2, 1.0), None);
+        let level = Level {
+            id: 1,
+            name: "Ground".to_string(),
+            elevation: 0.0,
+        };
+        assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), Some(1200.0));
     }
 }
