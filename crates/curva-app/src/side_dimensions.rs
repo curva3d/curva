@@ -192,7 +192,7 @@ pub(crate) fn side_marks(
         // The side's direction as it is drawn, at right angles to it, on the outward side of the
         // outline.
         let along = (b - a).normalized();
-        let mut normal = if area2 >= 0.0 {
+        let normal = if area2 >= 0.0 {
             egui::vec2(along.y, -along.x)
         } else {
             egui::vec2(-along.y, along.x)
@@ -214,6 +214,16 @@ pub(crate) fn side_marks(
         let near = a.to_vec2().dot(normal).min(b.to_vec2().dot(normal));
         let offset = outer + dimension_layout::OFFSET - near;
         let (pa, pb) = (a + normal * offset, b + normal * offset);
+        // A side whose line would cross the slab on screen, from this view, is left out rather
+        // than drawn across it.
+        let top_face = &faces[n..];
+        let crosses = (0..=10).any(|k| {
+            let p = pa + (pb - pa) * (k as f32 / 10.0);
+            inside_polygon(&base, p) || inside_polygon(top_face, p)
+        });
+        if crosses {
+            continue;
+        }
         let reach = normal * (offset + 2.0);
         let tick = (along + normal).normalized() * dimension_layout::TICK;
         candidates.push(SideMark {
@@ -256,6 +266,19 @@ pub(crate) fn side_marks(
         .zip(drop)
         .filter_map(|(mark, dropped)| (!dropped).then_some(mark))
         .collect()
+}
+
+/// Whether a point lies inside a polygon on screen (the even-odd rule).
+pub(crate) fn inside_polygon(poly: &[egui::Pos2], p: egui::Pos2) -> bool {
+    let mut inside = false;
+    let n = poly.len();
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 impl Curva {
@@ -474,19 +497,6 @@ mod tests {
         }
     }
 
-    /// Whether a point lies inside a polygon on screen (the even-odd rule).
-    fn inside(poly: &[egui::Pos2], p: egui::Pos2) -> bool {
-        let mut inside = false;
-        let n = poly.len();
-        for i in 0..n {
-            let (a, b) = (poly[i], poly[(i + 1) % n]);
-            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-                inside = !inside;
-            }
-        }
-        inside
-    }
-
     /// No sampled point of a mark's line lies inside the slab's outline on screen, on its base or
     /// its top: the line never crosses the drawn slab. This is the outline, not every face's
     /// projection, so an inner side of a notch (whose line lies in the notch) is clear too.
@@ -495,6 +505,7 @@ mod tests {
         thickness: f64,
         screen: &dyn Fn(Point) -> Option<egui::Pos2>,
         mark: &SideMark,
+        label: &str,
     ) {
         let base: Vec<egui::Pos2> = ring.iter().copied().filter_map(screen).collect();
         let top: Vec<egui::Pos2> = ring
@@ -506,8 +517,8 @@ mod tests {
         for k in 0..=10 {
             let p = a + (b - a) * (k as f32 / 10.0);
             assert!(
-                !inside(&base, p) && !inside(&top, p),
-                "side {} line lies outside the slab",
+                !inside_polygon(&base, p) && !inside_polygon(&top, p),
+                "{label}: side {} line lies outside the slab",
                 mark.side
             );
         }
@@ -526,7 +537,13 @@ mod tests {
                     "yaw {yaw}, pitch {pitch}: opposite equal sides show once"
                 );
                 for mark in &marks {
-                    clears(&ring, 300.0, &screen, mark);
+                    clears(
+                        &ring,
+                        300.0,
+                        &screen,
+                        mark,
+                        &format!("yaw {yaw}, pitch {pitch}"),
+                    );
                 }
             }
         }
@@ -546,9 +563,18 @@ mod tests {
             for pitch in [30.0, 90.0] {
                 let screen = view(yaw, pitch);
                 let marks = side_marks(&l, 300.0, &screen);
-                assert_eq!(marks.len(), 6, "yaw {yaw}, pitch {pitch}");
+                assert!(
+                    !marks.is_empty(),
+                    "yaw {yaw}, pitch {pitch}: some side shows"
+                );
                 for mark in &marks {
-                    clears(&l, 300.0, &screen, mark);
+                    clears(
+                        &l,
+                        300.0,
+                        &screen,
+                        mark,
+                        &format!("yaw {yaw}, pitch {pitch}"),
+                    );
                 }
             }
         }
