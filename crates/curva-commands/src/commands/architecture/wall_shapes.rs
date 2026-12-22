@@ -108,21 +108,24 @@ impl Recipe for WallFromCurves {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // The curves answer the first step, then the walls show as a preview with the options
+        // offered: Enter makes them, Escape cancels.
         vec![
             StepDef::objects("prompt.wallfromcurves.curves")
                 .curves()
-                .offering(&with_above(
-                    cx,
-                    &[
-                        HEIGHT,
-                        ALIGNMENT,
-                        FLIP,
-                        OFFSET,
-                        BASE_OFFSET,
-                        TYPE,
-                        DELETE_INPUT,
-                    ],
-                )),
+                .offering(&[]),
+            StepDef::accepting_options("prompt.wallfromcurves.options").offering(&with_above(
+                cx,
+                &[
+                    HEIGHT,
+                    ALIGNMENT,
+                    FLIP,
+                    OFFSET,
+                    BASE_OFFSET,
+                    TYPE,
+                    DELETE_INPUT,
+                ],
+            )),
         ]
     }
 
@@ -233,11 +236,29 @@ mod tests {
         processor.submit(&mut doc, "DeleteInput");
         doc.select(&[line, room, arc]);
         processor.submit(&mut doc, "");
+        // The walls wait as a preview until Enter accepts the options.
+        assert!(processor.is_running());
+        assert_eq!(walls(&doc), 0);
+        processor.submit(&mut doc, "");
         assert_eq!(walls(&doc), 4);
         // A wall for the line, three joined for the closed triangle; the circle is left.
         assert_eq!(solids(&doc), 4);
         let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
         assert!(left.contains(&arc) && !left.contains(&line) && !left.contains(&room));
+    }
+
+    #[test]
+    fn selected_curves_show_the_options_and_wait_for_enter() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        assert!(processor.is_running());
+        assert_eq!(walls(&doc), 0);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        assert_eq!(walls(&doc), 1);
     }
 
     #[test]
