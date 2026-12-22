@@ -398,6 +398,7 @@ mod tests {
             }],
             layers: vec![],
             next_layer_id: 0,
+            values: Default::default(),
             extra: Default::default(),
         }
     }
