@@ -45,6 +45,10 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The start number of a layout folder, by its name (set in the folder's menu); files leave out an
+    /// empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub folder_start_numbers: std::collections::BTreeMap<String, String>,
     /// The folders saved views are listed in, kept while empty (the Views panel). Files leave out
     /// an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -389,6 +393,7 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            folder_start_numbers,
             view_folders,
             detail_views,
             view_viewpoints,
@@ -435,6 +440,7 @@ impl State {
             && *frames_printed_off == other.frames_printed_off
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *folder_start_numbers == other.folder_start_numbers
             && *clipping_planes == other.clipping_planes
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
@@ -518,6 +524,7 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            folder_start_numbers: std::collections::BTreeMap::new(),
             view_folders: Vec::new(),
             detail_views: std::collections::BTreeMap::new(),
             view_viewpoints: std::collections::BTreeMap::new(),
