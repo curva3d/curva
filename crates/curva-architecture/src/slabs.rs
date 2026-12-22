@@ -396,6 +396,7 @@ mod tests {
             ],
             next_layer_id: 4,
             extra: Default::default(),
+            values: Default::default(),
         }
     }
 
