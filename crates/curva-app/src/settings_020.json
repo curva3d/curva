@@ -1,0 +1,307 @@
+{
+  "theme": "Dark",
+  "glass": false,
+  "grid": false,
+  "grid_colours": {
+    "wireframe": null,
+    "shaded": null,
+    "ghosted": null,
+    "hidden": null,
+    "technical": null,
+    "massing": null,
+    "paper": null
+  },
+  "check_updates": false,
+  "assistant": {
+    "provider": "LmStudio",
+    "model": "",
+    "connected": false
+  },
+  "undo_min_steps": 77,
+  "undo_max_megabytes": 333,
+  "desktop_offered": true,
+  "sketchup": {
+    "trimmed_planes": false,
+    "join_edges": true,
+    "join_faces": true,
+    "group_layers": false,
+    "add_to_groups": true
+  },
+  "sketchup_always": true,
+  "interface_size": 140,
+  "increased_contrast": true,
+  "reduce_motion": true,
+  "trackpad": true,
+  "navigation": [
+    {
+      "button": "Secondary",
+      "shift": false,
+      "ctrl": true,
+      "views": "Any",
+      "what": "Zoom"
+    },
+    {
+      "button": "Middle",
+      "shift": false,
+      "ctrl": false,
+      "views": "Any",
+      "what": "Pan"
+    },
+    {
+      "button": "Secondary",
+      "shift": true,
+      "ctrl": false,
+      "views": "Any",
+      "what": "Pan"
+    },
+    {
+      "button": "Secondary",
+      "shift": false,
+      "ctrl": false,
+      "views": "Parallel",
+      "what": "Pan"
+    },
+    {
+      "button": "Secondary",
+      "shift": false,
+      "ctrl": false,
+      "views": "Perspective",
+      "what": "Orbit"
+    }
+  ],
+  "keys": [
+    {
+      "action": "Undo",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Z"
+        }
+      ]
+    },
+    {
+      "action": "Redo",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": true,
+          "alt": false,
+          "key": "Z"
+        },
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Y"
+        }
+      ]
+    },
+    {
+      "action": "ViewBack",
+      "shortcuts": [
+        {
+          "command": false,
+          "shift": false,
+          "alt": true,
+          "key": "Z"
+        },
+        {
+          "command": false,
+          "shift": false,
+          "alt": false,
+          "key": "Home"
+        }
+      ]
+    },
+    {
+      "action": "ViewAhead",
+      "shortcuts": [
+        {
+          "command": false,
+          "shift": true,
+          "alt": true,
+          "key": "Z"
+        },
+        {
+          "command": false,
+          "shift": false,
+          "alt": false,
+          "key": "End"
+        }
+      ]
+    },
+    {
+      "action": "Save",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "S"
+        }
+      ]
+    },
+    {
+      "action": "SaveAs",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": true,
+          "alt": false,
+          "key": "S"
+        }
+      ]
+    },
+    {
+      "action": "Open",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "O"
+        }
+      ]
+    },
+    {
+      "action": "New",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "N"
+        }
+      ]
+    },
+    {
+      "action": "Settings",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Comma"
+        }
+      ]
+    },
+    {
+      "action": "Copy",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "C"
+        }
+      ]
+    },
+    {
+      "action": "Cut",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "X"
+        }
+      ]
+    },
+    {
+      "action": "Paste",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "V"
+        }
+      ]
+    },
+    {
+      "action": "SelectAll",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "A"
+        }
+      ]
+    },
+    {
+      "action": "PointsOn",
+      "shortcuts": [
+        {
+          "command": false,
+          "shift": false,
+          "alt": false,
+          "key": "F10"
+        }
+      ]
+    },
+    {
+      "action": "PointsOff",
+      "shortcuts": [
+        {
+          "command": false,
+          "shift": false,
+          "alt": false,
+          "key": "F11"
+        }
+      ]
+    },
+    {
+      "action": "Delete",
+      "shortcuts": [
+        {
+          "command": false,
+          "shift": false,
+          "alt": false,
+          "key": "Delete"
+        }
+      ]
+    },
+    {
+      "action": "InterfaceLarger",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Plus"
+        },
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Equals"
+        }
+      ]
+    },
+    {
+      "action": "InterfaceSmaller",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "Minus"
+        }
+      ]
+    },
+    {
+      "action": "InterfaceReset",
+      "shortcuts": [
+        {
+          "command": true,
+          "shift": false,
+          "alt": false,
+          "key": "0"
+        }
+      ]
+    }
+  ]
+}

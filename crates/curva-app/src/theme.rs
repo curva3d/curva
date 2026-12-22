@@ -334,6 +334,33 @@ pub fn fonts() -> egui::FontDefinitions {
 mod tests {
     use super::*;
 
+    /// A settings file as Curva 0.2.0 wrote it (tag v0.2.0), with every simple setting changed
+    /// from its default. Loading it on this version must keep each one.
+    #[test]
+    fn a_020_settings_file_keeps_every_setting() {
+        let text = include_str!("settings_020.json");
+        let settings: Settings = serde_json::from_str(text).expect("0.2.0 file reads");
+        assert_eq!(settings.theme, ThemeChoice::Dark);
+        assert!(!settings.glass);
+        assert!(!settings.grid);
+        assert!(!settings.check_updates);
+        assert_eq!(settings.undo_min_steps, 77);
+        assert_eq!(settings.undo_max_megabytes, 333);
+        assert!(settings.desktop_offered);
+        assert!(settings.sketchup_always);
+        assert_eq!(settings.interface_size, 140);
+        assert!(settings.increased_contrast);
+        assert!(settings.reduce_motion);
+        assert!(settings.trackpad);
+        // Settings the file holds as whole sections must survive too.
+        assert_eq!(
+            settings.navigation.len(),
+            Settings::default().navigation.len()
+        );
+        assert_eq!(settings.keys.len(), Settings::default().keys.len());
+        assert!(!settings.navigation.is_empty());
+    }
+
     #[test]
     fn both_themes_give_every_colour_and_share_the_accent() {
         for theme in [DARK, LIGHT] {
