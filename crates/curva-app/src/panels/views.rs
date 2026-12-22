@@ -298,16 +298,14 @@ impl Curva {
         let template_hint = self.text.render(&Message::new("ui.views.clone_template"));
         let folder_hint = self.text.render(&Message::new("ui.views.clone_folder"));
         let make = self.text.render(&Message::new("ui.views.make_clones"));
-        let find = self.text.render(&Message::new("ui.views.find_stale"));
-        let remove = self.text.render(&Message::new("ui.views.remove_stale"));
-        let hint = self.text.render(&Message::new("ui.views.stale_hint"));
-        let levels: Vec<(String, f64)> = self
+        // Every level, by id: the clone folder follows the levels on its own from here.
+        let levels: Vec<u64> = self
             .doc
             .state()
             .levels
             .highest_first()
             .iter()
-            .map(|level| (level.name.clone(), level.elevation))
+            .map(|level| level.id)
             .collect();
         ui.separator();
         ui.strong(heading);
@@ -324,42 +322,14 @@ impl Curva {
         let template = self.frames.views_ui.template.trim().to_owned();
         let folder = self.frames.views_ui.folder.trim().to_owned();
         let ready = !template.is_empty() && !folder.is_empty();
-        let (mut make_now, mut find_now) = (false, false);
-        ui.horizontal(|ui| {
-            make_now = ui.add_enabled(ready, egui::Button::new(make)).clicked();
-            find_now = ui.add_enabled(ready, egui::Button::new(find)).clicked();
-        });
-        if make_now {
-            let before = self.doc.state().clone();
-            if !self
-                .doc
-                .add_clone_views(&template, &folder, &levels)
-                .is_empty()
-            {
-                self.doc.record_change(before);
+        if ui.add_enabled(ready, egui::Button::new(make)).clicked() {
+            // The set-up view is named in the template field; the folder is made from it.
+            if let Some(from) = self.doc.saved_view(&template).map(|saved| saved.id) {
+                let before = self.doc.state().clone();
+                if self.doc.add_clone_folder(&folder, from, &levels).is_ok() {
+                    self.doc.record_change(before);
+                }
             }
-        }
-        if find_now {
-            self.frames.views_ui.stale = self.doc.stale_clone_views(&template, &folder, &levels);
-        }
-        let stale = self.frames.views_ui.stale.clone();
-        if stale.is_empty() {
-            return;
-        }
-        ui.label(hint);
-        for name in &stale {
-            ui.label(name.as_str());
-        }
-        if ui.button(remove).clicked() {
-            let before = self.doc.state().clone();
-            let removed = stale
-                .iter()
-                .filter(|name| self.doc.delete_view(name.as_str()))
-                .count();
-            if removed > 0 {
-                self.doc.record_change(before);
-            }
-            self.frames.views_ui.stale.clear();
         }
     }
 }
@@ -674,8 +644,6 @@ pub(crate) struct ViewsUi {
     template: String,
     /// The folder the copies go in.
     folder: String,
-    /// The copies of levels that are gone, once looked for; removed only when asked.
-    stale: Vec<String>,
     /// What the search box holds: the views whose name, kind or folder contain it.
     search: String,
     /// How the list is grouped: by folder, kind or level.
