@@ -201,7 +201,7 @@ pub struct Document {
     /// The input each remembered object was last made from, as it was then (#912). Held so that
     /// a changed input is a different `Arc` (its next edit clones it), and an unchanged one is the
     /// same. Runtime only: not saved, and not part of undo.
-    made_from: std::collections::HashMap<u64, std::sync::Arc<Object>>,
+    made_from: std::collections::HashMap<u64, Vec<std::sync::Arc<Object>>>,
     /// How many remembered objects were remade, for tests (#912).
     #[cfg(test)]
     remakes: usize,

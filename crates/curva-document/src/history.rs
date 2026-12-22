@@ -2,11 +2,11 @@
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
 use crate::{Document, Shape};
-use curva_kernel::{Point, Similarity};
+use curva_kernel::{Curve, Point, Similarity};
 use serde::{Deserialize, Serialize};
 
 /// How an object was made from another.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Recipe {
     /// A mirror image of `source`.
     Mirror {
@@ -47,29 +47,48 @@ pub enum Recipe {
         /// (`curva_mesh::density_tolerances`).
         density: f64,
     },
+    /// A loft through the curves `sources`, in the order they were made (#loft memory). Its
+    /// input curves stay remembered, so the loft can be edited through them.
+    Loft {
+        /// The curves it is lofted through, in order.
+        sources: Vec<u64>,
+    },
 }
 
 impl Recipe {
-    fn source(&self) -> u64 {
+    /// The objects it is made from, in order.
+    #[must_use]
+    pub fn source_ids(&self) -> Vec<u64> {
         match self {
             Self::Mirror { source, .. }
             | Self::Offset { source, .. }
-            | Self::MeshOf { source, .. } => *source,
+            | Self::MeshOf { source, .. } => vec![*source],
+            Self::Loft { sources } => sources.clone(),
         }
     }
 
-    /// Whether it can be made from `source`'s kind of shape: a curve for a mirror or offset, a
-    /// surface or solid for a mesh.
+    /// Whether it can be made from `source`'s kind of shape: a curve for a mirror, offset or
+    /// loft, a surface or solid for a mesh.
     fn takes(&self, source: &Shape) -> bool {
         match self {
             Self::Mirror { .. } | Self::Offset { .. } => source.curve().is_some(),
+            Self::Loft { .. } => source.curve().is_some_and(|c| !matches!(c, Curve::Point { .. })),
             Self::MeshOf { .. } => source.body().is_some(),
         }
     }
 
-    /// The object made from `source`, if it can be made.
-    fn make(&self, source: &Shape) -> Option<Shape> {
+    /// The object made from its sources, in order, if it can be made.
+    fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
+        let source = inputs.first()?;
         match self {
+            Self::Loft { .. } => {
+                let curves = inputs
+                    .iter()
+                    .map(|shape| shape.curve().cloned())
+                    .collect::<Option<Vec<_>>>()?;
+                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
+                Some(Shape::Body(body))
+            }
             Self::Mirror { change, .. } => Some(Shape::Curve(source.curve()?.mapped(change))),
             Self::Offset {
                 normal,
@@ -132,18 +151,17 @@ impl Document {
         if !self.recording_history {
             return;
         }
-        let Some(source) = self
-            .state
-            .objects
-            .iter()
-            .find(|o| o.id == recipe.source())
-            .cloned()
-        else {
+        let sources: Option<Vec<std::sync::Arc<crate::Object>>> = recipe
+            .source_ids()
+            .into_iter()
+            .map(|source| self.state.objects.iter().find(|o| o.id == source).cloned())
+            .collect();
+        let Some(sources) = sources else {
             return;
         };
         if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
             std::sync::Arc::make_mut(object).recipe = Some(recipe);
-            self.made_from.insert(id, source);
+            self.made_from.insert(id, sources);
         }
     }
 
@@ -154,7 +172,7 @@ impl Document {
             .objects
             .iter()
             .find(|o| o.id == id)
-            .and_then(|o| o.recipe)
+            .and_then(|o| o.recipe.clone())
     }
 
     /// Remakes every object whose source has changed, then moves dimensions tied to objects that
@@ -181,44 +199,61 @@ impl Document {
             .map(|o| (o.id, std::sync::Arc::clone(o)))
             .collect();
         for object in &self.state.objects {
-            if let Some(source) = object.recipe.and_then(|r| by_id.get(&r.source())) {
-                self.made_from.insert(object.id, std::sync::Arc::clone(source));
+            let Some(recipe) = &object.recipe else {
+                continue;
+            };
+            let sources: Option<Vec<_>> = recipe
+                .source_ids()
+                .iter()
+                .map(|source| by_id.get(source).cloned())
+                .collect();
+            if let Some(sources) = sources {
+                self.made_from.insert(object.id, sources);
             }
         }
     }
 
     /// Remakes the objects made with History from the objects they follow, but only those whose
-    /// input changed since they were last made (#912). An input that is the same `Arc` as the one
+    /// inputs changed since they were last made (#912). An input that is the same `Arc` as the one
     /// kept when the object was made is unchanged, since any edit to it clones it first. A
     /// different `Arc` with an equal shape (a new colour or name, say) is not a change either.
     fn refresh_curve_history(&mut self) {
         for index in 0..self.state.objects.len() {
-            let Some(recipe) = self.state.objects[index].recipe else {
+            let Some(recipe) = self.state.objects[index].recipe.clone() else {
                 continue;
             };
             let id = self.state.objects[index].id;
-            let source = self
-                .state
-                .objects
-                .iter()
-                .find(|object| object.id == recipe.source())
-                .filter(|object| recipe.takes(&object.shape))
-                .cloned();
-            let Some(source) = source else {
+            let sources: Option<Vec<std::sync::Arc<crate::Object>>> = recipe
+                .source_ids()
+                .into_iter()
+                .map(|source| {
+                    self.state
+                        .objects
+                        .iter()
+                        .find(|object| object.id == source)
+                        .filter(|object| recipe.takes(&object.shape))
+                        .cloned()
+                })
+                .collect();
+            let Some(sources) = sources else {
                 self.made_from.remove(&id);
                 std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
                 continue;
             };
             let unchanged = self.made_from.get(&id).is_some_and(|kept| {
-                std::sync::Arc::ptr_eq(kept, &source) || kept.shape == source.shape
+                kept.len() == sources.len()
+                    && kept.iter().zip(&sources).all(|(old, new)| {
+                        std::sync::Arc::ptr_eq(old, new) || old.shape == new.shape
+                    })
             });
             if unchanged {
-                self.made_from.insert(id, source);
+                self.made_from.insert(id, sources);
                 continue;
             }
-            if let Some(made) = recipe.make(&source.shape) {
+            let shapes: Vec<&Shape> = sources.iter().map(|object| &object.shape).collect();
+            if let Some(made) = recipe.make(&shapes) {
                 std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
-                self.made_from.insert(id, source);
+                self.made_from.insert(id, sources);
                 #[cfg(test)]
                 {
                     self.remakes += 1;
@@ -355,7 +390,8 @@ mod tests {
             source,
             density: 0.5,
         };
-        let made = recipe.make(&doc.state().objects[0].shape.clone()).unwrap();
+        let shape = doc.state().objects[0].shape.clone();
+        let made = recipe.make(&[&shape]).unwrap();
         let mesh = doc.add_shape(made);
         doc.record_recipe(mesh, recipe);
         let bounds = |doc: &Document| {
