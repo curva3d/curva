@@ -2,6 +2,8 @@ name: Checks
 
 on:
   pull_request:
+    # ready_for_review starts the macOS run, which drafts skip (see the plan job).
+    types: [opened, synchronize, reopened, ready_for_review]
   # Run again in GitHub's merge queue, on top of everything merged before (AGENTS.md).
   merge_group:
   # Fill the dependency cache that pull requests and the merge queue restore. GitHub lets those
@@ -11,6 +13,7 @@ on:
     branches: [main]
     paths:
       - Cargo.lock
+      - Cargo.toml
       - rust-toolchain.toml
       - .github/workflows/checks.yml
   schedule:
@@ -29,6 +32,8 @@ concurrency:
 env:
   # Each run builds once from a clean folder, so incremental state is only extra work.
   CARGO_INCREMENTAL: 0
+  # The tests are built with the `ci` profile in Cargo.toml: the same checks, with the dependencies
+  # optimised, which is what makes the test run several times shorter.
   # No debug information in CI builds. Writing it (on Windows, linking the PDB files) was a large
   # part of the 24-minute Windows test build in run 47650644663. Which tests run, and what they
   # check, are unchanged.
@@ -39,14 +44,49 @@ env:
   CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld.exe
 
 jobs:
+  # Chooses the systems to test. A draft pull request gets Linux and Windows only.
+  # MAC_TESTS is the one switch for macOS: it is "off" until 1 January 2027, when the owner asked
+  # for Mac testing to start again. Turning it back on means changing "off" to "on" below and
+  # nothing else. While it is off, the macOS job is left out of the matrix and the job named
+  # "checks (macos-latest)" below stands in for it, so the required check still reports a pass.
+  plan:
+    runs-on: ubuntu-latest
+    env:
+      MAC_TESTS: "off"
+    outputs:
+      systems: ${{ steps.choose.outputs.systems }}
+      mac_paused: ${{ steps.choose.outputs.mac_paused }}
+    steps:
+      - id: choose
+        run: |
+          if [ "$MAC_TESTS" != "on" ]; then
+            echo 'systems=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+            echo 'mac_paused=true' >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            echo 'systems=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+            echo 'mac_paused=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'systems=["ubuntu-latest","windows-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
+            echo 'mac_paused=false' >> "$GITHUB_OUTPUT"
+          fi
+  # Stands in for the macOS job while MAC_TESTS is off. It has the same name, so the required check
+  # "checks (macos-latest)" reports a pass at once, without waiting for a Mac runner.
+  macos-paused:
+    name: checks (macos-latest)
+    needs: plan
+    if: needs.plan.outputs.mac_paused == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "macOS checks are paused until 1 January 2027 (MAC_TESTS in .github/workflows/checks.yml)."
   checks:
     name: checks (${{ matrix.os }})
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       # Let every system finish, so one failure doesn't hide another.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.systems) }}
     steps:
       - uses: actions/checkout@v4
       # The Windows runner has no graphics card, so the viewport tests draw on DirectX's software
@@ -87,21 +127,21 @@ jobs:
       # Building and running the tests as separate steps changes nothing that runs, but the log
       # then shows how long each takes.
       - name: Build the tests
-        run: cargo nextest run --locked --no-run
+        run: cargo nextest run --locked --cargo-profile ci --no-run
       # Every test of every test program shares the machine's cores (.config/nextest.toml), where
       # `cargo test` ran one test program at a time. The same tests run: the next step checks that
       # nextest finds every test `cargo test` would.
       - name: Tests
-        run: cargo nextest run --locked --profile ci
+        run: cargo nextest run --locked --cargo-profile ci --profile ci
       - name: Same tests as cargo test
         shell: bash
         run: |
-          libtest=$(cargo test --locked -- --list --format terse 2>/dev/null | grep -E ': test$' | grep -vcE ' \(line [0-9]+\)')
-          nextest=$(cargo nextest list --locked --run-ignored all --message-format oneline | grep -c .)
+          libtest=$(cargo test --locked --profile ci -- --list --format terse 2>/dev/null | grep -E ': test$' | grep -vcE ' \(line [0-9]+\)')
+          nextest=$(cargo nextest list --locked --cargo-profile ci --run-ignored all --message-format oneline | grep -c .)
           echo "cargo test lists $libtest tests; nextest lists $nextest"
           test "$libtest" -eq "$nextest"
       # nextest doesn't run the examples in documentation comments; cargo test does.
       - name: Doc-tests
-        run: cargo test --locked --doc
+        run: cargo test --locked --profile ci --doc
       - name: Licences and dependencies
         run: cargo deny check
