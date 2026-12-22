@@ -45,12 +45,8 @@ Source: VisualARQ test notes, `docs/commands/visualarq-tests/behaviour/09-slabs.
   bearing (on).
 - What is saved with a slab: the style name, the overrides and the load-bearing flag. Layers are not
   copied into the slab, so a style change reaches every slab that uses it.
-- Own thickness is keyed by a stable layer id, not by position. Each layer of a style gets an id
-  when it is made (a short string, unique within the style, never reused). Inserting, moving or
-  reordering layers in the style cannot move a slab's own thickness onto another layer. The id is
-  part of the saved style from the start.
-  **Proposed, to agree with "Finish columns, beams and roofs"**, which builds the storage: the
-  `WallLayer` of #1392 gains `id`, minted by the style. Until it is agreed, nothing is saved with ids.
+- Own thickness is keyed by a layer id, not by position. A style holds its layers as `StyleLayer { id: u32, layer: WallLayer }` (agreed with Finish columns, beams and roofs, PR #1392). The style sets the id when a layer is added and never reuses it after a delete. Inserting, reordering or removing layers in the style cannot move a slab's own thickness onto another layer.
+- An override belongs to a style and a layer id together. When a slab changes style, its overrides are dropped. Thicknesses are in metres, as `WallLayer` is.
 - An own thickness is removed when its layer is removed from the style. An own thickness for a layer
   that still exists is kept when the style changes its other layers.
 - Old slabs: a slab from a file saved before this step is not linked to "Default". It has no style
@@ -58,9 +54,7 @@ Source: VisualARQ test notes, `docs/commands/visualarq-tests/behaviour/09-slabs.
   "Default" never changes an old slab. Its volume, boundary and IFC stay the same, and the file is not
   rewritten. A slab with no load-bearing value stays without one, so IFC does not gain a property on
   open; only new slabs are load bearing.
-- A style that is missing where a slab arrives, for example after pasting into another file: the
-  style comes with the slab. If the same name already exists there with different layers, both are
-  kept and the pasted style is renamed. If the layers are the same, the existing style is used.
+- A style that is missing where a slab arrives, for example after pasting into another file: the style comes with the slab. Pasting uses `Styles::import` from #1392, which keeps both when the name exists with different layers and renames the pasted one.
 - Deleting a style that a slab uses is refused, and the message says how many slabs use it. Only an
   unused style can be deleted (as #1392 already does).
 
