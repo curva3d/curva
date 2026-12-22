@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 /// bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 pub(crate) struct Step {
-    state: State,
-    selection: BTreeSet<u64>,
-    bytes: usize,
+    pub(crate) state: State,
+    pub(crate) selection: BTreeSet<u64>,
+    pub(crate) bytes: usize,
 }
 
 /// About how many bytes a mesh holds: its points and its faces' corners.
