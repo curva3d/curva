@@ -191,6 +191,18 @@ fn pdf_of(c: &mut Curva, run: &UiChecks, name: &str, layouts: Vec<u64>) -> Resul
 /// A wall made by its command, on two plan sheets (1:50 and 1:100) cut 1200 mm up, printed to one
 /// PDF. What the wall's plan draws is counted, so that a plan which stops printing its hatch shows.
 pub(super) fn plan_print_check() -> Vec<Step> {
+    plan_print_steps(add_plan_sheets)
+}
+
+/// The same plan check with its sheets' details drawn in Paper. Their cut fills and hatches print
+/// as in Shaded: the display only chooses between edges and hidden lines.
+pub(super) fn paper_plan_print_check() -> Vec<Step> {
+    plan_print_steps(add_paper_plan_sheets)
+}
+
+fn plan_print_steps(
+    add_sheets: fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>,
+) -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
@@ -199,13 +211,14 @@ pub(super) fn plan_print_check() -> Vec<Step> {
         Step::Command("5000,0"),
         Step::Command(""),
         Step::Wait(6),
-        Step::Do("add plan sheets at 1:50 and 1:100", add_plan_sheets),
+        Step::Do("add plan sheets at 1:50 and 1:100", add_sheets),
         Step::Check("Pl1 the wall prints on both plans", wall_on_both_plans),
         Step::Check(
             "Pl2 every material of the wall's plan has a hatch",
             all_hatched,
         ),
         Step::Check("Pl3 the two plans print to a PDF", print_plans_to_pdf),
+        Step::Check("Pl5 the two plans write PNG pictures", plans_to_png),
         // A door on the wall, on the room's side: its open leaf and swing are the plan's marks (#987).
         Step::Command("door"),
         Step::Command("1500,300"),
@@ -214,8 +227,38 @@ pub(super) fn plan_print_check() -> Vec<Step> {
     ]
 }
 
-/// The wall is the last object; its id and the two sheets' go in `run.ids`.
-fn add_plan_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+fn add_plan_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_sheets_shown(c, ui, run, "Wireframe")
+}
+
+fn add_paper_plan_sheets(
+    c: &mut Curva,
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    add_sheets_shown(c, ui, run, "Paper")
+}
+
+/// Writes both plans as PNG pictures at 150 dpi to the check's folder, for looking at by eye.
+fn plans_to_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut written = Vec::new();
+    for (number, name) in [(0, "plan-1-50.png"), (1, "plan-1-100.png")] {
+        let drawing = plan_drawing(c, run, number)?;
+        let bytes = curva_viewport::print::page_png(&drawing.page, 150.0)?;
+        std::fs::write(run.folder.join(name), &bytes).map_err(debug_text)?;
+        written.push(format!("{name}, {} bytes", bytes.len()));
+    }
+    verdict(written.len() == 2, written.join("; "))
+}
+
+/// The wall is the last object; its id and the two sheets' go in `run.ids`. The sheets' details
+/// draw as `display` says.
+fn add_sheets_shown(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+    display: &str,
+) -> Result<String, String> {
     let wall = c.doc.state().objects.last().ok_or("no wall was made")?.id;
     let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
     run.ids = vec![wall];
@@ -239,7 +282,7 @@ fn add_plan_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<
                 target: [2500.0, 0.0, 0.0],
                 distance: 8000.0,
                 scale: Some(scale),
-                display: "Wireframe".to_owned(),
+                display: display.to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
