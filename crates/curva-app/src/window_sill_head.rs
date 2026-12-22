@@ -202,7 +202,7 @@ fn grip_value(grip: Grip, span: Span) -> f64 {
 }
 
 /// The screen places of the shown points of this window, where its grips must step aside from.
-fn taken_points(
+pub(crate) fn taken_points(
     doc: &Document,
     id: u64,
     screen: &dyn Fn(Point) -> Option<egui::Pos2>,

@@ -175,13 +175,7 @@ impl Curva {
         };
         let painter = ui.painter_at(rect);
         // The shown points of this wall, where its arrows must step aside from.
-        let taken: Vec<egui::Pos2> = self
-            .doc
-            .shown_grips()
-            .into_iter()
-            .filter(|((owner, _), _)| *owner == id)
-            .filter_map(|(_, p)| screen(p))
-            .collect();
+        let taken = crate::window_sill_head::taken_points(&self.doc, id, &screen);
         for arrow in [Arrow::Side(0), Arrow::Side(1), Arrow::Down] {
             let (here, beyond) = arrow_places(arrow, span);
             let (Some(at), Some(far)) = (screen(here), screen(beyond)) else {
