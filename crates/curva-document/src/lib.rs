@@ -14,6 +14,7 @@ pub use ids::id_set;
 mod bulk_tests;
 
 mod edges;
+mod level_sheets;
 mod remembered;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;

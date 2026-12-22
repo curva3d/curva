@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::level_sheets::LevelSheets;
 use crate::viewpoints::Viewpoint;
 use crate::{Document, SavedView};
 
@@ -27,12 +28,22 @@ pub struct CloneFolder {
     /// The views of deleted levels, by level, for when an undo brings the level back. Not saved.
     #[serde(skip)]
     pub(crate) put_away: BTreeMap<u64, SavedView>,
+    /// Its levels' sheets, when it places each level on a sheet of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheets: Option<LevelSheets>,
 }
 
 /// Two are the same when the file keeps the same of both, whatever they have put away.
 impl PartialEq for CloneFolder {
     fn eq(&self, other: &Self) -> bool {
-        let kept = |c: &Self| (c.from, c.left_out.clone(), c.views.clone());
+        let kept = |c: &Self| {
+            (
+                c.from,
+                c.left_out.clone(),
+                c.views.clone(),
+                c.sheets.clone(),
+            )
+        };
         self.folder == other.folder && kept(self) == kept(other)
     }
 }
@@ -42,6 +53,9 @@ impl PartialEq for CloneFolder {
 pub(crate) struct ViewExtras {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) clone_folders: Vec<CloneFolder>,
+    /// The title block a clone folder's sheets used last in this model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_sheet_template: Option<u64>,
 }
 
 impl ViewExtras {
@@ -111,6 +125,7 @@ impl Document {
             left_out,
             views: BTreeMap::new(),
             put_away: BTreeMap::new(),
+            sheets: None,
         });
         self.follow_levels();
         Ok(())
@@ -182,6 +197,7 @@ impl Document {
             return false;
         };
         let (mut views, mut put_away) = (clones.views.clone(), clones.put_away.clone());
+        let mut level_sheets = clones.sheets.clone();
         let mut changed = false;
         for (level, name, height) in levels {
             if clones.left_out.contains(level) {
@@ -197,6 +213,11 @@ impl Document {
                 self.save_view(SavedView { name, ..back });
                 changed = true;
             }
+            // The view's name before this run, so a sheet still named as it was can follow a rename.
+            let was = views
+                .get(level)
+                .and_then(|id| self.view_by_id(*id))
+                .map(|v| v.name.clone());
             let held = views.get(level).and_then(|id| self.view_by_id(*id));
             let view = clone_of(&base, held, &clones.folder, *height);
             let id = match held {
@@ -227,6 +248,9 @@ impl Document {
             if self.viewpoint_of(id) != Some(&from) {
                 self.set_viewpoint(id, Some(from));
             }
+            if let Some(setup) = level_sheets.as_mut() {
+                changed |= self.follow_sheet(setup, &clones.folder, *level, id, was.as_deref());
+            }
         }
         let gone: Vec<(u64, u64)> = views
             .iter()
@@ -246,6 +270,7 @@ impl Document {
         }
         let kept = &mut self.view_extras.clone_folders[place];
         (kept.views, kept.put_away) = (views, put_away);
+        kept.sheets = level_sheets;
         changed
     }
 

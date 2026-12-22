@@ -225,6 +225,46 @@ impl Curva {
                 }
             }
         }
+        self.each_on_sheet_controls(ui, &folder);
+    }
+
+    /// Places each level of a clone folder on a sheet of its own (the owner's answer 3). The
+    /// title block is chosen from the model's templates; the folder keeps the choice.
+    fn each_on_sheet_controls(&mut self, ui: &mut egui::Ui, folder: &str) {
+        let each = self.text.render(&Message::new("ui.views.each_on_sheet"));
+        let plain = self.text.render(&Message::new("ui.views.plain_sheet"));
+        let id = egui::Id::new(("clone sheet template", folder));
+        let stored: Option<Option<u64>> = ui.data(|d| d.get_temp(id));
+        let mut choice = stored.unwrap_or_else(|| self.doc.sheet_template_for(folder));
+        let shown = match choice {
+            Some(sheet) => self
+                .doc
+                .layout(sheet)
+                .map_or_else(|| plain.clone(), |found| found.name.clone()),
+            None => plain.clone(),
+        };
+        let templates: Vec<(u64, String)> = self
+            .doc
+            .templates()
+            .iter()
+            .map(|sheet| (sheet.id, sheet.name.clone()))
+            .collect();
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, plain.as_str());
+                for (sheet, name) in &templates {
+                    ui.selectable_value(&mut choice, Some(*sheet), name.as_str());
+                }
+            });
+        ui.data_mut(|d| d.insert_temp(id, Some(choice)));
+        let ready = self.doc.clone_folder(folder).is_some();
+        if ui.add_enabled(ready, egui::Button::new(each)).clicked() {
+            let before = self.doc.state().clone();
+            if self.doc.place_each_on_sheet(folder, choice) {
+                self.doc.record_change(before);
+            }
+        }
     }
 }
 
