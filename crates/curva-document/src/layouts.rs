@@ -584,6 +584,24 @@ mod frame_repair_tests {
         doc.set_space(Some(sheet));
         assert!(doc.selectable().contains(&frame));
     }
+
+    #[test]
+    fn copying_a_frame_makes_a_detail_again_and_deleting_the_frame_takes_its_detail() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(rectangle());
+        doc.add_detail(sheet, detail(frame));
+        let copies = doc.copy(&[frame], [50.0, 0.0, 0.0]);
+        assert_eq!(copies.len(), 1);
+        let shown = doc.details_on(sheet);
+        assert_eq!(shown.len(), 2);
+        assert!(shown.iter().any(|(d, _)| d.frame == copies[0]));
+        doc.remove(&copies);
+        assert_eq!(doc.details_on(sheet).len(), 1);
+        doc.remove(&[frame]);
+        assert!(doc.layout(sheet).unwrap().details.is_empty());
+    }
 }
 
 #[cfg(test)]
