@@ -4,14 +4,26 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
+use curva_architecture::wall_types::{built_in_style, wall_types};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, StyleRef};
 use serde_json::Value;
 use std::ops::RangeInclusive;
+
+/// The style kind an object of this OPO type takes, for the Style row; `None` for other objects.
+fn styled_kind(opo_type: &str) -> Option<&'static str> {
+    match opo_type {
+        COLUMN_TYPE => Some("column"),
+        BEAM_TYPE => Some("beam"),
+        WALL_TYPE => Some("wall"),
+        _ => None,
+    }
+}
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
 const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
@@ -107,6 +119,7 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        self.style_row(ui, id, opo);
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -130,6 +143,64 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+    }
+
+    /// The style of a wall, column or beam: the model's styles of its kind, the built-in wall types
+    /// for a wall, then None. Picking a built-in type makes its style in the model first.
+    fn style_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let Some(kind) = styled_kind(&opo.opo_type) else {
+            return;
+        };
+        let none = self.text.render(&Message::new("ui.style.none"));
+        let mut names: Vec<String> = self
+            .doc
+            .object_styles()
+            .iter()
+            .filter(|s| s.kind == kind)
+            .map(|s| s.name.clone())
+            .collect();
+        if kind == "wall" {
+            for name in wall_types().into_iter().map(|t| t.name) {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+        let was = opo.style.as_ref().map(|s| s.name.clone());
+        let mut chosen = was.clone();
+        let shown = was.clone().unwrap_or_else(|| none.clone());
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.style.row")));
+            ui_kit::dropdown(ui, ("opo-style", id), shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, None, &none);
+                for name in &names {
+                    ui_kit::pick(ui, &mut chosen, Some(name.clone()), name);
+                }
+            });
+        });
+        if chosen != was {
+            self.set_style(id, kind, chosen);
+        }
+    }
+
+    /// Links an object to a style, making the style first when it is a built-in type this model
+    /// does not have yet, and brings the object's values up to the style.
+    fn set_style(&mut self, id: u64, kind: &str, chosen: Option<String>) {
+        if let Some(name) = &chosen {
+            let known = self
+                .doc
+                .object_styles()
+                .iter()
+                .any(|s| s.kind == kind && &s.name == name);
+            if !known && let Some(style) = built_in_style(name) {
+                self.doc.add_object_style(style);
+            }
+        }
+        let style = chosen.clone().map(|name| StyleRef { name, size: None });
+        self.doc.edit_opo(id, |o| o.style = style);
+        if let Some(name) = chosen {
+            curva_architecture::style::refresh_members(&mut self.doc, &name);
         }
     }
 

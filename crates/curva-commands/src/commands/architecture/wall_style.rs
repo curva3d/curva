@@ -3,9 +3,9 @@
 //! chosen, and a wall links to its style.
 
 use crate::recipe::Context;
-use curva_architecture::wall_types::{wall_type_layers, wall_type_values, wall_types};
+use curva_architecture::wall_types::{built_in_style, wall_type_layers, wall_types};
+use curva_document::ObjectStyle;
 use curva_document::opo::StyleRef;
-use curva_document::{ObjectLayer, ObjectStyle};
 
 use super::wall::STYLE;
 
@@ -34,40 +34,12 @@ pub(super) fn style_of(cx: &Context<'_>) -> Option<StyleRef> {
     (known || wall_type_layers(&name).is_some()).then_some(StyleRef { name, size: None })
 }
 
-/// The style a built-in type makes in the model the first time it is chosen, with the type's
-/// layers (its materials, thicknesses, functions and core flags). Nothing when the model already
-/// has a style of that name, or the type gives no layers.
+/// The style a built-in type makes in the model the first time it is chosen. Nothing when the
+/// model already has a style of that name, or the type gives no layers.
 pub(super) fn new_style(cx: &Context<'_>) -> Option<ObjectStyle> {
     let name = cx.name(STYLE);
     if wall_styles(cx).any(|s| s.name == name) {
         return None;
     }
-    let layers = wall_type_layers(&name)?;
-    let json = wall_type_values(&name)?;
-    let json_layers = json.get("layers")?.as_array()?;
-    let count = u32::try_from(layers.len()).ok()?;
-    let layers = layers
-        .into_iter()
-        .enumerate()
-        .map(|(i, layer)| ObjectLayer {
-            id: u32::try_from(i + 1).unwrap_or(u32::MAX),
-            thickness: layer.thickness,
-            function: layer.function,
-            core: layer.core,
-            material: json_layers
-                .get(i)
-                .and_then(|l| l.get("material"))
-                .and_then(|m| m.as_str())
-                .map(str::to_owned),
-        })
-        .collect();
-    Some(ObjectStyle {
-        kind: "wall".to_owned(),
-        name,
-        sizes: Vec::new(),
-        layers,
-        next_layer_id: count + 1,
-        values: std::collections::BTreeMap::new(),
-        extra: std::collections::BTreeMap::new(),
-    })
+    built_in_style(&name)
 }

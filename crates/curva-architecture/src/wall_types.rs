@@ -142,3 +142,37 @@ mod tests {
         }
     }
 }
+
+/// The wall style a built-in type makes in a model the first time it is chosen: its layers, with
+/// their materials, from the inside outwards. `None` when the type gives no layers.
+#[must_use]
+pub fn built_in_style(name: &str) -> Option<curva_document::ObjectStyle> {
+    let layers = wall_type_layers(name)?;
+    let values = wall_type_values(name)?;
+    let json_layers = values.get("layers")?.as_array()?;
+    let count = u32::try_from(layers.len()).ok()?;
+    let layers = layers
+        .into_iter()
+        .enumerate()
+        .map(|(i, layer)| curva_document::ObjectLayer {
+            id: u32::try_from(i + 1).unwrap_or(u32::MAX),
+            thickness: layer.thickness,
+            function: layer.function,
+            core: layer.core,
+            material: json_layers
+                .get(i)
+                .and_then(|l| l.get("material"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        })
+        .collect();
+    Some(curva_document::ObjectStyle {
+        kind: "wall".to_owned(),
+        name: name.to_owned(),
+        sizes: Vec::new(),
+        layers,
+        next_layer_id: count + 1,
+        values: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new(),
+    })
+}
