@@ -4,9 +4,9 @@
 //! walls.
 
 use super::wall::{
-    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TO_ABOVE, TYPE, type_names, walls_made,
-    with_above,
+    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, STYLE, TO_ABOVE, walls_made, with_above,
 };
+use super::wall_style::style_names;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -33,18 +33,18 @@ impl Recipe for WallRectangle {
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
-        OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::name(STYLE, DEFAULT_NAME),
         OptionDef::toggle(TO_ABOVE, true),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == TYPE)
-            .then(type_names)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == STYLE)
+            .then(|| style_names(cx))
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &with_above(cx, &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE]);
+        let offered = &with_above(cx, &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, STYLE]);
         vec![
             StepDef::point("prompt.wallrectangle.first").offering(offered),
             StepDef::point("prompt.wallrectangle.opposite").offering(offered),
@@ -94,16 +94,16 @@ impl Recipe for WallFromCurves {
         OptionDef::distance(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
-        OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::name(STYLE, DEFAULT_NAME),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::toggle(TO_ABOVE, true),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == TYPE)
-            .then(type_names)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == STYLE)
+            .then(|| style_names(cx))
             .or_else(|| (option == ALIGNMENT).then(alignments))
     }
 
@@ -119,7 +119,7 @@ impl Recipe for WallFromCurves {
                         FLIP,
                         OFFSET,
                         BASE_OFFSET,
-                        TYPE,
+                        STYLE,
                         DELETE_INPUT,
                     ],
                 )),

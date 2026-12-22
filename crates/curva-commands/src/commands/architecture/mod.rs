@@ -8,6 +8,7 @@ pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
+pub(crate) mod wall_style;
 pub(crate) mod window;
 
 pub(crate) use door::Door;

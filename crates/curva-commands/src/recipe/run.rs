@@ -448,6 +448,9 @@ impl<R: Recipe> RecipeCommand<R> {
         for (id, shape) in made.replace {
             doc.replace_shape(id, shape);
         }
+        for style in made.styles {
+            doc.add_object_style(style);
+        }
         for shape in made.add {
             added.push(doc.add_shape(shape));
         }

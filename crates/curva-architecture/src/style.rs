@@ -38,7 +38,7 @@ use std::fmt;
 
 mod members;
 mod records;
-pub use members::{copied_styles, paste_style, refresh_members, rename_style};
+pub use members::{copied_styles, paste_style, refresh_members, rename_style, wall_layers_value};
 #[cfg(test)]
 mod values_tests;
 

@@ -6,12 +6,12 @@ use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size. Walls, roofs and slabs are not refreshed yet: their arms come with
-/// their own changes, each with its test.
+/// beam takes a named size; a wall takes its style's layers. Roofs and slabs are not refreshed yet.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
+        crate::walls::WALL_TYPE => Some("wall"),
         _ => None,
     }
 }
@@ -120,7 +120,36 @@ fn refresh_of(
             }
         }
     }
+    if kind == "wall" {
+        let layers = wall_layers_value(record);
+        if object.values.get("layers") != Some(&layers) {
+            refresh.values.push(("layers".to_owned(), layers));
+        }
+    }
     refresh
+}
+
+/// The `layers` value a wall keeps for a wall style: each layer's thickness, function and core
+/// flag, with its material when it has one, from the inside outwards, as the built-in wall types
+/// keep them.
+#[must_use]
+pub fn wall_layers_value(record: &ObjectStyle) -> Value {
+    Value::Array(
+        record
+            .layers
+            .iter()
+            .map(|layer| {
+                let mut map = serde_json::Map::new();
+                if let Some(material) = &layer.material {
+                    map.insert("material".into(), json!(material));
+                }
+                map.insert("thickness".into(), json!(layer.thickness));
+                map.insert("function".into(), json!(layer.function));
+                map.insert("core".into(), json!(layer.core));
+                Value::Object(map)
+            })
+            .collect(),
+    )
 }
 
 /// Brings every member of style `style` up to the style's numbers or layers: columns and beams

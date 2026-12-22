@@ -108,6 +108,9 @@ pub struct Made {
     pub edits: Vec<Edit>,
     /// A change of view to ask the interface for when done, as Plan asks.
     pub view: Option<crate::ViewRequest>,
+    /// Styles the result uses, added to the model before its objects. A style of the same kind and
+    /// name already there is kept as it is, so a command that repeats adds it only once.
+    pub styles: Vec<curva_document::ObjectStyle>,
 }
 
 impl Made {
