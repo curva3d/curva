@@ -83,6 +83,17 @@ impl OpeningDrawing {
             && (m.height - self.height).abs() < 1e-9
     }
 
+    /// The kind an opening's type names, as its tag and its drawing name it: "Door" for a door type,
+    /// else "Window".
+    #[must_use]
+    pub fn kind_of_type(opo_type: &str) -> &'static str {
+        if opo_type.starts_with("door") {
+            "Door"
+        } else {
+            "Window"
+        }
+    }
+
     /// The tag: its kind and its size in millimetres.
     fn tag(&self, unit_mm: f64) -> String {
         format!(
@@ -432,6 +443,7 @@ impl Document {
             member.width = width;
             member.height = height;
             member.opo_type = opening.opo_type.clone();
+            member.kind = kind_of_type(&opening.opo_type).to_owned();
             members.push(member);
         }
         if let Some(first) = members
@@ -538,13 +550,17 @@ impl Document {
             let Some(record) = object.user_text.get(PLAN_KEY).cloned() else {
                 continue;
             };
-            let Some((label, kind)) = record.split_once('\t') else {
+            let Some((label, _)) = record.split_once('\t') else {
                 continue;
             };
             let Ok(label) = label.parse::<u64>() else {
                 continue;
             };
-            let kind = kind.to_owned();
+            // The kind follows the opening's type, so a changed type changes the plan label too.
+            let Shape::Opo(opening) = &object.shape else {
+                continue;
+            };
+            let kind = kind_of_type(&opening.opo_type).to_owned();
             let old = object.user_text.get(TAG_KEY).cloned().unwrap_or_default();
             let new = {
                 let Some(drawing) = self
@@ -577,6 +593,7 @@ impl Document {
             text.content = new.clone();
             self.replace_shape(label, Shape::Annotation(Annotation::Text(text)));
             self.set_user_text(&[id], TAG_KEY, &new);
+            self.set_user_text(&[id], PLAN_KEY, &format!("{label}\t{kind}"));
         }
     }
 }
