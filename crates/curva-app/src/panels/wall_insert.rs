@@ -77,7 +77,7 @@ impl Curva {
     }
 
     /// Makes `piece` the tab showing in its place, if it has one.
-    fn show_piece(&mut self, piece: Piece) {
+    pub(crate) fn show_piece(&mut self, piece: Piece) {
         let found = self.layout.places.iter().find_map(|place| {
             let index = place.pieces.iter().position(|p| *p == piece)?;
             Some((place.id(), index))

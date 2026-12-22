@@ -27,6 +27,8 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// The tab the wall command pushed Properties over, until the command ends.
     pub(crate) wall_tab: Option<super::wall_insert::WallTab>,
+    /// The selected wall dimension being typed in, if any.
+    pub(crate) dimension_edit: Option<crate::wall_dimensions::DimEdit>,
 }
 
 /// What happened to a panel this frame.

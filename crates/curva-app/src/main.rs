@@ -87,6 +87,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
