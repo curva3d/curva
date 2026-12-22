@@ -9,6 +9,7 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
@@ -78,6 +79,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
+    let mut curtains = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -91,6 +93,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
             None => {}
         }
     }
@@ -128,6 +131,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.

@@ -4,9 +4,12 @@
 //! written together under one cache folder, in the layout the references resolve in
 //! (`library/objects/<name>/object.ifcx`), and the stick is loaded from there.
 
-use crate::convert::MM;
-use crate::walls::{WallError, cached, failed, fingerprint};
-use curva_kernel::Point;
+use crate::convert::{self, MM, Report};
+use crate::walls::{Detail, WallError, cached, failed, fingerprint};
+use curva_document::blocks::PLACED_AS_IS;
+use curva_document::opo::{OpoObject, PATH, Rebuilt};
+use curva_document::{Document, Shape};
+use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -14,6 +17,19 @@ use std::sync::{Mutex, OnceLock};
 
 /// The stick curtain wall's object id, as its folder is named.
 pub const STICK: &str = "curtain-wall-stick";
+
+/// The type a curtain wall has in the document: the stick, built from its line and settings.
+pub const CURTAIN_TYPE: &str = "IfcCurtainWall";
+
+/// The setting that keeps the wall's height, in millimetres. OPO ignores it, as it ignores the
+/// other keys Curva keeps with an object.
+pub const HEIGHT: &str = "height";
+
+/// The setting that keeps the wall's alignment on the drawn line: `Left`, `Centre` or `Right`.
+pub const ALIGNMENT: &str = "alignment";
+
+/// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
+pub const DEFAULT_HEIGHT: f64 = 2700.0;
 
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
@@ -93,6 +109,98 @@ pub fn line(
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
 }
+
+/// The settings of a curtain wall: the glass plane and its offset as OPO gives them, and the
+/// height and alignment Curva keeps. The wall lies on the drawn line as `alignment` says: `Left`
+/// puts the drawn line on the outer face, `Right` on the inner face, `Centre` in the middle.
+/// `offset_mm` moves the glass from the drawn line.
+pub fn settings(alignment: &str, offset_mm: f64, height_mm: f64) -> Map<String, Value> {
+    let plane = match alignment {
+        "Left" => "outer",
+        "Right" => "inner",
+        _ => "centre",
+    };
+    let mut values = Map::new();
+    values.insert("glass_plane".to_owned(), json!(plane));
+    values.insert("glass_plane_offset".to_owned(), json!(offset_mm / MM));
+    values.insert(HEIGHT.to_owned(), json!(height_mm));
+    values.insert(ALIGNMENT.to_owned(), json!(alignment));
+    values
+}
+
+/// The solids of the curtain wall on the line from `start` to `end`, at `start`'s height, in the
+/// model's frame. `unit` is the model's unit in millimetres, and the height comes from `values`.
+///
+/// # Errors
+///
+/// As [`line`], and when a solid cannot be made.
+pub fn solids(
+    start: Point,
+    end: Point,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    let height_mm = values
+        .get(HEIGHT)
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_HEIGHT);
+    let evaluated = line(start, end, height_mm / unit, values, unit)?;
+    let mut to_model = [[0.0; 4]; 4];
+    for (i, row) in to_model.iter_mut().enumerate().take(3) {
+        row[i] = 1.0 / unit;
+    }
+    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
+        if let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? {
+            solids.push(body.transformed(to_model).map_err(failed)?);
+        }
+    }
+    Ok(solids)
+}
+
+/// Rebuilds each curtain wall of `ids`, adding its copy to `out`, or its id and the reason to
+/// `failed`.
+pub(crate) fn rebuild_each(
+    doc: &Document,
+    ids: &[u64],
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    for &id in ids {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match rebuild(id, object, unit) {
+            Ok(made) => out.push(made),
+            Err(error) => failed.push((vec![id], error.to_string())),
+        }
+    }
+}
+
+/// A curtain wall's copy, as the document keeps it, from its line and settings.
+fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+    let line = object
+        .inputs
+        .get(PATH)
+        .filter(|line| line.len() == 2)
+        .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
+    let shapes = solids(line[0], line[1], &object.values, unit)?
+        .into_iter()
+        .map(Shape::Body)
+        .collect();
+    Ok(Rebuilt {
+        object: id,
+        key: format!("curtain wall {id}"),
+        shapes: Some(shapes),
+        placement: Some(PLACED_AS_IS),
+        opo_type: None,
+        plan: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
