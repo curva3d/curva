@@ -243,8 +243,12 @@ struct Curva {
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
     bar: TopBar,
-    /// What the viewports draw, kept between frames.
+    /// What the viewports draw, kept between frames: the active pane's scene.
     drawing: ViewportCache,
+    /// The scene the fields above hold, by what it was drawn for.
+    current_scene: viewports::SceneId,
+    /// The other panes' scenes, each kept while a pane shows it (see `viewports::Scene`).
+    scenes: std::collections::HashMap<viewports::SceneId, viewports::Scene>,
 }
 
 impl Curva {
@@ -326,6 +330,11 @@ impl Curva {
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             drawing: ViewportCache::default(),
+            current_scene: (
+                curva_viewport::scene_numbers::SceneKey::new(None, Vec::new(), [0.0; 3]),
+                false,
+            ),
+            scenes: std::collections::HashMap::new(),
         }
     }
 }

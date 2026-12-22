@@ -549,7 +549,9 @@ pub(crate) fn lines_of(
     numbers: Option<&std::collections::HashMap<u64, u32>>,
     (apart, origin): (bool, Point),
 ) -> Vec<Vertex> {
-    lines_where(outlines, selected, shaded, numbers, (apart, origin), |_| true)
+    lines_where(outlines, selected, shaded, numbers, (apart, origin), |_| {
+        true
+    })
 }
 
 /// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
@@ -599,9 +601,24 @@ pub(crate) fn object_prints(outlines: &Outlines) -> Vec<(u64, u64)> {
                 .get(index)
                 .map(|dashes| (dashes.as_ptr() as usize, dashes.len()))
                 .hash(&mut hasher);
-            outlines.locked.get(index).copied().unwrap_or(false).hash(&mut hasher);
-            outlines.seams.get(index).copied().unwrap_or(false).hash(&mut hasher);
-            outlines.on_faces.get(index).copied().unwrap_or(false).hash(&mut hasher);
+            outlines
+                .locked
+                .get(index)
+                .copied()
+                .unwrap_or(false)
+                .hash(&mut hasher);
+            outlines
+                .seams
+                .get(index)
+                .copied()
+                .unwrap_or(false)
+                .hash(&mut hasher);
+            outlines
+                .on_faces
+                .get(index)
+                .copied()
+                .unwrap_or(false)
+                .hash(&mut hasher);
             outlines
                 .line_kinds
                 .get(index)
@@ -622,14 +639,9 @@ pub(crate) fn chunk_lines(
     origin: Point,
     chunk: u32,
 ) -> Vec<Vertex> {
-    lines_where(
-        outlines,
-        &[],
-        shaded,
-        Some(numbers),
-        (true, origin),
-        |id| numbers.get(&id).is_some_and(|&n| chunk_of(n) == chunk),
-    )
+    lines_where(outlines, &[], shaded, Some(numbers), (true, origin), |id| {
+        numbers.get(&id).is_some_and(|&n| chunk_of(n) == chunk)
+    })
 }
 
 /// As [`lines_of`], for the objects `keep` accepts only; the others draw nothing.

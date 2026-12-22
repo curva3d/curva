@@ -15,7 +15,6 @@ mod gumball;
 mod index;
 mod line_table;
 mod lines;
-pub mod scene_numbers;
 mod mesh_wires;
 mod meshes;
 mod outline;
@@ -26,6 +25,7 @@ mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
+pub mod scene_numbers;
 #[cfg(test)]
 mod shared_device;
 mod simplify;

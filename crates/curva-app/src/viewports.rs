@@ -2,6 +2,22 @@
 
 use crate::*;
 
+/// What a pane's model drawing is made of. Panes that show the same view with the same hidden
+/// layers share one scene, and the plain model is shared by every pane that shows it. The active
+/// pane's scene sits in the fields of [`Curva`] that picking and snapping read; the others wait
+/// in `Curva::scenes` until their pane is drawn.
+#[derive(Default)]
+pub(crate) struct Scene {
+    pub(crate) outlines: Outlines,
+    pub(crate) lines: Arc<Vec<curva_viewport::Vertex>>,
+    pub(crate) drawing: ViewportCache,
+    pub(crate) drawn: Option<(State, Vec<u64>, bool)>,
+}
+
+/// What a scene is drawn for: the view it shows, its hidden layers, and whether the hidden objects
+/// are drawn alone. The origin is not part of it; each scene keeps the origin it was drawn from.
+pub(crate) type SceneId = (curva_viewport::scene_numbers::SceneKey, bool);
+
 /// What the viewports draw, kept between frames.
 #[derive(Default)]
 pub(crate) struct ViewportCache {
@@ -285,7 +301,13 @@ impl Curva {
             // Text fields read the file and the time as well as the model.
             self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
             let ink = self.standard_ink();
-            let seen = self.state_to_draw().into_owned();
+            let mut seen = self.state_to_draw().into_owned();
+            // The shown view's hidden layers are out of sight in its own pane only.
+            for layer in &mut seen.layers {
+                if self.current_scene.0.hidden_layers.contains(&layer.id) {
+                    layer.visible = false;
+                }
+            }
             self.outlines = if hidden_only {
                 // A cache of their own, so the model's meshes are still held when the step ends:
                 // the model's cache drops every object missing from the state it is given.
@@ -294,14 +316,14 @@ impl Curva {
                 Outlines::of_space_in_view(
                     &only_hidden(&self.doc, &seen),
                     self.doc.space(),
-                    self.doc.active_view(),
+                    self.current_scene.0.shown,
                     &mut meshes,
                 )
             } else {
                 Outlines::of_space_in_view(
                     &seen,
                     self.doc.space(),
-                    self.doc.active_view(),
+                    self.current_scene.0.shown,
                     &mut self.drawing.meshes,
                 )
             }
@@ -555,6 +577,47 @@ impl Curva {
         }
     }
 
+    /// The scene a pane draws: the view it shows with that view's hidden layers, and whether the
+    /// hidden objects are drawn alone (the same for every pane).
+    pub(crate) fn scene_id_of(&self, pane: usize) -> SceneId {
+        let view = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name));
+        let shown = view.map(|saved| saved.id);
+        let hidden = view
+            .and_then(|saved| saved.hidden_layers.clone())
+            .unwrap_or_default();
+        let hidden_only = self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.hidden_only);
+        (
+            curva_viewport::scene_numbers::SceneKey::new(shown, hidden, [0.0; 3]),
+            hidden_only,
+        )
+    }
+
+    /// Makes `id` the scene the fields hold, keeping the one they held in `scenes`.
+    pub(crate) fn use_scene(&mut self, id: SceneId) {
+        if self.current_scene == id {
+            return;
+        }
+        let held = Scene {
+            outlines: std::mem::take(&mut self.outlines),
+            lines: std::mem::replace(&mut self.scene, Arc::new(Vec::new())),
+            drawing: std::mem::take(&mut self.drawing),
+            drawn: self.drawn.take(),
+        };
+        let next = self.scenes.remove(&id).unwrap_or_default();
+        self.outlines = next.outlines;
+        self.scene = next.lines;
+        self.drawing = next.drawing;
+        self.drawn = next.drawn;
+        let previous = std::mem::replace(&mut self.current_scene, id);
+        self.scenes.insert(previous, held);
+    }
+
     /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden
     /// draws every line in black ink, from the same lines, seams left out); ghosted and
     /// wireframe views keep the light wireframe edges.
@@ -572,6 +635,8 @@ impl Curva {
     pub(crate) fn viewports(&mut self, ui: &mut egui::Ui, area: egui::Rect, reach: egui::Rect) {
         self.drop_stale_picks();
         let shown = self.lay_out_panes(ui, area, reach);
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
         self.refresh_scene();
         let hovered = shown
             .iter()
@@ -605,6 +670,10 @@ impl Curva {
                 self.paint_still_sheet(ui, *pane, *rect);
                 continue;
             }
+            // This pane's own scene: its view and hidden layers, drawn again only if it changed.
+            let id = self.scene_id_of(*pane);
+            self.use_scene(id);
+            self.refresh_scene();
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
             let painter = ui.painter().with_clip_rect(rect.intersect(area));
             painter.add(egui_wgpu_callback(*rect, drawing));
@@ -613,6 +682,15 @@ impl Curva {
                 self.mark_inside(ui, area, *rect);
             }
         }
+        // Picking and snapping read the active pane's scene, so it is held again once every pane
+        // is drawn; scenes no pane shows any more are let go.
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
+        let live: Vec<SceneId> = shown
+            .iter()
+            .map(|(pane, _, _)| self.scene_id_of(*pane))
+            .collect();
+        self.scenes.retain(|id, _| live.contains(id));
     }
 
     /// Picked edges and faces stay picked, as Ctrl+Shift picks them for the gumball and the

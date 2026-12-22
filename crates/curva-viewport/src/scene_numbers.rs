@@ -189,7 +189,8 @@ impl<T> SceneChunks<T> {
         let mut drawn = Vec::new();
         for chunk in dirty {
             if live.contains(&chunk) {
-                self.chunks.insert(chunk, std::sync::Arc::new(draw(&map, chunk)));
+                self.chunks
+                    .insert(chunk, std::sync::Arc::new(draw(&map, chunk)));
                 drawn.push(chunk);
             }
         }
