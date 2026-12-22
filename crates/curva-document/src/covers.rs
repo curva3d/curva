@@ -166,6 +166,31 @@ impl Document {
             Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(updated);
         }
     }
+
+    /// After copies are made: a copied column whose slab was copied with it takes the copy of the
+    /// slab. A column whose slab was not copied keeps its link to that same slab.
+    pub(crate) fn remap_covers(&mut self, old: &[u64], new: &[u64]) {
+        for &id in new {
+            let Some(index) = self.state.objects.iter().position(|o| o.id == id) else {
+                continue;
+            };
+            let Shape::Opo(column) = &self.state.objects[index].shape else {
+                continue;
+            };
+            let Some(cover) = column.cover else {
+                continue;
+            };
+            let Some(at) = old.iter().position(|&o| o == cover.slab) else {
+                continue;
+            };
+            let mut updated = column.clone();
+            updated.cover = Some(Cover {
+                slab: new[at],
+                ..cover
+            });
+            Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(updated);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -382,5 +407,39 @@ mod tests {
             Some(plate)
         );
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_column_copied_with_its_slab_follows_the_copy_of_the_slab() {
+        let mut doc = Document::default();
+        let col = column(&mut doc, 0.0);
+        let plate = slab(&mut doc, square(1000.0));
+        assert!(doc.link_column_cover(col, plate, 0.0));
+        doc.refresh_history();
+        let copies = doc.copy(&[col, plate], [5000.0, 0.0, 0.0]);
+        let (new_col, new_plate) = (copies[0], copies[1]);
+        doc.refresh_history();
+        let linked = doc
+            .opo_object(new_col)
+            .and_then(|o| o.cover)
+            .map(|c| c.slab);
+        assert_eq!(linked, Some(new_plate));
+        assert!((covered_area(&doc, new_col) - 0.09).abs() < 1e-9);
+        // The original keeps its own link to the original slab.
+        let original = doc.opo_object(col).and_then(|o| o.cover).map(|c| c.slab);
+        assert_eq!(original, Some(plate));
+    }
+
+    #[test]
+    fn a_column_copied_alone_keeps_its_own_link_to_the_same_slab() {
+        let mut doc = Document::default();
+        let col = column(&mut doc, 0.0);
+        let plate = slab(&mut doc, square(1000.0));
+        assert!(doc.link_column_cover(col, plate, 0.0));
+        doc.refresh_history();
+        let copy = doc.copy(&[col], [5000.0, 0.0, 0.0])[0];
+        doc.refresh_history();
+        let linked = doc.opo_object(copy).and_then(|o| o.cover).map(|c| c.slab);
+        assert_eq!(linked, Some(plate));
     }
 }

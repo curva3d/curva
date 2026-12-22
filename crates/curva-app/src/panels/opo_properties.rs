@@ -4,12 +4,13 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::members::COLUMN_TYPE;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::{SLAB_TYPE, read_style};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{BOUNDARY, OpoObject};
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -127,6 +128,9 @@ impl Curva {
                 continue;
             }
             self.opo_setting(ui, id, opo, &parameter);
+        }
+        if opo.opo_type == COLUMN_TYPE {
+            self.column_cover(ui, id, opo);
         }
         if is_opening(&opo.opo_type) && opo.host.is_some() {
             let of = if opo.opo_type == WINDOW_TYPE {
@@ -405,6 +409,77 @@ impl Curva {
             }
         });
         changed.then_some(Value::Array(layers))
+    }
+
+    /// A column's cover: the slab that covers its top, how far the cut goes past the section, and a
+    /// way to remove the link. The slab is kept as a link, so the top follows it.
+    fn column_cover(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let none = self.text.render(&Message::new("ui.column.cover_none"));
+        let heading = self.text.render(&Message::new("ui.column.covered_by"));
+        ui_kit::section(ui, heading);
+        let slabs: Vec<(u64, String)> = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                self.doc
+                    .opo_object(o.id)
+                    .is_some_and(|x| x.inputs.contains_key(BOUNDARY))
+            })
+            .map(|o| {
+                let name = if o.name.is_empty() {
+                    format!("#{}", o.id)
+                } else {
+                    o.name.clone()
+                };
+                (o.id, name)
+            })
+            .collect();
+        let was = opo.cover.map(|c| c.slab);
+        let mut chosen = was;
+        let shown = slabs
+            .iter()
+            .find(|(slab, _)| Some(*slab) == was)
+            .map_or_else(|| none.clone(), |(_, name)| name.clone());
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.column.slab")));
+            ui_kit::dropdown(ui, ("column-slab", id), shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, None, &none);
+                for (slab, name) in &slabs {
+                    ui_kit::pick(ui, &mut chosen, Some(*slab), name);
+                }
+            });
+        });
+        if chosen != was {
+            match chosen {
+                None => self.doc.edit_opo(id, |column| column.cover = None),
+                Some(slab) => {
+                    let extension = opo.cover.map_or(0.0, |c| c.extension);
+                    self.doc.link_column_cover(id, slab, extension);
+                }
+            }
+            return;
+        }
+        let Some(cover) = opo.cover else {
+            return;
+        };
+        let label = self.text.render(&Message::new("ui.column.extension"));
+        let key = egui::Id::new(("column-cover-extension", id));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            if let Some(metres) = committed_number(ui, key, cover.extension, 0.0..=2.0, 0.01) {
+                self.doc.edit_opo(id, |column| {
+                    if let Some(cover) = column.cover.as_mut() {
+                        cover.extension = metres;
+                    }
+                });
+            }
+        });
+        let unlink = self.text.render(&Message::new("ui.column.unlink"));
+        if ui.button(unlink).clicked() {
+            self.doc.edit_opo(id, |column| column.cover = None);
+        }
     }
 
     /// A door's hinge side and swing side, as Curva keeps them until OPO does (spec decision 4).

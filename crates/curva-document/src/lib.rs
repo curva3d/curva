@@ -525,33 +525,39 @@ impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (object.id, object.shape.mapped(change), object.layer))
             .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.add_copies(copies)
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, object.shape.translated(by), object.layer))
             .collect();
-        copies
+        self.add_copies(copies)
+    }
+
+    /// Adds copies, each of an object's id, shape and layer; a copied column keeps its link to a
+    /// slab that was copied with it, to the copy of the slab.
+    fn add_copies(&mut self, copies: Vec<(u64, Shape, u64)>) -> Vec<u64> {
+        let old: Vec<u64> = copies.iter().map(|(id, _, _)| *id).collect();
+        let new: Vec<u64> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.remap_covers(&old, &new);
+        new
     }
 
     /// The selected ids, in order.

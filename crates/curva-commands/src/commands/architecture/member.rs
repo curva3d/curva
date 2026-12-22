@@ -4,15 +4,20 @@
 //! `Justification` (where the section sits on the line) and `Roll`.
 
 use crate::Message;
+use crate::recipe::Value;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH, StyleRef};
+use curva_document::opo::{BOUNDARY, Cover, OpoObject, PATH, StyleRef};
 use curva_document::{ObjectSize, ObjectStyle};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
+/// Whether the column's top is covered by a slab: the slab is picked after the point.
+const COVERED: &str = "Covered";
+/// How far the cut goes past the column's section, in the model's unit.
+const EXTENSION: &str = "Extension";
 const WIDTH: &str = "Width";
 const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
@@ -66,6 +71,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
+    OptionDef::toggle(COVERED, false),
+    OptionDef::distance(EXTENSION, 0.0, true),
     OptionDef::undo(),
 ];
 
@@ -209,6 +216,34 @@ fn clicks(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(|v| v.point()).collect()
 }
 
+/// The slab that covers a column's top, when `Covered` is on and a slab was picked: its link, with
+/// the extension in metres. Nothing is linked to a slab that is not one.
+fn cover_of(cx: &Context<'_>) -> Result<Option<Cover>, Message> {
+    if !cx.toggle(COVERED) {
+        return Ok(None);
+    }
+    let Some(Value::Objects(ids)) = cx.values.get(1) else {
+        return Ok(None);
+    };
+    let Some(&slab) = ids.first() else {
+        return Ok(None);
+    };
+    let is_slab = cx
+        .doc
+        .opo_object(slab)
+        .is_some_and(|o| o.inputs.contains_key(BOUNDARY));
+    if !is_slab {
+        return Err(Message::new("error.column.notslab"));
+    }
+    // The model's unit to metres: the extension is kept in metres, as OPO keeps lengths.
+    let unit = cx.doc.state().unit.millimetres() / 1000.0;
+    Ok(Some(Cover {
+        slab,
+        extension: (cx.number(EXTENSION) * unit).max(0.0),
+        from: 0,
+    }))
+}
+
 impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
@@ -217,7 +252,7 @@ impl Recipe for Column {
         choices(cx, "column", option)
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
@@ -229,8 +264,16 @@ impl Recipe for Column {
             ROLL,
             STYLE,
             SIZE,
+            COVERED,
+            EXTENSION,
+            "Undo",
         ];
-        vec![StepDef::point("prompt.column.start").offering(&offered)]
+        let mut steps = vec![StepDef::point("prompt.column.start").offering(&offered)];
+        if cx.toggle(COVERED) {
+            // With `Covered` on, the slab that covers the top is picked after the point.
+            steps.push(StepDef::objects("prompt.column.cover").one());
+        }
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -279,6 +322,7 @@ impl Recipe for Column {
             });
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
+        column.cover = cover_of(cx)?;
         column.values = values;
         column.style = style_ref(cx, "column");
         column.level = level.map(|l| OnLevel {
@@ -365,6 +409,9 @@ impl Recipe for Beam {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
+    use curva_architecture::slabs::SLAB_TYPE;
+    use curva_document::opo::BOUNDARY;
     use curva_document::opo::OpoObject;
     use curva_document::{Document, ObjectSize, ObjectStyle};
 
@@ -501,5 +548,55 @@ mod tests {
         assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
         assert_eq!(columns[0].values["material"], "steel");
         assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
+    }
+
+    /// A slab over a square of `half` millimetres each way from the origin.
+    fn slab(doc: &mut Document, half: f64) -> u64 {
+        let outline: Vec<Point> = vec![
+            [-half, -half, 0.0],
+            [half, -half, 0.0],
+            [half, half, 0.0],
+            [-half, half, 0.0],
+        ];
+        doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline))
+    }
+
+    #[test]
+    fn a_column_covered_by_a_picked_slab_is_linked_to_it_and_its_top_is_worked_out() {
+        let mut doc = Document::default();
+        let plate = slab(&mut doc, 1000.0);
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "0,0"]);
+        let columns = members(&doc, COLUMN_TYPE);
+        assert_eq!(columns.len(), 1);
+        assert_eq!(columns[0].cover.map(|c| c.slab), Some(plate));
+        assert!(columns[0].values.contains_key("covered"));
+    }
+
+    #[test]
+    fn a_column_covered_by_something_that_is_not_a_slab_is_not_made() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "0,0"]);
+        let column = members(&doc, COLUMN_TYPE)[0].clone();
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| doc.opo_object(o.id) == Some(&column))
+            .map(|o| o.id)
+            .expect("the column exists");
+        doc.select(&[id]);
+        run(&mut doc, &["column", "covered", "0,3000"]);
+        assert_eq!(members(&doc, COLUMN_TYPE).len(), 1);
+    }
+
+    #[test]
+    fn the_extension_is_kept_in_metres() {
+        let mut doc = Document::default();
+        let plate = slab(&mut doc, 1000.0);
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "extension", "50", "0,0"]);
+        let cover = members(&doc, COLUMN_TYPE)[0].cover.expect("covered");
+        assert!((cover.extension - 0.05).abs() < 1e-9);
     }
 }
