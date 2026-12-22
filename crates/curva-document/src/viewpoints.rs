@@ -123,6 +123,38 @@ impl Document {
         made
     }
 
+    /// Makes a saved view that looks from a level's plan cut: a plan from above at the level's
+    /// height, in the Plans folder, named "<level> plan" (numbered when taken), linked to that
+    /// viewpoint. Returns its id, or `None` when the level is not there.
+    pub fn make_view_from_level(&mut self, level: u64) -> Option<u64> {
+        let found = self.state.levels.get(level)?;
+        let name = self.free_view_name(&format!("{} plan", found.name));
+        let elevation = found.elevation;
+        self.save_view(SavedView {
+            id: 0,
+            look: None,
+            display: None,
+            name: name.clone(),
+            kind: "Top".to_owned(),
+            target: [0.0, 0.0, elevation],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: Some("Plans".to_owned()),
+            scale: Some(crate::free_space::USUAL_SCALE),
+        });
+        let id = self.saved_view(&name)?.id;
+        self.set_viewpoint(id, Some(Viewpoint::Level(level)));
+        Some(id)
+    }
+
     /// A rectangle on a sheet, inside its margins, for a detail's frame.
     fn default_frame(&mut self, sheet: u64) -> Option<u64> {
         let [width, height] = self.state.layouts.iter().find(|l| l.id == sheet)?.size;
@@ -278,5 +310,28 @@ mod tests {
             "First"
         );
         assert_eq!(doc.sheets_using_view(g), vec![sheets[1]]);
+    }
+}
+
+#[cfg(test)]
+mod plan_cut_view_tests {
+    use super::*;
+
+    #[test]
+    fn a_plan_cut_makes_a_view_at_its_level_linked_to_it() {
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("Level 1", 3000.0).unwrap();
+        let made = doc.make_view_from_level(first).unwrap();
+        let view = doc.saved_view("Level 1 plan").unwrap().clone();
+        assert_eq!(view.id, made);
+        assert_eq!(view.target[2], 3000.0);
+        assert_eq!(view.folder.as_deref(), Some("Plans"));
+        assert_eq!(doc.viewpoint_of(made), Some(&Viewpoint::Level(first)));
+        // A second one takes a free name, and a level that is not there makes none.
+        let again = doc.make_view_from_level(first).unwrap();
+        assert_ne!(again, made);
+        assert!(doc.saved_view("Level 1 plan 2").is_some());
+        assert!(doc.make_view_from_level(999).is_none());
     }
 }

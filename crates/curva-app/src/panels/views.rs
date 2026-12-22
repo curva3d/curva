@@ -54,6 +54,39 @@ impl Curva {
             }
         }
         self.clone_controls(ui);
+        self.viewpoints_controls(ui);
+    }
+
+    /// The model's plan cuts, one row each, with Make a view (spec `layouts-and-views-panels.md`
+    /// §2.2, Viewpoints): the view made from a cut looks from that level's plan, in the Plans
+    /// folder, and stays linked to it.
+    fn viewpoints_controls(&mut self, ui: &mut egui::Ui) {
+        let levels: Vec<(u64, String)> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| (level.id, level.name.clone()))
+            .collect();
+        if levels.is_empty() {
+            return;
+        }
+        let heading = self.text.render(&Message::new("ui.views.viewpoints"));
+        let make = self.text.render(&Message::new("ui.views.make_view"));
+        ui.separator();
+        ui.strong(heading);
+        for (level, name) in levels {
+            ui.horizontal(|ui| {
+                ui.label(format!("{name} plan"));
+                if ui.button(make.as_str()).clicked() {
+                    let before = self.doc.state().clone();
+                    if self.doc.make_view_from_level(level).is_some() {
+                        self.doc.record_change(before);
+                    }
+                }
+            });
+        }
     }
 
     /// The search box, the grouping control, and the buttons that make a view or a folder.
