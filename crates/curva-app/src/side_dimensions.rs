@@ -185,22 +185,33 @@ pub(crate) fn side_marks(
         if !dimension_layout::shows_handles(a.distance(b)) {
             continue;
         }
-        let away = (a.to_vec2() + b.to_vec2()) / 2.0 - centre;
-        let len = away.length();
-        if len <= f32::EPSILON {
-            continue;
+        // The side's direction as it is drawn, at right angles to it, turned away from the slab's
+        // middle on screen.
+        let along = (b - a).normalized();
+        let mut normal = egui::vec2(-along.y, along.x);
+        let mid = (a.to_vec2() + b.to_vec2()) / 2.0;
+        if normal.dot(mid - centre) < 0.0 {
+            normal = -normal;
         }
-        let normal = away / len;
-        let outer = faces
-            .iter()
+        // Only this side's own points count: its two corners, on the base and on the top face.
+        let (top_a, top_b) = (
+            screen([ring[side][0], ring[side][1], ring[side][2] + thickness]),
+            screen([
+                ring[(side + 1) % n][0],
+                ring[(side + 1) % n][1],
+                ring[(side + 1) % n][2] + thickness,
+            ]),
+        );
+        let outer = [Some(a), Some(b), top_a, top_b]
+            .into_iter()
+            .flatten()
             .map(|q| q.to_vec2().dot(normal))
             .fold(f32::MIN, f32::max);
         let near = a.to_vec2().dot(normal).min(b.to_vec2().dot(normal));
         let offset = outer + dimension_layout::OFFSET - near;
         let (pa, pb) = (a + normal * offset, b + normal * offset);
         let reach = normal * (offset + 2.0);
-        let dir = (b - a).normalized();
-        let tick = (dir + normal).normalized() * dimension_layout::TICK;
+        let tick = (along + normal).normalized() * dimension_layout::TICK;
         candidates.push(SideMark {
             side,
             value: side_length_mm(ring, side),
@@ -349,107 +360,7 @@ mod tests {
     use super::*;
     use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::opo::OpoObject;
-
-    fn slab(doc: &mut Document, ring: Vec<Point>) -> u64 {
-        doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, ring))
-    }
-
-    fn ring_of(doc: &Document, id: u64) -> Vec<Point> {
-        doc.opo_object(id).expect("a slab").inputs[BOUNDARY].clone()
-    }
-
-    fn near(a: Point, b: Point) -> bool {
-        (0..2).all(|i| (a[i] - b[i]).abs() < 1e-6)
-    }
-
-    /// A 6 m by 4 m rectangle, its corners in order.
-    fn rectangle() -> Vec<Point> {
-        vec![
-            [0.0, 0.0, 0.0],
-            [6000.0, 0.0, 0.0],
-            [6000.0, 4000.0, 0.0],
-            [0.0, 4000.0, 0.0],
-        ]
-    }
-
-    #[test]
-    fn a_rectangle_side_typed_longer_stays_square() {
-        let mut doc = Document::default();
-        let id = slab(&mut doc, rectangle());
-        assert!(set_side_length(&mut doc, id, 0, 8000.0));
-        let ring = ring_of(&doc, id);
-        assert!(near(ring[1], [8000.0, 0.0, 0.0]));
-        assert!(
-            near(ring[2], [8000.0, 4000.0, 0.0]),
-            "the next corner moves with it"
-        );
-        assert!(near(ring[3], [0.0, 4000.0, 0.0]), "the far corner stays");
-        doc.undo();
-        assert!(
-            near(ring_of(&doc, id)[1], [6000.0, 0.0, 0.0]),
-            "undo is one step"
-        );
-    }
-
-    #[test]
-    fn an_l_shape_keeps_its_directions() {
-        let mut doc = Document::default();
-        let l = vec![
-            [0.0, 0.0, 0.0],
-            [6000.0, 0.0, 0.0],
-            [6000.0, 2000.0, 0.0],
-            [3000.0, 2000.0, 0.0],
-            [3000.0, 4000.0, 0.0],
-            [0.0, 4000.0, 0.0],
-        ];
-        let id = slab(&mut doc, l);
-        assert!(set_side_length(&mut doc, id, 0, 8000.0));
-        let ring = ring_of(&doc, id);
-        assert!(near(ring[1], [8000.0, 0.0, 0.0]));
-        assert!(
-            near(ring[2], [8000.0, 2000.0, 0.0]),
-            "B to C stays vertical"
-        );
-        assert!(
-            near(ring[3], [3000.0, 2000.0, 0.0]),
-            "C to D stays horizontal"
-        );
-    }
-
-    #[test]
-    fn a_change_that_is_degenerate_or_crosses_changes_nothing() {
-        let mut doc = Document::default();
-        // B to C and C to D are collinear, so C cannot slide off their line.
-        let id = slab(
-            &mut doc,
-            vec![
-                [0.0, 0.0, 0.0],
-                [4000.0, 0.0, 0.0],
-                [4000.0, 3000.0, 0.0],
-                [4000.0, 6000.0, 0.0],
-                [0.0, 6000.0, 0.0],
-            ],
-        );
-        let before = ring_of(&doc, id);
-        assert!(!set_side_length(&mut doc, id, 0, 5000.0));
-        assert_eq!(ring_of(&doc, id), before);
-        assert!(!set_side_length(&mut doc, id, 0, 0.0));
-        assert!(!set_side_length(&mut doc, id, 0, f64::NAN));
-        assert!(!set_side_length(&mut doc, id, 9, 1000.0), "no such side");
-    }
-
-    #[test]
-    fn a_side_length_is_read_from_its_corners() {
-        let ring = rectangle();
-        assert!((side_length_mm(&ring, 0) - 6000.0).abs() < 1e-6);
-        assert!((side_length_mm(&ring, 1) - 4000.0).abs() < 1e-6);
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use curva_architecture::slabs::SLAB_TYPE;
-    use curva_document::opo::OpoObject;
+    use serde_json::json;
 
     fn slab(doc: &mut Document, ring: Vec<Point>) -> u64 {
         doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, ring))
@@ -627,5 +538,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_line_sits_24_to_60_px_from_its_side_for_a_200_mm_slab() {
+        let ring = rectangle();
+        for yaw in [0.0, 90.0, 180.0, 270.0] {
+            for pitch in [30.0, 90.0] {
+                let screen = view(yaw, pitch);
+                for mark in side_marks(&ring, 200.0, &screen) {
+                    let a = screen(ring[mark.side]).expect("a corner");
+                    let gap = (mark.marks.line[0] - a).dot(mark.normal);
+                    assert!(
+                        (24.0 - 0.01..=60.0).contains(&gap),
+                        "yaw {yaw}, pitch {pitch}, side {}: {gap} px",
+                        mark.side
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_slab_thickness_is_read_from_its_stored_value() {
+        let slab = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
+        assert!((thickness_mm(&slab) - 200.0).abs() < 1e-9);
     }
 }
