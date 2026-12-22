@@ -7,6 +7,7 @@
 //! plane goes out as its drawing alone. Leaders go out as LEADER entities with their note as
 //! text. Coming in, each kind becomes Curva's own dimension or leader from its points.
 
+use crate::ocs::object_axes;
 use crate::{P, cross, dot, p3, unit, v3};
 use acadrust::entities::dimension::{
     Dimension, DimensionAligned, DimensionAngular2Ln, DimensionArc, DimensionDiameter,
@@ -141,12 +142,14 @@ pub(crate) fn base_of(d: &mut Dimension) -> &mut acadrust::entities::dimension::
 
 /// A linear dimension as DXF's: aligned, or linear at the angle it measures along, with the
 /// point where its dimension line meets the second extension line. Only in the world's XY plane.
+/// A linear or aligned dimension in its own plane, whatever plane it lies in: the plane's normal
+/// goes into the entity, and its angle is measured in the plane's object coordinates (a dimension
+/// drawn on a vertical face is not lost to plain lines and text, #1148).
 fn linear_out(d: &Linear) -> Option<Dimension> {
-    if !flat(d.x, d.y) {
-        return None;
-    }
+    let normal = unit(cross(d.x, d.y))?;
+    let (ax, ay) = object_axes(normal);
     let along = d.direction();
-    let across = cross([0.0, 0.0, 1.0], along);
+    let across = cross(normal, along);
     let offset = dot(std::array::from_fn(|k| d.line[k] - d.second[k]), across);
     let on_line: P = std::array::from_fn(|k| d.second[k] + across[k] * offset);
     let measured = d.value();
@@ -157,15 +160,17 @@ fn linear_out(d: &Linear) -> Option<Dimension> {
             x.base.definition_point = v3(on_line);
             x.base.actual_measurement = measured;
             x.base.user_text = typed(&d.text);
+            x.base.normal = v3(normal);
             Dimension::Aligned(x)
         }
         _ => {
-            let angle = along[1].atan2(along[0]);
+            let angle = dot(along, ay).atan2(dot(along, ax));
             let mut x = DimensionLinear::rotated(v3(d.first), v3(d.second), angle);
             x.definition_point = v3(on_line);
             x.base.definition_point = v3(on_line);
             x.base.actual_measurement = measured;
             x.base.user_text = typed(&d.text);
+            x.base.normal = v3(normal);
             Dimension::Linear(x)
         }
     })
@@ -224,29 +229,41 @@ fn typed_in(base: &acadrust::entities::dimension::DimensionBase) -> Option<Strin
 }
 
 /// A DIMENSION entity as Curva's dimension, on the world's XY plane: every kind DXF has.
+/// The object axes of a dimension's plane, from its normal (the world XY plane when it has none).
+fn plane_in(base: &acadrust::entities::dimension::DimensionBase) -> (P, P) {
+    let normal = unit(p3(&base.normal)).unwrap_or([0.0, 0.0, 1.0]);
+    object_axes(normal)
+}
+
 pub(crate) fn dimension_in(d: &Dimension) -> Annotation {
     let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     match d {
-        Dimension::Aligned(a) => Annotation::Dimension(Linear {
-            kind: DimensionKind::Aligned,
-            first: p3(&a.first_point),
-            second: p3(&a.second_point),
-            line: p3(&a.definition_point),
-            x,
-            y,
-            style: 0,
-            text: typed_in(&a.base),
-        }),
-        Dimension::Linear(l) => Annotation::Dimension(Linear {
-            kind: DimensionKind::Rotated(l.rotation),
-            first: p3(&l.first_point),
-            second: p3(&l.second_point),
-            line: p3(&l.definition_point),
-            x,
-            y,
-            style: 0,
-            text: typed_in(&l.base),
-        }),
+        Dimension::Aligned(a) => {
+            let (x, y) = plane_in(&a.base);
+            Annotation::Dimension(Linear {
+                kind: DimensionKind::Aligned,
+                first: p3(&a.first_point),
+                second: p3(&a.second_point),
+                line: p3(&a.definition_point),
+                x,
+                y,
+                style: 0,
+                text: typed_in(&a.base),
+            })
+        }
+        Dimension::Linear(l) => {
+            let (x, y) = plane_in(&l.base);
+            Annotation::Dimension(Linear {
+                kind: DimensionKind::Rotated(l.rotation),
+                first: p3(&l.first_point),
+                second: p3(&l.second_point),
+                line: p3(&l.definition_point),
+                x,
+                y,
+                style: 0,
+                text: typed_in(&l.base),
+            })
+        }
         Dimension::Radius(r) => Annotation::Radial(RadialDimension {
             diameter: false,
             centre: p3(&r.angle_vertex),
@@ -423,6 +440,68 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_dimension_on_a_vertical_face_stays_a_dimension() {
+        // #1148: a dimension in the XZ plane (Rhino's vertical faces) must come back as a
+        // dimension, not as text and lines, in DXF and DWG.
+        use curva_document::annotation::AnnotationStyle;
+        use curva_document::annotation::Dimension as Linear;
+        let mut doc = Document::default();
+        let style = doc.add_annotation_style(AnnotationStyle {
+            id: 0,
+            name: "Plans".to_owned(),
+            font: Some("Arial".to_owned()),
+            text_height: 3.5,
+            imperial: false,
+            arrow_size: Some(2.0),
+            extension_offset: Some(1.0),
+            extension_extension: Some(1.5),
+            text_gap: Some(0.8),
+            linear_resolution: Some(1),
+        });
+        doc.add_annotation(Annotation::Dimension(Linear {
+            kind: DimensionKind::Rotated(0.0),
+            first: [0.0, 0.0, 0.0],
+            second: [0.0, 0.0, 4000.0],
+            line: [-800.0, 0.0, 2000.0],
+            x: [0.0, 0.0, 1.0],
+            y: [-1.0, 0.0, 0.0],
+            style,
+            text: None,
+        }));
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let mut back = Document::default();
+            import(&read(&bytes, format).unwrap(), &mut back);
+            let dims: Vec<Linear> = annotations(&back)
+                .into_iter()
+                .filter_map(|a| match a {
+                    Annotation::Dimension(d) => Some(d),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(dims.len(), 1, "{format:?}: still a dimension");
+            let d = &dims[0];
+            let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6);
+            assert!(near(d.first, [0.0, 0.0, 0.0]), "{format:?}: {:?}", d.first);
+            assert!(
+                near(d.second, [0.0, 0.0, 4000.0]),
+                "{format:?}: {:?}",
+                d.second
+            );
+            // The plane is the vertical one: its normal is along Y.
+            let n = [
+                d.x[1] * d.y[2] - d.x[2] * d.y[1],
+                d.x[2] * d.y[0] - d.x[0] * d.y[2],
+                d.x[0] * d.y[1] - d.x[1] * d.y[0],
+            ];
+            assert!(
+                n[1].abs() > 0.999 && n[0].abs() < 1e-6,
+                "{format:?}: normal {n:?}"
+            );
+        }
     }
 
     #[test]
