@@ -859,4 +859,41 @@ mod tests {
             }
         }
     }
+
+    /// A loop in the xz plane (a plane through the z axis).
+    fn rect_xz(x0: f64, z0: f64, x1: f64, z1: f64) -> Loop {
+        Loop::polygon(&[[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]])
+    }
+
+    #[test]
+    fn a_revolution_is_turned_exactly() {
+        // A 1 m × 3 m profile 1 m off the z axis turned a full turn: a tube of
+        // π (2² − 1²) · 3 m³.
+        let b = OpoBody::Revolution {
+            outer: rect_xz(1.0, 0.0, 2.0, 3.0),
+            holes: vec![],
+            center: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            angle: 360.0,
+            rise: 0.0,
+        };
+        let (v, r) = volume(&b);
+        close(v, PI * 3.0 * 3.0 * 1e9, 1e3);
+        assert_eq!(r.revolutions, 1);
+    }
+
+    #[test]
+    fn a_revolution_that_rises_is_refused_not_silently_wrong() {
+        let b = OpoBody::Revolution {
+            outer: rect_xz(1.0, 0.0, 2.0, 3.0),
+            holes: vec![],
+            center: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            angle: 90.0,
+            rise: 1.0,
+        };
+        let mut r = Report::default();
+        let err = body(&b, &mut r).expect_err("a screw motion is refused");
+        assert!(err.to_string().contains("rises"), "{err}");
+    }
 }
