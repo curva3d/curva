@@ -71,6 +71,7 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
@@ -581,6 +582,16 @@ fn run() -> Result<(), String> {
     }
     if let Some(path) = value("--picture") {
         return picture_from_arguments(&arguments, path);
+    }
+    // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
+    if let Some(folder) = value("--sheets-png") {
+        let model = value("--open").ok_or("--sheets-png needs --open <model>")?;
+        for name in
+            sheets_png::sheets_png(std::path::Path::new(model), std::path::Path::new(folder))?
+        {
+            println!("{name}");
+        }
+        return Ok(());
     }
     // The engine's one-off set-up, done now on a thread of its own rather than during the first
     // command (#835: it froze the first Box preview for seconds on a busy machine).

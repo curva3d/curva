@@ -383,7 +383,7 @@ impl<R: Recipe> RecipeCommand<R> {
         self.chose = made
             .edits
             .iter()
-            .any(|edit| matches!(edit, Edit::Select(_)));
+            .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces));
         self.remember_points(doc);
         Self::apply(doc, made);
         match view {
@@ -441,6 +441,7 @@ impl<R: Recipe> RecipeCommand<R> {
             .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
             .collect();
         let looks = piece_looks(doc, &made);
+        let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
             doc.remove(&[*id]);
         }
@@ -488,6 +489,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.select(&copies);
                 }
                 Edit::Select(ids) => doc.select(&ids),
+                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
                 Edit::Show(ids) => {
                     doc.show(&ids);
                 }

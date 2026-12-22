@@ -340,7 +340,11 @@ impl Curva {
     ) -> (bool, Option<&'static str>, bool) {
         ui.horizontal(|ui| {
             ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
+            // A fixed id: the option chips above the prompt come and go, and an id made from the
+            // widgets before the box would change with them, losing the focus and the keys typed
+            // straight after Enter (#810).
             let output = egui::TextEdit::singleline(&mut self.typed)
+                .id_salt("command line field")
                 .event_filter(COMMAND_KEYS)
                 .desired_width(f32::INFINITY)
                 .show(ui);

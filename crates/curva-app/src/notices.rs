@@ -313,6 +313,15 @@ impl Curva {
                     self.doc.replace_with(doc);
                     self.doc.mark_unsaved();
                     self.drawn = None;
+                    // The restored model is saved under this Curva's own recovery name before the
+                    // old recovery file goes: if this write fails, the old file stays.
+                    let saved = self
+                        .autosave
+                        .as_mut()
+                        .is_none_or(|autosave| autosave.write_now(&self.doc));
+                    if saved {
+                        recovery::discard(&file);
+                    }
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);
                 }
