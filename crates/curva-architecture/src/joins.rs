@@ -48,13 +48,42 @@ fn on_path(p: Point, path: &[Point], tol: f64) -> bool {
     })
 }
 
-/// Whether two walls meet: an end of one on the other.
+/// Whether two walls meet: an end of one on the other, or the two cross in plan at one height.
 fn meet(a: &[Point], b: &[Point], tol: f64) -> bool {
-    ends(a).iter().any(|p| on_path(*p, b, tol)) || ends(b).iter().any(|p| on_path(*p, a, tol))
+    ends(a).iter().any(|p| on_path(*p, b, tol))
+        || ends(b).iter().any(|p| on_path(*p, a, tol))
+        || a.windows(2)
+            .any(|s| b.windows(2).any(|t| crosses(s[0], s[1], t[0], t[1], tol)))
 }
 
-fn inside(p: Point, (lo, hi): Bounds, tol: f64) -> bool {
-    (0..3).all(|k| p[k] >= lo[k] - tol && p[k] <= hi[k] + tol)
+/// Whether segment `a0`..`a1` crosses `b0`..`b1` in plan, where their heights at the crossing are
+/// within `tol`. Parallel segments do not cross here: an end on the other covers them.
+fn crosses(a0: Point, a1: Point, b0: Point, b1: Point, tol: f64) -> bool {
+    let r = [a1[0] - a0[0], a1[1] - a0[1]];
+    let s = [b1[0] - b0[0], b1[1] - b0[1]];
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1e-12 {
+        return false;
+    }
+    let w = [b0[0] - a0[0], b0[1] - a0[1]];
+    let t = (w[0] * s[1] - w[1] * s[0]) / denom;
+    let u = (w[0] * r[1] - w[1] * r[0]) / denom;
+    if !(0.0..=1.0).contains(&t) || !(0.0..=1.0).contains(&u) {
+        return false;
+    }
+    let za = a0[2] + (a1[2] - a0[2]) * t;
+    let zb = b0[2] + (b1[2] - b0[2]) * u;
+    (za - zb).abs() <= tol
+}
+
+/// Whether a path comes within `tol` of a box, in all three directions.
+fn near_box(path: &[Point], (lo, hi): Bounds, tol: f64) -> bool {
+    let (mut low, mut high) = (path[0], path[0]);
+    for p in path {
+        low = [low[0].min(p[0]), low[1].min(p[1]), low[2].min(p[2])];
+        high = [high[0].max(p[0]), high[1].max(p[1]), high[2].max(p[2])];
+    }
+    (0..3).all(|k| low[k] <= hi[k] + tol && high[k] >= lo[k] - tol)
 }
 
 /// A path's plan extent in x and y, grown by `tol`: a wall meeting it has an end inside.
@@ -135,18 +164,14 @@ impl<'a> Grid<'a> {
     }
 
     /// The walls a change of `seeds` can alter, to rebuild: the changed walls, the walls that meet
-    /// them now, and the walls with an end where a changed wall's copy stood before (`was`, the
-    /// bounds of those copies), so a wall moved away from another lets go of its corner.
+    /// them now, and every wall that comes near where a changed wall's copy stood before (`was`, the
+    /// bounds of those copies), so a wall moved away from another, or crossed by it, is rebuilt.
     pub(crate) fn affected(&self, seeds: &BTreeSet<u64>, was: &[Bounds]) -> BTreeSet<u64> {
         let mut out = self.with_neighbours(seeds);
         out.extend(
             self.all
                 .iter()
-                .filter(|(_, path)| {
-                    ends(path)
-                        .iter()
-                        .any(|p| was.iter().any(|b| inside(*p, *b, self.tol)))
-                })
+                .filter(|(_, path)| was.iter().any(|b| near_box(path, *b, self.tol)))
                 .map(|(id, _)| *id),
         );
         out
@@ -218,6 +243,33 @@ mod tests {
         let all = [wall(1, [0.0, 0.0], [5000.0, 0.0]), upstairs];
         let grid = Grid::new(&all, 1.0, CELL_MM);
         assert_eq!(grid.context(&ids(&[1])), vec![1]);
+    }
+
+    #[test]
+    fn walls_crossing_in_the_middle_meet_at_one_height_only() {
+        let across = wall(2, [2500.0, -1000.0], [2500.0, 1000.0]);
+        let all = [wall(1, [0.0, 0.0], [5000.0, 0.0]), across.clone()];
+        let grid = Grid::new(&all, 1.0, CELL_MM);
+        assert_eq!(grid.context(&ids(&[1])), vec![1, 2]);
+        let mut upstairs = across;
+        for p in &mut upstairs.1 {
+            p[2] = 3000.0;
+        }
+        let all = [wall(1, [0.0, 0.0], [5000.0, 0.0]), upstairs];
+        let grid = Grid::new(&all, 1.0, CELL_MM);
+        assert_eq!(grid.context(&ids(&[1])), vec![1]);
+    }
+
+    #[test]
+    fn a_wall_that_crossed_another_before_it_moved_finds_it() {
+        let all = [
+            wall(1, [0.0, 0.0], [5000.0, 0.0]),
+            // 2 used to cross 1 at x = 2500; it was moved to x = 9000.
+            wall(2, [9000.0, -3000.0], [9000.0, 3000.0]),
+        ];
+        let was = [([2400.0, -1000.0, 0.0], [2600.0, 1000.0, 2700.0])];
+        let grid = Grid::new(&all, 1.0, CELL_MM);
+        assert_eq!(grid.affected(&ids(&[2]), &was), ids(&[1, 2]));
     }
 
     #[test]

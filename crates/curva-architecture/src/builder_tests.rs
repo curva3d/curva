@@ -1288,3 +1288,21 @@ fn after_random_moves_every_wall_is_built_as_a_full_rebuild_builds_it() {
         assert_as_built_from_scratch(&doc, &ids);
     }
 }
+
+/// A wall crossing another in the middle is moved along it, then away: after each move both walls
+/// are built as a full rebuild builds them.
+#[test]
+fn a_wall_crossing_another_is_moved_along_it_and_away_and_both_stay_as_a_full_rebuild_builds_them()
+{
+    let (mut doc, ids) = walls_along(&[
+        vec![[4000.0, 0.0, 0.0], [8000.0, 0.0, 0.0]],
+        vec![[7700.0, -300.0, 0.0], [7700.0, 3700.0, 0.0]],
+    ]);
+    assert_as_built_from_scratch(&doc, &ids);
+    doc.translate(&[ids[1]], [-1000.0, 0.0, 0.0]);
+    doc.refresh_history();
+    assert_as_built_from_scratch(&doc, &ids);
+    doc.translate(&[ids[1]], [0.0, 2000.0, 0.0]);
+    doc.refresh_history();
+    assert_as_built_from_scratch(&doc, &ids);
+}

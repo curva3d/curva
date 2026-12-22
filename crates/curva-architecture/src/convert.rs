@@ -196,12 +196,82 @@ pub fn hatch_loops(p: &Profile) -> Vec<Curve> {
 /// notches and holes) extruded across the thickness: one solid, no boolean. Anything else is cut
 /// by booleans, as [`body_by_booleans`] does.
 pub fn body(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
-    body_with(b, report, true)
+    tidied_body(b, report, true)
 }
 
 /// As [`body`], with every cut made by booleans: the path the straight walls are checked against.
 pub fn body_by_booleans(b: &OpoBody, report: &mut Report) -> Result<Option<Body>, KernelError> {
-    body_with(b, report, false)
+    tidied_body(b, report, false)
+}
+
+/// A solid from `b` as [`body_with`] makes it, with its hairline edges tidied first.
+fn tidied_body(
+    b: &OpoBody,
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    tidied(b).map_or(Ok(None), |b| body_with(&b, report, straight))
+}
+
+/// Two points this close, in metres, are one point; an outline this thin compared with its length
+/// is flat. OPO's joined outlines carry edges of a few billionths of a millimetre, which the kernel
+/// refuses to sew into a solid.
+const HAIRLINE: f64 = 1e-7;
+
+/// The loop with its hairline edges and points removed. `None` when what is left has fewer than
+/// three points or no area. A loop with a curved edge is returned as it is.
+fn tidy(l: &Loop) -> Option<Loop> {
+    if !l.0.iter().all(|c| c.degree == 1 && c.points.len() == 2) {
+        return Some(l.clone());
+    }
+    let mut kept: Vec<[f64; 3]> = Vec::new();
+    for c in &l.0 {
+        let p = c.points[0];
+        if kept.last().is_none_or(|q| len(sub(p, *q)) >= HAIRLINE) {
+            kept.push(p);
+        }
+    }
+    while kept.len() > 1 && len(sub(kept[kept.len() - 1], kept[0])) < HAIRLINE {
+        kept.pop();
+    }
+    if kept.len() < 3 {
+        return None;
+    }
+    let n = kept.len();
+    let twice_area: f64 = (0..n)
+        .map(|i| cross2(sub(kept[i], kept[0]), sub(kept[(i + 1) % n], kept[0])))
+        .sum();
+    let length: f64 = (0..n).map(|i| len(sub(kept[(i + 1) % n], kept[i]))).sum();
+    if twice_area.abs() <= HAIRLINE * length {
+        return None;
+    }
+    if kept.len() == l.0.len() {
+        Some(l.clone())
+    } else {
+        Some(Loop::polygon(&kept))
+    }
+}
+
+/// `b` with the hairline edges of its loops tidied (see [`tidy`]); `None` when nothing is left.
+fn tidied(b: &OpoBody) -> Option<OpoBody> {
+    match b {
+        OpoBody::Extrusion {
+            outer,
+            holes,
+            direction,
+        } => Some(OpoBody::Extrusion {
+            outer: tidy(outer)?,
+            holes: holes.iter().filter_map(tidy).collect(),
+            direction: *direction,
+        }),
+        OpoBody::Union { of } => Some(OpoBody::Union {
+            of: of.iter().filter_map(tidied).collect(),
+        }),
+        OpoBody::Difference { from, minus } => Some(OpoBody::Difference {
+            from: Box::new(tidied(from)?),
+            minus: minus.iter().filter_map(tidied).collect(),
+        }),
+    }
 }
 
 /// The tolerance for comparing corners, in metres: a micrometre, a thousandth of the sewing
@@ -834,6 +904,45 @@ mod tests {
                     "the straight path was not taken for {length} m, door {door}, window {window}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_hairline_edge_is_dropped_and_the_square_keeps_its_four_corners() {
+        // A corner doubled by a point a billionth of a metre from it.
+        let l = Loop::polygon(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0 + 1e-9, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ]);
+        assert_eq!(tidy(&l).expect("a square").0.len(), 4);
+    }
+
+    #[test]
+    fn a_flat_outline_has_no_area_and_is_dropped() {
+        let l = Loop::polygon(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]);
+        assert!(tidy(&l).is_none());
+    }
+
+    #[test]
+    fn a_real_triangle_stays_as_it_is() {
+        let l = Loop::polygon(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert_eq!(tidy(&l).expect("a triangle").0.len(), 3);
+    }
+
+    #[test]
+    fn a_flat_hole_is_dropped_and_the_wall_is_kept() {
+        let flat = Loop::polygon(&[[0.5, 0.25, 0.0], [1.0, 0.25, 0.0], [0.75, 0.25, 0.0]]);
+        let b = OpoBody::Extrusion {
+            outer: rect(0.0, 0.0, 2.0, 1.0),
+            holes: vec![flat],
+            direction: [0.0, 0.0, 3.0],
+        };
+        match tidied(&b) {
+            Some(OpoBody::Extrusion { holes, .. }) => assert!(holes.is_empty()),
+            _ => panic!("the wall was not kept"),
         }
     }
 }

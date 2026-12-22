@@ -174,9 +174,9 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     out
 }
 
-/// The most affected walls built together. OPO and solidcore fail on bigger builds of this kind
-/// (50 walls in a grid fail, 32 and 72 build), so a batch that fails is split in halves.
-const BATCH: usize = 16;
+/// The most affected walls built together. A batch can fail to build as a whole, so a batch that
+/// fails is split in halves. With the outlines tidied (`convert`), batches of this size build.
+const BATCH: usize = 48;
 
 /// The copies of the affected walls, and of the doors in them. They are built in batches of walls
 /// near each other, each with the walls they meet. A wall that builds only without its neighbours
