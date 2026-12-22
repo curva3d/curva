@@ -162,3 +162,28 @@ fn a_stair_plan_says_up_at_its_walkline_start_when_turned() {
         metres[0].text.origin
     );
 }
+
+#[test]
+fn a_straight_stair_numbers_its_treads_from_the_first() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let mut v = values(size(), Style::Default, None);
+    set_plan_numbers(&mut v, 1.0);
+    let numbers = plan_numbers(STRAIGHT, &path, &v, 1.0).expect("numbers");
+    assert!(numbers.len() >= 2, "{}", numbers.len());
+    assert_eq!(numbers[0].text.content, "1");
+    assert_eq!(numbers[1].text.content, "2");
+    // Along the run, each one further on than the last.
+    assert!(numbers[0].text.origin[0] > 0.0);
+    assert!(numbers[1].text.origin[0] > numbers[0].text.origin[0]);
+}
+
+#[test]
+fn the_tread_numbers_are_off_unless_set() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    assert!(
+        plan_numbers(STRAIGHT, &path, &v, 1.0)
+            .expect("ok")
+            .is_empty()
+    );
+}

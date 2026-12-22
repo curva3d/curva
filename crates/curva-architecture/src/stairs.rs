@@ -384,16 +384,9 @@ const PLAN_TEXT_PAPER_MM: f64 = 2.5;
 /// not carry yet (opo-format/opo-rs#200).
 #[must_use]
 pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
-    let (Some(a), Some(b)) = (path.first(), path.get(1)) else {
+    let Some((a, (x, y))) = path.first().zip(run_axes(path)) else {
         return Vec::new();
     };
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = dx.hypot(dy);
-    if length < 1e-9 {
-        return Vec::new();
-    }
-    let x = [dx / length, dy / length, 0.0];
-    let y = [-x[1], x[0], 0.0];
     // 150 mm in the model's units: a model unit is `unit` millimetres.
     let side = 150.0 / unit;
     let origin = [a[0] + y[0] * side, a[1] + y[1] * side, a[2]];
@@ -412,6 +405,89 @@ pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
         category: "symbol".to_owned(),
         level: Level::Medium,
     }]
+}
+
+/// The plan setting that numbers the treads, and the number the first one gets. They are not OPO's
+/// inputs: OPO's own values are filtered before it sees them.
+pub const PLAN_NUMBERS: &str = "plan_numbers";
+/// The plan setting for the number of the first tread.
+pub const PLAN_FIRST_NUMBER: &str = "plan_first_number";
+
+/// Sets a stair's values to number its treads, the first one `first`.
+pub fn set_plan_numbers(values: &mut Values, first: f64) {
+    values.insert(PLAN_NUMBERS.to_owned(), json!(true));
+    values.insert(PLAN_FIRST_NUMBER.to_owned(), json!(first));
+}
+
+/// The unit direction along a stair's first run, and the direction to its left, or `None` for a
+/// run with no length.
+fn run_axes(path: &[Point]) -> Option<(Point, Point)> {
+    let (a, b) = (path.first()?, path.get(1)?);
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return None;
+    }
+    let x = [dx / length, dy / length, 0.0];
+    Some((x, [-x[1], x[0], 0.0]))
+}
+
+/// The number of each tread of a stair, as plan text: at the middle of the tread on its centre
+/// line, counting on from the first number. Only a straight stair's treads are numbered: a turned
+/// stair's flights are not built as flights yet.
+pub fn plan_numbers(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<PlanText>, WallError> {
+    let on = values
+        .get(PLAN_NUMBERS)
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let Some((x, y)) = run_axes(path) else {
+        return Ok(Vec::new());
+    };
+    if !on || opo_type != STRAIGHT {
+        return Ok(Vec::new());
+    }
+    let first = values
+        .get(PLAN_FIRST_NUMBER)
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0);
+    let evaluated = evaluate(opo_type, path, values, unit)?;
+    let (origin, angle) = frame_of(opo_type, path, values, unit)?;
+    let to_model = model_map(origin, angle, unit);
+    let starts = evaluated.value("tread_x").map_err(failed)?;
+    let goings = evaluated.value("tread_d").map_err(failed)?;
+    let (Some(starts), Some(goings)) = (starts.as_array(), goings.as_array()) else {
+        return Ok(Vec::new());
+    };
+    let mut texts = Vec::new();
+    for (index, (start, going)) in starts.iter().zip(goings).enumerate() {
+        let (Some(start), Some(going)) = (start.as_f64(), going.as_f64()) else {
+            continue;
+        };
+        // OPO's expressions are in metres and its plan in millimetres: the tread's middle, on its
+        // centre line, in the model's units.
+        let middle = apply_map(to_model, [(start + going / 2.0) * 1000.0, 0.0, 0.0]);
+        texts.push(PlanText {
+            text: Text {
+                content: format!("{:.0}", first + index as f64),
+                origin: middle,
+                x,
+                y,
+                height: PLAN_TEXT_PAPER_MM,
+                font: None,
+                align: TextAlign::Centre,
+                style: 0,
+            },
+            role: PlanRole::Symbol,
+            category: "symbol".to_owned(),
+            level: Level::Medium,
+        });
+    }
+    Ok(texts)
 }
 
 /// Rebuilds each stair of `ids`, adding its copy to `out`, or its id and the reason to `failed`.
@@ -443,6 +519,8 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .into_iter()
         .map(Shape::Body)
         .collect();
+    let mut texts = plan_texts(path, unit);
+    texts.extend(plan_numbers(&object.opo_type, path, &object.values, unit)?);
     Ok(Rebuilt {
         object: id,
         key: format!("stair {id}"),
@@ -451,7 +529,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         opo_type: None,
         plan: Some(PlanData {
             curves: plan_curves(&object.opo_type, path, &object.values, unit)?,
-            texts: plan_texts(path, unit),
+            texts,
             ..PlanData::default()
         }),
     })

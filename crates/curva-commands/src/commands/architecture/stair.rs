@@ -22,6 +22,8 @@ const ELEVATION: &str = "Elevation";
 const ALIGNMENT: &str = "Alignment";
 const STYLE: &str = "Style";
 const STEPS: &str = "Steps";
+const NUMBERS: &str = "Numbers";
+const FIRST_NUMBER: &str = "FirstNumber";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -55,6 +57,8 @@ impl Recipe for Stair {
         OptionDef::signed_distance(ELEVATION, 0.0),
         OptionDef::name(ALIGNMENT, "Center"),
         OptionDef::name(STYLE, "Default"),
+        OptionDef::toggle(NUMBERS, false),
+        OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
         OptionDef::undo(),
     ];
 
@@ -70,10 +74,29 @@ impl Recipe for Stair {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.stair.start", "prompt.stair.next", 2);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[HEIGHT, STEPS, TREAD, WIDTH, ELEVATION, ALIGNMENT, STYLE]
+            &[
+                HEIGHT,
+                STEPS,
+                TREAD,
+                WIDTH,
+                ELEVATION,
+                ALIGNMENT,
+                STYLE,
+                NUMBERS,
+                FIRST_NUMBER,
+            ]
         } else {
             &[
-                HEIGHT, STEPS, TREAD, WIDTH, ELEVATION, ALIGNMENT, STYLE, "Undo",
+                HEIGHT,
+                STEPS,
+                TREAD,
+                WIDTH,
+                ELEVATION,
+                ALIGNMENT,
+                STYLE,
+                NUMBERS,
+                FIRST_NUMBER,
+                "Undo",
             ]
         };
         if let Some(last) = steps.last_mut() {
@@ -137,6 +160,9 @@ struct Settings {
     style: Style,
     /// The number of steps, from the risers: the riser is the rise over it. At least two.
     steps: f64,
+    /// Whether the plan numbers the treads, and the number of the first.
+    numbers: bool,
+    first_number: f64,
 }
 
 fn settings(cx: &Context<'_>, unit: f64) -> Settings {
@@ -169,6 +195,8 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
             Style::Default
         },
         steps: cx.number(STEPS).round().max(2.0),
+        numbers: cx.toggle(NUMBERS),
+        first_number: cx.number(FIRST_NUMBER).round().max(0.0),
     }
 }
 
@@ -192,6 +220,9 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     };
     let mut object = OpoObject::new(opo_type).with_input(PATH, path);
     object.values = stairs::values(size, set.style, turn.map(|(_, left)| left));
+    if set.numbers {
+        stairs::set_plan_numbers(&mut object.values, set.first_number);
+    }
     // The riser is the rise over the chosen number of steps. The limit is one hair above it, so
     // OPO's own rounding gives that number and not one more.
     object.values.insert(
