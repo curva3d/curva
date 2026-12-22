@@ -1,0 +1,3483 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/door-double-swing/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.5.1",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "833c591c-10f0-5687-9cb8-e01f3b13ebcf",
+      "children": {
+        "Model_lining_1": "7c3aff96-fdc6-5f1b-b694-fa58f65c13ca",
+        "Model_stop_1": "b61ed0a7-5adb-500b-8b53-a10b45e5f1b7",
+        "Model_front_casing_1": "c7ad44a8-6e49-5ebd-a42b-7d8fdddc0b20",
+        "Model_back_casing_1": "6a872e66-2fde-5b1c-a714-1e936d184b33",
+        "Model_leaf_1_1": "11d33bfe-5293-5132-bcc5-3b492a442c26",
+        "Model_leaf_1_2": "26c51e22-9c21-5130-89d1-9823dd02f8a2",
+        "Model_leaf_2_1": "eccc6fc5-b0e1-5e42-be84-866e86f19bcb",
+        "Model_leaf_2_2": "b0c85983-acf4-5538-ad43-cecf7c835a09",
+        "Model_handle_simple_1_1": "d2d3ca74-e964-5fa2-958c-c70b47700d29",
+        "Model_handle_simple_1_2": "0fe4ec5b-f825-5e7b-9cf2-1756bf52cbed",
+        "Model_handle_simple_2_1": "72c15382-57e5-5184-9ab4-30552076eb54",
+        "Model_handle_simple_2_2": "b355a3f3-ed3d-588c-8a5d-f4ce12f96bb6",
+        "Plan_leaf_open_sym_1_1": "c3075700-7a5d-5408-a645-256cfb4be2a9",
+        "Plan_leaf_open_sym_2_1": "ffbf569c-8b4e-5f02-a219-61d19e93aed2",
+        "Plan_swing_arc_sym_1_1": "a72217fb-5674-5d59-97e3-47e522fe1524",
+        "Plan_swing_arc_sym_2_1": "1636dbf6-b6a9-58cc-a5fa-c6b44fae955d",
+        "Plan_cut_1": "0b980dfa-b9f4-58ed-826a-09f879c431ab",
+        "Plan_projected": "6e52e4b4-b091-51e9-bca3-4bf069a73480"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcDoor",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcDoor"
+        },
+        "bsi::ifc::prop::Name": "Double swing door",
+        "bsi::ifc::prop::TypeName": "Double swing door 1800 × 2100 opening",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/door-double-swing",
+          "name": "Double swing door",
+          "version": "0.5.1",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Double swing door: two equal leaves, or an active leaf with a standing leaf of a given width, in one frame. Frame, casings, rebated or flush leaves, levers, an opening angle for each leaf in 3D and in plan, three levels of detail.",
+          "tags": [
+            "door",
+            "double swing",
+            "generic"
+          ],
+          "references": [
+            {
+              "role": "parametric basis",
+              "name": "bim-all-doors (dormakaba)",
+              "used": "Dimension chain with selectable nominal reference (opening, frame outside, clear passage); two-leaf configuration with a standing leaf of given width; frame types; rebate and leaf lap logic; frame system defaults (lining, stop, lap, gaps); default 115 mm wall.",
+              "license": "CC0-1.0",
+              "uri": "https://github.com/dormakaba/bim-all-doors",
+              "version": "commit 9a174ae (11 Jun 2026), v1.90"
+            },
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 Pset_DoorLiningProperties, Pset_DoorPanelProperties",
+              "used": "Names and meaning of LiningDepth, LiningThickness, CasingThickness, CasingDepth, ThresholdThickness, ThresholdDepth, PanelDepth.",
+              "license": "buildingSMART",
+              "uri": "https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/Pset_DoorLiningProperties.htm"
+            },
+            {
+              "role": "frame variants",
+              "name": "OSArch door/window generator discussion (Door Frame Set)",
+              "used": "Hollow metal and lining-with-stop frame types.",
+              "license": "CC-BY-4.0",
+              "uri": "https://community.osarch.org/discussion/comment/24127/"
+            },
+            {
+              "role": "sizes",
+              "name": "Generic metric openings (no EU door size norm exists)",
+              "used": "Openings 700-1100 x 2100 mm, default 900 x 2100. Not a norm."
+            },
+            {
+              "role": "rules",
+              "name": "ISO 21542:2021 (EU: EN 17210 functional requirements), ADA 2010 Standards §404",
+              "used": "Accessibility rule set layers."
+            },
+            {
+              "role": "rules",
+              "name": "2010 ADA Standards for Accessible Design",
+              "used": "404.2.3 clear width and 404.2.7 hardware heights in the US ADA rule set layer."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "nominal_reference",
+            "type": "choice",
+            "default": "opening",
+            "label": "Nominal size refers to",
+            "group": "Size",
+            "options": [
+              "opening",
+              "frame_outside",
+              "clear_passage"
+            ],
+            "option_labels": {
+              "opening": "Wall opening",
+              "frame_outside": "Frame outside",
+              "clear_passage": "Clear passage (frame)"
+            },
+            "description": "Which measure the nominal width/height describe: the whole double opening, the outside of the frame, or the clear passage of the frame with both leaves closed."
+          },
+          {
+            "name": "top_shape",
+            "type": "choice",
+            "default": "flat",
+            "label": "Top of the opening",
+            "group": "Size",
+            "options": [
+              "flat",
+              "arch",
+              "pointed",
+              "slanted"
+            ],
+            "option_labels": {
+              "flat": "Flat",
+              "arch": "Arch (round or segmental)",
+              "pointed": "Pointed arch (two arcs meeting at an apex)",
+              "slanted": "Slanted head (higher on the right)"
+            },
+            "description": "The head of the opening, the frame, the stop, the casing and both leaves follow it, the same width all round. The sides stay straight, so the leaves keep their hinges. The nominal height is the height to the top of an arch or apex, or of the low side of a slanted head. In a shaped head the top gaps and the top lap of the leaves are the same as the side ones (fit_gap, leaf_lap)."
+          },
+          {
+            "name": "arch_rise",
+            "type": "length",
+            "default": 0.3,
+            "label": "Rise of the arch",
+            "group": "Size",
+            "visible": "top_shape = \"arch\" or top_shape = \"pointed\"",
+            "limits": {
+              "min": 0.05,
+              "max": 1.5
+            },
+            "description": "Height of the head above its springing line. Arch: half the opening width is a half circle, less is a segmental arch. Pointed: the height of the apex above the springing line; at least half the opening width, because below that the two arcs would cross under their tops and leave a notch, so the head is drawn with half the opening width and a check warns."
+          },
+          {
+            "name": "slant_rise",
+            "type": "length",
+            "default": 0.3,
+            "label": "Rise of the slanted head",
+            "group": "Size",
+            "visible": "top_shape = \"slanted\"",
+            "limits": {
+              "min": 0.01,
+              "max": 1.5
+            },
+            "description": "How much higher the head is at the right side than at the left."
+          },
+          {
+            "name": "nominal_width",
+            "type": "length",
+            "default": 1.8,
+            "label": "Nominal width",
+            "group": "Size",
+            "limits": {
+              "min": 0.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "nominal_height",
+            "type": "length",
+            "default": 2.1,
+            "label": "Nominal height",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "frame_type",
+            "type": "choice",
+            "default": "wrap_around",
+            "label": "Frame type",
+            "group": "Frame",
+            "options": [
+              "wrap_around",
+              "block",
+              "lining",
+              "hollow_metal"
+            ],
+            "option_labels": {
+              "wrap_around": "Wrap-around frame (Umfassungszarge)",
+              "block": "Block frame (Blockzarge)",
+              "lining": "Lining with applied stop and architraves",
+              "hollow_metal": "Hollow metal frame (pressed steel)"
+            }
+          },
+          {
+            "name": "block_depth",
+            "type": "length",
+            "default": 0.1,
+            "label": "Block frame depth",
+            "group": "Frame",
+            "visible": "frame_type = \"block\"",
+            "limits": {
+              "min": 0.04,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "lining_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the lining",
+            "group": "Frame",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (lining thickness, depth of the wall)",
+              "drawn": "Drawn outline"
+            },
+            "description": "A drawn section (lines and arcs, with holes) for the lining: the two jambs and the head, swept along the centre line of the lining with mitred corners, also in an arched or slanted head. The lining thickness and the depth are then the box around the outline. The stop, casing and leaf keep their shapes."
+          },
+          {
+            "name": "lining_thickness",
+            "type": "length",
+            "default": 0.017,
+            "label": "Lining thickness",
+            "group": "Frame",
+            "limits": {
+              "min": 0.01,
+              "max": 0.1
+            },
+            "description": "Frame member width in the plane of the leaf, opening side (IFC LiningThickness)."
+          },
+          {
+            "name": "sheet_thickness",
+            "type": "length",
+            "default": 0.0015,
+            "label": "Sheet steel thickness",
+            "group": "Frame",
+            "visible": "frame_type = \"hollow_metal\"",
+            "limits": {
+              "min": 0.0008,
+              "max": 0.004
+            },
+            "description": "Hollow metal frame only: the frame is a pressed steel channel of this sheet thickness, as deep as the wall, with a thin face on the opening side. The lining thickness is the width of the channel across; the frame material is steel unless a material other than the default painted timber is chosen."
+          },
+          {
+            "name": "casing_width",
+            "type": "length",
+            "default": 0.06,
+            "label": "Casing / architrave width",
+            "group": "Frame",
+            "visible": "frame_type != \"block\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.15
+            },
+            "description": "IFC CasingThickness (dimension in the plane of the leaf)."
+          },
+          {
+            "name": "casing_depth",
+            "type": "length",
+            "default": 0.01,
+            "label": "Casing / architrave depth",
+            "group": "Frame",
+            "visible": "frame_type != \"block\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "IFC CasingDepth (dimension perpendicular to the leaf)."
+          },
+          {
+            "name": "stop_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the stop",
+            "group": "Frame",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (stop width and depth)",
+              "drawn": "Drawn outline"
+            },
+            "description": "The stop. A drawn section (lines and arcs, with holes), swept along the opening with mitred corners, also in an arched or slanted head. The width and depth are then the box around the outline."
+          },
+          {
+            "name": "casing_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the casing",
+            "group": "Frame",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (casing width and depth)",
+              "drawn": "Drawn outline"
+            },
+            "description": "The casing, front and back. A drawn section (lines and arcs, with holes), swept along the opening with mitred corners, also in an arched or slanted head. The width and depth are then the box around the outline."
+          },
+          {
+            "name": "stop_width",
+            "type": "length",
+            "default": 0.015,
+            "label": "Stop / rebate width",
+            "group": "Frame",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "How far the stop projects into the opening, per side: frame rebate minus clear passage."
+          },
+          {
+            "name": "stop_depth",
+            "type": "length",
+            "default": 0.038,
+            "label": "Applied stop depth",
+            "group": "Frame",
+            "visible": "frame_type = \"lining\"",
+            "limits": {
+              "min": 0.01,
+              "max": 0.06
+            }
+          },
+          {
+            "name": "fit_gap",
+            "type": "length",
+            "default": 0.0,
+            "label": "Fitting gap, sides",
+            "group": "Frame system",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            },
+            "description": "Wall opening to frame outside, per side."
+          },
+          {
+            "name": "fit_gap_top",
+            "type": "length",
+            "default": 0.0,
+            "label": "Fitting gap, top",
+            "group": "Frame system",
+            "limits": {
+              "min": 0.0,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "leaf_type",
+            "type": "choice",
+            "default": "rebated",
+            "label": "Leaf edge",
+            "group": "Leaf",
+            "options": [
+              "rebated",
+              "flush"
+            ],
+            "option_labels": {
+              "rebated": "Rebated (gefälzt)",
+              "flush": "Flush (stumpf)"
+            }
+          },
+          {
+            "name": "leaf_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Leaf thickness",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.025,
+              "max": 0.08,
+              "step": {
+                "metric": 0.001,
+                "imperial": 0.0015875
+              }
+            },
+            "description": "IFC PanelDepth."
+          },
+          {
+            "name": "leaf_lap",
+            "type": "length",
+            "default": 0.0095,
+            "label": "Leaf lap, sides",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.02
+            },
+            "description": "How far a rebated leaf overlaps the frame rebate at each side."
+          },
+          {
+            "name": "leaf_lap_top",
+            "type": "length",
+            "default": 0.009,
+            "label": "Leaf lap, top",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.02
+            }
+          },
+          {
+            "name": "leaf_lap_thickness",
+            "type": "length",
+            "default": 0.013,
+            "label": "Leaf lap thickness",
+            "group": "Leaf",
+            "visible": "leaf_type = \"rebated\"",
+            "limits": {
+              "min": 0.005,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "leaf_gap",
+            "type": "length",
+            "default": 0.003,
+            "label": "Leaf gap to frame",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.01
+            }
+          },
+          {
+            "name": "fixed_leaf",
+            "type": "choice",
+            "default": "none",
+            "label": "Fixed leaf",
+            "group": "Leaf",
+            "options": [
+              "none",
+              "first",
+              "second",
+              "both"
+            ],
+            "option_labels": {
+              "none": "All leaves open",
+              "first": "First (hinge-side) leaf fixed",
+              "second": "Second leaf fixed",
+              "both": "Both leaves fixed"
+            },
+            "description": "A fixed leaf has no handle, no swing in plan and stays closed whatever the opening angle. The first leaf is the one on the hinge side before flipping."
+          },
+          {
+            "name": "leaf_split",
+            "type": "choice",
+            "default": "equal",
+            "label": "Leaves",
+            "group": "Leaf",
+            "options": [
+              "equal",
+              "unequal"
+            ],
+            "option_labels": {
+              "equal": "Two equal leaves",
+              "unequal": "Active leaf and standing leaf"
+            },
+            "description": "Unequal: the standing leaf has the width standing_leaf_width and the active leaf takes the rest."
+          },
+          {
+            "name": "standing_leaf_width",
+            "type": "length",
+            "default": 0.375,
+            "label": "Standing leaf width",
+            "group": "Leaf",
+            "visible": "leaf_split = \"unequal\"",
+            "limits": {
+              "min": 0.2,
+              "max": 1.0
+            },
+            "description": "Working default taken from the object sheet (12 in is 0.3048 m); not a norm."
+          },
+          {
+            "name": "standing_leaf_handle",
+            "type": "boolean",
+            "default": false,
+            "label": "Lever on the standing leaf",
+            "group": "Hardware",
+            "visible": "leaf_split = \"unequal\"",
+            "description": "Two equal leaves always have a lever each."
+          },
+          {
+            "name": "floor_gap",
+            "type": "length",
+            "default": 0.007,
+            "label": "Gap under leaf",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "threshold",
+            "type": "boolean",
+            "default": false,
+            "label": "Threshold",
+            "group": "Threshold"
+          },
+          {
+            "name": "threshold_thickness",
+            "type": "length",
+            "default": 0.015,
+            "label": "Threshold thickness",
+            "group": "Threshold",
+            "visible": "threshold",
+            "limits": {
+              "min": 0.003,
+              "max": 0.05
+            },
+            "description": "IFC ThresholdThickness."
+          },
+          {
+            "name": "handle_height",
+            "type": "length",
+            "default": 1.0,
+            "label": "Handle height",
+            "group": "Hardware",
+            "limits": {
+              "min": 0.8,
+              "max": 1.25,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            },
+            "description": "Finished floor to centre of the lever."
+          },
+          {
+            "name": "backset",
+            "type": "length",
+            "default": 0.055,
+            "label": "Backset",
+            "group": "Hardware",
+            "limits": {
+              "min": 0.04,
+              "max": 0.1
+            },
+            "description": "Leaf edge (lock side) to centre of the handle."
+          },
+          {
+            "name": "key_rose",
+            "type": "boolean",
+            "default": true,
+            "label": "Key rose below handle",
+            "group": "Hardware"
+          },
+          {
+            "name": "key_distance",
+            "type": "length",
+            "default": 0.072,
+            "label": "Handle to key distance",
+            "group": "Hardware",
+            "visible": "key_rose",
+            "limits": {
+              "min": 0.05,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "opening_angle",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Active leaf: plan opening angle",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 180.0,
+              "step": {
+                "metric": 15.0,
+                "imperial": 15.0
+              }
+            }
+          },
+          {
+            "name": "leaf_angle",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Active leaf: opening angle in 3D",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 180.0,
+              "step": {
+                "metric": 15.0,
+                "imperial": 15.0
+              }
+            }
+          },
+          {
+            "name": "second_opening_angle",
+            "type": "angle",
+            "default": 90.0,
+            "label": "Second leaf: plan opening angle",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 180.0,
+              "step": {
+                "metric": 15.0,
+                "imperial": 15.0
+              }
+            }
+          },
+          {
+            "name": "second_leaf_angle",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Second leaf: opening angle in 3D",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 180.0,
+              "step": {
+                "metric": 15.0,
+                "imperial": 15.0
+              }
+            }
+          },
+          {
+            "name": "reveal_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Frame offset from the wall centre",
+            "group": "Opening",
+            "limits": {
+              "min": -0.3,
+              "max": 0.3
+            },
+            "description": "Moves the frame across the wall, positive towards the swing side (+y), like the window's reveal offset. 0 keeps the earlier placement; any other value measures from the wall centre, so a 0.08 m block frame in a 0.23 m wall is flush with the swing-side face at 0.075 and with the other face at -0.075."
+          },
+          {
+            "name": "cut_depth",
+            "type": "length",
+            "default": 0.0,
+            "label": "Opening cut depth",
+            "group": "Opening",
+            "limits": {
+              "min": 0.0,
+              "max": 1.0
+            }
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Frame material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leaf_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Leaf material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "hardware_material",
+            "type": "material",
+            "default": "stainless_steel",
+            "label": "Hardware material",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "lining_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.04, -0.0085], [0.04, -0.0085], [0.04, 0.0085], [-0.04, 0.0085]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the lining (lining profile drawn), in metres: lines and arcs, or a circle. u is the depth of the lining (through the wall) and v its width across the member, towards the opening; the size is the box around the true outline, centred on the centre line of the lining."
+          },
+          {
+            "name": "lining_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "lining_outline"
+            },
+            "description": "Holes of the drawn lining section: closed outlines inside it, lines and arcs."
+          },
+          {
+            "name": "stop_drawn_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.0125, -0.012], [0.0125, -0.012], [0.0125, 0.012], [-0.0125, 0.012]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the stop (drawn), in metres: lines and arcs, or a circle. u is the depth (through the wall) and v the width across the member, towards the opening; the size is the box around the true outline, centred on the centre line of the member."
+          },
+          {
+            "name": "stop_drawn_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "stop_drawn_outline"
+            },
+            "description": "Holes of the drawn stop section: closed outlines inside it, lines and arcs."
+          },
+          {
+            "name": "casing_drawn_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.01, -0.035], [0.01, -0.035], [0.01, 0.035], [-0.01, 0.035]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the casing (drawn), in metres: lines and arcs, or a circle. u is the depth (through the wall) and v the width across the member, towards the opening; the size is the box around the true outline, centred on the centre line of the member."
+          },
+          {
+            "name": "casing_drawn_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "casing_drawn_outline"
+            },
+            "description": "Holes of the drawn casing section: closed outlines inside it, lines and arcs."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "round_arch",
+              "expr": "top_shape = \"arch\""
+            },
+            {
+              "name": "pointed",
+              "expr": "top_shape = \"pointed\""
+            },
+            {
+              "name": "slanted",
+              "expr": "top_shape = \"slanted\""
+            },
+            {
+              "name": "arched",
+              "expr": "round_arch or pointed"
+            },
+            {
+              "name": "gap_top",
+              "expr": "if arched or slanted then fit_gap else fit_gap_top",
+              "note": "Fitting gap at the top: in a shaped head the same as at the sides."
+            },
+            {
+              "name": "lap_top",
+              "expr": "if arched or slanted then leaf_lap else leaf_lap_top",
+              "note": "Lap of a rebated leaf at the top: in a shaped head the same as at the sides."
+            },
+            {
+              "name": "bottom_gap",
+              "expr": "floor_gap + (if threshold then threshold_thickness else 0)",
+              "note": "Finished floor to underside of leaf."
+            },
+            {
+              "name": "stop_drawn",
+              "expr": "stop_profile_kind = \"drawn\""
+            },
+            {
+              "name": "stop_box",
+              "expr": "bounds(stop_drawn_outline)",
+              "note": "The box around the true section (proposal 0016)."
+            },
+            {
+              "name": "sw",
+              "expr": "if stop_drawn then stop_box.size[2] else stop_width",
+              "note": "Width of the stop across: the drawn section's v extent, or the stop width."
+            },
+            {
+              "name": "sd",
+              "expr": "if stop_drawn then stop_box.size[1] else stop_depth",
+              "note": "Depth of the stop: the drawn section's u extent, or the stop depth."
+            },
+            {
+              "name": "stop_shift",
+              "expr": "[-stop_box.centre[1], -stop_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the centre line of the member."
+            },
+            {
+              "name": "casing_drawn",
+              "expr": "casing_profile_kind = \"drawn\""
+            },
+            {
+              "name": "casing_box",
+              "expr": "bounds(casing_drawn_outline)",
+              "note": "The box around the true section (proposal 0016)."
+            },
+            {
+              "name": "cwd",
+              "expr": "if casing_drawn then casing_box.size[2] else casing_width",
+              "note": "Width of the casing: the drawn section's v extent, or the casing width."
+            },
+            {
+              "name": "cdd",
+              "expr": "if casing_drawn then casing_box.size[1] else casing_depth",
+              "note": "Depth of the casing: the drawn section's u extent, or the casing depth."
+            },
+            {
+              "name": "casing_shift",
+              "expr": "[-casing_box.centre[1], -casing_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the centre line of the member."
+            },
+            {
+              "name": "hollow_metal",
+              "expr": "frame_type = \"hollow_metal\""
+            },
+            {
+              "name": "frame_mat",
+              "expr": "if hollow_metal and frame_material = \"painted_timber\" then \"steel\" else frame_material",
+              "note": "A hollow metal frame is steel; a frame material other than the default painted timber is respected."
+            },
+            {
+              "name": "hm_points",
+              "expr": "[[-host.thickness / 2, -lining_thickness / 2], [-host.thickness / 2 + sheet_thickness, -lining_thickness / 2], [-host.thickness / 2 + sheet_thickness, lining_thickness / 2 - sheet_thickness], [host.thickness / 2 - sheet_thickness, lining_thickness / 2 - sheet_thickness], [host.thickness / 2 - sheet_thickness, -lining_thickness / 2], [host.thickness / 2, -lining_thickness / 2], [host.thickness / 2, lining_thickness / 2], [-host.thickness / 2, lining_thickness / 2]]",
+              "note": "Section of a pressed steel frame: a channel as deep as the wall, the thin face on the opening side and a thin return at each wall face. u is the depth, v the width across."
+            },
+            {
+              "name": "lining_curve",
+              "expr": "if hollow_metal then hm_points else lining_outline"
+            },
+            {
+              "name": "lining_hole_list",
+              "expr": "if hollow_metal then [] else lining_holes"
+            },
+            {
+              "name": "lining_drawn",
+              "expr": "lining_profile_kind = \"drawn\" or hollow_metal"
+            },
+            {
+              "name": "lining_box",
+              "expr": "bounds(lining_curve)",
+              "note": "The box around the true section (proposal 0016): arcs count by their curve."
+            },
+            {
+              "name": "lt",
+              "expr": "if lining_drawn then lining_box.size[2] else lining_thickness",
+              "note": "Width of the lining across: the drawn section's v extent, or the lining thickness."
+            },
+            {
+              "name": "lining_shift",
+              "expr": "[-lining_box.centre[1], -lining_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the centre line of the lining."
+            },
+            {
+              "name": "opening_width",
+              "expr": "if nominal_reference = \"opening\" then nominal_width else if nominal_reference = \"frame_outside\" then nominal_width + 2 * fit_gap else nominal_width + 2 * sw + 2 * lt + 2 * fit_gap"
+            },
+            {
+              "name": "opening_height",
+              "expr": "if nominal_reference = \"opening\" then nominal_height else if nominal_reference = \"frame_outside\" then nominal_height + gap_top else nominal_height + sw + lt + gap_top"
+            },
+            {
+              "name": "slant_slope",
+              "expr": "if slanted then slant_rise / opening_width else 0",
+              "note": "How much the head climbs for each metre across the opening."
+            },
+            {
+              "name": "slant_k",
+              "expr": "sqrt(1 + slant_slope ** 2)",
+              "note": "Moving the sloped head in by d moves it down by d times this."
+            },
+            {
+              "name": "pointed_rise",
+              "expr": "if pointed then max(arch_rise, opening_width / 2) else null",
+              "note": "Rise of a pointed arch as drawn: at least half the opening width, because below that the two arcs cross under their tops and leave a notch, not an apex."
+            },
+            {
+              "name": "arch_radius",
+              "expr": "if round_arch then (opening_width ** 2 / 4 + arch_rise ** 2) / (2 * arch_rise) else null",
+              "note": "Round arch: radius of the arch of the opening."
+            },
+            {
+              "name": "arch_pointed_radius",
+              "expr": "if pointed then (opening_width ** 2 / 4 + pointed_rise ** 2) / opening_width else null",
+              "note": "Pointed arch: the radius of each of its two arcs, with its centre on the springing line."
+            },
+            {
+              "name": "arch_zc",
+              "expr": "if round_arch then opening_height - arch_radius else if pointed then opening_height - pointed_rise else null",
+              "note": "Round arch: height of the centre. Pointed arch: height of the springing line."
+            },
+            {
+              "name": "lining_a",
+              "expr": "opening_width / 2 - (fit_gap + lt / 2)",
+              "note": "Half the width between the centre lines of the two jambs of the lining."
+            },
+            {
+              "name": "lining_rho",
+              "expr": "if round_arch then arch_radius - (fit_gap + lt / 2) else if pointed then arch_pointed_radius - (fit_gap + lt / 2) else null",
+              "note": "Radius of the centre line of the lining where it is an arc."
+            },
+            {
+              "name": "lining_sp",
+              "expr": "if round_arch then arch_zc + sqrt(max(0, lining_rho ** 2 - lining_a ** 2)) else if pointed then arch_zc else null",
+              "note": "Height where the centre line of the lining leaves the straight jamb."
+            },
+            {
+              "name": "lining_tl",
+              "expr": "if round_arch then [(lining_sp - arch_zc) / lining_rho, 0, lining_a / lining_rho] else null",
+              "note": "Direction of the centre line along the arch at the left springing point (travelling over the top)."
+            },
+            {
+              "name": "lining_nl",
+              "expr": "if round_arch then [lining_tl[1], 0, lining_tl[3] + 1] else null",
+              "note": "Mitre plane at the left springing point: its normal is the sum of the directions of the jamb (up) and of the arch, which bisects them. Only its direction counts."
+            },
+            {
+              "name": "lining_nr",
+              "expr": "if round_arch then [lining_tl[1], 0, -lining_tl[3] - 1] else null",
+              "note": "Mitre plane at the right springing point (the mirror of the left one)."
+            },
+            {
+              "name": "lining_apex",
+              "expr": "if pointed then arch_zc + sqrt(max(0, lining_rho ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)) else null",
+              "note": "Height of the centre line at the apex of a pointed arch."
+            },
+            {
+              "name": "stop_g",
+              "expr": "lt + sw / 2",
+              "note": "How far the centre line of the member lies inside the outer edge of the frame (negative: outside it)."
+            },
+            {
+              "name": "stop_a",
+              "expr": "opening_width / 2 - (fit_gap + stop_g)",
+              "note": "Half the width between the centre lines of the two jambs of the member."
+            },
+            {
+              "name": "stop_rho",
+              "expr": "if round_arch then arch_radius - (fit_gap + stop_g) else if pointed then arch_pointed_radius - (fit_gap + stop_g) else null",
+              "note": "Radius of the centre line where it is an arc."
+            },
+            {
+              "name": "stop_sp",
+              "expr": "if round_arch then arch_zc + sqrt(max(0, stop_rho ** 2 - stop_a ** 2)) else if pointed then arch_zc else null",
+              "note": "Height where the centre line leaves the straight jamb."
+            },
+            {
+              "name": "stop_tl",
+              "expr": "if round_arch then [(stop_sp - arch_zc) / stop_rho, 0, stop_a / stop_rho] else null",
+              "note": "Direction of the centre line along the arch at the left springing point."
+            },
+            {
+              "name": "stop_nl",
+              "expr": "if round_arch then [stop_tl[1], 0, stop_tl[3] + 1] else null",
+              "note": "Mitre plane at the left springing point; only its direction counts."
+            },
+            {
+              "name": "stop_nr",
+              "expr": "if round_arch then [stop_tl[1], 0, -stop_tl[3] - 1] else null",
+              "note": "Mitre plane at the right springing point."
+            },
+            {
+              "name": "stop_apex",
+              "expr": "if pointed then arch_zc + sqrt(max(0, stop_rho ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)) else null",
+              "note": "Height of the centre line at the apex of a pointed arch."
+            },
+            {
+              "name": "fcas_g",
+              "expr": "-cwd / 2",
+              "note": "How far the centre line of the member lies inside the outer edge of the frame (negative: outside it)."
+            },
+            {
+              "name": "fcas_a",
+              "expr": "opening_width / 2 - (fit_gap + fcas_g)",
+              "note": "Half the width between the centre lines of the two jambs of the member."
+            },
+            {
+              "name": "fcas_rho",
+              "expr": "if round_arch then arch_radius - (fit_gap + fcas_g) else if pointed then arch_pointed_radius - (fit_gap + fcas_g) else null",
+              "note": "Radius of the centre line where it is an arc."
+            },
+            {
+              "name": "fcas_sp",
+              "expr": "if round_arch then arch_zc + sqrt(max(0, fcas_rho ** 2 - fcas_a ** 2)) else if pointed then arch_zc else null",
+              "note": "Height where the centre line leaves the straight jamb."
+            },
+            {
+              "name": "fcas_tl",
+              "expr": "if round_arch then [(fcas_sp - arch_zc) / fcas_rho, 0, fcas_a / fcas_rho] else null",
+              "note": "Direction of the centre line along the arch at the left springing point."
+            },
+            {
+              "name": "fcas_nl",
+              "expr": "if round_arch then [fcas_tl[1], 0, fcas_tl[3] + 1] else null",
+              "note": "Mitre plane at the left springing point; only its direction counts."
+            },
+            {
+              "name": "fcas_nr",
+              "expr": "if round_arch then [fcas_tl[1], 0, -fcas_tl[3] - 1] else null",
+              "note": "Mitre plane at the right springing point."
+            },
+            {
+              "name": "fcas_apex",
+              "expr": "if pointed then arch_zc + sqrt(max(0, fcas_rho ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)) else null",
+              "note": "Height of the centre line at the apex of a pointed arch."
+            },
+            {
+              "name": "bcas_g",
+              "expr": "-cwd / 2",
+              "note": "How far the centre line of the member lies inside the outer edge of the frame (negative: outside it)."
+            },
+            {
+              "name": "bcas_a",
+              "expr": "opening_width / 2 - (fit_gap + bcas_g)",
+              "note": "Half the width between the centre lines of the two jambs of the member."
+            },
+            {
+              "name": "bcas_rho",
+              "expr": "if round_arch then arch_radius - (fit_gap + bcas_g) else if pointed then arch_pointed_radius - (fit_gap + bcas_g) else null",
+              "note": "Radius of the centre line where it is an arc."
+            },
+            {
+              "name": "bcas_sp",
+              "expr": "if round_arch then arch_zc + sqrt(max(0, bcas_rho ** 2 - bcas_a ** 2)) else if pointed then arch_zc else null",
+              "note": "Height where the centre line leaves the straight jamb."
+            },
+            {
+              "name": "bcas_tl",
+              "expr": "if round_arch then [(bcas_sp - arch_zc) / bcas_rho, 0, bcas_a / bcas_rho] else null",
+              "note": "Direction of the centre line along the arch at the left springing point."
+            },
+            {
+              "name": "bcas_nl",
+              "expr": "if round_arch then [bcas_tl[1], 0, bcas_tl[3] + 1] else null",
+              "note": "Mitre plane at the left springing point; only its direction counts."
+            },
+            {
+              "name": "bcas_nr",
+              "expr": "if round_arch then [bcas_tl[1], 0, -bcas_tl[3] - 1] else null",
+              "note": "Mitre plane at the right springing point."
+            },
+            {
+              "name": "bcas_apex",
+              "expr": "if pointed then arch_zc + sqrt(max(0, bcas_rho ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)) else null",
+              "note": "Height of the centre line at the apex of a pointed arch."
+            },
+            {
+              "name": "d_rebate",
+              "expr": "fit_gap + lt"
+            },
+            {
+              "name": "d_leaf",
+              "expr": "if leaf_type = \"rebated\" then d_rebate - leaf_lap else d_rebate + leaf_gap"
+            },
+            {
+              "name": "frame_width",
+              "expr": "opening_width - 2 * fit_gap"
+            },
+            {
+              "name": "frame_height",
+              "expr": "opening_height - gap_top"
+            },
+            {
+              "name": "rebate_width",
+              "expr": "frame_width - 2 * lt"
+            },
+            {
+              "name": "rebate_height",
+              "expr": "frame_height - lt"
+            },
+            {
+              "name": "clear_width",
+              "expr": "rebate_width - 2 * sw",
+              "note": "Clear passage of the frame, door closed."
+            },
+            {
+              "name": "clear_height",
+              "expr": "rebate_height - sw"
+            },
+            {
+              "name": "leaves_width",
+              "expr": "if leaf_type = \"rebated\" then rebate_width + 2 * leaf_lap else rebate_width - 2 * leaf_gap",
+              "note": "Both leaves and the gap between them, from the outer edge of one to the outer edge of the other."
+            },
+            {
+              "name": "w1",
+              "expr": "if leaf_split = \"equal\" then (leaves_width - leaf_gap) / 2 else leaves_width - leaf_gap - standing_leaf_width",
+              "note": "Width of the active leaf. It takes what is left of the leaves width after the gap between the leaves and the standing leaf."
+            },
+            {
+              "name": "w2",
+              "expr": "if leaf_split = \"equal\" then w1 else standing_leaf_width"
+            },
+            {
+              "name": "x1_min",
+              "expr": "-leaves_width / 2"
+            },
+            {
+              "name": "x1_max",
+              "expr": "x1_min + w1"
+            },
+            {
+              "name": "x2_max",
+              "expr": "leaves_width / 2"
+            },
+            {
+              "name": "x2_min",
+              "expr": "x2_max - w2"
+            },
+            {
+              "name": "jamb_height",
+              "expr": "if round_arch then arch_zc + sqrt(max(0, (arch_radius - d_rebate) ** 2 - (rebate_width / 2) ** 2)) else if pointed then arch_zc else if slanted then opening_height - d_rebate * (slant_k - slant_slope) else rebate_height",
+              "note": "Height of the left jamb: the springing line of the rebate in an arch, the low side in a slanted head."
+            },
+            {
+              "name": "jamb_height_right",
+              "expr": "if slanted then jamb_height + slant_slope * rebate_width else jamb_height",
+              "note": "Height of the right jamb."
+            },
+            {
+              "name": "leaf_height",
+              "expr": "if leaf_type = \"rebated\" then rebate_height + lap_top - bottom_gap else rebate_height - leaf_gap - bottom_gap"
+            },
+            {
+              "name": "active_clear_width",
+              "expr": "x2_min + clear_width / 2",
+              "note": "Clear passage through the active leaf alone, door closed: from the frame stop at the hinge side to the standing leaf."
+            },
+            {
+              "name": "usable_clear_width",
+              "expr": "active_clear_width - leaf_thickness",
+              "note": "Clear width with the active leaf open at 90°: the open leaf takes its thickness off the hinge side."
+            },
+            {
+              "name": "wall_centre",
+              "expr": "(host.face_front - host.face_back) / 2",
+              "note": "Centre of the wall thickness, from the wall's location line (proposal 0004)."
+            },
+            {
+              "name": "seat_y",
+              "expr": "if reveal_offset != 0 then wall_centre + reveal_offset else if frame_type = \"block\" then host.core_front - block_depth / 2 else wall_centre",
+              "note": "Where the door's centre plane sits in the wall. With a reveal offset: the wall centre moved by it. Without: block frames against the front of the core, frames that span the wall on its centre."
+            },
+            {
+              "name": "lining_depth",
+              "expr": "if lining_drawn then lining_box.size[1] else if frame_type = \"block\" then block_depth else host.thickness",
+              "note": "IFC LiningDepth; wrap-around, lining and hollow metal frames span the wall. A drawn section: its depth."
+            },
+            {
+              "name": "has_casing",
+              "expr": "frame_type != \"block\""
+            },
+            {
+              "name": "casing_d",
+              "expr": "if has_casing then cdd else 0"
+            },
+            {
+              "name": "frame_front",
+              "expr": "lining_depth / 2",
+              "note": "Swing-side face of the lining (y)."
+            },
+            {
+              "name": "leaf_front",
+              "expr": "if leaf_type = \"rebated\" then frame_front + leaf_lap_thickness else frame_front"
+            },
+            {
+              "name": "leaf_back",
+              "expr": "leaf_front - leaf_thickness"
+            },
+            {
+              "name": "stop_back",
+              "expr": "if frame_type = \"lining\" then leaf_back - sd else -lining_depth / 2"
+            },
+            {
+              "name": "stop_y",
+              "expr": "(stop_back + leaf_back) / 2"
+            },
+            {
+              "name": "fcas_y",
+              "expr": "frame_front + cdd / 2"
+            },
+            {
+              "name": "bcas_y",
+              "expr": "-frame_front - cdd / 2"
+            },
+            {
+              "name": "stop_z0",
+              "expr": "if threshold then threshold_thickness else 0"
+            },
+            {
+              "name": "front_casing_inset",
+              "expr": "if leaf_type = \"rebated\" then max(leaf_lap, leaf_lap_top) + mm(2) else 0",
+              "note": "Front casing steps back so the rebated leaf lap sits beside it."
+            },
+            {
+              "name": "void_from",
+              "expr": "if cut_depth > 0 and cut_depth < host.thickness then host.face_front - seat_y - cut_depth else -host.face_back - seat_y - mm(10)",
+              "note": "Back end of the opening (y). A cut depth of 0, or one at least the host's thickness, cuts through; a smaller one cuts that deep from the swing-side face."
+            },
+            {
+              "name": "hinge1",
+              "expr": "[x1_min, leaf_front]"
+            },
+            {
+              "name": "hinge2",
+              "expr": "[x2_max, leaf_front]"
+            },
+            {
+              "name": "fixed1",
+              "expr": "fixed_leaf = \"first\" or fixed_leaf = \"both\""
+            },
+            {
+              "name": "fixed2",
+              "expr": "fixed_leaf = \"second\" or fixed_leaf = \"both\""
+            },
+            {
+              "name": "has_handle1",
+              "expr": "not(fixed1)"
+            },
+            {
+              "name": "has_handle2",
+              "expr": "(leaf_split = \"equal\" or standing_leaf_handle) and not(fixed2)"
+            },
+            {
+              "name": "la1",
+              "expr": "if fixed1 then 0 else leaf_angle"
+            },
+            {
+              "name": "pa1",
+              "expr": "if fixed1 then 0 else opening_angle"
+            },
+            {
+              "name": "la2",
+              "expr": "if fixed2 then 0 else second_leaf_angle"
+            },
+            {
+              "name": "pa2",
+              "expr": "if fixed2 then 0 else second_opening_angle"
+            },
+            {
+              "name": "leaf_tip1",
+              "expr": "[hinge1[1] + w1 * cos(pa1), hinge1[2] + w1 * sin(pa1)]"
+            },
+            {
+              "name": "leaf_tip2",
+              "expr": "[hinge2[1] - w2 * cos(pa2), hinge2[2] + w2 * sin(pa2)]"
+            },
+            {
+              "name": "hinge_sym1",
+              "expr": "[hinge1[1], frame_front]",
+              "note": "Hinge of the plan symbols, on the frame face, so the drawn leaf touches the frame."
+            },
+            {
+              "name": "hinge_sym2",
+              "expr": "[hinge2[1], frame_front]"
+            },
+            {
+              "name": "handle_x1",
+              "expr": "x1_max - backset"
+            },
+            {
+              "name": "handle_x2",
+              "expr": "x2_min + backset"
+            },
+            {
+              "name": "hinge_leaf_height",
+              "expr": "if round_arch then min(leaf_height, arch_zc + sqrt(max(0, (arch_radius - d_leaf) ** 2 - (opening_width / 2 - d_leaf) ** 2)) - bottom_gap) else if pointed then min(leaf_height, arch_zc - bottom_gap) else leaf_height",
+              "note": "Height of the straight outer edge of a leaf, where the hinges are: in an arch the leaf's edge ends at the springing line."
+            },
+            {
+              "name": "hinge_count",
+              "expr": "if hinge_leaf_height > mm(2300) then 3 else 2"
+            },
+            {
+              "name": "hinge_z",
+              "expr": "[bottom_gap + mm(250), bottom_gap + hinge_leaf_height - mm(250), bottom_gap + hinge_leaf_height / 2]",
+              "note": "Typical hinge positions (250 mm from leaf ends, third hinge centred). Not a norm value."
+            }
+          ],
+          "checks": [
+            {
+              "id": "frame_in_wall",
+              "expr": "(cut_depth > 0 and cut_depth < host.thickness) or (seat_y + lining_depth / 2 <= host.face_front + 0.001 and seat_y - lining_depth / 2 >= -host.face_back - 0.001)",
+              "severity": "warning",
+              "message": "The frame is deeper than the wall (with its offset): it sticks out of the wall on one or both sides."
+            },
+            {
+              "id": "pointed_rise_makes_apex",
+              "expr": "not(pointed) or arch_rise >= opening_width / 2 - 0.000001",
+              "severity": "warning",
+              "message": "The rise of the pointed arch is less than half the width of the opening: the two arcs would cross below their tops and leave a notch, so the head is drawn with a rise of half the opening width."
+            },
+            {
+              "id": "arch_rise_fits_width",
+              "expr": "not(round_arch) or arch_rise <= opening_width / 2 + 0.000001",
+              "severity": "error",
+              "message": "The rise of the arch is more than half the width of the opening: it would be more than a half circle."
+            },
+            {
+              "id": "shaped_head_leaves_straight_sides",
+              "expr": "not(arched) or opening_height - (if pointed then pointed_rise else arch_rise) > bottom_gap + mm(500)",
+              "severity": "error",
+              "message": "The arch is too high for the door: the straight sides must be at least 500 mm above the leaf's bottom."
+            },
+            {
+              "id": "pointed_needs_equal_leaves",
+              "expr": "not(pointed) or leaf_split = \"equal\"",
+              "severity": "error",
+              "message": "A pointed arch needs two equal leaves, so that the apex falls between them."
+            },
+            {
+              "id": "slant_low_side_high_enough",
+              "expr": "not(slanted) or opening_height > bottom_gap + mm(500)",
+              "severity": "error",
+              "message": "The low side of the slanted head is too low for the door: it must be at least 500 mm above the leaf's bottom."
+            },
+            {
+              "id": "leaf_min",
+              "expr": "w1 >= mm(400)",
+              "severity": "error",
+              "message": "The active leaf is narrower than 400 mm."
+            },
+            {
+              "id": "active_leaf_min",
+              "expr": "w1 >= mm(600)",
+              "severity": "warning",
+              "message": "Active leaf narrower than 600 mm (value from the object sheet; to verify)."
+            },
+            {
+              "id": "leaf_max",
+              "expr": "w1 <= mm(1250) and w2 <= mm(1250)",
+              "severity": "warning",
+              "message": "A leaf wider than 1250 mm: consider more or wider leaves, or a heavier-duty hinge set."
+            },
+            {
+              "id": "leaf_fits_frame",
+              "expr": "leaf_thickness + (if frame_type = \"lining\" then sd else mm(5)) <= lining_depth",
+              "severity": "error",
+              "message": "Leaf and stop do not fit in the frame depth."
+            },
+            {
+              "id": "handle_on_leaf",
+              "expr": "handle_height + mm(30) < bottom_gap + leaf_height and (has_handle1 = false or backset < w1 / 2) and (has_handle2 = false or backset < w2 / 2)",
+              "severity": "error",
+              "message": "Handle lies outside the leaf."
+            },
+            {
+              "id": "clear_width",
+              "expr": "rules.accessibility = null or (if rules.accessibility.measure = \"clear_passage\" then active_clear_width else usable_clear_width) >= rules.accessibility.min_clear_width",
+              "severity": "warning",
+              "message": "Clear width is below the accessibility minimum of the active rule set."
+            },
+            {
+              "id": "handle_range",
+              "expr": "rules.accessibility = null or rules.accessibility.handle_min = null or (handle_height >= rules.accessibility.handle_min and handle_height <= rules.accessibility.handle_max)",
+              "severity": "warning",
+              "message": "Handle height is outside the range of the active accessibility rule set."
+            }
+          ],
+          "rulesets": [
+            {
+              "id": "accessibility",
+              "default": null,
+              "note": "Measured on the active leaf only. No accessibility requirement by default. Layers activate one, e.g. layers/ruleset-iso-21542.ifcx or layers/ruleset-us-ada.ifcx.",
+              "fields": {
+                "min_clear_width": "length",
+                "measure": "choice: clear_passage | usable_clear_width",
+                "handle_min": "length",
+                "handle_max": "length"
+              }
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "opening",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(-opening_width / 2), (0)], segments: [{line: {to: [(opening_width / 2), (0)]}}, {line: {to: [(opening_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (0)) ** 2 - ((opening_width / 2)) ** 2)))]}}, {arc: {through: [(((-opening_width / 2)) + ((opening_width / 2))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (0)) ** 2 - ((((-opening_width / 2)) + ((opening_width / 2))) / 2) ** 2)))], to: [(-opening_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (0)) ** 2 - ((-opening_width / 2)) ** 2)))]}}], closed: true} else if pointed then {start: [(-opening_width / 2), (0)], segments: [{line: {to: [(opening_width / 2), (0)]}}, {line: {to: [(opening_width / 2), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (0)) * (((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (0)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (0)) * (((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (0)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (0)) * (((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (0)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (0))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (0)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-opening_width / 2), arch_zc]}}], closed: true} else if slanted then [[(-opening_width / 2), (0)], [(opening_width / 2), (0)], [(opening_width / 2), (opening_height + slant_slope * ((opening_width / 2) + opening_width / 2) - (0) * slant_k)], [(-opening_width / 2), (opening_height + slant_slope * ((-opening_width / 2) + opening_width / 2) - (0) * slant_k)]] else [[(-opening_width / 2), (0)], [(opening_width / 2), (0)], [(opening_width / 2), (opening_height)], [(-opening_width / 2), (opening_height)]]"
+            }
+          },
+          {
+            "id": "frame_outline",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(-frame_width / 2), (0)], segments: [{line: {to: [(frame_width / 2), (0)]}}, {line: {to: [(frame_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (fit_gap)) ** 2 - ((frame_width / 2)) ** 2)))]}}, {arc: {through: [(((-frame_width / 2)) + ((frame_width / 2))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (fit_gap)) ** 2 - ((((-frame_width / 2)) + ((frame_width / 2))) / 2) ** 2)))], to: [(-frame_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (fit_gap)) ** 2 - ((-frame_width / 2)) ** 2)))]}}], closed: true} else if pointed then {start: [(-frame_width / 2), (0)], segments: [{line: {to: [(frame_width / 2), (0)]}}, {line: {to: [(frame_width / 2), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap)) * (((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap)) * (((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap)) * (((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-frame_width / 2), arch_zc]}}], closed: true} else if slanted then [[(-frame_width / 2), (0)], [(frame_width / 2), (0)], [(frame_width / 2), (opening_height + slant_slope * ((frame_width / 2) + opening_width / 2) - (fit_gap) * slant_k)], [(-frame_width / 2), (opening_height + slant_slope * ((-frame_width / 2) + opening_width / 2) - (fit_gap) * slant_k)]] else [[(-frame_width / 2), (0)], [(frame_width / 2), (0)], [(frame_width / 2), (frame_height)], [(-frame_width / 2), (frame_height)]]"
+            }
+          },
+          {
+            "id": "rebate_outline",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(-rebate_width / 2), (-mm(1))], segments: [{line: {to: [(rebate_width / 2), (-mm(1))]}}, {line: {to: [(rebate_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((rebate_width / 2)) ** 2)))]}}, {arc: {through: [(((-rebate_width / 2)) + ((rebate_width / 2))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((((-rebate_width / 2)) + ((rebate_width / 2))) / 2) ** 2)))], to: [(-rebate_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((-rebate_width / 2)) ** 2)))]}}], closed: true} else if pointed then {start: [(-rebate_width / 2), (-mm(1))], segments: [{line: {to: [(rebate_width / 2), (-mm(1))]}}, {line: {to: [(rebate_width / 2), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-rebate_width / 2), arch_zc]}}], closed: true} else if slanted then [[(-rebate_width / 2), (-mm(1))], [(rebate_width / 2), (-mm(1))], [(rebate_width / 2), (opening_height + slant_slope * ((rebate_width / 2) + opening_width / 2) - (d_rebate) * slant_k)], [(-rebate_width / 2), (opening_height + slant_slope * ((-rebate_width / 2) + opening_width / 2) - (d_rebate) * slant_k)]] else [[(-rebate_width / 2), (-mm(1))], [(rebate_width / 2), (-mm(1))], [(rebate_width / 2), (rebate_height)], [(-rebate_width / 2), (rebate_height)]]"
+            }
+          },
+          {
+            "id": "stop_outline",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(-rebate_width / 2), (0)], segments: [{line: {to: [(rebate_width / 2), (0)]}}, {line: {to: [(rebate_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((rebate_width / 2)) ** 2)))]}}, {arc: {through: [(((-rebate_width / 2)) + ((rebate_width / 2))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((((-rebate_width / 2)) + ((rebate_width / 2))) / 2) ** 2)))], to: [(-rebate_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate)) ** 2 - ((-rebate_width / 2)) ** 2)))]}}], closed: true} else if pointed then {start: [(-rebate_width / 2), (0)], segments: [{line: {to: [(rebate_width / 2), (0)]}}, {line: {to: [(rebate_width / 2), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate)) * (((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-rebate_width / 2), arch_zc]}}], closed: true} else if slanted then [[(-rebate_width / 2), (0)], [(rebate_width / 2), (0)], [(rebate_width / 2), (opening_height + slant_slope * ((rebate_width / 2) + opening_width / 2) - (d_rebate) * slant_k)], [(-rebate_width / 2), (opening_height + slant_slope * ((-rebate_width / 2) + opening_width / 2) - (d_rebate) * slant_k)]] else [[(-rebate_width / 2), (0)], [(rebate_width / 2), (0)], [(rebate_width / 2), (rebate_height)], [(-rebate_width / 2), (rebate_height)]]"
+            }
+          },
+          {
+            "id": "clear_outline",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(-clear_width / 2), (-mm(1))], segments: [{line: {to: [(clear_width / 2), (-mm(1))]}}, {line: {to: [(clear_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + sw)) ** 2 - ((clear_width / 2)) ** 2)))]}}, {arc: {through: [(((-clear_width / 2)) + ((clear_width / 2))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + sw)) ** 2 - ((((-clear_width / 2)) + ((clear_width / 2))) / 2) ** 2)))], to: [(-clear_width / 2), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + sw)) ** 2 - ((-clear_width / 2)) ** 2)))]}}], closed: true} else if pointed then {start: [(-clear_width / 2), (-mm(1))], segments: [{line: {to: [(clear_width / 2), (-mm(1))]}}, {line: {to: [(clear_width / 2), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate + sw)) * (((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate + sw)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate + sw)) * (((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate + sw)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate + sw)) * (((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate + sw)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate + sw))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + sw)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-clear_width / 2), arch_zc]}}], closed: true} else if slanted then [[(-clear_width / 2), (-mm(1))], [(clear_width / 2), (-mm(1))], [(clear_width / 2), (opening_height + slant_slope * ((clear_width / 2) + opening_width / 2) - (d_rebate + sw) * slant_k)], [(-clear_width / 2), (opening_height + slant_slope * ((-clear_width / 2) + opening_width / 2) - (d_rebate + sw) * slant_k)]] else [[(-clear_width / 2), (-mm(1))], [(clear_width / 2), (-mm(1))], [(clear_width / 2), (clear_height)], [(-clear_width / 2), (clear_height)]]"
+            }
+          },
+          {
+            "id": "casing_outline",
+            "op": "region",
+            "plane": "xz",
+            "when": "has_casing",
+            "args": {
+              "curve": "if round_arch then {start: [(-frame_width / 2 - cwd), (0)], segments: [{line: {to: [(frame_width / 2 + cwd), (0)]}}, {line: {to: [(frame_width / 2 + cwd), (arch_zc + sqrt(max(0, (arch_radius - (fit_gap - cwd)) ** 2 - ((frame_width / 2 + cwd)) ** 2)))]}}, {arc: {through: [(((-frame_width / 2 - cwd)) + ((frame_width / 2 + cwd))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (fit_gap - cwd)) ** 2 - ((((-frame_width / 2 - cwd)) + ((frame_width / 2 + cwd))) / 2) ** 2)))], to: [(-frame_width / 2 - cwd), (arch_zc + sqrt(max(0, (arch_radius - (fit_gap - cwd)) ** 2 - ((-frame_width / 2 - cwd)) ** 2)))]}}], closed: true} else if pointed then {start: [(-frame_width / 2 - cwd), (0)], segments: [{line: {to: [(frame_width / 2 + cwd), (0)]}}, {line: {to: [(frame_width / 2 + cwd), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap - cwd)) * (((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap - cwd)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap - cwd)) * (((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap - cwd)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (fit_gap - cwd)) * (((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (fit_gap - cwd)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (fit_gap - cwd))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (fit_gap - cwd)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-frame_width / 2 - cwd), arch_zc]}}], closed: true} else if slanted then [[(-frame_width / 2 - cwd), (0)], [(frame_width / 2 + cwd), (0)], [(frame_width / 2 + cwd), (opening_height + slant_slope * ((frame_width / 2 + cwd) + opening_width / 2) - (fit_gap - cwd) * slant_k)], [(-frame_width / 2 - cwd), (opening_height + slant_slope * ((-frame_width / 2 - cwd) + opening_width / 2) - (fit_gap - cwd) * slant_k)]] else [[(-frame_width / 2 - cwd), (0)], [(frame_width / 2 + cwd), (0)], [(frame_width / 2 + cwd), (frame_height + cwd)], [(-frame_width / 2 - cwd), (frame_height + cwd)]]"
+            }
+          },
+          {
+            "id": "front_casing_hole",
+            "op": "region",
+            "plane": "xz",
+            "when": "has_casing",
+            "args": {
+              "curve": "if round_arch then {start: [(-rebate_width / 2 - front_casing_inset), (-mm(1))], segments: [{line: {to: [(rebate_width / 2 + front_casing_inset), (-mm(1))]}}, {line: {to: [(rebate_width / 2 + front_casing_inset), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate - front_casing_inset)) ** 2 - ((rebate_width / 2 + front_casing_inset)) ** 2)))]}}, {arc: {through: [(((-rebate_width / 2 - front_casing_inset)) + ((rebate_width / 2 + front_casing_inset))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate - front_casing_inset)) ** 2 - ((((-rebate_width / 2 - front_casing_inset)) + ((rebate_width / 2 + front_casing_inset))) / 2) ** 2)))], to: [(-rebate_width / 2 - front_casing_inset), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate - front_casing_inset)) ** 2 - ((-rebate_width / 2 - front_casing_inset)) ** 2)))]}}], closed: true} else if pointed then {start: [(-rebate_width / 2 - front_casing_inset), (-mm(1))], segments: [{line: {to: [(rebate_width / 2 + front_casing_inset), (-mm(1))]}}, {line: {to: [(rebate_width / 2 + front_casing_inset), arch_zc]}}, {arc: {through: [-([(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][1]), [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)][2]], to: [0, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2), arch_zc + (arch_pointed_radius - (d_rebate - front_casing_inset)) * (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) / sqrt((((-(opening_width / 2 - (d_rebate - front_casing_inset))) / 2) - (-opening_width / 2 + arch_pointed_radius)) ** 2 + (((arch_zc + (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate - front_casing_inset)) ** 2 - (arch_pointed_radius - opening_width / 2) ** 2)))) / 2) - arch_zc) ** 2)], to: [(-rebate_width / 2 - front_casing_inset), arch_zc]}}], closed: true} else if slanted then [[(-rebate_width / 2 - front_casing_inset), (-mm(1))], [(rebate_width / 2 + front_casing_inset), (-mm(1))], [(rebate_width / 2 + front_casing_inset), (opening_height + slant_slope * ((rebate_width / 2 + front_casing_inset) + opening_width / 2) - (d_rebate - front_casing_inset) * slant_k)], [(-rebate_width / 2 - front_casing_inset), (opening_height + slant_slope * ((-rebate_width / 2 - front_casing_inset) + opening_width / 2) - (d_rebate - front_casing_inset) * slant_k)]] else [[(-rebate_width / 2 - front_casing_inset), (-mm(1))], [(rebate_width / 2 + front_casing_inset), (-mm(1))], [(rebate_width / 2 + front_casing_inset), (rebate_height + front_casing_inset)], [(-rebate_width / 2 - front_casing_inset), (rebate_height + front_casing_inset)]]"
+            }
+          },
+          {
+            "id": "lining_profile",
+            "op": "difference",
+            "args": {
+              "a": "frame_outline",
+              "b": "rebate_outline"
+            }
+          },
+          {
+            "id": "lining_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "lining_drawn",
+            "args": {
+              "items": "[move(difference(region(lining_curve), for h in lining_hole_list return region(h)), lining_shift)]"
+            },
+            "note": "The section of the lining in its own plane: u the depth, v the width across, centred on the centre line."
+          },
+          {
+            "id": "lining_swept_lines",
+            "op": "sweep",
+            "when": "lining_drawn and not(arched)",
+            "args": {
+              "profile": "lining_section",
+              "path": "if slanted then [[-(opening_width / 2 - (fit_gap + lt / 2)), 0, 0], [-(opening_width / 2 - (fit_gap + lt / 2)), 0, (opening_height + slant_slope * (-(opening_width / 2 - (fit_gap + lt / 2)) + opening_width / 2) - (fit_gap + lt / 2) * slant_k)], [(opening_width / 2 - (fit_gap + lt / 2)), 0, (opening_height + slant_slope * ((opening_width / 2 - (fit_gap + lt / 2)) + opening_width / 2) - (fit_gap + lt / 2) * slant_k)], [(opening_width / 2 - (fit_gap + lt / 2)), 0, 0]] else [[-(opening_width / 2 - (fit_gap + lt / 2)), 0, 0], [-(opening_width / 2 - (fit_gap + lt / 2)), 0, frame_height - lt / 2], [(opening_width / 2 - (fit_gap + lt / 2)), 0, frame_height - lt / 2], [(opening_width / 2 - (fit_gap + lt / 2)), 0, 0]]",
+              "roll": "0"
+            },
+            "note": "A flat or slanted head: the jambs and the head as one sweep along the centre line of the lining; the corners are mitred."
+          },
+          {
+            "id": "lining_jamb_left",
+            "op": "sweep",
+            "when": "lining_drawn and round_arch",
+            "args": {
+              "profile": "lining_section",
+              "path": "[[-lining_a, 0, 0], [-lining_a, 0, lining_sp]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "lining_nl",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "lining_hl",
+            "op": "sweep",
+            "when": "lining_drawn and round_arch",
+            "args": {
+              "profile": "lining_section",
+              "path": "{start: [-lining_a, 0, lining_sp], segments: [{arc: {through: [(-lining_a / lining_rho) / sqrt((-lining_a / lining_rho) ** 2 + ((lining_sp - arch_zc) / lining_rho + 1) ** 2) * lining_rho, 0, arch_zc + ((lining_sp - arch_zc) / lining_rho + 1) / sqrt((-lining_a / lining_rho) ** 2 + ((lining_sp - arch_zc) / lining_rho + 1) ** 2) * lining_rho], to: [0, 0, arch_zc + lining_rho]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-lining_nl[1], 0, -lining_nl[3]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "lining_hr",
+            "op": "sweep",
+            "when": "lining_drawn and round_arch",
+            "args": {
+              "profile": "lining_section",
+              "path": "{start: [0, 0, arch_zc + lining_rho], segments: [{arc: {through: [-(-lining_a / lining_rho) / sqrt((-lining_a / lining_rho) ** 2 + ((lining_sp - arch_zc) / lining_rho + 1) ** 2) * lining_rho, 0, arch_zc + ((lining_sp - arch_zc) / lining_rho + 1) / sqrt((-lining_a / lining_rho) ** 2 + ((lining_sp - arch_zc) / lining_rho + 1) ** 2) * lining_rho], to: [lining_a, 0, lining_sp]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "lining_nr",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "lining_jamb_right",
+            "op": "sweep",
+            "when": "lining_drawn and round_arch",
+            "args": {
+              "profile": "lining_section",
+              "path": "[[lining_a, 0, lining_sp], [lining_a, 0, 0]]",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-lining_nr[1], 0, -lining_nr[3]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "lining_pointed_left",
+            "op": "sweep",
+            "when": "lining_drawn and pointed",
+            "args": {
+              "profile": "lining_section",
+              "path": "{start: [-lining_a, 0, 0], segments: [{line: {to: [-lining_a, 0, arch_zc]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + lining_rho * ((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + lining_apex) / 2 - arch_zc) ** 2)), 0, arch_zc + lining_rho * (((arch_zc + lining_apex) / 2 - arch_zc) / sqrt((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + lining_apex) / 2 - arch_zc) ** 2))], to: [0, 0, lining_apex]}}]}",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "-90"
+            }
+          },
+          {
+            "id": "lining_pointed_right",
+            "op": "sweep",
+            "when": "lining_drawn and pointed",
+            "args": {
+              "profile": "lining_section",
+              "path": "{start: [0, 0, lining_apex], segments: [{arc: {through: [-((-opening_width / 2 + arch_pointed_radius) + lining_rho * ((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + lining_apex) / 2 - arch_zc) ** 2))), 0, arch_zc + lining_rho * (((arch_zc + lining_apex) / 2 - arch_zc) / sqrt((-lining_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + lining_apex) / 2 - arch_zc) ** 2))], to: [lining_a, 0, arch_zc]}}, {line: {to: [lining_a, 0, 0]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "lining_swept",
+            "op": "union",
+            "when": "lining_drawn",
+            "args": {
+              "items": "[lining_swept_lines, lining_jamb_left, lining_hl, lining_hr, lining_jamb_right, lining_pointed_left, lining_pointed_right]"
+            },
+            "note": "The jambs and the head of the drawn lining. In a round or pointed arch the pieces are cut at the springing points (and the apex) by the plane that bisects their directions, so they meet face to face; the arc and the straight jamb of a segmental arch have different directions there, which one sweep cannot do exactly."
+          },
+          {
+            "id": "lining",
+            "op": "extrude",
+            "when": "not(lining_drawn)",
+            "args": {
+              "profile": "lining_profile",
+              "from": "-lining_depth / 2",
+              "to": "lining_depth / 2"
+            }
+          },
+          {
+            "id": "stop_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "stop_drawn",
+            "args": {
+              "items": "[move(difference(region(stop_drawn_outline), for h in stop_drawn_holes return region(h)), stop_shift)]"
+            },
+            "note": "The drawn section of the stop in its own plane: u the depth, v the width across, centred on the centre line."
+          },
+          {
+            "id": "stop_lines",
+            "op": "sweep",
+            "when": "stop_drawn and not(arched)",
+            "args": {
+              "profile": "stop_section",
+              "path": "if slanted then [[-stop_a, stop_y, stop_z0], [-stop_a, stop_y, opening_height + slant_slope * (-stop_a + opening_width / 2) - (fit_gap + stop_g) * slant_k], [stop_a, stop_y, opening_height + slant_slope * (stop_a + opening_width / 2) - (fit_gap + stop_g) * slant_k], [stop_a, stop_y, stop_z0]] else [[-stop_a, stop_y, stop_z0], [-stop_a, stop_y, frame_height - stop_g], [stop_a, stop_y, frame_height - stop_g], [stop_a, stop_y, stop_z0]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "stop_jl",
+            "op": "sweep",
+            "when": "stop_drawn and round_arch",
+            "args": {
+              "profile": "stop_section",
+              "path": "[[-stop_a, stop_y, stop_z0], [-stop_a, stop_y, stop_sp]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "stop_nl",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "stop_hl",
+            "op": "sweep",
+            "when": "stop_drawn and round_arch",
+            "args": {
+              "profile": "stop_section",
+              "path": "{start: [-stop_a, stop_y, stop_sp], segments: [{arc: {through: [(-stop_a / stop_rho) / sqrt((-stop_a / stop_rho) ** 2 + ((stop_sp - arch_zc) / stop_rho + 1) ** 2) * stop_rho, stop_y, arch_zc + ((stop_sp - arch_zc) / stop_rho + 1) / sqrt((-stop_a / stop_rho) ** 2 + ((stop_sp - arch_zc) / stop_rho + 1) ** 2) * stop_rho], to: [0, stop_y, arch_zc + stop_rho]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-stop_nl[1], 0, -stop_nl[3]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "stop_hr",
+            "op": "sweep",
+            "when": "stop_drawn and round_arch",
+            "args": {
+              "profile": "stop_section",
+              "path": "{start: [0, stop_y, arch_zc + stop_rho], segments: [{arc: {through: [-(-stop_a / stop_rho) / sqrt((-stop_a / stop_rho) ** 2 + ((stop_sp - arch_zc) / stop_rho + 1) ** 2) * stop_rho, stop_y, arch_zc + ((stop_sp - arch_zc) / stop_rho + 1) / sqrt((-stop_a / stop_rho) ** 2 + ((stop_sp - arch_zc) / stop_rho + 1) ** 2) * stop_rho], to: [stop_a, stop_y, stop_sp]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "stop_nr",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "stop_jr",
+            "op": "sweep",
+            "when": "stop_drawn and round_arch",
+            "args": {
+              "profile": "stop_section",
+              "path": "[[stop_a, stop_y, stop_sp], [stop_a, stop_y, stop_z0]]",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-stop_nr[1], 0, -stop_nr[3]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "stop_pl",
+            "op": "sweep",
+            "when": "stop_drawn and pointed",
+            "args": {
+              "profile": "stop_section",
+              "path": "{start: [-stop_a, stop_y, stop_z0], segments: [{line: {to: [-stop_a, stop_y, arch_zc]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + stop_rho * ((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + stop_apex) / 2 - arch_zc) ** 2)), stop_y, arch_zc + stop_rho * (((arch_zc + stop_apex) / 2 - arch_zc) / sqrt((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + stop_apex) / 2 - arch_zc) ** 2))], to: [0, stop_y, stop_apex]}}]}",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "-90"
+            }
+          },
+          {
+            "id": "stop_pr",
+            "op": "sweep",
+            "when": "stop_drawn and pointed",
+            "args": {
+              "profile": "stop_section",
+              "path": "{start: [0, stop_y, stop_apex], segments: [{arc: {through: [-((-opening_width / 2 + arch_pointed_radius) + stop_rho * ((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + stop_apex) / 2 - arch_zc) ** 2))), stop_y, arch_zc + stop_rho * (((arch_zc + stop_apex) / 2 - arch_zc) / sqrt((-stop_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + stop_apex) / 2 - arch_zc) ** 2))], to: [stop_a, stop_y, arch_zc]}}, {line: {to: [stop_a, stop_y, stop_z0]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "stop_swept",
+            "op": "union",
+            "when": "stop_drawn",
+            "args": {
+              "items": "[stop_lines, stop_jl, stop_hl, stop_hr, stop_jr, stop_pl, stop_pr]"
+            }
+          },
+          {
+            "id": "casing_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "has_casing and casing_drawn",
+            "args": {
+              "items": "[move(difference(region(casing_drawn_outline), for h in casing_drawn_holes return region(h)), casing_shift)]"
+            },
+            "note": "The drawn section of the casing in its own plane: u the depth, v the width across, centred on the centre line."
+          },
+          {
+            "id": "fcas_lines",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and not(arched)",
+            "args": {
+              "profile": "casing_section",
+              "path": "if slanted then [[-fcas_a, fcas_y, 0], [-fcas_a, fcas_y, opening_height + slant_slope * (-fcas_a + opening_width / 2) - (fit_gap + fcas_g) * slant_k], [fcas_a, fcas_y, opening_height + slant_slope * (fcas_a + opening_width / 2) - (fit_gap + fcas_g) * slant_k], [fcas_a, fcas_y, 0]] else [[-fcas_a, fcas_y, 0], [-fcas_a, fcas_y, frame_height - fcas_g], [fcas_a, fcas_y, frame_height - fcas_g], [fcas_a, fcas_y, 0]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "fcas_jl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "[[-fcas_a, fcas_y, 0], [-fcas_a, fcas_y, fcas_sp]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "fcas_nl",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "fcas_hl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [-fcas_a, fcas_y, fcas_sp], segments: [{arc: {through: [(-fcas_a / fcas_rho) / sqrt((-fcas_a / fcas_rho) ** 2 + ((fcas_sp - arch_zc) / fcas_rho + 1) ** 2) * fcas_rho, fcas_y, arch_zc + ((fcas_sp - arch_zc) / fcas_rho + 1) / sqrt((-fcas_a / fcas_rho) ** 2 + ((fcas_sp - arch_zc) / fcas_rho + 1) ** 2) * fcas_rho], to: [0, fcas_y, arch_zc + fcas_rho]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-fcas_nl[1], 0, -fcas_nl[3]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "fcas_hr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [0, fcas_y, arch_zc + fcas_rho], segments: [{arc: {through: [-(-fcas_a / fcas_rho) / sqrt((-fcas_a / fcas_rho) ** 2 + ((fcas_sp - arch_zc) / fcas_rho + 1) ** 2) * fcas_rho, fcas_y, arch_zc + ((fcas_sp - arch_zc) / fcas_rho + 1) / sqrt((-fcas_a / fcas_rho) ** 2 + ((fcas_sp - arch_zc) / fcas_rho + 1) ** 2) * fcas_rho], to: [fcas_a, fcas_y, fcas_sp]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "fcas_nr",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "fcas_jr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "[[fcas_a, fcas_y, fcas_sp], [fcas_a, fcas_y, 0]]",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-fcas_nr[1], 0, -fcas_nr[3]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "fcas_pl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and pointed",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [-fcas_a, fcas_y, 0], segments: [{line: {to: [-fcas_a, fcas_y, arch_zc]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + fcas_rho * ((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + fcas_apex) / 2 - arch_zc) ** 2)), fcas_y, arch_zc + fcas_rho * (((arch_zc + fcas_apex) / 2 - arch_zc) / sqrt((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + fcas_apex) / 2 - arch_zc) ** 2))], to: [0, fcas_y, fcas_apex]}}]}",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "-90"
+            }
+          },
+          {
+            "id": "fcas_pr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and pointed",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [0, fcas_y, fcas_apex], segments: [{arc: {through: [-((-opening_width / 2 + arch_pointed_radius) + fcas_rho * ((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + fcas_apex) / 2 - arch_zc) ** 2))), fcas_y, arch_zc + fcas_rho * (((arch_zc + fcas_apex) / 2 - arch_zc) / sqrt((-fcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + fcas_apex) / 2 - arch_zc) ** 2))], to: [fcas_a, fcas_y, arch_zc]}}, {line: {to: [fcas_a, fcas_y, 0]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "fcas_swept",
+            "op": "union",
+            "when": "has_casing and casing_drawn",
+            "args": {
+              "items": "[fcas_lines, fcas_jl, fcas_hl, fcas_hr, fcas_jr, fcas_pl, fcas_pr]"
+            }
+          },
+          {
+            "id": "bcas_lines",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and not(arched)",
+            "args": {
+              "profile": "casing_section",
+              "path": "if slanted then [[-bcas_a, bcas_y, 0], [-bcas_a, bcas_y, opening_height + slant_slope * (-bcas_a + opening_width / 2) - (fit_gap + bcas_g) * slant_k], [bcas_a, bcas_y, opening_height + slant_slope * (bcas_a + opening_width / 2) - (fit_gap + bcas_g) * slant_k], [bcas_a, bcas_y, 0]] else [[-bcas_a, bcas_y, 0], [-bcas_a, bcas_y, frame_height - bcas_g], [bcas_a, bcas_y, frame_height - bcas_g], [bcas_a, bcas_y, 0]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "bcas_jl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "[[-bcas_a, bcas_y, 0], [-bcas_a, bcas_y, bcas_sp]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "bcas_nl",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "bcas_hl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [-bcas_a, bcas_y, bcas_sp], segments: [{arc: {through: [(-bcas_a / bcas_rho) / sqrt((-bcas_a / bcas_rho) ** 2 + ((bcas_sp - arch_zc) / bcas_rho + 1) ** 2) * bcas_rho, bcas_y, arch_zc + ((bcas_sp - arch_zc) / bcas_rho + 1) / sqrt((-bcas_a / bcas_rho) ** 2 + ((bcas_sp - arch_zc) / bcas_rho + 1) ** 2) * bcas_rho], to: [0, bcas_y, arch_zc + bcas_rho]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-bcas_nl[1], 0, -bcas_nl[3]]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "bcas_hr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [0, bcas_y, arch_zc + bcas_rho], segments: [{arc: {through: [-(-bcas_a / bcas_rho) / sqrt((-bcas_a / bcas_rho) ** 2 + ((bcas_sp - arch_zc) / bcas_rho + 1) ** 2) * bcas_rho, bcas_y, arch_zc + ((bcas_sp - arch_zc) / bcas_rho + 1) / sqrt((-bcas_a / bcas_rho) ** 2 + ((bcas_sp - arch_zc) / bcas_rho + 1) ** 2) * bcas_rho], to: [bcas_a, bcas_y, bcas_sp]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "bcas_nr",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "bcas_jr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and round_arch",
+            "args": {
+              "profile": "casing_section",
+              "path": "[[bcas_a, bcas_y, bcas_sp], [bcas_a, bcas_y, 0]]",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-bcas_nr[1], 0, -bcas_nr[3]]",
+              "roll": "0"
+            }
+          },
+          {
+            "id": "bcas_pl",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and pointed",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [-bcas_a, bcas_y, 0], segments: [{line: {to: [-bcas_a, bcas_y, arch_zc]}}, {arc: {through: [(-opening_width / 2 + arch_pointed_radius) + bcas_rho * ((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + bcas_apex) / 2 - arch_zc) ** 2)), bcas_y, arch_zc + bcas_rho * (((arch_zc + bcas_apex) / 2 - arch_zc) / sqrt((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + bcas_apex) / 2 - arch_zc) ** 2))], to: [0, bcas_y, bcas_apex]}}]}",
+              "end_cut": "\"plane\"",
+              "end_cut_normal": "[1, 0, 0]",
+              "roll": "-90"
+            }
+          },
+          {
+            "id": "bcas_pr",
+            "op": "sweep",
+            "when": "has_casing and casing_drawn and pointed",
+            "args": {
+              "profile": "casing_section",
+              "path": "{start: [0, bcas_y, bcas_apex], segments: [{arc: {through: [-((-opening_width / 2 + arch_pointed_radius) + bcas_rho * ((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) / sqrt((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + bcas_apex) / 2 - arch_zc) ** 2))), bcas_y, arch_zc + bcas_rho * (((arch_zc + bcas_apex) / 2 - arch_zc) / sqrt((-bcas_a / 2 - (-opening_width / 2 + arch_pointed_radius)) ** 2 + ((arch_zc + bcas_apex) / 2 - arch_zc) ** 2))], to: [bcas_a, bcas_y, arch_zc]}}, {line: {to: [bcas_a, bcas_y, 0]}}]}",
+              "start_cut": "\"plane\"",
+              "start_cut_normal": "[-1, 0, 0]",
+              "roll": "180"
+            }
+          },
+          {
+            "id": "bcas_swept",
+            "op": "union",
+            "when": "has_casing and casing_drawn",
+            "args": {
+              "items": "[bcas_lines, bcas_jl, bcas_hl, bcas_hr, bcas_jr, bcas_pl, bcas_pr]"
+            }
+          },
+          {
+            "id": "stop_profile",
+            "op": "difference",
+            "args": {
+              "a": "stop_outline",
+              "b": "if threshold then union([clear_outline, rectangle([-rebate_width / 2, 0], [rebate_width / 2, threshold_thickness])]) else clear_outline"
+            }
+          },
+          {
+            "id": "stop",
+            "op": "extrude",
+            "when": "not(stop_drawn)",
+            "args": {
+              "profile": "stop_profile",
+              "from": "stop_back",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "front_casing",
+            "op": "extrude",
+            "when": "has_casing and not(casing_drawn)",
+            "args": {
+              "profile": "difference(casing_outline, front_casing_hole)",
+              "from": "frame_front",
+              "to": "frame_front + casing_d"
+            }
+          },
+          {
+            "id": "back_casing",
+            "op": "extrude",
+            "when": "has_casing and not(casing_drawn)",
+            "args": {
+              "profile": "difference(casing_outline, rebate_outline)",
+              "from": "-frame_front - casing_d",
+              "to": "-frame_front"
+            }
+          },
+          {
+            "id": "threshold_body",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "threshold",
+            "args": {
+              "profile": "rectangle([-rebate_width / 2, 0], [rebate_width / 2, threshold_thickness])",
+              "from": "-lining_depth / 2",
+              "to": "lining_depth / 2"
+            }
+          },
+          {
+            "id": "void",
+            "op": "extrude",
+            "args": {
+              "profile": "opening",
+              "from": "void_from",
+              "to": "host.face_front - seat_y + mm(10)"
+            }
+          },
+          {
+            "id": "jamb_left_plan",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[rectangle([-frame_width / 2, -lining_depth / 2], [-rebate_width / 2, lining_depth / 2]), rectangle([-rebate_width / 2, stop_back], [-clear_width / 2, leaf_back]), if has_casing then rectangle([-frame_width / 2 - cwd, frame_front], [-rebate_width / 2 - front_casing_inset, frame_front + casing_d]) else null, if has_casing then rectangle([-frame_width / 2 - cwd, -frame_front - casing_d], [-rebate_width / 2, -frame_front]) else null]"
+            }
+          },
+          {
+            "id": "jamb_right_plan",
+            "op": "mirror",
+            "args": {
+              "geometry": "jamb_left_plan",
+              "axis": "\"x\""
+            }
+          },
+          {
+            "id": "frame_low",
+            "op": "union",
+            "args": {
+              "items": "[box([-frame_width / 2, -lining_depth / 2, 0], [-rebate_width / 2, lining_depth / 2, jamb_height]), box([rebate_width / 2, -lining_depth / 2, 0], [frame_width / 2, lining_depth / 2, jamb_height_right])]"
+            },
+            "note": "Low detail: the frame as two jambs."
+          },
+          {
+            "id": "leaf_outline_1",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(x1_min), (bottom_gap)], segments: [{line: {to: [(x1_max), (bottom_gap)]}}, {line: {to: [(x1_max), (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((x1_max)) ** 2)))]}}, {arc: {through: [(((x1_min)) + ((x1_max))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((((x1_min)) + ((x1_max))) / 2) ** 2)))], to: [(x1_min), (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((x1_min)) ** 2)))]}}], closed: true} else if pointed then {start: [(x1_min), (bottom_gap)], segments: [{line: {to: [(x1_max), (bottom_gap)]}}, {line: {to: [(x1_max), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((x1_max)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}, {arc: {through: [(((x1_min)) + ((x1_max))) / 2, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((((x1_min)) + ((x1_max))) / 2) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))], to: [(x1_min), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((x1_min)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}], closed: true} else if slanted then [[(x1_min), (bottom_gap)], [(x1_max), (bottom_gap)], [(x1_max), (opening_height + slant_slope * ((x1_max) + opening_width / 2) - (d_leaf) * slant_k)], [(x1_min), (opening_height + slant_slope * ((x1_min) + opening_width / 2) - (d_leaf) * slant_k)]] else [[(x1_min), (bottom_gap)], [(x1_max), (bottom_gap)], [(x1_max), (bottom_gap + leaf_height)], [(x1_min), (bottom_gap + leaf_height)]]"
+            }
+          },
+          {
+            "id": "leaf_core_outline_1",
+            "op": "region",
+            "plane": "xz",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "curve": "if round_arch then {start: [(-rebate_width / 2 + leaf_gap), (bottom_gap)], segments: [{line: {to: [(x1_max), (bottom_gap)]}}, {line: {to: [(x1_max), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((x1_max)) ** 2)))]}}, {arc: {through: [(((-rebate_width / 2 + leaf_gap)) + ((x1_max))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((((-rebate_width / 2 + leaf_gap)) + ((x1_max))) / 2) ** 2)))], to: [(-rebate_width / 2 + leaf_gap), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((-rebate_width / 2 + leaf_gap)) ** 2)))]}}], closed: true} else if pointed then {start: [(-rebate_width / 2 + leaf_gap), (bottom_gap)], segments: [{line: {to: [(x1_max), (bottom_gap)]}}, {line: {to: [(x1_max), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((x1_max)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}, {arc: {through: [(((-rebate_width / 2 + leaf_gap)) + ((x1_max))) / 2, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((((-rebate_width / 2 + leaf_gap)) + ((x1_max))) / 2) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))], to: [(-rebate_width / 2 + leaf_gap), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((-rebate_width / 2 + leaf_gap)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}], closed: true} else if slanted then [[(-rebate_width / 2 + leaf_gap), (bottom_gap)], [(x1_max), (bottom_gap)], [(x1_max), (opening_height + slant_slope * ((x1_max) + opening_width / 2) - (d_rebate + leaf_gap) * slant_k)], [(-rebate_width / 2 + leaf_gap), (opening_height + slant_slope * ((-rebate_width / 2 + leaf_gap) + opening_width / 2) - (d_rebate + leaf_gap) * slant_k)]] else [[(-rebate_width / 2 + leaf_gap), (bottom_gap)], [(x1_max), (bottom_gap)], [(x1_max), (rebate_height - leaf_gap)], [(-rebate_width / 2 + leaf_gap), (rebate_height - leaf_gap)]]"
+            }
+          },
+          {
+            "id": "leaf_flush_1",
+            "op": "extrude",
+            "when": "leaf_type = \"flush\"",
+            "args": {
+              "profile": "leaf_outline_1",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_lap_part_1",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_outline_1",
+              "from": "leaf_front - leaf_lap_thickness",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_core_1",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_core_outline_1",
+              "from": "leaf_back",
+              "to": "leaf_front - leaf_lap_thickness"
+            }
+          },
+          {
+            "id": "leaf_closed_1",
+            "op": "union",
+            "args": {
+              "items": "[leaf_flush_1, leaf_lap_part_1, leaf_core_1]"
+            },
+            "note": "Union skips steps whose 'when' is false."
+          },
+          {
+            "id": "leaf_1",
+            "op": "rotate",
+            "args": {
+              "geometry": "leaf_closed_1",
+              "center": "[hinge1[1], hinge1[2], 0]",
+              "angle": "la1"
+            },
+            "note": "The leaf turned about its hinge line by the 3D opening angle (0: closed)."
+          },
+          {
+            "id": "panel_low_1",
+            "op": "extrude",
+            "args": {
+              "profile": "difference(leaf_outline_1, rectangle([-1000, -1], [-rebate_width / 2, 1000]))",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "rose_front_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height], mm(26))",
+              "from": "leaf_front",
+              "to": "leaf_front + mm(8)"
+            }
+          },
+          {
+            "id": "neck_front_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height], mm(9.5))",
+              "from": "leaf_front + mm(8)",
+              "to": "leaf_front + mm(55)"
+            }
+          },
+          {
+            "id": "lever_front_1",
+            "op": "extrude",
+            "plane": "yz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([leaf_front + mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x1 - mm(130)",
+              "to": "handle_x1 + mm(9.5)"
+            }
+          },
+          {
+            "id": "rose_back_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height], mm(26))",
+              "from": "leaf_back - mm(8)",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "neck_back_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height], mm(9.5))",
+              "from": "leaf_back - mm(55)",
+              "to": "leaf_back - mm(8)"
+            }
+          },
+          {
+            "id": "lever_back_1",
+            "op": "extrude",
+            "plane": "yz",
+            "when": "has_handle1",
+            "args": {
+              "profile": "circle([leaf_back - mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x1 - mm(130)",
+              "to": "handle_x1 + mm(9.5)"
+            }
+          },
+          {
+            "id": "key_rose_front_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "(key_rose) and has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height - key_distance], mm(20))",
+              "from": "leaf_front",
+              "to": "leaf_front + mm(8)"
+            }
+          },
+          {
+            "id": "key_rose_back_1",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "(key_rose) and has_handle1",
+            "args": {
+              "profile": "circle([handle_x1, handle_height - key_distance], mm(20))",
+              "from": "leaf_back - mm(8)",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "handle_closed_1",
+            "op": "union",
+            "when": "has_handle1",
+            "args": {
+              "items": "[rose_front_1, neck_front_1, lever_front_1, rose_back_1, neck_back_1, lever_back_1, key_rose_front_1, key_rose_back_1]"
+            }
+          },
+          {
+            "id": "handle_1",
+            "op": "rotate",
+            "when": "has_handle1",
+            "args": {
+              "geometry": "handle_closed_1",
+              "center": "[hinge1[1], hinge1[2], 0]",
+              "angle": "la1"
+            }
+          },
+          {
+            "id": "lever_simple_profile_1",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "has_handle1",
+            "args": {
+              "min": "[handle_x1 - mm(10), handle_height - mm(10)]",
+              "max": "[handle_x1 + mm(10), handle_height + mm(10)]"
+            }
+          },
+          {
+            "id": "handle_simple_closed_1",
+            "op": "union",
+            "when": "has_handle1",
+            "args": {
+              "items": "[extrude(lever_simple_profile_1, leaf_front, leaf_front + mm(55)), extrude(lever_simple_profile_1, leaf_back - mm(55), leaf_back)]"
+            }
+          },
+          {
+            "id": "handle_simple_1",
+            "op": "rotate",
+            "when": "has_handle1",
+            "args": {
+              "geometry": "handle_simple_closed_1",
+              "center": "[hinge1[1], hinge1[2], 0]",
+              "angle": "la1"
+            }
+          },
+          {
+            "id": "leaf_closed_plan_1",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[x1_min, leaf_back]",
+              "max": "[x1_max, leaf_front]"
+            }
+          },
+          {
+            "id": "leaf_open_plan_1",
+            "op": "rotate",
+            "args": {
+              "geometry": "leaf_closed_plan_1",
+              "center": "hinge1",
+              "angle": "pa1"
+            }
+          },
+          {
+            "id": "leaf_line_sym_1",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "hinge_sym1",
+              "end": "[hinge_sym1[1] + w1 * cos(pa1), hinge_sym1[2] + w1 * sin(pa1)]"
+            },
+            "note": "Low detail: the open leaf as a line from the frame face."
+          },
+          {
+            "id": "leaf_open_sym_1",
+            "op": "rotate",
+            "args": {
+              "geometry": "move(leaf_closed_plan_1, [0, frame_front - leaf_front])",
+              "center": "hinge_sym1",
+              "angle": "pa1"
+            },
+            "note": "Medium detail: the open leaf, touching the frame face."
+          },
+          {
+            "id": "swing_arc_sym_1",
+            "op": "arc",
+            "plane": "xy",
+            "when": "not(fixed1)",
+            "args": {
+              "center": "hinge_sym1",
+              "radius": "w1",
+              "start_angle": "0",
+              "end_angle": "pa1"
+            },
+            "note": "Swing of the plan symbols, from the frame face."
+          },
+          {
+            "id": "swing_arc_plan_1",
+            "op": "arc",
+            "plane": "xy",
+            "when": "not(fixed1)",
+            "args": {
+              "center": "hinge1",
+              "radius": "w1",
+              "start_angle": "0",
+              "end_angle": "pa1"
+            }
+          },
+          {
+            "id": "swing_indicator_1",
+            "op": "polyline",
+            "plane": "xz",
+            "when": "not(fixed1)",
+            "args": {
+              "points": "[[x1_min, bottom_gap], [x1_max, bottom_gap + leaf_height / 2], [x1_min, bottom_gap + leaf_height]]"
+            },
+            "note": "Two corners on the hinge side, the point on the opening (handle) side."
+          },
+          {
+            "id": "hinges_1",
+            "op": "union",
+            "args": {
+              "items": "[extrude(circle(hinge1, mm(7)), hinge_z[1] - mm(50), hinge_z[1] + mm(50)), extrude(circle(hinge1, mm(7)), hinge_z[2] - mm(50), hinge_z[2] + mm(50)), if hinge_count = 3 then extrude(circle(hinge1, mm(7)), hinge_z[3] - mm(50), hinge_z[3] + mm(50)) else null]"
+            }
+          },
+          {
+            "id": "leaf_outline_2",
+            "op": "region",
+            "plane": "xz",
+            "args": {
+              "curve": "if round_arch then {start: [(x2_min), (bottom_gap)], segments: [{line: {to: [(x2_max), (bottom_gap)]}}, {line: {to: [(x2_max), (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((x2_max)) ** 2)))]}}, {arc: {through: [(((x2_min)) + ((x2_max))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((((x2_min)) + ((x2_max))) / 2) ** 2)))], to: [(x2_min), (arch_zc + sqrt(max(0, (arch_radius - (d_leaf)) ** 2 - ((x2_min)) ** 2)))]}}], closed: true} else if pointed then {start: [(x2_min), (bottom_gap)], segments: [{line: {to: [(x2_max), (bottom_gap)]}}, {line: {to: [(x2_max), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((x2_max)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}, {arc: {through: [(((x2_min)) + ((x2_max))) / 2, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((((x2_min)) + ((x2_max))) / 2) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))], to: [(x2_min), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_leaf)) ** 2 - (abs((x2_min)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}], closed: true} else if slanted then [[(x2_min), (bottom_gap)], [(x2_max), (bottom_gap)], [(x2_max), (opening_height + slant_slope * ((x2_max) + opening_width / 2) - (d_leaf) * slant_k)], [(x2_min), (opening_height + slant_slope * ((x2_min) + opening_width / 2) - (d_leaf) * slant_k)]] else [[(x2_min), (bottom_gap)], [(x2_max), (bottom_gap)], [(x2_max), (bottom_gap + leaf_height)], [(x2_min), (bottom_gap + leaf_height)]]"
+            }
+          },
+          {
+            "id": "leaf_core_outline_2",
+            "op": "region",
+            "plane": "xz",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "curve": "if round_arch then {start: [(x2_min), (bottom_gap)], segments: [{line: {to: [(rebate_width / 2 - leaf_gap), (bottom_gap)]}}, {line: {to: [(rebate_width / 2 - leaf_gap), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((rebate_width / 2 - leaf_gap)) ** 2)))]}}, {arc: {through: [(((x2_min)) + ((rebate_width / 2 - leaf_gap))) / 2, (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((((x2_min)) + ((rebate_width / 2 - leaf_gap))) / 2) ** 2)))], to: [(x2_min), (arch_zc + sqrt(max(0, (arch_radius - (d_rebate + leaf_gap)) ** 2 - ((x2_min)) ** 2)))]}}], closed: true} else if pointed then {start: [(x2_min), (bottom_gap)], segments: [{line: {to: [(rebate_width / 2 - leaf_gap), (bottom_gap)]}}, {line: {to: [(rebate_width / 2 - leaf_gap), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((rebate_width / 2 - leaf_gap)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}, {arc: {through: [(((x2_min)) + ((rebate_width / 2 - leaf_gap))) / 2, (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((((x2_min)) + ((rebate_width / 2 - leaf_gap))) / 2) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))], to: [(x2_min), (arch_zc + sqrt(max(0, (arch_pointed_radius - (d_rebate + leaf_gap)) ** 2 - (abs((x2_min)) + (-opening_width / 2 + arch_pointed_radius)) ** 2)))]}}], closed: true} else if slanted then [[(x2_min), (bottom_gap)], [(rebate_width / 2 - leaf_gap), (bottom_gap)], [(rebate_width / 2 - leaf_gap), (opening_height + slant_slope * ((rebate_width / 2 - leaf_gap) + opening_width / 2) - (d_rebate + leaf_gap) * slant_k)], [(x2_min), (opening_height + slant_slope * ((x2_min) + opening_width / 2) - (d_rebate + leaf_gap) * slant_k)]] else [[(x2_min), (bottom_gap)], [(rebate_width / 2 - leaf_gap), (bottom_gap)], [(rebate_width / 2 - leaf_gap), (rebate_height - leaf_gap)], [(x2_min), (rebate_height - leaf_gap)]]"
+            }
+          },
+          {
+            "id": "leaf_flush_2",
+            "op": "extrude",
+            "when": "leaf_type = \"flush\"",
+            "args": {
+              "profile": "leaf_outline_2",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_lap_part_2",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_outline_2",
+              "from": "leaf_front - leaf_lap_thickness",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "leaf_core_2",
+            "op": "extrude",
+            "when": "leaf_type = \"rebated\"",
+            "args": {
+              "profile": "leaf_core_outline_2",
+              "from": "leaf_back",
+              "to": "leaf_front - leaf_lap_thickness"
+            }
+          },
+          {
+            "id": "leaf_closed_2",
+            "op": "union",
+            "args": {
+              "items": "[leaf_flush_2, leaf_lap_part_2, leaf_core_2]"
+            },
+            "note": "Union skips steps whose 'when' is false."
+          },
+          {
+            "id": "leaf_2",
+            "op": "rotate",
+            "args": {
+              "geometry": "leaf_closed_2",
+              "center": "[hinge2[1], hinge2[2], 0]",
+              "angle": "-la2"
+            },
+            "note": "The leaf turned about its hinge line by the 3D opening angle (0: closed)."
+          },
+          {
+            "id": "panel_low_2",
+            "op": "extrude",
+            "args": {
+              "profile": "difference(leaf_outline_2, rectangle([rebate_width / 2, -1], [1000, 1000]))",
+              "from": "leaf_back",
+              "to": "leaf_front"
+            }
+          },
+          {
+            "id": "rose_front_2",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([handle_x2, handle_height], mm(26))",
+              "from": "leaf_front",
+              "to": "leaf_front + mm(8)"
+            }
+          },
+          {
+            "id": "neck_front_2",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([handle_x2, handle_height], mm(9.5))",
+              "from": "leaf_front + mm(8)",
+              "to": "leaf_front + mm(55)"
+            }
+          },
+          {
+            "id": "lever_front_2",
+            "op": "extrude",
+            "plane": "yz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([leaf_front + mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x2 - mm(9.5)",
+              "to": "handle_x2 + mm(130)"
+            }
+          },
+          {
+            "id": "rose_back_2",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([handle_x2, handle_height], mm(26))",
+              "from": "leaf_back - mm(8)",
+              "to": "leaf_back"
+            }
+          },
+          {
+            "id": "neck_back_2",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([handle_x2, handle_height], mm(9.5))",
+              "from": "leaf_back - mm(55)",
+              "to": "leaf_back - mm(8)"
+            }
+          },
+          {
+            "id": "lever_back_2",
+            "op": "extrude",
+            "plane": "yz",
+            "when": "has_handle2",
+            "args": {
+              "profile": "circle([leaf_back - mm(45.5), handle_height], mm(9.5))",
+              "from": "handle_x2 - mm(9.5)",
+              "to": "handle_x2 + mm(130)"
+            }
+          },
+          {
+            "id": "handle_closed_2",
+            "op": "union",
+            "args": {
+              "items": "[rose_front_2, neck_front_2, lever_front_2, rose_back_2, neck_back_2, lever_back_2]"
+            }
+          },
+          {
+            "id": "handle_2",
+            "op": "rotate",
+            "when": "has_handle2",
+            "args": {
+              "geometry": "handle_closed_2",
+              "center": "[hinge2[1], hinge2[2], 0]",
+              "angle": "-la2"
+            }
+          },
+          {
+            "id": "lever_simple_profile_2",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "has_handle2",
+            "args": {
+              "min": "[handle_x2 - mm(10), handle_height - mm(10)]",
+              "max": "[handle_x2 + mm(130), handle_height + mm(10)]"
+            }
+          },
+          {
+            "id": "handle_simple_closed_2",
+            "op": "union",
+            "when": "has_handle2",
+            "args": {
+              "items": "[extrude(lever_simple_profile_2, leaf_front, leaf_front + mm(55)), extrude(lever_simple_profile_2, leaf_back - mm(55), leaf_back)]"
+            }
+          },
+          {
+            "id": "handle_simple_2",
+            "op": "rotate",
+            "when": "has_handle2",
+            "args": {
+              "geometry": "handle_simple_closed_2",
+              "center": "[hinge2[1], hinge2[2], 0]",
+              "angle": "-la2"
+            }
+          },
+          {
+            "id": "leaf_closed_plan_2",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[x2_min, leaf_back]",
+              "max": "[x2_max, leaf_front]"
+            }
+          },
+          {
+            "id": "leaf_open_plan_2",
+            "op": "rotate",
+            "args": {
+              "geometry": "leaf_closed_plan_2",
+              "center": "hinge2",
+              "angle": "-pa2"
+            }
+          },
+          {
+            "id": "leaf_line_sym_2",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "hinge_sym2",
+              "end": "[hinge_sym2[1] - w2 * cos(pa2), hinge_sym2[2] + w2 * sin(pa2)]"
+            },
+            "note": "Low detail: the open leaf as a line from the frame face."
+          },
+          {
+            "id": "leaf_open_sym_2",
+            "op": "rotate",
+            "args": {
+              "geometry": "move(leaf_closed_plan_2, [0, frame_front - leaf_front])",
+              "center": "hinge_sym2",
+              "angle": "-pa2"
+            },
+            "note": "Medium detail: the open leaf, touching the frame face."
+          },
+          {
+            "id": "swing_arc_sym_2",
+            "op": "arc",
+            "plane": "xy",
+            "when": "not(fixed2)",
+            "args": {
+              "center": "hinge_sym2",
+              "radius": "w2",
+              "start_angle": "180 - pa2",
+              "end_angle": "180"
+            },
+            "note": "Swing of the plan symbols, from the frame face."
+          },
+          {
+            "id": "swing_arc_plan_2",
+            "op": "arc",
+            "plane": "xy",
+            "when": "not(fixed2)",
+            "args": {
+              "center": "hinge2",
+              "radius": "w2",
+              "start_angle": "180 - pa2",
+              "end_angle": "180"
+            }
+          },
+          {
+            "id": "swing_indicator_2",
+            "op": "polyline",
+            "plane": "xz",
+            "when": "not(fixed2)",
+            "args": {
+              "points": "[[x2_max, bottom_gap], [x2_min, bottom_gap + leaf_height / 2], [x2_max, bottom_gap + leaf_height]]"
+            },
+            "note": "Two corners on the hinge side, the point on the opening (handle) side."
+          },
+          {
+            "id": "hinges_2",
+            "op": "union",
+            "args": {
+              "items": "[extrude(circle(hinge2, mm(7)), hinge_z[1] - mm(50), hinge_z[1] + mm(50)), extrude(circle(hinge2, mm(7)), hinge_z[2] - mm(50), hinge_z[2] + mm(50)), if hinge_count = 3 then extrude(circle(hinge2, mm(7)), hinge_z[3] - mm(50), hinge_z[3] + mm(50)) else null]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "panel_low_1",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "panel_low_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "frame_low",
+                "material": "frame_mat",
+                "part": "Frame",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "lining",
+                "material": "frame_mat",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "lining_swept",
+                "material": "frame_mat",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "stop",
+                "material": "frame_mat",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "stop_swept",
+                "material": "frame_mat",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "front_casing",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "fcas_swept",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "back_casing",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "bcas_swept",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "threshold_body",
+                "material": "frame_mat",
+                "part": "Threshold",
+                "category": "sill"
+              },
+              {
+                "geometry": "leaf_1",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "handle_simple_1",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "handle_simple_2",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "lining",
+                "material": "frame_mat",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "lining_swept",
+                "material": "frame_mat",
+                "part": "Frame",
+                "category": "frame"
+              },
+              {
+                "geometry": "stop",
+                "material": "frame_mat",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "stop_swept",
+                "material": "frame_mat",
+                "part": "Stop",
+                "category": "trim"
+              },
+              {
+                "geometry": "front_casing",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "fcas_swept",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "back_casing",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "bcas_swept",
+                "material": "frame_mat",
+                "part": "Casing",
+                "category": "trim"
+              },
+              {
+                "geometry": "threshold_body",
+                "material": "frame_mat",
+                "part": "Threshold",
+                "category": "sill"
+              },
+              {
+                "geometry": "leaf_1",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "handle_1",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "handle_2",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "hinges_1",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "hinges_2",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_line_sym_1",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_line_sym_2",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym_1",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym_2",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_open_sym_1",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_open_sym_2",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym_1",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_sym_2",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "note": "Frame, casings and stop are cut from the 3D at the view's cut height; the leaves are drawn open with their swing.",
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_open_plan_1",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_open_plan_2",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_plan_1",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              },
+              {
+                "geometry": "swing_arc_plan_2",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "elevation.low",
+            "context": "elevation",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "frame_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.medium",
+            "context": "elevation",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "casing_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "frame_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline_1",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "lever_simple_profile_1",
+                "class": "projected"
+              },
+              {
+                "geometry": "lever_simple_profile_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "swing_indicator_1",
+                "class": "annotation",
+                "role": "swing"
+              },
+              {
+                "geometry": "swing_indicator_2",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "elevation.high",
+            "context": "elevation",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "derive": {
+              "from": "model.high",
+              "method": "project"
+            },
+            "overlay": [
+              {
+                "geometry": "swing_indicator_1",
+                "class": "annotation",
+                "role": "swing"
+              },
+              {
+                "geometry": "swing_indicator_2",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "from": "thickness",
+              "default": 0.115
+            },
+            "face_front": {
+              "type": "length",
+              "from": "face_front",
+              "default": 0.0575
+            },
+            "face_back": {
+              "type": "length",
+              "from": "face_back",
+              "default": 0.0575
+            },
+            "core_front": {
+              "type": "length",
+              "from": "core_front",
+              "default": 0.0575
+            },
+            "core_back": {
+              "type": "length",
+              "from": "core_back",
+              "default": 0.0575
+            }
+          },
+          "seat": {
+            "to": "axis",
+            "offset": "seat_y"
+          },
+          "head": "[[-opening_width / 2, 0, opening_height], [opening_width / 2, 0, opening_height + (if slanted then slant_rise else 0)]]",
+          "void": {
+            "geometry": "void",
+            "ifc": "IfcOpeningElement"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Centre of the opening width, at finished floor level, on the host's axis. x along the wall, y through it (front = swing side), z up."
+          },
+          "flip": {
+            "x": {
+              "label": "Hinge side",
+              "values": [
+                "left",
+                "right"
+              ]
+            },
+            "y": {
+              "label": "Swing side",
+              "values": [
+                "front",
+                "back"
+              ]
+            }
+          },
+          "snap_points": [
+            {
+              "name": "opening_left",
+              "point": "[-opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_right",
+              "point": "[opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_head",
+              "point": "[0, 0, opening_height + (if slanted then slant_rise / 2 else 0)]"
+            }
+          ]
+        },
+        "opo::handles": [
+          {
+            "parameter": "nominal_width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[opening_width / 2, 0, opening_height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "nominal_height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, opening_height + (if slanted then slant_rise / 2 else 0)]",
+            "axis": "z"
+          },
+          {
+            "parameter": "handle_height",
+            "view": [
+              "elevation"
+            ],
+            "at": "[handle_x1, 0, handle_height]",
+            "axis": "z"
+          },
+          {
+            "parameter": "opening_angle",
+            "view": [
+              "plan"
+            ],
+            "at": "leaf_tip1",
+            "kind": "angle",
+            "center": "hinge1"
+          },
+          {
+            "parameter": "second_opening_angle",
+            "view": [
+              "plan"
+            ],
+            "at": "leaf_tip2",
+            "kind": "angle",
+            "center": "hinge2"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          },
+          "stainless_steel": {
+            "label": "Stainless steel",
+            "category": "steel",
+            "colour": "#b8bcc2",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Stainless steel"
+          },
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcDoor",
+          "predefinedType": "DOOR",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "frame_width",
+            "bsi::ifc::prop::OverallHeight": "frame_height",
+            "bsi::ifc::prop::OperationType": "\"DOUBLE_DOOR_SINGLE_SWING\"",
+            "bsi::ifc::prop::LiningDepth": "lining_depth",
+            "bsi::ifc::prop::LiningThickness": "lt",
+            "bsi::ifc::prop::CasingThickness": "if has_casing then cwd else null",
+            "bsi::ifc::prop::CasingDepth": "if has_casing then cdd else null",
+            "bsi::ifc::prop::ThresholdThickness": "if threshold then threshold_thickness else 0",
+            "bsi::ifc::prop::ThresholdDepth": "if threshold then lining_depth else null",
+            "bsi::ifc::prop::PanelDepth": "leaf_thickness",
+            "bsi::ifc::prop::PanelWidth": "w1 / (w1 + w2)",
+            "bsi::ifc::prop::PanelOperation": "\"SWINGING\"",
+            "bsi::ifc::prop::PanelPosition": "\"LEFT\""
+          },
+          "property_sets": {
+            "Pset_DoorLiningProperties": [
+              "LiningDepth",
+              "LiningThickness",
+              "CasingThickness",
+              "CasingDepth",
+              "ThresholdThickness",
+              "ThresholdDepth"
+            ],
+            "Pset_DoorPanelProperties": [
+              "PanelDepth",
+              "PanelWidth",
+              "PanelOperation",
+              "PanelPosition"
+            ]
+          },
+          "quantities": {
+            "Qto_DoorBaseQuantities": {
+              "values": {
+                "Width": "frame_width",
+                "Height": "frame_height",
+                "Area": "(frame_width) * (frame_height)",
+                "Perimeter": "2 * ((frame_width) + (frame_height))"
+              }
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "note": "Panel properties describe the active leaf (position LEFT, width as a share of the door); the second panel is not written yet. IFC4.3 deprecates IfcDoorLiningProperties/IfcDoorPanelProperties in favour of these property sets. All parameters are also written to OPO_Parameters."
+        },
+        "bsi::ifc::prop::OverallWidth": 1.8,
+        "bsi::ifc::prop::OverallHeight": 2.1,
+        "bsi::ifc::prop::OperationType": "DOUBLE_DOOR_SINGLE_SWING",
+        "bsi::ifc::prop::LiningDepth": 0.115,
+        "bsi::ifc::prop::LiningThickness": 0.017,
+        "bsi::ifc::prop::CasingThickness": 0.06,
+        "bsi::ifc::prop::CasingDepth": 0.01,
+        "bsi::ifc::prop::ThresholdThickness": 0.0,
+        "bsi::ifc::prop::PanelDepth": 0.04,
+        "bsi::ifc::prop::PanelWidth": 0.5,
+        "bsi::ifc::prop::PanelOperation": "SWINGING",
+        "bsi::ifc::prop::PanelPosition": "LEFT",
+        "opo::provenance": {
+          "parameters.sheet_thickness.default": {
+            "note": "Illustrative sheet-steel thickness of a pressed hollow-metal frame; take the real gauge from a maker or a norm.",
+            "status": "to_verify"
+          }
+        }
+      }
+    },
+    {
+      "path": "7c3aff96-fdc6-5f1b-b694-fa58f65c13ca",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.9, -0.0575, 2.1], [-0.9, -0.0575, 0.0], [-0.882999999, -0.0575, 0.0], [-0.882999999, -0.0575, 2.083000001], [0.882999999, -0.0575, 2.083000001], [0.882999999, -0.0575, 0.0], [0.9, -0.0575, 0.0], [0.9, -0.0575, 2.1], [-0.9, 0.0575, 2.1], [-0.9, 0.0575, 0.0], [-0.882999999, 0.0575, 0.0], [-0.882999999, 0.0575, 2.083000001], [0.882999999, 0.0575, 2.083000001], [0.882999999, 0.0575, 0.0], [0.9, 0.0575, 0.0], [0.9, 0.0575, 2.1]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b61ed0a7-5adb-500b-8b53-a10b45e5f1b7",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.882999999, -0.0575, 2.082999999], [-0.882999999, -0.0575, 1e-9], [-0.868000001, -0.0575, 1e-9], [-0.868000001, -0.0575, 2.068000001], [0.868000001, -0.0575, 2.068000001], [0.868000001, -0.0575, 1e-9], [0.882999999, -0.0575, 1e-9], [0.882999999, -0.0575, 2.082999999], [-0.882999999, 0.0305, 2.082999999], [-0.882999999, 0.0305, 1e-9], [-0.868000001, 0.0305, 1e-9], [-0.868000001, 0.0305, 2.068000001], [0.868000001, 0.0305, 2.068000001], [0.868000001, 0.0305, 1e-9], [0.882999999, 0.0305, 1e-9], [0.882999999, 0.0305, 2.082999999]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "c7ad44a8-6e49-5ebd-a42b-7d8fdddc0b20",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.960000001, 0.0575, 2.159999999], [-0.960000001, 0.0575, -1e-9], [-0.8945, 0.0575, -1e-9], [-0.8945, 0.0575, 2.094500001], [0.8945, 0.0575, 2.094500001], [0.8945, 0.0575, -1e-9], [0.960000001, 0.0575, -1e-9], [0.960000001, 0.0575, 2.159999999], [-0.960000001, 0.0675, 2.159999999], [-0.960000001, 0.0675, -1e-9], [-0.8945, 0.0675, -1e-9], [-0.8945, 0.0675, 2.094500001], [0.8945, 0.0675, 2.094500001], [0.8945, 0.0675, -1e-9], [0.960000001, 0.0675, -1e-9], [0.960000001, 0.0675, 2.159999999]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "6a872e66-2fde-5b1c-a714-1e936d184b33",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.960000001, -0.0675, 2.159999999], [-0.960000001, -0.0675, -1e-9], [-0.882999999, -0.0675, -1e-9], [-0.882999999, -0.0675, 2.083], [0.882999999, -0.0675, 2.083], [0.882999999, -0.0675, -1e-9], [0.960000001, -0.0675, -1e-9], [0.960000001, -0.0675, 2.159999999], [-0.960000001, -0.0575, 2.159999999], [-0.960000001, -0.0575, -1e-9], [-0.882999999, -0.0575, -1e-9], [-0.882999999, -0.0575, 2.083], [0.882999999, -0.0575, 2.083], [0.882999999, -0.0575, -1e-9], [0.960000001, -0.0575, -1e-9], [0.960000001, -0.0575, 2.159999999]],
+          "faceVertexIndices": [0, 1, 2, 4, 5, 6, 0, 2, 3, 4, 6, 7, 7, 0, 3, 3, 4, 7, 8, 10, 9, 12, 14, 13, 8, 11, 10, 12, 15, 14, 15, 11, 8, 11, 15, 12, 0, 9, 1, 0, 8, 9, 1, 10, 2, 1, 9, 10, 2, 11, 3, 2, 10, 11, 3, 12, 4, 3, 11, 12, 4, 13, 5, 4, 12, 13, 5, 14, 6, 5, 13, 14, 6, 15, 7, 6, 14, 15, 7, 8, 0, 7, 15, 8]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "11d33bfe-5293-5132-bcc5-3b492a442c26",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.8925, 0.0575, 0.007], [-0.0015, 0.0575, 0.007], [-0.0015, 0.0575, 2.092], [-0.8925, 0.0575, 2.092], [-0.8925, 0.0705, 0.007], [-0.0015, 0.0705, 0.007], [-0.0015, 0.0705, 2.092], [-0.8925, 0.0705, 2.092]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "26c51e22-9c21-5130-89d1-9823dd02f8a2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.88, 0.0305, 0.007], [-0.0015, 0.0305, 0.007], [-0.0015, 0.0305, 2.08], [-0.88, 0.0305, 2.08], [-0.88, 0.0575, 0.007], [-0.0015, 0.0575, 0.007], [-0.0015, 0.0575, 2.08], [-0.88, 0.0575, 2.08]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "eccc6fc5-b0e1-5e42-be84-866e86f19bcb",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0015, 0.0575, 0.007], [0.8925, 0.0575, 0.007], [0.8925, 0.0575, 2.092], [0.0015, 0.0575, 2.092], [0.0015, 0.0705, 0.007], [0.8925, 0.0705, 0.007], [0.8925, 0.0705, 2.092], [0.0015, 0.0705, 2.092]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b0c85983-acf4-5538-ad43-cecf7c835a09",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0015, 0.0305, 0.007], [0.88, 0.0305, 0.007], [0.88, 0.0305, 2.08], [0.0015, 0.0305, 2.08], [0.0015, 0.0575, 0.007], [0.88, 0.0575, 0.007], [0.88, 0.0575, 2.08], [0.0015, 0.0575, 2.08]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d2d3ca74-e964-5fa2-958c-c70b47700d29",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.0665, 0.0705, 0.99], [-0.0465, 0.0705, 0.99], [-0.0465, 0.0705, 1.01], [-0.0665, 0.0705, 1.01], [-0.0665, 0.1255, 0.99], [-0.0465, 0.1255, 0.99], [-0.0465, 0.1255, 1.01], [-0.0665, 0.1255, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "0fe4ec5b-f825-5e7b-9cf2-1756bf52cbed",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.0665, -0.0245, 0.99], [-0.0465, -0.0245, 0.99], [-0.0465, -0.0245, 1.01], [-0.0665, -0.0245, 1.01], [-0.0665, 0.0305, 0.99], [-0.0465, 0.0305, 0.99], [-0.0465, 0.0305, 1.01], [-0.0665, 0.0305, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "72c15382-57e5-5184-9ab4-30552076eb54",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0465, 0.0705, 0.99], [0.1865, 0.0705, 0.99], [0.1865, 0.0705, 1.01], [0.0465, 0.0705, 1.01], [0.0465, 0.1255, 0.99], [0.1865, 0.1255, 0.99], [0.1865, 0.1255, 1.01], [0.0465, 0.1255, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b355a3f3-ed3d-588c-8a5d-f4ce12f96bb6",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0465, -0.0245, 0.99], [0.1865, -0.0245, 0.99], [0.1865, -0.0245, 1.01], [0.0465, -0.0245, 1.01], [0.0465, 0.0305, 0.99], [0.1865, 0.0305, 0.99], [0.1865, 0.0305, 1.01], [0.0465, 0.0305, 1.01]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "c3075700-7a5d-5408-a645-256cfb4be2a9",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8525, 0.0575, 0.0], [-0.8525, 0.9485, 0.0], [-0.8925, 0.9485, 0.0], [-0.8925, 0.0575, 0.0], [-0.8525, 0.0575, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "ffbf569c-8b4e-5f02-a219-61d19e93aed2",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.8525, 0.9485, 0.0], [0.8525, 0.0575, 0.0], [0.8925, 0.0575, 0.0], [0.8925, 0.9485, 0.0], [0.8525, 0.9485, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "a72217fb-5674-5d59-97e3-47e522fe1524",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.0015, 0.0575, 0.0], [-0.015036292, 0.212220526, 0.0], [-0.055233875, 0.362239948, 0.0], [-0.120871365, 0.503, 0.0], [-0.209954401, 0.63022376, 0.0], [-0.31977624, 0.740045599, 0.0], [-0.447, 0.829128635, 0.0], [-0.587760052, 0.894766125, 0.0], [-0.737779474, 0.934963708, 0.0], [-0.8925, 0.9485, 0.0]],
+          "curveVertexCounts": [10]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "1636dbf6-b6a9-58cc-a5fa-c6b44fae955d",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.8925, 0.9485, 0.0], [0.737779474, 0.934963708, 0.0], [0.587760052, 0.894766125, 0.0], [0.447, 0.829128635, 0.0], [0.31977624, 0.740045599, 0.0], [0.209954401, 0.63022376, 0.0], [0.120871365, 0.503, 0.0], [0.055233875, 0.362239948, 0.0], [0.015036292, 0.212220526, 0.0], [0.0015, 0.0575, 0.0]],
+          "curveVertexCounts": [10]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "0b980dfa-b9f4-58ed-826a-09f879c431ab",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.9, 0.057499999, 0.0], [-0.9, -0.057499999, 0.0], [-0.882999999, -0.057499999, 0.0], [-0.882999999, 0.057499999, 0.0], [-0.9, 0.057499999, 0.0], [0.882999999, 0.057499999, 0.0], [0.882999999, -0.057499999, 0.0], [0.9, -0.057499999, 0.0], [0.9, 0.057499999, 0.0], [0.882999999, 0.057499999, 0.0]],
+          "curveVertexCounts": [5, 5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "6e52e4b4-b091-51e9-bca3-4bf069a73480",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.9, -0.0575, 0.0], [-0.882999999, -0.0575, 0.0], [-0.9, 0.0575, 0.0], [-0.9, -0.0575, 0.0], [-0.882999999, 0.0575, 0.0], [-0.9, 0.0575, 0.0], [-0.882999999, 0.0575, 0.0], [-0.882999999, -0.0575, 0.0], [0.882999999, -0.0575, 0.0], [0.9, -0.0575, 0.0], [0.882999999, 0.0575, 0.0], [0.882999999, -0.0575, 0.0], [0.9, 0.0575, 0.0], [0.882999999, 0.0575, 0.0], [0.9, 0.0575, 0.0], [0.9, -0.0575, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}
