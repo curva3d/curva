@@ -64,12 +64,21 @@ Buttons and right-click menu:
 |---|---|
 | New view | From the active viewport as it is now; or New plan, New section, New elevation (each asks for the cut, as `live-plans.md` says) |
 | Duplicate | A new view with the same camera or cut, style, layers and scale; independent from then on |
-| Duplicate with annotation | Also copies the dimensions, texts and tags drawn in that view |
+| Duplicate with annotation | Also copies the dimensions, texts and tags that belong to that view (see the rule below) |
 | Rename, Delete | Delete asks only when the view is placed on a layout, and says which |
 | Lock | A locked view cannot be orbited, panned or zoomed by accident |
 | Place on layout | Puts it on the open layout at its scale; or drag the row onto a layout |
 | Update | For a plan or section waiting for an update (`live-plans.md` §3) |
 | Folder | New folder, move to folder, drag between folders |
+
+### 2.2a Annotation in a view (decided 22 Dec 2026)
+
+A dimension, text or tag drawn in a view belongs to that view and shows only there, as in Revit.
+Annotation drawn straight in the model, outside any view, shows everywhere, as today. So
+**Duplicate with annotation** copies the view's own annotation with it, and plain **Duplicate**
+leaves it out. The rule lives in one place (`annotation_views.rs`: `shows_in_view`,
+`set_annotation_view`, `duplicate_view_with_annotation`). The coordinator decided it; the owner can
+still change it, and then only that file changes.
 
 ### 2.3 Live drawings
 

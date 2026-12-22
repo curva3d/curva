@@ -97,6 +97,9 @@ pub(super) fn clipping_plane(
                 .and_then(|name| model_views.iter().find(|(n, _)| n == name))
                 .map(|(_, id)| *id),
             ClipView::Detail(frame) => details.get(frame).copied(),
+            // A saved view's own cut is not written to Rhino yet: the plane keeps its other views,
+            // and Rhino shows it in those.
+            ClipView::View(_) => None,
         })
         .collect();
     Ok(Geometry::ClippingPlane(model::ClippingPlane {

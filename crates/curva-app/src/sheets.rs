@@ -31,8 +31,9 @@ pub(crate) struct OpenSheet {
 pub(crate) struct ModelForDetails {
     /// The state they were made from, compared quickly with `State::same_as`.
     made_from: Option<State>,
-    /// For each set of layers hidden in details (most details hide none), the model drawn so.
-    by_hidden: std::collections::HashMap<Vec<u64>, ModelScene>,
+    /// For each set of layers hidden in details (most details hide none), and the view the detail
+    /// shows (annotation of other views is left out), the model drawn so.
+    by_hidden: std::collections::HashMap<(Vec<u64>, Option<u64>), ModelScene>,
 }
 
 /// The model's lines and faces with some layers hidden, as details draw it.
@@ -61,6 +62,14 @@ impl ModelScene {
         } else {
             &self.scene
         })
+    }
+}
+
+impl ModelForDetails {
+    /// Drops the drawn model, so that every detail draws it again (the Update action on a view).
+    pub(crate) fn forget(&mut self) {
+        self.by_hidden.clear();
+        self.made_from = None;
     }
 }
 
@@ -300,7 +309,9 @@ impl Curva {
     ) -> curva_viewport::Drawing {
         let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
-        let model = self.model_scene(&detail.hidden_layers);
+        // The detail shows its view: annotation drawn in other views stays out of it.
+        let view = self.doc.state().detail_views.get(&detail.frame).copied();
+        let model = self.model_scene(&detail.hidden_layers, view);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);
@@ -357,22 +368,25 @@ impl Curva {
         }
     }
 
-    /// The model drawn with `hidden` layers out of sight, made when first wanted after a change.
-    fn model_scene(&mut self, hidden: &[u64]) -> &ModelScene {
-        let mut key = hidden.to_vec();
-        key.sort_unstable();
+    /// The model drawn with `hidden` layers out of sight, as seen from `view`, made when first
+    /// wanted after a change.
+    fn model_scene(&mut self, hidden: &[u64], view: Option<u64>) -> &ModelScene {
+        let mut layers = hidden.to_vec();
+        layers.sort_unstable();
+        let key = (layers.clone(), view);
         let state = self.doc.state();
-        let scene = self.sheets.model.by_hidden.entry(key.clone()).or_default();
+        let scene = self.sheets.model.by_hidden.entry(key).or_default();
         if !scene.made {
             // The same model with those layers switched off; objects are shared, not copied.
             let mut seen = state.clone();
             for layer in &mut seen.layers {
-                if key.contains(&layer.id) {
+                if layers.contains(&layer.id) {
                     layer.visible = false;
                 }
             }
             scene.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let outlines = Outlines::of_space(&seen, None, &mut scene.meshes).inked(PAPER_INK);
+            let outlines =
+                Outlines::of_space_in_view(&seen, None, view, &mut scene.meshes).inked(PAPER_INK);
             let origin = outlines.drawing_origin();
             scene.scene = Arc::new(curva_viewport::object_lines_from(&outlines, &[], origin));
             scene.shaded_scene = Arc::new(curva_viewport::shaded_object_lines_from(

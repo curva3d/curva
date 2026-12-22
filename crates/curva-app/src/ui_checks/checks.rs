@@ -38,6 +38,7 @@ mod solids;
 mod start_card;
 mod top_row;
 mod typing;
+mod views;
 mod walls;
 mod windows;
 mod workspaces;
@@ -56,6 +57,7 @@ use snapping::*;
 use solids::*;
 use top_row::*;
 use typing::*;
+use views::*;
 use walls::*;
 use windows::*;
 
@@ -105,6 +107,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "views" => views(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"

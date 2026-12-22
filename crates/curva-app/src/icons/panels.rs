@@ -263,6 +263,21 @@ pub(crate) fn styles(ink: &Ink<'_>) {
     ink.dot((10.0, 14.5), 4.0);
 }
 
+/// An eye's outline with its iris, for the saved views.
+pub(crate) fn views(ink: &Ink<'_>) {
+    ink.outline(&[
+        (1.5, 10.0),
+        (5.5, 5.5),
+        (10.0, 4.0),
+        (14.5, 5.5),
+        (18.5, 10.0),
+        (14.5, 14.5),
+        (10.0, 16.0),
+        (5.5, 14.5),
+    ]);
+    ink.dot((10.0, 10.0), 2.8);
+}
+
 /// A magnifying glass, for Search.
 pub(crate) fn search(ink: &Ink<'_>) {
     ink.ring((8.5, 8.5), 6.0);

@@ -123,6 +123,15 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 _ => pen.dot(9.0, 12.5),
             }
         }
+        // Three views in a list, one of them picked: the Views panel.
+        "views" => {
+            pen.filled(&[(3.0, 3.0), (8.0, 3.0), (8.0, 8.0), (3.0, 8.0)], pen.ink);
+            pen.rect(3.0, 11.0, 5.0, 5.0);
+            for y in [5.5, 13.5] {
+                pen.line((11.0, y), (19.0, y));
+            }
+            pen.line((3.0, 19.5), (19.0, 19.5));
+        }
         "setdisplaymode" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             pen.filled(

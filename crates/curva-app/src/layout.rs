@@ -67,6 +67,8 @@ pub enum Piece {
     Corner,
     /// The drawing aids: Ortho, Grid, Gumball, Planar, the object snaps and the filter.
     Aids,
+    /// The saved views, in their folders (spec `layouts-and-views-panels.md` §2.2).
+    Views,
 }
 
 /// A panel is known by the first piece it holds.

@@ -21,3 +21,4 @@ pub(crate) mod resize;
 mod side_strips;
 pub(crate) mod title_row;
 pub(crate) mod view_picker;
+pub(crate) mod views;

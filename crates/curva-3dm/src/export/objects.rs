@@ -41,6 +41,19 @@ impl Out {
         let sheet = o
             .space
             .and_then(|id| t.state.layouts.iter().find(|l| l.id == id));
+        // A saved view's own cut is not written yet: say so, once, rather than drop it silently.
+        if t.state.clipping_planes.iter().any(|c| {
+            c.frame == o.id
+                && c.views
+                    .iter()
+                    .any(|v| matches!(v, curva_document::clipping::ClipView::View(_)))
+        }) {
+            let note = "a saved view's own cut is not written to the .3dm file yet; \
+                the clipping planes keep the other views they cut";
+            if !self.report.notes.iter().any(|n| n == note) {
+                self.report.notes.push(note.to_string());
+            }
+        }
         let geometry = match self.geometry(t, o, sheet) {
             Ok(g) => g,
             Err(why) => {
@@ -155,8 +168,10 @@ impl Out {
             user_text: o
                 .user_text
                 .iter()
+                .filter(|(k, _)| k.as_str() != crate::styles::DETAIL_VIEW_KEY)
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
+                .chain(detail_text(t, o))
                 .collect(),
             linetype,
             linetype_source,
@@ -222,6 +237,13 @@ fn opo_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
 /// An object's section style as Rhino writes it: a clipping plane's style is its object's own,
 /// with the source left at its layer, as Rhino 8 writes it; another object's own style says it
 /// comes from the object.
+/// A detail's frame carries the id of the view the detail shows, so the view comes back with it
+/// (spec `layouts-and-views-panels.md` §2.3). Only a frame of a detail has one.
+fn detail_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
+    let view = t.state.detail_views.get(&o.id)?;
+    Some((crate::styles::DETAIL_VIEW_KEY.to_owned(), view.to_string()))
+}
+
 fn section_of(t: &Tables<'_>, o: &Object) -> (u8, Option<crate::sections::SectionStyle>) {
     let plane = t.state.clipping_planes.iter().find(|c| c.frame == o.id);
     let (source, section) = match (plane, &o.section) {

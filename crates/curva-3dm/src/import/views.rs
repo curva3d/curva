@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+/// The folder a file's named views go in (spec `layouts-and-views-panels.md` §3, #478).
+const NAMED_FOLDER: &str = "Named views";
+
 /// A file's view as a Curva saved view, its sizes multiplied by `scale`.
 fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
     let forward = unit3(v.direction)?;
@@ -53,6 +56,9 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         Some([forward, right, cross3(right, forward)])
     };
     Some(SavedView {
+        id: 0,
+        look: None,
+        display: None,
         name: v.name.clone(),
         kind: kind.to_owned(),
         target,
@@ -66,6 +72,8 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         hidden_layers: None,
         sun: None,
         locked: false,
+        folder: Some(NAMED_FOLDER.to_owned()),
+        scale: None,
     })
 }
 
@@ -268,5 +276,79 @@ mod lens_tests {
         assert!((lens(wide, false).unwrap() - 35.0).abs() < 1e-3);
         assert!((lens(standard, false).unwrap() - 50.0).abs() < 1e-3);
         assert_eq!(lens(standard, true), None, "a flat view has no lens");
+    }
+}
+
+/// Links each detail to the view it showed when the file was saved by Curva: the detail's frame
+/// names the view by id, and the view's name is kept with its id (spec `layouts-and-views-panels.md`
+/// §2.3). The id is matched first; a view's id in the file and its id now differ after an import,
+/// so the view is found through the name kept with the old id. A frame with no view, or one whose
+/// view is not in the file, is left for `detail_views_in`.
+pub(super) fn detail_links_in(model: &Model, doc: &mut Document) {
+    let mut now = std::collections::BTreeMap::new();
+    for (key, text) in &model.document_text {
+        let Some(name) = key.strip_prefix(crate::styles::VIEW_ID_KEY) else {
+            continue;
+        };
+        if let (Ok(old), Some(view)) = (text.parse::<u64>(), doc.saved_view(name)) {
+            now.insert(old, view.id);
+        }
+    }
+    let links: Vec<(u64, u64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let old = o
+                .user_text
+                .get(crate::styles::DETAIL_VIEW_KEY)?
+                .parse::<u64>()
+                .ok()?;
+            Some((o.id, *now.get(&old)?))
+        })
+        .collect();
+    for (frame, view) in links {
+        doc.link_detail_to_view(frame, Some(view));
+    }
+}
+
+/// Each detail a file brought in gets a view of its own, in the folder named after its sheet, and
+/// is linked to it (spec `layouts-and-views-panels.md` §2.3 and §4): the detail keeps its camera,
+/// scale, display and lock. A detail that already shows a view gets nothing more.
+pub(super) fn detail_views_in(doc: &mut Document) {
+    doc.views_for_unlinked_details(str::to_owned);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::layouts::{Detail, paper_size};
+
+    #[test]
+    fn an_imported_detail_gets_a_view_in_its_sheets_folder_once() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame: 9,
+                projection: "Top".to_owned(),
+                target: [1.0, 2.0, 0.0],
+                distance: 30.0,
+                scale: Some(0.02),
+                display: "Shaded".to_owned(),
+                locked: true,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        detail_views_in(&mut doc);
+        let view = doc.detail_view(9).expect("a linked view");
+        assert_eq!(view.folder.as_deref(), Some("Plan"));
+        assert_eq!(view.scale, Some(0.02));
+        assert!(view.locked);
+        let count = doc.views().len();
+        detail_views_in(&mut doc);
+        assert_eq!(doc.views().len(), count);
     }
 }
