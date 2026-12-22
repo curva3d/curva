@@ -247,25 +247,7 @@ impl crate::Curva {
                 .as_ref()
                 .is_some_and(|e| e.pane == pane && e.object == id && e.index == index);
             if editing {
-                let field = egui::Rect::from_min_size(
-                    place.label - egui::vec2(50.0, 9.0),
-                    egui::vec2(100.0, 18.0),
-                );
-                let key = ui.make_persistent_id(("size edit", id, index));
-                let Some(edit) = self.frames.size_edit.as_mut() else {
-                    continue;
-                };
-                match typing_field(ui, key, &mut edit.text, field) {
-                    Typing::Pending => {}
-                    Typing::Cancel => self.frames.size_edit = None,
-                    Typing::Apply => {
-                        if let Some(edit) = self.frames.size_edit.take()
-                            && let Some(mm) = typed_value(&edit.text)
-                        {
-                            self.apply_size(edit.object, edit.index, edit.near, mm);
-                        }
-                    }
-                }
+                self.edit_size_field(ui, id, index, place.label);
                 continue;
             }
             let label_rect = grips::number_label(
@@ -293,6 +275,27 @@ impl crate::Curva {
                     near: usize::from(pointer.distance(end) < pointer.distance(start)),
                     text: format!("{:.0}", line.mm),
                 });
+            }
+        }
+    }
+
+    /// Shows the typing field over one size's number, and applies the typed value on Enter.
+    fn edit_size_field(&mut self, ui: &egui::Ui, id: u64, index: usize, label: egui::Pos2) {
+        let field =
+            egui::Rect::from_min_size(label - egui::vec2(50.0, 9.0), egui::vec2(100.0, 18.0));
+        let key = ui.make_persistent_id(("size edit", id, index));
+        let Some(edit) = self.frames.size_edit.as_mut() else {
+            return;
+        };
+        match typing_field(ui, key, &mut edit.text, field) {
+            Typing::Pending => {}
+            Typing::Cancel => self.frames.size_edit = None,
+            Typing::Apply => {
+                if let Some(edit) = self.frames.size_edit.take()
+                    && let Some(mm) = typed_value(&edit.text)
+                {
+                    self.apply_size(edit.object, edit.index, edit.near, mm);
+                }
             }
         }
     }
