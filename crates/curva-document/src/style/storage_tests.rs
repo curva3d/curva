@@ -100,6 +100,7 @@ fn a_file_saved_before_styles_opens_with_none() {
         state: doc.state().clone(),
         views: Vec::new(),
         cplanes: Vec::new(),
+        view_extras: crate::clone_folders::ViewExtras::default(),
         styles: vec![named("Gone")],
     })
     .unwrap();

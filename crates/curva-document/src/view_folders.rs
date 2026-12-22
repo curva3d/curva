@@ -151,6 +151,11 @@ impl Document {
                 name.clone_from(&new);
             }
         }
+        for clones in &mut self.view_extras.clone_folders {
+            if clones.folder.eq_ignore_ascii_case(old) {
+                clones.folder.clone_from(&new);
+            }
+        }
         for view in &mut self.views {
             if same_folder(view.folder.as_deref(), Some(old)) {
                 view.folder = Some(new.clone());
