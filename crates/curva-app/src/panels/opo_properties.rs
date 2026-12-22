@@ -4,6 +4,7 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::kinds;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
@@ -132,6 +133,9 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        if is_opening(&opo.opo_type) {
+            self.kind_row(ui, id, opo);
+        }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
@@ -223,6 +227,33 @@ impl Curva {
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
     /// with no levels.
+    /// A door's or window's kind: the library's own object for it. Choosing another kind changes
+    /// the object as one undo step, keeping its place in the wall and the values both kinds share.
+    fn kind_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let family = if kinds::is_door_type(&opo.opo_type) {
+            kinds::door_kinds()
+        } else {
+            kinds::window_kinds()
+        };
+        let current = kinds::label_of(family, &opo.opo_type).unwrap_or_default();
+        let mut chosen = current.to_owned();
+        ui_kit::dropdown(ui, ("opo-kind", id), chosen.clone(), |ui| {
+            for label in kinds::offered_labels(family) {
+                ui_kit::pick(ui, &mut chosen, label.clone(), &label);
+            }
+        });
+        if chosen == current {
+            return;
+        }
+        let Some(to) = kinds::type_of_label(family, &chosen) else {
+            return;
+        };
+        self.doc.edit_opo(id, |object| {
+            let next = kinds::switched(object, to);
+            *object = next;
+        });
+    }
+
     fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let levels = &self.doc.state().levels;
         if levels.is_empty() {

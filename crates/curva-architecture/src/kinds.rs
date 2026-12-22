@@ -168,6 +168,15 @@ pub fn type_of_label(family: &[KindOf], label: &str) -> Option<&'static str> {
         .map(|kind| kind.opo_type)
 }
 
+/// The label of a kind of this family; `None` for a type the family does not list.
+#[must_use]
+pub fn label_of(family: &[KindOf], opo_type: &str) -> Option<&'static str> {
+    family
+        .iter()
+        .find(|kind| kind.opo_type == opo_type)
+        .map(|kind| kind.label)
+}
+
 /// Whether `opo_type` is a door kind.
 #[must_use]
 pub fn is_door_type(opo_type: &str) -> bool {
