@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::opening_rows::{OpeningEdit, OpeningRows, draw_opening_rows};
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
@@ -117,6 +118,12 @@ impl Curva {
         }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if opo.host.is_some()
+                && is_opening(&opo.opo_type)
+                && OPENING_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            {
+                continue;
+            }
             if opo.opo_type == WALL_TYPE && WALL_ROW_PARAMETERS.contains(&parameter.name.as_str()) {
                 continue;
             }
@@ -319,25 +326,71 @@ impl Curva {
     }
 
     /// A door's hinge side and swing side, as Curva keeps them until OPO does (spec decision 4).
+    /// The rows of a door or window: its size, and a door's hinge and swing. Each change is one
+    /// undo step, the same as typing it in the command.
     fn door_sides(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let Some(host) = opo.host else {
             return;
         };
         let hinge_right = self.text.render(&Message::new("ui.opo.hinge_right"));
         let swing = self.text.render(&Message::new("ui.opo.swing_flipped"));
-        let (mut hinge, mut flipped) = (host.hinge_flipped, host.swing_flipped);
-        let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
-        let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
-        if hinge_changed || swing_changed {
-            self.doc.edit_opo(id, |object| {
-                if let Some(host) = object.host.as_mut() {
-                    host.hinge_flipped = hinge;
-                    host.swing_flipped = flipped;
+        let is_window = opo.opo_type == WINDOW_TYPE;
+        let rows = OpeningRows {
+            width_mm: crate::opening_dimensions::width_mm(&self.doc, opo).unwrap_or(0.0),
+            height_mm: crate::opening_dimensions::height_mm(&self.doc, opo).unwrap_or(0.0),
+            sill_mm: is_window.then(|| crate::opening_dimensions::sill_mm(opo).unwrap_or(0.0)),
+            hinge: (!is_window).then(|| (host.hinge_flipped, hinge_right.clone())),
+            swing: (host.swing_flipped, swing.clone()),
+        };
+        let salt = ui.make_persistent_id(("selected opening rows", id));
+        for edit in draw_opening_rows(ui, salt, &rows) {
+            match edit {
+                OpeningEdit::Width(mm) => {
+                    crate::opening_dimensions::set_size(
+                        &mut self.doc,
+                        id,
+                        crate::opening_dimensions::Part::Width,
+                        mm,
+                    );
                 }
-            });
+                OpeningEdit::Height(mm) => {
+                    crate::opening_dimensions::set_height(&mut self.doc, id, mm);
+                }
+                OpeningEdit::Sill(mm) => {
+                    crate::opening_dimensions::set_size(
+                        &mut self.doc,
+                        id,
+                        crate::opening_dimensions::Part::Sill,
+                        mm,
+                    );
+                }
+                OpeningEdit::HingeRight(on) => {
+                    self.doc.edit_opo(id, |object| {
+                        if let Some(host) = object.host.as_mut() {
+                            host.hinge_flipped = on;
+                        }
+                    });
+                }
+                OpeningEdit::SwingFlipped(on) => {
+                    self.doc.edit_opo(id, |object| {
+                        if let Some(host) = object.host.as_mut() {
+                            host.swing_flipped = on;
+                        }
+                    });
+                }
+            }
         }
     }
 }
+
+/// The size settings a door or window shows in its rows, which the generic list leaves out.
+const OPENING_ROW_PARAMETERS: [&str; 5] = [
+    "nominal_width",
+    "nominal_height",
+    "width",
+    "height",
+    "sill_height",
+];
 
 /// The wall settings a selected wall shows above OPO's list, which leaves them out.
 const WALL_ROW_PARAMETERS: [&str; 4] = [

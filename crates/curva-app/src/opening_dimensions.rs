@@ -621,3 +621,22 @@ mod numbers_tests {
         );
     }
 }
+
+/// Sets an opening's height in millimetres: a window's own, or a door's nominal height. One step.
+pub(crate) fn set_height(doc: &mut Document, id: u64, mm: f64) -> bool {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return false;
+    };
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "height"
+    } else {
+        "nominal_height"
+    };
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        o.values.insert(key.to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
