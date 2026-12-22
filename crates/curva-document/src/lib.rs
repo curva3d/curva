@@ -56,6 +56,7 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
 
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
@@ -314,18 +315,6 @@ impl Document {
     #[must_use]
     pub fn state(&self) -> &State {
         &self.state
-    }
-
-    /// The architecture styles the document holds. See [`ObjectStyle`].
-    #[must_use]
-    pub fn object_styles(&self) -> &[ObjectStyle] {
-        &self.state.object_styles
-    }
-
-    /// Replaces the architecture styles. The caller records the change with
-    /// [`Self::record_change`] (taking the state before it), so undo brings the old styles back.
-    pub fn set_object_styles(&mut self, styles: Vec<ObjectStyle>) {
-        self.state.object_styles = styles;
     }
 
     /// Where the document was last saved or opened from.
