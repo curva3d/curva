@@ -70,6 +70,7 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.update_thumbnails(ui);
         let mut asked = self.layouts_toolbar(ui);
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {

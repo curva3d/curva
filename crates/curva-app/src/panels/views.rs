@@ -14,21 +14,7 @@ pub(crate) use placing::ViewDrag;
 impl Curva {
     /// The Views panel's contents: each folder's heading, then its views.
     pub(crate) fn views_panel(&mut self, ui: &mut egui::Ui) {
-        let keys: Vec<crate::thumbnails::Thumb> = self
-            .doc
-            .views()
-            .iter()
-            .map(|view| crate::thumbnails::Thumb::View(view.id))
-            .chain(
-                self.doc
-                    .layouts()
-                    .iter()
-                    .map(|sheet| crate::thumbnails::Thumb::Sheet(sheet.id)),
-            )
-            .collect();
-        self.frames
-            .thumbnails
-            .update(ui.ctx(), self.doc.state(), &keys);
+        self.update_thumbnails(ui);
         if self.doc.view_rows().is_empty() {
             ui.label(self.text.render(&Message::new("ui.views.none")));
             self.clone_controls(ui);

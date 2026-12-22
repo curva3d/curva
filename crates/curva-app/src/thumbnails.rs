@@ -140,3 +140,25 @@ fn render(state: &State, key: Thumb) -> Picture {
     )?;
     Some(curva_viewport::print::page_pixels(&drawing.page, DPI))
 }
+
+impl crate::Curva {
+    /// Brings the thumbnails up to date. Called by the Views and the Layouts panels, so whichever
+    /// is showing keeps them current, and nothing is drawn when neither is open.
+    pub(crate) fn update_thumbnails(&mut self, ui: &egui::Ui) {
+        let keys: Vec<Thumb> = self
+            .doc
+            .views()
+            .iter()
+            .map(|view| Thumb::View(view.id))
+            .chain(
+                self.doc
+                    .layouts()
+                    .iter()
+                    .map(|sheet| Thumb::Sheet(sheet.id)),
+            )
+            .collect();
+        self.frames
+            .thumbnails
+            .update(ui.ctx(), self.doc.state(), &keys);
+    }
+}
