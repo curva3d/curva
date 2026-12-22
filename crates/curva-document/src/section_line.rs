@@ -30,6 +30,31 @@ pub struct SectionLine {
     pub placement: Option<Placement>,
 }
 
+/// The view of a section line with these points, looking to its left (or its right when `flip`):
+/// its middle as the target, the side as forward, the line's direction as right and up as the
+/// model's up, and the line's length as the distance. `None` for a line with no length.
+#[must_use]
+pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3], f64)> {
+    let first = *points.first()?;
+    let last = *points.last()?;
+    let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0.0 {
+        return None;
+    }
+    let sign = if flip { -1.0 } else { 1.0 };
+    let forward = [sign * -dy / length, sign * dx / length, 0.0];
+    // Forward crossed with up, so the view's right runs along the line.
+    let right = [forward[1], -forward[0], 0.0];
+    let up = [0.0, 0.0, 1.0];
+    let target = [
+        (first[0] + last[0]) / 2.0,
+        (first[1] + last[1]) / 2.0,
+        first[2],
+    ];
+    Some((target, [forward, right, up], length))
+}
+
 /// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
 #[must_use]
 pub fn reference_name(mut n: usize) -> String {
@@ -80,7 +105,82 @@ impl Document {
             view: None,
             placement: None,
         });
+        self.make_section_view(object);
         Some(object)
+    }
+
+    /// Makes the saved view of a section line, named "Section" and its reference, looking along
+    /// its side from its middle. A view already called so is left as it is.
+    fn make_section_view(&mut self, object: u64) {
+        let Some(points) = self.section_points(object) else {
+            return;
+        };
+        let Some(line) = self.section_line(object).cloned() else {
+            return;
+        };
+        let name = format!("Section {}", line.reference);
+        if self.saved_view(&name).is_some() {
+            return;
+        }
+        let Some((target, axes, distance)) = section_frame(&points, line.flip) else {
+            return;
+        };
+        let view = serde_json::json!({
+            "name": name,
+            "kind": "Section",
+            "target": target,
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "distance": distance,
+            "axes": axes,
+            "parallel": true,
+            "locked": false,
+        });
+        let Ok(view) = serde_json::from_value(view) else {
+            return;
+        };
+        self.save_view(view);
+        let id = self.saved_view(&name).map(|saved| saved.id);
+        if let Some(line) = self
+            .state
+            .section_lines
+            .iter_mut()
+            .find(|line| line.object == object)
+        {
+            line.view = id;
+        }
+    }
+
+    /// Moves every section line's view to where its line is now and to its side, so the view
+    /// follows the line as it is moved, turned or flipped.
+    pub(crate) fn follow_section_views(&mut self) {
+        let linked: Vec<(u64, bool, u64)> = self
+            .state
+            .section_lines
+            .iter()
+            .filter_map(|line| Some((line.object, line.flip, line.view?)))
+            .collect();
+        for (object, flip, view) in linked {
+            let Some(points) = self.section_points(object) else {
+                continue;
+            };
+            let Some((target, axes, distance)) = section_frame(&points, flip) else {
+                continue;
+            };
+            if let Some(saved) = self.views.iter_mut().find(|saved| saved.id == view) {
+                saved.target = target;
+                saved.axes = Some(axes);
+                saved.distance = distance;
+            }
+        }
+    }
+
+    /// The points of the curve a section line is drawn as, if it still exists.
+    fn section_points(&self, object: u64) -> Option<Vec<Point>> {
+        match &self.state.objects.iter().find(|o| o.id == object)?.shape {
+            crate::Shape::Curve(curve) => curve.control_points().ok(),
+            _ => None,
+        }
     }
 
     /// The first reference no section line has yet: A, B, … Z, then AA, AB, and so on. Two
@@ -101,7 +201,7 @@ impl Document {
 
     /// Turns the side a section line looks to. Returns false when `object` is no section line.
     pub fn flip_section_line(&mut self, object: u64) -> bool {
-        match self
+        let flipped = match self
             .state
             .section_lines
             .iter_mut()
@@ -112,7 +212,9 @@ impl Document {
                 true
             }
             None => false,
-        }
+        };
+        self.follow_section_views();
+        flipped
     }
 
     /// Sets the depth of a section line, in model units. Returns false when `object` is no section
@@ -260,6 +362,43 @@ mod tests {
         assert!(doc.section_line(object).expect("the line").flip);
         assert!(doc.undo());
         assert!(!doc.section_line(object).expect("the line").flip);
+    }
+
+    #[test]
+    fn a_section_line_makes_a_view_that_follows_it_when_moved() {
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        let view = doc.saved_view("Section A").expect("a view").clone();
+        assert_eq!(doc.section_line(object).unwrap().view, Some(view.id));
+        assert_eq!(view.target, [5.0, 0.0, 0.0]);
+        doc.translate(&[object], [0.0, 4.0, 0.0]);
+        let moved = doc.saved_view("Section A").expect("the view");
+        assert_eq!(moved.target, [5.0, 4.0, 0.0]);
+    }
+
+    #[test]
+    fn flipping_the_line_turns_its_view_to_the_other_side() {
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        let before = doc
+            .saved_view("Section A")
+            .expect("a view")
+            .axes
+            .expect("axes")[0];
+        doc.flip_section_line(object);
+        let after = doc
+            .saved_view("Section A")
+            .expect("a view")
+            .axes
+            .expect("axes")[0];
+        assert_eq!(after, [-before[0], -before[1], -before[2]]);
+    }
+
+    #[test]
+    fn a_line_with_no_length_makes_no_frame() {
+        assert!(super::section_frame(&[[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]], false).is_none());
     }
 
     #[test]
