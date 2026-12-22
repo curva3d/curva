@@ -78,6 +78,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
+    let mut furniture = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -91,6 +92,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
             None => {}
         }
     }
@@ -128,6 +130,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    crate::furniture::rebuild_each(doc, &furniture, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
