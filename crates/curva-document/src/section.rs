@@ -81,8 +81,9 @@ impl Document {
     /// plane's rectangle, sets the plane's style instead (its fill and hatch); `None` there means
     /// Curva's standard fill.
     pub fn set_section_style(&mut self, ids: &[u64], style: Option<SectionStyle>) {
+        let ids_set = crate::id_set(ids);
         for plane in &mut self.state.clipping_planes {
-            if ids.contains(&plane.frame) {
+            if ids_set.contains(&plane.frame) {
                 let style = style.clone().unwrap_or_default();
                 plane.section = style.fill;
                 plane.hatch = style.hatch;
@@ -90,7 +91,7 @@ impl Document {
         }
         let planes: Vec<u64> = self.state.clipping_planes.iter().map(|p| p.frame).collect();
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) && !planes.contains(&object.id) {
+            if ids_set.contains(&object.id) && !planes.contains(&object.id) {
                 std::sync::Arc::make_mut(object).section = style.clone();
             }
         }

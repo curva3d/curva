@@ -50,12 +50,13 @@ fn filled(length: f64, extent: f64, count: usize) -> f64 {
 
 /// How far the objects `ids` reach along each world axis.
 fn extents(cx: &Context<'_>, ids: &[u64]) -> [f64; 3] {
+    let ids_set = curva_document::id_set(ids);
     let boxes: Vec<(Point, Point)> = cx
         .doc
         .state()
         .objects
         .iter()
-        .filter(|o| ids.contains(&o.id))
+        .filter(|o| ids_set.contains(&o.id))
         .filter_map(|o| bounds_of(cx.doc, o))
         .collect();
     std::array::from_fn(|axis| {
