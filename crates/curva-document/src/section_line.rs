@@ -363,21 +363,11 @@ impl Document {
             .retain(|line| !ids.contains(&line.object));
     }
 
-    /// The text height of the labels in the current style, in the model's unit, as the text
-    /// command takes it: on a sheet, the paper height at the sheet's unit.
+    /// The text height of the labels in the current style, in the model's unit. The mark lives in
+    /// the model, so this is always the model's rule, whichever space is open.
     fn mark_text_height(&self) -> f64 {
         let style = self.annotation_style(self.current_annotation_style());
-        match self.space().and_then(|id| self.layout(id)) {
-            Some(layout) => {
-                let millimetres = if style.imperial {
-                    style.text_height * 25.4
-                } else {
-                    style.text_height
-                };
-                millimetres / layout.unit.millimetres()
-            }
-            None => style.height_in(self.state().unit),
-        }
+        style.height_in(self.state().unit)
     }
 
     /// Draws the mark of section line `object` in plan again, from the line as it now is. The old
@@ -404,8 +394,7 @@ impl Document {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let length = (dx * dx + dy * dy).sqrt();
         let d = [dx / length, dy / length, 0.0];
-        // The circle is ten millimetres on the sheet and its labels three and a half, so the mark
-        // is in proportion to the text, at whatever scale the sheet shows it.
+        // The mark is in proportion to the text: the circle is 10/3.5 of the label height.
         let h = self.mark_text_height();
         // The mark belongs to the model, not to whichever sheet is open when it is redrawn.
         let space = self.space.take();
@@ -681,6 +670,40 @@ mod tests {
             0,
             "a deleted sheet takes its number with it"
         );
+    }
+
+    /// The heights of the reference labels, one per end.
+    fn reference_heights(doc: &Document, reference: &str) -> Vec<f64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                crate::Shape::Annotation(crate::annotation::Annotation::Text(t))
+                    if t.content == reference =>
+                {
+                    Some(t.height)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_mark_drawn_on_a_sheet_is_the_same_size_as_one_in_the_model() {
+        let (mut doc, object) = line_doc();
+        let in_model = reference_heights(&doc, "A");
+        assert_eq!(in_model.len(), 2);
+        let sheet = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        doc.set_space(Some(sheet));
+        // Moving the line (by nothing) redraws its mark, now with a sheet open.
+        doc.translate(&[object], [0.0, 0.0, 0.0]);
+        let on_sheet = reference_heights(&doc, "A");
+        assert_eq!(on_sheet.len(), 2);
+        assert_eq!(on_sheet, in_model, "the mark keeps the model's size");
     }
 
     #[test]
