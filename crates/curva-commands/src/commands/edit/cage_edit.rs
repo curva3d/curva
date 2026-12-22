@@ -56,6 +56,7 @@ impl Recipe for CageEdit {
         // The box around the objects.
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
+        let mut unmeasured = 0;
         for object in cx
             .doc
             .state()
@@ -75,6 +76,12 @@ impl Recipe for CageEdit {
                     .map(|(l, h)| vec![l, h])
                     .unwrap_or_default(),
             };
+            // Nothing to measure (a failed sample, or an object with no points): left out of the
+            // box, and counted so the reply can say so.
+            if points.is_empty() {
+                unmeasured += 1;
+                continue;
+            }
             for p in points {
                 for k in 0..3 {
                     low[k] = low[k].min(p[k]);
@@ -83,6 +90,9 @@ impl Recipe for CageEdit {
             }
         }
         if low[0] > high[0] {
+            if unmeasured > 0 {
+                return Err(Message::new("error.cage_unmeasured"));
+            }
             return Ok(Made::default());
         }
         let size: Point = std::array::from_fn(|k| (high[k] - low[k]).max(1e-9));
@@ -124,6 +134,13 @@ impl Recipe for CageEdit {
                 ..Made::default()
             });
         }
-        deform_all(cx, ids, &map, "done.cageedit")
+        let mut made = deform_all(cx, ids, &map, "done.cageedit")?;
+        if unmeasured > 0 {
+            made.message = Some(Message::with(
+                "done.cageedit_left_out",
+                vec![made.replace.len().to_string(), unmeasured.to_string()],
+            ));
+        }
+        Ok(made)
     }
 }

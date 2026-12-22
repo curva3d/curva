@@ -19,7 +19,10 @@ pub(super) fn join_bodies(
     if bodies.len() < 2 {
         return Ok(());
     }
-    let borders: Vec<Vec<[Point; 3]>> = bodies.iter().map(|(_, b)| open_edges(b)).collect();
+    let borders: Vec<Vec<[Point; 3]>> = bodies
+        .iter()
+        .map(|(_, b)| open_edges(b))
+        .collect::<Result<_, _>>()?;
     let mut set: Vec<usize> = (0..bodies.len()).collect();
     for i in 0..bodies.len() {
         for j in i + 1..bodies.len() {
@@ -59,16 +62,19 @@ fn root(set: &mut [usize], mut i: usize) -> usize {
 }
 
 /// The start, middle and end of each edge only one face uses.
-fn open_edges(body: &Body) -> Vec<[Point; 3]> {
-    body.exact_edges()
-        .unwrap_or_default()
+fn open_edges(body: &Body) -> Result<Vec<[Point; 3]>, Message> {
+    // An engine failure is passed on, not read as "no open edges".
+    let edges = body
+        .exact_edges()
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    Ok(edges
         .into_iter()
         .filter(|(_, faces)| faces.len() == 1)
         .filter_map(|(curve, _)| {
             let p = curve.divided(2).ok()?;
             (p.len() == 3).then(|| [p[0], p[1], p[2]])
         })
-        .collect()
+        .collect())
 }
 
 /// Whether an open edge of one lies on an open edge of the other, either way round.
