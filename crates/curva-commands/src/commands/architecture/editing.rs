@@ -5,7 +5,6 @@ use super::slab::ring;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::doors::is_opening;
 use curva_architecture::editing::{Floor, add_boundary, floor_of, subtract_boundary};
 use curva_architecture::slabs::{self, SLAB_TYPE};
 use curva_architecture::walls::WALL_TYPE;
@@ -41,42 +40,6 @@ impl Recipe for WallReverse {
         Ok(Made {
             edits: walls.into_iter().map(Edit::WallReverse).collect(),
             message: Some(Message::with("done.wallreverse", vec![count])),
-            ..Made::default()
-        })
-    }
-}
-
-/// `Flip`: walls reverse as `WallReverse` does; doors and windows open to their wall's other side.
-#[derive(Default)]
-pub struct Flip;
-
-impl Recipe for Flip {
-    const NAME: &'static str = "flip";
-    const OPTIONS: &'static [OptionDef] = &[];
-
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.flip.objects").at_least(1)]
-    }
-
-    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut edits = Vec::new();
-        for &id in objects(cx, 0) {
-            let Some(object) = cx.doc.opo_object(id) else {
-                continue;
-            };
-            if object.opo_type == WALL_TYPE {
-                edits.push(Edit::WallReverse(id));
-            } else if is_opening(&object.opo_type) && object.host.is_some() {
-                edits.push(Edit::FlipOpening(id));
-            }
-        }
-        if edits.is_empty() {
-            return Err(Message::new("error.flip.nothing"));
-        }
-        let count = edits.len().to_string();
-        Ok(Made {
-            edits,
-            message: Some(Message::with("done.flip", vec![count])),
             ..Made::default()
         })
     }

@@ -66,6 +66,7 @@ done.slab = Made a slab.
 done.slabedit = Reshaped the slabs.
 done.wallreverse = Reversed {0} wall(s).
 done.flip = Flipped {0} object(s).
+done.flip.summary = Flipped {0}.
 done.window = Placed a window.
 done.interpcrv = Created a curve through {0} points.
 done.curve = Created a control-point curve with {0} points.
