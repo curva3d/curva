@@ -21,7 +21,7 @@ mod storeys;
 mod window;
 
 pub use brep::{Face, faces_of_mesh, faceted_brep};
-pub use roof::Roof;
+pub use roof::{Roof, RoofBody};
 pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;

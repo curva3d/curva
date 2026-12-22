@@ -1,16 +1,18 @@
-//! The document's roofs as IFC (spec `docs/specs/roofs.md`, "Files"): each roof's solids as faceted
-//! breps, the faces read from the triangle mesh of each body OPO builds the roof from.
+//! The document's roofs as IFC (spec `docs/specs/roofs.md`, "Files"): each roof's type with its
+//! layer set, and one styled body for each layer, its faces read from the triangle mesh OPO builds
+//! the layer from.
 
+use crate::convert::MM;
 use crate::roofs;
 use crate::slabs;
 use crate::walls::WallError;
 use curva_document::ObjectStyle;
 use curva_document::opo::{BOUNDARY, OpoObject};
-use curva_ifc::Roof;
+use curva_ifc::{Layer, Roof, RoofBody};
 use curva_kernel::Point;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-/// The roof `object` as IFC, its solids in millimetres from the model's zero. `unit_mm` is the
+/// The roof `object` as IFC, its bodies in millimetres from the model's zero. `unit_mm` is the
 /// model's unit, `number` counts the roofs from 1, and `styles` are the document's, for the roof's
 /// layers.
 pub(crate) fn roof(
@@ -27,10 +29,11 @@ pub(crate) fn roof(
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
     let built = roofs::built_values(styles, &object.values)?;
-    let bodies = roofs::solids(outline, &holes, &built, unit_mm)?;
-    let mut solids = Vec::new();
-    for body in &bodies {
-        let mesh = body
+    let colours = roofs::material_colours();
+    let mut bodies = Vec::new();
+    for part in roofs::parts(outline, &holes, &built, unit_mm)? {
+        let mesh = part
+            .body
             .mesh()
             .map_err(|_| WallError("a solid cannot be meshed".into()))?;
         let positions: Vec<Point> = mesh
@@ -38,23 +41,73 @@ pub(crate) fn roof(
             .iter()
             .map(|p| p.map(|c| c * unit_mm))
             .collect();
-        solids.push(curva_ifc::faces_of_mesh(&positions, &mesh.triangles));
+        let material = part.material.unwrap_or_else(|| "roof".to_owned());
+        let colour = colours
+            .iter()
+            .find(|(key, _)| *key == material)
+            .and_then(|(_, colour)| colour.as_deref())
+            .and_then(colour_of);
+        bodies.push(RoofBody {
+            material,
+            colour,
+            faces: curva_ifc::faces_of_mesh(&positions, &mesh.triangles),
+        });
     }
+    let type_name = object
+        .values
+        .get(slabs::STYLE_KEY)
+        .and_then(Value::as_str)
+        .unwrap_or(roofs::DEFAULT_STYLE)
+        .to_owned();
     Ok(Roof {
         name: format!("Roof {number}"),
+        type_name,
         form: object
             .values
             .get("form")
             .and_then(Value::as_str)
             .unwrap_or("gable")
             .to_owned(),
-        solids,
+        layers: layers_of(&built),
+        bodies,
     })
+}
+
+/// The roof's layers, top down, from its built values (OPO gives them in metres).
+fn layers_of(built: &Map<String, Value>) -> Vec<Layer> {
+    built
+        .get("layers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| {
+            let material = layer.get("material").and_then(Value::as_str)?;
+            let thickness = layer.get("thickness").and_then(Value::as_f64)?;
+            Some(Layer {
+                material: material.to_owned(),
+                thickness: thickness * MM,
+            })
+        })
+        .collect()
+}
+
+/// A `#rrggbb` colour as three channels from 0 to 1.
+fn colour_of(hex: &str) -> Option<[f64; 3]> {
+    let digits = hex.strip_prefix('#')?;
+    if digits.len() != 6 {
+        return None;
+    }
+    let channel = |at: usize| {
+        u8::from_str_radix(&digits[at..at + 2], 16)
+            .ok()
+            .map(|v| f64::from(v) / 255.0)
+    };
+    Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::roof;
+    use super::{colour_of, roof};
     use crate::ifc::export;
     use crate::roofs::{self, ROOF_TYPE};
     use crate::slabs::hole;
@@ -136,11 +189,11 @@ mod tests {
         let (object, body_volume) = built_roof(&doc);
         let roof = roof(&object, 1.0, 1, doc.object_styles()).expect("a roof");
         assert_eq!(roof.form, "gable");
-        assert!(!roof.solids.is_empty(), "the roof has no bodies");
+        assert!(!roof.bodies.is_empty(), "the roof has no bodies");
         // The body is the filled solid the Roof command builds, with its thickness, so it has more
         // faces than a plain block of five; the count is not fixed here.
-        assert!(!roof.solids[0].is_empty());
-        let (closed, volume) = closed_and_volume(&roof.solids[0]);
+        assert!(!roof.bodies[0].faces.is_empty());
+        let (closed, volume) = closed_and_volume(&roof.bodies[0].faces);
         assert!(closed, "the shell is not closed");
         assert!(
             (volume - body_volume).abs() < body_volume * 1e-6,
@@ -166,7 +219,7 @@ mod tests {
         );
         let (object, body_volume) = built_roof(&doc);
         let roof = roof(&object, 1.0, 1, doc.object_styles()).expect("a roof");
-        let faces = &roof.solids[0];
+        let faces = &roof.bodies[0].faces;
         assert!(
             faces.iter().any(|f| !f.holes.is_empty()),
             "a face with the opening"
@@ -189,5 +242,26 @@ mod tests {
         assert_eq!(text.matches("=IFCROOF(").count(), 1, "{text}");
         assert!(text.contains("GABLE_ROOF"), "{text}");
         assert!(text.matches("=IFCFACETEDBREP(").count() >= 1, "{text}");
+    }
+
+    #[test]
+    fn a_roof_writes_its_type_with_its_layer_set_and_a_coloured_body_per_layer() {
+        let mut doc = Document::default();
+        doc.add_opo(OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, rectangle(6000.0, 4000.0)));
+        let export = export(&doc, "2026-12-22T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8");
+        assert_eq!(text.matches("=IFCROOFTYPE(").count(), 1, "{text}");
+        assert!(text.contains("=IFCMATERIALLAYERSET("), "{text}");
+        assert!(text.contains("=IFCMATERIALLAYER("), "{text}");
+        assert!(text.contains("=IFCSTYLEDITEM("), "{text}");
+        assert!(text.contains("=IFCCOLOURRGB("), "{text}");
+    }
+
+    #[test]
+    fn a_colour_is_read_from_its_hex_form() {
+        assert_eq!(colour_of("#ffffff"), Some([1.0, 1.0, 1.0]));
+        assert_eq!(colour_of("#000000"), Some([0.0, 0.0, 0.0]));
+        assert_eq!(colour_of("ffffff"), None);
+        assert_eq!(colour_of("#fff"), None);
     }
 }

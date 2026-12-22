@@ -188,6 +188,27 @@ pub fn solids(
     values: &Values,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    Ok(parts(outline, holes, values, unit)?
+        .into_iter()
+        .map(|part| part.body)
+        .collect())
+}
+
+/// One solid of a roof: its layer's material key, as OPO names it, and the body.
+pub(crate) struct RoofPart {
+    /// The material key, or `None` when OPO gives the solid none.
+    pub(crate) material: Option<String>,
+    /// The solid, in the model's frame.
+    pub(crate) body: Body,
+}
+
+/// As [`solids`], each solid with its material key.
+pub(crate) fn parts(
+    outline: &[Point],
+    holes: &[Vec<Point>],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<RoofPart>, WallError> {
     if outline.len() < 4 || (outline.len() == 4 && rectangle(outline).is_none()) {
         return Err(WallError(
             "a roof's outline is a rectangle, or an L for a hip".to_owned(),
@@ -209,10 +230,27 @@ pub fn solids(
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
         if let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? {
-            solids.push(body.transformed(to_model).map_err(failed)?);
+            solids.push(RoofPart {
+                material: part.material.clone(),
+                body: body.transformed(to_model).map_err(failed)?,
+            });
         }
     }
     Ok(solids)
+}
+
+/// Each material key of the roof's OPO definition, with its `#rrggbb` colour where it has one.
+pub(crate) fn material_colours() -> Vec<(String, Option<String>)> {
+    let Ok((_, roof)) = roof_type() else {
+        return Vec::new();
+    };
+    roof.definition()
+        .materials
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(key, material)| (key, material.colour))
+        .collect()
 }
 
 /// Rebuilds each roof of `ids`, adding its copy to `out`, or its id and the reason to `failed`.
