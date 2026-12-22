@@ -13,7 +13,7 @@ pub(crate) struct Choice {
     pub(crate) main: bool,
 }
 
-/// The main answer, such as OK or Import, in the accent.
+/// The main answer, such as OK or Import, filled.
 pub(crate) fn main_choice(word: String) -> Choice {
     Choice { word, main: true }
 }
@@ -64,7 +64,7 @@ pub(crate) fn dialog(
                     } else {
                         None
                     };
-                    let label = with_key(ui, &choice.word, key);
+                    let label = with_key(ui, &choice.word, key, choice.main);
                     let clicked = if choice.main {
                         main_button_job(ui, label)
                     } else {
@@ -88,7 +88,13 @@ pub(crate) fn dialog(
 }
 
 /// A button's words with, quieter and smaller after them, the key that presses it.
-fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>) -> egui::text::LayoutJob {
+/// `filled` when it is on the main answer's filled ground.
+fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>, filled: bool) -> egui::text::LayoutJob {
+    let (words, keys) = if filled {
+        (colours::on_text(), colours::on_text())
+    } else {
+        (colours::text(), colours::quiet())
+    };
     let font = egui::TextStyle::Button.resolve(ui.style());
     let mut job = egui::text::LayoutJob::default();
     let format = |font_id, color| egui::TextFormat {
@@ -97,9 +103,9 @@ fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>) -> egui::text::LayoutJ
         valign: egui::Align::Center,
         ..Default::default()
     };
-    job.append(word, 0.0, format(font, colours::text()));
+    job.append(word, 0.0, format(font, words));
     if let Some(key) = key {
-        job.append(key, 8.0, format(super::caption_font(), colours::quiet()));
+        job.append(key, 8.0, format(super::caption_font(), keys));
     }
     job
 }
@@ -109,12 +115,12 @@ fn button_size() -> egui::Vec2 {
     egui::vec2(72.0, ROW)
 }
 
-/// The main answer's button with `label` (words and key), marked as a chosen thing is.
+/// The main answer's button with `label` (words and key), filled, as something switched on is.
 fn main_button_job(ui: &mut egui::Ui, label: egui::text::LayoutJob) -> egui::Response {
     ui.add(
         egui::Button::new(label)
-            .fill(colours::chosen_fill())
-            .stroke(colours::accent_line(super::LINE))
+            .fill(colours::on())
+            .stroke(egui::Stroke::NONE)
             .min_size(button_size() + egui::vec2(CONTROL_PAD, 0.0)),
     )
 }

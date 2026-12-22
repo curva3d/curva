@@ -33,15 +33,15 @@ pub(crate) fn panel_frame_for(glass: bool) -> egui::Frame {
     })
 }
 
-/// A panel frame lit in the accent all round, for a box being typed into (text edited in place).
+/// A panel frame with a firm edge all round, for a box being typed into (text edited in place).
 pub(crate) fn lit_panel_frame() -> egui::Frame {
     panel_frame()
-        .stroke(colours::accent_line(super::UNDERLINE))
+        .stroke(colours::strong_line(super::UNDERLINE))
         .shadow(egui::Shadow {
             offset: [0, 4],
             blur: 24,
             spread: 0,
-            color: colours::accent_at(0.5),
+            color: colours::shadow(),
         })
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect) {
     ui.painter().add(egui::Shape::mesh(mesh));
 }
 
-/// A short note in a popup outlined in the accent, with its `pivot` corner at `at`, that the
+/// A short note in a popup with a firm edge, with its `pivot` corner at `at`, that the
 /// pointer passes through: "copied", and the like.
 pub(crate) fn note(
     ctx: &egui::Context,
@@ -107,7 +107,7 @@ pub(crate) fn note(
         .interactable(false)
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style())
-                .stroke(colours::accent_line(LINE))
+                .stroke(colours::strong_line(LINE))
                 .show(ui, |ui| ui.label(text));
         });
 }
@@ -162,7 +162,7 @@ pub(crate) fn scroll_to_bottom<R>(
         .inner
 }
 
-/// Where a dragged panel would dock, outlined in the accent over everything.
+/// Where a dragged panel would dock, outlined over everything.
 pub(crate) fn dock_preview(ctx: &egui::Context, spot: egui::Rect) {
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
@@ -172,7 +172,7 @@ pub(crate) fn dock_preview(ctx: &egui::Context, spot: egui::Rect) {
         spot,
         PANEL_RADIUS,
         colours::dock_fill(),
-        egui::Stroke::new(super::MARK, colours::dock_edge()),
+        colours::strong_line(super::MARK),
         egui::StrokeKind::Inside,
     );
 }

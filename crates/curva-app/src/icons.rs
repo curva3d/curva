@@ -62,10 +62,6 @@ impl Pen<'_> {
         self.width(1.7)
     }
 
-    fn accent(&self) -> Stroke {
-        Stroke::new(1.7 * self.scale(), theme::ACCENT)
-    }
-
     fn add(&self, shape: egui::Shape) {
         match (self.painter, self.seen) {
             (Some(painter), _) => {
@@ -181,7 +177,7 @@ impl Pen<'_> {
         self.add(egui::Shape::circle_filled(
             self.at((x, y)),
             1.6 * self.scale(),
-            theme::ACCENT,
+            self.ink,
         ));
     }
 
@@ -213,7 +209,7 @@ impl Pen<'_> {
 
     /// The accent X that Join and Explode share.
     fn gold_x(&self, arm: f32, width: f32) {
-        let stroke = Stroke::new(width * self.scale(), theme::ACCENT);
+        let stroke = Stroke::new(width * self.scale(), self.ink);
         self.line_in((11.0 - arm, 11.0 - arm), (11.0 + arm, 11.0 + arm), stroke);
         self.line_in((11.0 + arm, 11.0 - arm), (11.0 - arm, 11.0 + arm), stroke);
     }
@@ -252,7 +248,7 @@ impl Pen<'_> {
             self.add(egui::Shape::circle_filled(
                 self.at((11.0, 11.0)),
                 2.6 * self.scale(),
-                theme::ACCENT,
+                self.ink,
             ));
         } else {
             for (a, b) in [

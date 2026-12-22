@@ -22,6 +22,8 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 0, one place for each thing:** sizes in `ui_kit/sizes.rs`, times in `ui_kit/motion.rs`, every colour in `theme.rs`, the panels in `panels/list.rs`, the command bar in `command_bar.rs`. Tests fail when a size, a time or a colour is written anywhere else.
 
+**Step 1, the new colours:** lighter greys in the dark theme, whiter panels in the light one, and the 3D view runs to the window's edges behind the panels. Orange is only for the model and the tool in use: a chosen tab is a neutral wash, a switch that is on is filled, icons are one colour. A test checks that words reach a contrast of 4.5 on everything they are written on, in all four themes.
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
 **Next:** step 1, the colours. Then a try of the window without a title bar on Windows, and a measure of smoothness with a large model.

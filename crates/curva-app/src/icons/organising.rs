@@ -8,8 +8,8 @@ pub(super) fn organising_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "hideswap" => {
             pen.eye(true);
-            pen.arrow_head((19.0, 3.0), (14.0, 3.0), pen.accent());
-            pen.arrow_head((3.0, 19.0), (8.0, 19.0), pen.accent());
+            pen.arrow_head((19.0, 3.0), (14.0, 3.0), pen.stroke());
+            pen.arrow_head((3.0, 19.0), (8.0, 19.0), pen.stroke());
         }
         "lock" | "unlock" => {
             pen.rect(5.0, 10.0, 12.0, 9.0);
@@ -25,7 +25,7 @@ pub(super) fn organising_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.ellipse((12.0, 12.0, 7.0, 7.0));
             let frame = [(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)];
             if key == "group" {
-                pen.path_in(&frame, true, pen.accent());
+                pen.path_in(&frame, true, pen.stroke());
             } else {
                 pen.dashed_in(
                     &[
@@ -35,7 +35,7 @@ pub(super) fn organising_1(pen: &Pen<'_>, key: &str) -> bool {
                         (2.0, 20.0),
                         (2.0, 2.0),
                     ],
-                    pen.accent(),
+                    pen.stroke(),
                 );
             }
         }
@@ -44,14 +44,14 @@ pub(super) fn organising_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(2.0, 14.0), (11.0, 10.0), (20.0, 14.0), (11.0, 18.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
             if key == "matchproperties" {
                 pen.dot(11.0, 8.0);
             }
         }
         "linetype" => {
-            pen.dashed_in(&[(3.0, 7.0), (19.0, 7.0)], pen.accent());
+            pen.dashed_in(&[(3.0, 7.0), (19.0, 7.0)], pen.stroke());
             pen.line((3.0, 12.0), (19.0, 12.0));
             pen.dashed_in(&[(3.0, 17.0), (19.0, 17.0)], thin(1.0));
         }
@@ -59,7 +59,7 @@ pub(super) fn organising_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(4.0, 4.0, 14.0, 14.0);
             pen.filled(
                 &[(7.0, 7.0), (15.0, 7.0), (15.0, 15.0), (7.0, 15.0)],
-                theme::ACCENT,
+                pen.ink,
             );
         }
         "printwidth" => {
@@ -83,7 +83,7 @@ pub(super) fn organising_2(pen: &Pen<'_>, key: &str) -> bool {
         | "setlayoutusertext" => {
             pen.rect(4.0, 4.0, 14.0, 14.0);
             for y in [8.0, 11.0, 14.0] {
-                pen.line_in((7.0, y), (15.0, y), pen.accent());
+                pen.line_in((7.0, y), (15.0, y), pen.stroke());
             }
         }
         // A notepad: a page with its binding along the top and lines of writing.
@@ -91,7 +91,7 @@ pub(super) fn organising_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(4.0, 3.0, 14.0, 17.0);
             pen.line((4.0, 6.0), (18.0, 6.0));
             for y in [10.0, 13.0, 16.0] {
-                pen.line_in((7.0, y), (15.0, y), pen.accent());
+                pen.line_in((7.0, y), (15.0, y), pen.stroke());
             }
         }
         "purge" => {
@@ -105,7 +105,7 @@ pub(super) fn organising_2(pen: &Pen<'_>, key: &str) -> bool {
         "lockswap" | "unlockselected" => {
             pen.rect(5.0, 10.0, 12.0, 9.0);
             pen.arc((7.0, 4.0, 8.0, 12.0), 180.0, 180.0);
-            pen.line_in((3.0, 3.0), (19.0, 19.0), pen.accent());
+            pen.line_in((3.0, 3.0), (19.0, 19.0), pen.stroke());
         }
         "bringtofront" | "sendtoback" | "bringforward" | "sendbackward" => {
             let front = key.starts_with("bring");
@@ -122,12 +122,12 @@ pub(super) fn organising_2(pen: &Pen<'_>, key: &str) -> bool {
                 (top.0, top.1 + 10.0),
             ];
             pen.filled(&face, fill);
-            pen.path_in(&face, true, pen.accent());
+            pen.path_in(&face, true, pen.stroke());
         }
         "textobject" => {
             pen.path(&[(4.0, 18.0), (9.0, 4.0), (14.0, 18.0)], false);
             pen.line((6.0, 13.0), (12.0, 13.0));
-            pen.line_in((16.0, 10.0), (16.0, 18.0), pen.accent());
+            pen.line_in((16.0, 10.0), (16.0, 18.0), pen.stroke());
         }
         _ => return false,
     }
@@ -148,20 +148,20 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(10.0, 9.0, 9.0, 9.0);
             match key {
                 "insert" => pen.arrow((16.0, 2.0), (16.0, 8.0)),
-                "blockedit" => pen.line_in((13.0, 13.0), (19.0, 7.0), pen.accent()),
+                "blockedit" => pen.line_in((13.0, 13.0), (19.0, 7.0), pen.stroke()),
                 "explodeblock" => {
                     for (a, b) in [((11.0, 4.0), (13.0, 1.0)), ((20.0, 8.0), (21.0, 5.0))] {
-                        pen.line_in(a, b, pen.accent());
+                        pen.line_in(a, b, pen.stroke());
                     }
                 }
                 "replaceblock" => pen.arrow((4.0, 20.0), (12.0, 20.0)),
                 "selblockinstancenamed" => pen.dot(14.5, 13.5),
                 "blockmanager" => {
                     for y in [3.0, 19.0] {
-                        pen.line_in((3.0, y), (19.0, y), pen.accent());
+                        pen.line_in((3.0, y), (19.0, y), pen.stroke());
                     }
                 }
-                _ => pen.line_in((3.0, 6.0), (12.0, 15.0), pen.accent()),
+                _ => pen.line_in((3.0, 6.0), (12.0, 15.0), pen.stroke()),
             }
         }
         // A group, and a name typed for it (#851).
@@ -171,10 +171,10 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(2.0, 1.5), (18.0, 1.5), (18.0, 10.0), (2.0, 10.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.rect(3.0, 13.5, 16.0, 6.5);
-            pen.line_in((14.0, 12.0), (14.0, 21.5), pen.accent());
+            pen.line_in((14.0, 12.0), (14.0, 21.5), pen.stroke());
         }
         // A group, and an object going into it or coming out of it (#851).
         "addtogroup" | "removefromgroup" => {
@@ -182,7 +182,7 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(2.0, 2.0), (12.0, 2.0), (12.0, 12.0), (2.0, 12.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.ellipse((14.5, 14.5, 5.5, 5.5));
             if key == "addtogroup" {

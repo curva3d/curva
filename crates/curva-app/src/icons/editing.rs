@@ -15,7 +15,7 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.add(egui::Shape::circle_filled(
                 pen.at((14.0, 15.0)),
                 2.0 * pen.scale(),
-                theme::ACCENT,
+                pen.ink,
             ));
         }
         "isolate" => {
@@ -33,18 +33,18 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
         }
         "rename" => {
             pen.rect(3.0, 7.0, 16.0, 8.0);
-            pen.line_in((14.0, 5.0), (14.0, 17.0), pen.accent());
+            pen.line_in((14.0, 5.0), (14.0, 17.0), pen.stroke());
         }
         "history" => {
             pen.ellipse((4.0, 4.0, 14.0, 14.0));
             pen.line((11.0, 11.0), (11.0, 6.5));
-            pen.line_in((11.0, 11.0), (14.5, 13.0), pen.accent());
+            pen.line_in((11.0, 11.0), (14.5, 13.0), pen.stroke());
         }
         // A closed curve, the point it starts at, and the way it sets off.
         "crvseam" => {
             pen.ellipse((4.0, 4.0, 14.0, 14.0));
             pen.dot(18.0, 11.0);
-            pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.accent());
+            pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.stroke());
         }
         "delete" => {
             let red = Stroke::new(2.0 * pen.scale(), theme::ICON_TAKEN_AWAY);
@@ -56,7 +56,7 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             let (start, tip) = if back { (0.0, 180.0) } else { (180.0, -180.0) };
             pen.arc((4.0, 6.0, 14.0, 12.0), start, tip);
             let end = if back { (4.0, 12.0) } else { (18.0, 12.0) };
-            pen.arrow_head(end, (end.0, 8.0), pen.accent());
+            pen.arrow_head(end, (end.0, 8.0), pen.stroke());
         }
         "boundingbox" => {
             pen.dashed(

@@ -40,7 +40,7 @@ pub(super) fn surfaces_1(pen: &Pen<'_>, key: &str) -> bool {
             );
             pen.dashed_in(
                 &[(3.0, 9.0), (8.0, 4.0), (19.0, 4.0), (14.0, 9.0), (3.0, 9.0)],
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "pipe" => {
@@ -53,9 +53,9 @@ pub(super) fn surfaces_1(pen: &Pen<'_>, key: &str) -> bool {
         "filletedge" | "chamferedge" | "shell" => {
             pen.cube(4.0, 4.0, 10.0);
             match key {
-                "filletedge" => pen.quad_in((14.0, 11.0), (14.0, 8.0), (17.0, 6.0), pen.accent()),
-                "chamferedge" => pen.line_in((12.0, 8.0), (16.0, 4.5), pen.accent()),
-                _ => pen.path_in(&[(6.5, 9.5), (8.5, 7.0), (15.5, 7.0)], false, pen.accent()),
+                "filletedge" => pen.quad_in((14.0, 11.0), (14.0, 8.0), (17.0, 6.0), pen.stroke()),
+                "chamferedge" => pen.line_in((12.0, 8.0), (16.0, 4.5), pen.stroke()),
+                _ => pen.path_in(&[(6.5, 9.5), (8.5, 7.0), (15.5, 7.0)], false, pen.stroke()),
             }
         }
         "booleanunion" => {
@@ -87,7 +87,7 @@ pub(super) fn surfaces_2(pen: &Pen<'_>, key: &str) -> bool {
             }
             let mut lens = pen.arc_points((3.0, 6.0, 11.0, 11.0), -70.0, 140.0);
             lens.extend(pen.arc_points((8.0, 5.0, 11.0, 11.0), 110.0, 140.0));
-            pen.filled(&lens, theme::ACCENT.gamma_multiply(0.45));
+            pen.filled(&lens, pen.ink.gamma_multiply(0.45));
             pen.path(&lens, true);
         }
         "plane" => {
@@ -107,8 +107,8 @@ pub(super) fn surfaces_2(pen: &Pen<'_>, key: &str) -> bool {
             let quad = [(3.0, 18.0), (7.0, 14.0), (19.0, 14.0), (15.0, 18.0)];
             pen.filled(&quad, fill);
             pen.path(&quad, true);
-            pen.line_in((11.0, 13.0), (11.0, 3.0), pen.accent());
-            pen.arrow_head((11.0, 3.0), (11.0, 13.0), pen.accent());
+            pen.line_in((11.0, 13.0), (11.0, 3.0), pen.stroke());
+            pen.arrow_head((11.0, 3.0), (11.0, 13.0), pen.stroke());
         }
         "paraboloid" => {
             pen.ellipse((3.0, 3.0, 16.0, 5.0));
@@ -116,12 +116,12 @@ pub(super) fn surfaces_2(pen: &Pen<'_>, key: &str) -> bool {
         }
         "extrudecrvtapered" => {
             pen.path(&[(3.0, 18.0), (19.0, 18.0), (15.0, 6.0), (7.0, 6.0)], true);
-            pen.line_in((11.0, 16.0), (11.0, 2.0), pen.accent());
+            pen.line_in((11.0, 16.0), (11.0, 2.0), pen.stroke());
         }
         "extrudecrvalongcrv" => {
             pen.rect(3.0, 13.0, 6.0, 6.0);
             pen.rect(13.0, 3.0, 6.0, 6.0);
-            pen.quad_in((6.0, 13.0), (6.0, 6.0), (13.0, 6.0), pen.accent());
+            pen.quad_in((6.0, 13.0), (6.0, 6.0), (13.0, 6.0), pen.stroke());
         }
         "extrudecrvtopoint" => {
             pen.ellipse((3.0, 14.0, 16.0, 5.0));
@@ -132,18 +132,18 @@ pub(super) fn surfaces_2(pen: &Pen<'_>, key: &str) -> bool {
         "railrevolve" => {
             pen.line_in((11.0, 2.0), (11.0, 20.0), thin(1.0));
             pen.ellipse((2.0, 12.0, 18.0, 7.0));
-            pen.quad_in((15.0, 4.0), (19.0, 9.0), (17.0, 14.0), pen.accent());
+            pen.quad_in((15.0, 4.0), (19.0, 9.0), (17.0, 14.0), pen.stroke());
         }
         "extractsrf" => {
             pen.cube(3.0, 7.0, 10.0);
             let face = [(12.0, 2.0), (20.0, 2.0), (20.0, 10.0), (12.0, 10.0)];
             pen.filled(&face, fill);
-            pen.path_in(&face, true, pen.accent());
+            pen.path_in(&face, true, pen.stroke());
         }
         "mergeallfaces" => {
             pen.rect(3.0, 6.0, 16.0, 10.0);
             pen.dashed_in(&[(11.0, 6.0), (11.0, 16.0)], thin(1.2));
-            pen.line_in((7.0, 11.0), (15.0, 11.0), pen.accent());
+            pen.line_in((7.0, 11.0), (15.0, 11.0), pen.stroke());
         }
         _ => return false,
     }
@@ -159,16 +159,16 @@ pub(super) fn surfaces_3(pen: &Pen<'_>, key: &str) -> bool {
             let outline = [(4.0, 4.0), (18.0, 6.0), (17.0, 18.0), (3.0, 16.0)];
             pen.filled(&outline, fill);
             for pair in outline.windows(2) {
-                pen.line_in(pair[0], pair[1], pen.accent());
+                pen.line_in(pair[0], pair[1], pen.stroke());
             }
-            pen.line_in(outline[3], outline[0], pen.accent());
+            pen.line_in(outline[3], outline[0], pen.stroke());
         }
         "networksrf" => {
             for y in [5.0, 11.0, 17.0] {
                 pen.quad((3.0, y), (11.0, y - 3.0), (19.0, y));
             }
             for x in [4.0, 11.0, 18.0] {
-                pen.line_in((x, 3.0), (x, 19.0), pen.accent());
+                pen.line_in((x, 3.0), (x, 19.0), pen.stroke());
             }
         }
         "patch" => {
@@ -180,7 +180,7 @@ pub(super) fn surfaces_3(pen: &Pen<'_>, key: &str) -> bool {
                 (3.0, 13.0),
             ];
             pen.filled(&outline, fill);
-            pen.path_in(&outline, true, pen.accent());
+            pen.path_in(&outline, true, pen.stroke());
             pen.dot(11.0, 11.0);
         }
         "extendsrf" => {
@@ -189,7 +189,7 @@ pub(super) fn surfaces_3(pen: &Pen<'_>, key: &str) -> bool {
                 &[(12.0, 6.0), (19.0, 6.0), (19.0, 16.0), (12.0, 16.0)],
                 thin(1.3),
             );
-            pen.line_in((12.0, 6.0), (12.0, 16.0), pen.accent());
+            pen.line_in((12.0, 6.0), (12.0, 16.0), pen.stroke());
         }
         "untrim" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);
@@ -201,7 +201,7 @@ pub(super) fn surfaces_3(pen: &Pen<'_>, key: &str) -> bool {
                     (8.0, 14.0),
                     (8.0, 8.0),
                 ],
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "rebuilduv" => {
@@ -216,7 +216,7 @@ pub(super) fn surfaces_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         "extractisocurve" => {
             pen.path(&[(3.0, 5.0), (19.0, 5.0), (19.0, 17.0), (3.0, 17.0)], true);
-            pen.line_in((11.0, 5.0), (11.0, 17.0), pen.accent());
+            pen.line_in((11.0, 5.0), (11.0, 17.0), pen.stroke());
             pen.line_in((3.0, 11.0), (19.0, 11.0), thin(1.0));
         }
         _ => return false,
@@ -253,7 +253,7 @@ pub(super) fn surfaces_4(pen: &Pen<'_>, key: &str) -> bool {
                 (12.0, 6.5),
                 (10.0, 15.5),
                 (14.0, 15.5),
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "matchsrf" => {
@@ -262,13 +262,13 @@ pub(super) fn surfaces_4(pen: &Pen<'_>, key: &str) -> bool {
                 &[(12.0, 6.0), (20.0, 6.0), (20.0, 16.0), (12.0, 16.0)],
                 true,
             );
-            pen.line_in((10.0, 6.0), (10.0, 16.0), pen.accent());
-            pen.line_in((12.0, 6.0), (12.0, 16.0), pen.accent());
+            pen.line_in((10.0, 6.0), (10.0, 16.0), pen.stroke());
+            pen.line_in((12.0, 6.0), (12.0, 16.0), pen.stroke());
         }
         "sweep2" => {
             pen.line((3.0, 19.0), (7.0, 3.0));
             pen.line((15.0, 19.0), (19.0, 3.0));
-            pen.quad_in((4.0, 15.0), (10.0, 10.0), (16.0, 15.0), pen.accent());
+            pen.quad_in((4.0, 15.0), (10.0, 10.0), (16.0, 15.0), pen.stroke());
             pen.quad_in((6.0, 7.0), (12.0, 2.0), (18.0, 7.0), thin(1.0));
         }
         "unrollsrf" => {
@@ -281,7 +281,7 @@ pub(super) fn surfaces_4(pen: &Pen<'_>, key: &str) -> bool {
         }
         "splitsrf" => {
             pen.path(&[(3.0, 5.0), (19.0, 5.0), (19.0, 17.0), (3.0, 17.0)], true);
-            pen.quad_in((10.0, 3.0), (13.0, 11.0), (10.0, 19.0), pen.accent());
+            pen.quad_in((10.0, 3.0), (13.0, 11.0), (10.0, 19.0), pen.stroke());
         }
         _ => return false,
     }

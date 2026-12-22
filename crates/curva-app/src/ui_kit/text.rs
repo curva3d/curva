@@ -128,7 +128,7 @@ pub(crate) fn name_font() -> egui::FontId {
 }
 
 /// Text that comes in quiet and settles to plain text as `glow` falls from 1 to 0, as a new notice:
-/// noticed without the accent, which only marks what is chosen.
+/// noticed without the accent, which is kept for the model.
 pub(crate) fn fading_in(text: &str, glow: f32) -> egui::RichText {
     egui::RichText::new(text).color(colours::mix(colours::text(), colours::quiet(), glow))
 }

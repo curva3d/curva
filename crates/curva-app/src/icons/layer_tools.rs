@@ -17,8 +17,8 @@ fn sheet(pen: &Pen<'_>, x0: f32, y0: f32, x1: f32, y1: f32) {
 
 /// A plus in the accent, centred at `(x, y)` in fractions.
 fn plus(pen: &Pen<'_>, x: f32, y: f32) {
-    pen.line_in(f(x - 0.2, y), f(x + 0.2, y), pen.accent());
-    pen.line_in(f(x, y - 0.2), f(x, y + 0.2), pen.accent());
+    pen.line_in(f(x - 0.2, y), f(x + 0.2, y), pen.stroke());
+    pen.line_in(f(x, y - 0.2), f(x, y + 0.2), pen.stroke());
 }
 
 /// A folder with its tab.
@@ -61,8 +61,8 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
             sheet(pen, 0.3, 0.3, 0.95, 0.95);
         }
         "layer.delete" => {
-            pen.line_in(f(0.15, 0.15), f(0.85, 0.85), pen.accent());
-            pen.line_in(f(0.85, 0.15), f(0.15, 0.85), pen.accent());
+            pen.line_in(f(0.15, 0.15), f(0.85, 0.85), pen.stroke());
+            pen.line_in(f(0.85, 0.15), f(0.15, 0.85), pen.stroke());
         }
         "layer.change_object_layer" => {
             sheet(pen, 0.45, 0.2, 1.0, 0.8);
@@ -79,21 +79,21 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[f(0.5, 0.2), f(0.85, 0.75), f(0.15, 0.75)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "layer.move_down" => {
             pen.path_in(
                 &[f(0.5, 0.8), f(0.85, 0.25), f(0.15, 0.25)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "layer.up_one_parent" => {
             pen.path_in(
                 &[f(0.2, 0.5), f(0.75, 0.15), f(0.75, 0.85)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "layer.filters" => {
@@ -120,6 +120,6 @@ pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
 /// The accent arrow from an object to a layer.
 fn accent_arrow(pen: &Pen<'_>) {
     let (from, to) = (f(0.25, 0.5), f(0.62, 0.5));
-    pen.line_in(from, to, pen.accent());
-    pen.arrow_head(to, from, pen.accent());
+    pen.line_in(from, to, pen.stroke());
+    pen.arrow_head(to, from, pen.stroke());
 }

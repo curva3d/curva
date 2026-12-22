@@ -16,9 +16,10 @@
 //! - Text comes in four sizes only: [`TITLE_FONT`], [`BODY_FONT`], [`SMALL_FONT`] and
 //!   [`CAPTION_FONT`].
 //! - Colours come from the theme by role ([`colours`]), never picked by hand.
-//! - Anything chosen or switched on is marked one way: the accent's wash and a thin accent edge,
-//!   its words in the text colour, as the chosen specialization ([`chosen_shape`]); never a
-//!   solid fill or an underline.
+//! - Anything chosen is marked one way: a neutral wash, its words in the text colour
+//!   ([`chosen_shape`]). Anything switched on is filled in the text colour ([`on_shape`]).
+//! - The accent is for what is selected in the model and the tool in use, and nothing else (owner,
+//!   22 December 2026).
 //! - Anything with a name that turns on and off is a [`toggle`] chip; a bare tick in a table
 //!   cell, with no name beside it, stays a tick box.
 //! - Icons are centred on their ink, across and down (`icons::paint` does this).
@@ -71,10 +72,10 @@ pub(crate) fn apply(style: &mut egui::Style) {
     spacing.interact_size.y = ROW;
     spacing.button_padding = egui::vec2(CONTROL_PAD, 2.0);
     // Chosen things in egui's own widgets (items in a dropdown, selected text) take the kit's
-    // wash of the accent.
+    // wash.
     style.visuals.selection.bg_fill = colours::chosen_fill();
-    // The accent's edge stays, as egui also draws a focused field's outline with it.
-    style.visuals.selection.stroke = colours::accent_line(LINE);
+    // egui also draws a focused field's outline with this one.
+    style.visuals.selection.stroke = colours::strong_line(LINE);
     let widgets = &mut style.visuals.widgets;
     for widget in [
         &mut widgets.noninteractive,
@@ -358,6 +359,34 @@ mod tests {
         assert!(
             found.is_empty(),
             "colours go in theme.rs, by what they are for:\n{}",
+            found.join("\n")
+        );
+    }
+
+    /// Orange is for what is selected in the model and the tool in use, with what the tool shows in
+    /// the 3D view (owner, 22 December 2026). These are the files that may use it; a new one is a
+    /// decision, not a detail.
+    #[test]
+    fn the_accent_is_kept_for_the_model_and_the_tool_in_use() {
+        const MAY: &[&str] = &["theme.rs", "gumball.rs", "mouse.rs"];
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &src, &mut files);
+        let mut found = Vec::new();
+        for (path, text) in files
+            .iter()
+            .filter(|(path, _)| !MAY.contains(&path.as_str()))
+        {
+            for (number, line) in without_tests(text) {
+                let line = line.split("//").next().unwrap_or(line);
+                if line.contains("theme::ACCENT") {
+                    found.push(format!("{path}:{number}: {}", line.trim()));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "orange outside its two uses:\n{}",
             found.join("\n")
         );
     }

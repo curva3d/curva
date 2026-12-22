@@ -86,20 +86,20 @@ pub(super) fn mesh_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(10.0, 15.0), (13.5, 19.0), (20.0, 10.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "meshrepair" | "culldegeneratemeshfaces" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
-            pen.line_in((12.0, 20.0), (20.0, 12.0), pen.accent());
+            pen.line_in((12.0, 20.0), (20.0, 12.0), pen.stroke());
             if key == "meshrepair" {
-                pen.line_in((14.0, 12.0), (20.0, 18.0), pen.accent());
+                pen.line_in((14.0, 12.0), (20.0, 18.0), pen.stroke());
             }
         }
         "unifymeshnormals" | "rebuildmeshnormals" => {
             pen.line((2.0, 16.0), (20.0, 16.0));
             for x in [5.0, 11.0, 17.0] {
-                pen.line_in((x, 16.0), (x, 6.0), pen.accent());
+                pen.line_in((x, 16.0), (x, 6.0), pen.stroke());
                 pen.line((x - 2.0, 8.0), (x, 6.0));
                 pen.line((x + 2.0, 8.0), (x, 6.0));
             }
@@ -113,16 +113,16 @@ pub(super) fn mesh_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
-            pen.line_in((8.0, 14.0), (14.0, 8.0), pen.accent());
+            pen.line_in((8.0, 14.0), (14.0, 8.0), pen.stroke());
         }
         "fillmeshholes" => {
             grid(pen, (2.0, 2.0), (20.0, 20.0), 3);
             pen.path_in(
                 &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         _ => return false,
@@ -136,21 +136,21 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "reducemesh" => {
             grid(pen, (2.0, 6.0), (10.0, 14.0), 4);
-            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.accent());
+            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.stroke());
             grid(pen, (14.0, 6.0), (20.0, 14.0), 1);
         }
         "triangulatemesh" | "quadrangulatemesh" => {
             grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
             if key == "triangulatemesh" {
-                pen.line_in((2.0, 11.0), (11.0, 2.0), pen.accent());
-                pen.line_in((11.0, 11.0), (20.0, 2.0), pen.accent());
-                pen.line_in((2.0, 20.0), (11.0, 11.0), pen.accent());
-                pen.line_in((11.0, 20.0), (20.0, 11.0), pen.accent());
+                pen.line_in((2.0, 11.0), (11.0, 2.0), pen.stroke());
+                pen.line_in((11.0, 11.0), (20.0, 2.0), pen.stroke());
+                pen.line_in((2.0, 20.0), (11.0, 11.0), pen.stroke());
+                pen.line_in((11.0, 20.0), (20.0, 11.0), pen.stroke());
             } else {
                 pen.path_in(
                     &[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)],
                     true,
-                    pen.accent(),
+                    pen.stroke(),
                 );
             }
         }
@@ -159,7 +159,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(12.0, 20.0), (14.0, 12.0), (17.0, 6.0), (20.0, 2.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "crease" | "removecrease" | "fill" | "unweldedge" | "weldedge" | "stitch" | "bridge"
@@ -177,7 +177,7 @@ pub(super) fn mesh_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(9.0, 9.0), (13.0, 9.0), (13.0, 13.0), (9.0, 13.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         _ => {
@@ -209,7 +209,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
                     (20.0, 8.0),
                 ],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "splitdisjointmesh" => {
@@ -218,7 +218,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(13.0, 2.0), (20.0, 2.0), (20.0, 20.0), (13.0, 20.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "meshfromlines" => mesh_from_lines(pen),
@@ -226,7 +226,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             // A closed polyline and the triangles that fill it.
             let corners = [(2.0, 20.0), (4.0, 4.0), (16.0, 2.0), (20.0, 16.0)];
             pen.line(corners[0], corners[2]);
-            pen.path_in(&corners, true, pen.accent());
+            pen.path_in(&corners, true, pen.stroke());
         }
         "planarmesh" => {
             // A flat outline with a grid of quads filling it, the outline marked.
@@ -234,14 +234,14 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(3.0, 4.0), (19.0, 4.0), (19.0, 18.0), (3.0, 18.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "rebuildmesh" => {
             // A mesh and the arrow that makes it again.
             grid(pen, (5.0, 5.0), (17.0, 17.0), 2);
             pen.arc((2.0, 2.0, 18.0, 18.0), 0.0, 270.0);
-            pen.line_in((20.0, 11.0), (17.0, 8.0), pen.accent());
+            pen.line_in((20.0, 11.0), (17.0, 8.0), pen.stroke());
         }
         "offsetmesh" => {
             // A mesh of triangles and a copy moved off it.
@@ -252,7 +252,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(8.0, 2.0), (20.0, 2.0), (20.0, 14.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "meshintersect" => {
@@ -262,7 +262,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((8.0, 14.0), (14.0, 8.0));
             pen.path(&[(5.0, 3.0), (17.0, 3.0), (17.0, 19.0), (5.0, 19.0)], true);
             pen.line((11.0, 3.0), (11.0, 19.0));
-            pen.line_in((5.0, 11.0), (17.0, 11.0), pen.accent());
+            pen.line_in((5.0, 11.0), (17.0, 11.0), pen.stroke());
             for x in [5.0, 11.0, 17.0] {
                 pen.dot(x, 11.0);
             }
@@ -275,7 +275,7 @@ fn offset_or_apply(pen: &Pen<'_>, key: &str) -> bool {
 /// MeshFromLines' icon: lines closing a loop, and the face they make.
 fn mesh_from_lines(pen: &Pen<'_>) {
     let corners = [(2.0, 4.0), (18.0, 4.0), (18.0, 18.0), (2.0, 18.0)];
-    pen.path_in(&corners, true, pen.accent());
+    pen.path_in(&corners, true, pen.stroke());
     pen.line((2.0, 4.0), (18.0, 18.0));
 }
 
@@ -294,7 +294,7 @@ fn patch_tools(pen: &Pen<'_>, key: &str) -> bool {
     ];
     pen.line(corners[0], corners[2]);
     pen.line(corners[0], corners[3]);
-    pen.path_in(&corners, true, pen.accent());
+    pen.path_in(&corners, true, pen.stroke());
     true
 }
 
@@ -303,7 +303,7 @@ fn ngon_tools(pen: &Pen<'_>, key: &str) -> bool {
     if key == "addngonstomesh" {
         // Two triangles of a quad, their shared edge dashed: the outline is one n-gon.
         let corners = [(2.0, 3.0), (20.0, 3.0), (20.0, 19.0), (2.0, 19.0)];
-        pen.path_in(&corners, true, pen.accent());
+        pen.path_in(&corners, true, pen.stroke());
         pen.dashed(&[(2.0, 3.0), (20.0, 19.0)], 1.0);
         return true;
     }
@@ -337,7 +337,7 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
         "dupmeshedge" => {
             // A mesh and its bottom edge copied as a line below it.
             grid(pen, (2.0, 2.0), (20.0, 14.0), 2);
-            pen.line_in((2.0, 19.0), (20.0, 19.0), pen.accent());
+            pen.line_in((2.0, 19.0), (20.0, 19.0), pen.stroke());
         }
         "dupmeshholeboundary" => {
             // A mesh with a hole, the hole's edge drawn round.
@@ -345,7 +345,7 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "swapmeshedge" => {
@@ -353,7 +353,7 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             let corners = [(2.0, 18.0), (5.0, 3.0), (20.0, 4.0), (17.0, 19.0)];
             pen.path(&corners, true);
             pen.dashed(&[corners[0], corners[2]], 1.0);
-            pen.line_in(corners[1], corners[3], pen.accent());
+            pen.line_in(corners[1], corners[3], pen.stroke());
         }
         "collapsemeshedge" => {
             // A mesh's faces meeting at the point an edge shrank to, the arrow along that edge.
@@ -362,8 +362,8 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
             for corner in corners {
                 pen.line((7.0, 11.0), corner);
             }
-            pen.line_in((18.0, 11.0), (9.5, 11.0), pen.accent());
-            pen.arrow_head((9.5, 11.0), (18.0, 11.0), pen.accent());
+            pen.line_in((18.0, 11.0), (9.5, 11.0), pen.stroke());
+            pen.arrow_head((9.5, 11.0), (18.0, 11.0), pen.stroke());
             pen.dot(7.0, 11.0);
         }
         "splitmeshedge" => {
@@ -376,7 +376,7 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line((side, 19.0), points[0]);
                 pen.line((side, 19.0), points[1]);
             }
-            pen.line_in((11.0, 3.0), (11.0, 19.0), pen.accent());
+            pen.line_in((11.0, 3.0), (11.0, 19.0), pen.stroke());
             for (x, y) in points {
                 pen.dot(x, y);
             }
@@ -384,8 +384,8 @@ fn edge_tools(pen: &Pen<'_>, key: &str) -> bool {
         "collapsemeshvertex" => {
             // A mesh's middle point going into a neighbour, the arrow along the edge between them.
             grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.line_in((11.0, 11.0), (4.5, 11.0), pen.accent());
-            pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.accent());
+            pen.line_in((11.0, 11.0), (4.5, 11.0), pen.stroke());
+            pen.arrow_head((4.5, 11.0), (11.0, 11.0), pen.stroke());
             pen.dot(11.0, 11.0);
         }
         "collapsemeshface"
@@ -413,8 +413,8 @@ fn collapsed_face(pen: &Pen<'_>) {
         (8.0, 14.0),
     ];
     pen.dashed(&face, 1.0);
-    pen.line_in((15.0, 7.0), (10.0, 12.0), pen.accent());
-    pen.arrow_head((10.0, 12.0), (15.0, 7.0), pen.accent());
+    pen.line_in((15.0, 7.0), (10.0, 12.0), pen.stroke());
+    pen.arrow_head((10.0, 12.0), (15.0, 7.0), pen.stroke());
     pen.dot(8.0, 14.0);
 }
 
@@ -470,23 +470,23 @@ fn subd_primitive(pen: &Pen<'_>, key: &str) -> bool {
         }
         "subddisplaytoggle" => {
             grid(pen, (2.0, 6.0), (10.0, 14.0), 1);
-            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.accent());
+            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.stroke());
             pen.ellipse((14.0, 6.0, 7.0, 8.0));
             &[]
         }
         "tonurbs" => {
             pen.ellipse((2.0, 6.0, 7.0, 8.0));
-            pen.path_in(&[(10.0, 10.0), (12.0, 10.0)], false, pen.accent());
+            pen.path_in(&[(10.0, 10.0), (12.0, 10.0)], false, pen.stroke());
             pen.path_in(
                 &[(13.0, 14.0), (15.0, 7.0), (18.0, 6.0), (21.0, 13.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
             &[(2.0, 6.0), (9.0, 6.0), (9.0, 14.0), (2.0, 14.0)]
         }
         "tosubd" => {
             grid(pen, (2.0, 6.0), (10.0, 14.0), 2);
-            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.accent());
+            pen.path_in(&[(11.0, 10.0), (13.0, 10.0)], false, pen.stroke());
             pen.ellipse((14.0, 6.0, 7.0, 8.0));
             &[(14.0, 6.0), (21.0, 6.0), (21.0, 14.0), (14.0, 14.0)]
         }
@@ -524,13 +524,13 @@ fn mesh_boolean(pen: &Pen<'_>, key: &str) {
                 (2.0, 14.0),
             ],
             true,
-            pen.accent(),
+            pen.stroke(),
         ),
-        "meshbooleandifference" => pen.path_in(&first, true, pen.accent()),
-        "meshbooleanintersection" => pen.path_in(&overlap, true, pen.accent()),
+        "meshbooleandifference" => pen.path_in(&first, true, pen.stroke()),
+        "meshbooleanintersection" => pen.path_in(&overlap, true, pen.stroke()),
         _ => {
-            pen.path_in(&first, true, pen.accent());
-            pen.path_in(&overlap, true, pen.accent());
+            pen.path_in(&first, true, pen.stroke());
+            pen.path_in(&overlap, true, pen.stroke());
         }
     }
 }
@@ -556,8 +556,8 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             let right = [(14.0, 3.0), (22.0, 3.0), (22.0, 19.0), (14.0, 19.0)];
             pen.path(&left, true);
             pen.path(&right, true);
-            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.accent());
-            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.accent());
+            pen.line_in((10.0, 3.0), (14.0, 3.0), pen.stroke());
+            pen.line_in((10.0, 19.0), (14.0, 19.0), pen.stroke());
         }
         "unweldvertex" => {
             // Four faces round a point come apart there: each corner at the middle a point of
@@ -571,22 +571,22 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(10.0, 5.0), (10.0, 10.0), (5.0, 10.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.path_in(
                 &[(12.0, 5.0), (12.0, 10.0), (17.0, 10.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.path_in(
                 &[(10.0, 17.0), (10.0, 12.0), (5.0, 12.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.path_in(
                 &[(12.0, 17.0), (12.0, 12.0), (17.0, 12.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
             for (x, y) in [(10.0, 10.0), (12.0, 10.0), (10.0, 12.0), (12.0, 12.0)] {
                 pen.dot(x, y);
@@ -601,8 +601,8 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             );
             pen.line((2.0, 13.0), (10.0, 10.0));
             pen.line((12.0, 10.0), (20.0, 13.0));
-            pen.line_in((10.0, 3.0), (10.0, 17.0), pen.accent());
-            pen.line_in((12.0, 3.0), (12.0, 17.0), pen.accent());
+            pen.line_in((10.0, 3.0), (10.0, 17.0), pen.stroke());
+            pen.line_in((12.0, 3.0), (12.0, 17.0), pen.stroke());
         }
         "weld" => {
             // The same folded mesh with its fold joined: one row of points down the middle.
@@ -613,13 +613,13 @@ fn weld_tools(pen: &Pen<'_>, key: &str) -> bool {
             );
             pen.line((2.0, 13.0), (11.0, 10.0));
             pen.line((11.0, 10.0), (20.0, 13.0));
-            pen.line_in((11.0, 3.0), (11.0, 17.0), pen.accent());
+            pen.line_in((11.0, 3.0), (11.0, 17.0), pen.stroke());
         }
         "weldvertices" => {
             // Four faces joined at their middle point, and along the edges leaving it.
             grid(pen, (2.0, 2.0), (20.0, 20.0), 2);
-            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.accent());
-            pen.path_in(&[(2.0, 11.0), (20.0, 11.0)], false, pen.accent());
+            pen.path_in(&[(11.0, 2.0), (11.0, 20.0)], false, pen.stroke());
+            pen.path_in(&[(2.0, 11.0), (20.0, 11.0)], false, pen.stroke());
             pen.dot(11.0, 11.0);
         }
         _ => return false,
@@ -636,7 +636,7 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
             // point at each end.
             pen.path(&[(2.0, 14.0), (14.0, 14.0), (20.0, 8.0), (8.0, 8.0)], true);
             pen.path(&[(6.0, 3.0), (18.0, 3.0), (12.0, 19.0)], true);
-            pen.line_in((7.0, 11.0), (14.0, 11.0), pen.accent());
+            pen.line_in((7.0, 11.0), (14.0, 11.0), pen.stroke());
             pen.dot(7.0, 11.0);
             pen.dot(14.0, 11.0);
         }
@@ -650,8 +650,8 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
                 true,
             );
             pen.line((7.0, 19.0), (11.0, 13.0));
-            pen.line_in((5.0, 9.0), (17.0, 9.0), pen.accent());
-            pen.line_in((5.0, 13.0), (17.0, 13.0), pen.accent());
+            pen.line_in((5.0, 9.0), (17.0, 9.0), pen.stroke());
+            pen.line_in((5.0, 13.0), (17.0, 13.0), pen.stroke());
         }
         "splitmeshwithcurve" => {
             // A flat grid of quads with a curve drawn across it, the curve marked.
@@ -659,7 +659,7 @@ fn cut_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(0.0, 13.0), (7.0, 9.0), (14.0, 15.0), (22.0, 10.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         _ => return false,
@@ -683,7 +683,7 @@ fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 14.0), (20.0, 20.0), (14.0, 20.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "extractconnectedmeshfaces" => {
@@ -699,17 +699,17 @@ fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
                     (14.0, 14.0),
                 ],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
-            pen.line_in((14.0, 14.0), (20.0, 14.0), pen.accent());
-            pen.line_in((14.0, 14.0), (14.0, 20.0), pen.accent());
+            pen.line_in((14.0, 14.0), (20.0, 14.0), pen.stroke());
+            pen.line_in((14.0, 14.0), (14.0, 20.0), pen.stroke());
         }
         "extractmeshedges" => {
             grid(pen, (2.0, 2.0), (14.0, 14.0), 3);
             pen.path_in(
                 &[(14.0, 14.0), (20.0, 8.0), (20.0, 20.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "meshoutline" => {
@@ -718,7 +718,7 @@ fn extract_tools(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         _ => return false,
