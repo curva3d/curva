@@ -292,13 +292,12 @@ fn distance_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_document::style::Colour;
 
     fn line(points: &[[f64; 2]], closed: bool, source: Option<u64>) -> Mark {
         Mark::Line {
             points: points.to_vec(),
             closed,
-            colour: Colour([0, 0, 0]),
+            colour: [0.0; 3],
             width: 0.25,
             dashes: Vec::new(),
             source,
@@ -308,7 +307,7 @@ mod tests {
     fn fill(contours: Vec<Vec<[f64; 2]>>, source: u64) -> Mark {
         Mark::Fill {
             contours,
-            colour: Colour([0, 0, 0]),
+            colour: [0.0; 3],
             source: Some(source),
         }
     }
