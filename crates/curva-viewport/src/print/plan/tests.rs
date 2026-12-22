@@ -784,3 +784,18 @@ fn a_wall_still_hides_what_is_behind_it_on_a_shaded_plan() {
     level_plane(&mut doc, frame, 500.0);
     assert_eq!(lines_from(&printed(&doc, wire), under), 1);
 }
+
+/// A part wholly below the cut height is split off from the lines the cut draws, so it prints
+/// thinner; a line of the cut stays in the full-weight lines.
+#[test]
+fn a_part_below_the_cut_height_is_split_off_from_the_cut_lines() {
+    let cut = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let below = Curve::line([0.0, 0.0, 0.0], [400.0, 0.0, 0.0]).unwrap();
+    let curves = vec![
+        plan_curve(cut.clone(), PlanRole::Cut),
+        plan_curve(below.clone(), PlanRole::Below),
+    ];
+    let (lines, thin) = super::split_below(&curves, |c| Some(c.clone()));
+    assert_eq!(lines, vec![cut]);
+    assert_eq!(thin, vec![below]);
+}

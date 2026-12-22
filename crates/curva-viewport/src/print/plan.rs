@@ -8,7 +8,9 @@ use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
-use curva_document::plan::{HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode};
+use curva_document::plan::{
+    HatchSpec, Level, LineFamily, PlanCurve, PlanData, PlanHatch, PlanRole, ScaleMode,
+};
 use curva_document::{Object, Shape, State};
 use curva_kernel::Curve;
 
@@ -48,6 +50,8 @@ pub fn medium_plan(category: &str) -> Shown {
 pub struct Placed {
     /// The plan's lines, each once: its curves, then the outlines of its regions.
     pub lines: Vec<Curve>,
+    /// The lines of parts wholly below the cut height, drawn thinner (`PlanRole::Below`).
+    pub below: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
 }
@@ -65,14 +69,8 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             _ => None,
         };
     let outlines = medium.hatches.iter().flat_map(|region| region.loops.iter());
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in medium
-        .curves
-        .iter()
-        .map(|line| &line.curve)
-        .chain(outlines)
-        .filter_map(place)
-    {
+    let (mut lines, below) = split_below(&medium.curves, place);
+    for curve in outlines.filter_map(place) {
         if !lines.contains(&curve) {
             lines.push(curve);
         }
@@ -88,7 +86,35 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
-    Some(Placed { lines, regions })
+    Some(Placed {
+        lines,
+        below,
+        regions,
+    })
+}
+
+/// The plan's curves placed, split into those drawn at full weight (`lines`) and those wholly
+/// below the cut height (`below`, drawn thinner), each once.
+pub fn split_below(
+    curves: &[PlanCurve],
+    place: impl Fn(&Curve) -> Option<Curve>,
+) -> (Vec<Curve>, Vec<Curve>) {
+    let mut lines: Vec<Curve> = Vec::new();
+    let mut below: Vec<Curve> = Vec::new();
+    for line in curves {
+        let Some(curve) = place(&line.curve) else {
+            continue;
+        };
+        let kept = if line.role == PlanRole::Below {
+            &mut below
+        } else {
+            &mut lines
+        };
+        if !kept.contains(&curve) {
+            kept.push(curve);
+        }
+    }
+    (lines, below)
 }
 
 /// The plan data of an object's built copy, if it has any.
