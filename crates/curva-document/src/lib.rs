@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 mod edges;
 mod undo;
-use undo::Step;
 pub use edges::{EdgePick, FacePick};
+use undo::Step;
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
@@ -417,7 +417,6 @@ impl Document {
         (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
     }
 
-
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;
@@ -572,7 +571,6 @@ impl Document {
         let existing: BTreeSet<u64> = self.state.objects.iter().map(|o| o.id).collect();
         self.selection.retain(|id| existing.contains(id));
     }
-
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
