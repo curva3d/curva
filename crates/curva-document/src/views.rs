@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it, for links such as a section line's view. Kept with the file; `0` when a view
+    /// has none yet, and [`Document::save_view`] or opening the file gives it one.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -62,15 +66,46 @@ impl Document {
             .find(|view| view.name.eq_ignore_ascii_case(name))
     }
 
-    /// Saves a view, replacing one with the same name.
-    pub fn save_view(&mut self, view: SavedView) {
+    /// Saves a view, replacing one with the same name. The view keeps the id of the one it
+    /// replaces; a new view gets the next id.
+    pub fn save_view(&mut self, mut view: SavedView) {
         match self
             .views
             .iter_mut()
             .find(|held| held.name.eq_ignore_ascii_case(&view.name))
         {
-            Some(held) => *held = view,
-            None => self.views.push(view),
+            Some(held) => {
+                view.id = held.id;
+                *held = view;
+            }
+            None => {
+                if view.id == 0 {
+                    view.id = self.next_view_id();
+                }
+                self.views.push(view);
+            }
+        }
+    }
+
+    /// The saved view with this id, if there is one.
+    #[must_use]
+    pub fn saved_view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|view| view.id == id)
+    }
+
+    /// The id the next view takes: one more than the largest held.
+    fn next_view_id(&self) -> u64 {
+        self.views.iter().map(|view| view.id).max().unwrap_or(0) + 1
+    }
+
+    /// Gives each view with no id one, in order, so every view has its own. Done when a file is
+    /// opened; the ids are kept once the file is saved.
+    pub(crate) fn number_views(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.next_view_id();
+                self.views[index].id = id;
+            }
         }
     }
 
@@ -169,9 +204,6 @@ impl Document {
             }
             _ => false,
         };
-        if renamed {
-            self.relink_section_views(old, new);
-        }
         renamed
     }
 }
@@ -193,6 +225,7 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            id: 0,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -300,6 +333,7 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            id: 0,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
