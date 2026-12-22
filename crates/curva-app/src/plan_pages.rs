@@ -1,134 +1,246 @@
 //! A viewport's plan drawn from its vector page: the marks the PDF prints, drawn on the screen.
 //! Behind the `plan_pages` setting, off until the screen and the PDF are shown to match (live-plans
 //! spec §2). Only a top view is drawn this way; the other views keep the 3D model.
+//!
+//! Each viewport keeps the page it last built. A page is built again in the background when what it
+//! reads changes, and the old page stays on screen until the new one is ready (spec §3).
 
 use crate::*;
+use curva_document::style::ViewStyle;
+use curva_document::{Object, State};
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::print::{PrintColour, plan_page};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-thread_local! {
-    /// The page last drawn on the screen. The app draws on one thread, so one cache serves it.
-    static PAGE: std::cell::RefCell<PageCache> = std::cell::RefCell::new(PageCache::default());
+/// The plan pages of the viewports, one entry per viewport slot, so two plans side by side each keep
+/// their own page.
+#[derive(Default)]
+pub(crate) struct PlanPages {
+    slots: [PageCache; VIEW_SLOTS],
 }
 
-/// The page last built, and the state it was built from. Objects are kept as the same `Arc`s, so an
-/// object that is edited (or undone or redone) is a new `Arc` and shows as changed by one pointer
-/// comparison; nothing else in the state changes in place (its parts are plain values).
+impl PlanPages {
+    /// The page of viewport `pane` for these inputs: the kept page while it is current, the old page
+    /// while a new one is built in the background.
+    pub(crate) fn page(
+        &mut self,
+        pane: usize,
+        state: &State,
+        cut: f64,
+        style: &ViewStyle,
+    ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
+        // Layer hiding is not drawn from this view yet, so no layer is left out.
+        self.slots[pane].page(state, &[], cut, style)
+    }
+
+    /// Forgets viewport `pane`'s page, when it no longer shows a plan.
+    pub(crate) fn forget(&mut self, pane: usize) {
+        self.slots[pane] = PageCache::default();
+    }
+
+    /// Whether any page is being built in the background, so the frames keep coming until it is done.
+    pub(crate) fn busy(&self) -> bool {
+        self.slots.iter().any(|slot| slot.pending.is_some())
+    }
+}
+
+/// One viewport's page: the page it has, and a rebuild in progress.
 #[derive(Default)]
 pub(crate) struct PageCache {
     built: Option<Built>,
+    pending: Option<Receiver<Built>>,
 }
 
+/// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
+/// is edited (or undone or redone) is a new one, which shows by one pointer comparison.
 struct Built {
-    /// The state the page was built from, held so its objects' addresses cannot be reused.
     state: State,
     hidden: Vec<u64>,
     cut: f64,
-    plan_height: f32,
+    style: ViewStyle,
     lines: Arc<Vec<Vertex>>,
     faces: Arc<Vec<MeshVertex>>,
 }
 
+impl Built {
+    /// The page for these inputs. Pure, so it can run on another thread.
+    #[allow(clippy::cast_possible_truncation)]
+    fn build(state: State, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Self {
+        let unit_mm = state.unit.millimetres();
+        let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
+        let marks = plan_page(
+            &state,
+            cut,
+            &hidden,
+            &project,
+            None,
+            MODEL_VIEW_DENOMINATOR,
+            PrintColour::Display,
+        );
+        // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
+        let to_screen =
+            |page: [f64; 2]| [(page[0] / unit_mm) as f32, (page[1] / unit_mm) as f32, 0.0];
+        let lines = plan_screen::page_vertices(&marks, &to_screen);
+        let faces = plan_screen::page_faces(&marks, &to_screen);
+        Self {
+            state,
+            hidden,
+            cut,
+            style,
+            lines: Arc::new(lines),
+            faces: Arc::new(faces),
+        }
+    }
+
+    fn pages(&self) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
+        (Arc::clone(&self.lines), Arc::clone(&self.faces))
+    }
+
+    /// Whether this page is still the one for these inputs. Every input the page reads is compared:
+    /// the cut, the hidden layers, the whole plan style (its widths, colours, hatches and heights),
+    /// and the document parts that set how objects draw.
+    fn matches(&self, state: &State, hidden: &[u64], cut: f64, style: &ViewStyle) -> bool {
+        self.cut.to_bits() == cut.to_bits()
+            && self.hidden == hidden
+            && self.style == *style
+            && same_document_parts(&self.state, state)
+    }
+}
+
+/// Whether the parts of the document the page reads are unchanged: the objects by `Arc`, and the
+/// layers, linetypes, hatch patterns, clipping planes, levels, blocks and unit by value (which is how
+/// object colours and patterns come out, so they are covered too).
+fn same_document_parts(built: &State, now: &State) -> bool {
+    built.unit == now.unit
+        && built.layers == now.layers
+        && built.linetypes == now.linetypes
+        && built.hatch_patterns == now.hatch_patterns
+        && built.clipping_planes == now.clipping_planes
+        && built.levels == now.levels
+        && built.blocks == now.blocks
+        && built.objects.len() == now.objects.len()
+        && built
+            .objects
+            .iter()
+            .zip(&now.objects)
+            .all(|(a, b)| Arc::ptr_eq(a, b))
+}
+
 impl PageCache {
-    /// The page for `state` on the cut at `cut`, with `hidden` layers left out and the cut's style
-    /// giving `plan_height`: the kept page when nothing it reads has changed, else `build`'s.
-    pub(crate) fn page(
+    fn page(
         &mut self,
         state: &State,
         hidden: &[u64],
         cut: f64,
-        plan_height: f32,
-        build: impl FnOnce() -> (Vec<Vertex>, Vec<MeshVertex>),
+        style: &ViewStyle,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
-        if let Some(built) = &self.built
-            && built.matches(state, hidden, cut, plan_height)
-        {
-            return (Arc::clone(&built.lines), Arc::clone(&built.faces));
+        self.take_finished();
+        if self.built.is_none() {
+            // Nothing is on screen yet, so the first page is built here rather than shown empty.
+            let built = Built::build(state.clone(), hidden.to_vec(), cut, style.clone());
+            let pages = built.pages();
+            self.built = Some(built);
+            return pages;
         }
-        let (lines, faces) = build();
-        let (lines, faces) = (Arc::new(lines), Arc::new(faces));
-        self.built = Some(Built {
-            state: state.clone(),
-            hidden: hidden.to_vec(),
-            cut,
-            plan_height,
-            lines: Arc::clone(&lines),
-            faces: Arc::clone(&faces),
-        });
-        (lines, faces)
+        let current = self
+            .built
+            .as_ref()
+            .is_some_and(|built| built.matches(state, hidden, cut, style));
+        if !current && self.pending.is_none() {
+            // The old page stays on screen while the new one is built.
+            self.pending = Some(spawn(state.clone(), hidden.to_vec(), cut, style.clone()));
+        }
+        self.built.as_ref().map(Built::pages).unwrap_or_default()
+    }
+
+    /// Takes the page a background build has finished, if it has.
+    fn take_finished(&mut self) {
+        let Some(receiver) = &self.pending else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(built) => {
+                self.built = Some(built);
+                self.pending = None;
+            }
+            Err(TryRecvError::Empty) => {}
+            // The build stopped without a page; the next frame asks for it again.
+            Err(TryRecvError::Disconnected) => self.pending = None,
+        }
     }
 }
 
-impl Built {
-    /// Whether everything the page reads is what it was built from: the objects (by `Arc`), the
-    /// layers, levels, unit and block definitions (by value), the hidden layers, the cut and the plan
-    /// height.
-    fn matches(&self, state: &State, hidden: &[u64], cut: f64, plan_height: f32) -> bool {
-        self.cut.to_bits() == cut.to_bits()
-            && self.plan_height.to_bits() == plan_height.to_bits()
-            && self.hidden == hidden
-            && self.state.unit == state.unit
-            && self.state.layers == state.layers
-            && self.state.levels == state.levels
-            && self.state.blocks == state.blocks
-            && self.state.objects.len() == state.objects.len()
-            && self
-                .state
-                .objects
-                .iter()
-                .zip(&state.objects)
-                .all(|(built, now)| Arc::ptr_eq(built, now))
+/// Builds a page on its own thread, so the frames keep drawing the old page meanwhile.
+fn spawn(state: State, hidden: Vec<u64>, cut: f64, style: ViewStyle) -> Receiver<Built> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        // If the pane has gone, nobody waits for the page, so it is dropped.
+        let _ = sender.send(Built::build(state, hidden, cut, style));
+    });
+    receiver
+}
+
+/// The objects that changed between two states: those edited or added, by id, and those removed.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Changes {
+    pub(crate) edited: Vec<u64>,
+    pub(crate) removed: Vec<u64>,
+}
+
+/// The objects of `after` that are new or changed since `before`, and those of `before` that are gone.
+/// An object is unchanged when its `Arc` is the same one.
+#[allow(dead_code)] // The background step reads this list; until then only the tests do.
+pub(crate) fn changed_objects(before: &[Arc<Object>], after: &[Arc<Object>]) -> Changes {
+    let old: HashMap<u64, &Arc<Object>> = before.iter().map(|object| (object.id, object)).collect();
+    let now: HashSet<u64> = after.iter().map(|object| object.id).collect();
+    Changes {
+        edited: after
+            .iter()
+            .filter(|object| {
+                old.get(&object.id)
+                    .is_none_or(|was| !Arc::ptr_eq(*was, object))
+            })
+            .map(|object| object.id)
+            .collect(),
+        removed: before
+            .iter()
+            .map(|object| object.id)
+            .filter(|id| !now.contains(id))
+            .collect(),
     }
 }
 
 impl Curva {
     /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
-    /// off, the pane is not a top view, it shows a sheet, or there is no level to cut at. The page is
-    /// built again only when what it reads has changed.
-    #[allow(clippy::cast_possible_truncation)]
+    /// off, the pane is not a top view, it shows a sheet, or there is no level to cut at.
     pub(crate) fn plan_page_drawing(
         &self,
         pane: usize,
     ) -> Option<(Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>)> {
+        let mut pages = self.plan_pages.borrow_mut();
         if !self.settings.plan_pages
             || self.shows_sheet(pane)
             || self.panes[pane].view != StandardView::Top
         {
+            pages.forget(pane);
             return None;
         }
         let state = self.doc.state();
-        let unit_mm = state.unit.millimetres();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
         // standard style when the pane has none.
-        let plan_height = crate::styles::style_of(&self.doc, &self.panes[pane])
-            .drawings
-            .cut
-            .plan_height;
-        let cut = plan_screen::pane_plan_cut(state.levels.current(), plan_height, unit_mm)?;
-        let hidden: &[u64] = &[];
-        Some(PAGE.with(|page| {
-            page.borrow_mut().page(state, hidden, cut, plan_height, || {
-                let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-                let marks = plan_page(
-                    state,
-                    cut,
-                    hidden,
-                    &project,
-                    None,
-                    MODEL_VIEW_DENOMINATOR,
-                    PrintColour::Display,
-                );
-                // The page is in millimetres on paper; the screen draws model units, so this
-                // undoes `project`.
-                let to_screen =
-                    |page: [f64; 2]| [(page[0] / unit_mm) as f32, (page[1] / unit_mm) as f32, 0.0];
-                (
-                    plan_screen::page_vertices(&marks, &to_screen),
-                    plan_screen::page_faces(&marks, &to_screen),
-                )
-            })
-        }))
+        let style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        let unit_mm = state.unit.millimetres();
+        let Some(cut) = plan_screen::pane_plan_cut(
+            state.levels.current(),
+            style.drawings.cut.plan_height,
+            unit_mm,
+        ) else {
+            pages.forget(pane);
+            return None;
+        };
+        Some(pages.page(pane, state, cut, &style))
     }
 }
 
@@ -136,23 +248,7 @@ impl Curva {
 mod tests {
     use super::*;
     use curva_document::Document;
-    use std::cell::Cell;
-
-    /// Asks the cache for the page of `doc`'s state, counting the builds it makes.
-    fn draws(
-        cache: &mut PageCache,
-        doc: &Document,
-        cut: f64,
-        height: f32,
-        builds: &Cell<usize>,
-    ) -> Arc<Vec<Vertex>> {
-        cache
-            .page(doc.state(), &[], cut, height, || {
-                builds.set(builds.get() + 1);
-                (Vec::new(), Vec::new())
-            })
-            .0
-    }
+    use curva_kernel::Curve;
 
     fn sample() -> Document {
         let mut doc = Document::default();
@@ -160,75 +256,150 @@ mod tests {
         doc
     }
 
+    fn built(doc: &Document, style: &ViewStyle) -> Built {
+        Built::build(doc.state().clone(), Vec::new(), 1200.0, style.clone())
+    }
+
     #[test]
     fn nothing_changed_keeps_the_page() {
         let doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        let first = draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        let second = draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        assert_eq!(builds.get(), 1, "the page is built once");
-        assert!(Arc::ptr_eq(&first, &second));
+        let style = ViewStyle::default();
+        assert!(built(&doc, &style).matches(doc.state(), &[], 1200.0, &style));
     }
 
     #[test]
-    fn an_added_object_builds_the_page_again() {
+    fn an_added_object_changes_the_page() {
         let mut doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        doc.add_opo(curva_document::opo::OpoObject::new("wall"));
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        assert_eq!(builds.get(), 2);
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
     }
 
     #[test]
-    fn a_changed_layer_builds_the_page_again() {
+    fn a_changed_layer_changes_the_page() {
         let mut doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
         let layer = doc.state().current_layer;
         doc.set_layer_colour(layer, [1.0, 0.0, 0.0]);
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        assert_eq!(builds.get(), 2);
+        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
     }
 
     #[test]
-    fn a_changed_level_builds_the_page_again() {
+    fn a_changed_level_changes_the_page() {
         let mut doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
         let level = doc
             .state()
             .levels
             .current()
-            .map(|l| l.id)
+            .map(|level| level.id)
             .unwrap_or_default();
         doc.set_level_elevation(level, 300.0);
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        assert_eq!(builds.get(), 2);
+        assert!(!page.matches(doc.state(), &[], 1200.0, &style));
     }
 
     #[test]
-    fn a_changed_cut_or_plan_height_builds_the_page_again() {
+    fn a_changed_cut_or_hidden_layer_changes_the_page() {
         let doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        draws(&mut cache, &doc, 1200.0, 1.2, &builds);
-        draws(&mut cache, &doc, 1300.0, 1.2, &builds);
-        draws(&mut cache, &doc, 1300.0, 1.5, &builds);
-        assert_eq!(builds.get(), 3);
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        assert!(!page.matches(doc.state(), &[], 1300.0, &style));
+        assert!(!page.matches(doc.state(), &[3], 1200.0, &style));
     }
 
     #[test]
-    fn changed_hidden_layers_build_the_page_again() {
+    fn a_changed_plan_height_changes_the_page() {
         let doc = sample();
-        let (mut cache, builds) = (PageCache::default(), Cell::new(0));
-        cache.page(doc.state(), &[], 1200.0, 1.2, || {
-            builds.set(builds.get() + 1);
-            (Vec::new(), Vec::new())
-        });
-        cache.page(doc.state(), &[3], 1200.0, 1.2, || {
-            builds.set(builds.get() + 1);
-            (Vec::new(), Vec::new())
-        });
-        assert_eq!(builds.get(), 2);
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        let mut taller = style.clone();
+        taller.drawings.cut.plan_height += 0.3;
+        assert!(!page.matches(doc.state(), &[], 1200.0, &taller));
+    }
+
+    #[test]
+    fn a_changed_plan_line_width_changes_the_page() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        let mut thicker = style.clone();
+        thicker.drawings.cut.width += 0.5;
+        assert!(!page.matches(doc.state(), &[], 1200.0, &thicker));
+    }
+
+    #[test]
+    fn a_changed_hatch_scale_changes_the_page() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        let mut scaled = style.clone();
+        scaled.drawings.cut.hatch_scale += 1.0;
+        assert!(!page.matches(doc.state(), &[], 1200.0, &scaled));
+    }
+
+    #[test]
+    fn two_panes_keep_their_own_pages() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut pages = PlanPages::default();
+        let (first, _) = pages.page(0, doc.state(), 1200.0, &style);
+        pages.page(1, doc.state(), 1300.0, &style);
+        let (again, _) = pages.page(0, doc.state(), 1200.0, &style);
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "pane 0 keeps its page while pane 1 shows another"
+        );
+    }
+
+    #[test]
+    fn a_pane_that_stops_showing_a_plan_forgets_its_page() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut pages = PlanPages::default();
+        let (first, _) = pages.page(0, doc.state(), 1200.0, &style);
+        pages.forget(0);
+        let (again, _) = pages.page(0, doc.state(), 1200.0, &style);
+        assert!(!Arc::ptr_eq(&first, &again));
+    }
+
+    #[test]
+    fn changed_objects_are_only_the_ones_replaced_or_added_or_removed() {
+        let mut doc = sample();
+        let first = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        let second = doc.add(Curve::line([0.0; 3], [2000.0, 0.0, 0.0]).unwrap());
+        let before = doc.state().objects.clone();
+        assert_eq!(changed_objects(&before, &before), Changes::default());
+
+        let mut after = before.clone();
+        Arc::make_mut(&mut after[1]).hidden = true;
+        assert_eq!(
+            changed_objects(&before, &after),
+            Changes {
+                edited: vec![second],
+                removed: Vec::new()
+            }
+        );
+
+        let added = changed_objects(&before[..1], &before);
+        assert_eq!(
+            added,
+            Changes {
+                edited: vec![second],
+                removed: Vec::new()
+            }
+        );
+
+        let removed = changed_objects(&before, &before[..1]);
+        assert_eq!(
+            removed,
+            Changes {
+                edited: Vec::new(),
+                removed: vec![second]
+            }
+        );
+        assert_ne!(first, second);
     }
 }

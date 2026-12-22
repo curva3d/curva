@@ -193,6 +193,8 @@ struct Curva {
     /// Rhino's Planar: points picked with the pointer stay level with the last one.
     planar: bool,
     grid_snap: bool,
+    /// Each viewport's plan drawn from its page, kept while what it reads is unchanged (live-plans spec §2).
+    plan_pages: std::cell::RefCell<plan_pages::PlanPages>,
     /// Which kinds of object clicking and boxing may pick.
     pick_filter: selection_filter::SelectionFilter,
     /// Whether the selection filter row shows in the status bar.
@@ -290,6 +292,7 @@ impl Curva {
             ortho: false,
             planar: false,
             grid_snap: false,
+            plan_pages: Default::default(),
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
@@ -509,6 +512,12 @@ impl Curva {
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        // A plan page being built in the background shows when it is ready, so the frames keep
+        // coming until then.
+        if self.plan_pages.borrow().busy() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }
