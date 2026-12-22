@@ -162,11 +162,30 @@ pub struct PlanData {
     /// The text of the plan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<PlanText>,
-    /// The plan lines as seen from the level above, where they differ from `curves`: a stair's
-    /// whole flight with no break line. Empty for an object whose plan is the same from above;
-    /// files from before this field read as empty. See [`curves_shown`].
+    /// The plan as seen from the level above, where it differs from the plan on its own level: a
+    /// stair's whole flight with no break line, and its DN. Empty for an object whose plan is the
+    /// same from above; files from before this field read as empty. See [`shown_on_plan`].
+    #[serde(default, skip_serializing_if = "PlanAbove::is_empty")]
+    pub from_above: PlanAbove,
+}
+
+/// An object's plan as seen from the level above: its own lines and texts, picked together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanAbove {
+    /// The plan lines seen from above.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub from_above: Vec<PlanCurve>,
+    pub curves: Vec<PlanCurve>,
+    /// The texts seen from above, such as a stair's DN.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<PlanText>,
+}
+
+impl PlanAbove {
+    /// Whether there is nothing seen from above.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.curves.is_empty() && self.texts.is_empty()
+    }
 }
 
 impl PlanData {
@@ -181,23 +200,48 @@ impl PlanData {
     }
 }
 
-/// The plan lines an object shows on a plan of `shown_level`: those seen from above when that is
-/// the level directly above the object's `object_level` and the object has them, else its own.
-/// Only the next level up sees them: a higher one does not. The one place that chooses between the
-/// two sets; the print path and the store of plan results call it with the object's data, its
-/// level and the level shown.
+/// The lines and texts an object shows on a plan of `shown_level`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanShown<'a> {
+    /// The lines shown.
+    pub curves: &'a [PlanCurve],
+    /// The texts shown.
+    pub texts: &'a [PlanText],
+}
+
+/// What an object shows on a plan of `shown_level`, given its own `object_level` and the storeys.
+/// An object with a set from above (a stair) shows its own plan on its own level, the set from
+/// above on the next level up only, and nothing on any other level. An object without one shows its
+/// own plan on every level, as before. The one place that chooses between the sets; the print path
+/// and the store of plan results call it with the object's data, its level and the level shown.
 #[must_use]
-pub fn curves_shown(
-    data: &PlanData,
+pub fn shown_on_plan<'a>(
+    data: &'a PlanData,
     object_level: u64,
     shown_level: u64,
     levels: &crate::levels::Levels,
-) -> &[PlanCurve] {
+) -> PlanShown<'a> {
+    let own = PlanShown {
+        curves: &data.curves,
+        texts: &data.texts,
+    };
+    if data.from_above.is_empty() {
+        return own;
+    }
+    if shown_level == object_level {
+        return own;
+    }
     let next_up = levels.above(object_level).map(|level| level.id);
-    if next_up == Some(shown_level) && !data.from_above.is_empty() {
-        &data.from_above
+    if next_up == Some(shown_level) {
+        PlanShown {
+            curves: &data.from_above.curves,
+            texts: &data.from_above.texts,
+        }
     } else {
-        &data.curves
+        PlanShown {
+            curves: &[],
+            texts: &[],
+        }
     }
 }
 

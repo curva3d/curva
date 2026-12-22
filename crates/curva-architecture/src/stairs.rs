@@ -12,7 +12,7 @@ use curva_document::Shape;
 use curva_document::annotation::{Text, TextAlign};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
-use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
+use curva_document::plan::{Level, PlanAbove, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Context, Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -396,7 +396,7 @@ pub fn plan_from_above(
     path: &[Point],
     values: &Values,
     unit: f64,
-) -> Result<Vec<PlanCurve>, WallError> {
+) -> Result<PlanAbove, WallError> {
     let rise = values
         .get("rise_value")
         .and_then(Value::as_f64)
@@ -406,9 +406,12 @@ pub fn plan_from_above(
         ..Context::default()
     };
     let evaluated = evaluate_on(opo_type, path, values, unit, Some(&context))?;
-    let mut lines = curves_of(&evaluated, opo_type, path, values, unit, true)?;
-    lines.extend(walkline_down(path, unit));
-    Ok(lines)
+    let mut curves = curves_of(&evaluated, opo_type, path, values, unit, true)?;
+    curves.extend(walkline_down(path, unit));
+    Ok(PlanAbove {
+        curves,
+        texts: plan_text_down(path, unit),
+    })
 }
 
 /// The walkline of a stair and a DN arrow on it, from its path: the arrow points down, from the top
@@ -514,6 +517,17 @@ const PLAN_TEXT_PAPER_MM: f64 = 2.5;
 /// not carry yet (opo-format/opo-rs#200).
 #[must_use]
 pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
+    stair_label(path, unit, "UP")
+}
+
+/// The DN text of a stair seen from above: the same place as its UP, read the same way.
+#[must_use]
+fn plan_text_down(path: &[Point], unit: f64) -> Vec<PlanText> {
+    stair_label(path, unit, "DN")
+}
+
+/// A stair's direction word at the start of its walkline, 150 mm to its left.
+fn stair_label(path: &[Point], unit: f64, content: &str) -> Vec<PlanText> {
     let Some((a, (x, y))) = path.first().zip(run_axes(path)) else {
         return Vec::new();
     };
@@ -522,7 +536,7 @@ pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
     let origin = [a[0] + y[0] * side, a[1] + y[1] * side, a[2]];
     vec![PlanText {
         text: Text {
-            content: "UP".to_owned(),
+            content: content.to_owned(),
             origin,
             x,
             y,
