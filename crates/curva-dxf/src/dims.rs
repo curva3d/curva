@@ -12,7 +12,10 @@ use acadrust::entities::dimension::{
     Dimension, DimensionAligned, DimensionAngular2Ln, DimensionArc, DimensionDiameter,
     DimensionLinear, DimensionOrdinate, DimensionRadius,
 };
-use acadrust::entities::{EntityType, Leader as CadLeader, Line, MultiLeader, Solid};
+use acadrust::entities::{
+    EntityType, Leader as CadLeader, LeaderContentType, LeaderLine, LeaderRoot, Line, MultiLeader,
+    Solid,
+};
 use curva_document::State;
 use curva_document::annotation::{
     AngleDimension, Annotation, ArcLengthDimension, Dimension as Linear, DimensionKind, Leader,
@@ -168,19 +171,49 @@ fn linear_out(d: &Linear) -> Option<Dimension> {
     })
 }
 
-/// A leader as a LEADER entity through its points, with its note as text beside its end.
+/// A leader as one MLEADER whose note is its own text, so Rhino and AutoCAD keep the note with the
+/// leader and move or delete them together (#1051). A leader without a note, or one whose text
+/// cannot be placed, goes out as a plain LEADER through its points.
 pub(crate) fn leader_out(l: &Leader, state: &State, space: Option<u64>) -> Vec<EntityType> {
+    let normal = unit(cross(l.x, l.y)).unwrap_or([0.0, 0.0, 1.0]);
+    let parts =
+        curva_document::shape::annotation_parts(&Annotation::Leader(l.clone()), state, space);
+    let (Some(parts), Some(last)) = (parts, l.points.last().copied()) else {
+        return vec![plain_leader(l, normal)];
+    };
+    if l.content.trim().is_empty() || l.points.len() < 2 {
+        return vec![plain_leader(l, normal)];
+    }
+    let mut root = LeaderRoot::new(1);
+    root.connection_point = v3(last);
+    root.direction = v3(l.x);
+    root.content_valid = true;
+    root.landing_distance = if l.landing { parts.text.height } else { 0.0 };
+    root.add_line(LeaderLine::from_points(
+        1,
+        l.points.iter().map(|p| v3(*p)).collect(),
+    ));
+    let mut leader = MultiLeader::new();
+    leader.content_type = LeaderContentType::MText;
+    leader.enable_landing = l.landing;
+    leader.text_height = parts.text.height;
+    leader.context.has_text_contents = true;
+    leader.context.text_string = l.content.clone();
+    leader.context.text_normal = v3(normal);
+    leader.context.text_direction = v3(l.x);
+    leader.context.text_location = v3(last);
+    leader.context.text_height = parts.text.height;
+    leader.context.leader_roots.push(root);
+    vec![EntityType::MultiLeader(Box::new(leader))]
+}
+
+/// A leader as a plain LEADER entity through its points, with no note of its own.
+fn plain_leader(l: &Leader, normal: P) -> EntityType {
     let mut leader = CadLeader::new();
     leader.vertices = l.points.iter().map(|p| v3(*p)).collect();
     leader.arrow_enabled = true;
-    leader.normal = v3(unit(cross(l.x, l.y)).unwrap_or([0.0, 0.0, 1.0]));
-    let mut out = vec![EntityType::Leader(leader)];
-    if let Some(parts) =
-        curva_document::shape::annotation_parts(&Annotation::Leader(l.clone()), state, space)
-    {
-        out.extend(crate::annotation::text_out(&parts.text, &l.content));
-    }
-    out
+    leader.normal = v3(normal);
+    EntityType::Leader(leader)
 }
 
 /// Typed dimension text from DXF, or none when it shows the value alone.
@@ -744,8 +777,8 @@ mod tests {
             );
             assert!(
                 got.iter()
-                    .any(|a| matches!(a, Annotation::Text(t) if t.content == "Oak floor")),
-                "{format:?}: the leader's note"
+                    .any(|a| matches!(a, Annotation::Leader(l) if l.content == "Oak floor")),
+                "{format:?}: the leader's note stays with the leader"
             );
         }
     }
