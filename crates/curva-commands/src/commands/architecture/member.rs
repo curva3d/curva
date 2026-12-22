@@ -1,7 +1,7 @@
 //! `Column` and `Beam` (spec `docs/specs/columns-and-beams.md`, step 2). `Column`: click where it
 //! stands, and it reaches up `Height`, or to the level above with `ToLevelAbove`. `Beam`: click its
 //! two ends. Both show the real member as it will be placed. Options: `Profile`, `Width`, `Depth`,
-//! `Justification` (where the section sits on the line) and `Roll`.
+//! `Justification` (where the section sits on the line) and `Rotation`.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
@@ -17,7 +17,7 @@ const WIDTH: &str = "Width";
 const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
-const ROLL: &str = "Roll";
+const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
