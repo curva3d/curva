@@ -311,7 +311,7 @@ impl Curva {
     }
 
     /// The plan point under the pointer, level with `height`.
-    fn point_under(
+    pub(crate) fn point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,

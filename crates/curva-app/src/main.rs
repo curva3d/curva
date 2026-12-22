@@ -76,6 +76,7 @@ mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod slab_edit;
+mod slab_handles;
 mod status_bar;
 mod style_panel;
 mod styles;
