@@ -59,4 +59,41 @@ impl Curva {
             saved.style.inspect(|style| pane.set_style(style));
         }
     }
+
+    /// The Update action: the model is drawn again for the view, and the details' copies of the
+    /// model with it, so a plan or section waiting for its update shows the model as it is now.
+    pub(crate) fn update_view(&mut self, name: &str) {
+        if let Some(id) = self.doc.saved_view(name).map(|saved| saved.id) {
+            // The scenes that show this view are drawn again, the active one now.
+            self.scenes.retain(|(key, _), _| key.shown != Some(id));
+            if self.current_scene.0.shown == Some(id) {
+                self.drawn = None;
+            }
+            self.sheets.model.forget();
+        }
+    }
+
+    /// The one call the view tabs make to choose what the active viewport shows: a saved view by
+    /// name, or `None` for the model itself. The view's own annotation then shows and new
+    /// annotation joins it (spec `layouts-and-views-panels.md` §2.2a).
+    pub(crate) fn activate_view(&mut self, name: Option<&str>) {
+        match name {
+            Some(name) => self.restore_view(name),
+            None => self.panes[self.active].named = None,
+        }
+        self.sync_active_view();
+    }
+
+    /// Tells the document which saved view the active viewport shows, for the annotation added
+    /// there. Each pane's drawing follows its own view in `viewports`.
+    pub(crate) fn sync_active_view(&mut self) {
+        let shown = self.panes[self.active]
+            .named
+            .as_ref()
+            .and_then(|name| self.doc.saved_view(name))
+            .map(|saved| saved.id);
+        if self.doc.active_view() != shown {
+            self.doc.set_active_view(shown);
+        }
+    }
 }

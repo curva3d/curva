@@ -21,6 +21,19 @@ impl Outlines {
     /// sharing what is held. What each draws as is added in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
+        Self::of_space_in_view(state, space, None, cache)
+    }
+
+    /// The same drawing as seen from a view (`None` is the model itself): annotation that belongs
+    /// to another view is left out, by the one rule `State::annotation_shows` (spec
+    /// `layouts-and-views-panels.md` §2.2a).
+    #[must_use]
+    pub fn of_space_in_view(
+        state: &State,
+        space: Option<u64>,
+        view: Option<u64>,
+        cache: &mut MeshCache,
+    ) -> Self {
         cache.refresh(state);
         // Turns are worked out again per drawing, so meshes that have gone are not kept.
         cache.turns.clear();
@@ -30,8 +43,11 @@ impl Outlines {
             .as_ref()
             .is_some_and(|held| same_context(held, state));
         let mut earlier = std::mem::take(&mut cache.drawn);
-        let objects: Vec<&Arc<Object>> =
-            state.objects.iter().filter(|o| o.space == space).collect();
+        let objects: Vec<&Arc<Object>> = state
+            .objects
+            .iter()
+            .filter(|o| o.space == space && state.annotation_shows(o.id, view))
+            .collect();
         // Each object's layer and the layer's parents, whose being off or locked rules it too,
         // and its part as drawn before where that holds. Nothing is kept unless the context
         // (see [`same_context`]) is as it was. Text with fields, scale bars and tables read other

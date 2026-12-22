@@ -6,6 +6,13 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+mod ids;
+mod last_change;
+pub use ids::id_set;
+
+#[cfg(test)]
+mod bulk_tests;
+
 mod edges;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
@@ -24,6 +31,7 @@ mod migrate;
 mod package;
 pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
+pub mod annotation_views;
 pub mod clipping;
 pub mod cutting;
 pub mod drawing;
@@ -39,6 +47,8 @@ pub mod opo;
 mod organise;
 pub mod plan;
 mod purge;
+pub mod templates;
+pub mod viewpoints;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
@@ -49,7 +59,14 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod detail_views_on_open;
+mod layout_views;
+mod sheet_numbers;
+mod sheet_placement;
+mod view_browse;
+pub use view_browse::{Grouping, default_folder};
 mod unsaved;
+mod view_folders;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
@@ -59,6 +76,8 @@ mod groups;
 mod linetype;
 mod object;
 mod state;
+#[cfg(test)]
+mod view_links_round_trip;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -191,6 +210,13 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
+    active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    entered_view: Option<u64>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -207,8 +233,8 @@ pub struct Document {
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
     remembered_text: std::collections::BTreeMap<String, String>,
-    /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
-    last_changed: Vec<u64>,
+    /// The states either side of the last recorded change, for `SelLast`. Not saved.
+    last_change: Option<Box<(State, State)>>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -247,6 +273,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
@@ -337,6 +365,7 @@ impl Document {
 
     /// Adds an object on the current layer and returns its id.
     pub fn add_shape(&mut self, shape: Shape) -> u64 {
+        let is_annotation = matches!(shape, Shape::Annotation(_));
         let id = self.state.next_id;
         self.state.next_id += 1;
         self.state.objects.push(std::sync::Arc::new(Object {
@@ -358,7 +387,29 @@ impl Document {
             section: None,
             ties: Vec::new(),
         }));
+        // Annotation drawn while a view is shown or entered belongs to it; in the model it stays
+        // with the model.
+        if let (true, Some(view)) = (is_annotation, self.entered_view.or(self.active_view)) {
+            self.state.annotation_views.insert(id, view);
+        }
         id
+    }
+
+    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
+    /// and not part of undo.
+    pub fn set_active_view(&mut self, view: Option<u64>) {
+        self.active_view = view;
+    }
+
+    /// The saved view the active viewport shows, if any.
+    #[must_use]
+    pub fn active_view(&self) -> Option<u64> {
+        self.active_view
+    }
+
+    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
+    pub fn set_entered_view(&mut self, view: Option<u64>) {
+        self.entered_view = view;
     }
 
     /// Adds a curve on a given layer, or the current one if `None`, and returns its id.
@@ -401,6 +452,7 @@ impl Document {
 
     /// Takes objects out of sight and out of the selection.
     pub fn hide(&mut self, ids: &[u64]) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = true;
@@ -423,7 +475,8 @@ impl Document {
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
     /// how many there were.
     pub fn show(&mut self, ids: &[u64]) -> usize {
-        let showing: Vec<u64> = self
+        let ids = id_set(ids);
+        let showing: BTreeSet<u64> = self
             .state
             .objects
             .iter()
@@ -530,6 +583,7 @@ impl Document {
 
     /// Names objects.
     pub fn rename(&mut self, ids: &[u64], name: &str) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 name.clone_into(&mut std::sync::Arc::make_mut(object).name);
@@ -539,6 +593,7 @@ impl Document {
 
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
+        let ids = id_set(ids);
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -547,6 +602,7 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -558,6 +614,7 @@ impl Document {
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -569,6 +626,7 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
+        let ids = id_set(ids);
         let copies: Vec<(Shape, u64)> = self
             .state
             .objects
@@ -584,6 +642,7 @@ impl Document {
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        let ids = id_set(ids);
         let copies: Vec<(Shape, u64)> = self
             .state
             .objects
@@ -606,20 +665,15 @@ impl Document {
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);
+        let existing: BTreeSet<u64> = self.state.objects.iter().map(|object| object.id).collect();
         self.selection = ids
             .iter()
             .copied()
-            .filter(|id| self.state.objects.iter().any(|object| object.id == *id))
+            .filter(|id| existing.contains(id))
             .collect();
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
         }
-    }
-
-    /// The objects the last recorded change made or altered that still exist.
-    #[must_use]
-    pub fn last_changed(&self) -> Vec<u64> {
-        self.existing(&self.last_changed)
     }
 
     /// The selection before it was last replaced, leaving out objects that are gone.
@@ -646,15 +700,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
+        self.keep_last_change(&before);
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
@@ -680,7 +726,10 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
@@ -696,7 +745,10 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
@@ -776,6 +828,8 @@ impl Document {
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        doc.give_missing_view_ids();
+        doc.views_for_details_on_open();
         doc.refresh_opo();
         Ok(doc)
     }

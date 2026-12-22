@@ -157,13 +157,17 @@ impl<T> SceneChunks<T> {
     ) -> Vec<u32> {
         let ids: Vec<u64> = prints.iter().map(|(id, _)| *id).collect();
         let key_same = self.key.as_ref() == Some(&key);
-        let mut dirty: std::collections::BTreeSet<u32> =
-            self.numbers.sync(&ids).into_iter().map(chunk_of).collect();
+        let mut dirty: std::collections::BTreeSet<u32> = self
+            .numbers
+            .sync(&ids)
+            .into_iter()
+            .map(crate::lines::chunk_of)
+            .collect();
         for &(id, print) in prints {
             if let Some(row) = self.numbers.number_of(id)
                 && self.prints.get(&id) != Some(&print)
             {
-                dirty.insert(chunk_of(row));
+                dirty.insert(crate::lines::chunk_of(row));
             }
         }
         self.prints = prints.iter().copied().collect();
@@ -173,7 +177,7 @@ impl<T> SceneChunks<T> {
             .iter()
             .enumerate()
             .filter(|(_, id)| **id != FREE_ROW)
-            .map(|(row, _)| chunk_of(row as u32))
+            .map(|(row, _)| crate::lines::chunk_of(row as u32))
             .collect();
         if !key_same {
             dirty.extend(self.chunks.keys().copied());
@@ -202,7 +206,7 @@ mod tests {
     fn ids_in(map: &std::collections::HashMap<u64, u32>, chunk: u32) -> Vec<u64> {
         let mut ids: Vec<u64> = map
             .iter()
-            .filter(|(_, row)| chunk_of(**row) == chunk)
+            .filter(|(_, row)| crate::lines::chunk_of(**row) == chunk)
             .map(|(id, _)| *id)
             .collect();
         ids.sort_unstable();
@@ -288,14 +292,4 @@ mod tests {
         assert_eq!(numbers.number_of(9), Some(1));
         assert_eq!(numbers.number_of(8), Some(2));
     }
-}
-
-/// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
-/// edit redraws only the chunk that holds its object.
-pub(crate) const CHUNK_OBJECTS: u32 = 256;
-
-/// The chunk holding object number `number`.
-#[must_use]
-pub(crate) fn chunk_of(number: u32) -> u32 {
-    number / CHUNK_OBJECTS
 }
