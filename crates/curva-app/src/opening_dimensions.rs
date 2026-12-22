@@ -572,8 +572,8 @@ mod numbers_tests {
         );
         let end = numbers.iter().find(|n| n.part == Part::End).expect("end");
         assert_eq!(
-            end.text, "4000",
-            "6000 less the window's 1000 and its 1000 offset"
+            end.text, "3800",
+            "6000 less the window's end at 2200 (1000 plus its 1200 width)"
         );
     }
 
