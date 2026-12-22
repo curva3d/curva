@@ -325,7 +325,7 @@ fn fill_marks(
         }
         let hatch = Style {
             colour: colour_mode.ink(section.colour),
-            width: 0.0,
+            width: super::paper_weights::HATCH_MM,
             dashes: Vec::new(),
         };
         for &(a, b) in &section.hatch {
@@ -374,10 +374,23 @@ fn plan_marks(
             object.id,
             marks,
         );
-        for line in &plan.lines {
-            for piece in clipped_curve(line, cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(placing.line(&points), object.id, &style, marks);
+        // Layer lines and cut outlines, each in its Paper weight.
+        let layer = Style {
+            colour: style.colour,
+            width: super::paper_weights::LAYER_MM,
+            dashes: style.dashes.clone(),
+        };
+        let cut = Style {
+            colour: style.colour,
+            width: super::paper_weights::CUT_OUTLINE_MM,
+            dashes: style.dashes.clone(),
+        };
+        for (curves, look) in [(&plan.lines, &layer), (&plan.cut_outlines, &cut)] {
+            for line in curves {
+                for piece in clipped_curve(line, cuts, None) {
+                    for points in shape_lines(&Shape::Curve(piece)) {
+                        push_lines(placing.line(&points), object.id, look, marks);
+                    }
                 }
             }
         }
