@@ -93,6 +93,31 @@ pub(crate) fn cell_colour(ui: &mut egui::Ui, colour: &mut [f32; 3]) -> bool {
     super::colour_button(ui, colour, egui::Vec2::splat(ROW_COLOUR.y))
 }
 
+/// Shows `add` faint while what it shows is taken from elsewhere.
+pub(crate) fn faint_if<R>(
+    ui: &mut egui::Ui,
+    faint: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let shown = ui.scope(|ui| {
+        if faint {
+            ui.multiply_opacity(0.45);
+        }
+        add(ui)
+    });
+    shown.inner
+}
+
+/// A small cross that takes a cell's own value away, `name` on hover.
+pub(crate) fn clear_mark(ui: &mut egui::Ui, name: &str) -> egui::Response {
+    let size = egui::Vec2::splat(CONTROL_PAD * 2.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let lit = response.hovered();
+    super::cross(ui.painter(), rect.center(), colours::mark(LINE, lit));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    super::described(response, || name.to_owned().into())
+}
+
 /// Where a colour stands on the colour wheel, from 0 to 1, for sorting; greys come before every
 /// hue, the dark ones first.
 pub(crate) fn hue(colour: [f32; 3]) -> f32 {

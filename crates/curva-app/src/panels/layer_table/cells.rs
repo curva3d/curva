@@ -12,6 +12,8 @@ use std::cmp::Ordering;
 /// How `a` and `b` stand to each other when the layers are sorted by `column`.
 pub(super) fn order(column: Column, a: &Layer, b: &Layer, state: &State) -> Ordering {
     let hue = |layer: &Layer| ui_kit::hue(layer.colour);
+    // Layers that print in their own colour come first.
+    let hue_of = |colour: Option<[f32; 3]>| colour.map_or(-3.0, ui_kit::hue);
     match column {
         Column::Name | Column::InDetail => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         Column::On => b.visible.cmp(&a.visible),
@@ -20,6 +22,8 @@ pub(super) fn order(column: Column, a: &Layer, b: &Layer, state: &State) -> Orde
         Column::Linetype => state
             .linetype_name(a.linetype)
             .cmp(&state.linetype_name(b.linetype)),
+        Column::PrintColour => hue_of(a.print_colour).total_cmp(&hue_of(b.print_colour)),
+        Column::InNewDetails => a.off_in_new_details.cmp(&b.off_in_new_details),
         Column::PrintWidth => a
             .print_width
             .unwrap_or(-1.0)
@@ -56,6 +60,8 @@ impl Curva {
                 Column::Lock => self.lock_cell(ui, layer, state),
                 Column::Colour => self.colour_cell(ui, layer),
                 Column::Linetype => self.linetype_cell(ui, layer),
+                Column::PrintColour => self.print_colour_cell(ui, layer),
+                Column::InNewDetails => self.new_detail_cell(ui, layer),
                 Column::PrintWidth => self.print_width_cell(ui, layer),
                 Column::SectionStyle => self.section_cell(ui, layer),
             });
@@ -63,7 +69,7 @@ impl Curva {
     }
 
     /// The same change to layer `id` and the others picked with it, as one undo step.
-    fn change_layers(&mut self, id: u64, change: impl Fn(&mut Document, u64)) {
+    pub(super) fn change_layers(&mut self, id: u64, change: impl Fn(&mut Document, u64)) {
         let ids = self.picked_with(id);
         self.undoable(|doc| {
             for id in ids {
@@ -99,6 +105,34 @@ impl Curva {
             for id in self.picked_with(layer.id) {
                 self.doc.set_layer_colour(id, colour);
             }
+        }
+    }
+
+    /// The colour it prints in: faint while that is the colour it is drawn in, with a cross to go
+    /// back to that once it has its own.
+    fn print_colour_cell(&mut self, ui: &mut egui::Ui, layer: &Layer) {
+        let mut colour = layer.print_colour.unwrap_or(layer.colour);
+        let follows = layer.print_colour.is_none();
+        if ui_kit::faint_if(ui, follows, |ui| ui_kit::cell_colour(ui, &mut colour)) {
+            for id in self.picked_with(layer.id) {
+                self.doc.set_layer_print_colour(id, Some(colour));
+            }
+        }
+        let same = self
+            .text
+            .render(&Message::new("ui.layer.print_colour_same"));
+        if !follows && ui_kit::clear_mark(ui, &same).clicked() {
+            self.change_layers(layer.id, |doc, id| doc.set_layer_print_colour(id, None));
+        }
+    }
+
+    /// Whether details made from now on show the layer.
+    fn new_detail_cell(&mut self, ui: &mut egui::Ui, layer: &Layer) {
+        let on = !layer.off_in_new_details;
+        let icons = ["layer.off", "layer.on"];
+        let name = self.text.render(&Message::new("ui.layer.new_detail_on"));
+        if ui_kit::icon_switch(ui, true, on, icons, &name).clicked() {
+            self.change_layers(layer.id, |doc, id| doc.set_layer_off_in_new_details(id, on));
         }
     }
 

@@ -322,7 +322,7 @@ fn write_layer(w: &mut Writer, layer: &Layer, index: usize) {
     w.wstring(&layer.name);
     w.bool(layer.visible);
     w.i32(layer.linetype);
-    w.color(UNSET_COLOR);
+    w.color(layer.print_color.map_or(UNSET_COLOR, color));
     w.f64(layer.print_width);
     w.bool(layer.locked);
     w.uuid(layer.id);

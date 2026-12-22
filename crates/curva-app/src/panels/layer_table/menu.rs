@@ -15,6 +15,7 @@ impl Curva {
         self.layer_making_items(ui, listed);
         ui.separator();
         self.layer_object_items(ui, listed);
+        self.match_items(ui, listed.layer.id, state);
         ui.separator();
         self.layer_tree_items(ui, listed, state);
         ui.separator();
@@ -97,6 +98,26 @@ impl Curva {
             .flat_map(|layer| self.doc.objects_on_layer(layer, sublayers))
             .collect();
         self.doc.select(&objects);
+    }
+
+    /// The other layers, one to take the look of: its colours, lines and section style.
+    fn match_items(&mut self, ui: &mut egui::Ui, id: u64, state: &curva_document::State) {
+        let words = self.text.render(&Message::new("ui.layer.match"));
+        let mut from = None;
+        ui.menu_button(words, |ui| {
+            ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| {
+                for layer in state.layers.iter().filter(|layer| layer.id != id) {
+                    let path = state.layer_path(layer.id);
+                    if ui_kit::menu_choice(ui, false, &path).clicked() {
+                        from = Some(layer.id);
+                    }
+                }
+            });
+        });
+        if let Some(from) = from {
+            self.change_layers(id, |doc, id| doc.match_layer(id, from));
+            ui.close();
+        }
     }
 
     fn layer_tree_items(

@@ -36,6 +36,13 @@ pub struct Layer {
     /// clipping plane's (spec `layouts.md` §3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<crate::section::SectionStyle>,
+    /// The colour its objects print in, red, green and blue from 0 to 1; `None` is the colour
+    /// they are drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_colour: Option<[f32; 3]>,
+    /// Whether details made from now on hide it (Rhino's New Detail On, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_in_new_details: bool,
 }
 
 /// The layer every model starts with.
@@ -51,6 +58,8 @@ pub(crate) fn standard_layers() -> Vec<Layer> {
         parent: None,
         collapsed: false,
         section: None,
+        print_colour: None,
+        off_in_new_details: false,
     }]
 }
 
@@ -117,6 +126,8 @@ impl Document {
             parent: None,
             collapsed: false,
             section: None,
+            print_colour: None,
+            off_in_new_details: false,
         });
         id
     }
@@ -229,6 +240,20 @@ impl Document {
     pub fn set_layer_colour(&mut self, id: u64, colour: [f32; 3]) {
         if let Some(layer) = self.layer_mut(id) {
             layer.colour = colour;
+        }
+    }
+
+    /// Sets the colour a layer's objects print in, or `None` for the colour they are drawn in.
+    pub fn set_layer_print_colour(&mut self, id: u64, colour: Option<[f32; 3]>) {
+        if let Some(layer) = self.layer_mut(id) {
+            layer.print_colour = colour;
+        }
+    }
+
+    /// Sets whether details made from now on hide a layer.
+    pub fn set_layer_off_in_new_details(&mut self, id: u64, off: bool) {
+        if let Some(layer) = self.layer_mut(id) {
+            layer.off_in_new_details = off;
         }
     }
 

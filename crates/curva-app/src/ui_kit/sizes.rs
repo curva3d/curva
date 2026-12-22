@@ -274,10 +274,12 @@ pub(crate) const TEXT_BOX: f32 = 260.0;
 // Inside single panels.
 
 /// The Layers table's columns, in points, in the order of `layout::Column`: Name, Detail, On, Lock,
-/// Colour, Linetype, Print width and Section style.
-pub(crate) const LAYER_COLUMN_WIDTH: [f32; 8] = [150.0, 44.0, 28.0, 30.0, 44.0, 88.0, 72.0, 92.0];
+/// Colour, Linetype, Print colour, Print width, Section style and New detail on.
+pub(crate) const LAYER_COLUMN_WIDTH: [f32; 10] =
+    [150.0, 44.0, 28.0, 30.0, 44.0, 88.0, 74.0, 72.0, 92.0, 80.0];
 /// The least each can be made.
-pub(crate) const LAYER_COLUMN_LEAST: [f32; 8] = [80.0, 36.0, 26.0, 26.0, 28.0, 56.0, 52.0, 60.0];
+pub(crate) const LAYER_COLUMN_LEAST: [f32; 10] =
+    [80.0, 36.0, 26.0, 26.0, 28.0, 56.0, 46.0, 52.0, 60.0, 30.0];
 /// The most of the table its names take while the other columns scroll.
 pub(crate) const LAYER_NAME_SHARE: f32 = 0.6;
 /// The bar that scrolls columns sideways.

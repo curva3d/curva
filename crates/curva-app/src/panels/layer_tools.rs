@@ -16,6 +16,8 @@ pub(crate) struct LayersUi {
     pub(crate) picked: BTreeSet<u64>,
     /// The layer being renamed, and its name as typed so far.
     pub(crate) renaming: Option<(u64, String)>,
+    /// The name of a layer state to keep, as typed so far.
+    pub(crate) naming_state: Option<String>,
     /// The column the layers are sorted by, and whether downwards; the list's own order if none.
     pub(crate) sort: Option<(crate::layout::Column, bool)>,
     /// What the search box holds.
@@ -173,6 +175,9 @@ impl Curva {
         });
         if let Some(tool) = clicked {
             self.run_layer_tool(tool, target);
+        }
+        if self.layer_state_name(ui) {
+            return;
         }
         ui.add(
             ui_kit::field(&mut self.frames.layers_ui.search)
@@ -364,6 +369,8 @@ impl Curva {
                 }
             }
         }
+        ui.separator();
+        self.layer_states_menu(ui);
         ui.separator();
         self.columns_menu(ui);
     }

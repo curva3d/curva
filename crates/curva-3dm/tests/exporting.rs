@@ -38,6 +38,8 @@ fn layer(id: u64, name: &str, colour: [f32; 3]) -> Layer {
         parent: None,
         collapsed: false,
         section: None,
+        print_colour: None,
+        off_in_new_details: false,
     }
 }
 
@@ -55,6 +57,7 @@ pub fn sample() -> State {
     state.layers[1].locked = false;
     state.layers[2].visible = false;
     state.layers[2].print_width = Some(0.35);
+    state.layers[2].print_colour = Some([0.0, 0.0, 1.0]);
     // A sublayer (spec `sublayers.md`): Rhino's nested layer, both ways.
     state.layers[2].parent = Some(1);
     let circle = Curve::circle([0.0; 3], 2.0).unwrap();
@@ -234,6 +237,7 @@ fn a_curva_model_comes_back_the_same() {
         assert_eq!(a.visible, b.visible, "{}", a.name);
         assert_eq!(a.locked, b.locked, "{}", a.name);
         assert_eq!(a.print_width, b.print_width, "{}", a.name);
+        assert_eq!(a.print_colour, b.print_colour, "{}", a.name);
         for k in 0..3 {
             assert!((a.colour[k] - b.colour[k]).abs() < 0.01, "{}", a.name);
         }

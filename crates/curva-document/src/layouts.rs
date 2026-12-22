@@ -434,8 +434,14 @@ impl Document {
         })
     }
 
-    /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet.
-    pub fn add_detail(&mut self, layout: u64, detail: Detail) {
+    /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet. The
+    /// layers that are off in new details are hidden in it.
+    pub fn add_detail(&mut self, layout: u64, mut detail: Detail) {
+        for layer in self.state.layers.iter().filter(|l| l.off_in_new_details) {
+            if !detail.hidden_layers.contains(&layer.id) {
+                detail.hidden_layers.push(layer.id);
+            }
+        }
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
             layout.details.push(detail);
         }

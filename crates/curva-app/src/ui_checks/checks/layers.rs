@@ -59,7 +59,7 @@ fn sideways_and_names() -> Vec<Step> {
     vec![
         Step::Drag(
             Spot::Noted("table", "sideways", 0.0, 0.0),
-            Spot::Noted("table", "sideways", 90.0, 0.0),
+            Spot::Noted("table", "sideways", 160.0, 0.0),
             egui::PointerButton::Primary,
         ),
         Step::Wait(3),
@@ -67,7 +67,7 @@ fn sideways_and_names() -> Vec<Step> {
         Step::Check(
             "Y2 the last column comes into sight, the names stay",
             |c, ui, _| {
-                let last = rect(ui, "layer cell", "Section style")?;
+                let last = rect(ui, "layer cell", "New detail on")?;
                 let panel = c.drawn_of(layout::Piece::Layers).ok_or("no panel")?;
                 let name = rect(ui, "layer", "Slabs")?;
                 let there = last.max.x <= panel.max.x && name.min.x >= panel.min.x;
@@ -98,6 +98,24 @@ fn sideways_and_names() -> Vec<Step> {
             let kept = names.contains(&"Floors") && !names.contains(&"Slabs");
             verdict(kept, format!("{names:?}"))
         }),
+        Step::Do("name a layer state", |c, _, _| {
+            c.frames.layers_ui.naming_state = Some(String::new());
+            Ok("open".to_owned())
+        }),
+        Step::Wait(3),
+        Step::Type("Plan"),
+        Step::Enter,
+        Step::Wait(3),
+        Step::Check(
+            "Y5 the layers are kept under a name and come back",
+            |c, _, _| {
+                let walls = named(c, "Walls")?;
+                let on = shown(c, "Walls");
+                c.doc.set_layer_visible(walls, !on);
+                let found = c.doc.restore_layer_state("Plan");
+                verdict(found && shown(c, "Walls") == on, format!("kept {found}"))
+            },
+        ),
     ]
 }
 

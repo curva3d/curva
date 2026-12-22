@@ -318,6 +318,8 @@ fn layer_in(state: &mut State, look: &Lookups, layer: &model::Layer, parent: Opt
             .section
             .as_ref()
             .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
+        print_colour: layer.print_color.map(colour_of),
+        off_in_new_details: false,
     });
     id
 }

@@ -83,6 +83,8 @@ pub struct Layer {
     pub visible: bool,
     /// Whether it is locked.
     pub locked: bool,
+    /// The colour it prints in, if not the one it is shown in.
+    pub print_color: Option<[u8; 3]>,
     /// Print width in millimetres: 0 the default, below 0 not printed.
     pub print_width: f64,
     /// Its linetype's index in the linetype table; -1 continuous.

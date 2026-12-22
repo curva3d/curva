@@ -157,6 +157,7 @@ fn plain_layer(name: &str, id: Uuid, parent: Uuid) -> model::Layer {
         color: [0, 0, 0],
         visible: true,
         locked: false,
+        print_color: None,
         print_width: 0.0,
         linetype: -1,
         hidden_in: Vec::new(),
@@ -196,6 +197,7 @@ fn layers_out(
                 l.color = colour_of(layer.colour);
                 l.visible = layer.visible;
                 l.locked = layer.locked;
+                l.print_color = layer.print_colour.map(colour_of);
                 l.print_width = layer.print_width.unwrap_or(0.0);
                 l.hidden_in = state
                     .layouts

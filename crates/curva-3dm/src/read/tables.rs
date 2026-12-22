@@ -78,6 +78,7 @@ pub(super) fn layer(record: &mut Reader<'_>) -> Result<Option<Layer>> {
         color: [c[0], c[1], c[2]],
         visible: mode != 1,
         locked: mode == 2,
+        print_color: None,
         print_width: 0.0,
         linetype: -1,
         hidden_in: Vec::new(),
@@ -90,7 +91,9 @@ pub(super) fn layer(record: &mut Reader<'_>) -> Result<Option<Layer>> {
         layer.linetype = r.i32()?;
     }
     if minor >= 3 {
-        let _plot_color = r.color()?;
+        let print = r.color()?;
+        // Rhino's unset colour is see-through white.
+        layer.print_color = (print[3] != 255).then_some([print[0], print[1], print[2]]);
         layer.print_width = r.f64()?;
     }
     if minor >= 4 {

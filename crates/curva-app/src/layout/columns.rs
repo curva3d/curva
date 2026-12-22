@@ -20,22 +20,28 @@ pub enum Column {
     Colour,
     /// Its linetype.
     Linetype,
+    /// The colour it prints in.
+    PrintColour,
     /// Its print width.
     PrintWidth,
     /// Its section style.
     SectionStyle,
+    /// Whether details made from now on show it.
+    InNewDetails,
 }
 
 impl Column {
     /// Every column but the name, in the order they stand.
-    pub const AFTER_NAME: [Self; 7] = [
+    pub const AFTER_NAME: [Self; 9] = [
         Self::InDetail,
         Self::On,
         Self::Lock,
         Self::Colour,
         Self::Linetype,
+        Self::PrintColour,
         Self::PrintWidth,
         Self::SectionStyle,
+        Self::InNewDetails,
     ];
 
     /// The key of its heading.
@@ -47,6 +53,8 @@ impl Column {
             Self::Lock => "ui.layer.lock",
             Self::Colour => "ui.layer.colour",
             Self::Linetype => "ui.layer.linetype",
+            Self::PrintColour => "ui.layer.print_colour",
+            Self::InNewDetails => "ui.layer.new_detail_on",
             Self::PrintWidth => "ui.layer.print_width",
             Self::SectionStyle => "ui.layer.section_style",
         }
@@ -56,7 +64,8 @@ impl Column {
     pub fn name(self) -> &'static str {
         match self {
             Self::On => "On",
-            Self::SectionStyle => "Section style",
+            Self::PrintColour => "Print colour",
+            Self::InNewDetails => "New detail on",
             _ => "",
         }
     }

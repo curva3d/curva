@@ -206,6 +206,10 @@ impl Curva {
     /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
     fn picture_layers(&mut self) {
         self.layout = layout::Layout::default();
+        // Names a little narrow, so that the print colours come into sight too.
+        self.layout
+            .layer_table
+            .set_width(layout::Column::Name, 100.0);
         self.open_piece(layout::Piece::Layers);
         let tree: [(&str, [f32; 3], &[&str]); 5] = [
             (
@@ -230,6 +234,7 @@ impl Curva {
         if let Some(axes) = self.doc.state().layer_named("Axes") {
             let dashed = curva_document::Linetype::Dashed;
             self.doc.set_layer_linetype(axes, dashed);
+            self.doc.set_layer_print_colour(axes, Some([0.0; 3]));
             self.doc.set_layer_print_width(axes, Some(0.25));
         }
     }
