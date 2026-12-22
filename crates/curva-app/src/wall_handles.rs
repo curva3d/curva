@@ -237,18 +237,18 @@ impl Curva {
         let mut picked = None;
         ui.horizontal(|ui| {
             ui.label("Style");
-            egui::ComboBox::from_id_salt(("wall style row", wall))
-                .selected_text(current.as_str())
-                .show_ui(ui, |ui| {
+            crate::ui_kit::controls::dropdown(
+                ui,
+                ("wall style row", wall),
+                current.as_str(),
+                |ui| {
                     for (name, layers) in &styles {
-                        if ui
-                            .selectable_label(*name == current, name.as_str())
-                            .clicked()
-                        {
+                        if crate::ui_kit::controls::choice(ui, *name == current, name.as_str()) {
                             picked = Some((name.clone(), layers.clone()));
                         }
                     }
-                });
+                },
+            );
         });
         if let Some((name, layers)) = picked {
             let layers: Vec<serde_json::Value> = layers
