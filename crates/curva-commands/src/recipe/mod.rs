@@ -159,6 +159,9 @@ pub enum Edit {
     /// Makes a wall follow the object above it, with its top line (`WallExtend`), or stops it
     /// following (`WallUnextend`, both `None`).
     WallTop(u64, Option<u64>, Option<Vec<curva_kernel::Point>>),
+    /// Makes a curtain wall follow the flat object above it at this height in mm, or stops it
+    /// following (both `None`), as `WallExtend` and `WallUnextend` do for walls.
+    CurtainTop(u64, Option<u64>, Option<f64>),
 }
 
 /// A new object made from an existing one, such as an offset.

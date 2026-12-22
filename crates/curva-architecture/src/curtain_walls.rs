@@ -26,6 +26,16 @@ pub const CURTAIN_TYPE: &str = "IfcCurtainWall";
 /// other keys Curva keeps with an object.
 pub const HEIGHT: &str = "height";
 
+/// The height a curtain wall had before it was extended up to an object, kept so unextend restores
+/// it.
+pub const HEIGHT_BEFORE: &str = "height_before_extend";
+
+/// A curtain wall height in millimetres as the value it is stored with.
+#[must_use]
+pub fn height_value(height_mm: f64) -> Value {
+    json!(height_mm)
+}
+
 /// The setting that keeps the wall's alignment on the drawn line: `Left`, `Centre` or `Right`.
 pub const ALIGNMENT: &str = "alignment";
 
@@ -319,10 +329,16 @@ pub(crate) fn rebuild_each(
 ) {
     let styles = doc.object_styles();
     for &id in ids {
-        let Some(object) = doc.opo_object(id) else {
+        let Some(stored) = doc.opo_object(id) else {
             continue;
         };
-        match rebuild(id, object, styles, unit) {
+        // A curtain wall that follows an object takes the flat underside it has now, or else the
+        // height it keeps from before, when that object is gone.
+        let mut object = stored.clone();
+        if let Some(height) = crate::follow::curtain_height(doc, id, unit) {
+            object.values.insert(HEIGHT.to_owned(), json!(height));
+        }
+        match rebuild(id, &object, styles, unit) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),
         }

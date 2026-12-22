@@ -469,6 +469,9 @@ impl<R: Recipe> RecipeCommand<R> {
                     });
                 }
                 Edit::WallTop(wall, object, line) => top::apply(doc, wall, object, line),
+                Edit::CurtainTop(wall, object, height) => {
+                    top::apply_curtain(doc, wall, object, height)
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);

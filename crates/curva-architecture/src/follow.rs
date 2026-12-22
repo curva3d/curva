@@ -278,6 +278,51 @@ fn on_line(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> bool {
     distance <= TOLERANCE
 }
 
+/// The solids of object `target`, in millimetres.
+fn solids_in_mm(doc: &Document, target: u64, unit: f64) -> Vec<Body> {
+    solids_of(doc, target)
+        .iter()
+        .filter_map(|body| body.transformed(scaled(unit, 0.0)).ok())
+        .collect()
+}
+
+/// The one height, in mm above `a[2]`, that the underside of `solids` has over the whole path
+/// `a`–`b` (in mm). None when the solids do not cover the whole path or the underside is not flat,
+/// so a sloped object or a partly covering one is refused.
+#[must_use]
+pub fn flat_under(solids: &[Body], a: Point, b: Point) -> Option<f64> {
+    // Where the solids do not cover the path, the line takes -1 mm: a height no cover gives.
+    let line = top_line_under(solids, a, b, -1.0)?;
+    let heights: Vec<f64> = line.iter().map(|p| p[1] * MM).collect();
+    let lowest = heights.iter().copied().fold(f64::MAX, f64::min);
+    let highest = heights.iter().copied().fold(f64::MIN, f64::max);
+    (lowest >= 0.0 && highest - lowest <= TOLERANCE).then(|| heights[0])
+}
+
+/// The flat height a curtain wall `wall` takes from object `target` (see [`flat_under`]), in mm
+/// above its base. None when the object is not flat over the whole path, or not built.
+#[must_use]
+pub fn flat_height(doc: &Document, wall: u64, target: u64, unit: f64) -> Option<f64> {
+    let path = doc.opo_object(wall)?.inputs.get(PATH)?;
+    let [first, last] = path.as_slice() else {
+        return None;
+    };
+    let scale = |p: &Point| p.map(|c| c * unit);
+    let solids = solids_in_mm(doc, target, unit);
+    if solids.is_empty() {
+        return None;
+    }
+    flat_under(&solids, scale(first), scale(last))
+}
+
+/// The height a curtain wall has now when it follows an object: that object's flat underside.
+/// None when it follows nothing or the object is gone, so the height it keeps stands.
+#[must_use]
+pub fn curtain_height(doc: &Document, wall: u64, unit: f64) -> Option<f64> {
+    let target = doc.opo_object(wall)?.follows?;
+    flat_height(doc, wall, target, unit)
+}
+
 /// The top line wall `wall` takes from the object it follows, in OPO's metres, for the document's
 /// `unit`. None when the wall follows nothing, its object is gone or not built, or its path is not
 /// a single straight piece (the only one the top line is worked out for).
@@ -471,6 +516,32 @@ mod tests {
         );
         assert!((height_at(&line, 0.0) - 3600.0).abs() < 0.01);
         assert!((height_at(&line, 4000.0) - 3300.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_flat_underside_gives_one_height_over_the_whole_path() {
+        let height =
+            flat_under(&[slab(5000.0, 3000.0)], [0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]).expect("flat");
+        assert!((height - 3000.0).abs() < 0.01, "{height}");
+    }
+
+    #[test]
+    fn a_sloped_or_partly_covering_object_gives_no_flat_height() {
+        let roof = prism(vec![
+            [0.0, -500.0, 3000.0],
+            [4000.0, -500.0, 3500.0],
+            [4000.0, -500.0, 3800.0],
+            [0.0, -500.0, 3300.0],
+        ]);
+        assert!(
+            flat_under(&[roof], [0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]).is_none(),
+            "sloped"
+        );
+        let part = Body::cuboid([2000.0, -500.0, 2400.0], [4000.0, 1000.0, 300.0]).unwrap();
+        assert!(
+            flat_under(&[part], [0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]).is_none(),
+            "partly"
+        );
     }
 
     #[test]

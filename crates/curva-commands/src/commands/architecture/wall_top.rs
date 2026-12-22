@@ -5,7 +5,8 @@
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::follow::{can_follow, line_between};
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT_BEFORE};
+use curva_architecture::follow::{can_follow, flat_height, line_between};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::opo::TOP_LINE;
 
@@ -28,7 +29,8 @@ impl Recipe for WallExtend {
         let Some(&wall) = objects(cx, 0).first() else {
             return Ok(Made::default());
         };
-        if !is_wall(cx, wall) {
+        let curtain = is_curtain(cx, wall);
+        if !curtain && !is_wall(cx, wall) {
             return Err(Message::new("error.wallextend.not_wall"));
         }
         let Some(&object) = objects(cx, 1).first() else {
@@ -39,6 +41,15 @@ impl Recipe for WallExtend {
             return Err(Message::new("error.wallextend.loop"));
         }
         let unit = cx.doc.state().unit.millimetres();
+        if curtain {
+            // A curtain wall takes one flat height: the object must cover the whole of it, flat.
+            let height = flat_height(cx.doc, wall, object, unit)
+                .ok_or_else(|| Message::new("error.wallextend.not_flat"))?;
+            return Ok(Made {
+                edits: vec![Edit::CurtainTop(wall, Some(object), Some(height))],
+                ..Made::default()
+            });
+        }
         let line = line_between(cx.doc, wall, object, unit)
             .ok_or_else(|| Message::new("error.wallextend.nothing"))?;
         Ok(Made {
@@ -64,19 +75,26 @@ impl Recipe for WallUnextend {
         let Some(&wall) = objects(cx, 0).first() else {
             return Ok(Made::default());
         };
-        if !is_wall(cx, wall) {
+        let curtain = is_curtain(cx, wall);
+        if !curtain && !is_wall(cx, wall) {
             return Err(Message::new("error.wallunextend.not_wall"));
         }
-        let extended = cx
-            .doc
-            .opo_object(wall)
-            .is_some_and(|o| o.follows.is_some() || o.inputs.contains_key(TOP_LINE));
+        let extended = cx.doc.opo_object(wall).is_some_and(|o| {
+            o.follows.is_some()
+                || o.inputs.contains_key(TOP_LINE)
+                || o.values.contains_key(HEIGHT_BEFORE)
+        });
         if !extended {
             return Err(Message::new("error.wallunextend.not_extended"));
         }
         // The wall's own top is in its values and level, which were never changed: it comes back.
+        let edit = if curtain {
+            Edit::CurtainTop(wall, None, None)
+        } else {
+            Edit::WallTop(wall, None, None)
+        };
         Ok(Made {
-            edits: vec![Edit::WallTop(wall, None, None)],
+            edits: vec![edit],
             ..Made::default()
         })
     }
@@ -86,6 +104,12 @@ fn is_wall(cx: &Context<'_>, id: u64) -> bool {
     cx.doc
         .opo_object(id)
         .is_some_and(|object| object.opo_type == WALL_TYPE)
+}
+
+fn is_curtain(cx: &Context<'_>, id: u64) -> bool {
+    cx.doc
+        .opo_object(id)
+        .is_some_and(|object| object.opo_type == CURTAIN_TYPE)
 }
 
 #[cfg(test)]

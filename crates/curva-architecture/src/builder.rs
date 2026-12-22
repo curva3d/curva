@@ -124,8 +124,19 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         &mut column_beams,
         &mut curtains,
     );
-    // A wall that follows an object out of date is out of date too: it takes the object's top.
-    walls.extend(crate::follow::followers_of(doc, stale));
+    // A wall or curtain wall that follows an object out of date is out of date too.
+    for id in crate::follow::followers_of(doc, stale) {
+        if doc
+            .opo_object(id)
+            .is_some_and(|o| o.opo_type == CURTAIN_TYPE)
+        {
+            if !curtains.contains(&id) {
+                curtains.push(id);
+            }
+        } else {
+            walls.insert(id);
+        }
+    }
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls

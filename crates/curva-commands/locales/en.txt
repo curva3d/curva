@@ -138,6 +138,7 @@ done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed
 error.wallextend.not_wall = Pick a wall: this is not one.
 error.wallextend.loop = A wall cannot follow an object that takes its shape from that wall.
 error.wallextend.nothing = The object is not built yet, so the wall has no top to take from it.
+error.wallextend.not_flat = A curtain wall takes one height: the object above must be flat and cover the whole wall.
 error.wallunextend.not_wall = Pick a wall: this is not one.
 error.wallunextend.not_extended = This wall is not extended: it already has its own top.
 error.door.no_wall = Pick a wall: there is none near that point.
