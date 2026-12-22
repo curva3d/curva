@@ -19,9 +19,10 @@ pub fn default_folder(kind: &str) -> Option<&'static str> {
 }
 
 /// How the Views panel groups its views.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Grouping {
     /// By the folder each view shows under, the user's folders first.
+    #[default]
     Folder,
     /// By kind: Top, Front, Perspective and so on.
     Kind,

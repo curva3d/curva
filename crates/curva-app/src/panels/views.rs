@@ -4,37 +4,65 @@
 //! file only draws them.
 
 use crate::*;
+use curva_document::Grouping;
 use curva_document::view_rows::ViewRow;
 
 impl Curva {
     /// The Views panel's contents: each folder's heading, then its views.
     pub(crate) fn views_panel(&mut self, ui: &mut egui::Ui) {
-        let rows = self.doc.view_rows();
-        if rows.is_empty() {
+        if self.doc.view_rows().is_empty() {
             ui.label(self.text.render(&Message::new("ui.views.none")));
+            self.clone_controls(ui);
             return;
         }
+        // The search narrows the list; the chosen grouping sets its headings (spec §2.2).
+        let hint = self.text.render(&Message::new("ui.views.search"));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.search)
+                .hint_text(hint)
+                .desired_width(f32::INFINITY),
+        );
+        let names = [
+            "ui.views.by_folder",
+            "ui.views.by_kind",
+            "ui.views.by_level",
+        ]
+        .map(|key| self.text.render(&Message::new(key)));
+        let by = [Grouping::Folder, Grouping::Kind, Grouping::Level];
+        let chosen = by
+            .iter()
+            .position(|group| *group == self.frames.views_ui.grouping)
+            .unwrap_or(0);
+        if let Some(index) = ui_kit::segmented(ui, &names, chosen) {
+            self.frames.views_ui.grouping = by[index];
+        }
+        let search = self.frames.views_ui.search.clone();
+        let groups = self
+            .doc
+            .view_rows_grouped(self.frames.views_ui.grouping, &search);
+        if groups.is_empty() {
+            ui.label(self.text.render(&Message::new("ui.views.no_match")));
+        }
+        let no_folder = self.text.render(&Message::new("ui.views.no_folder"));
         let mut shown: Option<String> = None;
-        let mut folder: Option<Option<String>> = None;
-        for row in &rows {
-            if folder.as_ref() != Some(&row.folder) {
-                folder = Some(row.folder.clone());
-                let heading = row
-                    .folder
-                    .clone()
-                    .unwrap_or_else(|| self.text.render(&Message::new("ui.views.no_folder")));
-                ui.strong(heading);
-            }
-            // A row is dragged onto a sheet, and a click shows its view.
-            let line = self.view_line(row);
-            let id = egui::Id::new(("view row", row.name.clone()));
-            let response = ui
-                .dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
-                    ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
-                })
-                .inner;
-            if response.clicked() {
-                shown = Some(row.name.clone());
+        for (heading, rows) in groups {
+            ui.strong(if heading.is_empty() {
+                no_folder.clone()
+            } else {
+                heading
+            });
+            for row in &rows {
+                // A row is dragged onto a sheet, and a click shows its view.
+                let line = self.view_line(row);
+                let id = egui::Id::new(("view row", row.name.clone()));
+                let response = ui
+                    .dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
+                        ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
+                    })
+                    .inner;
+                if response.clicked() {
+                    shown = Some(row.name.clone());
+                }
             }
         }
         if let Some(name) = shown {
@@ -236,6 +264,10 @@ pub(crate) struct ViewsUi {
     folder: String,
     /// The copies of levels that are gone, once looked for; removed only when asked.
     stale: Vec<String>,
+    /// What the search box holds: the views whose name, kind or folder contain it.
+    search: String,
+    /// How the list is grouped: by folder, kind or level.
+    grouping: Grouping,
 }
 
 #[cfg(test)]

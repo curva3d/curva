@@ -2,8 +2,8 @@
 //! folder in the folders' order, with what the panel shows of each. The panel draws these rows;
 //! this module only decides what they are, so the drawing can change without the list.
 
-use crate::Document;
 use crate::views::SavedView;
+use crate::{Document, Grouping};
 
 /// One view as the Views panel lists it.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,28 @@ impl Document {
         groups
             .flat_map(|folder| self.views_in_folder(folder))
             .map(|view| self.row_of(view))
+            .collect()
+    }
+
+    /// The rows in groups, as the Views panel lists them (spec §2.2): grouped by folder, kind or
+    /// level, and narrowed to the views the search matches. A group with no match is left out.
+    #[must_use]
+    pub fn view_rows_grouped(&self, by: Grouping, search: &str) -> Vec<(String, Vec<ViewRow>)> {
+        let matched: std::collections::HashSet<u64> = self
+            .search_views(search)
+            .iter()
+            .map(|view| view.id)
+            .collect();
+        self.grouped_views(by)
+            .into_iter()
+            .filter_map(|(heading, views)| {
+                let rows: Vec<ViewRow> = views
+                    .into_iter()
+                    .filter(|view| matched.contains(&view.id))
+                    .map(|view| self.row_of(view))
+                    .collect();
+                (!rows.is_empty()).then_some((heading, rows))
+            })
             .collect()
     }
 
@@ -84,5 +106,27 @@ mod tests {
         assert_eq!(rows[0].kind, "Plan");
         // Neither is on a layout yet, so neither is placed.
         assert!(rows.iter().all(|r| r.placed_on.is_empty()));
+    }
+
+    #[test]
+    fn views_group_by_kind_and_the_search_narrows_the_groups() {
+        let mut doc = Document::default();
+        doc.save_view(view("Ground"));
+        let mut cut = view("Cut");
+        cut.kind = "Section".to_owned();
+        doc.save_view(cut);
+        let headings: Vec<String> = doc
+            .view_rows_grouped(Grouping::Kind, "")
+            .into_iter()
+            .map(|(heading, _)| heading)
+            .collect();
+        assert_eq!(headings, ["Plan", "Section"]);
+        let found = doc.view_rows_grouped(Grouping::Kind, "cut");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1[0].name, "Cut");
+        assert!(
+            doc.view_rows_grouped(Grouping::Kind, "nothing here")
+                .is_empty()
+        );
     }
 }
