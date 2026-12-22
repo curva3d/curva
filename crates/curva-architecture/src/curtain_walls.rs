@@ -113,11 +113,13 @@ pub fn line(
         json!([metres(start[0]), metres(start[1])]),
         json!([metres(end[0]), metres(end[1])]),
     ]);
+    let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
+    // The lean is a setting of the wall, which OPO takes on its surface.
+    if let Some(lean) = values.get("lean").and_then(Value::as_f64) {
+        surface["lean"] = json!(lean);
+    }
     let mut inputs = Map::new();
-    inputs.insert(
-        "surface".to_owned(),
-        json!({"baseline": baseline, "base": 0.0, "top": metres(height)}),
-    );
+    inputs.insert("surface".to_owned(), surface);
     stick
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
@@ -214,6 +216,16 @@ pub fn settings(
     }
     values.insert(HEIGHT.to_owned(), json!(height_mm));
     values.insert(ALIGNMENT.to_owned(), json!(alignment));
+    values
+}
+
+/// `values` with the glazing settings added: where the panels sit in the frame (`panel`, one of
+/// OPO's `panel_place` names: `front`, `inside`, `centre` or `outside`) and how far the top leans
+/// (`lean_deg`, degrees towards the front about the base line).
+#[must_use]
+pub fn glazing(mut values: Map<String, Value>, panel: &str, lean_deg: f64) -> Map<String, Value> {
+    values.insert("panel_place".to_owned(), json!(panel));
+    values.insert("lean".to_owned(), json!(lean_deg));
     values
 }
 
@@ -567,5 +579,25 @@ mod tests {
             from: Anchor::End,
         };
         assert_eq!(frames_and_glass(size), (6, 5));
+    }
+
+    #[test]
+    fn a_lean_moves_the_top_of_the_wall_out_over_its_base() {
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        // The width of the solids across the wall: the lean adds the top's shift to it.
+        let across = |values: &Map<String, Value>| {
+            let solids = solids(start, end, values, 1.0).expect("the solids");
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for body in &solids {
+                let (low, high) = body.bounds().expect("bounds");
+                lo = lo.min(low[1]);
+                hi = hi.max(high[1]);
+            }
+            hi - lo
+        };
+        let upright = settings("Centre", 0.0, 2700.0, Bays::Module(1500.0), rows());
+        let leaning = glazing(upright.clone(), "front", 10.0);
+        // 2700 mm at 10 degrees is about 470 mm of shift at the top.
+        assert!(across(&leaning) - across(&upright) > 200.0);
     }
 }

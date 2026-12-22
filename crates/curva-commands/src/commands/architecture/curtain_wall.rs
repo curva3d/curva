@@ -31,6 +31,8 @@ const COLUMNS_FROM: &str = "ColumnsFrom";
 const ROWS_BY: &str = "RowsBy";
 const ROW_COUNT: &str = "RowCount";
 const ROWS_FROM: &str = "RowsFrom";
+const PANEL_PLACE: &str = "PanelPlace";
+const LEAN: &str = "Lean";
 
 /// The anchors of a size grid, as the options list them.
 const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
@@ -54,6 +56,8 @@ impl Recipe for CurtainWall {
         OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
         OptionDef::number(ROW_COUNT, 3.0),
         OptionDef::name(ROWS_FROM, "Start"),
+        OptionDef::name(PANEL_PLACE, "Front"),
+        OptionDef::number(LEAN, 0.0),
         OptionDef::undo(),
     ];
 
@@ -66,6 +70,8 @@ impl Recipe for CurtainWall {
             &["Count", "Size"]
         } else if option == COLUMNS_FROM || option == ROWS_FROM {
             &ANCHORS
+        } else if option == PANEL_PLACE {
+            &["Front", "Interior", "Centre", "Exterior"]
         } else {
             return None;
         };
@@ -88,6 +94,8 @@ impl Recipe for CurtainWall {
                 UP,
                 ROW_COUNT,
                 ROWS_FROM,
+                PANEL_PLACE,
+                LEAN,
                 "Undo",
             ]);
         }
@@ -135,13 +143,24 @@ impl Recipe for CurtainWall {
 /// The settings the options ask for: the alignment, the glass offset, the height, and how the
 /// columns and the rows divide the wall, in millimetres.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
-    curtain_walls::settings(
+    let values = curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
         columns(cx, unit),
         rows(cx, unit),
-    )
+    );
+    curtain_walls::glazing(values, panel(cx), cx.number(LEAN))
+}
+
+/// Where the panels sit in the frame, as OPO's `panel_place` names it.
+fn panel(cx: &Context<'_>) -> &'static str {
+    match cx.name(PANEL_PLACE).as_str() {
+        "Interior" => "inside",
+        "Centre" => "centre",
+        "Exterior" => "outside",
+        _ => "front",
+    }
 }
 
 /// The columns the options ask for: a module, a count, or a size from an anchor.
@@ -227,6 +246,26 @@ mod tests {
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].values["columns_mode"], "count");
         assert_eq!(made[0].values["columns_count"].as_u64(), Some(4));
+    }
+
+    #[test]
+    fn the_panel_place_and_the_lean_are_written_to_the_wall() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "curtainwall",
+                "0,0",
+                "6000,0",
+                "PanelPlace=Interior",
+                "Lean=5",
+                "",
+            ],
+        );
+        let made = walls(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].values["panel_place"], "inside");
+        assert_eq!(made[0].values["lean"].as_f64(), Some(5.0));
     }
 
     #[test]
