@@ -2,6 +2,7 @@
 
 mod big_turns;
 mod camera;
+mod camera_between;
 #[cfg(test)]
 mod census;
 mod circles;

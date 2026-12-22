@@ -99,6 +99,7 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_glide;
 mod viewports;
 mod wall_edit;
 mod workspaces;
@@ -561,7 +562,7 @@ impl Curva {
         self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
-            .show(ui, |ui| self.viewports(ui, free, reach));
+            .show(ui, |ui| self.gliding_viewports(ui, free, reach));
         self.view_frames(ui.ctx(), free);
         self.start_card(ui.ctx(), free);
         self.rest_pointer(ui.ctx());
