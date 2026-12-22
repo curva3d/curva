@@ -21,6 +21,8 @@ pub(crate) struct Startup {
         Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
     /// Whether Bevy's failure to draw has been said (#1028).
     pub(crate) bevy_failure_said: bool,
+    /// A damaged settings file was kept and the defaults are back: said once, at start.
+    pub(crate) settings_damaged: bool,
 }
 
 /// What clicking one of the command bar's own lines does.
@@ -106,6 +108,10 @@ impl Curva {
                 line,
                 NoticeAction::Open(format!("{}{text}", updates::NOTES)),
             ));
+        }
+        if std::mem::take(&mut self.startup.settings_damaged) {
+            let line = self.text.render(&Message::new("startup.settings_damaged"));
+            self.notices.push(Notice::new(line, NoticeAction::None));
         }
         let welcome = self.text.render(&Message::new("ui.welcome"));
         self.notices.push(Notice::new(welcome, NoticeAction::None));

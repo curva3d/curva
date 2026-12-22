@@ -39,6 +39,7 @@ mod close_prompt;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod crash_log;
 mod desktop;
 mod dots;
 mod file_dialogs;
@@ -77,6 +78,7 @@ mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod slab_edit;
+mod start_recovery;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -251,6 +253,11 @@ impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
         context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
+        // The settings as the user left them; a damaged file is kept and reported once.
+        let (loaded_settings, settings_damaged) = theme::file()
+            .filter(|_| benchmark.is_none())
+            .map(|file| theme::Settings::load_reporting(&file))
+            .unwrap_or_default();
         let mut doc = curva_formats::new_document();
         // Benchmarks neither autosave nor offer recovery.
         let folder = recovery::folder().filter(|_| benchmark.is_none());
@@ -298,10 +305,7 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: theme::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| theme::Settings::load(&file))
-                .unwrap_or_default(),
+            settings: loaded_settings,
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: layout::file()
@@ -320,6 +324,7 @@ impl Curva {
             mouse: MouseState::default(),
             startup: Startup {
                 left_behind,
+                settings_damaged,
                 ..Startup::default()
             },
             frames: Frames::default(),
@@ -549,20 +554,35 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    crash_log::install();
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
-    let result = run();
+    // A panic while drawing (a graphics driver that refuses a shader, a lost device) is caught
+    // here, so Curva can try the other graphics interfaces, or say what happened.
+    let result = match std::panic::catch_unwind(run) {
+        Ok(result) => result,
+        Err(payload) => Err(payload_text(payload.as_ref())),
+    };
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
-        if let Some(folder) = recovery::app_folder() {
-            let _ = std::fs::create_dir_all(&folder);
-            let _ = std::fs::write(
-                folder.join("curva.log"),
-                format!("Curva could not run: {error}\n"),
-            );
+        notices::append_to_log(&format!("Curva could not run: {error}"));
+        if start_recovery::is_graphics_failure(error) {
+            if let Some(status) = start_recovery::try_next(error) {
+                std::process::exit(status.code().unwrap_or(1));
+            }
+            start_recovery::tell_user_it_cannot_draw();
         }
     }
     result
+}
+
+/// The words of a panic, as text.
+fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic with no message".to_owned())
 }
 
 fn run() -> Result<(), String> {

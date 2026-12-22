@@ -238,11 +238,24 @@ impl Settings {
 
     /// The settings saved in `file`, or the standard ones.
     #[must_use]
-    pub fn load(file: &Path) -> Self {
-        std::fs::read_to_string(file)
+    /// Loads the settings from `file`. A file that exists but cannot be read is kept beside
+    /// itself as `settings.damaged.json` before the defaults are used, so no settings are lost
+    /// without a trace; the flag says that this happened.
+    pub fn load_reporting(file: &Path) -> (Self, bool) {
+        if !file.exists() {
+            return (Self::default(), false);
+        }
+        match std::fs::read(file)
             .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        {
+            Some(settings) => (settings, false),
+            None => {
+                let kept = file.with_file_name("settings.damaged.json");
+                let _ = std::fs::copy(file, kept);
+                (Self::default(), true)
+            }
+        }
     }
 
     /// Saves the settings to `file`.
@@ -332,6 +345,33 @@ pub fn fonts() -> egui::FontDefinitions {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_damaged_settings_file_is_kept_and_reported_and_a_good_one_is_not() {
+        let folder = std::env::temp_dir().join(format!("curva-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("settings.json");
+        let _ = std::fs::remove_file(&file);
+        let kept = folder.join("settings.damaged.json");
+        let _ = std::fs::remove_file(&kept);
+
+        assert!(
+            !Settings::load_reporting(&file).1,
+            "a missing file is not damaged"
+        );
+        std::fs::write(&file, "{ not json").unwrap();
+        let (settings, damaged) = Settings::load_reporting(&file);
+        assert!(damaged);
+        assert_eq!(settings, Settings::default());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
+
+        std::fs::write(&file, "{}").unwrap();
+        assert!(
+            !Settings::load_reporting(&file).1,
+            "an empty but valid file is not damaged"
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     use super::*;
 
     #[test]
