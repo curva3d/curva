@@ -110,8 +110,14 @@ mod tests {
 
     #[test]
     fn a_straight_line_gives_a_stick_curtain_wall_with_geometry() {
-        let evaluated = line([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], 2700.0, &Map::new(), 1.0)
-            .expect("a 6 m line builds");
+        let evaluated = line(
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            2700.0,
+            &Map::new(),
+            1.0,
+        )
+        .expect("a 6 m line builds");
         let parts = evaluated.model(Lod::Medium).expect("the medium model");
         assert!(!parts.is_empty(), "a 6 m wall gives geometry");
     }
