@@ -95,6 +95,9 @@ impl Curva {
             outlines: std::mem::take(&mut self.outlines),
         }));
         self.sheets.entered = Some(frame);
+        // Annotation drawn inside the detail belongs to the view the detail shows (spec §2.2a).
+        let view = self.doc.state().detail_views.get(&frame).copied();
+        self.doc.set_entered_view(view);
         self.doc.set_space(None);
         self.share_work_plane();
         self.drawn = None;
@@ -105,6 +108,7 @@ impl Curva {
         if let Some(frame) = self.inside_detail() {
             self.keep_detail_view(frame);
         }
+        self.doc.set_entered_view(None);
         if self.sheets.entered.take().is_none() {
             return;
         }

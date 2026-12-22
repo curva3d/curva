@@ -451,7 +451,8 @@ fn detail_object_in(
                 input_of: None,
                 colour: None,
                 linetype: Linetype::ByLayer,
-                user_text: BTreeMap::new(),
+                // A detail's frame keeps the id of its view (see `detail_links_in`).
+                user_text: a.user_text.iter().cloned().collect(),
                 section: None,
                 ties: Vec::new(),
             }));

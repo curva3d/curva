@@ -84,6 +84,7 @@ impl Document {
     /// returns it with whether it was made. They leave any group they were in, as Curva keeps
     /// one group to an object.
     pub fn add_to_group(&mut self, ids: &[u64], name: &str) -> (u64, bool) {
+        let ids_set = crate::id_set(ids);
         let (group, made) = match self.state.group_named(name) {
             Some(group) => (group, false),
             None => {
@@ -94,7 +95,7 @@ impl Document {
             }
         };
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) && object.group != Some(group) {
+            if ids_set.contains(&object.id) && object.group != Some(group) {
                 std::sync::Arc::make_mut(object).group = Some(group);
             }
         }
@@ -104,9 +105,10 @@ impl Document {
     /// Rhino's RemoveFromGroup: takes `ids` out of their groups, which keep their other members,
     /// and returns how many were in one.
     pub fn remove_from_groups(&mut self, ids: &[u64]) -> usize {
+        let ids_set = crate::id_set(ids);
         let mut count = 0;
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) && object.group.is_some() {
+            if ids_set.contains(&object.id) && object.group.is_some() {
                 std::sync::Arc::make_mut(object).group = None;
                 count += 1;
             }
@@ -119,11 +121,12 @@ impl Document {
     /// their history or live booleans, and returns the copies' ids. The objects stay in their
     /// groups.
     pub fn copy_out_of_groups(&mut self, ids: &[u64]) -> Vec<u64> {
+        let ids_set = crate::id_set(ids);
         let copies: Vec<crate::Object> = self
             .state
             .objects
             .iter()
-            .filter(|object| ids.contains(&object.id))
+            .filter(|object| ids_set.contains(&object.id))
             .map(|object| crate::Object {
                 group: None,
                 recipe: None,
@@ -147,10 +150,11 @@ impl Document {
 
     /// The groups the objects `ids` are in.
     fn groups_of(&self, ids: &[u64]) -> BTreeSet<u64> {
+        let ids_set = crate::id_set(ids);
         self.state
             .objects
             .iter()
-            .filter(|object| ids.contains(&object.id))
+            .filter(|object| ids_set.contains(&object.id))
             .filter_map(|object| object.group)
             .collect()
     }

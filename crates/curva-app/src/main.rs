@@ -227,6 +227,8 @@ struct Curva {
     update: Option<updates::Release>,
     /// The bodies of the last solid preview, and their ghosted triangles.
     ghosted: (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
+    /// The origin the ghosted triangles were made from, as each pane's scene has its own.
+    ghosted_origin: Point,
     /// The agents' connection and what they asked for.
     agents: Agents,
     /// The AI Assistant panel's chat and connection choices.
@@ -243,8 +245,12 @@ struct Curva {
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
     bar: TopBar,
-    /// What the viewports draw, kept between frames.
+    /// What the viewports draw, kept between frames: the active pane's scene.
     drawing: ViewportCache,
+    /// The scene the fields above hold, by what it was drawn for.
+    current_scene: viewports::SceneId,
+    /// The other panes' scenes, each kept while a pane shows it (see `viewports::Scene`).
+    scenes: std::collections::HashMap<viewports::SceneId, viewports::Scene>,
 }
 
 impl Curva {
@@ -314,6 +320,7 @@ impl Curva {
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
+            ghosted_origin: [0.0; 3],
             agents: Agents::default(),
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
@@ -326,6 +333,11 @@ impl Curva {
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             drawing: ViewportCache::default(),
+            current_scene: (
+                curva_viewport::scene_numbers::SceneKey::new(None, Vec::new(), [0.0; 3]),
+                false,
+            ),
+            scenes: std::collections::HashMap::new(),
         }
     }
 }

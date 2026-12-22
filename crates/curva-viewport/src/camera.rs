@@ -466,6 +466,9 @@ impl Camera {
     #[must_use]
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name,
             kind: kind.key().to_owned(),
             target: self.target,
@@ -479,6 +482,8 @@ impl Camera {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 

@@ -25,6 +25,7 @@ mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
+pub mod scene_numbers;
 #[cfg(test)]
 mod shared_device;
 mod simplify;
