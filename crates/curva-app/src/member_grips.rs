@@ -14,9 +14,6 @@ use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE, PATH};
 use curva_document::Document;
 use curva_kernel::Point;
 
-#[cfg(test)]
-pub(crate) use crate::grip_drag::{dragged_mm, typed_mm};
-
 /// The least a column or beam may be, in millimetres, between its two ends.
 pub(crate) const MIN_MM: f64 = 100.0;
 

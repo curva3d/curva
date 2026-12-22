@@ -3,6 +3,7 @@
 //! which commits, or by Escape, which does not. The sill and head grips, the wall arrows and the
 //! opening slide all drag this way, so each one drags and types alike.
 
+use eframe::egui;
 use std::hash::Hash;
 
 /// The side of a grip's square, in pixels.
