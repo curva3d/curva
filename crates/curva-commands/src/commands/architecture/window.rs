@@ -51,7 +51,8 @@ impl Recipe for Window {
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
-            OPENS => &["Fixed", "Side", "TiltTurn", "Sliding", "Awning", "Hopper"],
+            // The names VisualARQ uses for a window's leaves. TiltTurn is not one of them.
+            OPENS => &["Fixed", "Side", "Sliding", "Awning", "Hopper"],
             HINGE => &["Left", "Right"],
             _ => return shared_choices(option),
         };
