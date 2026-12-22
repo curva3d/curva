@@ -165,7 +165,9 @@ tightly as the old one.
 
 ### Step 3: the top row
 
-- One row: the bare mark, File, Edit, View, Help, the specialization's tabs, Search, the specialization menu
+- The mark is the bare Curva logo, 25 tall: `docs/design/brand/curva-mark-dark.svg` (white) in dark mode,
+  `curva-mark-light.svg` (black) in light mode. No tile or background behind it.
+- One row: the mark, File, Edit, View, Help, the specialization's tabs, Search, the specialization menu
   and Workspaces (which offers only Reset until step 9).
 - The specialization menu lists all five of decision 0041. Urban is still missing from the app.
 - **The system's title bar goes** (the owner, 22 December 2026: the strip "seems to waste quite a bit of space").
@@ -231,7 +233,9 @@ tightly as the old one.
 
 - **6a, the tabs.** The views and sheets that are open, each closable, with plus to open another. Today's
   tabs show the model and every layout (`sheets.rs`). The last one cannot be closed.
-- **6b, display style and navigation** at the bottom right, in place of the Display panel.
+- **6b, display style and navigation** at the bottom right, in place of the Display panel. Three buttons, named on
+  hover: Orbit (drag to turn the view, for a trackpad or pen), Zoom extents (fit the whole model) and Home
+  (back to the starting view).
 - **6c, side by side.** Two views with a divider to drag, each with its name, scale and style. Curva opens with one
   view, Perspective. The plus offers four views (Top, Perspective, Front, Right) as one tab, and two side by
   side.
