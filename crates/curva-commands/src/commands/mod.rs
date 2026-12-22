@@ -463,6 +463,7 @@ mod tests {
         "Text",
         "Tag",
         "Space",
+        "Table",
         "ClippingPlane",
         "EnableClippingPlane",
         "DisableClippingPlane",

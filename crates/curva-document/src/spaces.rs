@@ -1,5 +1,5 @@
 ﻿//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
-//! perimeter (spec `visualarq-documentation.md` Â§2). The label keeps a link to its outline as user
+//! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Text};
@@ -12,6 +12,8 @@ pub const OUTLINE_KEY: &str = ".curva.va.space.outline";
 pub const NAME_KEY: &str = ".curva.va.space.name";
 pub const HEIGHT_KEY: &str = ".curva.va.space.height";
 pub const LEVEL_KEY: &str = ".curva.va.space.level";
+/// The user text key that marks a table of spaces, whose lines follow the spaces.
+pub const TABLE_KEY: &str = ".curva.va.table";
 
 /// The area inside a closed outline in its plane, in the outline's own units squared.
 #[must_use]
@@ -101,7 +103,54 @@ impl Document {
             Arc::make_mut(&mut self.state.objects[index]).shape =
                 Shape::Annotation(Annotation::Text(moved));
         }
+        self.refresh_tables();
     }
+
+    /// Brings each table's lines up to date with the spaces, and writes only a table that changed.
+    fn refresh_tables(&mut self) {
+        let words = table_words(self);
+        for index in 0..self.state.objects.len() {
+            if !self.state.objects[index].user_text.contains_key(TABLE_KEY) {
+                continue;
+            }
+            let Shape::Annotation(Annotation::Text(text)) = &self.state.objects[index].shape else {
+                continue;
+            };
+            if text.content == words {
+                continue;
+            }
+            let mut moved = text.clone();
+            moved.content = words.clone();
+            Arc::make_mut(&mut self.state.objects[index]).shape =
+                Shape::Annotation(Annotation::Text(moved));
+        }
+    }
+}
+
+/// The lines of a table of spaces: each space's name and area, in the order their labels were
+/// made.
+#[must_use]
+pub fn table_words(doc: &Document) -> String {
+    let per_unit = doc.state().unit.millimetres();
+    let metres = per_unit / 1000.0;
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.contains_key(OUTLINE_KEY))
+        .filter_map(|o| {
+            let name = o.user_text.get(NAME_KEY).cloned().unwrap_or_default();
+            let outline_id: u64 = o.user_text.get(OUTLINE_KEY)?.parse().ok()?;
+            let points = doc
+                .state()
+                .objects
+                .iter()
+                .find(|s| s.id == outline_id)
+                .and_then(|s| s.shape.curve())
+                .and_then(|curve| curve.sample().ok())?;
+            Some(format!("{name}\t{:.2} m2", area(&points) * metres * metres))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]
