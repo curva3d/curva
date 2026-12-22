@@ -132,3 +132,10 @@ fn beam(pen: &Pen<'_>) {
         true,
     );
 }
+
+/// A gable roof seen from the side: a shallow triangle on its eaves, its ridge marked.
+fn roof(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
+    pen.line((2.0, 18.0), (20.0, 18.0));
+    pen.dot(11.0, 4.0);
+}

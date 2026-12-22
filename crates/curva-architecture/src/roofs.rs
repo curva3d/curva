@@ -145,6 +145,15 @@ fn evaluate(
     values: &Values,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    if outline.len() == 6
+        && values
+            .get("form")
+            .and_then(Value::as_str)
+            .unwrap_or("gable")
+            != "hip"
+    {
+        return Err(WallError("an L-shaped roof is a hip".to_owned()));
+    }
     let (library, roof) = roof_type()?;
     let frame = Frame::of(outline);
     let metres = |p: Point| {
@@ -439,6 +448,17 @@ mod tests {
         let holed = solids(&outline, &[hole], &values("gable", 30.0), 1.0).expect("builds");
         let (a, b) = (volume(&plain), volume(&holed));
         assert!((b / a - 56.0 / 60.0).abs() < 1e-6, "{a} {b}");
+    }
+
+    #[test]
+    fn a_roof_object_in_a_document_is_built() {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(crate::builder::rebuild));
+        let id = doc.add_opo(
+            OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, rectangle_mm([0.0, 0.0], 37.0)),
+        );
+        doc.refresh_history();
+        assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
     }
 
     #[test]
