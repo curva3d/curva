@@ -1,7 +1,7 @@
 //! Where a dimension's line, ticks, extension lines and number go, and when an object's handles
 //! show, as one function of screen positions. Nothing here paints.
 
-use egui::{Pos2, Vec2};
+use eframe::egui::{Pos2, Vec2};
 
 /// How far a dimension line sits outside its object, in pixels.
 pub(crate) const OFFSET: f32 = 24.0;
