@@ -27,6 +27,8 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// A window's sill or head being moved by its grip.
     pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
+    /// A wall's side or down arrow being dragged.
+    pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// The tab the wall command pushed Properties over, until the command ends.
     pub(crate) wall_tab: Option<super::wall_insert::WallTab>,
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,

@@ -94,7 +94,7 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
 /// Sets a wall's length: the end `near` moves along the wall, the other end stays, and any wall
 /// joined at the moving end stays joined. False for a wall with no two ends, or a length that is
 /// not positive.
-fn set_wall_length(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+pub(crate) fn set_wall_length(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
     if !mm.is_finite() || mm <= 0.0 {
         return false;
     }

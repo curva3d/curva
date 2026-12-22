@@ -95,6 +95,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
 mod wall_handles;
