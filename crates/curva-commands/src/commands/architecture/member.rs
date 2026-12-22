@@ -524,7 +524,6 @@ mod tests {
         assert_eq!(style_ref.size.as_deref(), Some("Small"));
     }
 
-    #[test]
     /// Precedence: a typed width beats the style's named size, which beats the default.
     #[test]
     fn a_typed_width_beats_the_styles_named_size() {
