@@ -279,6 +279,39 @@ mod lens_tests {
     }
 }
 
+/// Links each detail to the view it showed when the file was saved by Curva: the detail's frame
+/// names the view by id, and the view's name is kept with its id (spec `layouts-and-views-panels.md`
+/// §2.3). The id is matched first; a view's id in the file and its id now differ after an import,
+/// so the view is found through the name kept with the old id. A frame with no view, or one whose
+/// view is not in the file, is left for `detail_views_in`.
+pub(super) fn detail_links_in(model: &Model, doc: &mut Document) {
+    let mut now = std::collections::BTreeMap::new();
+    for (key, text) in &model.document_text {
+        let Some(name) = key.strip_prefix(crate::styles::VIEW_ID_KEY) else {
+            continue;
+        };
+        if let (Ok(old), Some(view)) = (text.parse::<u64>(), doc.saved_view(name)) {
+            now.insert(old, view.id);
+        }
+    }
+    let links: Vec<(u64, u64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let old = o
+                .user_text
+                .get(crate::styles::DETAIL_VIEW_KEY)?
+                .parse::<u64>()
+                .ok()?;
+            Some((o.id, *now.get(&old)?))
+        })
+        .collect();
+    for (frame, view) in links {
+        doc.link_detail_to_view(frame, Some(view));
+    }
+}
+
 /// Each detail a file brought in gets a view of its own, in the folder named after its sheet, and
 /// is linked to it (spec `layouts-and-views-panels.md` §2.3 and §4): the detail keeps its camera,
 /// scale, display and lock. A detail that already shows a view gets nothing more.
