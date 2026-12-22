@@ -139,20 +139,10 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
-        // The shown points of this window, where its grips must step aside from.
-        let taken: Vec<egui::Pos2> = self
-            .doc
-            .shown_grips()
-            .into_iter()
-            .filter(|((owner, _), _)| *owner == id)
-            .filter_map(|(_, p)| screen(p))
-            .collect();
+        let taken = taken_points(&self.doc, id, &screen);
         let painter = ui.painter_at(rect);
         for grip in [Grip::Sill, Grip::Head] {
-            let value = match grip {
-                Grip::Sill => span.sill,
-                Grip::Head => span.head,
-            };
+            let value = grip_value(grip, span);
             let shown = self
                 .frames
                 .sill_drag
@@ -197,6 +187,27 @@ impl Curva {
             }
         }
     }
+}
+
+/// The value of a grip as the span has it, in millimetres.
+fn grip_value(grip: Grip, span: Span) -> f64 {
+    match grip {
+        Grip::Sill => span.sill,
+        Grip::Head => span.head,
+    }
+}
+
+/// The screen places of the shown points of this window, where its grips must step aside from.
+fn taken_points(
+    doc: &Document,
+    id: u64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+) -> Vec<egui::Pos2> {
+    doc.shown_grips()
+        .into_iter()
+        .filter(|((owner, _), _)| *owner == id)
+        .filter_map(|(_, p)| screen(p))
+        .collect()
 }
 
 /// The height a grip goes to, kept within the wall, given the other end stays where it is.
