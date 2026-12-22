@@ -23,7 +23,10 @@ impl Curva {
         let narrow = self.window_rect.width() < NARROW_WINDOW;
         let version = format!("v{}", env!("CARGO_PKG_VERSION"));
         let width = ui_kit::chip_line(ui, |ui| {
-            self.style_choice(ui);
+            // Views that share the window each have their own style beside their name.
+            if self.shown.alone().is_some() {
+                self.style_choice(ui);
+            }
             self.unit_choice(ui, narrow.then_some(version.as_str()));
             if !narrow {
                 ui_kit::bar_caption(ui, &version);
@@ -39,10 +42,25 @@ impl Curva {
         }
     }
 
-    /// The active view's display style. It is as wide as the longest, so nothing moves when it
-    /// changes.
+    /// The active view's display style.
     fn style_choice(&mut self, ui: &mut egui::Ui) {
         let current = self.panes[self.active].display;
+        let above = |opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui_kit::popup_above(opener, ui_kit::MENU_WIDTH, add)
+        };
+        if let Some(mode) = self.style_menu(ui, current, above) {
+            self.panes[self.active].set_display(mode);
+        }
+    }
+
+    /// The display styles, opened from the name of the `current` one as `open` places them; the
+    /// one chosen. It is as wide as the longest, so nothing moves when it changes.
+    pub(crate) fn style_menu(
+        &self,
+        ui: &mut egui::Ui,
+        current: DisplayMode,
+        open: impl Fn(&egui::Response, &mut dyn FnMut(&mut egui::Ui)),
+    ) -> Option<DisplayMode> {
         let names = grid::DISPLAY_MODES.map(|mode| {
             let name = self.text.render(&Message::new(mode_key(mode)));
             (mode, name)
@@ -57,7 +75,7 @@ impl Curva {
         ui_checks::note_spot(ui.ctx(), ("corner", "style"), opener.rect);
         let opener = ui_kit::described(opener, || self.about("ui.display_style"));
         let mut chosen = None;
-        ui_kit::popup_above(&opener, ui_kit::MENU_WIDTH, |ui| {
+        open(&opener, &mut |ui| {
             for (mode, name) in &names {
                 if ui_kit::menu_choice(ui, *mode == current, name).clicked() {
                     chosen = Some(*mode);
@@ -65,9 +83,7 @@ impl Curva {
                 }
             }
         });
-        if let Some(mode) = chosen {
-            self.panes[self.active].set_display(mode);
-        }
+        chosen
     }
 
     /// The model's unit. Choosing another asks whether to scale the model, as Settings does. The

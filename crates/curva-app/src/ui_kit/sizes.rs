@@ -298,6 +298,18 @@ pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
 pub(crate) const VIEW_TITLE_HEIGHT: f32 = 22.0;
 /// Between one viewport and the next.
 pub(crate) const PANE_GAP: f32 = 2.0;
+/// How wide the strip is that drags a divider, the bar in it to hold, and the point where two
+/// cross.
+pub(crate) const DIVIDER_REACH: f32 = 12.0;
+pub(crate) const DIVIDER_GRIP: egui::Vec2 = egui::vec2(5.0, 40.0);
+pub(crate) const POINT_GRIP: f32 = 4.5;
+/// How near half way a divider holds there.
+pub(crate) const DIVIDER_HOLD: f32 = 8.0;
+/// The least part of the width and of the height a view keeps beside a divider.
+pub(crate) const LEAST_ACROSS: f32 = 0.15;
+pub(crate) const LEAST_DOWN: f32 = 0.18;
+/// From a divider to the name of the view beside it.
+pub(crate) const HEAD_GAP: f32 = 14.0;
 /// How far a left press must travel to draw a selection box and not be a click.
 pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
 /// The size of the mark on a snap point.

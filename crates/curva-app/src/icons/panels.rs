@@ -372,6 +372,12 @@ pub(crate) fn flat_view(ink: &Ink<'_>) {
     ink.line((3.0, 11.0), (7.0, 11.0));
 }
 
+/// A frame halved, for two views side by side.
+pub(crate) fn two_views(ink: &Ink<'_>) {
+    ink.outline(&[(2.5, 4.0), (17.5, 4.0), (17.5, 16.0), (2.5, 16.0)]);
+    ink.line((10.0, 4.0), (10.0, 16.0));
+}
+
 /// A plus, for opening another.
 pub(crate) fn plus(ink: &Ink<'_>) {
     ink.line((10.0, 3.5), (10.0, 16.5));

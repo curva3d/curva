@@ -10,32 +10,37 @@ use icons::panels::PanelIcon;
 /// The model's viewports as a tab keeps them.
 pub(crate) struct ModelViews {
     pub(crate) panes: [Pane; VIEW_SLOTS],
-    /// The one that fills the window, or `None` when all four show.
-    pub(crate) maximised: Option<usize>,
+    pub(crate) shown: Shown,
+    pub(crate) split: Split,
     pub(crate) active: usize,
 }
 
-impl ModelViews {
-    /// What a tab showing them is called and its icon.
-    fn title(
-        text: &Translations,
-        panes: &[Pane; VIEW_SLOTS],
-        maximised: Option<usize>,
-    ) -> (String, PanelIcon) {
-        let Some(pane) = maximised.map(|slot| &panes[slot]) else {
+/// What a viewport is called: the saved view it shows, or the side it looks from.
+pub(crate) fn pane_name(text: &Translations, pane: &Pane) -> String {
+    pane.named
+        .clone()
+        .unwrap_or_else(|| text.render(&Message::new(view_label(pane.view))))
+}
+
+/// What a tab showing these viewports is called and its icon.
+fn title(text: &Translations, panes: &[Pane; VIEW_SLOTS], shown: Shown) -> (String, PanelIcon) {
+    match shown {
+        Shown::Four => {
             let name = text.render(&Message::new("ui.open_views.four"));
-            return (name, icons::panels::workspaces);
-        };
-        let name = pane
-            .named
-            .clone()
-            .unwrap_or_else(|| text.render(&Message::new(view_label(pane.view))));
-        let icon = if pane.camera.is_parallel() {
-            icons::panels::flat_view
-        } else {
-            icons::panels::solid_view
-        };
-        (name, icon)
+            (name, icons::panels::workspaces)
+        }
+        Shown::Two(first, second) => {
+            let [first, second] = [first, second].map(|pane| pane_name(text, &panes[pane]));
+            (format!("{first} + {second}"), icons::panels::two_views)
+        }
+        Shown::One(pane) => {
+            let icon = if panes[pane].camera.is_parallel() {
+                icons::panels::flat_view
+            } else {
+                icons::panels::solid_view
+            };
+            (pane_name(text, &panes[pane]), icon)
+        }
     }
 }
 
@@ -57,6 +62,8 @@ struct OpenView {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Wanted {
     View(StandardView),
+    /// The view in use beside the plan, or beside Perspective when it is the plan.
+    Two,
     Four,
     Sheet(u64),
 }
@@ -78,7 +85,22 @@ pub(crate) struct OpenViews {
     look: row::RowLook,
 }
 
+/// The viewport of `panes` for `view`, put in Perspective's place when it is not one of the
+/// standard four.
+fn slot_for(panes: &mut [Pane; VIEW_SLOTS], view: StandardView) -> usize {
+    let slot = panes.iter().position(|pane| pane.view == view);
+    slot.unwrap_or_else(|| {
+        panes[PERSPECTIVE] = Pane::new(view);
+        PERSPECTIVE
+    })
+}
+
 impl OpenViews {
+    /// The tab on screen.
+    pub(crate) fn showing(&self) -> u64 {
+        self.showing
+    }
+
     fn add(&mut self, shows: Shows) -> u64 {
         self.next += 1;
         self.tabs.push(OpenView {
@@ -122,17 +144,14 @@ impl Curva {
         };
     }
 
-    /// The model's viewports a tab shows, wherever they are now, and which of them is maximised.
-    fn views_of<'a>(
-        &'a self,
-        tab: &'a OpenView,
-    ) -> Option<(&'a [Pane; VIEW_SLOTS], Option<usize>)> {
+    /// The model's viewports a tab shows, wherever they are now, and which of them show.
+    fn views_of<'a>(&'a self, tab: &'a OpenView) -> Option<(&'a [Pane; VIEW_SLOTS], Shown)> {
         match &tab.shows {
             Shows::Sheet(_) => None,
-            Shows::Model(Some(kept)) => Some((&kept.panes, kept.maximised)),
+            Shows::Model(Some(kept)) => Some((&kept.panes, kept.shown)),
             Shows::Model(None) => match &self.sheets.open {
-                Some(open) => open.model.as_ref().map(|m| (&m.panes, m.maximised)),
-                None => Some((&self.panes, self.maximised)),
+                Some(open) => open.model.as_ref().map(|m| (&m.panes, m.shown)),
+                None => Some((&self.panes, self.shown)),
             },
         }
     }
@@ -147,8 +166,8 @@ impl Curva {
                 Some((name, icons::panels::layouts as PanelIcon))
             }
             Shows::Model(_) => {
-                let (panes, maximised) = self.views_of(tab)?;
-                Some(ModelViews::title(&self.text, panes, maximised))
+                let (panes, shown) = self.views_of(tab)?;
+                Some(title(&self.text, panes, shown))
             }
         };
         let tabs = self.open_views.tabs.iter();
@@ -201,7 +220,8 @@ impl Curva {
         self.held_aim = None;
         ModelViews {
             panes: std::mem::replace(&mut self.panes, views.panes),
-            maximised: std::mem::replace(&mut self.maximised, views.maximised),
+            shown: std::mem::replace(&mut self.shown, views.shown),
+            split: std::mem::replace(&mut self.split, views.split),
             active: std::mem::replace(&mut self.active, views.active),
         }
     }
@@ -210,9 +230,10 @@ impl Curva {
     pub(crate) fn open_view(&mut self, wanted: Wanted) {
         let open = self.open_views.tabs.iter().find(|tab| match wanted {
             Wanted::Sheet(layout) => matches!(tab.shows, Shows::Sheet(l) if l == layout),
-            Wanted::Four => matches!(self.views_of(tab), Some((_, None))),
+            Wanted::Four => matches!(self.views_of(tab), Some((_, Shown::Four))),
+            Wanted::Two => false,
             Wanted::View(view) => match self.views_of(tab) {
-                Some((panes, Some(slot))) => {
+                Some((panes, Shown::One(slot))) => {
                     panes[slot].view == view && panes[slot].named.is_none()
                 }
                 _ => false,
@@ -221,34 +242,60 @@ impl Curva {
         let id = open.map(|tab| tab.id);
         let id = id.unwrap_or_else(|| match wanted {
             Wanted::Sheet(layout) => self.open_views.add(Shows::Sheet(layout)),
-            Wanted::View(view) => self.add_model_views(Some(view)),
-            Wanted::Four => self.add_model_views(None),
+            wanted => self.add_model_views(wanted),
         });
         self.show_tab(id);
     }
 
-    /// A tab with the standard viewports, one of them showing `view` alone or, for `None`, all
-    /// four, drawn as the view in use is.
-    fn add_model_views(&mut self, view: Option<StandardView>) -> u64 {
+    /// A tab with the standard viewports, showing what is `wanted` of them, drawn as the view in
+    /// use is.
+    fn add_model_views(&mut self, wanted: Wanted) -> u64 {
         self.show_model();
+        let in_use = &self.panes[self.active];
+        let (drawn, view, camera) = (in_use.drawn(), in_use.view, in_use.camera);
         let mut panes = standard_panes();
-        let slot = view.map(|view| {
-            let slot = panes.iter().position(|pane| pane.view == view);
-            slot.unwrap_or_else(|| {
-                panes[PERSPECTIVE] = Pane::new(view);
-                PERSPECTIVE
-            })
-        });
-        let drawn = self.panes[self.active].drawn();
+        let shown = match wanted {
+            Wanted::View(view) => Shown::One(slot_for(&mut panes, view)),
+            Wanted::Two => {
+                let plan = slot_for(&mut panes, StandardView::Top);
+                let beside = if view == StandardView::Top {
+                    PERSPECTIVE
+                } else {
+                    let slot = slot_for(&mut panes, view);
+                    panes[slot].camera = camera;
+                    slot
+                };
+                Shown::Two(plan, beside)
+            }
+            Wanted::Four | Wanted::Sheet(_) => Shown::Four,
+        };
         for pane in &mut panes {
             pane.set_drawn(drawn.clone());
         }
         self.open_views.unframed = true;
-        self.open_views.add(Shows::Model(Some(Box::new(ModelViews {
+        let active = match shown {
+            Shown::One(pane) | Shown::Two(_, pane) => pane,
+            Shown::Four => PERSPECTIVE,
+        };
+        let views = ModelViews {
             panes,
-            maximised: slot,
-            active: slot.unwrap_or(PERSPECTIVE),
-        }))))
+            shown,
+            split: Split::HALVES,
+            active,
+        };
+        self.open_views.add(Shows::Model(Some(Box::new(views))))
+    }
+
+    /// Opens one of the views that share the window in a tab of its own, looking as it does.
+    pub(crate) fn open_alone(&mut self, pane: usize) {
+        let from = &self.panes[pane];
+        let (view, camera, drawn) = (from.view, from.camera, from.drawn());
+        self.open_view(Wanted::View(view));
+        self.open_views.unframed = false;
+        let pane = &mut self.panes[self.active];
+        pane.camera = camera;
+        pane.settled = camera;
+        pane.set_drawn(drawn);
     }
 
     /// Closes an open view, showing the one before it if it was on screen. The last stays.

@@ -88,7 +88,7 @@ fn closing(at: fn(&'static str) -> Spot) -> Vec<Step> {
         Step::Click(at("close"), false),
         Step::Wait(SETTLE),
         Step::Check("V8 closing shows the one before", |c, _, _| {
-            let model = c.open_layout().is_none() && c.maximised.is_none();
+            let model = c.open_layout().is_none() && c.shown == Shown::Four;
             verdict(
                 model && c.tabs_line() == "Perspective, Back, Four views*",
                 c.tabs_line(),

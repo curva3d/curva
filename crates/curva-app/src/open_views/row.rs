@@ -147,7 +147,7 @@ impl Curva {
         showing: bool,
     ) -> Option<Asked> {
         let more = self.open_views.tabs.len() > 1;
-        let model = showing && !self.in_flat_space() && self.maximised.is_some();
+        let model = showing && !self.in_flat_space() && self.shown.alone().is_some();
         ui_kit::described_over(response, || Description {
             name: name.to_owned(),
             line: if model {
@@ -203,6 +203,7 @@ impl Curva {
                 }
             };
             let say = |key| self.text.render(&Message::new(key));
+            item(ui, &say("ui.open_views.two"), Asked::Open(Wanted::Two));
             item(ui, &say("ui.open_views.four"), Asked::Open(Wanted::Four));
             for (index, layout) in self.doc.layouts().iter().enumerate() {
                 let title = crate::sheets::layout_title(&self.text, layout, index);

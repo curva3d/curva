@@ -117,6 +117,17 @@ pub(crate) fn popup_above(opener: &egui::Response, width: f32, add: impl FnOnce(
         });
 }
 
+/// What a click on `opener` opens under it, as wide as a menu.
+pub(crate) fn popup_below(opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)) {
+    egui::Popup::menu(opener)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
 /// What `opener` opens above it when it was just `asked`; asking again, a
 /// click elsewhere or Escape closes it.
 pub(crate) fn popup_above_when(

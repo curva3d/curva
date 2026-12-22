@@ -77,6 +77,7 @@ mod tests {
         );
         keys.extend(["ui.unit", "ui.display_style"]);
         keys.extend([
+            "ui.divider",
             "ui.open_views.add",
             "ui.open_views.tab",
             "ui.open_views.close",

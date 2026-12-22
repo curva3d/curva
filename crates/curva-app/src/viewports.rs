@@ -169,40 +169,6 @@ pub(crate) fn view_label(view: StandardView) -> &'static str {
     }
 }
 
-/// Where each viewport goes: Top and Perspective above Front and Right, as in Rhino, or just the
-/// maximised one filling the whole area.
-pub(crate) fn pane_rects(area: egui::Rect, maximised: Option<usize>) -> Vec<(usize, egui::Rect)> {
-    if let Some(pane) = maximised {
-        return vec![(pane, area)];
-    }
-    let half = PANE_GAP / 2.0;
-    let centre = area.center();
-    vec![
-        (
-            0,
-            egui::Rect::from_min_max(area.min, centre - egui::Vec2::splat(half)),
-        ),
-        (
-            1,
-            egui::Rect::from_min_max(
-                egui::pos2(centre.x + half, area.top()),
-                egui::pos2(area.right(), centre.y - half),
-            ),
-        ),
-        (
-            2,
-            egui::Rect::from_min_max(
-                egui::pos2(area.left(), centre.y + half),
-                egui::pos2(centre.x - half, area.bottom()),
-            ),
-        ),
-        (
-            3,
-            egui::Rect::from_min_max(centre + egui::Vec2::splat(half), area.max),
-        ),
-    ]
-}
-
 /// A viewport stretched from `area` out to `reach` on each side where it touches the edge of
 /// `area`, so it carries on under a glass panel there.
 pub(crate) fn reaching(rect: egui::Rect, area: egui::Rect, reach: egui::Rect) -> egui::Rect {
@@ -414,7 +380,7 @@ impl Curva {
             }
             ViewRequest::FourViews => {
                 self.panes = standard_panes();
-                self.maximised = None;
+                self.shown = Shown::Four;
             }
             request @ (ViewRequest::SetCPlane { .. }
             | ViewRequest::ResetCPlane
@@ -540,18 +506,6 @@ impl Curva {
         }
     }
 
-    pub(crate) fn paint_frame(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect) {
-        let painter = ui.painter_at(rect);
-        if pane == self.active && self.maximised.is_none() {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(1.0, theme::current().line_strong),
-                egui::StrokeKind::Inside,
-            );
-        }
-    }
-
     /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden
     /// draws every line in black ink, from the same lines, seams left out); ghosted and
     /// wireframe views keep the light wireframe edges.
@@ -638,8 +592,9 @@ impl Curva {
         let mut shown = Vec::new();
         self.pane_areas = [None; VIEW_SLOTS];
         let fresh = self.new_views_frame();
-        for (pane, visible) in pane_rects(area, self.maximised) {
+        for (pane, visible) in pane_rects(area, self.shown, self.drawn_split(ui.ctx())) {
             let rect = reaching(visible, area, reach);
+            let visible = self.under_head(visible, area);
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
             if let Some((low, high)) = fresh {
@@ -815,7 +770,7 @@ mod tests {
 
     #[test]
     fn four_viewports_fill_the_area_without_overlapping() {
-        let rects = pane_rects(area(), None);
+        let rects = pane_rects(area(), Shown::Four, Split::HALVES);
         assert_eq!(rects.len(), VIEW_SLOTS);
         for (index, (_, one)) in rects.iter().enumerate() {
             assert!(area().contains_rect(*one));
@@ -828,7 +783,7 @@ mod tests {
     #[test]
     fn viewports_are_arranged_as_in_rhino() {
         let panes = standard_panes();
-        let rects = pane_rects(area(), None);
+        let rects = pane_rects(area(), Shown::Four, Split::HALVES);
         let at = |view: StandardView| {
             let index = panes.iter().position(|pane| pane.view == view).unwrap();
             rects
@@ -847,7 +802,10 @@ mod tests {
 
     #[test]
     fn a_maximised_viewport_fills_the_area_alone() {
-        assert_eq!(pane_rects(area(), Some(2)), [(2, area())]);
+        assert_eq!(
+            pane_rects(area(), Shown::One(2), Split::HALVES),
+            [(2, area())]
+        );
     }
 
     #[test]
@@ -917,7 +875,7 @@ mod tests {
 
     #[test]
     fn curva_opens_on_the_perspective_viewport_alone() {
-        let rects = pane_rects(area(), STARTING_LAYOUT);
+        let rects = pane_rects(area(), STARTING_LAYOUT, Split::HALVES);
         assert_eq!(rects.len(), 1);
         assert_eq!(standard_panes()[rects[0].0].view, StandardView::Perspective);
         assert_eq!(rects[0].1, area());

@@ -48,6 +48,11 @@ pub(crate) fn described_over(response: &egui::Response, what: impl FnOnce() -> D
     show(response.clone(), egui::RectAlign::TOP, what);
 }
 
+/// As [`described`], for a control whose response is needed again.
+pub(crate) fn described_under(response: &egui::Response, what: impl FnOnce() -> Description) {
+    show(response.clone(), egui::RectAlign::BOTTOM, what);
+}
+
 /// As [`described`], beside a row of a list, so that the rows under it stay in sight.
 pub(crate) fn described_beside(
     response: egui::Response,

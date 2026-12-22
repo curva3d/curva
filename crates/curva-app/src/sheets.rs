@@ -112,7 +112,8 @@ impl Curva {
             Some(open) => open.model,
             None => Some(self.swap_views(crate::open_views::ModelViews {
                 panes: standard_panes(),
-                maximised: Some(PERSPECTIVE),
+                shown: Shown::One(PERSPECTIVE),
+                split: Split::HALVES,
                 active: PERSPECTIVE,
             })),
         };
