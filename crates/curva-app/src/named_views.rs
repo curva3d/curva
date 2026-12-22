@@ -44,18 +44,20 @@ impl Curva {
         self.processor.note(said);
     }
 
-    /// Shows the floor plan in the active viewport, for the Levels panel (spec `levels.md`): the
-    /// first saved view that looks from above if there is one, else the standard top view. No new
-    /// kind of plan view is made.
-    pub(crate) fn set_view_to_floor_plan(&mut self) {
-        let top = StandardView::Top.key();
-        let saved = self
-            .doc
-            .views()
-            .iter()
-            .find(|view| view.kind == top)
-            .map(|view| view.name.clone());
-        match saved {
+    /// The saved view that belongs to this level, if one does. Seam: views that belong to a level
+    /// come with `check/views-tidy` (`follow_levels`) and `check/stack-2-view-cut`, which are not
+    /// on main yet. Until then no view belongs to a level, so every level takes the top view.
+    /// Another level's view is never used.
+    fn level_plan_view(&self, _level: u64) -> Option<String> {
+        None
+    }
+
+    /// Shows the floor plan of `level` in the active viewport, for the Levels panel (spec
+    /// `levels.md`): the level's own saved view if there is one, else a plain top view. The
+    /// level's cut is taken from the level (`Document::plan_cut_height`) once the viewport can
+    /// carry a cut; until then the viewport keeps the style's cut.
+    pub(crate) fn set_view_to_floor_plan(&mut self, level: u64) {
+        match self.level_plan_view(level) {
             Some(name) => self.restore_view(&name),
             None => {
                 let pane = &mut self.panes[self.active];

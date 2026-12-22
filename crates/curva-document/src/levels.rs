@@ -22,6 +22,10 @@ pub struct Level {
     /// that is shown (the default) draws as before.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// The plan's cut height above the level, in metres. `None` takes the drawing style's plan
+    /// cut height (the default, 1.2 m), so a level with nothing set draws as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<f64>,
 }
 
 /// Whether a flag is off, for `skip_serializing_if`: a default flag is left out of the file.
@@ -112,6 +116,28 @@ impl Levels {
         true
     }
 
+    /// The plan cut height of a level above it, in metres, if one is set. `None` for no level, or
+    /// for one that takes the style's cut.
+    #[must_use]
+    pub fn cut_of(&self, id: u64) -> Option<f64> {
+        self.get(id).and_then(|level| level.cut)
+    }
+
+    /// Sets a level's plan cut height above it, in metres, or clears it with `None`. False when
+    /// there is no such level, or the height is not a finite number of zero or more.
+    pub fn set_cut(&mut self, id: u64, cut: Option<f64>) -> bool {
+        if cut.is_some_and(|m| !m.is_finite() || m < 0.0) {
+            return false;
+        }
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.cut = cut;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Shows every level again.
     pub fn show_all(&mut self) {
         for level in &mut self.list {
@@ -168,6 +194,7 @@ impl Document {
             name: name.to_owned(),
             elevation,
             hidden: false,
+            cut: None,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -256,6 +283,21 @@ impl Document {
     /// Shows every level, as one undo step.
     pub fn show_all_levels(&mut self) {
         self.state.levels.show_all();
+    }
+
+    /// Sets a level's plan cut height above it in metres, or `None` for the style's, as one undo
+    /// step. False when there is no such level or the height is not valid.
+    pub fn set_level_cut(&mut self, id: u64, cut: Option<f64>) -> bool {
+        self.state.levels.set_cut(id, cut)
+    }
+
+    /// The height a plan of this level is cut at, in the model's unit: the level's elevation plus
+    /// its own cut, or the style's `style_cut_metres` when it has none. `None` for no level.
+    #[must_use]
+    pub fn plan_cut_height(&self, id: u64, style_cut_metres: f64) -> Option<f64> {
+        let level = self.state.levels.get(id)?;
+        let metres = self.state.levels.cut_of(id).unwrap_or(style_cut_metres);
+        Some(level.elevation + metres * 1000.0 / self.state.unit.millimetres())
     }
 
     /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
