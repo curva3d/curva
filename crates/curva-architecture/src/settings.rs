@@ -1,5 +1,5 @@
 //! The settings of the built-in wall and door types, for the Properties panel (spec
-//! `docs/specs/opo-walls-and-doors.md` §4): OPO's own parameters, in its order and grouped as OPO
+//! `docs/specs/opo-walls-and-doors.md` Â§4): OPO's own parameters, in its order and grouped as OPO
 //! groups them (Construction, Height, Data for a wall; Size, Frame, Leaf and so on for a door).
 
 use crate::doors::{DOOR_TYPE, door_type};
@@ -41,13 +41,15 @@ pub struct Setting {
     pub range: Option<(f64, f64)>,
     /// The choices of a `choice` setting.
     pub options: Vec<String>,
+    /// The value a new object starts with.
+    pub default: serde_json::Value,
 }
 
 impl From<Parameter> for Setting {
     fn from(p: Parameter) -> Self {
         let unit = match p.kind.as_str() {
             "length" => Some("mm"),
-            "angle" => Some("°"),
+            "angle" => Some("Â°"),
             _ => None,
         };
         Self {
@@ -58,6 +60,7 @@ impl From<Parameter> for Setting {
             unit,
             range: None,
             options: p.options,
+            default: p.default,
         }
     }
 }
