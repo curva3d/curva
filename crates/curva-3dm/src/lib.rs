@@ -9,6 +9,7 @@ pub mod model;
 pub mod notes;
 pub mod own_record;
 pub mod read;
+pub mod record_match;
 pub mod sections;
 mod styles;
 pub mod write;
