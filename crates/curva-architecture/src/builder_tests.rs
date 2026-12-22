@@ -95,6 +95,38 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
 }
 
 #[test]
+fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    // Saved before versions: no `object_version`, so the bundled object builds it.
+    let before = solids(&doc, door);
+    let (lo, hi) = bounds(&before);
+    let volume_before = volume(&before);
+    doc.edit_opo(door, |o| {
+        crate::library_versions::switch_to_current(DOOR_TYPE, &mut o.values);
+    });
+    let after = solids(&doc, door);
+    let (alo, ahi) = bounds(&after);
+    for k in 0..3 {
+        assert!((lo[k] - alo[k]).abs() < 0.01, "axis {k} low {lo:?} {alo:?}");
+        assert!(
+            (hi[k] - ahi[k]).abs() < 0.01,
+            "axis {k} high {hi:?} {ahi:?}"
+        );
+    }
+    let volume_after = volume(&after);
+    assert!(
+        (volume_before - volume_after).abs() < 1e-6 * volume_before,
+        "{volume_before} against {volume_after}"
+    );
+}
+
+#[test]
 fn doors_alike_share_one_built_copy() {
     let (doc, _, doors) = house(
         Unit::Millimetres,
