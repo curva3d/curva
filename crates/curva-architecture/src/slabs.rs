@@ -17,6 +17,12 @@ use serde_json::{Map, Value, json};
 /// The type key of the built-in slab.
 pub const SLAB_TYPE: &str = "IfcSlab";
 
+/// The name of the style that is the template's own layers, when the document holds no style of
+/// that name: a slab that uses it keeps the layers it was saved with.
+pub const DEFAULT_STYLE: &str = "Default";
+
+pub use crate::slab_layers::Overrides;
+
 pub use curva_document::opo::BOUNDARY;
 
 /// The input that holds a slab's hole number `n`, from 0.
