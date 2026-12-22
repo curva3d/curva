@@ -1,5 +1,7 @@
-//! `ArrayCrv`, as in Rhino: copies objects at equal distances along a curve, each turned with the
-//! curve from its start (Rhino's Freeform, the default, #738); `NoRotation` only moves them.
+//! `ArrayCrv`, as in Rhino: copies objects along a curve, each turned with the curve from its
+//! start (Freeform, the default, #738). Options: `Roadlike` turns them about the vertical only,
+//! so they stay upright; `NoRotation` only moves them; `Distance` takes a spacing along the path
+//! instead of a number of items. Rules here follow the plain meaning, not yet confirmed in Rhino.
 
 use crate::commands::{
     ask_objects, curve_at, geometry_failed, ghosts, objects_or_selection, unexpected,
@@ -15,35 +17,83 @@ const MOST_PREVIEWED: usize = 200;
 /// How far from a curve a picked point may be, in millimetres, to mean that curve.
 const ON_CURVE: f64 = 1e-3;
 
+const NO_ROTATION: &str = "NoRotation";
+const ROADLIKE: &str = "Roadlike";
+const DISTANCE: &str = "Distance";
+
+/// How the copies turn along the path.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Orientation {
+    /// Turned with the curve, all the way (Rhino's Freeform).
+    #[default]
+    Freeform,
+    /// Turned about the vertical only, so they stay upright (Rhino's Roadlike).
+    Roadlike,
+    /// Only moved (Rhino's NoRotation).
+    Still,
+}
+
+/// How the places along the path are chosen.
+#[derive(Clone, Copy)]
+enum Spacing {
+    /// This many items, the first and last on the path's ends for an open path.
+    Items(usize),
+    /// A place every this length from the path's start; what is left over is at the end.
+    Distance(f64),
+}
+
 /// The running command.
 #[derive(Default)]
 pub struct ArrayCrv {
     ids: Option<Vec<u64>>,
     path: Option<Curve>,
-    /// Only moved, not turned with the curve (Rhino's NoRotation).
-    no_rotation: bool,
+    orientation: Orientation,
+    /// Whether the typed number is a distance rather than a count.
+    distance: bool,
 }
-
-const NO_ROTATION: &str = "NoRotation";
 
 fn valid_items(typed: f64) -> Option<usize> {
     (typed >= 2.0 && typed.fract() == 0.0 && typed <= MOST_ITEMS as f64).then_some(typed as usize)
 }
 
+fn valid_distance(typed: f64) -> Option<f64> {
+    (typed.is_finite() && typed > 0.0).then_some(typed)
+}
+
+/// The places on the path, the first being where the originals are.
+fn places(path: &Curve, spacing: Spacing) -> Result<Vec<Point>, KernelError> {
+    match spacing {
+        Spacing::Items(items) => {
+            let closed = {
+                let samples = path.sample()?;
+                gap(samples[0], samples[samples.len() - 1]) < ON_CURVE
+            };
+            path.divided(if closed { items } else { items - 1 })
+        }
+        Spacing::Distance(by) => path.divided_by_length(by),
+    }
+}
+
+/// The turn about the vertical through `first` that takes the horizontal part of `a` to that of
+/// `b`, so that the copy follows the path's heading and stays upright.
+fn upright_turn(first: Point, a: Point, b: Point) -> Option<Similarity> {
+    let (a, b) = (unit([a[0], a[1], 0.0])?, unit([b[0], b[1], 0.0])?);
+    let angle = cross(a, b)[2].atan2(dot(a, b));
+    (angle.abs() > 1e-12).then(|| Similarity::rotation(first, [0.0, 0.0, 1.0], angle))
+}
+
 /// For each later place on the path: the move from the first place to it, and the turn about the
-/// first place that takes the path's direction there to its direction here (none when only
-/// moving, or where they are the same).
+/// first place, by the orientation chosen (none when only moving, or where the direction is the
+/// same).
 fn moves(
     path: &Curve,
-    items: usize,
-    turned: bool,
+    spacing: Spacing,
+    orientation: Orientation,
 ) -> Result<Vec<(Point, Option<Similarity>)>, KernelError> {
-    let closed = {
-        let samples = path.sample()?;
-        gap(samples[0], samples[samples.len() - 1]) < ON_CURVE
+    let places = places(path, spacing)?;
+    let Some(&first) = places.first() else {
+        return Ok(Vec::new());
     };
-    let places = path.divided(if closed { items } else { items - 1 })?;
-    let first = places[0];
     let spline = Spline::of(path)?;
     let direction = |p: Point| unit(spline.derivative(spline.closest(p)));
     let start = direction(first);
@@ -51,12 +101,13 @@ fn moves(
         .into_iter()
         .skip(1)
         .map(|p| {
-            let turn = match (turned, start, direction(p)) {
-                (true, Some(a), Some(b)) => {
+            let turn = match (orientation, start, direction(p)) {
+                (Orientation::Freeform, Some(a), Some(b)) => {
                     let axis = cross(a, b);
                     let angle = dot(axis, axis).sqrt().atan2(dot(a, b));
                     unit(axis).map(|axis| Similarity::rotation(first, axis, angle))
                 }
+                (Orientation::Roadlike, Some(a), Some(b)) => upright_turn(first, a, b),
                 _ => None,
             };
             (sub(p, first), turn)
@@ -65,12 +116,21 @@ fn moves(
 }
 
 impl ArrayCrv {
-    /// How many items, with `NoRotation` offered.
+    /// How many items, or a distance, with the options offered.
     fn ask_items(&self) -> Step {
         Step::Ask(Request {
-            options: vec![NO_ROTATION],
-            ..Request::new("prompt.arraypolar.items", Kind::Number)
+            options: vec![NO_ROTATION, ROADLIKE, DISTANCE],
+            ..Request::new("prompt.arraycrv.items", Kind::Number)
         })
+    }
+
+    /// What a typed number means, given the options chosen.
+    fn spacing(&self, typed: f64) -> Option<Spacing> {
+        if self.distance {
+            valid_distance(typed).map(Spacing::Distance)
+        } else {
+            valid_items(typed).map(Spacing::Items)
+        }
     }
 }
 
@@ -92,15 +152,37 @@ impl Command for ArrayCrv {
                 self.path = Some(path);
                 self.ask_items()
             }
-            (Some(_), Some(Answer::Option(_))) => {
-                self.no_rotation = !self.no_rotation;
+            (Some(_), Some(Answer::Option(name))) => {
+                match name {
+                    NO_ROTATION => {
+                        self.orientation = if self.orientation == Orientation::Still {
+                            Orientation::Freeform
+                        } else {
+                            Orientation::Still
+                        };
+                    }
+                    ROADLIKE => {
+                        self.orientation = if self.orientation == Orientation::Roadlike {
+                            Orientation::Freeform
+                        } else {
+                            Orientation::Roadlike
+                        };
+                    }
+                    DISTANCE => self.distance = !self.distance,
+                    _ => {}
+                }
                 self.ask_items()
             }
             (Some(path), Some(Answer::Number(typed))) => {
-                let Some(items) = valid_items(typed) else {
-                    return Step::Failed(Message::new("error.bad_items"));
+                let Some(spacing) = self.spacing(typed) else {
+                    let key = if self.distance {
+                        "error.bad_spacing"
+                    } else {
+                        "error.bad_items"
+                    };
+                    return Step::Failed(Message::new(key));
                 };
-                match moves(path, items, !self.no_rotation) {
+                match moves(path, spacing, self.orientation) {
                     Ok(list) => {
                         let mut made = 0;
                         for (by, turn) in list {
@@ -124,12 +206,14 @@ impl Command for ArrayCrv {
     }
 
     fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let (Some(ids), Some(path), Some(items)) =
-            (&self.ids, &self.path, live.number.and_then(valid_items))
-        else {
+        let (Some(ids), Some(path), Some(spacing)) = (
+            &self.ids,
+            &self.path,
+            live.number.and_then(|typed| self.spacing(typed)),
+        ) else {
             return Vec::new();
         };
-        moves(path, items, !self.no_rotation)
+        moves(path, spacing, self.orientation)
             .unwrap_or_default()
             .into_iter()
             .take(MOST_PREVIEWED)
@@ -230,6 +314,101 @@ mod freeform {
         let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-4);
         assert!(
             near(low, [-1.0, 0.0, 0.0]) && near(high, [0.0, 1.0, 1.0]),
+            "{low:?} {high:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod options {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_kernel::{Body, Curve, Point};
+
+    /// A unit square-ish box at the origin, and a path along the x axis from 0 to 10.
+    fn start(path: Curve) -> (Document, Processor) {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0, 5.0, 0.0], [1.0, 5.0, 0.0]).unwrap());
+        doc.add(path);
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "arraycrv");
+        processor.click(&mut doc, [3.0, 0.0, 0.0]);
+        (doc, processor)
+    }
+
+    fn starts(doc: &Document) -> Vec<Point> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| object.curve().unwrap().sample().unwrap()[0])
+            .collect()
+    }
+
+    fn line_along_x() -> Curve {
+        Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn distance_places_copies_from_the_start_with_the_rest_at_the_end() {
+        let (mut doc, mut processor) = start(line_along_x());
+        processor.submit(&mut doc, "Distance");
+        processor.submit(&mut doc, "3");
+        // Places at 0, 3, 6 and 9 along the 10-long path; the leftover 1 stays at the end.
+        assert_eq!(doc.state().objects.len(), 2 + 3);
+        let found = starts(&doc);
+        assert!(found.contains(&[3.0, 5.0, 0.0]));
+        assert!(found.contains(&[6.0, 5.0, 0.0]));
+        assert!(found.contains(&[9.0, 5.0, 0.0]));
+        assert!(!found.contains(&[10.0, 5.0, 0.0]));
+    }
+
+    #[test]
+    fn distance_that_fits_exactly_lands_an_item_on_the_end() {
+        let (mut doc, mut processor) = start(line_along_x());
+        processor.submit(&mut doc, "Distance");
+        processor.submit(&mut doc, "2.5");
+        // 0, 2.5, 5, 7.5 and 10: four copies after the original.
+        assert_eq!(doc.state().objects.len(), 2 + 4);
+        assert!(starts(&doc).contains(&[10.0, 5.0, 0.0]));
+    }
+
+    #[test]
+    fn a_bad_distance_makes_nothing() {
+        let (mut doc, mut processor) = start(line_along_x());
+        processor.submit(&mut doc, "Distance");
+        processor.submit(&mut doc, "0");
+        assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn roadlike_keeps_copies_upright_on_a_rising_path() {
+        // The path climbs at 45 degrees along x; a Freeform copy would tilt, a Roadlike one only
+        // moves. Its heading is the same horizontally, so it is not turned at all.
+        let rising = Curve::line([0.0; 3], [10.0, 0.0, 10.0]).unwrap();
+        let mut doc = Document::default();
+        let cube = doc.add_body(Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap());
+        doc.add(rising);
+        doc.select(&[cube]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "arraycrv");
+        processor.click(&mut doc, [5.0, 0.0, 5.0]);
+        processor.submit(&mut doc, "Roadlike");
+        processor.submit(&mut doc, "3");
+        // Places at (0,0,0), (5,0,5) and (10,0,10): the last copy is the cube moved by (10,0,10).
+        let (low, high) = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .bounds()
+            .unwrap();
+        let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-4);
+        assert!(
+            near(low, [10.0, 0.0, 10.0]) && near(high, [11.0, 1.0, 11.0]),
             "{low:?} {high:?}"
         );
     }
