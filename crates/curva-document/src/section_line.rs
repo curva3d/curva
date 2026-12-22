@@ -853,7 +853,6 @@ mod tests {
 
 #[cfg(test)]
 mod sheet_mark_tests {
-    use super::*;
     use crate::annotation::Annotation;
     use crate::layouts::PaperUnit;
     use crate::{Document, Shape};
