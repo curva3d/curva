@@ -157,12 +157,25 @@ impl Document {
                 .map(|id| ClipView::View(*id)),
             _ => None,
         };
-        self.state
+        let mut cuts: Vec<PlaneCut> = self
+            .state
             .clipping_planes
             .iter()
             .filter(|c| c.views.contains(&view) || shown.is_some_and(|s| c.views.contains(&s)))
             .filter_map(|c| self.cut_of(c))
-            .collect()
+            .collect();
+        // A section view also cuts by its own line, worked out where the line is now.
+        let section = [Some(view), shown]
+            .into_iter()
+            .flatten()
+            .find_map(|v| match v {
+                ClipView::View(id) => Some(id),
+                _ => None,
+            });
+        if let Some(id) = section {
+            cuts.extend(self.section_cut(id));
+        }
+        cuts
     }
 
     /// Gives a saved view the cut of a pane: every plane the pane cuts now cuts the view too, and

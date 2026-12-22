@@ -35,8 +35,9 @@ pub struct SectionLine {
 /// model's up, and the line's length as the distance. `None` for a line with no length.
 #[must_use]
 pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3], f64)> {
+    // Only the first piece sets the frame: a line of several pieces is cut along that piece.
     let first = *points.first()?;
-    let last = *points.last()?;
+    let last = *points.get(1)?;
     let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
     let length = (dx * dx + dy * dy).sqrt();
     if length <= 0.0 {
@@ -173,6 +174,50 @@ impl Document {
                 saved.distance = distance;
             }
         }
+    }
+
+    /// The cut of a section view: a front plane on its line, keeping the side it looks to, and a
+    /// far plane at its depth. It is worked out from the line each time it is read, so it follows
+    /// the line's place, side and depth; the model holds no plane object for it.
+    #[must_use]
+    pub(crate) fn section_cut(&self, view: u64) -> Vec<crate::clipping::PlaneCut> {
+        use crate::clipping::{PlaneCut, SectionFill};
+        let Some(line) = self
+            .state
+            .section_lines
+            .iter()
+            .find(|l| l.view == Some(view))
+        else {
+            return Vec::new();
+        };
+        let Some(points) = self.section_points(line.object) else {
+            return Vec::new();
+        };
+        let (Some(front), Some((_, axes, _))) =
+            (points.first().copied(), section_frame(&points, line.flip))
+        else {
+            return Vec::new();
+        };
+        let forward = axes[0];
+        let far = [
+            front[0] + forward[0] * line.depth,
+            front[1] + forward[1] * line.depth,
+            front[2],
+        ];
+        vec![
+            PlaneCut {
+                frame: 0,
+                origin: front,
+                keep: forward,
+                section: SectionFill::default(),
+            },
+            PlaneCut {
+                frame: 0,
+                origin: far,
+                keep: forward.map(|v| -v),
+                section: SectionFill::default(),
+            },
+        ]
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -394,6 +439,26 @@ mod tests {
             .axes
             .expect("axes")[0];
         assert_eq!(after, [-before[0], -before[1], -before[2]]);
+    }
+
+    #[test]
+    fn a_section_view_cuts_behind_its_line_and_beyond_its_depth() {
+        use crate::clipping::ClipView;
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        let view = doc
+            .section_line(object)
+            .and_then(|l| l.view)
+            .expect("a view");
+        let cuts = doc.planes_cutting(ClipView::View(view));
+        assert_eq!(cuts.len(), 2);
+        // In front of the line and within the depth: kept.
+        assert!(!cuts.iter().any(|c| c.cuts([5.0, 1.0, 0.0])));
+        // Behind the line: cut.
+        assert!(cuts.iter().any(|c| c.cuts([5.0, -1.0, 0.0])));
+        // Beyond the depth: cut.
+        assert!(cuts.iter().any(|c| c.cuts([5.0, 5.0, 0.0])));
     }
 
     #[test]
