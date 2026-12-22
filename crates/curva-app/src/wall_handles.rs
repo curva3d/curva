@@ -21,8 +21,6 @@ const GRIP: f32 = 9.0;
 const FLIP_OFFSET: f64 = 400.0;
 /// The height is rounded to this step, in millimetres, as the drag goes.
 const HEIGHT_STEP: f64 = 10.0;
-/// The key of a wall's style name, kept with its values, as slabs keep theirs.
-pub const WALL_STYLE_KEY: &str = "style";
 
 /// A height grip being dragged: the wall, the height it began at and the height now.
 #[derive(Clone, Copy)]
@@ -209,8 +207,8 @@ impl Curva {
         let current = self
             .doc
             .opo_object(wall)
-            .and_then(|o| o.values.get(WALL_STYLE_KEY))
-            .and_then(serde_json::Value::as_str)
+            .and_then(|o| o.style.as_ref())
+            .map(|style| style.name.as_str())
             .unwrap_or("Choose")
             .to_owned();
         let mut picked = None;
@@ -246,8 +244,7 @@ impl Curva {
             self.doc.edit_opo(wall, |w| {
                 w.values
                     .insert("layers".to_owned(), serde_json::Value::Array(layers));
-                w.values
-                    .insert(WALL_STYLE_KEY.to_owned(), serde_json::json!(name));
+                w.style = Some(curva_document::opo::StyleRef { name, size: None });
             });
         }
     }
