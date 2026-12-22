@@ -26,7 +26,7 @@ impl Recipe for RoofChangeSlopeAngle {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.roofslope.roofs")]
+        vec![StepDef::objects("prompt.roofslope.roofs").offering(&[SLOPE])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

@@ -250,6 +250,7 @@ impl Recipe for Column {
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
+            MIRROR,
             LOAD_BEARING,
             STYLE,
             SIZE,
