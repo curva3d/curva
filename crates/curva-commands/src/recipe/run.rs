@@ -380,12 +380,21 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         let message = made.message.clone();
         let view = made.view.clone();
+        let adds = !made.add.is_empty();
         self.chose = made
             .edits
             .iter()
             .any(|edit| matches!(edit, Edit::Select(_)));
         self.remember_points(doc);
         Self::apply(doc, made);
+        // A recipe that repeats starts again with its answers cleared and its options kept, when
+        // it made something; a run that made nothing ends, so Enter at the first step cannot loop.
+        if R::REPEATS && adds && view.is_none() && self.mode.is_none() {
+            self.values.clear();
+            self.chose = false;
+            self.shown.replace(None);
+            return self.ask(doc);
+        }
         match view {
             Some(view) => Step::View(view),
             None => Step::Done(message),
