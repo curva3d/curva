@@ -44,7 +44,6 @@ pub const DEFAULT_ACROSS: f64 = 1500.0;
 /// The height of each row between transoms, in millimetres, a new curtain wall gets.
 pub const DEFAULT_UP: f64 = 1200.0;
 
-
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
     (
