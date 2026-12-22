@@ -13,8 +13,8 @@ use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slabs::{SLAB_TYPE, read_style};
 use curva_document::clipping::{PlaneCut, SectionFill};
-use curva_document::cutting::{clipped_body, cut_outlines};
-use curva_document::{Document, Object, ObjectStyle, Shape};
+use curva_document::cutting::{clipped_body, cut_outlines, layer_material};
+use curva_document::{Document, Object, Shape};
 use curva_kernel::hidden::{Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
 
@@ -52,33 +52,35 @@ fn parts_of(doc: &Document, object: &Object) -> Vec<(Body, Tags)> {
     let style = (opo.opo_type == SLAB_TYPE)
         .then(|| read_style(&opo.values).style)
         .flatten();
+    // The parts are numbered in the order the build gave them, one for each layer of the style.
+    // If the style and the copy disagree (a layer the build dropped), the parts are drawn with no
+    // layer or material: a wrong material is worse than none.
+    let styled = style.as_deref().and_then(|name| {
+        let style_layers = doc
+            .object_styles()
+            .iter()
+            .find(|s| s.kind == "slab" && s.name == name)?
+            .layers
+            .len();
+        Some((name, style_layers))
+    });
+    let aligned = styled.is_none_or(|(_, layers)| layers == copy.objects.len());
     copy.objects
         .iter()
         .filter_map(|part| {
             let body = part.shape.body().filter(|b| b.is_solid())?.clone();
+            if !aligned {
+                return Some((body, Vec::new()));
+            }
             let mut tags = vec![(LAYER_KEY.to_owned(), part.id.to_string())];
-            if let Some(material) = style
-                .as_deref()
-                .and_then(|name| layer_material(doc.object_styles(), "slab", name, part.id))
-            {
-                tags.push((MATERIAL_KEY.to_owned(), material));
+            if let Some((name, _)) = styled {
+                if let Some(material) = layer_material(doc.object_styles(), "slab", name, part.id) {
+                    tags.push((MATERIAL_KEY.to_owned(), material));
+                }
             }
             Some((body, tags))
         })
         .collect()
-}
-
-/// The material of a layer of a style, by its position in the style, or `None` when the style or
-/// the layer is not there or the layer has no material.
-fn layer_material(styles: &[ObjectStyle], kind: &str, name: &str, position: u64) -> Option<String> {
-    let index = usize::try_from(position).ok()?;
-    styles
-        .iter()
-        .find(|s| s.kind == kind && s.name == name)?
-        .layers
-        .get(index)?
-        .material
-        .clone()
 }
 
 /// The recipe.
@@ -278,10 +280,12 @@ fn cut_at(at: Point, keep: Point) -> PlaneCut {
 
 #[cfg(test)]
 mod tests {
-    use super::SOURCE_KEY;
+    use super::{LAYER_KEY, MATERIAL_KEY, SOURCE_KEY};
     use crate::commands::documentation::section_line::VIEWER_KEY;
     use crate::commands::run;
+    use curva_architecture::slabs::{StyleSettings, style_values};
     use curva_document::{Document, Object};
+    use curva_document::{ObjectLayer, ObjectStyle};
     use curva_kernel::Body;
 
     /// The drawn lines: the ones that remember the section line they came from.
@@ -416,6 +420,76 @@ mod tests {
             vec!["0", "1", "2"],
             "one closed region per layer"
         );
+    }
+    /// A slab style with three layers, as the IfcSlab template has them, with their materials.
+    fn floor_style() -> ObjectStyle {
+        let layer =
+            |id: u32, thickness: f64, function: &str, core: bool, material: &str| ObjectLayer {
+                id,
+                thickness,
+                function: function.into(),
+                core,
+                material: Some(material.into()),
+            };
+        ObjectStyle {
+            kind: "slab".into(),
+            name: "Floor".into(),
+            sizes: Vec::new(),
+            layers: vec![
+                layer(1, 0.060, "finish", false, "cement_screed"),
+                layer(2, 0.030, "insulation", false, "insulation"),
+                layer(3, 0.200, "structure", true, "concrete"),
+            ],
+            next_layer_id: 4,
+            extra: Default::default(),
+        }
+    }
+
+    /// The material of each closed region of the drawing, in layer order.
+    fn materials(doc: &Document) -> Vec<String> {
+        let mut regions: Vec<(String, String)> = drawn(doc)
+            .iter()
+            .filter(|o| o.curve().is_some_and(|c| c.is_closed().unwrap_or(false)))
+            .map(|o| {
+                (
+                    o.user_text.get(LAYER_KEY).cloned().unwrap_or_default(),
+                    o.user_text.get(MATERIAL_KEY).cloned().unwrap_or_default(),
+                )
+            })
+            .collect();
+        regions.sort();
+        regions.into_iter().map(|(_, material)| material).collect()
+    }
+
+    #[test]
+    fn a_changed_material_shows_at_the_next_drawing() {
+        let mut doc = Document::default();
+        doc.add_object_style(floor_style());
+        run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|id| doc.opo_object(*id).is_some())
+            .expect("a slab");
+        let values = style_values(&StyleSettings {
+            style: Some("Floor".into()),
+            ..StyleSettings::default()
+        });
+        doc.edit_opo(slab, |o| o.values.extend(values));
+        let line = section_line_between(&mut doc, "3000,-1000", "3000,5000", "2000,0");
+        draw(&mut doc, line);
+        assert_eq!(materials(&doc), ["cement_screed", "insulation", "concrete"]);
+
+        doc.edit_object_style("slab", "Floor", |s| {
+            s.layers[1].material = Some("plaster".into());
+        });
+        draw(&mut doc, line);
+        assert_eq!(materials(&doc), ["cement_screed", "plaster", "concrete"]);
     }
 
     #[test]
