@@ -56,6 +56,8 @@ fn spot_id(what: (&str, &str)) -> egui::Id {
 
 /// Frames a state settles for (panels slide in, the scene draws) before a check looks at it.
 pub(crate) const SETTLE: u32 = 40;
+/// The frames every longer wait has, however slow they are.
+const FEWEST: u32 = 10;
 /// Frames the pointer rests on a control before a press: egui hits what it drew last frame.
 const HOVER: u32 = 3;
 /// Frames to let a click's result settle before it is looked at.
@@ -171,8 +173,10 @@ pub(crate) struct UiChecks {
     steps: Vec<Step>,
     /// The step that runs next.
     next: usize,
-    /// Frames left before the next step runs.
+    /// Frames left before the next step runs, how many it has waited, and since when.
     wait: u32,
+    waited: u32,
+    since: f64,
     /// Frames run so far.
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
@@ -191,6 +195,32 @@ pub(crate) struct UiChecks {
 }
 
 impl UiChecks {
+    /// Counts a frame of the wait before the next step, at `now`; false once it is over. A wait is
+    /// over after its frames, or once it has lasted twice as long as they take at 60 a second:
+    /// where a frame takes a quarter of a second, everything that moves or loads has had its time
+    /// long before the frames are counted. It always has [`FEWEST`] of them.
+    fn waits(&mut self, now: f64) -> bool {
+        if self.wait == 0 {
+            self.waited = 0;
+            return false;
+        }
+        self.wait -= 1;
+        // The pointer's way to a click is counted in frames, and all of it comes first.
+        if !self.timed.is_empty() {
+            self.waited = 0;
+            return true;
+        }
+        if self.waited == 0 {
+            self.since = now;
+        }
+        self.waited += 1;
+        let whole = f64::from(self.waited + self.wait);
+        if self.waited >= FEWEST && now - self.since >= whole / 30.0 {
+            self.wait = 0;
+        }
+        true
+    }
+
     pub(crate) fn new(folder: &std::path::Path, options: Options) -> Self {
         RECORDING.store(true, Ordering::Relaxed);
         let _ = FOLDER.set(folder.to_owned());
@@ -201,6 +231,8 @@ impl UiChecks {
             steps: Vec::new(),
             next: 0,
             wait: 0,
+            waited: 0,
+            since: 0.0,
             spent: 0,
             timed: Vec::new(),
             last_row: None,
@@ -734,8 +766,7 @@ impl Curva {
             return;
         }
         self.watch_layouts(&ctx, &mut run);
-        if run.wait > 0 {
-            run.wait -= 1;
+        if run.waits(ctx.input(|input| input.time)) {
             self.startup.ui_checks = Some(run);
             return;
         }
