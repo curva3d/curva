@@ -349,6 +349,8 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("Column", &[]),
+        ("Beam", &["0,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
@@ -572,6 +574,8 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs four corners of a rectangle before there is a roof, tested in its own file.
+        "Roof",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1265,7 +1269,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "Column"
             ]
         );
         assert_eq!(
@@ -1282,7 +1287,8 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout"
+                "CopyLayout",
+                "Column"
             ]
         );
     }
