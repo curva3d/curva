@@ -1,16 +1,19 @@
-﻿//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
-//! perimeter (spec `visualarq-documentation.md` Â§2). The label keeps a link to its outline as user
+//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
+//! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
-use crate::annotation::{Annotation, Text};
+use crate::annotation::Annotation;
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::sync::Arc;
 
-/// The user text keys of a space's label: the outline it names, and the space's name.
+/// The user text key a space's label keeps the id of its outline under.
 pub const OUTLINE_KEY: &str = ".curva.va.space.outline";
+/// The user text key a space's label keeps the space's name under.
 pub const NAME_KEY: &str = ".curva.va.space.name";
+/// The user text key a space's label keeps the space's height under.
 pub const HEIGHT_KEY: &str = ".curva.va.space.height";
+/// The user text key a space's label keeps the name of the level it was made on under.
 pub const LEVEL_KEY: &str = ".curva.va.space.level";
 
 /// The area inside a closed outline in its plane, in the outline's own units squared.
@@ -107,6 +110,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::annotation::Text;
     use curva_kernel::Curve;
 
     fn square(width: f64, height: f64) -> Vec<Point> {
