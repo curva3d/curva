@@ -306,7 +306,7 @@ impl Document {
     ///
     /// Not confirmed (VisualARQ notes, `docs/commands/visualarq-tests/behaviour/37-section-line-styles.md`):
     /// the view is square to the first piece, and the depth is measured from the first piece.
-    pub(crate) fn section_regions(&self, view: u64) -> Result<Vec<Vec<PlaneCut>>, &'static str> {
+    pub fn section_regions(&self, view: u64) -> Result<Vec<Vec<PlaneCut>>, &'static str> {
         let Some(line) = self
             .state
             .section_lines
@@ -458,6 +458,47 @@ impl Document {
                 .map(|region| base.iter().copied().chain(region).collect())
                 .collect(),
         ))
+    }
+
+    /// The views that section lines make, each with its name, in the order the lines were made.
+    #[must_use]
+    pub fn section_views(&self) -> Vec<(u64, String)> {
+        self.state
+            .section_lines
+            .iter()
+            .filter_map(|line| {
+                let id = line.view?;
+                let saved = self.view_by_id(id)?;
+                Some((id, saved.name.clone()))
+            })
+            .collect()
+    }
+
+    /// The parallel view a section view looks along: its axes, from a point its depth behind its
+    /// target, so every point of the section lies in front of the eye. `None` if `view` is not a
+    /// section view.
+    #[must_use]
+    pub fn section_look(&self, view: u64) -> Option<curva_kernel::hidden::View> {
+        let saved = self.view_by_id(view)?;
+        let [forward, right, up] = saved.axes?;
+        let depth = self
+            .state
+            .section_lines
+            .iter()
+            .find(|l| l.view == Some(view))?
+            .depth;
+        let target = saved.target;
+        Some(curva_kernel::hidden::View {
+            eye: [
+                target[0] - forward[0] * depth,
+                target[1] - forward[1] * depth,
+                target[2] - forward[2] * depth,
+            ],
+            forward,
+            right,
+            up,
+            parallel: true,
+        })
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -996,6 +1037,23 @@ mod tests {
         let lines = vec![drawn_line_at(1000.0), drawn_line_at(4000.0)];
         let kept = doc.section_joint_lines(view, &parallel_look(), lines);
         assert_eq!(kept.len(), 2, "no joint, so nothing is left out");
+    }
+
+    #[test]
+    fn a_section_line_s_view_is_listed_and_looks_along_its_line() {
+        let (doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        assert!(
+            doc.section_views().iter().any(|(id, _)| *id == view),
+            "the section view is listed"
+        );
+        let look = doc.section_look(view).expect("a look along the section");
+        assert!(look.parallel);
+        assert!(doc.section_look(u64::MAX).is_none(), "no such view");
     }
 
     /// The view the jog tests draw from: parallel, looking along +y, with x across.

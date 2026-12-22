@@ -13,7 +13,9 @@ use curva_kernel::{Body, Curve, Point, sub};
 
 mod cuts;
 mod fills;
+mod section;
 use cuts::{clipped_body, clipped_curve, straight_pieces};
+use section::next_section_view;
 
 const PROJECTION: &str = "Projection";
 const HIDDEN: &str = "HiddenLines";
@@ -21,6 +23,7 @@ const TANGENTS: &str = "TangentEdges";
 const GROUP: &str = "GroupOutput";
 const SOURCE_LAYERS: &str = "MaintainSourceLayers";
 const CLIP_CUTS: &str = "ClippingPlaneIntersections";
+const SECTION_VIEW: &str = "SectionView";
 
 /// Where the drawing is seen from.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -36,6 +39,9 @@ enum Projection {
     /// The same in first angle projection (European): the top view below the front, the right
     /// view to its left.
     FirstAngle,
+    /// The chosen section view's drawing, one region of the section at a time, seen as the
+    /// section sees it. Needs a section view chosen (`SectionView`).
+    Section,
 }
 
 impl Projection {
@@ -45,6 +51,7 @@ impl Projection {
             Self::CPlane => "CPlane",
             Self::ThirdAngle => "ThirdAngle",
             Self::FirstAngle => "FirstAngle",
+            Self::Section => "Section",
         }
     }
 
@@ -53,7 +60,8 @@ impl Projection {
             Self::View => Self::CPlane,
             Self::CPlane => Self::ThirdAngle,
             Self::ThirdAngle => Self::FirstAngle,
-            Self::FirstAngle => Self::View,
+            Self::FirstAngle => Self::Section,
+            Self::Section => Self::View,
         }
     }
 }
@@ -172,6 +180,8 @@ pub struct Make2D {
     without_clip_cuts: bool,
     /// Whether each curve goes on its source's layer tree, repeated under Make2D's layers.
     source_layers: bool,
+    /// The section view a `Section` drawing shows, if one is chosen.
+    section_view: Option<u64>,
 }
 
 fn cross(a: Point, b: Point) -> Point {
@@ -224,7 +234,7 @@ fn layer_named(doc: &mut Document, path: &str, hidden: bool) -> u64 {
 }
 
 impl Make2D {
-    fn ask(&self) -> Step {
+    fn ask(&self, doc: &Document) -> Step {
         Step::Ask(Request {
             options: vec![
                 PROJECTION,
@@ -233,6 +243,7 @@ impl Make2D {
                 GROUP,
                 SOURCE_LAYERS,
                 CLIP_CUTS,
+                SECTION_VIEW,
             ],
             option_labels: vec![
                 format!("{PROJECTION}={}", self.projection.name()),
@@ -241,6 +252,7 @@ impl Make2D {
                 format!("{GROUP}={}", yes(self.group)),
                 format!("{SOURCE_LAYERS}={}", yes(self.source_layers)),
                 format!("{CLIP_CUTS}={}", yes(!self.without_clip_cuts)),
+                format!("{SECTION_VIEW}={}", self.section_name(doc)),
             ],
             ..Request::new("prompt.make2d.objects", Kind::Objects)
         })
@@ -257,7 +269,16 @@ impl Make2D {
             up: y,
             parallel: true,
         };
-        match (self.projection, doc.view()) {
+        if let Some(look) = self.section_look(doc) {
+            return (look, Box::new(|p| [p[0], p[1], 0.0]));
+        }
+        // A section drawing with no section view chosen draws from the viewport, as View does.
+        let projection = if self.projection == Projection::Section {
+            Projection::View
+        } else {
+            self.projection
+        };
+        match (projection, doc.view()) {
             (Projection::View, Some(view)) => (view, Box::new(|p| [p[0], p[1], 0.0])),
             // Plan views measure from the plane's origin, so the drawing lies on the plane.
             _ => (
@@ -283,13 +304,20 @@ impl Make2D {
             tangent_edges: self.tangent_edges,
             first_from: Some(inputs.sections_from),
         };
+        // A section drawing is drawn once per region of its section; any other is drawn at once.
+        let shared: &Document = doc;
+        let parts = self.section_parts(shared, &cuts, options);
+        let gather = |cuts: &[PlaneCut]| self.gather(shared, ids, cuts);
         let draw = |view: &View| -> Result<Vec<DrawnLine>, curva_kernel::KernelError> {
-            Ok(hidden_lines(&inputs.bodies, &inputs.curves, view, options)?
-                .into_iter()
-                .filter(|l| l.visible || !self.without_hidden)
-                .collect())
+            match &parts {
+                Some(parts) => section::lines(shared, &gather, parts, view),
+                None => Ok(hidden_lines(&inputs.bodies, &inputs.curves, view, options)?
+                    .into_iter()
+                    .filter(|l| l.visible || !self.without_hidden)
+                    .collect()),
+            }
         };
-        let (drawings, place) = match self.drawings(doc, &draw) {
+        let (drawings, place) = match self.drawings(shared, &draw) {
             Ok(drawn) => drawn,
             Err(error) => return geometry_failed(&error),
         };
@@ -435,7 +463,11 @@ impl Make2D {
         let lines = draw(&view)?;
         // From a view, the drawing's lower left corner goes to the world origin, as in Rhino.
         // (Measured only then: every line is sampled for it, #317.)
-        let from_view = self.projection == Projection::View && doc.view().is_some();
+        let from_view = match self.projection {
+            Projection::View => doc.view().is_some(),
+            Projection::Section => true,
+            _ => false,
+        };
         let shift = match from_view.then(|| extent(&lines)).flatten() {
             Some((low, _)) => [-low[0], -low[1]],
             None => [0.0, 0.0],
@@ -639,30 +671,34 @@ fn faces(annotation: &Annotation, view: &View) -> bool {
 impl Command for Make2D {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
-            None => self.ask(),
+            None => self.ask(doc),
             Some(Answer::Option(PROJECTION)) => {
                 self.projection = self.projection.next();
-                self.ask()
+                self.ask(doc)
+            }
+            Some(Answer::Option(SECTION_VIEW)) => {
+                self.section_view = next_section_view(doc, self.section_view);
+                self.ask(doc)
             }
             Some(Answer::Option(TANGENTS)) => {
                 self.tangent_edges = !self.tangent_edges;
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Option(HIDDEN)) => {
                 self.without_hidden = !self.without_hidden;
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Option(GROUP)) => {
                 self.group = !self.group;
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Option(CLIP_CUTS)) => {
                 self.without_clip_cuts = !self.without_clip_cuts;
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Option(SOURCE_LAYERS)) => {
                 self.source_layers = !self.source_layers;
-                self.ask()
+                self.ask(doc)
             }
             Some(Answer::Objects(ids)) => self.make(doc, &ids),
             Some(_) => unexpected(),
