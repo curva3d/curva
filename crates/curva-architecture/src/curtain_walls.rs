@@ -343,6 +343,61 @@ mod tests {
         assert_eq!(plan.iter().filter(|c| c.category == "glass").count(), 4);
     }
 
+    /// The lowest and highest `y` of the points of `curves`, sampled along each.
+    fn y_span<'a>(curves: impl Iterator<Item = &'a Curve>) -> (f64, f64) {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for curve in curves {
+            for p in curve.divided(16).expect("points along the curve") {
+                lo = lo.min(p[1]);
+                hi = hi.max(p[1]);
+            }
+        }
+        (lo, hi)
+    }
+
+    #[test]
+    fn the_plan_lines_sit_where_the_solids_are_at_the_cut_height() {
+        // A 6 m wall along x, in millimetres; the plan's frame and glass are in the same units.
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let tolerance = MULLION_DEPTH * MM / 2.0;
+        for (alignment, offset) in [
+            ("Left", 0.0),
+            ("Right", 0.0),
+            ("Centre", 0.0),
+            ("Centre", 50.0),
+            ("Left", 40.0),
+            ("Right", -30.0),
+        ] {
+            let values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
+            let solids = solids(start, end, &values, 1.0).expect("the solids");
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            // The solids cut at mid height, in the same plane the plan is drawn in.
+            let at = [0.0, 0.0, 1350.0];
+            let normal = [0.0, 0.0, 1.0];
+            let cut: Vec<Curve> = solids
+                .iter()
+                .flat_map(|body| body.section(at, normal).expect("the section"))
+                .collect();
+            let (solid_lo, solid_hi) = y_span(cut.iter());
+            let (frame_lo, frame_hi) = y_span(
+                plan.iter()
+                    .filter(|c| c.category == "frame")
+                    .map(|c| &c.curve),
+            );
+            assert!(
+                (solid_lo - frame_lo).abs() <= tolerance
+                    && (solid_hi - frame_hi).abs() <= tolerance,
+                "{alignment} at {offset}: the solids span {solid_lo}..{solid_hi} but the plan's frame {frame_lo}..{frame_hi}"
+            );
+            // The glass line lies within the solids, at the glass plane.
+            assert!(
+                solid_lo - tolerance <= offset && offset <= solid_hi + tolerance,
+                "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
+            );
+        }
+    }
+
     #[test]
     fn spacing_across_sets_the_bays_of_the_plan() {
         let values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
