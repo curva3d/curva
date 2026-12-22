@@ -61,6 +61,14 @@ impl Recipe for Window {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        // A count that does not fit is refused, not replaced by the type's panels.
+        let panels = cx.number(PANELS).round();
+        if !(1.0..=3.0).contains(&panels) {
+            return Err(Message::with(
+                "error.window.panels",
+                vec![panels.to_string()],
+            ));
+        }
         let size = size(cx);
         let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {

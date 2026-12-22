@@ -184,9 +184,25 @@ impl Recipe for Wall {
 /// Each run with the command's settings and the values its wall object keeps: the wall type's
 /// (its layers and others) with the command's own on top. The type's location line applies
 /// unless an alignment has been typed; a typed alignment wins.
-fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
-    let mut values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
-    let mut alignment = Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default();
+fn with_type(
+    cx: &Context<'_>,
+    flip: bool,
+    unit: f64,
+    runs: Vec<Vec<Point>>,
+) -> Result<Vec<Run>, Message> {
+    // A name typed in the command must be one Curva has; it is refused, not replaced by a default.
+    let type_name = cx.name(TYPE);
+    let stored = wall_type_values(&type_name);
+    if cx.typed(TYPE) && stored.is_none() {
+        return Err(Message::with("error.wall.type", vec![type_name]));
+    }
+    let mut values = stored.unwrap_or_default();
+    let alignment_name = cx.name(ALIGNMENT);
+    let named = Alignment::named(&alignment_name);
+    if cx.typed(ALIGNMENT) && named.is_none() {
+        return Err(Message::with("error.wall.alignment", vec![alignment_name]));
+    }
+    let mut alignment = named.unwrap_or_default();
     if !cx.typed(ALIGNMENT) {
         let line = values
             .get("location_line")
@@ -206,9 +222,10 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
     );
-    runs.into_iter()
+    Ok(runs
+        .into_iter()
         .map(|run| (run, settings, values.clone()))
-        .collect()
+        .collect())
 }
 
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
@@ -291,7 +308,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     });
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
-    let typed = with_type(cx, flip, unit, runs);
+    let typed = with_type(cx, flip, unit, runs)?;
     if !cx.previewing {
         let add = wall_objects(typed, flip, unit, on_level);
         return Ok(Made {
