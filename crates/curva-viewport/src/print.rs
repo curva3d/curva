@@ -253,7 +253,10 @@ fn prints<'a>(state: &'a State, object: &Object, hidden: &[u64]) -> Option<Optio
         .layer_chain(object.layer)
         .iter()
         .any(|l| hidden.contains(&l.id));
-    let shown = !object.hidden && state.layer_shown(object.layer) && !hidden_here;
+    let shown = !object.hidden
+        && state.layer_shown(object.layer)
+        && !state.on_hidden_level(object)
+        && !hidden_here;
     shown.then_some(layer)
 }
 

@@ -208,6 +208,16 @@ impl State {
         self.layer_chain(id).iter().all(|l| l.visible)
     }
 
+    /// Whether an object sits on a hidden level. Such an object counts as hidden, as one on a
+    /// hidden layer does: it is not drawn, picked, snapped to, selected or printed.
+    #[must_use]
+    pub fn on_hidden_level(&self, object: &Object) -> bool {
+        match &object.shape {
+            Shape::Opo(opo) => opo.level.is_some_and(|level| self.levels.is_hidden(level.id)),
+            _ => false,
+        }
+    }
+
     /// Whether a layer's objects are locked: it or one of its parents is locked.
     #[must_use]
     pub fn layer_locked(&self, id: u64) -> bool {
