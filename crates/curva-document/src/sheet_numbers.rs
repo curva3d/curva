@@ -61,6 +61,8 @@ impl Document {
                 found.user_text.insert(NUMBER.to_owned(), number.to_owned());
             }
         }
+        // The section marks show the sheet number, so they follow the renumbering.
+        self.redraw_section_marks();
         Ok(())
     }
 

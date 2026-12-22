@@ -103,6 +103,8 @@ impl Document {
     ) -> Option<u64> {
         let curve = Curve::polyline(points, false).ok()?;
         let object = self.add(curve);
+        // The line between the mark's ends is drawn dash-dot, as a section line is.
+        self.set_linetype(&[object], crate::Linetype::DashDot);
         self.state.section_lines.push(SectionLine {
             object,
             flip: false,
@@ -464,7 +466,19 @@ impl Document {
         let divider = vec![at(-r, 0.0), at(r, 0.0)];
         ids.extend(Curve::polyline(divider, false).ok().map(|c| self.add(c)));
         let arrow = vec![at(0.0, r * 1.9), at(-r * 0.45, r), at(r * 0.45, r)];
-        ids.extend(Curve::polyline(arrow, true).ok().map(|c| self.add(c)));
+        if let Ok(outline) = Curve::polyline(arrow, true) {
+            // Filled solid, as the sheet's arrow is.
+            let solid = crate::annotation::Hatch {
+                loops: vec![outline],
+                pattern: "Solid".to_owned(),
+                scale: 1.0,
+                rotation: 0.0,
+                base: centre,
+                x: d,
+                y: forward,
+            };
+            ids.push(self.add_annotation(Annotation::Hatch(solid)));
+        }
         let label = |content: &str, v: f64| {
             Annotation::Text(Text {
                 content: content.to_owned(),
@@ -485,8 +499,23 @@ impl Document {
     }
 
     /// Draws every section line's mark again, so each follows its line, side, reference and sheet.
-    fn redraw_section_marks(&mut self) {
+    pub(crate) fn redraw_section_marks(&mut self) {
         let objects: Vec<u64> = self.state.section_lines.iter().map(|l| l.object).collect();
+        for object in objects {
+            self.draw_section_mark(object);
+        }
+    }
+
+    /// Draws again the marks of the section lines whose view is `view`, after the view was placed
+    /// on a sheet, so the mark shows its sheet number.
+    pub(crate) fn redraw_marks_of_view(&mut self, view: u64) {
+        let objects: Vec<u64> = self
+            .state
+            .section_lines
+            .iter()
+            .filter(|line| line.view == Some(view))
+            .map(|line| line.object)
+            .collect();
         for object in objects {
             self.draw_section_mark(object);
         }

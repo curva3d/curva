@@ -73,6 +73,8 @@ impl Document {
             },
         );
         self.state.detail_views.insert(frame, view);
+        // The section marks of this view show its sheet number, so they follow the placement.
+        self.redraw_marks_of_view(view);
         Ok(())
     }
 
