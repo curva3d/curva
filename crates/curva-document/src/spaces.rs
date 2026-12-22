@@ -1,4 +1,4 @@
-﻿//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
+//! Spaces: a closed outline made a space, with a label beside it showing its name, area and
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
@@ -153,6 +153,62 @@ pub fn table_words(doc: &Document) -> String {
         .join("\n")
 }
 
+/// Whether `at`, taken in plan (x and y), lies inside a closed flat outline, by ray casting.
+#[must_use]
+pub fn holds(outline: &[Point], at: Point) -> bool {
+    let mut inside = false;
+    for (p, q) in outline.iter().zip(outline.iter().cycle().skip(1)) {
+        let crosses = (p[1] > at[1]) != (q[1] > at[1]);
+        if crosses && at[0] < (q[0] - p[0]) * (at[1] - p[1]) / (q[1] - p[1]) + p[0] {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// A room found from a point: its outline, and the outlines inside it that are not rooms of their
+/// own, such as a column or a stair well.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Region {
+    /// The outline the point is in, as the smallest of the outlines holding it.
+    pub outline: Vec<Point>,
+    /// The outlines directly inside `outline` that do not hold the point.
+    pub holes: Vec<Vec<Point>>,
+}
+
+/// The room a point is in, from closed flat outlines (such as a loop of walls' inner faces), each
+/// given as ordered points in one plane. The room is the smallest outline holding the point, and
+/// its holes are the outlines directly inside it that do not hold the point. `None` when no
+/// outline holds the point.
+#[must_use]
+pub fn enclosing_region(outlines: &[Vec<Point>], at: Point) -> Option<Region> {
+    let outer = outlines
+        .iter()
+        .filter(|outline| outline.len() >= 3 && holds(outline, at))
+        .min_by(|a, b| area(a).total_cmp(&area(b)))?;
+    let holes = outlines
+        .iter()
+        .filter(|hole| hole.len() >= 3 && !std::ptr::eq(*hole, outer))
+        .filter(|hole| holds(outer, hole[0]) && !holds(hole, at))
+        .filter(|hole| {
+            // Directly inside: no other outline holds this one between it and the room.
+            !outlines.iter().any(|between| {
+                !std::ptr::eq(between, *hole)
+                    && !std::ptr::eq(between, outer)
+                    && holds(between, hole[0])
+                    && holds(outer, between[0])
+                    && area(between) < area(outer)
+                    && area(between) > area(hole)
+            })
+        })
+        .cloned()
+        .collect();
+    Some(Region {
+        outline: outer.clone(),
+        holes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +272,54 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+
+    fn square(x: f64, y: f64, side: f64) -> Vec<Point> {
+        vec![
+            [x, y, 0.0],
+            [x + side, y, 0.0],
+            [x + side, y + side, 0.0],
+            [x, y + side, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_point_in_the_room_gets_the_room_with_the_column_as_its_hole() {
+        let room = square(0.0, 0.0, 10.0);
+        let column = square(4.0, 4.0, 2.0);
+        let region = enclosing_region(&[room.clone(), column.clone()], [1.0, 1.0, 0.0]).unwrap();
+        assert_eq!(region.outline, room);
+        assert_eq!(region.holes, vec![column]);
+    }
+
+    #[test]
+    fn a_point_in_a_hole_gets_the_hole_as_the_room() {
+        let room = square(0.0, 0.0, 10.0);
+        let column = square(4.0, 4.0, 2.0);
+        let region = enclosing_region(&[room, column.clone()], [5.0, 5.0, 0.0]).unwrap();
+        assert_eq!(region.outline, column);
+        assert!(region.holes.is_empty());
+    }
+
+    #[test]
+    fn a_point_outside_every_outline_gets_no_room() {
+        let room = square(0.0, 0.0, 10.0);
+        assert!(enclosing_region(&[room], [20.0, 20.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn only_the_directly_inner_outline_is_a_hole() {
+        let room = square(0.0, 0.0, 10.0);
+        let middle = square(1.0, 1.0, 8.0);
+        let inner = square(3.0, 3.0, 2.0);
+        let region =
+            enclosing_region(&[room.clone(), middle.clone(), inner], [0.5, 0.5, 0.0]).unwrap();
+        assert_eq!(region.outline, room);
+        assert_eq!(region.holes, vec![middle]);
     }
 }
