@@ -1,8 +1,9 @@
-# Plain objects on levels (spec, draft)
+# Plain objects on levels (spec)
 
-Status: **draft for the owner's decisions.** No code yet. Follows `levels.md` (walls on a level) and
-`curtain-walls.md`. Questions only the owner can answer are marked **Owner**, each with a
-recommendation.
+Status: **decided** (the four calls below, recorded 22 December 2026). The document part is built:
+storing the level and offset, moving with the level in one undo step, and the refusal. The `.3dm`
+part waits until levels are written to `.3dm` at all (see Files). Follows `levels.md` (walls on a
+level) and `curtain-walls.md`.
 
 ## What this is
 
@@ -16,80 +17,60 @@ height finds the box still at its old height.
 
 ## What is stored on an object
 
-One new field on `Object` (in `curva-document`), optional, so every file from before still opens:
+One optional field on `Object` (in `curva-document`), `level: Option<ObjectLevel>`, where
+`ObjectLevel` holds:
 
-- `level`: the level's **id**, not its name, so renaming a level changes nothing.
-- `level_offset`: the object's height above that level's elevation, in the model's unit. Stored
-  when the object is put on the level, and kept until the object is moved off it.
+- `id`: the level's **id**, not its name, so renaming a level changes nothing.
+- `offset`: the object's lowest point above that level's elevation, in the model's unit. Stored when
+  the object is put on the level. It is the thing that must survive a level change, so the absolute
+  height is derived, never stored.
 
-An object with `level: None` behaves exactly as now. Nothing changes for a model with no levels, the
-same promise `levels.md` makes for walls.
-
-Why an offset, not an absolute height: the object follows its level, so the offset is what must
-survive a level change. The absolute height is derived, never stored.
+The field is saved in `.curva` only when it is set, so a file with no levels writes nothing new, and
+files from before it open with `level: None`. An object with `level: None` behaves exactly as now.
 
 ## What happens
 
-- **Putting an object on a level** (Properties, "Level" row, as for walls): the object keeps its
-  height. Its offset becomes its height minus the level's elevation. Undoable.
-- **Changing a level's elevation:** every object on that level moves up or down by the change, in
-  one undo step, together with the walls, slabs and doors already on it (`levels.md`, "Changing a
-  level's height moves everything on it").
-- **Moving the object** off its level, or changing its height in Properties, clears the level or
-  updates the offset. A plain object's height is only edited in Properties, not by its own commands
-  (commands that move an object in plan keep it on its level).
-- **Deleting a level** that has plain objects on it is refused, and says how many, as for walls.
-  Nothing is moved to another level without the user asking.
-- **Undo** restores the object's level, offset and position together: one undo step per user
-  action, as `levels.md` requires.
+- **Putting an object on a level:** the object keeps its height. Its offset is its lowest point
+  minus the level's elevation. Its geometry does not move. Undoable (one step, recorded by the
+  caller).
+- **Changing a level's elevation:** every plain object on that level moves by the change, with its
+  walls and slabs, in one undo step. Its offset stays the same.
+- **Taking an object off its level** clears the level. Nothing else changes.
+- **Deleting a level** that has plain objects on it is refused, as it is for walls.
+- **Undo** restores the object's level, offset and position together, as one step.
 - **Plain objects do not reach the level above.** A wall reaches it so that its top follows; a box
-  does not stretch. (It can be moved with the level.)
+  does not stretch. It can be moved with its level.
 
-### Owner
+### Decided (coordinator's calls, 22 December 2026)
 
-1. **Should a plain object move with its level, or only remember it?**
-   Recommendation: **move with it**, with the offset kept. Remembering only would leave the box on
-   the old height after the floor moves, which is the problem this spec is for.
-2. **Deleting a level with plain objects on it:** refuse, or unassign them and keep them where they
-   are?
-   Recommendation: **refuse**, as for walls. Unassigning silently leaves objects floating at a height
-   they no longer relate to a floor.
-3. **Should plain objects reach the level above** (stretch to its height, as walls do)?
-   Recommendation: **no**. A box has its own shape; stretching it is a different command and a
-   different question.
+1. **A plain object moves with its level**, with its offset kept. Remembering only would leave the
+   box at its old height after the floor moves.
+2. **Deleting a level with plain objects on it is refused**, as for walls. The refusal should say
+   how many objects there are and offer a way to select them. The document function returns `false`
+   only; the message and the selection are the caller's, and are not built yet.
+3. **Plain objects do not reach the level above.** A box has its own shape; stretching it is a
+   different command.
+4. **Rhino users see the level on each object.** The name is plain text in the `.3dm`, so it helps a
+   file moved to another program.
 
 ## Files
 
-- **`.curva`:** the two fields are added to the object record with serde defaults, so old files open
-  and new files open in older Curva as objects with no level.
-- **`.3dm`:** a Rhino file does not know Curva's levels. Two options, both kept as key-value text on
-  the object (`SetUserText`, the same mechanism as `user_text`):
-  - store `curva.level` as the level's name and `curva.level_offset` as the offset in metres.
-    Rhino users can read both, and a file opened without the level still has the object at the
-    right height.
-  - store the level's id instead. Shorter, but meaningless to Rhino.
+- **`.curva`:** the field is saved with the object, only when set, as described above.
+- **`.3dm`:** a Rhino file does not know Curva's levels. The plan is to store `curva.level` (the
+  level's name) and `curva.level_offset` (the offset in metres) as key-value text on the object
+  (`SetUserText`, the same mechanism as `user_text`). On open, the name finds the level; if no level
+  has that name, the object keeps its height and loses the level, with a message. The id is only in
+  `.curva`.
 
-  Recommendation: the **name and offset**, with the id only in `.curva`. On open, the name finds the
-  level; if no level has that name, the object keeps its height and loses the level, with a message.
-
-  Open: the current `.3dm` writer does not yet write levels at all (`levels.md` says they "come back
-  from a `.3dm` Curva wrote", but I did not find that in `curva-3dm`). That has to be checked before
-  this step is built.
+  **Finding (checked 22 December 2026):** nothing in `curva-3dm` reads or writes levels. A `.3dm`
+  Curva writes does not carry them, and opening one gives a model with no levels. So the `.3dm` step
+  needs levels written and read first, as a separate piece of work. `levels.md` said otherwise, and
+  has been corrected.
 - **DXF and DWG:** unchanged. They carry geometry, not levels, as `levels.md` says.
-
-### Owner
-
-4. **Should Rhino users see the level on each object** (the `curva.level` text), or should it stay
-   hidden inside Curva's own file?
-   Recommendation: **visible**. It is plain text, it helps a file moved to another program, and it
-   costs nothing.
 
 ## What it changes for every object
 
-Adding a field to every object is the part that touches most code, so it has its own rule:
-
-- The field is written only when it is set, so an object with no level writes nothing new. Existing
-  files and tests keep their exact bytes.
+- The field is written only when it is set, so an object with no level writes nothing new.
 - Columns, beams, curtain walls and walls already store their level in their own way. They are not
   moved onto this field in this step. Plain objects get it first; the others follow later, when
   their own specs are updated.
@@ -99,12 +80,14 @@ Adding a field to every object is the part that touches most code, so it has its
 - Plan views per level, and cutting a plan at each level's height.
 - Plain objects of a level in IFC (they have no IFC class).
 - Changing levels from a list of many objects at once (a Levels panel "move all" action).
+- The refusal's message and selection in the app (the document only refuses).
+- The `.3dm` write and read of the level (see Files).
 
 ## Steps, each a small pull request
 
-1. The two fields in `Object`, saved in `.curva`, with a test that an old file opens with no level.
-2. Putting an object on a level (Properties), its offset, and undo.
-3. A level's elevation change moves its plain objects, in one undo step, with tests.
-4. Deleting a level with plain objects is refused.
-5. `.3dm` write and read of `curva.level` and `curva.level_offset` (after the `.3dm` writer is
-   checked for levels, see above).
+1. The field in `Object`, saved in `.curva` when set, and the levels functions with tests. **Built
+   on this branch.**
+2. The Properties row to put an object on a level, and its undo, in the app.
+3. The refusal's message and selection, in the app.
+4. Levels written to and read from `.3dm` (a prerequisite, found above).
+5. `curva.level` and `curva.level_offset` in `.3dm`, after step 4.

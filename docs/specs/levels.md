@@ -42,7 +42,9 @@ height in the model stays the same, and the difference becomes their base offset
 
 ## Files
 
-- Levels are saved in `.curva` and come back from a `.3dm` Curva wrote.
+- Levels are saved in `.curva`. A `.3dm` Curva writes does **not** carry them yet, and opening one
+  gives a model with no levels (checked 22 December 2026: nothing in `curva-3dm` reads or writes
+  levels). Writing and reading them in `.3dm` is a piece of work of its own.
 - IFC export writes one building storey per level, with its walls and doors in it. Walls with no
   level go in the storey "Ground floor", as today.
 - DXF and DWG are unchanged: they carry the geometry, not the levels.

@@ -454,6 +454,7 @@ fn detail_object_in(
                 user_text: BTreeMap::new(),
                 section: None,
                 ties: Vec::new(),
+                level: None,
             }));
             if let Some(sheet) = state.layouts.iter_mut().find(|l| l.id == layout) {
                 came.detail_by_viewport.insert(a.id, (layout, id));
@@ -562,6 +563,7 @@ fn object_from(
         .flatten()
         .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
         ties: Vec::new(),
+        level: None,
     }
 }
 

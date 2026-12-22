@@ -2,6 +2,7 @@
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
+use crate::object::ObjectLevel;
 use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
@@ -148,8 +149,19 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
-    /// refresh. False when there is no such level or the height is not a number.
+    /// The plain objects (not walls, slabs or other OPO objects) on a level.
+    #[must_use]
+    pub fn plain_on_level(&self, id: u64) -> Vec<u64> {
+        self.state
+            .objects
+            .iter()
+            .filter(|o| !matches!(o.shape, Shape::Opo(_)) && o.level.is_some_and(|l| l.id == id))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// Changes a level's height and moves the walls, slabs and plain objects on it; doors follow at
+    /// the next refresh. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
@@ -159,15 +171,16 @@ impl Document {
         };
         let rise = elevation - level.elevation;
         level.elevation = elevation;
-        let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        let mut moved = self.walls_on_level(id);
+        moved.extend(self.plain_on_level(id));
+        self.translate(&moved, [0.0, 0.0, rise]);
         true
     }
 
-    /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
-    /// its place, or else the lowest left.
+    /// Deletes a level with no walls, slabs or plain objects on it. When it was the current one, the
+    /// next lower level takes its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
-        if !self.walls_on_level(id).is_empty() {
+        if !self.walls_on_level(id).is_empty() || !self.plain_on_level(id).is_empty() {
             return false;
         }
         let levels = &mut self.state.levels;
@@ -239,6 +252,39 @@ impl Document {
                 reaches_above: was.is_some_and(|l| l.reaches_above),
             });
         });
+        true
+    }
+
+    /// Puts a plain object on a level, keeping its height: its offset is its lowest point above the
+    /// level's elevation, and its geometry does not move. `None` takes it off its level. The caller
+    /// records the change as one undo step. False when `id` is no plain object, or there is no such
+    /// level.
+    pub fn put_object_on_level(&mut self, id: u64, level: Option<u64>) -> bool {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            return false;
+        };
+        if matches!(object.shape, Shape::Opo(_)) {
+            return false;
+        }
+        let stood = match level {
+            None => None,
+            Some(level) => {
+                let Some(elevation) = self.state.levels.get(level).map(|l| l.elevation) else {
+                    return false;
+                };
+                let Some((low, _)) = object.shape.bounds() else {
+                    return false;
+                };
+                Some(ObjectLevel {
+                    id: level,
+                    offset: low[2] - elevation,
+                })
+            }
+        };
+        let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) else {
+            return false;
+        };
+        std::sync::Arc::make_mut(object).level = stood;
         true
     }
 
@@ -354,6 +400,82 @@ mod tests {
         assert_eq!(back.levels, doc.state().levels);
         let plain = serde_json::to_string(Document::default().state()).unwrap();
         assert!(!plain.contains("\"levels\""));
+    }
+
+    fn plain_box(doc: &mut Document, z: f64) -> u64 {
+        let body = curva_kernel::Body::cuboid([0.0, 0.0, z], [1000.0, 1000.0, 500.0]).unwrap();
+        doc.add_body(body)
+    }
+
+    fn object_level(doc: &Document, id: u64) -> Option<ObjectLevel> {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.level)
+    }
+
+    fn lowest(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().objects.iter().find(|o| o.id == id).unwrap();
+        object.shape.bounds().unwrap().0[2]
+    }
+
+    #[test]
+    fn a_plain_object_on_a_level_keeps_its_height_above_it() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        assert_eq!(
+            object_level(&doc, id),
+            Some(ObjectLevel {
+                id: first,
+                offset: 500.0
+            })
+        );
+        assert!(
+            (lowest(&doc, id) - 3500.0).abs() < 1e-9,
+            "the object does not move"
+        );
+        assert!(doc.put_object_on_level(id, None));
+        assert_eq!(object_level(&doc, id), None);
+        assert!(
+            !doc.put_object_on_level(99_999, Some(first)),
+            "no such object"
+        );
+    }
+
+    #[test]
+    fn raising_a_level_moves_its_plain_objects_and_undo_brings_them_back() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        let before = doc.state().clone();
+        assert!(doc.set_level_elevation(first, 3800.0));
+        doc.record_change(before);
+        assert!(
+            (lowest(&doc, id) - 4300.0).abs() < 1e-9,
+            "the object rises with its level"
+        );
+        assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+        assert!(doc.undo());
+        assert!(
+            (lowest(&doc, id) - 3500.0).abs() < 1e-9,
+            "undo puts it back"
+        );
+        assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+    }
+
+    #[test]
+    fn a_level_with_a_plain_object_on_it_is_not_deleted() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        assert!(
+            !doc.remove_level(first),
+            "refused while the object is on it"
+        );
+        assert!(doc.put_object_on_level(id, None));
+        assert!(doc.remove_level(first));
     }
 
     #[test]
