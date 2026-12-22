@@ -627,18 +627,39 @@ mod tests {
         // to the end in the same order, so the wall's outside does not change with its alignment.
         let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let tolerance = MULLION_DEPTH * MM / 2.0;
+        // Front is the frame's outer face for every alignment; the alignment says which face lies on
+        // the line, and the glass sits 36 mm inside the outer face whichever that is.
         for alignment in ["Left", "Centre", "Right"] {
-            let values = settings(alignment, 0.0, 2700.0, Bays::Module(1500.0), rows());
+            let values = glazing(
+                settings(alignment, 0.0, 2700.0, Bays::Module(1500.0), rows()),
+                "front",
+                0.0,
+            );
             let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
             let glass: Vec<&Curve> = plan
                 .iter()
                 .filter(|c| c.category == "glass")
                 .map(|c| &c.curve)
                 .collect();
-            let (lo, hi) = y_span(glass.iter().copied());
+            let (glass_at, _) = y_span(glass.iter().copied());
+            let (frame_lo, frame_hi) = y_span(
+                plan.iter()
+                    .filter(|c| c.category == "frame")
+                    .map(|c| &c.curve),
+            );
+            let on_line = match alignment {
+                "Left" => frame_lo,
+                "Right" => frame_hi,
+                _ => (frame_lo + frame_hi) / 2.0,
+            };
             assert!(
-                lo.abs() <= tolerance && hi.abs() <= tolerance,
-                "{alignment}: the glass lies at {lo}..{hi}, not on the line"
+                on_line.abs() <= tolerance,
+                "{alignment}: the frame's face on the line is at {on_line}, not 0"
+            );
+            let from_outer = glass_at - frame_lo;
+            assert!(
+                (from_outer - 36.0).abs() <= 1.0,
+                "{alignment}: front glass {from_outer} mm inside the outer face, not 36"
             );
             let mut last = f64::NEG_INFINITY;
             for curve in glass {
@@ -653,9 +674,9 @@ mod tests {
     fn the_panel_place_moves_the_glass_to_the_face_it_names() {
         let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         // Centred on the line, the frame is 150 mm deep: its faces are at -75 and 75 mm.
-        let glass_at = |place: &str| {
+        let glass_at = |alignment: &str, place: &str| {
             let values = glazing(
-                settings("Centre", 0.0, 2700.0, Bays::Module(3000.0), rows()),
+                settings(alignment, 0.0, 2700.0, Bays::Module(3000.0), rows()),
                 place,
                 0.0,
             );
@@ -667,18 +688,31 @@ mod tests {
             )
             .0
         };
-        assert!((glass_at("front") - 0.0).abs() < 1e-6);
-        assert!((glass_at("centre") - 0.0).abs() < 1e-6);
-        assert!(
-            (glass_at("inside") + 75.0).abs() < 1e-6,
-            "{}",
-            glass_at("inside")
-        );
-        assert!(
-            (glass_at("outside") - 75.0).abs() < 1e-6,
-            "{}",
-            glass_at("outside")
-        );
+        // Measured from the solids as well: the plan's glass is the centre of the glass solid for
+        // each place. The distance from the outer face is the same for every alignment.
+        for alignment in ["Left", "Centre", "Right"] {
+            let outer_face = |place: &str| {
+                let values = glazing(
+                    settings(alignment, 0.0, 2700.0, Bays::Module(3000.0), rows()),
+                    place,
+                    0.0,
+                );
+                let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+                y_span(
+                    plan.iter()
+                        .filter(|c| c.category == "frame")
+                        .map(|c| &c.curve),
+                )
+                .0
+            };
+            for (place, want) in [("front", 36.0), ("outside", 36.0), ("centre", 95.0), ("inside", 154.0)] {
+                let from_outer = glass_at(alignment, place) - outer_face(place);
+                assert!(
+                    (from_outer - want).abs() <= 1.0,
+                    "{alignment} {place}: {from_outer} mm inside the outer face, not {want}"
+                );
+            }
+        }
     }
 
     #[test]
