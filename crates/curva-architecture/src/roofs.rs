@@ -9,6 +9,7 @@
 //! `objects/roof-pitched` with `opo build`, the way the wall and slab templates are built.
 
 use crate::convert::{self, MM, Report};
+use crate::roof_overhang;
 use crate::slabs;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
@@ -239,6 +240,7 @@ fn evaluate(
     inputs.insert("holes".to_owned(), Value::Array(holes));
     let mut settings = values.clone();
     settings.remove(OBJECT_KEY);
+    settings.remove(roof_overhang::OVERHANG_KEY);
     roof.evaluate(library, &settings, &inputs, None)
         .map_err(failed)
 }
@@ -257,6 +259,9 @@ pub fn solids(
     values: &Values,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    let (moved, settings) = roof_overhang::overhung(outline, values, unit)?;
+    let outline: &[Point] = &moved;
+    let values: &Values = &settings;
     if outline.len() < 4 || (outline.len() == 4 && rectangle(outline).is_none()) {
         return Err(WallError(
             "a roof's outline is a rectangle, or an L for a hip".to_owned(),

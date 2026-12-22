@@ -108,6 +108,7 @@ impl Curva {
             self.wall_level(ui, id, opo);
         }
         self.roof_edge_row(ui, id, opo);
+        self.roof_overhang_row(ui, id, opo);
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -188,6 +189,40 @@ impl Curva {
             .filter(|m| !m.is_empty())
         {
             ui.label(message);
+        }
+    }
+
+    /// A roof's overhang in metres, remembered on the roof. Zero leaves the roof as it was. When the
+    /// roof's sides differ in slope, or its shape refuses an overhang, the reason is shown under it.
+    fn roof_overhang_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let key = curva_architecture::roof_overhang::OVERHANG_KEY;
+        let before = opo.values.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        let mut overhang = before;
+        let label = self.text.render(&Message::new("ui.roof.overhang"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut overhang)
+                    .range(0.0..=100.0)
+                    .speed(0.01)
+                    .suffix(" m"),
+            );
+        });
+        if overhang != before {
+            self.doc.edit_opo(id, |o| {
+                curva_architecture::roof_overhang::set_overhang(&mut o.values, overhang);
+            });
+        }
+        let boundary = opo.inputs.get(curva_document::opo::BOUNDARY);
+        if let (true, Some(boundary)) = (overhang > 0.0, boundary) {
+            let check = curva_architecture::roof_overhang::edge_angles(&opo.values, boundary)
+                .and_then(|angles| curva_architecture::roof_overhang::overhang_drop(&angles, 1.0));
+            if let Err(refusal) = check {
+                ui.label(self.text.render(&Message::new(refusal.key())));
+            }
         }
     }
 

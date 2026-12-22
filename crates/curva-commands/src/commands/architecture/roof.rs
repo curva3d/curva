@@ -6,6 +6,7 @@
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
 use curva_document::levels::OnLevel;
@@ -21,6 +22,7 @@ const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
 const THREE_POINT: &str = "3Point";
 const HEIGHT: &str = "Height";
+const OVERHANG: &str = "Overhang";
 const ALIGNMENT: &str = "Alignment";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
@@ -89,6 +91,7 @@ impl Recipe for Roof {
         OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE),
         OptionDef::name(STYLE, roofs::DEFAULT_STYLE),
         OptionDef::distance(HEIGHT, 0.0, false),
+        OptionDef::distance(OVERHANG, 0.0, false),
         OptionDef::name(ALIGNMENT, "Top"),
         OptionDef::distance(ELEVATION, 0.0, true),
         OptionDef::toggle(LOAD_BEARING, true),
@@ -262,6 +265,8 @@ fn settings(cx: &Context<'_>) -> Values {
         ridge: cx.typed(RIDGE).then(|| ridge_of(&cx.name(RIDGE))),
     };
     roofs::place(form, &mut values, &placement);
+    // The overhang is remembered like the other options: zero leaves the roof as it was.
+    roof_overhang::set_overhang(&mut values, cx.number(OVERHANG) * metres);
     values
 }
 

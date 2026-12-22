@@ -2,7 +2,8 @@
 //! gable of the same slope made by 0.3.0: the same volume and the same ridge height, for a ridge
 //! along x and one along y. Needs the built 0.13.1 object (`assets/roof-pitched-0.13.1`).
 
-use super::{EDGE_VERSION, OBJECT_KEY, Values, edge_slope, solids, values};
+use super::{EDGE_VERSION, OBJECT_KEY, Values, edge_slope, set_edge_slope, solids, values};
+use crate::roof_overhang;
 use curva_kernel::{Body, Point};
 use serde_json::json;
 
@@ -83,4 +84,31 @@ fn a_plain_hip_and_gable_are_the_same_on_both_versions() {
             "{form}: height {old_height} mm on 0.3.0, {new_height} mm on 0.13.1"
         );
     }
+}
+
+/// An overhang keeps the ridge where it was: the eaves reach further, so the volume grows.
+#[test]
+fn an_overhang_keeps_the_ridge_and_lengthens_the_eaves() {
+    let plain = values("hip", 30.0);
+    let mut over = plain.clone();
+    roof_overhang::set_overhang(&mut over, 0.5);
+    let (volume, height) = volume_and_height(&plain);
+    let (overhung_volume, overhung_height) = volume_and_height(&over);
+    assert!(
+        (overhung_height - height).abs() <= 1e-4 * height.max(1.0),
+        "ridge height {height} mm plain, {overhung_height} mm with the overhang"
+    );
+    assert!(
+        overhung_volume > volume,
+        "volume {volume} mm³ plain, {overhung_volume} mm³ with the overhang"
+    );
+}
+
+/// Sides at different slopes refuse an overhang, so the roof does not build.
+#[test]
+fn an_overhang_is_refused_when_two_sides_differ_in_slope() {
+    let mut settings = values("hip", 30.0);
+    set_edge_slope(&mut settings, 3, 40.0);
+    roof_overhang::set_overhang(&mut settings, 0.5);
+    assert!(solids(&OUTLINE, &[], &settings, 1.0).is_err());
 }

@@ -4,9 +4,11 @@
 //! ends move outward with the rest. Sides with different slopes are refused, since one drop could not
 //! keep both slopes.
 
+use crate::convert::MM;
 use crate::roofs::{self, Values, gable_ends};
+use crate::walls::WallError;
 use curva_kernel::Point;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Why a roof cannot take an overhang.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +170,55 @@ fn corner(prev: &Side, this: &Side) -> (f64, f64) {
     let (ox, oy) = (this.base.0 - prev.base.0, this.base.1 - prev.base.1);
     let t = (ox * d1.1 - oy * d1.0) / cross;
     (prev.base.0 + t * d0.0, prev.base.1 + t * d0.1)
+}
+
+/// The settings key of a roof's overhang, in metres. Taken out before the roof is evaluated.
+pub const OVERHANG_KEY: &str = "overhang";
+
+/// Sets a roof's overhang to `metres`; zero, or less, takes it away, so the roof is as it was.
+pub fn set_overhang(values: &mut Values, metres: f64) {
+    if metres > 0.0 {
+        values.insert(OVERHANG_KEY.to_owned(), json!(metres));
+    } else {
+        values.remove(OVERHANG_KEY);
+    }
+}
+
+/// The outline and settings a roof is built from with its overhang: the outline moved out in plan,
+/// and the base lowered by the drop, which is the one slope's `tan` times the overhang. A roof
+/// without an overhang is built as it is.
+///
+/// # Errors
+///
+/// When the roof's shape refuses the overhang, as [`OverhangRefusal`] says.
+pub(crate) fn overhung(
+    outline: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<(Vec<Point>, Values), WallError> {
+    let overhang = values
+        .get(OVERHANG_KEY)
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if overhang <= 0.0 {
+        return Ok((outline.to_vec(), values.clone()));
+    }
+    let refused = |r: OverhangRefusal| WallError(r.key().to_owned());
+    // The overhang is in metres, as the roof's lengths are; the outline is in the model's unit.
+    let model = overhang * MM / unit;
+    let angles = edge_angles(values, outline).map_err(refused)?;
+    let drop = overhang_drop(&angles, model).map_err(refused)?;
+    let moved = offset_outline(outline, model).map_err(refused)?;
+    let mut settings = values.clone();
+    let base = settings
+        .get("elevation_offset")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    settings.insert(
+        "elevation_offset".to_owned(),
+        json!(base - drop * unit / MM),
+    );
+    Ok((moved, settings))
 }
 
 #[cfg(test)]
