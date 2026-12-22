@@ -24,6 +24,10 @@ const OVERHEAD: usize = 4 + 4 + 8 + 4 + 4;
 const PIECE: usize = 120;
 /// The name every piece's key starts with.
 const KEY: &str = "curva.record.";
+/// The name every piece of a record on the document starts with.
+pub const PIECE_KEY: &str = KEY;
+/// The tag that starts a levels record's body.
+const LEVELS_TAG: &[u8] = b"levels:";
 
 /// What a record holds, once read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -249,4 +253,77 @@ mod tests {
             None
         );
     }
+}
+
+/// A record's body for an object: the points the object had when it was saved (what the matching
+/// in `record_match` compares), then the object's own data.
+#[must_use]
+pub fn shape_body(points: &[[f64; 3]], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + points.len() * 24 + data.len());
+    let count = u32::try_from(points.len()).unwrap_or(u32::MAX);
+    out.extend_from_slice(&count.to_le_bytes());
+    for p in points {
+        for v in p {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    out.extend_from_slice(data);
+    out
+}
+
+/// Reads a body made by `shape_body`: its points and its data. `None` when it is too short for
+/// the points it says it has.
+#[must_use]
+pub fn read_shape_body(body: &[u8]) -> Option<(Vec<[f64; 3]>, Vec<u8>)> {
+    let count = u32_at(body, 0) as usize;
+    let end = 4usize.checked_add(count.checked_mul(24)?)?;
+    let points = body
+        .get(4..end)?
+        .chunks(24)
+        .map(|c| {
+            std::array::from_fn(|i| {
+                c.get(i * 8..i * 8 + 8)
+                    .and_then(|b| b.try_into().ok())
+                    .map_or(0.0, f64::from_le_bytes)
+            })
+        })
+        .collect();
+    Some((points, body.get(end..)?.to_vec()))
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+
+    #[test]
+    fn a_shape_body_reads_back_its_points_and_data() {
+        let points = vec![[1.0, 2.0, 3.0], [-4.5, 0.0, 9.25]];
+        let body = shape_body(&points, b"wall type");
+        assert_eq!(
+            read_shape_body(&body),
+            Some((points, b"wall type".to_vec()))
+        );
+    }
+
+    #[test]
+    fn a_short_shape_body_is_refused() {
+        let body = shape_body(&[[1.0, 2.0, 3.0]], b"");
+        assert_eq!(read_shape_body(&body[..10]), None);
+        assert_eq!(read_shape_body(&[]), None);
+    }
+}
+
+/// The body of a levels record: the levels as JSON, after a tag that says what they are.
+#[must_use]
+pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
+    let mut out = LEVELS_TAG.to_vec();
+    out.extend(serde_json::to_vec(levels).unwrap_or_default());
+    out
+}
+
+/// The levels a body made by `levels_body` holds, or `None` for another body or damaged JSON.
+#[must_use]
+pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
+    let json = body.strip_prefix(LEVELS_TAG)?;
+    serde_json::from_slice(json).ok()
 }
