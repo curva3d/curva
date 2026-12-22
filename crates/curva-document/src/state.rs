@@ -96,6 +96,10 @@ pub struct State {
     /// list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layer_states: Vec<crate::LayerState>,
+    /// The architecture styles (sizes for the size kinds, layers for walls, slabs and roofs); files
+    /// leave out an empty list, and a file saved before styles were kept has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object_styles: Vec<crate::object_styles::ObjectStyle>,
 }
 
 impl State {
@@ -347,6 +351,7 @@ impl State {
             opo_types,
             levels,
             layer_states,
+            object_styles,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -381,6 +386,7 @@ impl State {
             && *opo_types == other.opo_types
             && *levels == other.levels
             && *layer_states == other.layer_states
+            && *object_styles == other.object_styles
     }
 }
 
@@ -468,6 +474,7 @@ impl Default for State {
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
             layer_states: Vec::new(),
+            object_styles: Vec::new(),
         }
     }
 }

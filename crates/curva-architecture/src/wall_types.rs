@@ -54,6 +54,41 @@ pub fn wall_type_values(name: &str) -> Option<Map<String, Value>> {
         .map(|t| t.values)
 }
 
+/// One layer of a wall's build-up, as OPO keeps it, from the inside of the list outwards.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallLayer {
+    /// The thickness in metres.
+    pub thickness: f64,
+    /// OPO's function for the layer, such as `structure`, `insulation` or `finish`.
+    pub function: String,
+    /// Whether OPO marks the layer as the wall's core (structural or insulating core).
+    pub core: bool,
+}
+
+/// The layers a type named `name` sets, from the inside outwards. `None` when the type is not
+/// there, or sets no layers (the default, whose layers are the built-in wall's own).
+#[must_use]
+pub fn wall_type_layers(name: &str) -> Option<Vec<WallLayer>> {
+    let values = wall_type_values(name)?;
+    let layers = values.get("layers")?.as_array()?;
+    Some(
+        layers
+            .iter()
+            .map(|layer| WallLayer {
+                thickness: layer["thickness"].as_f64().unwrap_or(0.0),
+                function: layer["function"].as_str().unwrap_or("").to_owned(),
+                core: layer["core"].as_bool().unwrap_or(false),
+            })
+            .collect(),
+    )
+}
+
+/// The total thickness of a layer list, in metres.
+#[must_use]
+pub fn total_thickness(layers: &[WallLayer]) -> f64 {
+    layers.iter().map(|l| l.thickness).sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +113,32 @@ mod tests {
         let layers = values["layers"].as_array().expect("layers");
         assert_eq!(layers.len(), 1);
         assert!((layers[0]["thickness"].as_f64().unwrap() - 0.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_default_sets_no_layers_so_none_are_reported() {
+        assert!(wall_type_layers(DEFAULT_NAME).is_none());
+        assert!(wall_type_layers("No such type").is_none());
+    }
+
+    #[test]
+    fn concrete_200_reports_one_core_layer_of_200_mm() {
+        let layers = wall_type_layers("Concrete 200").expect("layers");
+        assert_eq!(layers.len(), 1);
+        assert!(layers[0].core);
+        assert!((total_thickness(&layers) - 0.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn every_example_type_has_a_core_and_its_layers_add_up() {
+        for t in wall_types().iter().skip(1) {
+            let layers = wall_type_layers(&t.name).expect("layers");
+            assert!(
+                layers.iter().any(|l| l.core),
+                "{} has no core layer",
+                t.name
+            );
+            assert!(total_thickness(&layers) > 0.0, "{} is empty", t.name);
+        }
     }
 }
