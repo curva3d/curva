@@ -208,6 +208,93 @@ impl PlanIndex {
             .get(&source)
             .is_some_and(|points| points.iter().all(|&p| inside_point(p, low, high)))
     }
+
+    /// The pieces of lines near a point that `allowed` accepts, each once.
+    fn pieces_near(&self, at: [f64; 2], reach: f64, allowed: &dyn Fn(u64) -> bool) -> Vec<Piece> {
+        let low = [at[0] - reach, at[1] - reach];
+        let high = [at[0] + reach, at[1] + reach];
+        let mut seen = HashSet::new();
+        let mut near = Vec::new();
+        for cell in cells_in(low, high) {
+            for &index in self.cells.get(&cell).into_iter().flatten() {
+                let piece = self.pieces[index];
+                if seen.insert(index) && allowed(piece.source) {
+                    near.push(piece);
+                }
+            }
+        }
+        near
+    }
+
+    /// The snap nearest the point, within `reach` millimetres: an end (`kinds[0]`), a middle
+    /// (`kinds[1]`) or a crossing of two lines (`kinds[2]`), among the pieces `allowed` accepts. Where
+    /// two are equally near, the one found first wins, and ends are found first.
+    #[must_use]
+    pub fn snap(
+        &self,
+        at: [f64; 2],
+        reach: f64,
+        kinds: [bool; 3],
+        allowed: &dyn Fn(u64) -> bool,
+    ) -> Option<(PageSnap, [f64; 2])> {
+        let near = self.pieces_near(at, reach, allowed);
+        let mut best: Option<(f64, PageSnap, [f64; 2])> = None;
+        let mut offer = |kind: PageSnap, point: [f64; 2]| {
+            let distance = (point[0] - at[0]).hypot(point[1] - at[1]);
+            if distance <= reach && best.is_none_or(|(held, ..)| distance < held) {
+                best = Some((distance, kind, point));
+            }
+        };
+        for piece in &near {
+            if kinds[0] {
+                offer(PageSnap::End, piece.a);
+                offer(PageSnap::End, piece.b);
+            }
+            if kinds[1] {
+                let middle = [
+                    (piece.a[0] + piece.b[0]) / 2.0,
+                    (piece.a[1] + piece.b[1]) / 2.0,
+                ];
+                offer(PageSnap::Mid, middle);
+            }
+        }
+        if kinds[2] {
+            for (i, first) in near.iter().enumerate() {
+                for second in &near[i + 1..] {
+                    if let Some(point) = crossing_point(*first, *second) {
+                        offer(PageSnap::Crossing, point);
+                    }
+                }
+            }
+        }
+        best.map(|(_, kind, point)| (kind, point))
+    }
+}
+
+/// What a snap on a page is: an end of a line, the middle of one, or where two lines cross.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageSnap {
+    /// An end of a line.
+    End,
+    /// The middle of a line.
+    Mid,
+    /// Where two lines cross.
+    Crossing,
+}
+
+/// The point where two pieces cross, if they cross within both.
+fn crossing_point(first: Piece, second: Piece) -> Option<[f64; 2]> {
+    let r = [first.b[0] - first.a[0], first.b[1] - first.a[1]];
+    let s = [second.b[0] - second.a[0], second.b[1] - second.a[1]];
+    let denominator = r[0] * s[1] - r[1] * s[0];
+    if denominator.abs() < 1e-12 {
+        return None;
+    }
+    let qp = [second.a[0] - first.a[0], second.a[1] - first.a[1]];
+    let t = (qp[0] * s[1] - qp[1] * s[0]) / denominator;
+    let u = (qp[0] * r[1] - qp[1] * r[0]) / denominator;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u))
+        .then(|| [first.a[0] + r[0] * t, first.a[1] + r[1] * t])
 }
 
 /// The grid cells a box `[low, high]` covers.
@@ -390,5 +477,38 @@ mod tests {
         let (low, high) = ([0.0, 0.0], [50.0, 50.0]);
         assert!(index.in_box(low, high, false).is_empty());
         assert_eq!(index.in_box(low, high, true), vec![5]);
+    }
+
+    const ALL: [bool; 3] = [true, true, true];
+
+    #[test]
+    fn a_snap_to_an_end_takes_the_nearest_end() {
+        let index = PlanIndex::build(&[line(&[[0.0, 0.0], [100.0, 0.0]], false, Some(1))]);
+        let found = index.snap([99.0, 1.0], 3.0, ALL, &|_| true);
+        assert_eq!(found, Some((PageSnap::End, [100.0, 0.0])));
+    }
+
+    #[test]
+    fn a_snap_to_a_middle_is_the_middle_of_the_line() {
+        let index = PlanIndex::build(&[line(&[[0.0, 0.0], [100.0, 0.0]], false, Some(1))]);
+        let found = index.snap([49.0, 1.0], 3.0, [false, true, false], &|_| true);
+        assert_eq!(found, Some((PageSnap::Mid, [50.0, 0.0])));
+    }
+
+    #[test]
+    fn a_snap_to_a_crossing_is_where_two_lines_meet() {
+        let index = PlanIndex::build(&[
+            line(&[[0.0, -10.0], [0.0, 10.0]], false, Some(1)),
+            line(&[[-10.0, 0.0], [10.0, 0.0]], false, Some(2)),
+        ]);
+        let found = index.snap([1.0, 1.0], 3.0, [false, false, true], &|_| true);
+        assert_eq!(found, Some((PageSnap::Crossing, [0.0, 0.0])));
+    }
+
+    #[test]
+    fn a_snap_leaves_out_lines_the_filter_refuses_and_kinds_not_asked_for() {
+        let index = PlanIndex::build(&[line(&[[0.0, 0.0], [100.0, 0.0]], false, Some(1))]);
+        assert_eq!(index.snap([99.0, 1.0], 3.0, ALL, &|_| false), None);
+        assert_eq!(index.snap([99.0, 1.0], 3.0, [false; 3], &|_| true), None);
     }
 }
