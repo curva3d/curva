@@ -58,6 +58,7 @@ mod tests {
                 function: "structure".into(),
                 core: false,
             },
+            material: None,
         }
     }
 
