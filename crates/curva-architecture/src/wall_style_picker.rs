@@ -19,27 +19,35 @@ pub fn pick<'a>(styles: &'a Styles, name: &str) -> Option<&'a Style> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::style::{Content, Size};
+    use crate::style::{Content, Size, StyleLayer};
     use crate::wall_types::WallLayer;
 
-    fn layer(thickness: f64, core: bool) -> WallLayer {
-        WallLayer {
-            thickness,
-            function: "structure".to_owned(),
-            core,
+    fn layer(id: u32, thickness: f64, core: bool) -> StyleLayer {
+        StyleLayer {
+            id,
+            layer: WallLayer {
+                thickness,
+                function: "structure".to_owned(),
+                core,
+            },
+            material: None,
         }
     }
 
     fn styles() -> Styles {
         let mut styles = Styles::new();
         styles
-            .create(Kind::Wall, "Basic", Content::Layers(vec![layer(0.2, true)]))
+            .create(
+                Kind::Wall,
+                "Basic",
+                Content::Layers(vec![layer(1, 0.2, true)]),
+            )
             .expect("a wall style");
         styles
             .create(
                 Kind::Wall,
                 "Cavity",
-                Content::Layers(vec![layer(0.1, false), layer(0.1, true)]),
+                Content::Layers(vec![layer(1, 0.1, false), layer(2, 0.1, true)]),
             )
             .expect("a second wall style");
         styles
