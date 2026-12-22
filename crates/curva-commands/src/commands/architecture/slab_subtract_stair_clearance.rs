@@ -69,11 +69,9 @@ impl Recipe for SlabSubtractStairClearance {
             return Err(Message::new("error.stair.no_clearance"));
         }
         let mut cut = slab.clone();
-        let mut next = holes.len();
-        for mut ring in openings {
+        for (next, mut ring) in (holes.len()..).zip(openings) {
             ring.iter_mut().for_each(|p| p[2] = outline[0][2]);
             cut.inputs.insert(slabs::hole(next), ring);
-            next += 1;
         }
         Ok(Made {
             replace: vec![(slab_id, Shape::Opo(cut))],
