@@ -4,8 +4,8 @@
 //! file only draws them.
 
 use crate::*;
-use curva_document::Grouping;
 use curva_document::view_rows::ViewRow;
+use curva_document::{Grouping, PlaceError};
 
 impl Curva {
     /// The Views panel's contents: each folder's heading, then its views.
@@ -162,14 +162,71 @@ impl Curva {
     /// clear space. One undo step, taken only when it is placed.
     fn place_view_at(&mut self, layout: u64, view: u64, near: Option<[f64; 2]>) -> bool {
         let before = self.doc.state().clone();
-        let placed = self
+        let name = self
             .doc
-            .place_view_in_free_space(view, layout, near)
-            .is_ok();
-        if placed {
-            self.doc.record_change(before);
+            .view_by_id(view)
+            .map(|v| v.name.clone())
+            .unwrap_or_default();
+        let sheet = self
+            .doc
+            .layout(layout)
+            .map(|l| l.name.clone())
+            .unwrap_or_default();
+        match self.doc.place_view_in_free_space(view, layout, near) {
+            Ok(placed) => {
+                self.doc.record_change(before);
+                if placed.cropped {
+                    let line = self
+                        .text
+                        .render(&Message::with("ui.views.placed_cropped", vec![name, sheet]));
+                    self.notices.push(crate::notices::Notice::new(
+                        line,
+                        crate::notices::NoticeAction::None,
+                    ));
+                }
+                true
+            }
+            // A view sits on one sheet: offer a copy of it on this one, as spec §4 says.
+            Err(PlaceError::AlreadyPlaced(sheets)) => {
+                let on = sheets
+                    .first()
+                    .and_then(|id| self.doc.layout(*id))
+                    .map(|l| l.name.clone())
+                    .unwrap_or_default();
+                let line = self.text.render(&Message::with(
+                    "ui.views.already_on",
+                    vec![name.clone(), on, sheet.clone()],
+                ));
+                self.notices.push(crate::notices::Notice::new(
+                    line,
+                    crate::notices::NoticeAction::DuplicateOn { view: name, layout },
+                ));
+                false
+            }
+            Err(PlaceError::NoSpace) => {
+                let line = self
+                    .text
+                    .render(&Message::with("ui.views.no_space", vec![name, sheet]));
+                self.notices.push(crate::notices::Notice::new(
+                    line,
+                    crate::notices::NoticeAction::None,
+                ));
+                false
+            }
+            Err(_) => false,
         }
-        placed
+    }
+
+    /// A copy of a view, made and placed on a sheet: the offer a refused placement makes.
+    pub(crate) fn duplicate_onto_sheet(&mut self, view: &str, layout: u64) {
+        let before = self.doc.state().clone();
+        let Some(copy) = self.doc.duplicate_view(view) else {
+            return;
+        };
+        self.doc.record_change(before);
+        if let Some(id) = self.doc.saved_view(&copy).map(|saved| saved.id) {
+            self.place_view_at(layout, id, None);
+        }
     }
 
     /// A view dropped on a layout's row is placed in the sheet's first clear space.

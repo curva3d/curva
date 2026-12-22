@@ -62,6 +62,7 @@ mod detail_views_on_open;
 mod layout_views;
 mod sheet_numbers;
 mod sheet_placement;
+pub use sheet_placement::{PlaceError, Placed};
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod unsaved;

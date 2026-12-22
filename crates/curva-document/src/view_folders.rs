@@ -472,7 +472,8 @@ mod tests {
         );
         let frame = doc
             .place_view_in_free_space(view_id, layout, Some([10.0, 10.0]))
-            .expect("a view on a layout places");
+            .expect("a view on a layout places")
+            .frame;
         assert_eq!(
             doc.detail_view(frame).map(|v| v.name.as_str()),
             Some("Plan")
@@ -496,8 +497,33 @@ mod tests {
         let other = doc.saved_view("Section A").unwrap().id;
         let second = doc
             .place_view_in_free_space(other, layout, Some([10.0, 10.0]))
-            .expect("a clear space is found");
+            .expect("a clear space is found")
+            .frame;
         assert_ne!(second, frame);
+    }
+
+    #[test]
+    fn a_view_too_big_for_the_sheet_is_cropped_at_its_scale_not_rescaled() {
+        let mut doc = Document::default();
+        // 15 000 model millimetres at 1:50 is 300 paper millimetres high: taller than an A4 sheet.
+        let mut big = view("Big", None);
+        big.distance = 15_000.0;
+        big.scale = Some(0.02);
+        doc.save_view(big);
+        let view_id = doc.saved_view("Big").unwrap().id;
+        let layout = doc.add_layout_sized(
+            "A-102".to_owned(),
+            [297.0, 210.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let placed = doc
+            .place_view_in_free_space(view_id, layout, None)
+            .expect("a smaller frame fits");
+        assert!(placed.cropped, "the frame is smaller than the view");
+        let detail = doc.details_on(layout);
+        let (found, [low, high]) = &detail[0];
+        assert_eq!(found.scale, Some(0.02), "the scale is the view's own");
+        assert!(high[1] - low[1] <= 210.0, "the frame fits the sheet");
     }
 
     #[test]

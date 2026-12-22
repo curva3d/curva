@@ -11,6 +11,19 @@ const MARGIN_MM: f64 = 10.0;
 const GAP_MM: f64 = 5.0;
 /// How far apart the candidate spots are tried, in paper millimetres.
 const STEP_MM: f64 = 10.0;
+/// The shares of a view's full frame tried in turn when it does not fit: the full frame, then
+/// smaller ones at the same scale, which crop what the view shows.
+const FIT_FACTORS: [f64; 6] = [1.0, 0.75, 0.5, 0.35, 0.25, 0.1];
+
+/// A view placed on a sheet: its frame, and whether the frame is smaller than the view's full
+/// size, so the view is cropped at its own scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    /// The frame's object id.
+    pub frame: u64,
+    /// True when the frame was made smaller than the view's full size to fit the free space.
+    pub cropped: bool,
+}
 
 /// Why a view was not placed on a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,7 +100,7 @@ impl Document {
         view: u64,
         layout: u64,
         near: Option<[f64; 2]>,
-    ) -> Result<u64, PlaceError> {
+    ) -> Result<Placed, PlaceError> {
         let saved = self.view_by_id(view).cloned().ok_or(PlaceError::NoView)?;
         let sheet = self.layout(layout).ok_or(PlaceError::NoLayout)?;
         let placed = self.sheets_using_view(view);
@@ -96,26 +109,36 @@ impl Document {
         }
         let (paper, mm) = (sheet.size, sheet.unit.millimetres());
         let (width_mm, height_mm) = frame_size_mm(&saved);
-        let size = [width_mm / mm, height_mm / mm];
-        let [x, y] = near
-            .filter(|corner| self.clear_spot(layout, *corner, size, paper, mm))
-            .or_else(|| self.first_clear_spot(layout, size, paper, mm))
-            .ok_or(PlaceError::NoSpace)?;
-        let outline = curva_kernel::Curve::polyline(
-            vec![
-                [x, y, 0.0],
-                [x + size[0], y, 0.0],
-                [x + size[0], y + size[1], 0.0],
-                [x, y + size[1], 0.0],
-            ],
-            true,
-        )
-        .map_err(|_| PlaceError::NoFrame)?;
-        self.set_space(Some(layout));
-        let frame = self.add_shape(Shape::Curve(outline));
-        self.set_space(None);
-        self.place_view_on_layout(view, layout, frame)?;
-        Ok(frame)
+        // The full frame first; when no clear space holds it, a smaller frame at the same scale,
+        // so the view is cropped rather than rescaled.
+        for fit in FIT_FACTORS {
+            let size = [width_mm * fit / mm, height_mm * fit / mm];
+            let Some([x, y]) = near
+                .filter(|corner| self.clear_spot(layout, *corner, size, paper, mm))
+                .or_else(|| self.first_clear_spot(layout, size, paper, mm))
+            else {
+                continue;
+            };
+            let outline = curva_kernel::Curve::polyline(
+                vec![
+                    [x, y, 0.0],
+                    [x + size[0], y, 0.0],
+                    [x + size[0], y + size[1], 0.0],
+                    [x, y + size[1], 0.0],
+                ],
+                true,
+            )
+            .map_err(|_| PlaceError::NoFrame)?;
+            self.set_space(Some(layout));
+            let frame = self.add_shape(Shape::Curve(outline));
+            self.set_space(None);
+            self.place_view_on_layout(view, layout, frame)?;
+            return Ok(Placed {
+                frame,
+                cropped: fit < 1.0,
+            });
+        }
+        Err(PlaceError::NoSpace)
     }
 
     /// Whether a frame of `size` at `corner` lies inside the margins and clear of every detail's
