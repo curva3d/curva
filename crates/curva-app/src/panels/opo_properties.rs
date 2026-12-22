@@ -130,7 +130,8 @@ impl Curva {
             if opo.opo_type == BEAM_TYPE && BEAM_ROW_PARAMETERS.contains(&parameter.name.as_str()) {
                 continue;
             }
-            if opo.opo_type == COLUMN_TYPE && COLUMN_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            if opo.opo_type == COLUMN_TYPE
+                && COLUMN_ROW_PARAMETERS.contains(&parameter.name.as_str())
             {
                 continue;
             }

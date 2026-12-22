@@ -31,6 +31,7 @@ pub(crate) struct Frames {
     pub(crate) dimension_edit: Option<crate::dimension_edit::DimEdit>,
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
+    pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The wall height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
 }

@@ -88,6 +88,7 @@ impl Curva {
         self.paint_wall_edit(ui, pane, rect, size);
         self.paint_wall_dimensions(ui, pane, rect, size);
         self.paint_opening_dimensions(ui, pane, rect, size);
+        self.paint_size_lines(ui, pane, rect, size);
         self.paint_wall_handles(ui, pane, rect, size);
         self.paint_outline_handles(ui, pane, rect, size);
         self.paint_picked_edges(ui, pane, rect, size);
