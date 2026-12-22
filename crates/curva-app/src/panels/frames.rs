@@ -22,6 +22,7 @@ pub(crate) struct Frames {
     pub(crate) drawn_panels: Vec<(layout::PanelId, egui::Rect)>,
     /// A panel being moved by its grip.
     pub(crate) panel_drag: Option<PanelDrag>,
+    pub(crate) roof_drag: Option<crate::roof_grips::RoofDrag>,
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
