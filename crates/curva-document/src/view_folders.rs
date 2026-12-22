@@ -5,6 +5,17 @@
 
 use super::{Document, SavedView};
 
+/// Why a pan or a turn of a detail did not change its view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewChangeError {
+    /// The detail shows its own camera, not a saved view; it changes as it did before.
+    NotLinked,
+    /// The detail or the view it shows is locked.
+    Locked,
+    /// The detail's link names a view that is no longer saved.
+    MissingView,
+}
+
 /// Whether a view's folder is the one asked for; `None` is the views in no folder.
 fn same_folder(held: Option<&str>, asked: Option<&str>) -> bool {
     match (held, asked) {
@@ -215,6 +226,42 @@ impl Document {
         self.view_by_id(id)
     }
 
+    /// Changes the saved view a detail shows, as a pan or a turn of that detail does. Every other
+    /// detail showing the view follows it. Returns how many other details follow, for the notice.
+    /// Refused when the detail or the view is locked, and when the detail shows its own camera.
+    pub fn change_linked_view(
+        &mut self,
+        frame: u64,
+        change: impl FnOnce(&mut SavedView),
+    ) -> Result<usize, ViewChangeError> {
+        let id = *self
+            .state
+            .detail_views
+            .get(&frame)
+            .ok_or(ViewChangeError::NotLinked)?;
+        let detail_locked = self
+            .state
+            .layouts
+            .iter()
+            .flat_map(|l| l.details.iter())
+            .any(|d| d.frame == frame && d.locked);
+        let view = self
+            .views
+            .iter_mut()
+            .find(|v| v.id == id)
+            .ok_or(ViewChangeError::MissingView)?;
+        if detail_locked || view.locked {
+            return Err(ViewChangeError::Locked);
+        }
+        change(view);
+        Ok(self
+            .state
+            .detail_views
+            .iter()
+            .filter(|(other, held)| **held == id && **other != frame)
+            .count())
+    }
+
     /// The layouts with a detail showing this view (by its id), in their order.
     #[must_use]
     pub fn sheets_using_view(&self, id: u64) -> Vec<u64> {
@@ -373,6 +420,49 @@ mod tests {
         assert!(doc.delete_view("B"));
         doc.save_view(view("C", None));
         assert!(doc.saved_view("C").unwrap().id > b);
+    }
+
+    #[test]
+    fn a_pan_of_a_linked_detail_changes_its_view_for_all_of_them() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(sheet, detail(40));
+        doc.add_detail(sheet, detail(41));
+        doc.save_view(view("Plan", None));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.link_detail_to_view(40, Some(plan)));
+        assert!(doc.link_detail_to_view(41, Some(plan)));
+        let followers = doc.change_linked_view(40, |v| v.target = [5.0, 0.0, 0.0]);
+        assert_eq!(followers, Ok(1));
+        assert_eq!(doc.detail_view(41).unwrap().target, [5.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_locked_detail_or_a_locked_view_refuses_the_change() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(sheet, detail(40));
+        doc.save_view(view("Plan", None));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        assert_eq!(
+            doc.change_linked_view(40, |_| {}),
+            Err(ViewChangeError::NotLinked)
+        );
+        assert!(doc.link_detail_to_view(40, Some(plan)));
+        doc.change_detail(40, |d| d.locked = true);
+        assert_eq!(
+            doc.change_linked_view(40, |_| {}),
+            Err(ViewChangeError::Locked)
+        );
+        doc.change_detail(40, |d| d.locked = false);
+        let mut locked = doc.saved_view("Plan").unwrap().clone();
+        locked.locked = true;
+        doc.save_view(locked);
+        assert_eq!(
+            doc.change_linked_view(40, |_| {}),
+            Err(ViewChangeError::Locked)
+        );
+        assert_eq!(doc.saved_view("Plan").unwrap().target, [0.0, 0.0, 0.0]);
     }
 
     #[test]
