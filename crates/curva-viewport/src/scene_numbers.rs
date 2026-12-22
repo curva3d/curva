@@ -71,6 +71,12 @@ impl SceneNumbers {
     pub fn rows(&self) -> &[u64] {
         &self.rows
     }
+
+    /// Each live object's number, as the drawing code looks them up.
+    #[must_use]
+    pub fn as_map(&self) -> HashMap<u64, u32> {
+        self.by_id.clone()
+    }
 }
 
 #[cfg(test)]
