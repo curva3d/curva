@@ -32,6 +32,8 @@ impl Recipe for Wirecut {
         };
         let normal = up(cx);
         let mut made = Made::default();
+        // Objects the curve does not divide: left as they are, and said so.
+        let mut unchanged = 0;
         for (id, body) in bodies_of(cx.doc, objects(cx, 1)) {
             let (low, high) = body.bounds().map_err(|e| failed(&e))?;
             let reach = gap(low, high).max(1.0) * 2.0;
@@ -44,6 +46,7 @@ impl Recipe for Wirecut {
             )
             .map_err(|e| failed(&e))?;
             let Some((behind, front)) = body.split_by(&sheet).map_err(|e| failed(&e))? else {
+                unchanged += 1;
                 continue;
             };
             if !cx.toggle("KeepAll") {
@@ -57,10 +60,14 @@ impl Recipe for Wirecut {
                 history: None,
             });
         }
-        made.message = Some(Message::with(
-            "done.wirecut",
-            vec![made.replace.len().to_string()],
-        ));
+        made.message = Some(if unchanged > 0 && made.replace.is_empty() {
+            Message::with("missed.wirecut", vec![unchanged.to_string()])
+        } else {
+            Message::with(
+                "done.wirecut",
+                vec![made.replace.len().to_string()],
+            )
+        });
         Ok(made)
     }
 }
@@ -92,6 +99,27 @@ mod tests {
         assert!((kept[0].volume().unwrap() - 500.0).abs() < 1e-6);
         let (_, high) = kept[0].bounds().unwrap();
         assert!((high[1] - 20.0 / 3.0).abs() < 1e-3, "{high:?}");
+    }
+
+    #[test]
+    fn a_curve_that_misses_the_solid_leaves_it_whole() {
+        let mut doc = Document::default();
+        let cube = doc.add_body(Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap());
+        // the curve is well above the box, so the sheet it pulls through cannot reach it
+        let cutter = doc.add(Curve::line([-1.0, 3.0, 30.0], [11.0, 7.0, 30.0]).unwrap());
+        let mut processor = crate::Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "wirecut");
+        doc.select(&[cube]);
+        processor.submit(&mut doc, "");
+        let kept: Vec<&Body> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.shape.body())
+            .collect();
+        assert_eq!(kept.len(), 1, "the solid was lost");
+        assert!((kept[0].volume().unwrap() - 1000.0).abs() < 1e-6);
     }
 
     #[test]

@@ -976,6 +976,7 @@ done.mergeallfaces = Merged {0} faces.
 prompt.wirecut.curve = Select the cutting curve
 prompt.wirecut.objects = Select solids to cut, then press Enter
 done.wirecut = Cut {0} solids.
+missed.wirecut = The curve doesn't go all the way through {0} of the solids; they're unchanged.
 prompt.distribute.objects = Select at least three objects, then press Enter
 done.distribute = Spaced {0} objects evenly.
 prompt.selcolor.object = Select an object with the colour to select
