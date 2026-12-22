@@ -105,7 +105,7 @@ impl Curva {
         } else {
             // A row is dragged onto a sheet, and a click shows its view.
             let line = self.view_line(row);
-            let id = ui.id().with(("view row", row.name.clone()));
+            let id = ui.scope_id().with(("view row", row.name.clone()));
             let placed = !row.placed_on.is_empty();
             ui.dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
                 ui_kit::list_row(ui, false, false, |ui| {
