@@ -32,13 +32,6 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
         }
         "slab" => slab(pen),
-        "slabthreepoints" => {
-            // A triangular slab in plan, its three corners marked.
-            pen.path(&[(2.0, 20.0), (20.0, 20.0), (11.0, 2.0)], true);
-            pen.dot(2.0, 20.0);
-            pen.dot(20.0, 20.0);
-            pen.dot(11.0, 2.0);
-        }
         "slabrectangle" => {
             // A slab in plan: its outline, its two opposite corners marked.
             pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);

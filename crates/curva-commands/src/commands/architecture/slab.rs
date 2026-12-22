@@ -178,56 +178,6 @@ impl Recipe for SlabRectangle {
     }
 }
 
-/// `SlabThreePoints`: three corners, clicked at once, make a triangular slab on the current level,
-/// with the same `Offset` and `Reference` as `Slab`.
-#[derive(Default)]
-pub struct SlabThreePoints;
-
-impl Recipe for SlabThreePoints {
-    const NAME: &'static str = "slabthreepoints";
-    const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::signed_distance(OFFSET, 0.0),
-        OptionDef::name(REFERENCE, "Top"),
-    ];
-
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
-    }
-
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered: &[&'static str] = &[OFFSET, REFERENCE];
-        vec![
-            StepDef::point("prompt.slabthreepoints.first").offering(offered),
-            StepDef::point("prompt.slabthreepoints.second").offering(offered),
-            StepDef::point("prompt.slabthreepoints.third").offering(offered),
-        ]
-    }
-
-    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (Some(a), Some(b), Some(c)) = (
-            cx.values.first().and_then(Value::point),
-            cx.values.get(1).and_then(Value::point),
-            cx.values.get(2).and_then(Value::point),
-        ) else {
-            return Ok(Made::default());
-        };
-        // Three points on one line enclose no area, so no slab.
-        let twice_area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-        if twice_area.abs() <= f64::EPSILON {
-            return Ok(Made::default());
-        }
-        let z = a[2];
-        let outline = vec![[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]];
-        made(
-            cx,
-            vec![Floor {
-                outline,
-                holes: Vec::new(),
-            }],
-        )
-    }
-}
-
 /// The corners of the rectangle with opposite corners `a` and `b` in plan, at `a`'s height, not
 /// repeating the first; `None` when it has no area.
 fn rectangle(a: Point, b: Point) -> Option<Vec<Point>> {
@@ -419,23 +369,6 @@ mod tests {
         assert!(boundary.contains(&[0.0, 0.0, 0.0]));
         assert!(boundary.contains(&[6000.0, 4000.0, 0.0]));
         assert!(slabs[0].built.is_some());
-    }
-
-    #[test]
-    fn three_corners_make_a_triangular_slab() {
-        let mut doc = Document::default();
-        run(&mut doc, &["slabthreepoints", "0,0", "6000,0", "3000,4000"]);
-        let slabs = slabs(&doc);
-        assert_eq!(slabs.len(), 1);
-        assert_eq!(slabs[0].inputs["boundary"].len(), 3);
-        assert!(slabs[0].built.is_some());
-    }
-
-    #[test]
-    fn three_points_on_one_line_make_no_slab() {
-        let mut doc = Document::default();
-        run(&mut doc, &["slabthreepoints", "0,0", "3000,0", "6000,0"]);
-        assert!(slabs(&doc).is_empty());
     }
 
     #[test]
