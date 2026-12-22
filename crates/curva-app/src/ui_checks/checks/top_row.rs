@@ -233,7 +233,12 @@ fn press_f1(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String
 
 fn described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since < 0.15, format!("one showed {since:.2} s ago"))
+    // One shown in the last frame counts, however long that frame took.
+    let frame = f64::from(ui.input(|input| input.unstable_dt));
+    verdict(
+        f64::from(since) < frame.max(0.15) + 0.05,
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn not_described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {

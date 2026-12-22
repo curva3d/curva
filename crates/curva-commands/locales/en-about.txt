@@ -485,6 +485,7 @@ about.ui.piece.views = The saved views of this model
 about.ui.piece.annotationstyles = How text and dimensions look
 about.ui.piece.print = Put sheets on paper or in a PDF
 about.ui.piece.notes = Notes kept with the file
+about.ui.piece.objectstyles = The build-ups and sizes that objects share
 about.ui.piece.styles = Change how a view style looks
 about.ui.piece.levels = The floors of the building and their heights
 about.ui.open_views.add = A view, four views or a layout, in a tab of its own

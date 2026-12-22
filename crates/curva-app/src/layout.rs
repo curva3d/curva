@@ -59,6 +59,8 @@ pub enum Piece {
     Notes,
     /// The view styles (`Styles`).
     Styles,
+    /// The styles of walls, slabs, columns, beams, doors and windows.
+    ObjectStyles,
     /// The building's levels (`Levels`).
     Levels,
     /// The current level, where the pointer is and the current layer.

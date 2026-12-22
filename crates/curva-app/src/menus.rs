@@ -23,6 +23,7 @@ const SHOWN_PIECES: &[layout::Piece] = &[
     layout::Piece::Properties,
     layout::Piece::Command,
     layout::Piece::Agent,
+    layout::Piece::ObjectStyles,
     layout::Piece::Styles,
 ];
 

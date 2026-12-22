@@ -40,6 +40,18 @@ impl From<Error> for PanelError {
     }
 }
 
+impl std::fmt::Display for PanelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BuiltIn(name) => write!(f, "{name} keeps its name and can't be deleted"),
+            Self::InUse { name, users } => write!(f, "{name} is used by {users}"),
+            Self::Styles(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for PanelError {}
+
 /// The styles of `kind`, in the order they were made, with how many objects use each. `users`
 /// gives the number of objects that use a style, by its name.
 pub fn list(styles: &Styles, kind: Kind, users: impl Fn(&str) -> usize) -> Vec<Row> {

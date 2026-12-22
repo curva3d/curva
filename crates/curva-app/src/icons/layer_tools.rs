@@ -30,6 +30,10 @@ fn object(pen: &Pen<'_>, x: f32, y: f32) {
 /// Draws the icon `key` if it is one of the Layers toolbar's; returns whether it was.
 pub(super) fn layer_tools(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "list.add" => {
+            pen.line_in(f(0.5, 0.1), f(0.5, 0.9), pen.stroke());
+            pen.line_in(f(0.1, 0.5), f(0.9, 0.5), pen.stroke());
+        }
         "layer.new" => {
             sheet(pen, 0.0, 0.15, 0.7, 0.75);
             plus(pen, 0.78, 0.78);

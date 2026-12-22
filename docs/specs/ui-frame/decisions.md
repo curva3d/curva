@@ -70,6 +70,10 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 7e | Deleting is an item in the menu | A layout, or a view that is on one, asks first and names what is on it. Keep is the main answer | The approved layouts spec asks once |
 | 7e | The plus makes a layout or a folder | It also makes one from a template and pastes a copied one; a template says so in its row and has no number | From the layouts work; a template is not a sheet of the set |
 | 7e | A view's drawing larger than its sheet | It takes the next smaller usual scale that fits, and says so | Nothing is cropped without a word |
+| 7d | "Edit style" beside the style's name | The Style row in Properties opens the Styles panel by a click anywhere on it | One row, as every other; choosing another style there is the next step of the styles work |
+| 7d | "4 walls follow this" at the foot | "4 used", as in the list | Walls and slabs take over a change of their style only once that part of the styles work is in |
+| 7d | The model takes a new thickness over 250 ms | It takes it at once | Rebuilding walls at every step of a movement is too slow in a large model |
+| 7d | Two panels both called Styles | The one for display styles is now "View styles" | Both can be open at once |
 | 8 | A small tab hanging from the edge opens a side that is folded away | No tab: the arrow in its icons, or the icon of a panel | One way to do it, and nothing over the 3D view |
 | 8 | Opening a panel while everything is hidden with F12 | The other panels come back with it | Otherwise the panel asked for would stand alone, with no sign of the rest |
 | 8 | Focus view hides all but the model | The dividers between views stay, without the views' names, and the pointer keeps its signs while a command runs | Views can still be resized, and a command still shows what it waits for |

@@ -13,6 +13,7 @@ pub(crate) mod list;
 pub(crate) mod measure;
 pub(crate) mod mesh;
 pub(crate) mod notes;
+pub(crate) mod object_styles;
 pub(crate) mod opo_properties;
 pub(crate) mod print;
 pub(crate) mod print_preview;

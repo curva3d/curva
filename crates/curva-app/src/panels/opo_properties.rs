@@ -79,7 +79,7 @@ fn describes(group: &str) -> bool {
 }
 
 /// A name of OPO's as words: `concrete_block` is "Concrete block".
-fn plain(name: &str) -> String {
+pub(super) fn plain(name: &str) -> String {
     let words = name.replace('_', " ");
     let mut letters = words.chars();
     match letters.next() {

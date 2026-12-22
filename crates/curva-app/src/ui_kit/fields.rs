@@ -3,7 +3,8 @@
 //! buttons at the foot.
 
 use super::{
-    CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, FIELD, FIELD_NAME, ITEM_GAP, ROW, ROW_COLOUR, colours,
+    CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, FIELD, FIELD_NAME, ITEM_GAP, LINE, ROW, ROW_COLOUR,
+    ROW_GAP, colours,
 };
 use eframe::egui;
 
@@ -217,9 +218,19 @@ pub(crate) fn value_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_>
 /// A value to type over: what is typed waits until Enter or a click elsewhere, and is returned
 /// once then, if it is another than `shown`. Escape leaves it as it was.
 pub(crate) fn typed_value(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Option<String> {
+    typed(ui, key, shown, egui::Align2::RIGHT_CENTER)
+}
+
+/// As [`typed_value`], from the left, as a name stands.
+pub(crate) fn typed_name(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Option<String> {
+    typed(ui, key, shown, egui::Align2::LEFT_CENTER)
+}
+
+fn typed(ui: &mut egui::Ui, key: egui::Id, shown: &str, align: egui::Align2) -> Option<String> {
     let held = ui.data(|data| data.get_temp::<String>(key));
     let mut text = held.unwrap_or_else(|| shown.to_owned());
-    let mut shows = value_field(&mut text).id(key.with("field")).show(ui);
+    let field = value_field(&mut text).align(align);
+    let mut shows = field.id(key.with("field")).show(ui);
     choose_all_once(ui, key, &mut shows);
     let response = shows.response.response;
     // Asked of the memory: `has_focus` is false while another window is in front, and what was typed
@@ -254,6 +265,37 @@ fn choose_all_once(ui: &egui::Ui, key: egui::Id, field: &mut egui::text_edit::Te
         field.state.cursor.set_char_range(Some(all));
         field.state.clone().store(ui.ctx(), id);
     }
+}
+
+/// A [`panel_title`] whose words are typed over: returns what was typed once done.
+pub(crate) fn titled_field(
+    ui: &mut egui::Ui,
+    key: egui::Id,
+    title: &str,
+    note: &str,
+) -> Option<String> {
+    let rect = whole_row(ui, ROW, egui::Sense::hover()).0;
+    let noted = value_text(ui, rect, note, colours::quiet()) + ITEM_GAP;
+    let room = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x + CONTROL_PAD, rect.min.y),
+        egui::pos2(rect.max.x - CONTROL_PAD - noted, rect.max.y),
+    );
+    let from_left = egui::Layout::left_to_right(egui::Align::Center);
+    let place = egui::UiBuilder::new().max_rect(room).layout(from_left);
+    let mut inside = ui.new_child(place.id_salt(key));
+    bare_controls(&mut inside);
+    let body = egui::TextStyle::Body;
+    let styles = &mut inside.style_mut().text_styles;
+    styles.insert(body, super::title_bold());
+    crate::ui_checks::note_spot(ui.ctx(), ("title", title), rect);
+    typed_name(&mut inside, key, title)
+}
+
+/// A faint line across, between two parts of a panel.
+pub(crate) fn rule(ui: &mut egui::Ui) {
+    let rect = whole_row(ui, ROW_GAP, egui::Sense::hover()).0;
+    let line = egui::Stroke::new(LINE, colours::edge());
+    ui.painter().hline(rect.x_range(), rect.center().y, line);
 }
 
 /// A row across the panel, `height` tall.

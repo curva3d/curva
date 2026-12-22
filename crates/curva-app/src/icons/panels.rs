@@ -256,6 +256,15 @@ pub(crate) fn levels(ink: &Ink<'_>) {
     }
 }
 
+/// A build-up: layers side by side, the middle one thick.
+pub(crate) fn object_styles(ink: &Ink<'_>) {
+    for x in [3.0, 6.0, 13.0, 17.0] {
+        ink.line((x, 4.0), (x, 16.0));
+    }
+    ink.line((3.0, 4.0), (17.0, 4.0));
+    ink.line((3.0, 16.0), (17.0, 16.0));
+}
+
 /// Three swatches.
 pub(crate) fn styles(ink: &Ink<'_>) {
     ink.dot((6.0, 7.0), 4.0);

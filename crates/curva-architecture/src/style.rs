@@ -345,6 +345,15 @@ impl Styles {
     }
 
     /// The sizes of style `name`, mutable. Refused for a style that holds layers.
+    /// The sizes of style `name`, or `None` when it does not exist or holds layers.
+    #[must_use]
+    pub fn sizes(&self, kind: Kind, name: &str) -> Option<&[Size]> {
+        match &self.get(kind, name)?.content {
+            Content::Sizes(sizes) => Some(sizes),
+            Content::Layers(_) => None,
+        }
+    }
+
     fn sizes_mut(&mut self, kind: Kind, name: &str) -> Result<&mut Vec<Size>, Error> {
         let at = self.index(kind, name)?;
         match &mut self.styles[at].content {

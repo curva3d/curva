@@ -2,7 +2,7 @@
 //! where a dragged row would land, column dividers, a tree's arrows and drag grips, and plain
 //! fields and ticks for cells.
 
-use super::{ROW, TIGHT_GAP, colours};
+use super::{CONTROL_PAD, ITEM_GAP, ROW, TIGHT_GAP, colours};
 use eframe::egui;
 
 /// The wash behind the chosen row at `rect`.
@@ -106,6 +106,66 @@ pub(crate) fn list_row(
         add(ui);
     });
     response
+}
+
+/// The cells of a [`list_row`]: the first takes what the others, each as wide as `widths` says,
+/// leave. Each is drawn by `cell`, by its number, from its left.
+pub(crate) fn row_cells(
+    ui: &mut egui::Ui,
+    widths: &[f32],
+    mut cell: impl FnMut(&mut egui::Ui, usize),
+) {
+    let whole = ui.available_rect_before_wrap();
+    let whole = whole.shrink2(egui::vec2(CONTROL_PAD, 0.0));
+    let taken: f32 = widths.iter().map(|width| width + ITEM_GAP).sum();
+    let mut left = whole.min.x;
+    let first = (whole.width() - taken).max(0.0);
+    for (at, width) in std::iter::once(&first).chain(widths).enumerate() {
+        let place = egui::Rect::from_x_y_ranges(left..=left + width, whole.y_range());
+        let from_left = egui::Layout::left_to_right(egui::Align::Center);
+        let look = egui::UiBuilder::new().max_rect(place).layout(from_left);
+        let mut inside = ui.new_child(look.id_salt(at));
+        super::bare_controls(&mut inside);
+        inside.spacing_mut().item_spacing.x = 0.0;
+        cell(&mut inside, at);
+        left += width + ITEM_GAP;
+    }
+}
+
+/// The quiet heads over the cells of [`row_cells`]: the first from the left, a head as wide as a
+/// number's cell against its right.
+pub(crate) fn cell_heads(ui: &mut egui::Ui, widths: &[f32], heads: &[String]) {
+    let size = egui::vec2(ui.available_width(), ROW);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let inside = egui::UiBuilder::new()
+        .max_rect(rect)
+        .layout(egui::Layout::left_to_right(egui::Align::Center));
+    ui.scope_builder(inside, |ui| {
+        ui.set_min_height(rect.height());
+        row_cells(ui, widths, |ui, at| {
+            let Some(head) = heads.get(at) else {
+                return;
+            };
+            let words = super::caption(head.as_str());
+            if at + 1 == heads.len() || widths.first() == widths.get(1) && at > 0 {
+                cell_end(ui, |ui| row_words(ui, words));
+            } else {
+                row_words(ui, words);
+            }
+        });
+    });
+}
+
+/// What [`row_cells`] shows against the right edge of its cell, as numbers stand.
+pub(crate) fn cell_end<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let inwards = egui::Layout::right_to_left(egui::Align::Center);
+    ui.with_layout(inwards, add).inner
+}
+
+/// Whether a click landed anywhere on `row`, also on a control in it.
+pub(crate) fn row_pressed(ui: &egui::Ui, row: &egui::Response) -> bool {
+    let clicked = ui.input(|input| input.pointer.primary_clicked());
+    row.clicked() || clicked && ui.rect_contains_pointer(row.rect)
 }
 
 /// Words in a [`list_row`], cut short where they do not fit.

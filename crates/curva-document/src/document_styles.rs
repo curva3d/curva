@@ -63,6 +63,16 @@ impl Document {
         name
     }
 
+    /// Takes the stored style of `kind` named `name` away. Returns false when there is no such
+    /// style. The caller sees to it that nothing uses it, and records the change with
+    /// [`Self::record_change`].
+    pub fn remove_object_style(&mut self, kind: &str, name: &str) -> bool {
+        let before = self.state.object_styles.len();
+        let styles = &mut self.state.object_styles;
+        styles.retain(|style| style.kind != kind || style.name != name);
+        styles.len() != before
+    }
+
     /// Changes the stored style of `kind` named `name` in place. Only that record is touched: the
     /// other styles, and any field of this one that this version does not know, stay as they are.
     /// Returns false when there is no such style. The caller records the change with

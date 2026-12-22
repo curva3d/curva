@@ -6,8 +6,8 @@ use crate::Curva;
 use crate::icons::panels::{self as icons, PanelIcon};
 use crate::layout::Piece;
 use crate::ui_kit::{
-    self, DISPLAY_HEIGHT, DISPLAY_WIDTH, FLOATING_STANDARD, PRINT_SIZE, SETTINGS_SIZE, SIDE_WIDTH,
-    STYLES_WIDTH, Scroll,
+    self, DISPLAY_HEIGHT, DISPLAY_WIDTH, FLOATING_STANDARD, OBJECT_STYLES_WIDTH, PRINT_SIZE,
+    SETTINGS_SIZE, SIDE_WIDTH, STYLES_WIDTH, Scroll,
 };
 use eframe::egui;
 
@@ -194,6 +194,14 @@ pub(crate) const PANELS: &[Panel] = &[
         start: Start::Called(Opening::Column(STYLES_WIDTH)),
         scroll: None,
         draw: |app, ui| app.style_panel(ui),
+    },
+    Panel {
+        piece: Piece::ObjectStyles,
+        name: "ui.piece.objectstyles",
+        icon: icons::object_styles,
+        start: Start::Called(Opening::Column(OBJECT_STYLES_WIDTH)),
+        scroll: None,
+        draw: |app, ui| app.object_styles_panel(ui),
     },
     Panel {
         piece: Piece::Levels,

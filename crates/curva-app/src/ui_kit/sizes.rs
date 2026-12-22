@@ -365,3 +365,14 @@ pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
 pub(crate) const SNAP_MARKER_SIZE: f32 = 10.0;
 /// How far the pointer moves between the points Sketch takes while drawing.
 pub(crate) const SKETCH_STEP: f32 = 4.0;
+
+/// The height of a build-up's section in Styles, and how far apart the lines of its hatches are.
+pub(crate) const BUILD_UP: f32 = 64.0;
+pub(crate) const HATCH_STEP: f32 = 10.0;
+/// The Styles panel's width, and the room its layers' function, core and thickness take.
+pub(crate) const OBJECT_STYLES_WIDTH: f32 = 330.0;
+pub(crate) const STYLE_COLUMNS: [f32; 3] = [84.0, 34.0, 52.0];
+/// The room in its list for a style's thickness and its use, and for a size's width, height and
+/// use.
+pub(crate) const STYLE_LIST: [f32; 2] = [64.0, 64.0];
+pub(crate) const STYLE_SIZES: [f32; 3] = [58.0, 58.0, 40.0];

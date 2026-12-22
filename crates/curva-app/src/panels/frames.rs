@@ -25,6 +25,8 @@ pub(crate) struct Frames {
     /// The Layouts panel's own state.
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
     pub(crate) views_ui: super::views::ViewsUi,
+    /// The Styles panel's own state.
+    pub(crate) styles_ui: super::object_styles::StylesUi,
     /// Where each panel was last drawn, for hovering over a hidden one.
     pub(crate) drawn_panels: Vec<(layout::PanelId, egui::Rect)>,
     /// A panel being moved by its grip.

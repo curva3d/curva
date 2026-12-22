@@ -29,6 +29,7 @@
 use eframe::egui;
 
 mod bar;
+mod build_up;
 pub(crate) mod colours;
 mod command;
 mod command_line;
@@ -57,6 +58,7 @@ mod view_tabs;
 mod wide_table;
 
 pub(crate) use bar::*;
+pub(crate) use build_up::*;
 pub(crate) use command::*;
 pub(crate) use command_line::*;
 pub(crate) use containers::*;
@@ -125,6 +127,18 @@ pub(crate) fn apply(style: &mut egui::Style) {
 pub(crate) fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals(crate::theme::visuals(crate::theme::current()));
     ctx.all_styles_mut(apply);
+}
+
+/// Runs `add` with `gap` between rows, the kit's gap again after.
+pub(crate) fn with_row_gap<R>(
+    ui: &mut egui::Ui,
+    gap: f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let before = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, gap);
+    let out = add(ui);
+    ui.spacing_mut().item_spacing.y = before;
+    out
 }
 
 /// Runs `add` with `gap` between things side by side, the kit's gap again after.

@@ -25,6 +25,7 @@ mod layers;
 mod layouts;
 mod levels;
 mod memory;
+mod object_styles;
 mod open_views;
 mod panels;
 mod previews;
@@ -81,6 +82,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "layers" => layers::layers(),
         "properties" => properties::properties(),
         "memory" => memory::memory(),
+        "object-styles" => object_styles::object_styles(),
         "side-by-side" => side_by_side::side_by_side(),
         "command-line" => command_line::command_line(),
         "top-row" => top_row(),

@@ -266,6 +266,32 @@ pub(crate) fn setting_switch(
     setting(ui, name, note, |ui| switch(ui, on, name).changed())
 }
 
+/// The box of a tick, filled with the tick in it when `on`.
+fn tick_shape(painter: &egui::Painter, mark: egui::Rect, on: bool) {
+    let round = super::round_ends(SWITCH_KNOB) / 2;
+    if on {
+        painter.rect_filled(mark, round, colours::on());
+        let stroke = egui::Stroke::new(super::MARK, colours::on_text());
+        super::tick_mark(painter, mark.center(), stroke);
+    } else {
+        let line = colours::mark(LINE, false);
+        painter.rect_stroke(mark, round, line, egui::StrokeKind::Inside);
+    }
+}
+
+/// A bare tick in a table's cell, called `name` for screen readers. Returns whether it changed.
+pub(crate) fn tick_cell(ui: &mut egui::Ui, on: &mut bool, name: &str) -> bool {
+    let size = egui::Vec2::splat(SWITCH_KNOB);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *on = !*on;
+    }
+    tick_shape(ui.painter(), rect, *on);
+    let shown = *on;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, shown, name));
+    response.clicked()
+}
+
 /// A whole row to tick, as each sheet to print: a tick when it is on, then its name.
 pub(crate) fn tick_row(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Response {
     let size = egui::vec2(ui.available_width(), SETTING_ROW);
@@ -282,16 +308,7 @@ pub(crate) fn tick_row(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Re
         egui::pos2(left, rect.center().y - SWITCH_KNOB / 2.0),
         egui::Vec2::splat(SWITCH_KNOB),
     );
-    let round = super::round_ends(SWITCH_KNOB) / 2;
-    if *on {
-        ui.painter().rect_filled(mark, round, colours::on());
-        let stroke = egui::Stroke::new(super::MARK, colours::on_text());
-        super::tick_mark(ui.painter(), mark.center(), stroke);
-    } else {
-        let line = colours::mark(LINE, false);
-        ui.painter()
-            .rect_stroke(mark, round, line, egui::StrokeKind::Inside);
-    }
+    tick_shape(ui.painter(), mark, *on);
     let mut words = egui::text::LayoutJob::simple_singleline(
         name.to_owned(),
         super::title_font(),

@@ -80,6 +80,11 @@ impl Curva {
                     let kind = opo.opo_type.clone();
                     self.fact(ui, "ui.properties.opo", &kind);
                 }
+                let kind = curva_architecture::style_edit::kind_of_type(&opo.opo_type);
+                let style = opo.style.as_ref().map(|style| style.name.clone());
+                if let Some((kind, name)) = kind.zip(style) {
+                    self.style_row(ui, kind, &name);
+                }
                 self.opo_properties(ui, &[only], Part::Shapes);
             }
             Shape::Instance(instance) => {
@@ -96,6 +101,16 @@ impl Curva {
                 }
             }
             Shape::Body(_) => self.body_properties(ui, only),
+        }
+    }
+
+    /// The style the object follows: a click opens it in the Styles panel.
+    fn style_row(&mut self, ui: &mut egui::Ui, kind: curva_architecture::style::Kind, name: &str) {
+        let words = self.text.render(&Message::new("ui.styles.style"));
+        let row = ui_kit::asking_row(ui, &words, name);
+        let about = self.text.render(&Message::new("ui.styles.edit"));
+        if ui_kit::described(row, || about.into()).clicked() {
+            self.edit_style(kind, name);
         }
     }
 
