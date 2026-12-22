@@ -11,7 +11,8 @@ use crate::walls::{Detail, WallError, cached, failed, put_in_place};
 use curva_document::Shape;
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
-use curva_kernel::{Body, Point};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
+use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -291,15 +292,7 @@ pub fn solids(
 ) -> Result<Vec<Body>, WallError> {
     let evaluated = evaluate(opo_type, path, values, unit)?;
     let (origin, angle) = frame_of(opo_type, path, values, unit)?;
-    let (sin, cos) = angle.sin_cos();
-    // OPO's solids come in millimetres, in the stair's frame. Points are rows here.
-    let k = 1.0 / unit;
-    let to_model = [
-        [cos * k, sin * k, 0.0, 0.0],
-        [-sin * k, cos * k, 0.0, 0.0],
-        [0.0, 0.0, k, 0.0],
-        [origin[0], origin[1], origin[2], 1.0],
-    ];
+    let to_model = model_map(origin, angle, unit);
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
@@ -308,6 +301,78 @@ pub fn solids(
         }
     }
     Ok(solids)
+}
+
+/// The map from OPO's stair frame, in millimetres, to the model's frame, in its unit. Rows are the
+/// images of x, y and z, then the move, as for [`Body::transformed`].
+fn model_map(origin: Point, angle: f64, unit: f64) -> [[f64; 4]; 4] {
+    let (sin, cos) = angle.sin_cos();
+    let k = 1.0 / unit;
+    [
+        [cos * k, sin * k, 0.0, 0.0],
+        [-sin * k, cos * k, 0.0, 0.0],
+        [0.0, 0.0, k, 0.0],
+        [origin[0], origin[1], origin[2], 1.0],
+    ]
+}
+
+/// A point under a map from [`model_map`]: a row times the map.
+fn apply_map(map: [[f64; 4]; 4], p: Point) -> Point {
+    let mut out = [0.0; 3];
+    for (j, value) in out.iter_mut().enumerate() {
+        *value = p[0] * map[0][j] + p[1] * map[1][j] + p[2] * map[2][j] + map[3][j];
+    }
+    out
+}
+
+/// What a plan symbol of OPO's is, from its class. The dashed overhead treads are `hidden`.
+fn role_of(class: Option<&str>) -> PlanRole {
+    match class {
+        Some("cut") => PlanRole::Cut,
+        Some("hidden") => PlanRole::Hidden,
+        Some("projected") => PlanRole::Projected,
+        _ => PlanRole::Symbol,
+    }
+}
+
+/// The plan of a stair in the model's frame: OPO's own plan symbols at medium detail (the cut
+/// treads, the break line, the walkline with its arrow), as the object gives them. Text the object
+/// draws (the arrow's UP or DN) is not in OPO's plan symbols yet, so it is not here.
+pub fn plan_curves(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    let evaluated = evaluate(opo_type, path, values, unit)?;
+    let (origin, angle) = frame_of(opo_type, path, values, unit)?;
+    let to_model = model_map(origin, angle, unit);
+    let mut plan = Vec::new();
+    for item in evaluated
+        .plan_symbols(Detail::Medium.lod())
+        .map_err(failed)?
+    {
+        let role = role_of(item.class.as_deref());
+        let category = item.role.clone().unwrap_or_else(|| "symbol".to_owned());
+        for nurbs in &item.curves {
+            let curve = convert::curve(nurbs).map_err(failed)?;
+            let points: Vec<Point> = curve
+                .sample()
+                .map_err(failed)?
+                .into_iter()
+                .map(|p| apply_map(to_model, p))
+                .collect();
+            let curve = Curve::polyline(points, false).map_err(failed)?;
+            plan.push(PlanCurve {
+                curve,
+                role,
+                category: category.clone(),
+                level: Level::Medium,
+                hatch: None,
+            });
+        }
+    }
+    Ok(plan)
 }
 
 /// Rebuilds each stair of `ids`, adding its copy to `out`, or its id and the reason to `failed`.
@@ -345,7 +410,10 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(PlanData {
+            curves: plan_curves(&object.opo_type, path, &object.values, unit)?,
+            ..PlanData::default()
+        }),
     })
 }
 

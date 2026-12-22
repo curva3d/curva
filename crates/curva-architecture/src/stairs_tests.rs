@@ -119,3 +119,21 @@ fn a_stair_object_in_a_document_is_built() {
     doc.refresh_history();
     assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
 }
+
+#[test]
+fn a_straight_stair_has_its_plan_from_opo() {
+    // OPO's plan: the cut treads, the break line and the rest, in the model's frame (metres of
+    // a 4 m run, so every point is within it).
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let plan = plan_curves(STRAIGHT, &path, &v, 1.0).expect("a plan");
+    assert!(!plan.is_empty(), "OPO draws the stair in plan");
+    assert!(plan.iter().any(|c| c.role == PlanRole::Cut));
+    for c in &plan {
+        let points = c.curve.sample().expect("samples");
+        assert!(
+            points.iter().all(|p| p[0] > -1.0 && p[0] < 4001.0),
+            "{points:?}"
+        );
+    }
+}
