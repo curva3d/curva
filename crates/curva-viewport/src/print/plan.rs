@@ -4,17 +4,19 @@
 //! sheet's scale, and the lines it adds (a jamb, a swing, the outline of each region), each once.
 //! Plan data is read at medium detail, the only level the builder makes yet.
 
-use curva_document::annotation::{Annotation, Text};
+use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
-    HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
+    HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
 };
 use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
 use curva_kernel::{Curve, Point};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hasher;
 
 use super::{Placing, PrintColour, Style};
 use crate::page_hatch::{OpoHatch, OpoLine, OpoScale, colour_of, pattern_of, sheet_scale};
@@ -79,24 +81,253 @@ pub fn text_at_scale(text: &Text, denominator: f64, unit_mm: f64) -> Text {
     }
 }
 
-/// A 128-bit fingerprint of an object's plan parts: two 64-bit hashes of their debug text. The text
-/// is streamed into the hashers as it is written, so it is never held in memory, in debug or release.
-/// The second hash starts from a different prefix, so the halves are not the same number.
-fn fingerprint(part: &Option<Parts>) -> u128 {
-    use std::fmt::Write as _;
-    use std::hash::{DefaultHasher, Hasher};
-    struct Both(DefaultHasher, DefaultHasher);
-    impl std::fmt::Write for Both {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            self.0.write(text.as_bytes());
-            self.1.write(text.as_bytes());
-            Ok(())
+/// Two 64-bit hashes of the same words, one from a different start, so that the halves differ. The
+/// words are the bits of every coordinate and every style field, hashed directly: no text is built.
+struct PlanHash(DefaultHasher, DefaultHasher);
+
+impl PlanHash {
+    fn new() -> Self {
+        let mut second = DefaultHasher::new();
+        second.write_u8(1);
+        Self(DefaultHasher::new(), second)
+    }
+
+    fn word(&mut self, value: u64) {
+        self.0.write_u64(value);
+        self.1.write_u64(value);
+    }
+
+    fn number(&mut self, value: f64) {
+        self.word(value.to_bits());
+    }
+
+    fn count(&mut self, value: usize) {
+        self.word(value as u64);
+    }
+
+    fn text(&mut self, value: &str) {
+        self.count(value.len());
+        self.0.write(value.as_bytes());
+        self.1.write(value.as_bytes());
+    }
+
+    fn point(&mut self, point: &Point) {
+        for value in point {
+            self.number(*value);
         }
     }
-    let mut both = Both(DefaultHasher::new(), DefaultHasher::new());
-    both.1.write_u8(1);
-    write!(both, "{part:?}").expect("hashing does not fail");
-    (u128::from(both.0.finish()) << 64) | u128::from(both.1.finish())
+
+    fn points(&mut self, points: &[Point]) {
+        self.count(points.len());
+        for point in points {
+            self.point(point);
+        }
+    }
+
+    fn finish(&self) -> u128 {
+        (u128::from(self.0.finish()) << 64) | u128::from(self.1.finish())
+    }
+}
+
+/// Every word of a curve, by its kind: each variant is taken apart in full.
+fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
+    match curve {
+        Curve::Point { at } => {
+            hash.word(0);
+            hash.point(at);
+        }
+        Curve::Line { start, end } => {
+            hash.word(1);
+            hash.point(start);
+            hash.point(end);
+        }
+        Curve::Polyline { points, closed } => {
+            hash.word(2);
+            hash.points(points);
+            hash.word(u64::from(*closed));
+        }
+        Curve::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        } => {
+            hash.word(3);
+            hash.point(centre);
+            hash.number(*radius);
+            hash.point(x);
+            hash.point(y);
+        }
+        Curve::Arc {
+            centre,
+            radius,
+            x,
+            y,
+            sweep,
+        } => {
+            hash.word(4);
+            hash.point(centre);
+            hash.number(*radius);
+            hash.point(x);
+            hash.point(y);
+            hash.number(*sweep);
+        }
+        Curve::Nurbs {
+            degree,
+            knots,
+            points,
+            weights,
+        } => {
+            hash.word(5);
+            hash.count(*degree);
+            hash.count(knots.len());
+            for knot in knots {
+                hash.number(*knot);
+            }
+            hash.points(points);
+            hash.count(weights.len());
+            for weight in weights {
+                hash.number(*weight);
+            }
+        }
+        Curve::Compound { segments } => {
+            hash.word(6);
+            hash.count(segments.len());
+            for segment in segments {
+                hash_curve(hash, segment);
+            }
+        }
+        Curve::Interpolated { points, closed } => {
+            hash.word(7);
+            hash.points(points);
+            hash.word(u64::from(*closed));
+        }
+    }
+}
+
+/// The hatch's line families or solid colour, and its scale mode, every word.
+fn hash_spec(hash: &mut PlanHash, spec: &Option<HatchSpec>) {
+    match spec {
+        None => hash.word(0),
+        Some(HatchSpec::Lines { scale, families }) => {
+            hash.word(1);
+            hash.word(match scale {
+                ScaleMode::Paper => 0,
+                ScaleMode::Model => 1,
+            });
+            hash.count(families.len());
+            for family in families {
+                let LineFamily {
+                    angle,
+                    origin,
+                    offset,
+                    dashes,
+                } = family;
+                hash.number(*angle);
+                hash.number(origin[0]);
+                hash.number(origin[1]);
+                hash.number(offset[0]);
+                hash.number(offset[1]);
+                hash.count(dashes.len());
+                for dash in dashes {
+                    hash.number(*dash);
+                }
+            }
+        }
+        Some(HatchSpec::Solid { colour }) => {
+            hash.word(2);
+            hash.text(colour);
+        }
+    }
+}
+
+/// A 128-bit fingerprint of an object's plan parts, hashed directly from every coordinate and style
+/// field, so a change to any of them changes it. Each struct is taken apart in full: a field added
+/// later does not compile until it is hashed too.
+fn fingerprint(part: &Option<Parts>) -> u128 {
+    let mut hash = PlanHash::new();
+    let Some(Parts {
+        regions,
+        samples,
+        lines,
+        texts,
+    }) = part
+    else {
+        hash.word(0);
+        return hash.finish();
+    };
+    hash.word(1);
+    hash.count(regions.len());
+    for region in regions {
+        let PlanHatch {
+            loops,
+            layer,
+            level,
+            hatch,
+        } = region;
+        hash.count(loops.len());
+        for outline in loops {
+            hash_curve(&mut hash, outline);
+        }
+        hash.word(u64::from(*layer));
+        hash.word(match level {
+            Level::Low => 0,
+            Level::Medium => 1,
+            Level::High => 2,
+        });
+        let HatchDef { material, spec } = hatch;
+        hash.text(material);
+        hash_spec(&mut hash, spec);
+    }
+    hash.count(samples.len());
+    for loops in samples {
+        hash.count(loops.len());
+        for sample in loops {
+            match sample {
+                None => hash.word(0),
+                Some(points) => {
+                    hash.word(1);
+                    hash.points(points);
+                }
+            }
+        }
+    }
+    hash.count(lines.len());
+    for line in lines {
+        hash_curve(&mut hash, line);
+    }
+    hash.count(texts.len());
+    for text in texts {
+        let Text {
+            content,
+            origin,
+            x,
+            y,
+            height,
+            font,
+            align,
+            style,
+        } = text;
+        hash.text(content);
+        hash.point(origin);
+        hash.point(x);
+        hash.point(y);
+        hash.number(*height);
+        match font {
+            None => hash.word(0),
+            Some(name) => {
+                hash.word(1);
+                hash.text(name);
+            }
+        }
+        hash.word(match align {
+            TextAlign::Left => 0,
+            TextAlign::Centre => 1,
+            TextAlign::Right => 2,
+        });
+        hash.word(*style);
+    }
+    hash.finish()
 }
 
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it
