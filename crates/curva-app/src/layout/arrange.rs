@@ -115,7 +115,7 @@ impl Layout {
         if self.command_folded || (self.command_lines == 0 && dragged <= COMMAND_HEIGHT) {
             BAR_HEIGHT
         } else if dragged <= COMMAND_HEIGHT {
-            BAR_HEIGHT + PAST_GAP + self.command_lines.min(PAST_LINES) as f32 * PAST_LINE
+            BAR_HEIGHT + PAST_GAP + self.command_lines as f32 * PAST_LINE
         } else {
             dragged
         }
