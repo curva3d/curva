@@ -368,10 +368,18 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
     }
 }
 
+/// How far the eye starts from the target of the first perspective view, in mm.
+const START_PERSPECTIVE_DISTANCE: f64 = 5_200.0;
+
 /// The viewports Curva opens with: the standard ones, with `benchmark`'s scene made in `doc` when
 /// measuring speed, which the first frame frames them on ([`Curva::frame_benchmark`]).
 fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pane; VIEW_SLOTS] {
     let mut panes = standard_panes();
+    // The perspective view starts with its eye far enough back that the grid's 20 m square fills
+    // the height of a 1024 by 640 window, so a 5 m model sits inside it (as in Rhino's Large
+    // Objects - Millimeters template). Measured on the screen, in millimetres. Other perspective
+    // views, Home and the tests keep the close default.
+    panes[PERSPECTIVE].camera.distance = START_PERSPECTIVE_DISTANCE;
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
@@ -737,10 +745,12 @@ fn native_options() -> eframe::NativeOptions {
             Some(icon) => egui::ViewportBuilder::default()
                 .with_icon(icon)
                 .with_app_id(desktop::APP_ID)
-                .with_maximized(true),
+                .with_maximized(true)
+                .with_min_inner_size([1024.0, 640.0]),
             None => egui::ViewportBuilder::default()
                 .with_app_id(desktop::APP_ID)
-                .with_maximized(true),
+                .with_maximized(true)
+                .with_min_inner_size([1024.0, 640.0]),
         },
         ..eframe::NativeOptions::default()
     }
