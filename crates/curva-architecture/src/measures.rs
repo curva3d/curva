@@ -8,6 +8,7 @@ use crate::walls::WALL_TYPE;
 use curva_document::opo::{BOUNDARY, PATH};
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Point};
+use serde_json::Value;
 
 /// The measures of one wall or slab. Each is `None` when it does not apply or cannot be worked out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -16,8 +17,8 @@ pub struct Measures {
     pub volume: Option<f64>,
     /// A wall's length along its path.
     pub length: Option<f64>,
-    /// A slab's outline less its holes. A wall has none yet: its side area is left out until it is
-    /// measured from its real side face, since a wall whose top is not level would get a wrong area.
+    /// A wall's side area less its openings, when its top is flat; or a slab's outline less its
+    /// holes. A wall whose top is not flat has none yet.
     pub net_area: Option<f64>,
     /// A slab's outline and holes, in all.
     pub perimeter: Option<f64>,
@@ -39,6 +40,15 @@ pub fn of(doc: &Document, id: u64) -> Option<Measures> {
         let path = object.inputs.get(PATH).map_or(&[][..], Vec::as_slice);
         let length = path_length(path);
         measures.length = (length > 0.0).then_some(length);
+        // A wall whose top is flat has the same height along its length, so length times height is
+        // its side area. A wall whose top is not flat is left out until its real side face is measured.
+        let flat = matches!(
+            object.values.get("top_mode").and_then(Value::as_str),
+            Some("storey" | "unconnected")
+        );
+        if flat {
+            measures.net_area = wall_net_area(doc, id, &bodies, length);
+        }
     } else if object.opo_type == SLAB_TYPE {
         let outline = object.inputs.get(BOUNDARY).map_or(&[][..], Vec::as_slice);
         let holes: Vec<&[Point]> = (0..)
@@ -56,23 +66,62 @@ pub fn of(doc: &Document, id: u64) -> Option<Measures> {
     Some(measures)
 }
 
-/// The totals of several selected objects: each measure is the sum of the objects that have it, and
+/// A wall's side area: its length times its height, less the area of each opening hosted on it.
+/// An opening's area is its own built size, width along its own x and height along its own z.
+fn wall_net_area(doc: &Document, id: u64, bodies: &[Body], length: f64) -> Option<f64> {
+    let (low, high) = extent(bodies)?;
+    if length <= 0.0 {
+        return None;
+    }
+    let gross = length * (high[2] - low[2]);
+    let openings: f64 = doc
+        .hosted_by(id)
+        .into_iter()
+        .filter_map(|opening| {
+            let (lo, hi) = extent(&built_bodies(doc, opening))?;
+            Some((hi[0] - lo[0]) * (hi[2] - lo[2]))
+        })
+        .sum();
+    Some((gross - openings).max(0.0))
+}
+
+/// The bounds of all the bodies together, as their lowest and highest corners.
+fn extent(bodies: &[Body]) -> Option<(Point, Point)> {
+    let mut bounds: Option<(Point, Point)> = None;
+    for body in bodies {
+        let (lo, hi) = body.bounds().ok()?;
+        bounds = Some(match bounds {
+            None => (lo, hi),
+            Some((a, b)) => (
+                [a[0].min(lo[0]), a[1].min(lo[1]), a[2].min(lo[2])],
+                [b[0].max(hi[0]), b[1].max(hi[1]), b[2].max(hi[2])],
+            ),
+        });
+    }
+    bounds
+}
+
+/// The totals of several selected objects, and how many walls among them have a length but no net
+/// area, so are not in the net area total. Each measure is the sum of the objects that have it, and
 /// is `None` when none of them has it. Objects that are neither walls nor slabs add nothing.
 #[must_use]
-pub fn total(doc: &Document, ids: &[u64]) -> Measures {
+pub fn total(doc: &Document, ids: &[u64]) -> (Measures, usize) {
+    let measured: Vec<Measures> = ids.iter().filter_map(|&id| of(doc, id)).collect();
     let sum = |pick: fn(&Measures) -> Option<f64>| {
-        let values: Vec<f64> = ids
-            .iter()
-            .filter_map(|&id| of(doc, id).and_then(|m| pick(&m)))
-            .collect();
+        let values: Vec<f64> = measured.iter().filter_map(pick).collect();
         (!values.is_empty()).then(|| values.iter().sum())
     };
-    Measures {
+    let totals = Measures {
         volume: sum(|m| m.volume),
         length: sum(|m| m.length),
         net_area: sum(|m| m.net_area),
         perimeter: sum(|m| m.perimeter),
-    }
+    };
+    let not_counted = measured
+        .iter()
+        .filter(|m| m.length.is_some() && m.net_area.is_none())
+        .count();
+    (totals, not_counted)
 }
 
 /// The solids of object `id`'s built copy, in its own frame; none when it has no built copy.
@@ -169,8 +218,8 @@ mod tests {
     #[test]
     fn a_selection_with_nothing_to_measure_has_no_totals() {
         let doc = Document::default();
-        assert_eq!(total(&doc, &[]), Measures::default());
-        assert_eq!(total(&doc, &[1, 2]), Measures::default());
+        assert_eq!(total(&doc, &[]), (Measures::default(), 0));
+        assert_eq!(total(&doc, &[1, 2]), (Measures::default(), 0));
     }
 
     #[test]

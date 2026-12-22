@@ -145,13 +145,21 @@ impl Curva {
     /// The totals of a selection of several objects: their walls' and slabs' measures added up,
     /// under a heading. Nothing is shown when none of them has a measure.
     pub(crate) fn measure_totals(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
-        let totals = curva_architecture::measures::total(self.doc, ids);
-        if totals == curva_architecture::measures::Measures::default() {
+        let (totals, not_counted) = curva_architecture::measures::total(self.doc, ids);
+        if totals == curva_architecture::measures::Measures::default() && not_counted == 0 {
             return;
         }
         let heading = self.text.render(&Message::new("ui.properties.totals"));
         ui_kit::section(ui, heading);
         self.show_measures(ui, totals);
+        if not_counted > 0 {
+            // Walls without a flat top are left out of the net area, and the total says so.
+            let note = self.text.render(&Message::with(
+                "ui.properties.not_counted",
+                vec![not_counted.to_string()],
+            ));
+            ui.weak(note);
+        }
     }
 
     /// One label for each measure that is there.
