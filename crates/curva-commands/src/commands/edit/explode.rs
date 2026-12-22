@@ -22,6 +22,7 @@ impl Recipe for Explode {
             return Ok(Made::default());
         };
         let mut made = Made::default();
+        let mut missing = 0;
         for object in &cx.doc.state().objects {
             if !chosen.contains(&object.id) {
                 continue;
@@ -35,6 +36,8 @@ impl Recipe for Explode {
                     .iter()
                     .find(|d| d.id == instance.definition)
                 else {
+                    // A block with no definition stays as it is, and is counted.
+                    missing += 1;
                     continue;
                 };
                 made.remove.push(object.id);
@@ -83,10 +86,14 @@ impl Recipe for Explode {
             return Err(Message::new("error.nothing_to_explode"));
         }
         made.edits.push(Edit::SelectPieces);
-        made.message = Some(Message::with(
-            "done.explode",
-            vec![made.derived.len().to_string()],
-        ));
+        made.message = Some(if missing > 0 {
+            Message::with(
+                "done.explode_missing",
+                vec![made.derived.len().to_string(), missing.to_string()],
+            )
+        } else {
+            Message::with("done.explode", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }

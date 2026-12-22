@@ -23,6 +23,8 @@ fn axes(doc: &Document) -> [bool; 3] {
 #[derive(Default)]
 pub struct Smooth {
     grips: Option<Vec<Grip>>,
+    /// Curves whose points could not be read, so have no grips and are unchanged.
+    unreadable: usize,
 }
 
 fn ask_factor(doc: &Document) -> Step {
@@ -57,23 +59,30 @@ impl Command for Smooth {
                 return ask_objects("prompt.smooth.objects");
             };
             // Every control point of the chosen curves; those without points are left out.
-            let all: Vec<Grip> = doc
+            let mut all: Vec<Grip> = Vec::new();
+            let mut unreadable = 0;
+            for object in doc
                 .state()
                 .objects
                 .iter()
                 .filter(|o| chosen.contains(&o.id))
-                .flat_map(|o| {
-                    let count = o
-                        .curve()
-                        .and_then(|c| c.control_points().ok())
-                        .map_or(0, |p| p.len());
-                    (0..count).map(move |index| (o.id, index))
-                })
-                .collect();
+            {
+                let count = match object.curve().map(Curve::control_points) {
+                    Some(Ok(points)) => points.len(),
+                    // A curve whose points cannot be read has no grips, and is counted.
+                    Some(Err(_)) => {
+                        unreadable += 1;
+                        0
+                    }
+                    None => 0,
+                };
+                all.extend((0..count).map(|index| (object.id, index)));
+            }
             if all.is_empty() {
                 return Step::Failed(Message::new("error.no_points"));
             }
             self.grips = Some(all);
+            self.unreadable = unreadable;
             return ask_factor(doc);
         };
         let factor = match answer {
@@ -93,6 +102,12 @@ impl Command for Smooth {
             Ok(made) => {
                 for (id, curve) in made {
                     doc.replace(id, curve);
+                }
+                if self.unreadable > 0 {
+                    return Step::Done(Some(Message::with(
+                        "done.smooth_unread",
+                        vec![grips.len().to_string(), self.unreadable.to_string()],
+                    )));
                 }
                 Step::Done(Some(Message::with(
                     "done.smooth",
