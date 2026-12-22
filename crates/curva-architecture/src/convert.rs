@@ -107,27 +107,7 @@ fn body_with(
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => difference(from, minus, straight, report),
-        OpoBody::Loft { sections } => {
-            // Each section is a closed loop of points; the solid is the loft through them, capped.
-            let curves = sections
-                .iter()
-                .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
-                .collect::<Result<Vec<_>, _>>()?;
-            Body::lofted(&curves, true).map(Some)
-        }
-        OpoBody::Face { .. } => {
-            report
-                .failed
-                .push("a flat face with no thickness is not built".to_owned());
-            Ok(None)
-        }
         OpoBody::Revolution { .. } => Ok(None),
-        _ => {
-            report
-                .failed
-                .push("a kind of solid this build does not know is not built".to_owned());
-            Ok(None)
-        }
     }
 }
 
