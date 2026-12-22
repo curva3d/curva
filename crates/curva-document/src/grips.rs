@@ -16,6 +16,8 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
         crate::Shape::Curve(curve) => curve.control_points().unwrap_or_default(),
         crate::Shape::Mesh(mesh) => mesh.vertices().to_vec(),
         crate::Shape::SubD(subd) => subd.cage().vertices().to_vec(),
+        // An OPO object shows the points of its inputs: a wall's path, a slab's boundary.
+        crate::Shape::Opo(object) => object.inputs.values().flatten().copied().collect(),
         // A one-face surface's control net, row by row, as Rhino 8 shows it (#768).
         crate::Shape::Body(body) => body
             .control_net()
@@ -247,6 +249,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_opo_object_shows_the_points_of_its_inputs() {
+        let mut doc = Document::default();
+        let mut wall = crate::opo::OpoObject::new("IfcWall");
+        wall.inputs.insert(
+            crate::opo::PATH.to_owned(),
+            vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+        );
+        let id = doc.add_opo(wall);
+        assert_eq!(doc.points_on(&[id]), 1, "the wall shows its points");
+        let grips = doc.shown_grips();
+        assert_eq!(grips.len(), 2, "one for each end of the path");
+        assert_eq!(grips[1].1, [6000.0, 0.0, 0.0]);
+    }
+
     fn picked_cage_and_mesh_points_move_and_nothing_else() {
         let mut doc = Document::default();
         let frame = curva_mesh::Frame::world();
