@@ -188,18 +188,18 @@ impl OpeningElevation {
             });
         }
         // Each opening's tag is written in plan at its place, once.
-        let plan: Vec<(u64, String, Point)> = self
+        let plan: Vec<(u64, String, Point, &'static str)> = self
             .openings
             .iter()
             .filter_map(|&id| {
                 let opening = doc.opo_object(id)?;
                 let at = opening.placement[3];
-                Some((id, tag_of(opening), [at[0], at[1], at[2]]))
+                Some((id, tag_of(opening), [at[0], at[1], at[2]], kind_of(opening)))
             })
             .collect();
-        for (id, tag, at) in plan {
+        for (id, tag, at, kind) in plan {
             doc.set_user_text(&[id], TAG_KEY, tag.as_str());
-            doc.add_annotation(Annotation::Text(Text {
+            let label = doc.add_annotation(Annotation::Text(Text {
                 content: tag,
                 origin: at,
                 x: [1.0, 0.0, 0.0],
@@ -209,6 +209,12 @@ impl OpeningElevation {
                 align: TextAlign::Left,
                 style,
             }));
+            // The label is recorded, so it follows the opening's size.
+            doc.set_user_text(
+                &[id],
+                opening_drawing::PLAN_KEY,
+                &format!("{label}\t{kind}"),
+            );
         }
         Step::Done(Some(Message::with(
             "done.openingelevation",
@@ -362,9 +368,16 @@ mod tests {
         assert_eq!(drawings.len(), 1, "the only member changed in place");
         let unit_mm = doc.state().unit.millimetres();
         assert!((drawings[0].width * unit_mm - 1200.0).abs() < 1e-6);
-        // The drawing's curves carry the new tag; the opening's own tag and the plan label do not
-        // follow yet, which the reference row says.
-        assert!(tags(&doc).iter().any(|t| t == "Door 1200 x 2100"));
+        // The opening's tag and its plan label follow the new size, as do the drawing's curves.
+        assert!(tags(&doc).iter().all(|t| t == "Door 1200 x 2100"));
+        let plan_labels = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, curva_document::Shape::Annotation(curva_document::annotation::Annotation::Text(t)) if t.content == "Door 1200 x 2100"))
+            .count();
+        // One under the drawing and one in plan, both at the new size.
+        assert_eq!(plan_labels, 2, "the plan label did not follow");
     }
 
     #[test]
