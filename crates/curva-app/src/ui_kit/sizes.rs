@@ -136,7 +136,7 @@ pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
 pub(crate) const COMMAND_WIDTH: f32 = 560.0;
 pub(crate) const COMMAND_LEAST: f32 = 360.0;
 /// Narrower than this between the two, it takes a row of its own over them.
-pub(crate) const COMMAND_SQUEEZED: f32 = 240.0;
+pub(crate) const COMMAND_SQUEEZED: f32 = 260.0;
 /// The least room for typing before a command's options go on a row of their own.
 pub(crate) const TYPING_ROOM: f32 = 90.0;
 /// The bar at the bottom left, with the level, the pointer's place and the layer, and how narrow
@@ -154,6 +154,16 @@ pub(crate) const CHEVRON_ROOM: f32 = 20.0;
 /// The radius of the dot in a layer's colour before its name, and the room it takes.
 pub(crate) const LAYER_DOT: f32 = 4.5;
 pub(crate) const LAYER_DOT_ROOM: f32 = 2.0 * LAYER_DOT + CONTROL_PAD;
+/// The bar at the bottom right until it has been measured.
+pub(crate) const CORNER_WIDTH: f32 = 250.0;
+/// The view's buttons over that bar: how tall and wide theirs is, and the gap under it.
+pub(crate) const NAVIGATION_HEIGHT: f32 = ROW + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_WIDTH: f32 = 3.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_PAD: f32 = 6.0;
+pub(crate) const VIEW_BUTTON: f32 = 40.0;
+pub(crate) const CORNER_GAP: f32 = 8.0;
+/// A window narrower than this leaves out what can be said on hover.
+pub(crate) const NARROW_WINDOW: f32 = 1240.0;
 /// How wide the list of object snaps is.
 pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,

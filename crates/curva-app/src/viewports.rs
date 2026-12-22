@@ -461,15 +461,20 @@ impl Curva {
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 continue;
             }
-            self.panes[pane].camera.frame(low, high);
-            let Some((rect, visible)) = self.pane_areas[pane] else {
-                continue;
-            };
-            // A perspective view's size on screen does not follow its distance exactly, so the
-            // fit is repeated until it settles.
-            for _ in 0..4 {
-                self.fit_once(pane, low, high, rect, visible);
-            }
+            self.frame_pane(pane, low, high);
+        }
+    }
+
+    /// Frames a box in one viewport, in the part the panels leave free.
+    pub(crate) fn frame_pane(&mut self, pane: usize, low: Point, high: Point) {
+        self.panes[pane].camera.frame(low, high);
+        let Some((rect, visible)) = self.pane_areas[pane] else {
+            return;
+        };
+        // A perspective view's size on screen does not follow its distance exactly, so the fit is
+        // repeated until it settles.
+        for _ in 0..4 {
+            self.fit_once(pane, low, high, rect, visible);
         }
     }
 

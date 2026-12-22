@@ -291,6 +291,58 @@ pub(crate) fn workspaces(ink: &Ink<'_>) {
     ink.frame((12.0, 11.0), (18.0, 18.0));
 }
 
+/// A cube with an arrow turning under it, for Orbit.
+pub(crate) fn orbit(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 1.0),
+        (15.5, 4.0),
+        (15.5, 9.5),
+        (10.0, 12.5),
+        (4.5, 9.5),
+        (4.5, 4.0),
+    ]);
+    ink.line((4.5, 4.0), (10.0, 7.0));
+    ink.line((15.5, 4.0), (10.0, 7.0));
+    ink.line((10.0, 7.0), (10.0, 12.5));
+    for (a, b) in [
+        ((1.5, 12.0), (4.0, 15.5)),
+        ((4.0, 15.5), (10.0, 17.0)),
+        ((10.0, 17.0), (16.0, 15.5)),
+        ((16.0, 15.5), (18.5, 12.0)),
+        ((18.5, 12.0), (19.0, 15.5)),
+        ((18.5, 12.0), (15.0, 12.5)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
+/// A frame's four corners round a square, for Zoom extents.
+pub(crate) fn extents(ink: &Ink<'_>) {
+    for (x, dx) in [(2.0, 5.0), (18.0, -5.0)] {
+        for (y, dy) in [(2.0, 5.0), (18.0, -5.0)] {
+            ink.line((x, y), (x + dx, y));
+            ink.line((x, y), (x, y + dy));
+        }
+    }
+    ink.outline(&[(7.0, 7.0), (13.0, 7.0), (13.0, 13.0), (7.0, 13.0)]);
+}
+
+/// A house, for the view as it started.
+pub(crate) fn home(ink: &Ink<'_>) {
+    ink.line((1.5, 10.0), (10.0, 2.5));
+    ink.line((10.0, 2.5), (18.5, 10.0));
+    for (a, b) in [
+        ((4.0, 8.5), (4.0, 17.5)),
+        ((4.0, 17.5), (16.0, 17.5)),
+        ((16.0, 17.5), (16.0, 8.5)),
+        ((8.0, 17.5), (8.0, 12.0)),
+        ((8.0, 12.0), (12.0, 12.0)),
+        ((12.0, 12.0), (12.0, 17.5)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
 /// Three dots, for what did not fit.
 pub(crate) fn dots(ink: &Ink<'_>) {
     for x in [4.0, 10.0, 16.0] {

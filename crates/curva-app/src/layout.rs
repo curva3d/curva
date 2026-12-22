@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD,
-    GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH,
-    STANDARD_LAYER_COLUMNS, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
+    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, NAVIGATION_HEIGHT,
+    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STANDARD_LAYER_COLUMNS,
+    STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
 };
 
 mod arrange;
@@ -58,6 +59,8 @@ pub enum Piece {
     Levels,
     /// The current level, where the pointer is and the current layer.
     Status,
+    /// The display style, the unit and the version, with the view's buttons over them.
+    Corner,
     /// The drawing aids: Ortho, Grid, Gumball, Planar, the object snaps and the filter.
     Aids,
 }
@@ -148,7 +151,7 @@ impl Place {
     }
 
     /// Whether it is one of the bars along the bottom, with one row and round ends and no title:
-    /// the command line, the coordinates or the drawing aids, alone.
+    /// the command line, the coordinates, the drawing aids or the corner, alone.
     #[must_use]
     pub fn is_bar(&self) -> bool {
         self.is_command_alone() || self.is_fitted_bar()
@@ -157,7 +160,10 @@ impl Place {
     /// Whether it is a bar as wide and as tall as what it holds, which is not resized by hand.
     #[must_use]
     pub fn is_fitted_bar(&self) -> bool {
-        matches!(self.pieces.as_slice(), [Piece::Status | Piece::Aids])
+        matches!(
+            self.pieces.as_slice(),
+            [Piece::Status | Piece::Aids | Piece::Corner]
+        )
     }
 
     /// The panel's name: its first piece.
@@ -248,6 +254,12 @@ impl Default for Layout {
                     Dock::Bottom,
                     Align::Start,
                     [STATUS_WIDTH, BAR_HEIGHT],
+                ),
+                Place::new(
+                    vec![Piece::Corner],
+                    Dock::Bottom,
+                    Align::End,
+                    [CORNER_WIDTH, BAR_HEIGHT],
                 ),
                 Place::new(
                     vec![Piece::Aids],
@@ -828,31 +840,38 @@ mod tests {
         for (width, height) in [(1280.0, 800.0), (1920.0, 1080.0), (800.0, 600.0)] {
             let screen = window(width, height);
             let mut layout = Layout::default();
-            layout.fit_bars([STATUS_WIDTH, AIDS_WIDTH], screen);
+            layout.fit_bars([STATUS_WIDTH, AIDS_WIDTH, CORNER_WIDTH], screen);
             let (placed, free) = layout.arrange(screen);
             let tabs = rect_of(&placed, Piece::CommandTabs);
             let side = rect_of(&placed, Piece::Layers);
             let bar = rect_of(&placed, Piece::Command);
             let aids = rect_of(&placed, Piece::Aids);
+            let corner = rect_of(&placed, Piece::Corner);
+            let status = rect_of(&placed, Piece::Status);
             assert_eq!(tabs.min, pos2(GAP, GAP));
             assert_eq!(tabs.width(), width - 2.0 * GAP);
-            // The command line is centred at the bottom, level with the drawing aids in the
-            // bottom-right corner, or over them in a window too narrow for both.
+            // The command line is at the bottom, between the coordinates and the drawing aids,
+            // or over them in a window too narrow for all.
             if width > 1000.0 {
                 assert_eq!(bar.max.y, height - GAP);
+                assert!(bar.min.x >= status.max.x + GAP && bar.max.x <= aids.min.x - GAP);
+                assert_eq!(aids.max.x, corner.min.x - GAP);
             } else {
-                assert_eq!(bar.max.y, aids.min.y - GAP);
+                assert!(bar.max.y <= aids.min.y - GAP);
             }
             assert!(bar.width() <= COMMAND_WIDTH);
-            assert!((bar.center().x - width / 2.0).abs() < 0.5);
-            assert_eq!(aids.max, pos2(width - GAP, height - GAP));
+            if width != 1280.0 {
+                assert!((bar.center().x - width / 2.0).abs() < 0.5);
+            }
+            assert_eq!(corner.max, pos2(width - GAP, height - GAP));
             // The side panel fits between them, against the right edge, a gap from each.
             assert_eq!(side.max.x, width - GAP);
             assert_eq!(side.min.y, tabs.max.y + GAP);
-            let under = if bar.max.x > side.min.x {
+            let under = if bar.max.x > side.min.x && bar.max.y < corner.min.y {
                 bar.min.y
             } else {
-                aids.min.y
+                // Over the view's buttons, which stand over the corner.
+                corner.min.y - CORNER_GAP - NAVIGATION_HEIGHT
             };
             assert_eq!(side.max.y, under - GAP);
             // The viewports get the rest, and no panel overlaps them or another panel.
@@ -951,6 +970,7 @@ mod tests {
             edges,
             [
                 Edge::Top,
+                Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,

@@ -39,6 +39,7 @@ mod close_prompt;
 mod command_bar;
 mod command_jobs;
 mod command_line;
+mod corner;
 mod cplane_history;
 mod descriptions;
 mod desktop;

@@ -383,9 +383,14 @@ impl Curva {
             ui_kit::other_choice(say("ui.units.keep")),
             ui_kit::other_choice(say("ui.units.cancel")),
         ];
+        let example = self.text.render(&Message::with(
+            "ui.units.example",
+            crate::corner::wall_in(self.doc.state().unit, unit),
+        ));
         let title = say("ui.settings.units");
         let answer = ui_kit::dialog(ctx, "unit question", &title, &buttons, |ui| {
             ui.label(question);
+            ui.label(ui_kit::quiet(example));
         })
         .map(|index| [Some(true), Some(false), None][index]);
         if let Some(choice) = answer {

@@ -97,11 +97,19 @@ impl super::Layout {
                 continue;
             }
             match standard.places.iter().find(|p| p.pieces.contains(&piece)) {
-                Some(place) => self.places.push(Place {
-                    pieces: vec![piece],
-                    active: 0,
-                    ..place.clone()
-                }),
+                Some(place) => {
+                    let place = Place {
+                        pieces: vec![piece],
+                        active: 0,
+                        ..place.clone()
+                    };
+                    // The drawing aids' neighbour goes before them, as in the standard one.
+                    let at = self
+                        .places
+                        .iter()
+                        .position(|p| piece == Piece::Corner && p.pieces == [Piece::Aids]);
+                    self.places.insert(at.unwrap_or(self.places.len()), place);
+                }
                 None => self.closed.push(piece),
             }
         }

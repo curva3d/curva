@@ -42,10 +42,10 @@ impl Layout {
                 .iter()
                 .filter(|p| p.dock == dock && counts(p))
                 .collect();
-            // The bars at the ends keep the window's edge, and the command line goes over them when
-            // it does not fit between, as it can grow tall.
+            // The corner keeps the corner, the drawing aids stand beside it, and the command line
+            // goes over them when it does not fit between, as it can grow tall.
             if dock == Dock::Bottom {
-                on_edge.sort_by_key(|p| p.is_command_alone());
+                on_edge.sort_by_key(|p| (p.is_command_alone(), p.pieces != [Piece::Corner]));
             }
             // A side column makes room only for the top and bottom panels it overlaps, so a
             // panel elsewhere along an edge never changes it (owner, 22 November 2026: raising the
@@ -170,10 +170,10 @@ impl Layout {
         layout
     }
 
-    /// The bars as wide as what they hold, `wanted` for the coordinates and the drawing aids. At
+    /// The bars as wide as what they hold, `wanted` for the coordinates, the drawing aids and the corner. At
     /// the bottom beside the command line the coordinates give way first, down to the numbers.
-    pub fn fit_bars(&mut self, wanted: [f32; 2], window: Rect) {
-        let [coordinates, aids] = wanted;
+    pub fn fit_bars(&mut self, wanted: [f32; 3], window: Rect) {
+        let [coordinates, aids, corner] = wanted;
         let beside = self
             .places
             .iter()
@@ -182,8 +182,10 @@ impl Layout {
             place.size[1] = BAR_HEIGHT;
             place.size[0] = if place.pieces == [Piece::Aids] {
                 aids
+            } else if place.pieces == [Piece::Corner] {
+                corner
             } else if beside && place.dock == Dock::Bottom {
-                let room = window.width() - 4.0 * GAP - aids - COMMAND_LEAST;
+                let room = window.width() - 5.0 * GAP - aids - corner - COMMAND_LEAST;
                 coordinates.min(room.max(STATUS_LEAST))
             } else {
                 coordinates
@@ -215,11 +217,17 @@ fn column_room(
     };
     let overlaps = |rect: &Rect| rect.max.x > left && rect.min.x < right;
     let (mut top, mut bottom) = (inner.min.y, inner.max.y);
-    for (_, rect) in placed.iter().filter(|(_, rect)| overlaps(rect)) {
+    for (piece, rect) in placed.iter().filter(|(_, rect)| overlaps(rect)) {
+        // The view's buttons stand over the corner's bar.
+        let over = if *piece == Piece::Corner && rect.height() <= BAR_HEIGHT {
+            CORNER_GAP + NAVIGATION_HEIGHT
+        } else {
+            0.0
+        };
         if rect.center().y < inner.center().y {
             top = top.max(rect.max.y + GAP);
         } else {
-            bottom = bottom.min(rect.min.y - GAP);
+            bottom = bottom.min(rect.min.y - over - GAP);
         }
     }
     Rect::from_min_max(pos2(free.min.x, top), pos2(free.max.x, bottom.max(top)))
@@ -280,13 +288,20 @@ fn centred(wanted: f32, length: f32, at_start: f32, at_end: f32) -> (f32, f32) {
         let size = if even >= wanted.min(COMMAND_LEAST) {
             wanted.min(even)
         } else {
-            wanted
+            // Clear of the view's buttons, which stand over the corner.
+            wanted.min(length - 2.0 * (NAVIGATION_WIDTH + GAP))
         };
         (size, (length - size) / 2.0)
     } else {
         let size = wanted.min(between);
         (size, at_start + GAP + (between - size) / 2.0)
     }
+}
+
+/// Whether a panel stands beside the others like it at the far end of a top or bottom edge, the
+/// first one outermost, as the bars of the drawing aids and the corner do.
+fn queues(place: &Place, dock: Dock) -> bool {
+    across(dock) && place.align == Align::End && place.is_fitted_bar()
 }
 
 /// The panels on one edge, laid out in rows running along it (columns, for a side), each
@@ -314,7 +329,14 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
             })
             .fold(0.0, f32::max)
     };
-    let (at_start, at_end) = (longest(Align::Start), longest(Align::End));
+    let queued: f32 = on_edge
+        .iter()
+        .filter(|p| queues(p, dock))
+        .map(|p| p.size[0] + GAP)
+        .sum();
+    let at_start = longest(Align::Start);
+    let at_end = longest(Align::End).max(queued - GAP);
+    let mut queue = 0.0;
     // Each row: whether a filling panel has it, and its panels as their start, length along
     // the edge and thickness.
     let mut rows: Vec<(bool, Vec<RowItem>)> = Vec::new();
@@ -332,7 +354,12 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
                 let (size, from) = centred(along_size, length, at_start, at_end);
                 (size, start + from)
             }
-            Align::End => (along_size, start + length - along_size),
+            Align::End => {
+                let from = start + length - along_size;
+                let before = if queues(place, dock) { queue } else { 0.0 };
+                queue = before + along_size + GAP;
+                (along_size, (from - before).max(start))
+            }
         };
         let item = (place.id(), from, along_size, thickness);
         let fits = |row: &[RowItem]| {
@@ -388,8 +415,11 @@ mod tests {
         assert!((COMMAND_SQUEEZED..COMMAND_LEAST).contains(&size));
         assert_eq!(from, STATUS_LEAST + GAP);
         assert_eq!(from + size + GAP + AIDS_WIDTH, 972.0);
-        // Too little between them: whole, on a row of its own.
-        assert_eq!(at(772.0, narrow).0, COMMAND_WIDTH);
+        // Too little between them: a row of its own, clear of the view's buttons.
+        let (size, from) = at(772.0, narrow);
+        assert_eq!(size, 772.0 - 2.0 * (NAVIGATION_WIDTH + GAP));
+        assert_eq!(from + size / 2.0, 386.0);
+        assert_eq!(at(972.0, (STATUS_LEAST, 600.0)).0, COMMAND_WIDTH);
     }
 
     #[test]

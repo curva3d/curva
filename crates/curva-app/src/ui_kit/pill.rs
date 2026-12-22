@@ -52,6 +52,81 @@ pub(crate) fn name_opener(
     response
 }
 
+/// A quiet word at the end of a bar.
+pub(crate) fn bar_caption(ui: &mut egui::Ui, words: &str) {
+    let font = super::caption_font();
+    let width = super::text_width(ui, words, &font) + 2.0 * CONTROL_PAD;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW), egui::Sense::hover());
+    let middle = egui::Align2::CENTER_CENTER;
+    ui.painter()
+        .text(rect.center(), middle, words, font, colours::quiet());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
+}
+
+/// A small bar of its own at `rect`, beside a panel rather than one of them.
+pub(crate) fn small_bar<R>(
+    ctx: &egui::Context,
+    id: &str,
+    rect: egui::Rect,
+    glass: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let radius = super::round_ends(super::NAVIGATION_HEIGHT);
+    egui::Area::new(egui::Id::NULL.with(id))
+        .order(egui::Order::Middle)
+        .fixed_pos(rect.min)
+        .constrain(false)
+        .show(ctx, |ui| {
+            if glass {
+                super::glass_backdrop(ui, rect, radius);
+            }
+            super::panel_frame_for(glass, 0.0)
+                .corner_radius(radius)
+                .inner_margin(super::NAVIGATION_PAD)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        add(ui)
+                    })
+                    .inner
+                })
+                .inner
+        })
+        .inner
+}
+
+/// A button that moves the view, clicked or dragged.
+pub(crate) fn view_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    icon: crate::icons::panels::PanelIcon,
+    about: super::Description,
+) -> egui::Response {
+    let size = egui::vec2(super::VIEW_BUTTON, ROW);
+    let sense = if enabled {
+        egui::Sense::click_and_drag()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    if enabled && (response.hovered() || response.dragged()) {
+        super::hover_wash_round(ui.painter(), rect);
+    }
+    if response.is_pointer_button_down_on() {
+        ui.painter()
+            .rect_filled(rect, CHIP_RADIUS, colours::press());
+    }
+    let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(super::BAR_ICON));
+    let ink = if enabled {
+        colours::text()
+    } else {
+        colours::quiet()
+    };
+    crate::icons::panels::bar_icon(ui.painter(), place, icon, ink);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &about.name));
+    super::described(response, || about)
+}
+
 /// The least a name keeps: its dot and its chevron.
 pub(crate) const fn name_opener_least() -> f32 {
     2.0 * CHIP_GAP + LAYER_DOT_ROOM + CHEVRON_ROOM

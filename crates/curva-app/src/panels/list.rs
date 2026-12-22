@@ -114,6 +114,14 @@ pub(crate) const PANELS: &[Panel] = &[
         draw: |app, ui| app.aids_piece(ui),
     },
     Panel {
+        piece: Piece::Corner,
+        name: "ui.piece.corner",
+        icon: icons::extents,
+        start: Start::Placed,
+        scroll: None,
+        draw: |app, ui| app.corner_piece(ui),
+    },
+    Panel {
         piece: Piece::Settings,
         name: "ui.file.settings",
         icon: icons::settings,

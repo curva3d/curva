@@ -75,6 +75,8 @@ mod tests {
                 .iter()
                 .map(|group| group.name),
         );
+        keys.extend(["ui.unit", "ui.display_style"]);
+        keys.extend(crate::corner::VIEW_BUTTONS);
         keys.extend(crate::drawing_aids::AIDS);
         keys.extend(crate::drawing_aids::SNAP_KINDS.map(crate::snap_label));
         keys.extend(crate::panels::list::PANELS.iter().map(|panel| panel.name));
