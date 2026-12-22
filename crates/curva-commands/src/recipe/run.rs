@@ -4,6 +4,10 @@
 use super::*;
 use std::ops::ControlFlow;
 
+/// The option that chooses a style, and the one that chooses a named size of it.
+const STYLE_OPTION: &str = "Style";
+const SIZE_OPTION: &str = "Size";
+
 mod pieces;
 mod preview;
 
@@ -369,6 +373,11 @@ impl<R: Recipe> RecipeCommand<R> {
             });
         };
         doc.remember_text(&key(R::NAME, name), &chosen);
+        // Choosing a style clears the size typed before, so the style's own size applies until a
+        // size is typed again. A command without a size has nothing to clear.
+        if name == STYLE_OPTION {
+            doc.forget_text(&key(R::NAME, SIZE_OPTION));
+        }
         self.ask(doc)
     }
 

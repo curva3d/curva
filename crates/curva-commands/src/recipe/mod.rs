@@ -282,10 +282,17 @@ impl Context<'_> {
         }
     }
 
-    /// Whether a name option has been typed or chosen before, so its value is not the default.
+    /// Whether an option has been typed or chosen before, so its value is not the default: a name
+    /// is remembered as text, a number under its memory key (so a number typed as zero counts).
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        if self.doc.remembered_text(&key(self.command, name)).is_some() {
+            return true;
+        }
+        self.options
+            .iter()
+            .find(|o| o.name == name)
+            .is_some_and(|option| self.doc.remembered(&self.memory_key(option)).is_some())
     }
 
     /// A number option's value.
