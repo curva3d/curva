@@ -112,6 +112,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | SelAll | none | none | none | partly |
+| SelKind | Not a Rhino command: Curva's own. Adds every object of the same kind as the selection, the same object type, or for plain geometry the same kind (curves, surfaces and solids, meshes); visible and unlocked objects only | none | none | done |
 | SelNone | none | none | none | partly |
 | SelCrv | none | none | none | partly |
 | SelPt | none | none | none | partly |

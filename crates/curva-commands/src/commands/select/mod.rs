@@ -18,6 +18,7 @@ pub(crate) mod sel_dup;
 pub(crate) mod sel_filter;
 pub(crate) mod sel_group;
 pub(crate) mod sel_id;
+pub(crate) mod sel_kind;
 pub(crate) mod sel_kinds;
 pub(crate) mod sel_last;
 pub(crate) mod sel_layer;
@@ -42,6 +43,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Show", ["unisolate"], true, true, show::Show),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
+    listed!("SelKind", [], false, false, sel_kind::SelKind),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
     listed!("SelSrf", [], false, false, sel_body::SelSrf),
