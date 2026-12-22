@@ -71,7 +71,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 |---|---|---|---|---|
 | Join | Select objects one by one; Enter | `Undo` | none | partly |
 | Explode | Select objects | none | none | done |
-| Split | Objects to split; cutting objects; Enter | `Point` `Isocurve` `Shrink` | none | partly |
+| Split | Objects to split; cutting objects; Enter | `Point` `Isocurve` `Shrink` | `Isocurve` `U` `V` `Both` | partly (`Isocurve` cuts a surface along the isocurves through a picked point, U, V or Both, as the plain meaning; not confirmed in Rhino; `Point` and `Shrink` not built) |
 | Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | none | partly |
 | Delete | Select objects | none | none | partly |
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |

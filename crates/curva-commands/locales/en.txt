@@ -229,6 +229,7 @@ done.explode = Exploded into {0} objects.
 error.nothing_to_explode = None of those can be broken into parts.
 prompt.split.objects = Select objects to split (curves, surfaces, polysurfaces), then press Enter
 prompt.split.cutters = Select cutting curves, then press Enter
+prompt.split.isocurve = Pick a point on the surface; its isocurves cut it
 done.split = Split into {0} pieces.
 error.nothing_to_cut = Those cutters do not cross those curves.
 prompt.trim.cutters = Select cutting curves, then press Enter

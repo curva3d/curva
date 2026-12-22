@@ -5,8 +5,10 @@
 use crate::Message;
 use crate::commands::nurbs::surfaces::split_srf::split_pieces;
 use crate::commands::{bodies_of, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
+
+const ISOCURVE: &str = "Isocurve";
 
 /// The recipe.
 #[derive(Default)]
@@ -14,16 +16,29 @@ pub struct Split;
 
 impl Recipe for Split {
     const NAME: &'static str = "split";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(ISOCURVE, false),
+        OptionDef::mode("U"),
+        OptionDef::mode("V"),
+        OptionDef::mode("Both"),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.split.objects")];
         if !cx.values.is_empty() {
-            steps.push(StepDef::objects("prompt.split.cutters").curves());
+            if cx.toggle(ISOCURVE) {
+                steps.push(StepDef::point("prompt.split.isocurve"));
+            } else {
+                steps.push(StepDef::objects("prompt.split.cutters").curves());
+            }
         }
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.toggle(ISOCURVE) {
+            return self.make_isocurves(cx);
+        }
         let (Some(Value::Objects(targets)), Some(Value::Objects(cutter_ids))) =
             (cx.values.first(), cx.values.get(1))
         else {
@@ -53,6 +68,52 @@ impl Recipe for Split {
             .map(|(_, c)| c)
             .collect();
         for (id, body) in bodies_of(cx.doc, targets) {
+            if let Some(pieces) = split_pieces(&body, &cutters)? {
+                made.remove.push(id);
+                made.derived.extend(pieces.into_iter().map(|piece| Derived {
+                    shape: Shape::Body(piece),
+                    from: id,
+                    history: None,
+                }));
+            }
+        }
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_to_cut"));
+        }
+        made.message = Some(Message::with(
+            "done.split",
+            vec![made.derived.len().to_string()],
+        ));
+        Ok(made)
+    }
+}
+
+impl Split {
+    /// `Isocurve`: each target surface is cut along the isocurves through the picked point, U, V
+    /// or Both as chosen (U by default, as ExtractIsocurve). Curves are not cut this way.
+    fn make_isocurves(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(Value::Objects(targets)), Some(at)) =
+            (cx.values.first(), cx.values.get(1).and_then(Value::point))
+        else {
+            return Ok(Made::default());
+        };
+        let ways: &[bool] = match cx.mode {
+            Some("V") => &[true],
+            Some("Both") => &[false, true],
+            _ => &[false],
+        };
+        let failed =
+            |e: &curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
+        let mut made = Made::default();
+        for (id, body) in bodies_of(cx.doc, targets) {
+            let (face, _, _) = body.nearest_face(at).map_err(|e| failed(&e))?;
+            let mut cutters = Vec::new();
+            for along_v in ways {
+                cutters.push(
+                    body.isocurve_through(face, at, *along_v)
+                        .map_err(|e| failed(&e))?,
+                );
+            }
             if let Some(pieces) = split_pieces(&body, &cutters)? {
                 made.remove.push(id);
                 made.derived.extend(pieces.into_iter().map(|piece| Derived {
@@ -130,6 +191,30 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         assert!(doc.state().objects.iter().any(|o| o.id == cutter));
         assert!(doc.state().objects.iter().all(|o| o.id != target));
+    }
+
+    #[test]
+    fn isocurve_splits_a_trimmed_disk_through_the_point_in_u() {
+        // A disk of radius 5 cut by its U isocurve through the centre: two halves of pi 25 / 2.
+        let mut doc = Document::default();
+        let disk = doc.add_body(
+            curva_kernel::Body::planar(&[Curve::circle([0.0; 3], 5.0).unwrap()]).unwrap(),
+        );
+        let mut processor = Processor::default();
+        doc.select(&[disk]);
+        processor.submit(&mut doc, "split");
+        processor.submit(&mut doc, "Isocurve");
+        processor.click(&mut doc, [0.0, 0.0, 0.0]);
+        let mut areas: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.shape.body()?.area().ok())
+            .collect();
+        areas.sort_by(f64::total_cmp);
+        let half = std::f64::consts::PI * 25.0 / 2.0;
+        assert_eq!(areas.len(), 2, "{areas:?}");
+        assert!(areas.iter().all(|a| (a - half).abs() < 1e-3), "{areas:?}");
     }
 
     #[test]
