@@ -14,6 +14,7 @@ use curva_dxf::sheet::{
     FillPattern, Sheet, SheetFill, SheetLine, SheetMark, SheetText, TextAlign as SheetAlign,
 };
 use curva_viewport::print::{PrintColour, layout_page};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// The layer for a mark with no object, as Rhino's default layer is named.
@@ -35,7 +36,8 @@ pub(crate) fn sheet_of_layout(
         .find(|l| l.id == layout)?
         .unit
         .millimetres();
-    let annotations = sheet_annotations(state, layout, mm);
+    let looks = annotation_looks(&page);
+    let annotations = sheet_annotations(state, layout, mm, &looks);
     let carried: Vec<u64> = annotations.iter().map(|(id, _)| *id).collect();
     page.marks
         .retain(|mark| !source_of(mark).is_some_and(|id| carried.contains(&id)));
@@ -70,7 +72,12 @@ fn source_of(mark: &Mark) -> Option<u64> {
 /// The annotations on layout `layout` as sheet marks, in millimetres: a text as editable text, one
 /// line per row; any other annotation as the lines, arrowheads and value text it is drawn with, the
 /// value shown as the page shows it. An annotation with no parts (a hatch, a dot) stays on the page.
-fn sheet_annotations(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<SheetMark>)> {
+fn sheet_annotations(
+    state: &State,
+    layout: u64,
+    mm: f64,
+    looks: &HashMap<u64, (f64, [u8; 3])>,
+) -> Vec<(u64, Vec<SheetMark>)> {
     state
         .objects
         .iter()
@@ -80,6 +87,7 @@ fn sheet_annotations(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<Sheet
                 return None;
             };
             let layer = layer_of(state, Some(object.id));
+            let look = looks.get(&object.id).copied().unwrap_or((0.0, [0, 0, 0]));
             let marks = match annotation {
                 Annotation::Text(text) => text_rows(text, mm, layer)
                     .into_iter()
@@ -87,7 +95,7 @@ fn sheet_annotations(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<Sheet
                     .collect(),
                 _ => {
                     let parts = annotation_parts(annotation, state, Some(layout))?;
-                    parts_marks(&parts, mm, &layer)
+                    parts_marks(&parts, mm, &layer, look)
                 }
             };
             Some((object.id, marks))
@@ -95,8 +103,33 @@ fn sheet_annotations(state: &State, layout: u64, mm: f64) -> Vec<(u64, Vec<Sheet
         .collect()
 }
 
-/// The lines, arrowheads and value text of a dimension or other annotation, in millimetres, on `layer`.
-fn parts_marks(parts: &DimensionParts, mm: f64, layer: &str) -> Vec<SheetMark> {
+/// The width and colour each object's page lines are drawn with, by the object they come from. A
+/// dimension's lines and arrowheads take them on the sheet, as the page draws them: the page's
+/// width in millimetres, and the colour it prints.
+fn annotation_looks(page: &Page) -> HashMap<u64, (f64, [u8; 3])> {
+    let mut looks = HashMap::new();
+    for mark in &page.marks {
+        if let Mark::Line {
+            source: Some(id),
+            width,
+            colour,
+            ..
+        } = mark
+        {
+            looks.entry(*id).or_insert((*width, rgb(*colour)));
+        }
+    }
+    looks
+}
+
+/// The lines, arrowheads and value text of a dimension or other annotation, in millimetres, on
+/// `layer`, drawn at the page's `look` (width and colour).
+fn parts_marks(
+    parts: &DimensionParts,
+    mm: f64,
+    layer: &str,
+    look: (f64, [u8; 3]),
+) -> Vec<SheetMark> {
     let mut marks: Vec<SheetMark> = parts
         .lines
         .iter()
@@ -104,9 +137,9 @@ fn parts_marks(parts: &DimensionParts, mm: f64, layer: &str) -> Vec<SheetMark> {
             SheetMark::Line(SheetLine {
                 points: vec![paper(*from, mm), paper(*to, mm)],
                 closed: false,
-                width_mm: 0.0,
+                width_mm: look.0,
                 dashes_mm: Vec::new(),
-                colour: [0, 0, 0],
+                colour: look.1,
                 layer: layer.to_owned(),
             })
         })
@@ -114,7 +147,7 @@ fn parts_marks(parts: &DimensionParts, mm: f64, layer: &str) -> Vec<SheetMark> {
     marks.extend(parts.arrows.iter().map(|arrow| {
         SheetMark::Fill(SheetFill {
             loops: vec![arrow.iter().map(|p| paper(*p, mm)).collect()],
-            colour: [0, 0, 0],
+            colour: look.1,
             pattern: FillPattern::Solid,
             layer: layer.to_owned(),
         })
