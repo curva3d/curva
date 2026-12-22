@@ -19,6 +19,8 @@ const PATTERN_OPTION: &str = "Pattern";
 const HEIGHT_OPTION: &str = "Height";
 const DEFAULT_NAME: &str = "Space";
 const DEFAULT_PATTERN: &str = "Hatch1";
+/// The `Pattern` answer that fills no hatch. An empty answer keeps the default instead.
+const NO_PATTERN: &str = "None";
 const DEFAULT_HEIGHT: f64 = 2800.0;
 
 /// The recipe.
@@ -27,7 +29,7 @@ pub struct Space;
 
 impl Recipe for Space {
     const NAME: &'static str = "space";
-    /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; empty for none.
+    /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; `None` for none.
     /// `Height`: the space's height, kept with it.
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
@@ -90,18 +92,18 @@ impl Recipe for Space {
                 ],
             ));
             made.add.push(Shape::Annotation(Annotation::Text(text)));
-            if !pattern.is_empty() {
-                if let Ok(curve) = Curve::polyline(outline.clone(), true) {
-                    made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
-                        loops: vec![curve],
-                        pattern: pattern.clone(),
-                        scale: 1.0,
-                        rotation: 0.0,
-                        base: [0.0; 3],
-                        x,
-                        y,
-                    })));
-                }
+            if pattern != NO_PATTERN
+                && let Ok(curve) = Curve::polyline(outline.clone(), true)
+            {
+                made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
+                    loops: vec![curve],
+                    pattern: pattern.clone(),
+                    scale: 1.0,
+                    rotation: 0.0,
+                    base: [0.0; 3],
+                    x,
+                    y,
+                })));
             }
         }
         if !links.is_empty() {
@@ -162,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn a_space_is_filled_with_its_pattern_and_none_when_the_pattern_is_empty() {
+    fn a_space_is_filled_with_its_pattern_unless_the_pattern_is_none() {
         let mut doc = Document::default();
         let outline = room(&mut doc);
         doc.select(&[outline]);
@@ -170,7 +172,19 @@ mod tests {
         assert_eq!(hatches(&doc), 1);
         doc.undo();
         doc.select(&[outline]);
-        run(&mut doc, &["Space", "Pattern", ""]);
+        run(&mut doc, &["Space", "Pattern", "None"]);
         assert_eq!(hatches(&doc), 0);
+    }
+
+    #[test]
+    fn one_undo_after_space_brings_the_model_back_exactly() {
+        let mut doc = Document::default();
+        let outline = room(&mut doc);
+        let before = doc.state().clone();
+        doc.select(&[outline]);
+        run(&mut doc, &["Space"]);
+        assert_eq!(hatches(&doc), 1);
+        doc.undo();
+        assert!(doc.state() == &before, "one undo should restore the model");
     }
 }
