@@ -11,6 +11,7 @@ pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
+mod opo_moves;
 mod part_moves;
 pub use part_moves::CornerPick;
 mod grips;

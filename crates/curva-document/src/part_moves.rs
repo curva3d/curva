@@ -205,6 +205,10 @@ impl Document {
         change: impl Fn(Point) -> Point,
     ) -> Result<Vec<(u64, Shape)>, KernelError> {
         let mut made = self.grips_reshaped(&self.grip_selection(), &change)?;
+        for (id, shape) in self.opo_points_reshaped(&self.grip_selection(), &change)? {
+            made.retain(|(held, _)| *held != id);
+            made.push((id, shape));
+        }
         for (id, moving) in self.moving_points()? {
             let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
                 continue;

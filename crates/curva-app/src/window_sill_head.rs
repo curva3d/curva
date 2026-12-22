@@ -181,6 +181,13 @@ impl Curva {
             else {
                 continue;
             };
+            // The sill sits a little above its own place, so that it can be picked beside the base grip
+            // when the sill is at the floor.
+            let at = if grip == Grip::Sill {
+                at + egui::vec2(0.0, -12.0)
+            } else {
+                at
+            };
             let per_metre = up - at;
             let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
             painter.rect_filled(square, 0.0, colour);
