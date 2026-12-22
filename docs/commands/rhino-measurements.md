@@ -158,3 +158,20 @@ The Rhino window holds 322 objects that are not all from these scripts, so the p
 | OffsetSrf, `Solid`, one side (same plane) | `Brep.CreateOffsetBrep(srf, 1, True, False, tol)`: one solid, area 240, volume magnitude 100 (10 x 10 x 1), reported negative | Curva has `Solid` | none recorded |
 | OffsetSrf, BothSides | not measured: the RhinoCommon call's `bothSides` argument was not varied in this batch | Curva lacks BothSides (fourth-column list) | **Curva lacks BothSides** |
 | OffsetSrf, FlipAll | not measured | Curva lacks FlipAll | **Curva lacks FlipAll** |
+
+## Batch 10: BothSides, FilletEdge, Split, Project (RhinoCommon, prompts not seen)
+
+Curva's code was not read for Split, Trim or Project in this batch. Where a row says "Curva's code", it is from the reference only.
+
+| Command and case | Rhino 8 result (RhinoCommon) | Curva (reference / read) | Difference |
+|---|---|---|---|
+| OffsetSrf, plane 10 x 10, distance 1, solid | one solid, area 240, volume magnitude 100, reported negative, 6 faces | reference: `Solid` present | none recorded |
+| OffsetSrf, plane flipped (normal down), distance 1, solid | same as unflipped: area 240, volume magnitude 100 | reference: FlipAll missing | the flip did not change the result here; not a FlipAll test |
+| OffsetSrf, box 10, distance 1, solid | `CreateOffsetBrep` returns nothing (None) | not built | Rhino returns no solid for an offset of a closed box with `solid` true and `extend` false; Curva's result not checked |
+| Split, box 10 by a plane through its middle (z = 5) | 2 open pieces, 5 faces each, area 300 each, not solid | reference: `Split` "partly", options missing (`Point`, `Isocurve`, `Shrink`) | the open pieces are Rhino's normal result; the cut face is not capped |
+| Split, box 10 by a plane that ends inside (x and y to 4 only) | 0 pieces: no split | not built | Rhino makes no cut when the cutter does not go all the way through |
+| Project, line across a sphere r 5 projected along -z | one PolyCurve, length 31.4159 (two arcs of 15.708, entry and exit), degree 2 | reference: `Loose` missing; `DeleteInput` present | Loose not measured; ProjectToBrep gives the strict result only |
+| FilletEdge, one edge, `RollingBall`, `Fillet` | not measured: `Brep.CreateFilletEdges` overload takes 8 arguments, and Python.NET rejects the enum arguments | reference: `ChainEdges` `FaceEdges` `RailType` `TrimAndJoin` missing | not measured |
+| FilletEdge, `DistanceToBoundary` rail | not measured: `RailType` has no member `DistanceToBoundary` in this RhinoCommon | reference: `RailType` missing | not measured |
+
+Reference correction: the ArrayCrv row on main shows Curva's options as "none", and that is out of date. Curva has ArrayCrv with `Items` and `NoRotation` (`curva-commands/src/commands/edit/array_crv.rs`, registered in `edit/mod.rs:55`). The row needs `Basepoint`, `Distance` and `Orientation` checked against it.
