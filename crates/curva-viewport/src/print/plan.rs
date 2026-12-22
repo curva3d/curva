@@ -60,6 +60,18 @@ pub struct Placed {
 /// for an object with no plan at that level.
 #[must_use]
 pub fn placed(state: &State, object: &Object) -> Option<Placed> {
+    placed_sheet(state, &[object]).into_iter().next().flatten()
+}
+
+/// The parts of one object's plan, placed, before any joint between objects is left out.
+struct Parts {
+    regions: Vec<PlanHatch>,
+    /// Each region's loops, sampled; `None` where a loop could not be sampled.
+    samples: Vec<Vec<Option<Vec<Point>>>>,
+    lines: Vec<Curve>,
+}
+
+fn parts_of(state: &State, object: &Object) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let medium = plan.at(Level::Medium).ok()?;
@@ -79,25 +91,10 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
-    // Each region's outline, sampled, so that an edge two regions of one material share can be
-    // left out of both: the two then read as one region, with no line through their joint.
     let samples: Vec<Vec<Option<Vec<Point>>>> = regions
         .iter()
         .map(|region| region.loops.iter().map(|outline| outline.sample().ok()).collect())
         .collect();
-    let mut edges: Vec<OutlineEdge> = Vec::new();
-    for (index, (region, samples)) in regions.iter().zip(&samples).enumerate() {
-        for points in samples.iter().flatten() {
-            for (a, b) in edges_of(points) {
-                edges.push(OutlineEdge {
-                    region: index,
-                    material: region.hatch.material.clone(),
-                    a,
-                    b,
-                });
-            }
-        }
-    }
     let mut lines: Vec<Curve> = Vec::new();
     for curve in medium
         .curves
@@ -107,29 +104,76 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
     {
         push_line(&mut lines, curve);
     }
-    let mut cut_outlines: Vec<Curve> = Vec::new();
-    for (index, (region, samples)) in regions.iter().zip(&samples).enumerate() {
-        for (outline, points) in region.loops.iter().zip(samples) {
-            let runs = points
-                .as_ref()
-                .and_then(|points| open_runs(points, index, &region.hatch.material, &edges));
-            match runs {
-                None => push_line(&mut cut_outlines, outline.clone()),
-                Some(runs) => {
-                    for run in runs {
-                        if let Ok(curve) = Curve::polyline(run, false) {
-                            push_line(&mut cut_outlines, curve);
+    Some(Parts {
+        regions,
+        samples,
+        lines,
+    })
+}
+
+/// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
+/// no plan. A joint between two objects' regions of one material is left out of both outlines, so
+/// two walls that meet read as one region, with no line through the joint. Only the objects given
+/// are compared, so the caller decides what the sheet draws.
+#[must_use]
+pub fn placed_sheet(state: &State, objects: &[&Object]) -> Vec<Option<Placed>> {
+    let parts: Vec<Option<Parts>> = objects
+        .iter()
+        .map(|object| parts_of(state, object))
+        .collect();
+    // Every region of the sheet, numbered across the objects, with the edges of its loops.
+    let mut edges: Vec<OutlineEdge> = Vec::new();
+    let mut offsets: Vec<usize> = Vec::new();
+    let mut next = 0;
+    for part in &parts {
+        offsets.push(next);
+        let Some(part) = part else {
+            continue;
+        };
+        for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+            for points in samples.iter().flatten() {
+                for (a, b) in edges_of(points) {
+                    edges.push(OutlineEdge {
+                        region: next + index,
+                        material: region.hatch.material.clone(),
+                        a,
+                        b,
+                    });
+                }
+            }
+        }
+        next += part.regions.len();
+    }
+    parts
+        .into_iter()
+        .zip(offsets)
+        .map(|(part, offset)| {
+            let part = part?;
+            let mut cut_outlines: Vec<Curve> = Vec::new();
+            for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+                for (outline, points) in region.loops.iter().zip(samples) {
+                    let runs = points.as_ref().and_then(|points| {
+                        open_runs(points, offset + index, &region.hatch.material, &edges)
+                    });
+                    match runs {
+                        None => push_line(&mut cut_outlines, outline.clone()),
+                        Some(runs) => {
+                            for run in runs {
+                                if let Ok(curve) = Curve::polyline(run, false) {
+                                    push_line(&mut cut_outlines, curve);
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-    Some(Placed {
-        lines,
-        cut_outlines,
-        regions,
-    })
+            Some(Placed {
+                lines: part.lines,
+                cut_outlines,
+                regions: part.regions,
+            })
+        })
+        .collect()
 }
 
 /// Adds `curve` to `lines` unless it is there already.
@@ -581,6 +625,55 @@ mod joins {
         let runs = open_runs(&up, 1, "brick", &all).expect("a shared part");
         assert!(!has_piece(&runs, [4.9, 0.1, 0.0], [4.9, -0.1, 0.0]));
         assert!(has_piece(&runs, [5.1, 3.0, 0.0], [4.9, 3.0, 0.0]));
+    }
+
+    #[test]
+    fn a_mitre_sampled_on_two_grids_is_left_out() {
+        // Two plaster layers meet at the 45 degree mitre x + y = 5000 (in mm), from the inner corner
+        // (4900, 100) to the outer one (4885, 115). Each samples that mitre on its own grid, as the
+        // real outlines do: one walks from the inner corner, the other from the outer one.
+        let steps = 37;
+        let mitre_from_inner: Vec<Point> = (0..=steps)
+            .map(|k| {
+                let t = 15.0 * k as f64 / steps as f64;
+                [4900.0 - t, 100.0 + t, 0.0]
+            })
+            .collect();
+        let mitre_from_outer: Vec<Point> = (0..=steps)
+            .map(|k| {
+                let t = 15.0 * k as f64 / steps as f64;
+                [4885.0 + t, 115.0 - t, 0.0]
+            })
+            .collect();
+        let mut top = vec![[4800.0, 100.0, 0.0]];
+        top.extend(mitre_from_inner.iter().copied());
+        top.push([4885.0, 115.0, 0.0]);
+        top.push([4800.0, 115.0, 0.0]);
+        // The mitre from the outer corner runs to the inner one: the left wall's end.
+        let mut left: Vec<Point> = mitre_from_outer.clone();
+        left.push([4900.0, 160.0, 0.0]);
+        left.push([4885.0, 160.0, 0.0]);
+        let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
+        let runs = open_runs(&top, 0, "plaster", &all).expect("a shared part");
+        let mitre_kept = runs.iter().any(|run| {
+            run.windows(2).any(|w| {
+                let on_mitre = |p: Point| (p[0] + p[1] - 5000.0).abs() < 1.0e-6;
+                on_mitre(w[0]) && on_mitre(w[1])
+            })
+        });
+        assert!(!mitre_kept, "the mitre between the two plasters is drawn");
+    }
+
+    #[test]
+    fn a_mitre_in_millimetres_between_two_plaster_layers_is_left_out() {
+        // The real L's corner, in millimetres: the horizontal wall's top plaster ends in a 45 degree
+        // mitre from (900, 100) to (885, 115), and the vertical wall's left plaster ends on it.
+        let top = vec![[0.0, 100.0, 0.0], [900.0, 100.0, 0.0], [885.0, 115.0, 0.0], [0.0, 115.0, 0.0]];
+        let left = vec![[885.0, 115.0, 0.0], [900.0, 100.0, 0.0], [900.0, 160.0, 0.0], [885.0, 160.0, 0.0]];
+        let all = edges(&[("plaster", top.clone()), ("plaster", left.clone())]);
+        let runs = open_runs(&top, 0, "plaster", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [885.0, 115.0, 0.0], [900.0, 100.0, 0.0]));
+        assert!(!has_piece(&runs, [900.0, 100.0, 0.0], [885.0, 115.0, 0.0]));
     }
 
     #[test]

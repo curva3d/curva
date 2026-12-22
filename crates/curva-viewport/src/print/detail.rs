@@ -355,12 +355,21 @@ fn plan_marks(
     let denominator = detail
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
-        let object: &Object = entry;
-        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
-            continue;
-        };
-        let Some(plan) = plan::placed(state, object) else {
+    // The objects this detail draws: a joint is left out only between objects it shows, so a hidden
+    // or off-layer neighbour cannot remove a line.
+    let shown: Vec<_> = state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none())
+        .filter_map(|entry| {
+            let object: &Object = entry;
+            prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
+        })
+        .collect();
+    let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
+    let placed = plan::placed_sheet(state, &objects);
+    for ((object, layer), plan) in shown.into_iter().zip(placed) {
+        let Some(plan) = plan else {
             continue;
         };
         plan::unhatched(&plan.regions, &mut unhatched);
