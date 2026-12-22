@@ -498,7 +498,6 @@ impl Curva {
         self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
-        self.wall_insert_window(ui.ctx());
         self.unit_question(ui.ctx());
         self.close_question(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
