@@ -113,3 +113,18 @@ Repairs first: the plane rebuild is now degree 3 by 3 with 5 by 5 points, as ask
 | Pipe flat | line of length 10, radius 1, flat caps | 1 solid; volume 31.4159 = pi x 10 | needs a kernel test |
 | Pipe round | same, round caps | 1 solid; volume 35.6047 = pi x 10 + 4/3 pi | needs a kernel test |
 | IntersectSpheres | two spheres r=2, centres 2 apart | 1 curve, a circle of radius sqrt 3, length 10.8828 = 2 pi sqrt 3 | needs a kernel test |
+
+## Batch 7: re-run of the "not reliable" rows, and flipped faces
+
+The batch 6 rows above used only the first piece of `Mesh.CreateFromBrep`, which returns one mesh per face. Those rows were open meshes, so the results below replace them: every piece is appended into one mesh, then `CombineIdentical(True, True)` and `Compact()`. Curva's file and line are from the code as read, not built.
+
+| Command | Shape | Rhino 8 result | Curva (code read) | Difference |
+|---|---|---|---|---|
+| MeshFromBox (closed) | 2 cube, pieces appended | closed; 36 triangles; volume 8.0 | `curva-mesh`, box meshes are closed triangles | none recorded |
+| MeshRepair, flipped face | the closed cube, one face's vertices reversed | closed; volume 7.6667; `UnifyNormals` restores 8.0 | `commands/mesh/check.rs:204, 231` (`UNIFY` on by default, `Mesh::unified` at `curva-mesh/src/repair.rs:25`), tested at `repair.rs:449` (cube with 4 and 6 faces turned, volume 1.0 back) | none recorded; Curva's default options differ from Rhino's MeshRepair dialog, not checked |
+| MeshBoolean union | two 2 cubes, offset by 1 in x | closed in the boolean sense only for the inputs; result `IsClosed` false, volume 11.3333; exact answer 12 | `curva-mesh/src/boolean.rs:62` (manifold-rust, refuses open meshes) | Rhino's result is open and short by 0.67; Curva's would be closed (not built). Difference recorded |
+| MeshBoolean difference | same two, first minus second | `IsClosed` false, volume 3.3333; exact answer 4 | `boolean.rs:79` | Rhino's result is open and short; Curva's would be closed (not built) |
+| ReduceMesh | sphere r=1 from `CreateFromBrep` pieces (512 faces, closed) | `Reduce(256, ...)` gives 256 faces, closed | `curva-mesh/src/reduce.rs:32`, `reduced(target)`: "no more than target triangles"; may stop above target | matches in count; Curva may stop above the target, Rhino reached it |
+| WeldUnweld | closed cube (20 vertices, 36 faces) | weld at 30 degrees: 20 vertices, 36 faces; unweld at 30 degrees: 48 vertices, 36 faces | no angle weld in mesh code: `curva-mesh/src/repair.rs:101` `welded(distance_apart)` welds by distance; `subd_edit.rs:416, 516` `unwelded`/`welded` take edges | **difference**: Curva has no angle-based weld/unweld for meshes |
+
+Summary: the three "not reliable" rows are now measured on closed meshes. MeshBoolean is the one where Rhino's answer is wrong against the exact volume (open result). The Curva mesh boolean is not built here, so its answer is not measured.
