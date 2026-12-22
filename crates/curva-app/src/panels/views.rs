@@ -14,6 +14,21 @@ pub(crate) use placing::ViewDrag;
 impl Curva {
     /// The Views panel's contents: each folder's heading, then its views.
     pub(crate) fn views_panel(&mut self, ui: &mut egui::Ui) {
+        let keys: Vec<crate::thumbnails::Thumb> = self
+            .doc
+            .views()
+            .iter()
+            .map(|view| crate::thumbnails::Thumb::View(view.id))
+            .chain(
+                self.doc
+                    .layouts()
+                    .iter()
+                    .map(|sheet| crate::thumbnails::Thumb::Sheet(sheet.id)),
+            )
+            .collect();
+        self.frames
+            .thumbnails
+            .update(ui.ctx(), self.doc.state(), &keys);
         if self.doc.view_rows().is_empty() {
             ui.label(self.text.render(&Message::new("ui.views.none")));
             self.clone_controls(ui);
@@ -184,9 +199,16 @@ impl Curva {
             let (scale, lock) = self.view_columns(row);
             let id = ui.scope_id().with(("view row", row.name.clone()));
             let placed = !row.placed_on.is_empty();
+            let thumb = self
+                .doc
+                .saved_view(&row.name)
+                .map(|view| crate::thumbnails::Thumb::View(view.id));
             ui.dnd_drag_source(id, ViewDrag::new(&row.name), |ui| {
                 ui_kit::list_row(ui, false, false, |ui| {
                     ui_kit::placed_mark(ui, placed);
+                    if let Some(key) = thumb {
+                        self.frames.thumbnails.show(ui, key);
+                    }
                     let height = ui.spacing().interact_size.y;
                     ui.add_sized(
                         [SCALE_COLUMN, height],

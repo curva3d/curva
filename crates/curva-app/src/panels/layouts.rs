@@ -325,6 +325,9 @@ impl Curva {
                 asked = done.then_some(Asked::Renamed);
                 return;
             }
+            self.frames
+                .thumbnails
+                .show(ui, crate::thumbnails::Thumb::Sheet(layout.id));
             ui_kit::row_words(ui, ui_kit::quiet(number));
             ui.add_space(ui_kit::TIGHT_GAP);
             ui_kit::row_words(ui, title);

@@ -1117,3 +1117,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
+
+impl Document {
+    /// A model made from a copy of `state` alone, for drawing on another thread: the copy can change
+    /// without touching this model.
+    #[must_use]
+    pub fn from_state(state: State) -> Self {
+        Self {
+            state,
+            ..Self::default()
+        }
+    }
+}
