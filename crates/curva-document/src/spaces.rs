@@ -137,7 +137,7 @@ mod tests {
             align: crate::annotation::TextAlign::Centre,
             style: 0,
         }));
-        doc.set_user_text(
+        doc.add_user_text(
             label,
             &[
                 (OUTLINE_KEY.to_owned(), outline.to_string()),
