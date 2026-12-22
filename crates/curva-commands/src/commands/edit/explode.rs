@@ -94,7 +94,10 @@ impl Recipe for Explode {
 /// A polysurface apart into its faces, each a surface of its own; a surface of one face stays
 /// as it is, as in Rhino (#850).
 fn faces_apart(id: u64, body: &curva_kernel::Body, made: &mut Made) -> Result<(), Message> {
-    let count = body.face_count().unwrap_or(0);
+    // A face count that cannot be read is an error, not a polysurface left whole without a word.
+    let count = body
+        .face_count()
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
     if count < 2 {
         return Ok(());
     }
