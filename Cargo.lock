@@ -1987,6 +1987,7 @@ dependencies = [
  "curva-architecture",
  "curva-document",
  "curva-dxf",
+ "curva-kernel",
  "curva-meshfiles",
  "curva-pdf",
  "curva-skp",

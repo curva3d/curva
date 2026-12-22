@@ -356,9 +356,44 @@ fn sweep_curva_3dm_file_keeps_geometry_and_attributes() {
     );
 }
 
+/// A stand-in builder: a wall is its path as a polyline, a door a line where it stands. It gives
+/// the built copies that the real builder gives, so the file carries the OPO objects.
+fn sweep_build(doc: &Document, ids: &[u64]) -> Vec<curva_document::opo::Rebuilt> {
+    use curva_document::opo::Rebuilt;
+    use curva_kernel::Curve;
+    ids.iter()
+        .filter_map(|&id| {
+            let object = doc.opo_object(id)?;
+            if object.opo_type == "IfcWall" {
+                let path = object.inputs.get("path")?.clone();
+                let shape = Shape::Curve(Curve::polyline(path, false).ok()?);
+                return Some(Rebuilt {
+                    object: id,
+                    key: format!("wall {id}"),
+                    shapes: Some(vec![shape]),
+                    placement: Some(curva_document::PLACED_AS_IS),
+                    opo_type: None,
+                    plan: None,
+                });
+            }
+            let at = [2000.0, 0.0, 0.0];
+            let shape = Shape::Curve(Curve::line(at, [at[0], at[1], at[2] + 1.0]).ok()?);
+            Some(Rebuilt {
+                object: id,
+                key: "door 900".to_owned(),
+                shapes: doc.built_copy("door 900").is_none().then(|| vec![shape]),
+                placement: None,
+                opo_type: None,
+                plan: None,
+            })
+        })
+        .collect()
+}
+
 /// Curva's own data, as a model that uses it: levels, an OPO wall with its door and a group.
 fn curvas_own_model() -> Document {
     let mut doc = curva_formats::new_document();
+    doc.set_opo_builder(Some(sweep_build));
     doc.add_level("Ground", 0.0);
     doc.add_level("First", 3000.0);
     for (key, bytes) in [
