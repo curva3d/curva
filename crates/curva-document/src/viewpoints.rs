@@ -169,8 +169,8 @@ mod tests {
     #[test]
     fn the_viewpoints_are_the_levels_and_the_standard_elevations() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
-        let first = doc.state.levels.add_level("First", 3000.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
         let found = doc.viewpoints();
         assert_eq!(found[0], Viewpoint::Level(first), "highest first");
         assert_eq!(found[1], Viewpoint::Level(ground));
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn several_views_share_one_viewpoint_and_a_free_camera_has_none() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
         let submission = view(&mut doc, "Submission", None);
         let client = view(&mut doc, "Client", None);
         let free = view(&mut doc, "Free", None);
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn a_deleted_level_leaves_its_views_and_says_the_viewpoint_is_gone() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
         let plan = view(&mut doc, "Plan", None);
         doc.set_viewpoint(plan, Some(Viewpoint::Level(ground)));
         assert!(!doc.viewpoint_gone(plan));
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn a_view_keeps_its_viewpoint_through_save_undo_and_duplicate() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
         let plan = view(&mut doc, "Plan", None);
         doc.set_viewpoint(plan, Some(Viewpoint::Level(ground)));
         let folder = std::env::temp_dir().join(format!("curva-viewpoints-{}", std::process::id()));
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn views_group_by_their_level_with_the_rest_apart() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
         let plan = view(&mut doc, "Plan", None);
         view(&mut doc, "Perspective", None);
         doc.set_viewpoint(plan, Some(Viewpoint::Level(ground)));
@@ -260,8 +260,8 @@ mod tests {
     #[test]
     fn one_sheet_per_level_for_the_views_in_a_folder() {
         let mut doc = Document::default();
-        let ground = doc.state.levels.add_level("Ground", 0.0).unwrap();
-        let first = doc.state.levels.add_level("First", 3000.0).unwrap();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
         let title = doc.add_layout("Title".to_owned(), paper_size("A3").unwrap(), true);
         let g = view(&mut doc, "Ground plan", Some("Set"));
         let f = view(&mut doc, "First plan", Some("Set"));
