@@ -19,7 +19,7 @@ mod step;
 mod storeys;
 mod window;
 
-pub use brep::{Face, faceted_brep};
+pub use brep::{Face, faceted_brep, faces_of_mesh};
 pub use slab::Slab;
 pub use storeys::Storey;
 use storeys::spatial_tree;
