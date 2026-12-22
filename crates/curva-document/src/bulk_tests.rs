@@ -56,3 +56,20 @@ fn bulk_select_remove_move_and_copy_on_many_objects() {
     assert_eq!(copies.len(), 1_000);
     assert_eq!(doc.state().objects.len(), 11_000);
 }
+
+#[test]
+fn show_brings_back_many_hidden_objects() {
+    let (mut doc, ids) = lines(20_000);
+    doc.hide(&ids[..10_000]);
+    assert_eq!(
+        doc.state().objects.iter().filter(|o| o.hidden).count(),
+        10_000
+    );
+    doc.select(&ids[..10_000]);
+    assert_eq!(doc.show(&ids), 10_000, "only the hidden ones are shown");
+    assert!(doc.state().objects.iter().all(|o| !o.hidden));
+    assert!(
+        doc.selection().is_empty(),
+        "shown objects are left unselected"
+    );
+}

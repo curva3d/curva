@@ -426,7 +426,8 @@ impl Document {
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
     /// how many there were.
     pub fn show(&mut self, ids: &[u64]) -> usize {
-        let showing: Vec<u64> = self
+        let ids = id_set(ids);
+        let showing: BTreeSet<u64> = self
             .state
             .objects
             .iter()
