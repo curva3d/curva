@@ -30,9 +30,9 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
     let (lo, hi) = hole.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
         (lo.min(p[0]), hi.max(p[0]))
     });
-    // Underside at 2710: treads above 610 mm, from the fourth (843 mm along).
+    // Underside at 2710: treads above 610 mm, from the fourth (964 mm along: 3 of 14 treads of 4500 / 14 mm).
     assert!(
-        (lo - 843.75).abs() < 1.0 && (hi - 4500.0).abs() < 1.0,
+        (lo - 964.29).abs() < 1.0 && (hi - 4500.0).abs() < 1.0,
         "{lo} {hi}"
     );
     assert!(cut.built.is_some(), "the slab is built again with its hole");

@@ -124,6 +124,11 @@ impl Recipe for Stair {
         let set = settings(cx, unit);
         let stair = shaped(&points, &set, level.map_or(0.0, |l| l.elevation), unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
+        // The Balanced style's winders on a walkline stair need OPO's winder soffits, which have
+        // no exact geometry yet (opo-format/opo-rs#205).
+        if matches!(set.style, Style::Balanced) && stair.opo_type == WALKLINE {
+            return Err(Message::new("error.stair.balanced_walkline"));
+        }
         let built = stairs::solids(&stair.opo_type, &stair.inputs[PATH], &stair.values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {

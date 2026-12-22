@@ -137,6 +137,7 @@ done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed
 error.door.no_wall = Pick a wall: there is none near that point.
 error.slab.closed = Pick closed flat polylines: a slab's outline and holes are straight-sided.
 error.stair.points = A stair needs two different points, and a line that does not fold over itself.
+error.stair.balanced_walkline = A stair along a walkline cannot be Balanced yet: its winders have no exact geometry in OPO (opo-format/opo-rs#205). Use the Default style, or a stair with one bend.
 error.stair.pick = Pick a stair.
 error.slab.pick = Pick a slab.
 error.stair.no_clearance = No tread of the stair needs head room under that floor.

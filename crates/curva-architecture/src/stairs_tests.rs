@@ -85,7 +85,13 @@ fn an_l_shaped_stair_turns_a_quarter() {
     v.insert("railing_outer".to_owned(), json!(false));
     let solids = solids(L_SHAPED, &path, &v, 1.0).expect("builds");
     let (lo, hi) = bounds(&solids);
-    assert!((hi[2] - lo[2] - 3000.0).abs() < 1.0, "{lo:?} {hi:?}");
+    // The top tread is one riser below the floor: the L-shaped object has no top_points yet
+    // (opo-format/library#289). 17 risers of 3000 / 17 mm.
+    let riser = 3000.0 / 17.0;
+    assert!(
+        (hi[2] - lo[2] - (3000.0 - riser)).abs() < 1.0,
+        "{lo:?} {hi:?}"
+    );
     assert!(hi[1] - lo[1] > 1500.0, "it turns left: {lo:?} {hi:?}");
 }
 
