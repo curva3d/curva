@@ -13,11 +13,19 @@ fn rings(slab: &OpoObject) -> impl Iterator<Item = (&String, &Vec<Point>)> {
         .filter(|(slot, _)| *slot == BOUNDARY || slot.starts_with("hole "))
 }
 
+/// The input that holds the outline of an object, for each kind that has one. A kind with an
+/// outline (a roof, once it is on main) adds a line here, and its handles and edits follow.
+pub(crate) fn outline_slot(opo_type: &str) -> Option<&'static str> {
+    (opo_type == SLAB_TYPE).then_some(BOUNDARY)
+}
+
 /// The corners of the selected slabs, each with its slab.
 pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
     let mut corners = Vec::new();
     for id in doc.selection() {
-        let slab = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE);
+        let slab = doc
+            .opo_object(id)
+            .filter(|o| outline_slot(&o.opo_type).is_some());
         for (_, ring) in slab.into_iter().flat_map(rings) {
             corners.extend(ring.iter().map(|&p| (id, p)));
         }
@@ -78,7 +86,10 @@ pub(crate) fn move_edge(
     edge: usize,
     offset: [f64; 2],
 ) -> bool {
-    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+    let Some(slab) = doc
+        .opo_object(id)
+        .filter(|o| outline_slot(&o.opo_type).is_some())
+    else {
         return false;
     };
     let Some(ring) = slab.inputs.get(slot) else {
@@ -102,7 +113,10 @@ pub(crate) fn move_edge(
 /// Adds a corner at `at` to a slab's ring, on the edge that starts at corner `after`, as one undo
 /// step. False when the object is not a slab or the ring or edge is not there.
 pub(crate) fn add_corner(doc: &mut Document, id: u64, slot: &str, after: usize, at: Point) -> bool {
-    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+    let Some(slab) = doc
+        .opo_object(id)
+        .filter(|o| outline_slot(&o.opo_type).is_some())
+    else {
         return false;
     };
     let Some(ring) = slab.inputs.get(slot) else {
@@ -122,7 +136,10 @@ pub(crate) fn add_corner(doc: &mut Document, id: u64, slot: &str, after: usize, 
 /// Removes corner `index` from a slab's ring, as one undo step. A ring keeps at least three
 /// corners, so this is refused on a triangle. False when nothing is removed.
 pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usize) -> bool {
-    let Some(slab) = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+    let Some(slab) = doc
+        .opo_object(id)
+        .filter(|o| outline_slot(&o.opo_type).is_some())
+    else {
         return false;
     };
     let Some(ring) = slab.inputs.get(slot) else {
@@ -152,6 +169,12 @@ mod tests {
         ];
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline));
         (doc, id)
+    }
+
+    #[test]
+    fn an_object_has_an_outline_only_when_its_kind_does() {
+        assert_eq!(outline_slot(SLAB_TYPE), Some(BOUNDARY));
+        assert_eq!(outline_slot("IfcWall"), None);
     }
 
     #[test]
