@@ -65,7 +65,7 @@ else. Sizes are in points, at 100% interface size.
 | Plain list rows | 24 tall | 20 |
 | Inside a panel | 8 | 8 |
 | Between fields | 4 | 4 |
-| Side panel width | 208, or 264 for Properties with fields, and Layers | |
+| Side panel width | left 208, right 360. The inner edge drags: left 200 to 480, right 264 to 480; double-click resets | |
 | Collapsed strip | 44 wide, 32 buttons, 6 inside | |
 
 There is no title bar: the top row starts 14 below the window's top and carries the file's name and the window's
@@ -319,9 +319,12 @@ The panels, commands, icons and colours are the same on all three. What belongs 
   leaves the panel's height clear, so the model does not end up behind it.
 - Notices and updates take a line there, as they do now.
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
+- **Nothing moves when a switch is pressed.** On and off use the same text weight and the same width; only the
+  colours change. The same holds for every button and tab in the window.
 - The status panel becomes two pills: the level, the pointer's coordinates and the current layer at the
   left, the unit with Curva's version under it at the right. The layer can be changed there, as now. When the left pill runs out of room,
-  the level's and the layer's names shorten, never the numbers.
+  the level's and the layer's names shorten, never the numbers. The numbers keep a fixed width, so the pill
+  does not grow and shrink as the pointer moves.
 - **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
 - **Tested:** the existing typing and snapping checks pass unchanged. Three lines, one, none and many, and
   running a line again. The options of every command fit or
@@ -360,6 +363,30 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 - **Tested:** every kind of object shows the fields it shows today. Changing a shared value changes every
   selected object in one undo step. Clicking a kind leaves only that kind selected.
 - **Picture:** `several-objects.webp`, then `properties-memory.webp`.
+
+### Step 7c: Layers
+
+The panel keeps every option it has today; only its look changes. The first pictures drew a shorter list, and
+that was a gap in the drawing, not a decision. The working test shows the whole panel.
+
+- **Buttons, in today's order:** New layer, New sublayer, Delete; Change object layer, Copy objects to layer;
+  Move up, Move down, Move up one parent; Filters, Tools. The two for objects are faint with nothing selected.
+- **Search** under them, with `*` and `?` as now.
+- **Columns:** Name, On, Lock, Colour, Linetype, Print width. The Detail column still comes first while
+  working inside a detail. All fit at 360 wide with a name of 12 letters in a sublayer; the dividers in the
+  header still drag.
+- **A row:** the arrow for sublayers, the circle that makes it current, the name. A click picks the row, a
+  double-click renames it. The layer of the selected object has a thin outline. A layer that is off, or whose
+  parent is off, is faint. The arrows on Linetype and Print width show under the pointer only.
+- **Lists:** linetypes and print widths show a line drawn that way beside the name.
+- **Right-click, filters and tools** keep their entries, plus Rename and Section style on a right-click.
+- **Dragging** a layer onto another makes it a sublayer, and onto the header takes it to the top level.
+- Properties has a Layer field that opens the same list, and so does the layer at the bottom left.
+- **Movement:** sublayers fold in 200 ms, and a layer that changes place glides there in 200 ms.
+- **Files:** `panels/layers.rs`, `panels/layer_table.rs`, `panels/layer_tools.rs`.
+- **Tested:** the existing layer checks pass unchanged. Every button, column and menu entry of today is still
+  there. No name or linetype in the sample file is cut at 360 wide.
+- **Picture:** the working test, Layers.
 
 ### Step 8: collapsing and hiding panels
 
