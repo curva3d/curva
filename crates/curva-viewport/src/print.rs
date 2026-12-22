@@ -5,7 +5,7 @@
 
 use curva_document::clipping::PlaneCut;
 use curva_document::cutting::ahead;
-use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
+use curva_document::drawing::{Colour, Mark, Page, PageArc, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
@@ -90,6 +90,98 @@ impl Placing<'_> {
         };
         (on.len() >= 3).then_some(on)
     }
+
+    /// The arc a line of `points` carries on paper: `curve`'s own, when every point lands inside the
+    /// frame so nothing is clipped, and the projection keeps it a circle.
+    fn arc_of(&self, curve: Option<&Curve>, points: &[Point]) -> Option<PageArc> {
+        let on: Vec<[f64; 2]> = points
+            .iter()
+            .map(|p| (self.project)(*p))
+            .collect::<Option<_>>()?;
+        if !self.inside(&on) {
+            return None;
+        }
+        self.paper_arc(curve?)
+    }
+
+    fn inside(&self, on: &[[f64; 2]]) -> bool {
+        match self.frame {
+            Some([low, high]) => on
+                .iter()
+                .all(|p| (0..2).all(|i| p[i] >= low[i] && p[i] <= high[i])),
+            None => true,
+        }
+    }
+
+    /// The arc or circle `curve` makes on paper, when the projection keeps it one: the projections
+    /// of its centre, of its start and of a quarter turn from the start give the centre, radius and
+    /// start angle, and two more points of the curve must fall on that circle, so an ellipse or a
+    /// squashed curve gives `None`.
+    fn paper_arc(&self, curve: &Curve) -> Option<PageArc> {
+        let turn = std::f64::consts::TAU;
+        let (centre, radius, x, y, sweep) = match curve {
+            Curve::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => (*centre, *radius, *x, *y, turn),
+            Curve::Arc {
+                centre,
+                radius,
+                x,
+                y,
+                sweep,
+            } => (*centre, *radius, *x, *y, *sweep),
+            _ => return None,
+        };
+        let model = |t: f64| -> Point {
+            std::array::from_fn(|i| centre[i] + radius * (t.cos() * x[i] + t.sin() * y[i]))
+        };
+        let on = |t: f64| (self.project)(model(t));
+        let c = (self.project)(centre)?;
+        let (a, b) = (on(0.0)?, on(std::f64::consts::FRAC_PI_2)?);
+        let (u, v) = ([a[0] - c[0], a[1] - c[1]], [b[0] - c[0], b[1] - c[1]]);
+        let len = u[0].hypot(u[1]);
+        let level = 1e-9 * len.max(1.0);
+        let square = u[0] * v[0] + u[1] * v[1];
+        if len < 1e-9 || (v[0].hypot(v[1]) - len).abs() > level || square.abs() > level * len {
+            return None;
+        }
+        let sign = if u[0] * v[1] - u[1] * v[0] > 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        let start = u[1].atan2(u[0]);
+        for t in [0.7, 2.3] {
+            let q = on(t)?;
+            let angle = start + sign * t;
+            let w = [c[0] + len * angle.cos(), c[1] + len * angle.sin()];
+            if (q[0] - w[0]).hypot(q[1] - w[1]) > 1e-6 * len.max(1.0) {
+                return None;
+            }
+        }
+        if matches!(curve, Curve::Circle { .. }) {
+            return Some(PageArc::Circle {
+                centre: c,
+                radius: len,
+            });
+        }
+        // Counter-clockwise from the start; a mirrored projection turns the other way.
+        let turned = sign * sweep;
+        let (start, turned) = if turned < 0.0 {
+            (start + turned, -turned)
+        } else {
+            (start, turned)
+        };
+        Some(PageArc::Arc {
+            centre: c,
+            radius: len,
+            start_deg: start.to_degrees(),
+            sweep_deg: turned.to_degrees(),
+        })
+    }
 }
 
 /// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
@@ -146,7 +238,8 @@ fn marks_of(
         dashes,
     } = style_of(state, object, layer, colour_mode);
     let shapes = printed_shapes(state, object);
-    let line = |points: &[Point], marks: &mut Vec<Mark>| {
+    let line = |points: &[Point], curve: Option<&Curve>, marks: &mut Vec<Mark>| {
+        let arc = placing.arc_of(curve, points);
         for run in placing.line(points) {
             marks.push(Mark::Line {
                 points: run,
@@ -155,6 +248,7 @@ fn marks_of(
                 width,
                 dashes: dashes.clone(),
                 source: Some(object.id),
+                arc: arc.clone(),
             });
         }
     };
@@ -167,8 +261,11 @@ fn marks_of(
             | Shape::Mesh(_)
             | Shape::SubD(_) => {
                 for points in shape_lines(&shape) {
-                    for kept in kept_runs(points, placing.cuts) {
-                        line(&kept, marks);
+                    let count = points.len();
+                    let kept = kept_runs(points, placing.cuts);
+                    let curve = carried_curve(&shape, &kept, count);
+                    for run in kept {
+                        line(&run, curve, marks);
                     }
                 }
             }
@@ -183,7 +280,7 @@ fn marks_of(
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
                     if let Ok(points) = curve.sample() {
-                        line(&points, marks);
+                        line(&points, None, marks);
                     }
                 }
                 for group in &drawing.fills {
@@ -202,6 +299,15 @@ fn marks_of(
                 }
             }
         }
+    }
+}
+
+/// The curve a shape's line is carried as an arc from: a curve shape whose one run is all of its
+/// points, so no cut took any of it.
+fn carried_curve<'a>(shape: &'a Shape, kept: &[Vec<Point>], count: usize) -> Option<&'a Curve> {
+    match (shape, kept) {
+        (Shape::Curve(curve), [run]) if run.len() == count => Some(curve),
+        _ => None,
     }
 }
 
@@ -499,5 +605,154 @@ mod tests {
             layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
         assert!(page.marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
         assert_eq!(page.marks.len(), 2);
+    }
+
+    /// Twice the model and shifted: a projection that keeps circles round.
+    fn scaled(p: Point) -> Option<[f64; 2]> {
+        Some([2.0 * p[0] + 5.0, 2.0 * p[1] - 3.0])
+    }
+
+    /// The same, mirrored in x: the projected arc turns the other way.
+    fn mirrored(p: Point) -> Option<[f64; 2]> {
+        Some([-2.0 * p[0] + 5.0, 2.0 * p[1] - 3.0])
+    }
+
+    /// Every projected point lies on the paper arc `carried` describes, within its sweep.
+    fn lies_on(carried: &PageArc, points: &[Point], project: &dyn Fn(Point) -> Option<[f64; 2]>) {
+        let PageArc::Arc {
+            centre,
+            radius,
+            start_deg,
+            sweep_deg,
+        } = carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        for p in points {
+            let [x, y] = project(*p).unwrap();
+            let distance = (x - centre[0]).hypot(y - centre[1]);
+            assert!((distance - radius).abs() < 1e-6, "radius {distance}");
+            let angle = (y - centre[1]).atan2(x - centre[0]).to_degrees();
+            let turned = (angle - start_deg).rem_euclid(360.0);
+            assert!(
+                turned <= sweep_deg + 1e-6 || turned >= 360.0 - 1e-6,
+                "turned {turned} of {sweep_deg}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_arc_the_projection_keeps_round_is_carried_as_its_paper_arc() {
+        let arc = Curve::Arc {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::FRAC_PI_2,
+        };
+        let placing = Placing {
+            project: &scaled,
+            frame: None,
+            cuts: &[],
+        };
+        let points = arc.sample().unwrap();
+        let carried = placing
+            .arc_of(Some(&arc), &points)
+            .expect("a circle on paper");
+        let PageArc::Arc {
+            centre,
+            radius,
+            start_deg,
+            sweep_deg,
+        } = &carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        assert!((centre[0] - 25.0).abs() < 1e-9 && (centre[1] + 3.0).abs() < 1e-9);
+        assert!((radius - 6.0).abs() < 1e-9);
+        assert!(start_deg.abs() < 1e-6 && (sweep_deg - 90.0).abs() < 1e-6);
+        lies_on(&carried, &points, &scaled);
+    }
+
+    #[test]
+    fn a_mirrored_arc_is_carried_turning_counter_clockwise_from_its_start() {
+        let arc = Curve::Arc {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::FRAC_PI_2,
+        };
+        let placing = Placing {
+            project: &mirrored,
+            frame: None,
+            cuts: &[],
+        };
+        let points = arc.sample().unwrap();
+        let carried = placing
+            .arc_of(Some(&arc), &points)
+            .expect("a circle on paper");
+        let PageArc::Arc {
+            start_deg,
+            sweep_deg,
+            ..
+        } = &carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        assert!((start_deg - 90.0).abs() < 1e-6 && (sweep_deg - 90.0).abs() < 1e-6);
+        lies_on(&carried, &points, &mirrored);
+    }
+
+    #[test]
+    fn a_circle_keeps_its_centre_and_radius_and_a_squashed_one_is_not_carried() {
+        let circle = Curve::Circle {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let placing = Placing {
+            project: &scaled,
+            frame: None,
+            cuts: &[],
+        };
+        let points = circle.sample().unwrap();
+        let Some(PageArc::Circle { centre, radius }) = placing.arc_of(Some(&circle), &points)
+        else {
+            panic!("a circle on paper");
+        };
+        assert!((centre[0] - 25.0).abs() < 1e-9 && (centre[1] + 3.0).abs() < 1e-9);
+        assert!((radius - 6.0).abs() < 1e-9);
+        let skewed = |p: Point| Some([2.0 * p[0] + p[1], 2.0 * p[1]]);
+        let skew = Placing {
+            project: &skewed,
+            frame: None,
+            cuts: &[],
+        };
+        assert!(skew.arc_of(Some(&circle), &points).is_none());
+    }
+
+    #[test]
+    fn an_arc_cut_by_the_frame_is_not_carried() {
+        let arc = Curve::Circle {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let points = arc.sample().unwrap();
+        let outside = Placing {
+            project: &scaled,
+            frame: Some([[0.0, 0.0], [100.0, 100.0]]),
+            cuts: &[],
+        };
+        assert!(outside.arc_of(Some(&arc), &points).is_none());
+        let inside = Placing {
+            project: &scaled,
+            frame: Some([[-10.0, -10.0], [100.0, 100.0]]),
+            cuts: &[],
+        };
+        assert!(inside.arc_of(Some(&arc), &points).is_some());
     }
 }

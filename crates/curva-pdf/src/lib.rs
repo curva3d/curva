@@ -146,6 +146,7 @@ mod tests {
                     width: 0.5,
                     dashes: vec![2.0, 1.0],
                     source: None,
+                    arc: None,
                 },
                 Mark::Fill {
                     contours: vec![
