@@ -34,10 +34,12 @@ pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod annotation_views;
 pub mod clipping;
+pub mod clone_folders;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
+pub mod free_space;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
@@ -61,14 +63,19 @@ pub mod tie;
 pub mod units;
 pub use shape::Shape;
 mod detail_views_on_open;
+mod layout_clipboard;
+pub use layout_clipboard::LayoutClip;
 mod layout_views;
+pub mod marker_sheet;
 mod sheet_numbers;
 mod sheet_placement;
+pub use sheet_placement::{PlaceError, Placed};
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod unsaved;
 mod view_folders;
 mod views;
+mod visibility;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
@@ -79,6 +86,7 @@ mod object;
 mod state;
 #[cfg(test)]
 mod view_links_round_trip;
+pub mod view_rows;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -99,6 +107,9 @@ struct FileContents {
     state: State,
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
+    /// The clone folders; files leave out none.
+    #[serde(default, skip_serializing_if = "clone_folders::ViewExtras::is_empty")]
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles, each as its `.curvastyle` text; none in files saved before
     /// styles were kept.
     #[serde(default, with = "style::kept::as_text")]
@@ -242,6 +253,8 @@ pub struct Document {
     views: Vec<SavedView>,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
+    /// The clone folders. Saved in the file, but not part of undo.
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
     styles: Vec<style::ViewStyle>,
     /// Objects showing their control points. Not saved, and not part of undo.
@@ -394,75 +407,6 @@ impl Document {
             object.shape = Shape::Curve(curve);
             object.recipe = None;
         }
-    }
-
-    /// The objects that can be selected: not hidden, and not on a hidden or locked layer.
-    #[must_use]
-    pub fn selectable(&self) -> Vec<u64> {
-        // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
-        self.state
-            .objects
-            .iter()
-            .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
-            })
-            .map(|object| object.id)
-            .collect()
-    }
-
-    /// Takes objects out of sight and out of the selection.
-    pub fn hide(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                std::sync::Arc::make_mut(object).hidden = true;
-            }
-        }
-        self.selection.retain(|id| !ids.contains(id));
-    }
-
-    /// Whether `object` is hidden and can be shown, as Rhino's ShowSelected offers: in this
-    /// space, not on a layer that is off or locked, and not kept hidden by a live boolean.
-    #[must_use]
-    pub fn can_show(&self, object: &Object) -> bool {
-        object.hidden
-            && object.input_of.is_none()
-            && object.space == self.space
-            && self.state.layer_shown(object.layer)
-            && !self.state.layer_locked(object.layer)
-    }
-
-    /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
-    /// how many there were.
-    pub fn show(&mut self, ids: &[u64]) -> usize {
-        let ids = id_set(ids);
-        let showing: BTreeSet<u64> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id) && self.can_show(object))
-            .map(|object| object.id)
-            .collect();
-        for object in &mut self.state.objects {
-            if showing.contains(&object.id) {
-                std::sync::Arc::make_mut(object).hidden = false;
-            }
-        }
-        self.selection.retain(|id| !showing.contains(id));
-        showing.len()
-    }
-
-    /// Brings back every hidden object and returns how many there were.
-    pub fn show_all(&mut self) -> usize {
-        let mut shown = 0;
-        for object in &mut self.state.objects {
-            if object.hidden && object.input_of.is_none() {
-                std::sync::Arc::make_mut(object).hidden = false;
-                shown += 1;
-            }
-        }
-        shown
     }
 
     /// Where the undo history stands, for [`Self::squash_undo`].
@@ -689,12 +633,14 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -708,13 +654,15 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -735,6 +683,7 @@ impl Document {
             state: self.state.clone(),
             views: self.views.clone(),
             cplanes: self.cplanes.clone(),
+            view_extras: self.view_extras.clone(),
             styles: self.styles.clone(),
         };
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -783,6 +732,7 @@ impl Document {
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
+            view_extras: contents.view_extras,
             styles: contents.styles,
             path: Some(path.to_owned()),
             ..Self::default()
@@ -1027,6 +977,7 @@ mod tests {
             state: doc.state().clone(),
             views: Vec::new(),
             cplanes: Vec::new(),
+            view_extras: clone_folders::ViewExtras::default(),
             styles: Vec::new(),
         })
         .unwrap();

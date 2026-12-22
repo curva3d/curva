@@ -5,6 +5,7 @@
 
 use super::layer_tools::name_matches;
 use crate::*;
+use curva_document::LayoutClip;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
@@ -27,6 +28,10 @@ pub(crate) struct LayoutsUi {
     renaming: Option<Renaming>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The layout whose delete is waiting for an answer (spec §3: Delete asks once).
+    asked_delete: Option<u64>,
+    /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
+    clip: Option<LayoutClip>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard.
@@ -53,6 +58,12 @@ enum Asked {
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
+    /// A copy of a layout: its details left out, or with their views copied too.
+    Duplicate(u64, bool),
+    /// A layout copied to the clipboard.
+    CopyToClip(u64),
+    /// The clipboard's layout pasted in as a new sheet.
+    Paste,
     NewFolder,
 }
 
@@ -71,6 +82,7 @@ impl Curva {
         if self.doc.layouts().is_empty() {
             ui.label(self.text.render(&Message::new("ui.layouts.none")));
         }
+        self.ask_delete_layout(ui);
         if let Some(asked) = asked {
             self.layouts_asked(asked);
         }
@@ -81,6 +93,7 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
+        let mut from_template: Option<u64> = None;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
@@ -99,6 +112,26 @@ impl Curva {
                     Some(row) if delete => asked = Some(Asked::Delete(row)),
                     _ => {}
                 }
+                let templates: Vec<(u64, String)> = self
+                    .doc
+                    .templates()
+                    .iter()
+                    .map(|template| (template.id, template.name.clone()))
+                    .collect();
+                if !templates.is_empty() {
+                    ui.menu_button(say("ui.layout.from_template"), |ui| {
+                        for (id, name) in &templates {
+                            if ui.button(name.as_str()).clicked() {
+                                from_template = Some(*id);
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                let clip_held = self.frames.layouts_ui.clip.is_some();
+                if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
+                    asked = Some(Asked::Paste);
+                }
             });
         });
         let hint = say("ui.layer.search");
@@ -110,7 +143,31 @@ impl Curva {
         if new_layout {
             self.run_from_button("Layout");
         }
+        if let Some(template) = from_template {
+            self.new_sheet_from_template(template);
+        }
         asked
+    }
+
+    /// A new sheet from a title block template, named after it ("A1 template 2" and so on when
+    /// the name is taken), as one undo step.
+    fn new_sheet_from_template(&mut self, template: u64) {
+        let Some(base) = self.doc.layout(template).map(|t| t.name.clone()) else {
+            return;
+        };
+        let name = (1..=1000)
+            .map(|number| {
+                if number == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {number}")
+                }
+            })
+            .find(|name| !self.doc.layouts().iter().any(|l| &l.name == name))
+            .unwrap_or(base);
+        self.undoable(|doc| {
+            doc.new_layout_from_template(template, name);
+        });
     }
 
     /// The model, first, so the panel opens it as it opens a layout. A layout dropped on it
@@ -122,7 +179,7 @@ impl Curva {
             ui_kit::row_words(ui, ui_kit::strong(model));
         });
         ui_kit::drop_outline::<Dragged>(ui, &row, row.rect);
-        if let Some(dragged) = row.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&row) {
             return Some(Asked::Place(dragged.0, None, None));
         }
         row.double_clicked().then_some(Asked::Open(None))
@@ -183,7 +240,7 @@ impl Curva {
             }
         });
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
-        if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&response) {
             asked = Some(Asked::Place(dragged.0, Some(name.to_owned()), None));
         }
         if response.clicked() {
@@ -246,9 +303,14 @@ impl Curva {
             ui_kit::row_end(ui, ui_kit::quiet(paper_words(layout)));
         });
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
-        if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&response) {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
+        }
+        // A view dragged from the Views panel onto this sheet's row is placed on it.
+        ui_kit::drop_outline::<crate::panels::views::ViewDrag>(ui, &response, response.rect);
+        if let Some(drag) = ui_kit::dropped::<crate::panels::views::ViewDrag>(&response) {
+            self.place_view_on_row(layout.id, drag.name());
         }
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
@@ -282,6 +344,52 @@ impl Curva {
         Some(left && !fields.iter().any(egui::Response::has_focus))
     }
 
+    /// The question a layout's delete asks once, naming the views it held (spec §3). Delete is the
+    /// first choice; Keep is the last, so Escape or a click outside keeps the layout.
+    fn ask_delete_layout(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.frames.layouts_ui.asked_delete else {
+            return;
+        };
+        let Some(sheet) = self.doc.layout(id) else {
+            self.frames.layouts_ui.asked_delete = None;
+            return;
+        };
+        let name = sheet.name.clone();
+        let views: Vec<String> = sheet
+            .details
+            .iter()
+            .filter_map(|detail| self.doc.detail_view(detail.frame))
+            .map(|view| view.name.clone())
+            .collect();
+        let text = if views.is_empty() {
+            self.text
+                .render(&Message::with("ui.layouts.delete_ask", vec![name]))
+        } else {
+            self.text.render(&Message::with(
+                "ui.layouts.delete_views",
+                vec![name, views.join(", ")],
+            ))
+        };
+        let title = self.text.render(&Message::new("ui.layouts.delete_title"));
+        let delete = self.text.render(&Message::new("ui.layouts.delete_yes"));
+        let keep = self.text.render(&Message::new("ui.layouts.keep"));
+        let choices = [ui_kit::other_choice(delete), ui_kit::main_choice(keep)];
+        let ctx = ui.ctx().clone();
+        match ui_kit::dialog(&ctx, "layout delete", &title, &choices, |ui| {
+            ui.label(text);
+        }) {
+            Some(0) => {
+                self.frames.layouts_ui.asked_delete = None;
+                if self.open_layout() == Some(id) {
+                    self.go_to_space(None);
+                }
+                self.undoable(|doc| doc.delete_layout(id));
+            }
+            Some(_) => self.frames.layouts_ui.asked_delete = None,
+            None => {}
+        }
+    }
+
     /// The menu on a layout's row: open, rename, copy, paper, turn, folder, delete.
     fn layout_menu(&self, response: &egui::Response, layout: &Layout) -> Option<Asked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -292,6 +400,9 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.copy_to_clip", Asked::CopyToClip(id)),
+                ("ui.layouts.duplicate", Asked::Duplicate(id, false)),
+                ("ui.layouts.duplicate_views", Asked::Duplicate(id, true)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -345,11 +456,27 @@ impl Curva {
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
             }
-            Asked::Delete(Row::Layout(id)) => {
-                if self.open_layout() == Some(id) {
-                    self.go_to_space(None);
+            Asked::Delete(Row::Layout(id)) => self.frames.layouts_ui.asked_delete = Some(id),
+            Asked::CopyToClip(id) => self.frames.layouts_ui.clip = self.doc.clip_layout(id),
+            Asked::Paste => {
+                if let Some(clip) = self.frames.layouts_ui.clip.clone() {
+                    self.undoable(|doc| {
+                        doc.paste_layout(&clip);
+                    });
                 }
-                self.undoable(|doc| doc.delete_layout(id));
+            }
+            Asked::Duplicate(id, with_views) => {
+                let name = self
+                    .doc
+                    .layout(id)
+                    .map_or_else(|| "Copy".to_owned(), |sheet| format!("{} copy", sheet.name));
+                self.undoable(|doc| {
+                    if with_views {
+                        doc.duplicate_sheet_with_views(id, name);
+                    } else {
+                        doc.duplicate_sheet(id, name);
+                    }
+                });
             }
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));

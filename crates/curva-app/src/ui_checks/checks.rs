@@ -26,6 +26,7 @@ mod slabs;
 mod snapping;
 mod solids;
 mod typing;
+mod views;
 mod walls;
 mod windows;
 
@@ -42,6 +43,7 @@ use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
+use views::*;
 use walls::*;
 use windows::*;
 
@@ -78,6 +80,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "views" => views(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-print and gumball"

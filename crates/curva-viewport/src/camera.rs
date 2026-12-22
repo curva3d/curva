@@ -157,6 +157,13 @@ impl Camera {
         self.axes().0
     }
 
+    /// The directions to the right and up on the screen, of length 1.
+    #[must_use]
+    pub fn across(&self) -> [Point; 2] {
+        let (_, right, up) = self.axes();
+        [right, up]
+    }
+
     /// Whether the view is flat, with no perspective.
     #[must_use]
     pub fn is_parallel(&self) -> bool {

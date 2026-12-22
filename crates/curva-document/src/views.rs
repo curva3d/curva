@@ -114,7 +114,11 @@ impl Document {
                 .map(|held| held.id)
                 .unwrap_or_else(|| self.new_view_id());
         }
+        let sets_up = self.clone_folders().iter().any(|c| c.from == view.id);
         self.keep_view(view);
+        if sets_up {
+            self.follow_levels();
+        }
     }
 
     /// Puts a view in place of the one with its name, or adds it.
@@ -127,6 +131,25 @@ impl Document {
             Some(held) => *held = view,
             None => self.views.push(view),
         }
+    }
+
+    /// Puts a view in place of the one with its id, whatever either is called.
+    pub(crate) fn put_view(&mut self, view: SavedView) {
+        if let Some(held) = self.views.iter_mut().find(|held| held.id == view.id) {
+            *held = view;
+        }
+    }
+
+    /// Renames the view with an id, as [`Self::rename_view`].
+    pub fn rename_view_by_id(&mut self, id: u64, new: &str) -> bool {
+        let old = self.view_by_id(id).map(|view| view.name.clone());
+        old.is_some_and(|old| self.rename_view(&old, new))
+    }
+
+    /// Forgets the view with an id, as [`Self::delete_view`].
+    pub fn delete_view_by_id(&mut self, id: u64) -> bool {
+        let name = self.view_by_id(id).map(|view| view.name.clone());
+        name.is_some_and(|name| self.delete_view(&name))
     }
 
     /// Forgets a saved view. Returns false if there was none with that name.

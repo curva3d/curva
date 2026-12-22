@@ -119,6 +119,7 @@ impl Document {
             elevation,
         });
         levels.current.get_or_insert(id);
+        self.follow_levels();
         Some(id)
     }
 
@@ -133,6 +134,7 @@ impl Document {
             return false;
         };
         name.clone_into(&mut level.name);
+        self.follow_levels();
         true
     }
 
@@ -161,6 +163,7 @@ impl Document {
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
         self.translate(&walls, [0.0, 0.0, rise]);
+        self.follow_levels();
         true
     }
 
@@ -180,6 +183,7 @@ impl Document {
             let below = order.iter().find(|l| l.elevation <= gone);
             levels.current = below.or(order.last()).map(|l| l.id);
         }
+        self.follow_levels();
         true
     }
 

@@ -55,11 +55,13 @@ pub enum Piece {
     Levels,
     /// Where the pointer is, the current layer and the modelling aids, as Rhino's status bar.
     Status,
+    /// The saved views, in their folders (spec `layouts-and-views-panels.md` §2.2).
+    Views,
 }
 
 impl Piece {
     /// Every piece, in their standard order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::CommandTabs,
         Self::Layers,
         Self::Properties,
@@ -75,6 +77,7 @@ impl Piece {
         Self::Notes,
         Self::Styles,
         Self::Levels,
+        Self::Views,
     ];
 
     /// Its name's key in the translation file.
@@ -96,6 +99,7 @@ impl Piece {
             Self::Styles => "ui.piece.styles",
             Self::Levels => "ui.piece.levels",
             Self::Status => "ui.piece.status",
+            Self::Views => "ui.piece.views",
         }
     }
 }
@@ -307,6 +311,7 @@ impl Default for Layout {
                 Piece::Notes,
                 Piece::Styles,
                 Piece::Levels,
+                Piece::Views,
             ],
             layer_columns: STANDARD_LAYER_COLUMNS,
         }

@@ -58,6 +58,8 @@ pub(crate) struct ModelScene {
     mesh_wires: Arc<Vec<curva_viewport::PlacedWires>>,
     /// What its positions are measured from: the middle of the model (#225).
     origin: Point,
+    /// The lowest and highest corners of it, if it draws anything.
+    bounds: Option<(Point, Point)>,
     made: bool,
 }
 
@@ -376,6 +378,12 @@ impl Curva {
         }
     }
 
+    /// The lowest and highest corners of the model as sheets show it.
+    pub(crate) fn model_bounds(&mut self) -> Option<(Point, Point)> {
+        self.refresh_model_for_details();
+        self.model_scene(&[], None).bounds
+    }
+
     /// The model drawn with `hidden` layers out of sight, as seen from `view`, made when first
     /// wanted after a change.
     fn model_scene(&mut self, hidden: &[u64], view: Option<u64>) -> &ModelScene {
@@ -396,6 +404,7 @@ impl Curva {
             let outlines =
                 Outlines::of_space_in_view(&seen, None, view, &mut scene.meshes).inked(PAPER_INK);
             let origin = outlines.drawing_origin();
+            scene.bounds = outlines.bounds();
             scene.scene = Arc::new(curva_viewport::object_lines_from(&outlines, &[], origin));
             scene.shaded_scene = Arc::new(curva_viewport::shaded_object_lines_from(
                 &outlines,

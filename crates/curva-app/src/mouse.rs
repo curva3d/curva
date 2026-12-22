@@ -660,7 +660,13 @@ impl Curva {
                 self.open_selection_menu(from, under, (p.shift, p.remove));
                 return;
             }
-            under
+            // Nothing on the sheet under the click but a detail: its frame is picked, so the
+            // frame's grips show. An object on the sheet over the detail wins, as it is picked above.
+            if under.is_empty() {
+                self.detail_under_click(p, from).into_iter().collect()
+            } else {
+                under
+            }
         };
         let hits = self.picked_with_groups(&self.filtered_picks(hits));
         let before = self.doc.selection();
