@@ -906,3 +906,9 @@ required check, and pull requests that touch no website files merge without it.
 - Restoring a recovery file saves the restored model to a new recovery file before the old one is deleted.
 - A curve read from a `.curva` file gets the same checks as a new one (audit F-04, #914); a damaged file is refused with a message.
 - Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
+
+## 22 December 2026: freeform modelling commands (ArrayCrv, OffsetSrf, FitCrv, CutPlane)
+
+- ArrayCrv has `Distance` (a spacing along the path from its start, with what is left over at the end) and `Roadlike` (copies turn about the vertical only, so they stay upright). Branch `check/arraycrv-options` (39ac29d), not yet a PR because two of this stream's PRs are open. Rules follow the plain meaning and are marked "not confirmed in Rhino" in `docs/commands/rhino-reference.md`.
+- Still open for ArrayCrv: `Basepoint` (not built).
+- Also on branches: OffsetSrf `FlipAll` and `BothSides` (`check/offsetsrf-options`), FitCrv (`check/fit-curve`), CutPlane and its repeat (`check/cutplane-repeat`). PR #1469 (OffsetCrvOnSrf runs to the surface edges) is open; PR #1505 (recipe runner split) is ready and queued.
