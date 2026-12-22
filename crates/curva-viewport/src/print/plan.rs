@@ -149,7 +149,7 @@ pub fn placed_sheet_kept(
                 .iter()
                 .position(|other| other.id == object.id)
                 .expect("an object is among its own neighbours");
-            keeper.put(view, object.id, (prints[index].clone(), made[at].clone()));
+            keeper.put(view, object.id, (prints[index], made[at].clone()));
         }
     }
     objects
