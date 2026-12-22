@@ -55,39 +55,7 @@ impl Curva {
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
         if !model_same {
-            // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = self.standard_ink();
-            let mut seen = self.state_to_draw().into_owned();
-            // The shown view's hidden layers are out of sight in its own pane only.
-            for layer in &mut seen.layers {
-                if self.current_scene.0.hidden_layers.contains(&layer.id) {
-                    layer.visible = false;
-                }
-            }
-            self.outlines = if hidden_only {
-                // A cache of their own, so the model's meshes are still held when the step ends:
-                // the model's cache drops every object missing from the state it is given.
-                let mut meshes = MeshCache::default();
-                meshes.fields = self.drawing.meshes.fields.clone();
-                Outlines::of_space_in_view(
-                    &only_hidden(&self.doc, &seen),
-                    self.doc.space(),
-                    self.current_scene.0.shown,
-                    &mut meshes,
-                )
-            } else {
-                Outlines::of_space_in_view(
-                    &seen,
-                    self.doc.space(),
-                    self.current_scene.0.shown,
-                    &mut self.drawing.meshes,
-                )
-            }
-            .inked(ink);
-            // The trees snapping searches, made away from the frame (#130).
-            self.outlines.prepare_snapping();
-            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+            self.redraw_outlines(hidden_only);
         }
         if !model_same {
             let parts = curva_viewport::SceneParts::shared(&self.outlines);
@@ -120,6 +88,43 @@ impl Curva {
             locked_only,
             ..PickFilter::default()
         });
+    }
+
+    /// Draws the outlines the picks and snaps read, from the model as this pane shows it.
+    fn redraw_outlines(&mut self, hidden_only: bool) {
+        // Text fields read the file and the time as well as the model.
+        self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+        let ink = self.standard_ink();
+        let mut seen = self.state_to_draw().into_owned();
+        // The shown view's hidden layers are out of sight in its own pane only.
+        for layer in &mut seen.layers {
+            if self.current_scene.0.hidden_layers.contains(&layer.id) {
+                layer.visible = false;
+            }
+        }
+        self.outlines = if hidden_only {
+            // A cache of their own, so the model's meshes are still held when the step ends:
+            // the model's cache drops every object missing from the state it is given.
+            let mut meshes = MeshCache::default();
+            meshes.fields = self.drawing.meshes.fields.clone();
+            Outlines::of_space_in_view(
+                &only_hidden(&self.doc, &seen),
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut meshes,
+            )
+        } else {
+            Outlines::of_space_in_view(
+                &seen,
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut self.drawing.meshes,
+            )
+        }
+        .inked(ink);
+        // The trees snapping searches, made away from the frame (#130).
+        self.outlines.prepare_snapping();
+        curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// The scene a pane draws: the view it shows with that view's hidden layers, and whether the
