@@ -56,11 +56,7 @@ struct Elevation {
 
 /// The kind of an opening, as its tag names it.
 fn kind_of(opening: &OpoObject) -> &'static str {
-    if opening.opo_type == DOOR_TYPE {
-        "Door"
-    } else {
-        "Window"
-    }
+    opening_drawing::kind_of_type(&opening.opo_type)
 }
 
 /// The tag an opening's elevation and its plan label carry: its type and its size.
@@ -353,6 +349,32 @@ mod tests {
         let drawing = &doc.state().opening_drawings[0];
         assert_ne!(drawing.curves, before, "the drawing was not redrawn");
         assert_eq!(drawing.annotations.len(), 3, "its labels were not redrawn");
+    }
+
+    #[test]
+    fn a_changed_type_takes_the_new_kind_into_its_drawing_and_plan_label() {
+        let mut doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        elevate(&mut doc, vec![door]);
+        doc.edit_opo(door, |o| {
+            o.opo_type = curva_architecture::windows::WINDOW_TYPE.to_owned();
+        });
+        // The door's drawing is left behind; the window gets one of its own, in the row's end.
+        let drawings = &doc.state().opening_drawings;
+        assert_eq!(drawings.len(), 1, "one drawing, now for the window");
+        assert_eq!(drawings[0].kind, "Window");
+        assert_eq!(drawings[0].members[0].kind, "Window");
+        let window_tags = tags(&doc)
+            .iter()
+            .filter(|t| t.starts_with("Window"))
+            .count();
+        assert_eq!(window_tags, 1, "the opening's tag names the new kind");
+        let planned = doc.state().objects.iter().any(|o| {
+            o.user_text
+                .get(opening_drawing::PLAN_KEY)
+                .is_some_and(|r| r.ends_with("\tWindow"))
+        });
+        assert!(planned, "the plan label record names the new kind");
     }
 
     #[test]
