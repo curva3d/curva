@@ -42,7 +42,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Fillet | First curve near its end; second curve near its end | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | done |
 | FilletCorners | Select polycurves; Enter; radius typed or by two points (on Rhino's Fillet page) | none | none | partly |
 | Chamfer | First curve near its end; second curve near its end | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | done |
-| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` | `Degree` `DeleteInput` `PreserveEndTangents` | partly |
+| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` | `Degree` `DeleteInput` `PreserveEndTangents` `CurrentLayer` | partly (`CurrentLayer` puts the copies on the current layer; a replaced curve keeps its layer; not confirmed in Rhino; `PointCount` is the number asked, not an option) |
 
 ## Transforms
 

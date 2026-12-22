@@ -39,6 +39,7 @@ impl Recipe for Rebuild {
         OptionDef::whole("Degree", 3, 1, 11),
         OptionDef::toggle("DeleteInput", true),
         OptionDef::toggle("PreserveEndTangents", false),
+        OptionDef::toggle("CurrentLayer", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -89,6 +90,11 @@ impl Recipe for Rebuild {
             } else {
                 made.replace.push((id, Shape::Curve(new)));
             }
+        }
+        // CurrentLayer: the rebuilt copies go on the current layer (copies only; a replaced curve
+        // keeps its layer).
+        if cx.toggle("CurrentLayer") {
+            made.output_layer = Some(cx.doc.current_layer());
         }
         let count = made.replace.len() + made.derived.len();
         if count == 0 {
@@ -199,5 +205,26 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "rebuild");
         assert_eq!(processor.preview(&doc, None, "8").len(), 1);
+    }
+
+    #[test]
+    fn current_layer_puts_the_rebuilt_copy_on_the_current_layer() {
+        let mut doc = curva_document::Document::default();
+        let walls = doc.layer_at_path("Walls");
+        let notes = doc.layer_at_path("Notes");
+        let id = doc.add_shape_on(
+            curva_document::Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
+            Some(walls),
+        );
+        doc.set_current_layer(notes);
+        doc.select(&[id]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "rebuild");
+        processor.submit(&mut doc, "currentlayer");
+        processor.submit(&mut doc, "deleteinput");
+        processor.submit(&mut doc, "4");
+        let copy = doc.state().objects[1].id;
+        assert_eq!(doc.layer_of(copy), Some(notes));
+        assert_eq!(doc.layer_of(id), Some(walls));
     }
 }
