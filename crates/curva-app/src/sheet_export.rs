@@ -46,11 +46,18 @@ pub(crate) fn sheet_of_layout(
     Some(sheet)
 }
 
-/// Writes the sheets to `path`, as DXF, or as DWG when the extension says so. The writers in
-/// `curva_dxf` do not take sheets yet, so until they do this says so and writes nothing.
+/// Writes the sheets to `path`, as DWG when the extension says so and as DXF otherwise, in the
+/// writer's default DWG version.
 pub(crate) fn write_sheets(sheets: &[Sheet], path: &Path) -> Result<(), String> {
-    let _ = (sheets, path);
-    Err("drawn sheets are not written yet".to_owned())
+    let dwg = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("dwg"));
+    let bytes = if dwg {
+        curva_dxf::sheet::write_dwg(sheets, curva_dxf::DwgVersion::default())?
+    } else {
+        curva_dxf::sheet::write_dxf(sheets)?
+    };
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
 }
 
 /// The object a mark was drawn from, if any.
