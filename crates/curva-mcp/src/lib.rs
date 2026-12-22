@@ -152,11 +152,24 @@ impl<'a> Session<'a> {
         let from = self.processor.log().len();
         let mark = self.doc.undo_mark();
         let before = self.doc.state().clone();
+        let mut refused = false;
         for line in lines {
             self.processor.submit(self.doc, line);
+            // A save over a file changed elsewhere is refused, not asked: nothing answers the
+            // question here, so the save is cancelled and said so.
+            if self.processor.waiting_on_overwrite_question() {
+                self.processor.submit(self.doc, "Cancel");
+                refused = true;
+            }
         }
         self.doc.squash_undo(mark, before);
         let mut said = self.processor.log()[from..].join("\n");
+        if refused {
+            if !said.is_empty() {
+                said.push('\n');
+            }
+            said.push_str("Not saved: this file was changed by another window or program since it was opened. Save from the app to choose.");
+        }
         if let Some(prompt) = self.processor.prompt() {
             if !said.is_empty() {
                 said.push('\n');
