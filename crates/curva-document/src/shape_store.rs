@@ -34,8 +34,10 @@ impl Footprint {
 /// plan at two scales share the shape work (the coordinator's split of step 4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Viewpoint {
-    /// A plan cut at a level, the level's bits so that it hashes.
-    Plan(u64),
+    /// A plan cut at a height, and the level it shows: the highest level at or below the cut, or
+    /// none when the model has no levels. The height is kept as its bits, so that it hashes. The
+    /// same stair is kept once for each level shown.
+    Plan { cut: u64, level: Option<u64> },
     /// A section along a section line, by that line's object id.
     Section(u64),
     /// A camera, by a number the caller gives it.
@@ -43,10 +45,28 @@ pub enum Viewpoint {
 }
 
 impl Viewpoint {
-    /// The plan cut at `level`.
+    /// The plan cut at `cut`, showing no level.
     #[must_use]
-    pub fn plan(level: f64) -> Self {
-        Self::Plan(level.to_bits())
+    pub fn plan(cut: f64) -> Self {
+        Self::plan_on(cut, None)
+    }
+
+    /// The plan cut at `cut`, showing `level`.
+    #[must_use]
+    pub fn plan_on(cut: f64, level: Option<u64>) -> Self {
+        Self::Plan {
+            cut: cut.to_bits(),
+            level,
+        }
+    }
+
+    /// The level a plan shows, if this is a plan of one.
+    #[must_use]
+    pub fn shown_level(&self) -> Option<u64> {
+        match self {
+            Self::Plan { level, .. } => *level,
+            _ => None,
+        }
     }
 }
 

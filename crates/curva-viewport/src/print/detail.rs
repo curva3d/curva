@@ -404,19 +404,27 @@ fn plan_marks(
     // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
     // remove a line from its neighbour.
     let in_frame = |points: &[Point]| inside_frame(points, placing);
+    // The plan's cut is its highest plane, which keeps what lies below it; the level it shows is the
+    // highest level at or below that cut.
+    let cut = cuts
+        .iter()
+        .map(|plane| plane.origin[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let cut = if cut.is_finite() { cut } else { 0.0 };
+    let shown_level = plan::shown_level(&state.levels, cut);
     let placed = if KEPT_PLANS {
         // A keeper for this sheet alone: it gives what the full run gives, and is the path a
         // print keeps between sheets once the store has been used for a while.
         let mut keeper = ShapeKeeper::new(metre_in_model_units(state));
         plan::placed_sheet_kept(
             &mut keeper,
-            Viewpoint::plan(0.0),
+            Viewpoint::plan_on(cut, shown_level),
             state,
             &objects,
             &in_frame,
         )
     } else {
-        plan::placed_sheet(state, &objects, &in_frame)
+        plan::placed_sheet(state, shown_level, &objects, &in_frame)
     };
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
         let Some(plan) = plan else {

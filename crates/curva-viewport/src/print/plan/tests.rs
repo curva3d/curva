@@ -583,7 +583,7 @@ fn assert_kept_sheet_matches(
     let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
     let keep = |_: &[Point]| true;
     let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &sheet, &keep);
-    let full = placed_sheet(state, &sheet, &keep);
+    let full = placed_sheet(state, None, &sheet, &keep);
     for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
         assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
     }
@@ -594,7 +594,7 @@ fn b_text(state: &State, ids: &[u64]) -> String {
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
     let sheet: Vec<&Object> = ids.iter().map(|&id| find(id).as_ref()).collect();
     let keep = |_: &[Point]| true;
-    format!("{:?}", placed_sheet(state, &sheet, &keep)[1])
+    format!("{:?}", placed_sheet(state, None, &sheet, &keep)[1])
 }
 
 /// The chain as it changes: C overlaps B less, then clears it; then B changes colour; then C is
@@ -750,7 +750,7 @@ fn a_kept_sheet_remakes_only_what_a_change_reaches() {
         MADE.with(|made| made.set(0));
         let kept = placed_sheet_kept(keeper, view, state, &objects, &keep);
         let made = MADE.with(std::cell::Cell::get);
-        let full = placed_sheet(state, &objects, &keep);
+        let full = placed_sheet(state, None, &objects, &keep);
         for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
             assert_eq!(format!("{a:?}"), format!("{b:?}"), "object {index} differs");
         }
@@ -799,7 +799,7 @@ fn a_kept_sheet_gives_what_the_whole_sheet_gives() {
     let text = |placed: &[Option<Placed>]| format!("{placed:?}");
 
     let sheet = pick(&ids);
-    let want = text(&placed_sheet(state, &sheet, &keep));
+    let want = text(&placed_sheet(state, None, &sheet, &keep));
     assert_eq!(
         text(&placed_sheet_kept(&mut keeper, view, state, &sheet, &keep)),
         want
@@ -812,7 +812,7 @@ fn a_kept_sheet_gives_what_the_whole_sheet_gives() {
     let fewer = pick(&ids[..2]);
     assert_eq!(
         text(&placed_sheet_kept(&mut keeper, view, state, &fewer, &keep)),
-        text(&placed_sheet(state, &fewer, &keep))
+        text(&placed_sheet(state, None, &fewer, &keep))
     );
 }
 
@@ -825,7 +825,12 @@ fn two_walls_that_meet_share_no_outline_at_their_joint() {
     doc.refresh_history();
     let state = doc.state();
     let find = |id: u64| state.objects.iter().find(|o| o.id == id).unwrap();
-    let placed = placed_sheet(state, &[find(first), find(second)], &|_: &[Point]| true);
+    let placed = placed_sheet(
+        state,
+        None,
+        &[find(first), find(second)],
+        &|_: &[Point]| true,
+    );
     // The joint is the line x + y = 1000 between (900, 100) and (885, 115): no outline of the first
     // wall runs along it, though the second wall's plaster lies on its other side.
     let on_joint =
@@ -1222,4 +1227,26 @@ fn a_plan_text_is_its_paper_height_at_its_scale() {
     // At 1:100 it is twice as big in the model.
     assert!((text_model_height(2.5, 100.0, 1.0) - 250.0).abs() < 1e-9);
     assert!((text_model_height(2.5, 100.0, 1000.0) - 0.25).abs() < 1e-9);
+}
+
+#[test]
+fn a_plan_shows_the_highest_level_at_or_below_its_cut() {
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground", 0.0).expect("ground");
+    let first = doc.add_level("First", 3000.0).expect("first");
+    assert_eq!(shown_level(&doc.state.levels, 0.0), Some(ground));
+    assert_eq!(shown_level(&doc.state.levels, 2999.0), Some(ground));
+    assert_eq!(shown_level(&doc.state.levels, 3000.0), Some(first));
+    assert_eq!(shown_level(&doc.state.levels, -1.0), None);
+}
+
+#[test]
+fn a_plan_on_two_levels_is_two_store_keys() {
+    use curva_document::shape_store::Viewpoint;
+    assert_ne!(
+        Viewpoint::plan_on(3000.0, Some(1)),
+        Viewpoint::plan_on(3000.0, Some(2))
+    );
+    assert_eq!(Viewpoint::plan(0.0), Viewpoint::plan_on(0.0, None));
+    assert_eq!(Viewpoint::plan_on(0.0, Some(7)).shown_level(), Some(7));
 }

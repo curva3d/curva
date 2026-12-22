@@ -9,7 +9,9 @@ use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
-use curva_document::plan::{HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode};
+use curva_document::plan::{
+    HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
+};
 use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
 use curva_kernel::{Curve, Point};
@@ -136,9 +138,10 @@ pub fn placed_sheet_kept(
     objects: &[&Object],
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
+    let shown = view.shown_level();
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object))
+        .map(|object| parts_of(state, object, shown))
         .collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
@@ -199,7 +202,7 @@ pub fn placed_sheet_kept(
                 subset.push(*object);
             }
         }
-        let made = placed_sheet(state, &subset, compare);
+        let made = placed_sheet(state, shown, &subset, compare);
         for &i in &stale {
             keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
         }
@@ -222,7 +225,7 @@ pub fn placed_sheet_kept(
 /// for an object with no plan at that level.
 #[must_use]
 pub fn placed(state: &State, object: &Object) -> Option<Placed> {
-    placed_sheet(state, &[object], &|_: &[Point]| true)
+    placed_sheet(state, None, &[object], &|_: &[Point]| true)
         .into_iter()
         .next()
         .flatten()
@@ -238,17 +241,48 @@ struct Parts {
     texts: Vec<Text>,
 }
 
-fn parts_of(state: &State, object: &Object) -> Option<Parts> {
+/// The level an OPO object stands on, by id, if it has one.
+fn level_of(object: &Object) -> Option<u64> {
+    match &object.shape {
+        Shape::Opo(opo) => opo.level.map(|level| level.id),
+        _ => None,
+    }
+}
+
+/// The level a plan at `cut` shows: the highest level at or below it, or none when the model has no
+/// levels or none lies that low.
+#[must_use]
+pub fn shown_level(levels: &curva_document::levels::Levels, cut: f64) -> Option<u64> {
+    levels
+        .highest_first()
+        .into_iter()
+        .find(|level| level.elevation <= cut)
+        .map(|level| level.id)
+}
+
+fn parts_of(state: &State, object: &Object, shown: Option<u64>) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let medium = plan.at(Level::Medium).ok()?;
+    // What the object shows on the shown level: its own plan, or the set seen from above on the
+    // level above it, or nothing. A stair's cut-through hatches show only on its own level.
+    let object_level = level_of(object);
+    let set = shown_on_plan(plan, object_level, shown, &state.levels);
+    let own_only = !plan.from_above.is_empty()
+        && shown.is_some()
+        && object_level.is_some()
+        && shown != object_level;
+    let hatches: Vec<PlanHatch> = if own_only {
+        Vec::new()
+    } else {
+        medium.hatches.clone()
+    };
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {
             Some(Shape::Curve(placed)) => Some(placed),
             _ => None,
         };
-    let regions: Vec<PlanHatch> = medium
-        .hatches
+    let regions: Vec<PlanHatch> = hatches
         .iter()
         .map(|region| {
             let loops: Vec<Curve> = region.loops.iter().filter_map(place).collect();
@@ -269,17 +303,19 @@ fn parts_of(state: &State, object: &Object) -> Option<Parts> {
         })
         .collect();
     let mut lines: Vec<Curve> = Vec::new();
-    for curve in medium
+    for curve in set
         .curves
         .iter()
+        .filter(|line| line.level == Level::Medium)
         .map(|line| &line.curve)
         .filter_map(place)
     {
         push_line(&mut lines, curve);
     }
-    let texts: Vec<Text> = medium
+    let texts: Vec<Text> = set
         .texts
         .iter()
+        .filter(|text| text.level == Level::Medium)
         .filter_map(|text| {
             let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
             match shape_placed(&shape, &instance.placement) {
@@ -304,12 +340,13 @@ fn parts_of(state: &State, object: &Object) -> Option<Parts> {
 #[must_use]
 pub fn placed_sheet(
     state: &State,
+    shown: Option<u64>,
     objects: &[&Object],
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object))
+        .map(|object| parts_of(state, object, shown))
         .collect();
     let compared: Vec<bool> = parts
         .iter()

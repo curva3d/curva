@@ -858,7 +858,7 @@ mod tests {
             .collect();
         let keep = |_: &[[f64; 3]]| true;
         let started = std::time::Instant::now();
-        let full = placed_sheet(state, &objects, &keep);
+        let full = placed_sheet(state, None, &objects, &keep);
         let full_ms = started.elapsed().as_secs_f64() * 1000.0;
         let started = std::time::Instant::now();
         let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &objects, &keep);
@@ -1046,7 +1046,7 @@ mod tests {
                     .filter(|o| o.space.is_none())
                     .map(|o| o.as_ref())
                     .collect();
-                let full = placed_sheet(state, &objects, &keep);
+                let full = placed_sheet(state, None, &objects, &keep);
                 for &wall in &walls {
                     let index = objects
                         .iter()
