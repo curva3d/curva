@@ -19,8 +19,8 @@ mod meshes;
 mod ocs;
 mod units;
 
-pub use export::export;
 pub(crate) use export::*;
+pub use export::{DwgVersion, export, export_as};
 pub use format::Format;
 pub(crate) use import::*;
 pub use import::{Drawing, import, read, read_drawing};
