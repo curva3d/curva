@@ -13,7 +13,7 @@ use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
-use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
+use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs_wanted_on};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
@@ -253,7 +253,7 @@ fn build_kept(
     keep: &BTreeSet<u64>,
     unit: f64,
 ) -> Result<Vec<Rebuilt>, WallError> {
-    Ok(rebuild_group(doc, context, unit, None, &[])?
+    Ok(rebuild_group(doc, context, Some(keep), unit, None, &[])?
         .into_iter()
         .filter(|made| keep.contains(&owner(doc, made.object)))
         .collect())
@@ -330,7 +330,7 @@ pub fn door_preview(
     let group = joins::Grid::new(&all, TOUCHING / unit, joins::CELL_MM / unit)
         .context(&BTreeSet::from([wall]));
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[])? {
+    for made in rebuild_group(doc, &group, None, unit, Some((door, size)), &[])? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -363,12 +363,16 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
 fn rebuild_group(
     doc: &Document,
     walls: &[u64],
+    keep: Option<&BTreeSet<u64>>,
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
     let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
-    let built = build_runs(&runs, &doors, Detail::Medium)?;
+    // The walls that are not kept only join the others: their solids are not made.
+    let wanted = wanted_solids(&starts, keep);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let built = build_runs_wanted_on(&runs, &doors, Detail::Medium, threads, wanted.as_deref())?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
     for (id, range) in starts {
@@ -397,6 +401,25 @@ fn rebuild_group(
         out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
     }
     Ok(out)
+}
+
+/// The solids of the walls in `keep`, by solid index, from each wall's range in `starts`; `None`
+/// when every solid is wanted.
+fn wanted_solids(
+    starts: &[(u64, std::ops::Range<usize>)],
+    keep: Option<&BTreeSet<u64>>,
+) -> Option<Vec<bool>> {
+    let keep = keep?;
+    let total = starts.last().map_or(0, |(_, range)| range.end);
+    let mut wanted = vec![false; total];
+    for (id, range) in starts {
+        if keep.contains(id) {
+            for solid in range.clone() {
+                wanted[solid] = true;
+            }
+        }
+    }
+    Some(wanted)
 }
 
 /// A door's copy in the frame the document places it in. That frame mirrors a door opening the
@@ -649,7 +672,7 @@ pub fn preview_moved(
     moved: &[(u64, Vec<Point>)],
 ) -> Vec<curva_kernel::Body> {
     let unit = doc.state().unit.millimetres();
-    rebuild_group(doc, walls, unit, None, moved)
+    rebuild_group(doc, walls, None, unit, None, moved)
         .map(|rebuilt| {
             rebuilt
                 .into_iter()

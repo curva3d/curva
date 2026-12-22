@@ -379,6 +379,19 @@ pub(crate) fn build_runs_on(
     detail: Detail,
     threads: usize,
 ) -> Result<Built, WallError> {
+    build_runs_wanted_on(runs, doors, detail, threads, None)
+}
+
+/// As [`build_runs_on`], with only the solids of the pieces marked in `wanted` converted (all of
+/// them when `None`). The other pieces still take part in the scene, so the joins and the doors
+/// are as they are; their solids are just not made.
+pub(crate) fn build_runs_wanted_on(
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    threads: usize,
+    wanted: Option<&[bool]>,
+) -> Result<Built, WallError> {
     if let Some((_, s, _)) = runs
         .iter()
         .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
@@ -414,7 +427,7 @@ pub(crate) fn build_runs_on(
     crate::timing::add(crate::timing::Phase::Opo, started);
     let mut built = Built::default();
     let wall_bases: Vec<f64> = bases.iter().zip(&lifts).map(|(b, l)| b + l).collect();
-    add_walls(&scene, &wall_bases, &mut built, threads)?;
+    add_walls(&scene, &wall_bases, &mut built, threads, wanted)?;
     corner_heights::apply(&paths, &walls, &placements, &wall_bases, detail, &mut built)?;
     doors::add(&scene, &placed, doors, &bases, &lifts, &mut built)?;
     Ok(built)
@@ -496,14 +509,21 @@ fn add_walls(
     bases: &[f64],
     built: &mut Built,
     threads: usize,
+    wanted: Option<&[bool]>,
 ) -> Result<(), WallError> {
+    // A mask that does not match the scene is ignored: every wall is converted then.
+    let wanted: Vec<bool> = match wanted {
+        Some(w) if w.len() == scene.walls.len() => w.to_vec(),
+        _ => vec![true; scene.walls.len()],
+    };
     let chunk = scene.walls.len().div_ceil(threads).max(1);
     let outs: Vec<Result<WallOut, WallError>> = std::thread::scope(|s| {
         let handles: Vec<_> = scene
             .walls
             .chunks(chunk)
             .zip(bases.chunks(chunk))
-            .map(|(walls, bases)| {
+            .zip(wanted.chunks(chunk))
+            .map(|((walls, bases), want)| {
                 s.spawn(move || {
                     // Each thread on an engine of its own: on the shared one the walls wait on
                     // one another (solidcore's process kernel lock).
@@ -511,11 +531,16 @@ fn add_walls(
                         walls
                             .iter()
                             .zip(bases)
-                            .map(|(w, base)| {
+                            .zip(want)
+                            .map(|((w, base), want)| {
                                 let lift = [0.0, 0.0, *base];
                                 let mut report = Report::default();
                                 let started = crate::timing::start();
-                                let body = convert::body(&w.body, &mut report);
+                                let body = if *want {
+                                    convert::body(&w.body, &mut report)
+                                } else {
+                                    Ok(None)
+                                };
                                 crate::timing::add(crate::timing::Phase::Solid, started);
                                 let body = body.map_err(failed)?.map(|body| body.translated(lift));
                                 let mut hatches = Vec::new();
@@ -562,6 +587,7 @@ fn add_walls(
                 .map(|h| LayerHatch { wall: index, ..h }),
         );
         let r = out.report;
+        crate::timing::paths(r.straight_cuts, r.extrusions);
         built.report.extrusions += r.extrusions;
         built.report.booleans += r.booleans;
         built.report.failed.extend(r.failed);

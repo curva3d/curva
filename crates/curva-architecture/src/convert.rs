@@ -85,7 +85,10 @@ fn body_with(
             }
             let dir = direction.map(|d| d / len);
             report.extrusions += 1;
-            Body::extruded(&curves, dir, len * MM, true).map(Some)
+            let started = crate::timing::start();
+            let solid = Body::extruded(&curves, dir, len * MM, true);
+            crate::timing::add(crate::timing::Phase::Extrude, started);
+            solid.map(Some)
         }
         OpoBody::Union { of } => {
             let mut acc: Option<Body> = None;
@@ -429,6 +432,7 @@ fn outline_points(l: &Loop) -> Option<Vec<[f64; 3]>> {
 /// their openings cut out, each end edge, the top, the bottom with the door gaps, and the reveals
 /// and sills of the openings. `None` for anything else, which the booleans cut.
 fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
+    let faces_started = crate::timing::start();
     let (pts, zb, height) = straight_outline(from)?;
     let (i, j) = long_sides(&pts)?;
     let m = pts.len();
@@ -456,8 +460,12 @@ fn straight_faces(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
     faces.extend(end_faces(&frame, &pts, (i, j))?);
     faces.extend(floor_and_top(&frame, &pts, (n_lo, n_hi), &openings)?);
     faces.extend(reveal_faces(&frame, (n_lo, n_hi), &openings)?);
+    crate::timing::add(crate::timing::Phase::Faces, faces_started);
+    let sew_started = crate::timing::start();
     let solid = Body::assembled(&faces).ok()?;
-    solid.is_solid().then_some(solid)
+    let solid = solid.is_solid().then_some(solid);
+    crate::timing::add(crate::timing::Phase::Sew, sew_started);
+    solid
 }
 
 /// A plain straight wall's outline: its points, the height of its base, and its height. Anything

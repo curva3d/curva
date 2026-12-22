@@ -15,13 +15,30 @@ pub(crate) enum Phase {
     Solid = 1,
     /// The booleans alone, inside the solids.
     Boolean = 2,
+    /// A straight wall's faces, before they are sewn (the no-boolean path).
+    Faces = 3,
+    /// Sewing those faces into a solid and checking it is one.
+    Sew = 4,
+    /// The kernel's extrusion, for a solid that is not a straight wall.
+    Extrude = 5,
 }
 
-static NANOS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+const PHASES: usize = 6;
+
+static NANOS: [AtomicU64; PHASES] = [
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+];
 static BATCHES: AtomicU64 = AtomicU64::new(0);
 static KEPT: AtomicU64 = AtomicU64::new(0);
 static NEIGHBOURS: AtomicU64 = AtomicU64::new(0);
 static HALVED: AtomicU64 = AtomicU64::new(0);
+static STRAIGHT: AtomicU64 = AtomicU64::new(0);
+static EXTRUDED: AtomicU64 = AtomicU64::new(0);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -56,6 +73,14 @@ pub(crate) fn halved() {
     }
 }
 
+/// How many solids of the walls came straight (no boolean) and how many by the kernel's extrusion.
+pub(crate) fn paths(straight: usize, extruded: usize) {
+    if on() {
+        STRAIGHT.fetch_add(straight as u64, Relaxed);
+        EXTRUDED.fetch_add(extruded as u64, Relaxed);
+    }
+}
+
 /// Prints the totals since the last report to stderr, and clears them.
 pub(crate) fn report() {
     if !on() {
@@ -63,12 +88,18 @@ pub(crate) fn report() {
     }
     let ms = |phase: Phase| NANOS[phase as usize].swap(0, Relaxed) as f64 / 1e6;
     eprintln!(
-        "rebuild timing: OPO build {:.1} ms; solid conversion {:.1} ms; booleans {:.1} ms \
-         (solid and booleans summed over threads); batches {}; walls kept {}; neighbour walls \
-         built {}; halved batches {}",
+        "rebuild timing (ms, summed over threads): OPO build {:.1}; solid conversion {:.1}, of \
+         which booleans {:.1}, straight faces {:.1}, sewing {:.1}, kernel extrusion {:.1}; solids \
+         straight {}, extruded {}; batches {}; walls kept {}; walls built besides them {}; halved \
+         batches {}",
         ms(Phase::Opo),
         ms(Phase::Solid),
         ms(Phase::Boolean),
+        ms(Phase::Faces),
+        ms(Phase::Sew),
+        ms(Phase::Extrude),
+        STRAIGHT.swap(0, Relaxed),
+        EXTRUDED.swap(0, Relaxed),
         BATCHES.swap(0, Relaxed),
         KEPT.swap(0, Relaxed),
         NEIGHBOURS.swap(0, Relaxed),
