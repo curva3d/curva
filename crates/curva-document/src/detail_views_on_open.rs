@@ -39,6 +39,23 @@ impl Document {
         self.views_for_unlinked_details(|_| FOLDER.to_owned())
     }
 
+    /// A new detail's view: a view of its own camera, named for its sheet and frame, in the
+    /// "Details" folder, and linked to the detail (spec `layouts-and-views-panels.md` §4: "New view
+    /// from these settings" is the default way to place a detail). A detail that already shows a
+    /// view keeps it. Returns the view's id, or `None` when the layout or detail is not there.
+    pub fn view_for_detail(&mut self, layout: u64, frame: u64) -> Option<u64> {
+        if let Some(view) = self.state.detail_views.get(&frame) {
+            return Some(*view);
+        }
+        let found = self.layout(layout)?;
+        let detail = found.details.iter().find(|d| d.frame == frame)?.clone();
+        let name = self.free_view_name(&format!("{} detail {frame}", found.name));
+        self.save_view(view_of(&name, FOLDER, &detail));
+        let id = self.saved_view(&name)?.id;
+        self.state.detail_views.insert(frame, id);
+        Some(id)
+    }
+
     /// Makes a view of each detail that shows no saved view, in the folder `folder_of` names for
     /// its sheet's name, and links the detail to it. Returns how many were made. A detail already
     /// linked gets nothing.
@@ -122,6 +139,22 @@ mod tests {
         assert_eq!(view.display.as_deref(), Some("Shaded"));
         assert!(!view.parallel);
         assert_eq!(doc.layouts()[0].details[0], before);
+    }
+
+    #[test]
+    fn a_new_detail_gets_one_view_and_keeps_it() {
+        let mut doc = sheet_with_detail();
+        let first = doc
+            .view_for_detail(doc.layouts()[0].id, 40)
+            .expect("a view");
+        assert_eq!(doc.detail_view(40).unwrap().name, "Sheet detail 40");
+        assert_eq!(doc.view_for_detail(doc.layouts()[0].id, 40), Some(first));
+        assert_eq!(doc.views().len(), 1);
+        assert_eq!(
+            doc.view_for_detail(doc.layouts()[0].id, 99),
+            None,
+            "no such detail"
+        );
     }
 
     #[test]
