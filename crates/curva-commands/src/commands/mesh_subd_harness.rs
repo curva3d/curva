@@ -187,6 +187,11 @@ fn run_script(name: &str, fixture: &str, shape: &Shape, script: &Script) -> Vec<
         // A command that runs at once on the selection has nothing left to cancel.
         ran_at_once = processor.prompt().is_none();
         for line in &script.lines {
+            // An empty line with no prompt running repeats the command (Enter repeats a
+            // repeatable command), which would make a second run; only answer a prompt.
+            if line.is_empty() && processor.prompt().is_none() {
+                continue;
+            }
             processor.submit(&mut doc, line);
         }
         if script.escape {
