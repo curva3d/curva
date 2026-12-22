@@ -330,8 +330,10 @@ impl Curva {
     /// Makes the active view a standard one, drawn as it was.
     fn look_from(&mut self, name: ViewName) {
         let drawn = self.panes[self.active].drawn();
+        let glide = self.panes[self.active].glide;
         self.panes[self.active] = Pane::new(standard_view(name));
         self.panes[self.active].set_drawn(drawn);
+        self.panes[self.active].glide = glide;
     }
 
     /// Looks straight onto the active view's construction plane.
