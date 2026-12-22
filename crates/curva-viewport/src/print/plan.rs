@@ -48,8 +48,9 @@ pub fn medium_plan(category: &str) -> Shown {
 pub struct Placed {
     /// The plan's own lines, each once: its curves.
     pub lines: Vec<Curve>,
-    /// The outlines of its regions, each once, with an edge two regions of one material share left
-    /// out of both (so a joint reads as one region). Drawn as cut outlines, heavier than `lines`.
+    /// The outlines of its regions, each once, with the parts that lie inside another region of their
+    /// material left out (so joined regions read as one area, with no line through their joint).
+    /// Drawn as cut outlines, heavier than `lines`.
     pub cut_outlines: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
@@ -177,66 +178,127 @@ struct OutlineEdge {
     b: Point,
 }
 
-/// The parts of the edge `a`-`b` that edges of other regions of its material also cover, as
-/// ranges of its length from 0 (at `a`) to 1 (at `b`). Only edges on the same line count.
-fn covered_by(a: Point, b: Point, others: &[&OutlineEdge]) -> Vec<(f64, f64)> {
-    let d = sub(b, a);
-    let len2 = dot(d, d);
-    let mut covered = Vec::new();
+/// How far, in metres, the probe beside an outline's edge reaches to tell which side is inside.
+const EDGE_PROBE: f64 = 1.0e-5;
+
+/// The point at `t` along the edge `a`-`b`, from `a` at 0 to `b` at 1.
+fn point_at(a: Point, b: Point, t: f64) -> Point {
+    if t <= 0.0 {
+        a
+    } else if t >= 1.0 {
+        b
+    } else {
+        [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+    }
+}
+
+/// Where `p` lies along the edge `a`-`b`, from 0 at `a` to 1 at `b`, when it is on that edge's line
+/// and strictly between its ends.
+fn param_on(a: Point, b: Point, p: Point) -> Option<f64> {
+    let r = sub(b, a);
+    let len2 = dot(r, r);
     if len2 <= 0.0 {
-        return covered;
+        return None;
     }
-    let len = len2.sqrt();
-    let off_line = |p: Point| {
-        let w = sub(p, a);
-        cross(w, d).iter().map(|c| c * c).sum::<f64>().sqrt() / len
+    let w = sub(p, a);
+    let off = cross(w, r).iter().map(|c| c * c).sum::<f64>().sqrt() / len2.sqrt();
+    let t = dot(w, r) / len2;
+    (off <= COLLINEAR_TOLERANCE && t > 0.0 && t < 1.0).then_some(t)
+}
+
+/// Where the edge `a`-`b` crosses the edge `c`-`d` inside both, as its parameter along `a`-`b`.
+fn crossing_param(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
+    let r = sub(b, a);
+    let s = sub(d, c);
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1.0e-12 {
+        return None;
+    }
+    let qp = sub(c, a);
+    let t = (qp[0] * s[1] - qp[1] * s[0]) / denom;
+    let u = (qp[0] * r[1] - qp[1] * r[0]) / denom;
+    (t > 0.0 && t < 1.0 && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
+/// Whether the plan point `p` is inside `region`, counting the crossings of a ray to its right with
+/// every loop of the region (so a hole is outside).
+fn inside_region(p: Point, region: usize, edges: &[OutlineEdge]) -> bool {
+    let mut inside = false;
+    for edge in edges.iter().filter(|edge| edge.region == region) {
+        let (a, b) = (edge.a, edge.b);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if x > p[0] {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// Whether the piece of the edge `a`-`b` at `mid`, of `region`, has another region of its material
+/// on its outside: then the piece is a line inside the joined area, and is left out.
+fn inside_another(
+    a: Point,
+    b: Point,
+    mid: Point,
+    region: usize,
+    others: &[&OutlineEdge],
+    edges: &[OutlineEdge],
+) -> bool {
+    let d = sub(b, a);
+    let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+    if len <= 0.0 {
+        return false;
+    }
+    let step = |side: f64| {
+        [
+            mid[0] - side * d[1] / len * EDGE_PROBE,
+            mid[1] + side * d[0] / len * EDGE_PROBE,
+            mid[2],
+        ]
     };
-    let along = |p: Point| dot(sub(p, a), d) / len2;
+    let outside = if inside_region(step(1.0), region, edges) {
+        step(-1.0)
+    } else {
+        step(1.0)
+    };
+    others
+        .iter()
+        .any(|other| inside_region(outside, other.region, edges))
+}
+
+/// The pieces of the edge `a`-`b` of `region`, in order along it, each as its start and end and
+/// whether it lies inside another region of its material. The edge is cut where the other regions'
+/// edges cross or end on it, so each piece is wholly inside or wholly outside.
+fn split_edge(
+    a: Point,
+    b: Point,
+    region: usize,
+    others: &[&OutlineEdge],
+    edges: &[OutlineEdge],
+) -> Vec<(Point, Point, bool)> {
+    let mut ts = vec![0.0, 1.0];
     for other in others {
-        if off_line(other.a) > COLLINEAR_TOLERANCE || off_line(other.b) > COLLINEAR_TOLERANCE {
-            continue;
-        }
-        let (ta, tb) = (along(other.a), along(other.b));
-        let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(1.0));
-        if hi > lo {
-            covered.push((lo, hi));
+        ts.extend(crossing_param(a, b, other.a, other.b));
+        for p in [other.a, other.b] {
+            ts.extend(param_on(a, b, p));
         }
     }
-    covered
+    ts.sort_by(|x, y| x.total_cmp(y));
+    ts.dedup_by(|x, y| (*x - *y).abs() < 1.0e-12);
+    ts.windows(2)
+        .filter(|w| w[0] < w[1])
+        .map(|w| {
+            let mid = point_at(a, b, (w[0] + w[1]) / 2.0);
+            let inside = inside_another(a, b, mid, region, others, edges);
+            (point_at(a, b, w[0]), point_at(a, b, w[1]), inside)
+        })
+        .collect()
 }
 
-/// The pieces of the edge `a`-`b` that no edge of another region of its material covers, in order
-/// along the edge, each as its start and end.
-fn uncovered(a: Point, b: Point, others: &[&OutlineEdge]) -> Vec<(Point, Point)> {
-    let mut covered = covered_by(a, b, others);
-    covered.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let at = |t: f64| {
-        if t <= 0.0 {
-            a
-        } else if t >= 1.0 {
-            b
-        } else {
-            [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
-        }
-    };
-    let mut pieces = Vec::new();
-    let mut start = 0.0;
-    for (lo, hi) in covered {
-        if lo > start {
-            pieces.push((at(start), at(lo)));
-        }
-        if hi > start {
-            start = hi;
-        }
-    }
-    if start < 1.0 {
-        pieces.push((at(start), b));
-    }
-    pieces
-}
-
-/// The runs of a region's outline that no other region of its material covers. `None` when no
-/// edge of the outline is covered: it is then drawn whole.
+/// The runs of a region's outline that lie outside every other region of its material. `None` when
+/// no part of the outline lies inside one: it is then drawn whole.
 fn open_runs(
     points: &[Point],
     region: usize,
@@ -247,14 +309,14 @@ fn open_runs(
         .iter()
         .filter(|edge| edge.region != region && edge.material == material)
         .collect();
-    let mut any_covered = false;
+    let mut any_inside = false;
     let mut runs: Vec<Vec<Point>> = Vec::new();
     for (a, b) in edges_of(points) {
-        let pieces = uncovered(a, b, &others);
-        if !(pieces.len() == 1 && pieces[0] == (a, b)) {
-            any_covered = true;
-        }
-        for (from, to) in pieces {
+        for (from, to, inside) in split_edge(a, b, region, &others, edges) {
+            if inside {
+                any_inside = true;
+                continue;
+            }
             let continues = runs.last().and_then(|run| run.last()) == Some(&from);
             if continues {
                 if let Some(run) = runs.last_mut() {
@@ -265,7 +327,7 @@ fn open_runs(
             }
         }
     }
-    any_covered.then_some(runs)
+    any_inside.then_some(runs)
 }
 
 /// The plan data of an object's built copy, if it has any.
@@ -486,6 +548,35 @@ mod joins {
         // The short wall's bottom, all of it under the long wall's top, is gone.
         let runs = open_runs(&short, 1, "brick", &all).expect("a shared edge");
         assert!(!has_piece(&runs, [1.0, 1.0, 0.0], [3.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_mitred_corner_has_no_line_through_the_joined_square() {
+        // A horizontal wall mitred at 45 degrees where it meets a vertical wall that covers the
+        // corner square. The mitre runs inside the vertical wall, so it is no outline; the outside
+        // edges stay.
+        let across = vec![
+            [0.0, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [4.9, 0.1, 0.0],
+            [0.0, 0.1, 0.0],
+        ];
+        let up = vec![
+            [4.9, -0.1, 0.0],
+            [5.1, -0.1, 0.0],
+            [5.1, 3.0, 0.0],
+            [4.9, 3.0, 0.0],
+        ];
+        let all = edges(&[("brick", across.clone()), ("brick", up.clone())]);
+        let runs = open_runs(&across, 0, "brick", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [5.1, -0.1, 0.0], [4.9, 0.1, 0.0]));
+        assert!(has_piece(&runs, [4.9, 0.1, 0.0], [0.0, 0.1, 0.0]));
+        // The bottom edge stays where it is outside the vertical wall.
+        assert!(has_piece(&runs, [0.0, -0.1, 0.0], [4.9, -0.1, 0.0]));
+        // The vertical wall's inner side, inside the horizontal one, is gone too.
+        let runs = open_runs(&up, 1, "brick", &all).expect("a shared part");
+        assert!(!has_piece(&runs, [4.9, 0.1, 0.0], [4.9, -0.1, 0.0]));
+        assert!(has_piece(&runs, [5.1, 3.0, 0.0], [4.9, 3.0, 0.0]));
     }
 
     #[test]
