@@ -198,6 +198,10 @@ pub struct Document {
     drawing_in: Option<clipping::ClipView>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
+    /// For each object made with History: the source and the object as the last refresh left
+    /// them, so a refresh remakes only what changed since (#912). Not saved, and not part of undo.
+    history_made:
+        std::collections::BTreeMap<u64, (std::sync::Weak<Object>, std::sync::Weak<Object>)>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
