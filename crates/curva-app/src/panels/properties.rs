@@ -88,7 +88,7 @@ impl Curva {
             // The frame's size on the sheet: typed, or dragged and let go, each one undo step.
             if let Some([width, height]) = size_now {
                 // While a drag runs, its size is kept here, so the drag adds up from one frame to the next.
-                let key = egui::Id::new(("detail size", frame));
+                let key = ui.scope_id().with(("detail size", frame));
                 let mut size = ui
                     .data(|data| data.get_temp::<[f64; 2]>(key))
                     .unwrap_or([width, height]);

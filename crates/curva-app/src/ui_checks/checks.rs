@@ -19,9 +19,11 @@ mod closing;
 mod dimensions;
 mod layouts;
 mod levels;
+mod move_line;
 mod panels;
 mod previews;
 mod printing;
+mod sheet_move;
 mod slabs;
 mod snapping;
 mod solids;
@@ -36,9 +38,11 @@ use closing::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
+use move_line::*;
 use panels::*;
 use previews::*;
 use printing::*;
+use sheet_move::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
@@ -55,6 +59,8 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "move-line" => move_line(),
+        "sheet-move" => sheet_move(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
