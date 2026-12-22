@@ -211,14 +211,14 @@ pub fn placed_sheet_kept(
             }
         }
         let mut slot = vec![0; objects.len()];
-        let mut subset: Vec<&Object> = Vec::new();
-        for (i, object) in objects.iter().enumerate() {
+        let mut subset: Vec<Option<Parts>> = Vec::new();
+        for i in 0..objects.len() {
             if needed[i] {
                 slot[i] = subset.len();
-                subset.push(*object);
+                subset.push(parts[i].take());
             }
         }
-        let made = placed_sheet(state, shown, &subset, compare);
+        let made = placed_from_parts(subset, compare);
         phase("sheet run", &mut clock);
         for &i in &stale {
             keeper.put(view, objects[i].id, (prints[i], made[slot[i]].clone()));
@@ -395,6 +395,14 @@ pub fn placed_sheet(
         .iter()
         .map(|object| parts_of(state, object, shown))
         .collect();
+    placed_from_parts(parts, compare)
+}
+
+/// The placed sheet of objects whose parts are already built, in the order given.
+fn placed_from_parts(
+    parts: Vec<Option<Parts>>,
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
     let compared: Vec<bool> = parts
         .iter()
         .map(|part| {
