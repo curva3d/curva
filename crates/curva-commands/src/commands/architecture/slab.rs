@@ -593,10 +593,23 @@ mod tests {
         let mut doc = Document::default();
         slab_on_a_level(&mut doc);
         assert!((sits_at(&doc) - 1000.0).abs() < 1e-6);
+        // Thickness is the first layer's, in the slab type's own layers; double it.
+        let mut layers = curva_architecture::settings::parameters(SLAB_TYPE)
+            .into_iter()
+            .find(|p| p.name == "layers")
+            .expect("a layers parameter")
+            .default;
+        let first = layers[0]["thickness"].as_f64().expect("a thickness");
+        layers[0]["thickness"] = (first * 2.0).into();
         let id = doc.state().objects[0].id;
         doc.edit_opo(id, |slab| {
-            slab.values.insert("thickness".into(), 0.3.into());
+            slab.values.insert("layers".into(), layers);
         });
+        assert!(
+            slabs(&doc)[0].values["layers"][0]["thickness"]
+                .as_f64()
+                .is_some_and(|t| (t - first * 2.0).abs() < 1e-9)
+        );
         assert!((sits_at(&doc) - 1000.0).abs() < 1e-6);
     }
 
