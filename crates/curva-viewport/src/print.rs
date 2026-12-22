@@ -334,7 +334,7 @@ pub fn layout_drawing_styled(
         };
         unhatched.extend(detail::detail_marks(
             doc,
-            &detail,
+            &detail::Scope::of_detail(doc, &detail),
             &camera,
             &placing,
             fields,

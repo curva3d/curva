@@ -437,6 +437,18 @@ impl Document {
     #[must_use]
     pub fn detail_section_regions(&self, frame: u64) -> Option<(u64, Vec<Vec<PlaneCut>>)> {
         let view = *self.state.detail_views.get(&frame)?;
+        self.section_cut_regions(crate::clipping::ClipView::Detail(frame), view)
+            .map(|regions| (view, regions))
+    }
+
+    /// The regions of section view `view` as seen by `owner`, the detail or pane that shows it, each
+    /// with the planes that cut `owner` as well. `None` for a section with one region or fewer.
+    #[must_use]
+    pub(crate) fn section_cut_regions(
+        &self,
+        owner: crate::clipping::ClipView,
+        view: u64,
+    ) -> Option<Vec<Vec<PlaneCut>>> {
         let regions = self.section_regions(view).ok()?;
         if regions.len() < 2 {
             return None;
@@ -446,18 +458,16 @@ impl Document {
             .clipping_planes
             .iter()
             .filter(|c| {
-                c.views.contains(&crate::clipping::ClipView::Detail(frame))
-                    || c.views.contains(&crate::clipping::ClipView::View(view))
+                c.views.contains(&owner) || c.views.contains(&crate::clipping::ClipView::View(view))
             })
             .filter_map(|c| self.cut_of(c))
             .collect();
-        Some((
-            view,
+        Some(
             regions
                 .into_iter()
                 .map(|region| base.iter().copied().chain(region).collect())
                 .collect(),
-        ))
+        )
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.

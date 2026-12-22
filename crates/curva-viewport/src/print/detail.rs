@@ -23,6 +23,29 @@ const BELOW_WIDTH: f64 = 0.5;
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
 
+/// What a printed view shows: the planes that cut it (`owner`), the saved view it shows, how it draws
+/// the model, the layers it hides and its scale. A sheet's detail fills it from its `Detail`.
+pub(super) struct Scope<'a> {
+    owner: ClipView,
+    view: Option<u64>,
+    display: &'a str,
+    hidden_layers: &'a [u64],
+    scale: Option<f64>,
+}
+
+impl<'a> Scope<'a> {
+    /// The scope of a sheet's detail: the planes that cut it, the view it shows, and its own settings.
+    pub(super) fn of_detail(doc: &Document, detail: &'a Detail) -> Self {
+        Self {
+            owner: ClipView::Detail(detail.frame),
+            view: doc.state().detail_views.get(&detail.frame).copied(),
+            display: &detail.display,
+            hidden_layers: &detail.hidden_layers,
+            scale: detail.scale,
+        }
+    }
+}
+
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
 /// hides what is behind it.
@@ -69,7 +92,7 @@ impl Plane {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn detail_marks(
     doc: &Document,
-    detail: &Detail,
+    scope: &Scope<'_>,
     camera: &Camera,
     placing: &Placing<'_>,
     fields: &FieldContext,
@@ -77,8 +100,12 @@ pub(super) fn detail_marks(
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let Some((view, regions)) = doc.detail_section_regions(detail.frame) else {
-        let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
+    let regions = scope.view.and_then(|view| {
+        doc.section_cut_regions(scope.owner, view)
+            .map(|r| (view, r))
+    });
+    let Some((view, regions)) = regions else {
+        let cuts = doc.planes_cutting(scope.owner);
         let pass = Pass {
             camera,
             cuts: &cuts,
@@ -86,7 +113,7 @@ pub(super) fn detail_marks(
         };
         return region_marks(
             doc,
-            detail,
+            scope,
             placing,
             fields,
             colour_mode,
@@ -108,7 +135,7 @@ pub(super) fn detail_marks(
         };
         unhatched.extend(region_marks(
             doc,
-            detail,
+            scope,
             placing,
             fields,
             colour_mode,
@@ -132,7 +159,7 @@ struct Pass<'a> {
 #[allow(clippy::too_many_arguments)]
 fn region_marks(
     doc: &Document,
-    detail: &Detail,
+    scope: &Scope<'_>,
     placing: &Placing<'_>,
     fields: &FieldContext,
     colour_mode: PrintColour,
@@ -142,9 +169,9 @@ fn region_marks(
 ) -> Vec<String> {
     let state = doc.state();
     let cuts = pass.cuts;
-    let (cut, others) = cut_model(state, detail, cuts);
-    let unhatched = fill_marks(state, detail, cuts, placing, colour_mode, cut_style, marks);
-    let drawn = (detail.display != "Wireframe")
+    let (cut, others) = cut_model(state, scope, cuts);
+    let unhatched = fill_marks(state, scope, cuts, placing, colour_mode, cut_style, marks);
+    let drawn = (scope.display != "Wireframe")
         .then(|| hidden(pass.camera, &cut))
         .flatten()
         .map(|lines| match pass.joint {
@@ -179,12 +206,12 @@ fn region_marks(
 /// part the plan leaves out is not kept, and a solid it does not draw still hides what is behind.
 fn cut_model<'a>(
     state: &'a State,
-    detail: &Detail,
+    scope: &Scope<'_>,
     cuts: &[PlaneCut],
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
     // The view the detail shows: annotation that belongs to another view is not printed (§2.2a).
-    let view = state.detail_views.get(&detail.frame).copied();
+    let view = scope.view;
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
     // A clipping plane's own rectangle is not printed, as Rhino prints by default.
     let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
@@ -194,7 +221,7 @@ fn cut_model<'a>(
         .filter(|o| o.space.is_none() && !is_plane(o.id) && state.annotation_shows(o.id, view))
     {
         let object: &Object = entry;
-        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
+        let Some(layer) = prints(state, object, scope.hidden_layers) else {
             continue;
         };
         let Some(shapes) = solid_shapes(state, object) else {
@@ -395,7 +422,7 @@ fn edge_marks(
 /// and on a plan the plan's own marks.
 fn fill_marks(
     state: &State,
-    detail: &Detail,
+    scope: &Scope<'_>,
     cuts: &[PlaneCut],
     placing: &Placing<'_>,
     colour_mode: PrintColour,
@@ -403,7 +430,7 @@ fn fill_marks(
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     for section in sections(state, cuts, |object| {
-        prints(state, object, &detail.hidden_layers).is_some()
+        prints(state, object, scope.hidden_layers).is_some()
     }) {
         let contours: Vec<Vec<[f64; 2]>> = section
             .loops
@@ -430,7 +457,7 @@ fn fill_marks(
         }
     }
     if plan::is_plan(cuts) {
-        plan_marks(state, detail, cuts, placing, colour_mode, cut_style, marks)
+        plan_marks(state, scope, cuts, placing, colour_mode, cut_style, marks)
     } else {
         Vec::new()
     }
@@ -698,18 +725,18 @@ pub fn plan_page(
 
 fn plan_marks(
     state: &State,
-    detail: &Detail,
+    scope: &Scope<'_>,
     cuts: &[PlaneCut],
     placing: &Placing<'_>,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let denominator = detail
+    let denominator = scope
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
     // The annotation that belongs to another view is not printed (§2.2a), as the sections print it.
-    let view = state.detail_views.get(&detail.frame).copied();
+    let view = scope.view;
     // The objects this detail draws: a joint is left out only between objects it shows, so a hidden
     // or off-layer neighbour cannot remove a line.
     let shown: Vec<_> = state
@@ -718,7 +745,7 @@ fn plan_marks(
         .filter(|o| o.space.is_none() && state.annotation_shows(o.id, view))
         .filter_map(|entry| {
             let object: &Object = entry;
-            prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
+            prints(state, object, scope.hidden_layers).map(|layer| (object, layer))
         })
         .collect();
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
