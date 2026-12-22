@@ -51,7 +51,7 @@ impl Document {
     }
 
     /// The start a new folder suggests: the next free hundred after the highest number in use (sheets
-    /// and folder starts), with that number's prefix; "A-100" when nothing is numbered yet.
+    /// and folder starts), with that number's prefix; "A-101" when nothing is numbered yet.
     #[must_use]
     pub fn suggested_folder_start(&self) -> String {
         let highest = self
@@ -65,13 +65,13 @@ impl Document {
             .max_by_key(|(value, _, _)| *value);
         match highest {
             Some((value, prefix, width)) => {
-                let next = (value / 100 + 1) * 100;
+                let next = (value / 100 + 1) * 100 + 1;
                 format!(
                     "{prefix}{next:0width$}",
                     width = width.max(next.to_string().len())
                 )
             }
-            None => "A-100".to_owned(),
+            None => "A-101".to_owned(),
         }
     }
 
@@ -180,10 +180,10 @@ mod tests {
     #[test]
     fn a_new_folder_suggests_the_next_free_hundred() {
         let mut doc = Document::default();
-        assert_eq!(doc.suggested_folder_start(), "A-100");
+        assert_eq!(doc.suggested_folder_start(), "A-101");
         let folder = doc.add_layout_folder("Licensing");
         doc.set_folder_start(&folder, Some("A-101"));
-        assert_eq!(doc.suggested_folder_start(), "A-200");
+        assert_eq!(doc.suggested_folder_start(), "A-201");
     }
 
     #[test]
