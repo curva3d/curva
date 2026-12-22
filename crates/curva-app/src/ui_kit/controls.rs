@@ -3,8 +3,8 @@
 //! and sliders are themed by [`super::apply`] and used as they are.
 
 use super::{
-    CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_INSET, PILL_PAD, PILL_RADIUS, ROW,
-    colours,
+    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_INSET, PILL_PAD, ROW,
+    SEGMENT_INSET, SEGMENT_RADIUS, colours,
 };
 use eframe::egui;
 
@@ -29,7 +29,7 @@ pub(crate) fn toggle(
         response.mark_changed();
     }
     ui.painter().add(chip_shape(rect, *on, response.hovered()));
-    pressed_wash(ui, &response, rect);
+    pressed_wash_inside(ui, &response, rect, CHIP_RADIUS);
     let name = galley.text().to_owned();
     let corner = rect.center() - galley.size() / 2.0;
     let words = if *on {
@@ -48,9 +48,13 @@ pub(crate) fn toggle(
 /// A darker wash over a control while it is pressed, so every click is answered (Apple's
 /// guidelines: custom buttons always have a pressed state).
 fn pressed_wash(ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) {
+    pressed_wash_inside(ui, response, rect, CONTROL_RADIUS);
+}
+
+/// [`pressed_wash`] over a control with corners of `radius`.
+fn pressed_wash_inside(ui: &egui::Ui, response: &egui::Response, rect: egui::Rect, radius: u8) {
     if response.is_pointer_button_down_on() {
-        ui.painter()
-            .rect_filled(rect, CONTROL_RADIUS, colours::press());
+        ui.painter().rect_filled(rect, radius, colours::press());
     }
 }
 
@@ -69,8 +73,8 @@ pub(crate) fn toggle_when(
 fn chip_shape(rect: egui::Rect, on: bool, hovered: bool) -> egui::Shape {
     match (on, hovered) {
         (true, _) => super::on_shape(rect),
-        (false, false) => egui::Shape::rect_filled(rect, CONTROL_RADIUS, colours::control()),
-        (false, true) => egui::Shape::rect_filled(rect, CONTROL_RADIUS, colours::hover()),
+        (false, false) => egui::Shape::rect_filled(rect, CHIP_RADIUS, colours::control()),
+        (false, true) => egui::Shape::rect_filled(rect, CHIP_RADIUS, colours::hover()),
     }
 }
 
@@ -90,6 +94,7 @@ pub(crate) fn option_chip(ui: &mut egui::Ui, text: impl Into<String>) -> egui::R
     ui.add(
         egui::Button::new(egui::RichText::new(text))
             .small()
+            .corner_radius(CHIP_RADIUS)
             .fill(egui::Color32::TRANSPARENT)
             .stroke(egui::Stroke::new(LINE, colours::edge())),
     )
@@ -188,7 +193,7 @@ pub(crate) fn pill(
     let painter = ui.painter().clone();
     painter.rect_filled(
         row((first.0, last.1)).expand(PILL_INSET),
-        PILL_RADIUS,
+        height / 2.0 + PILL_INSET,
         colours::window(),
     );
     let mut clicked = None;
@@ -200,9 +205,9 @@ pub(crate) fn pill(
             egui::Sense::click(),
         );
         if index == chosen {
-            super::chosen_mark(&painter, cell);
+            painter.rect_filled(cell, height / 2.0, colours::chosen_fill());
         } else if hit.hovered() {
-            painter.rect_filled(cell, CONTROL_RADIUS, colours::panel());
+            painter.rect_filled(cell, height / 2.0, colours::hover());
         }
         let colour = if index == chosen {
             colours::text()
@@ -357,7 +362,7 @@ pub(crate) fn segmented(ui: &mut egui::Ui, names: &[String], chosen: usize) -> O
     egui::Frame::new()
         .fill(colours::control())
         .corner_radius(CONTROL_RADIUS)
-        .inner_margin(2)
+        .inner_margin(SEGMENT_INSET)
         .show(ui, |ui| {
             super::with_gap(ui, super::TIGHT_GAP, |ui| {
                 ui.horizontal(|ui| {
@@ -380,14 +385,18 @@ fn segment(ui: &mut egui::Ui, chosen: bool, name: &str) -> egui::Response {
         name.to_owned(),
         egui::TextStyle::Button.resolve(ui.style()),
     );
-    let size = egui::vec2(galley.size().x + 2.0 * CONTROL_PAD, ROW - 4.0);
+    let size = egui::vec2(
+        galley.size().x + 2.0 * CONTROL_PAD,
+        ROW - 2.0 * SEGMENT_INSET,
+    );
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if chosen {
-        super::chosen_mark(ui.painter(), rect);
+        super::chosen_mark_inside(ui.painter(), rect, SEGMENT_RADIUS);
     } else if response.hovered() {
-        super::hover_wash(ui.painter(), rect);
+        ui.painter()
+            .rect_filled(rect, SEGMENT_RADIUS, colours::hover());
     }
-    pressed_wash(ui, &response, rect);
+    pressed_wash_inside(ui, &response, rect, SEGMENT_RADIUS);
     let at = rect.center() - galley.size() / 2.0;
     ui.painter().galley(at, galley, colours::text());
     let named = name.to_owned();
@@ -428,7 +437,7 @@ mod tests {
         // On: filled, never in the accent (owner, 22 December 2026).
         assert_eq!(chip_shape(rect, true, false), super::super::on_shape(rect));
         assert_ne!(colours::on(), crate::theme::ACCENT);
-        let off = |fill| egui::Shape::rect_filled(rect, CONTROL_RADIUS, fill);
+        let off = |fill| egui::Shape::rect_filled(rect, CHIP_RADIUS, fill);
         assert_eq!(chip_shape(rect, false, false), off(colours::control()));
         assert_eq!(chip_shape(rect, false, true), off(colours::hover()));
     }

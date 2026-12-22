@@ -24,9 +24,11 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 1, the new colours:** lighter greys in the dark theme, whiter panels in the light one, and the 3D view runs to the window's edges behind the panels. Orange is only for the model and the tool in use: a chosen tab is a neutral wash, a switch that is on is filled, icons are one colour. A test checks that words reach a contrast of 4.5 on everything they are written on, in all four themes.
 
+**Step 2, floating panels:** 14 points between panels and round the window, controls 26 tall, and one rule for corners (`ui_kit::inside`: an inner radius is the outer one less the gap). Panels glide to their place and size (`ui_kit::glide`) and follow the pointer at once; the shadow deepens while one is dragged. A layout 0.2.0 saved as standard opens with the new sizes. A floating panel hides to the edge its own side is nearest to. Not yet: menus growing out of their button (they only fade), folders unrolling, and panels making room for a dragged one.
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
-**Next:** step 1, the colours. Then a try of the window without a title bar on Windows, and a measure of smoothness with a large model.
+**Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
 
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 

@@ -54,7 +54,7 @@ impl Curva {
     /// specializations as a dial in the middle, the selected one centred.
     pub(crate) fn top_bar(&mut self, ctx: &egui::Context, rect: egui::Rect) {
         let glass = self.settings.glass;
-        let frame = ui_kit::panel_frame_for(glass);
+        let frame = ui_kit::panel_frame_for(glass, 0.0);
         let mut chosen = None;
         egui::Area::new(egui::Id::NULL.with("top bar"))
             .fixed_pos(rect.min)

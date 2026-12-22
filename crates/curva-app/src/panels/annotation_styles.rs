@@ -77,7 +77,7 @@ impl Curva {
             }
             let mut name = style.name.clone();
             if ui
-                .add(egui::TextEdit::singleline(&mut name).desired_width(ui_kit::LONG_BOX))
+                .add(ui_kit::field(&mut name).desired_width(ui_kit::LONG_BOX))
                 .changed()
                 && !name.trim().is_empty()
             {
@@ -133,7 +133,7 @@ impl Curva {
             ui.label(self.text.render(&Message::new("ui.annotationstyles.font")));
             let mut font = style.font.clone().unwrap_or_default();
             if ui
-                .add(egui::TextEdit::singleline(&mut font).desired_width(ui_kit::FONT_BOX))
+                .add(ui_kit::field(&mut font).desired_width(ui_kit::FONT_BOX))
                 .lost_focus()
             {
                 let font = font.trim();

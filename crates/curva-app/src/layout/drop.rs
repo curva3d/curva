@@ -4,7 +4,7 @@
 use super::*;
 
 /// Where a floating panel dropped at `rect` settles, as on a desktop: its corner on the
-/// 24-point grid and its size rounded to it, lined up with the window's edges and other
+/// grid of [`GAP`] and its size rounded to it, lined up with the window's edges and other
 /// panels' edges and centres within 12 points, and moved to the nearest free spot if it would
 /// overlap another panel.
 #[must_use]
@@ -128,11 +128,17 @@ pub fn drop_dock(pointer: Pos2, corner: Pos2, window: Rect) -> Dock {
 /// The window edge nearest a point.
 #[must_use]
 pub fn nearest_edge(point: Pos2, window: Rect) -> Edge {
+    nearest_side(Rect::from_min_max(point, point), window)
+}
+
+/// The window edge that a side of `rect` is nearest to.
+#[must_use]
+pub fn nearest_side(rect: Rect, window: Rect) -> Edge {
     let distances = [
-        (point.y - window.min.y, Edge::Top),
-        (window.max.y - point.y, Edge::Bottom),
-        (point.x - window.min.x, Edge::Left),
-        (window.max.x - point.x, Edge::Right),
+        (rect.min.y - window.min.y, Edge::Top),
+        (window.max.y - rect.max.y, Edge::Bottom),
+        (rect.min.x - window.min.x, Edge::Left),
+        (window.max.x - rect.max.x, Edge::Right),
     ];
     distances
         .into_iter()

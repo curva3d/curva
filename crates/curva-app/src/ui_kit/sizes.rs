@@ -11,7 +11,7 @@ use eframe::egui;
 /// Room inside every panel, on all four sides.
 pub(crate) const PAD: f32 = 8.0;
 /// The height of a row: buttons, fields and chips.
-pub(crate) const ROW: f32 = 20.0;
+pub(crate) const ROW: f32 = 26.0;
 /// Between one row and the next.
 pub(crate) const ROW_GAP: f32 = 4.0;
 /// Between things side by side in a row.
@@ -51,14 +51,33 @@ pub(crate) const DIALOG_WIDEST: f32 = 440.0;
 /// Rows the list of names shows before it scrolls.
 pub(crate) const MOST_SUGGESTIONS: f32 = 10.0;
 
-// Corners.
+// Corners. One rule (owner, 22 December 2026: "lets make sure our rounded corners are neat"): an
+// inner corner's radius is the outer one's less the gap between them, so the two run side by side.
+
+/// The radius of a corner `gap` inside one of `outer`.
+pub(crate) const fn inside(outer: u8, gap: f32) -> u8 {
+    outer.saturating_sub(gap as u8)
+}
+
+/// The radius that makes something `height` tall round at its ends, as chips and pills are.
+pub(crate) const fn round_ends(height: f32) -> u8 {
+    (height / 2.0) as u8
+}
 
 /// The corners of panels.
-pub(crate) const PANEL_RADIUS: u8 = 12;
-/// The corners of a pill holding controls, such as the specializations.
-pub(crate) const PILL_RADIUS: u8 = 9;
-/// The corners of buttons, fields and chips.
-pub(crate) const CONTROL_RADIUS: u8 = 6;
+pub(crate) const PANEL_RADIUS: u8 = 18;
+/// The corners of buttons, fields and rows, [`PAD`] inside a panel.
+pub(crate) const CONTROL_RADIUS: u8 = inside(PANEL_RADIUS, PAD);
+/// The corners of chips, round at their ends.
+pub(crate) const CHIP_RADIUS: u8 = round_ends(ROW);
+/// Between a segmented control's edge and its parts.
+pub(crate) const SEGMENT_INSET: f32 = 2.0;
+/// The corners of a segmented control's parts.
+pub(crate) const SEGMENT_RADIUS: u8 = inside(CONTROL_RADIUS, SEGMENT_INSET);
+/// The corners of menus and lists that open.
+pub(crate) const MENU_RADIUS: u8 = 16;
+/// Room inside a menu, on all four sides, so that its rows' corners run beside its own.
+pub(crate) const MENU_PAD: i8 = 6;
 
 // Text.
 
@@ -78,24 +97,24 @@ pub(crate) const MONO_FONT: f32 = 13.0;
 // Where panels go, and how big they start.
 
 /// Space between a panel and the window's edge, and between panels: the grid's step.
-pub(crate) const GAP: f32 = 24.0;
+pub(crate) const GAP: f32 = 14.0;
 /// Between a floating panel and another that opens beside it, so as not to cover it.
 pub(crate) const FLOATING_GAP: f32 = 12.0;
 /// How near a floating panel's edge must be to another edge to line up with it.
 pub(crate) const ALIGN_REACH: f32 = 12.0;
 /// The command tabs' height at first: the groups, their tabs and one row of buttons (owner,
 /// 22 November 2026: the bar had a title row and room to spare).
-pub(crate) const COMMAND_TABS_HEIGHT: f32 = 92.0;
+pub(crate) const COMMAND_TABS_HEIGHT: f32 = 82.0;
 /// The command bar's and the assistant panel's height at first: the same, so the two sit level
 /// along the bottom (owner, 22 November 2026).
-pub(crate) const BOTTOM_HEIGHT: f32 = 128.0;
+pub(crate) const BOTTOM_HEIGHT: f32 = 156.0;
 /// The widest the command bar is in the standard arrangement.
 pub(crate) const COMMAND_WIDTH: f32 = 720.0;
 /// The status panel's width in the standard arrangement: room for the pointer's place and the
 /// layer on one row and the modelling aids on the next.
 pub(crate) const STATUS_WIDTH: f32 = 385.0;
-/// The status panel's height in the standard arrangement: two rows below its title.
-pub(crate) const STATUS_HEIGHT: f32 = 100.0;
+/// The status panel's height in the standard arrangement: its title, a row and the aids on two.
+pub(crate) const STATUS_HEIGHT: f32 = 4.0 * ROW + 3.0 * ROW_GAP + 2.0 * PAD;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,
 /// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
 pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
@@ -107,6 +126,12 @@ pub(crate) const SIDE_WIDTH: f32 = 400.0;
 pub(crate) const STYLES_WIDTH: f32 = 440.0;
 /// The side column's width in layouts saved before #488, which is taken as never resized.
 pub(crate) const OLD_SIDE_WIDTH: f32 = 325.0;
+/// The bottom panels' height in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_BOTTOM_HEIGHT: f32 = 128.0;
+/// The status panel's height in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_STATUS_HEIGHT: f32 = 100.0;
+/// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
+pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The smallest a panel can be made.
@@ -131,7 +156,7 @@ pub(crate) const RESIZE_REACH: f32 = 6.0;
 /// Room left around a panel for its shadow, beyond which nothing it holds is drawn.
 pub(crate) const SHADOW_ROOM: f32 = 20.0;
 /// The height of the top bar.
-pub(crate) const TOP_BAR_HEIGHT: f32 = 36.0;
+pub(crate) const TOP_BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
 /// The width of the specializations dial in the top bar.
 pub(crate) const DIAL_WIDTH: f32 = 440.0;
 /// The height of the specializations dial.

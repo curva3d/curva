@@ -142,7 +142,7 @@ impl Curva {
             self.assistant.assistant_choice = Some(choice);
         });
         ui.add(
-            egui::TextEdit::singleline(&mut self.assistant.assistant_key)
+            ui_kit::field(&mut self.assistant.assistant_key)
                 .password(true)
                 .hint_text(say("ui.assistant.key_hint")),
         );
@@ -186,7 +186,7 @@ impl Curva {
         let mut send = false;
         ui.horizontal(|ui| {
             let field = ui.add(
-                egui::TextEdit::singleline(&mut self.assistant.assistant_input)
+                ui_kit::field(&mut self.assistant.assistant_input)
                     .hint_text(self.text.render(&Message::new("ui.assistant.ask")))
                     .desired_width(ui.available_width() - 60.0),
             );

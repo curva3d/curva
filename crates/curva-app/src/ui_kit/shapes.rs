@@ -1,7 +1,7 @@
 //! The marks the kit's controls are made of, each drawn one way everywhere: chevrons, crosses,
 //! the mark of a chosen thing, glows, the fades at a strip's edges, washes behind chosen rows.
 
-use super::{CONTROL_RADIUS, MARK, colours};
+use super::{CHIP_RADIUS, CONTROL_RADIUS, MARK, colours};
 use eframe::egui;
 
 /// A V pointing along `towards` (a unit direction on screen), centred on `centre`, as the hide
@@ -67,7 +67,7 @@ pub(crate) fn chosen_shape(rect: egui::Rect) -> egui::Shape {
 /// How something switched on is marked everywhere, as Ortho: filled in the text colour, its words
 /// in [`colours::on_text`], so on and off never rest on colour alone.
 pub(crate) fn on_shape(rect: egui::Rect) -> egui::Shape {
-    egui::Shape::rect_filled(rect, CONTROL_RADIUS, colours::on())
+    egui::Shape::rect_filled(rect, CHIP_RADIUS, colours::on())
 }
 
 /// Marks `rect` as chosen; see [`chosen_shape`].
@@ -75,9 +75,14 @@ pub(crate) fn chosen_mark(painter: &egui::Painter, rect: egui::Rect) {
     painter.add(chosen_shape(rect));
 }
 
+/// Marks `rect` as chosen with corners of `radius`, for a part inside a rounded control.
+pub(crate) fn chosen_mark_inside(painter: &egui::Painter, rect: egui::Rect, radius: u8) {
+    painter.rect_filled(rect, radius, colours::chosen_fill());
+}
+
 /// The wash behind a chosen row of a list or table.
 pub(crate) fn chosen_wash(painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_filled(rect, CONTROL_RADIUS / 2, colours::chosen_fill());
+    painter.rect_filled(rect, CONTROL_RADIUS, colours::chosen_fill());
 }
 
 /// A control's ground under the pointer.

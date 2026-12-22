@@ -303,7 +303,7 @@ impl Curva {
     ) -> (bool, Option<&'static str>, bool) {
         ui.horizontal(|ui| {
             ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
-            let output = egui::TextEdit::singleline(&mut self.typed)
+            let output = ui_kit::field(&mut self.typed)
                 .event_filter(COMMAND_KEYS)
                 .desired_width(f32::INFINITY)
                 .show(ui);
@@ -441,7 +441,7 @@ mod tests {
         let mut boxed = None;
         for _ in 0..2 {
             let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut angle));
+                let field = ui.add(ui_kit::field(&mut angle));
                 field.request_focus();
                 boxed = Some(field.id);
             });
