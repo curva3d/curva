@@ -42,6 +42,8 @@ impl Recipe for Slab {
         OptionDef::undo(),
     ];
 
+    const REPEATS: bool = true;
+
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
@@ -55,6 +57,12 @@ impl Recipe for Slab {
             ];
         }
         let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
+        // Enter at the first corner ends the command: it starts again after each slab it makes.
+        if cx.values.is_empty()
+            && let Some(first) = steps.first_mut()
+        {
+            *first = first.clone().optional();
+        }
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[OFFSET, REFERENCE, CURVES]
         } else {
@@ -229,8 +237,9 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(
             &mut doc,
-            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", "", ""],
         );
+        // The first Enter makes the slab and asks for the next; the second ends the command.
         assert!(!processor.is_running());
         let slabs = slabs(&doc);
         assert_eq!(slabs.len(), 1);
@@ -238,6 +247,56 @@ mod tests {
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
         assert!(slabs[0].values.is_empty(), "the type's own");
         assert!(slabs[0].built.is_some());
+    }
+
+    #[test]
+    fn the_slab_starts_again_after_each_one_until_enter() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "10000,0",
+                "16000,0",
+                "16000,4000",
+                "10000,4000",
+                "",
+                "",
+            ],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(slabs(&doc).len(), 2);
+    }
+
+    #[test]
+    fn each_slab_of_a_repeated_run_is_its_own_undo_step() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "10000,0",
+                "16000,0",
+                "16000,4000",
+                "10000,4000",
+                "",
+                "",
+            ],
+        );
+        assert_eq!(slabs(&doc).len(), 2);
+        assert!(doc.undo(), "one undo step");
+        // One undo takes away only the last slab.
+        assert_eq!(slabs(&doc).len(), 1);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::ops::ControlFlow;
 
 mod pieces;
 mod preview;
+mod repeat;
 
 use pieces::{add_derived, piece_looks};
 use preview::shown_shapes;
@@ -385,9 +386,10 @@ impl<R: Recipe> RecipeCommand<R> {
             .iter()
             .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces));
         self.remember_points(doc);
-        Self::apply(doc, made);
+        let added = Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
+            None if R::REPEATS && self.mode.is_none() && !added.is_empty() => self.repeat(doc),
             None => Step::Done(message),
         }
     }
@@ -737,6 +739,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn keeps_on_cancel(&self) -> bool {
         !self.placed.is_empty() || self.applied
+    }
+    fn ends_undo_step(&self) -> bool {
+        R::REPEATS && self.values.is_empty()
     }
 
     fn chose_selection(&self) -> bool {

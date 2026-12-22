@@ -405,6 +405,10 @@ pub trait Recipe: Default + 'static {
     /// the model as it now is; the run stays one undo step and Escape keeps what was done. Off by
     /// default.
     const APPLIES_EACH_ANSWER: bool = false;
+    /// Whether the command starts again after each thing it makes, with its answers cleared and its
+    /// options kept, until it is ended with Enter or Escape, as Rhino's Slab does. Each made thing
+    /// is its own undo step. Off by default: a command without it ends after `make` as before.
+    const REPEATS: bool = false;
 
     /// The steps to ask, given the answers and mode so far. The list may change as they come in,
     /// and the command finishes once every step in it is answered.
