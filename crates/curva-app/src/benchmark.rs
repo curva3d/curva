@@ -886,7 +886,8 @@ mod tests {
         use curva_architecture::slabs::SLAB_TYPE;
         use curva_architecture::walls::WALL_TYPE;
         use curva_architecture::windows::WINDOW_TYPE;
-        use curva_document::opo::{BOUNDARY, Host, OnLevel, OpoObject, PATH};
+        use curva_document::levels::OnLevel;
+        use curva_document::opo::{BOUNDARY, Host, OpoObject, PATH};
         use curva_document::shape_store::ShapeKeeper;
         let mut doc = Document::default();
         doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
@@ -993,7 +994,8 @@ mod tests {
         use curva_architecture::slabs::SLAB_TYPE;
         use curva_architecture::walls::WALL_TYPE;
         use curva_architecture::windows::WINDOW_TYPE;
-        use curva_document::opo::{BOUNDARY, Host, OnLevel, OpoObject, PATH};
+        use curva_document::levels::OnLevel;
+        use curva_document::opo::{BOUNDARY, Host, OpoObject, PATH};
         use curva_document::shape_store::{ShapeKeeper, Viewpoint};
         use curva_viewport::print::plan::{Placed, placed_sheet, placed_sheet_kept};
 
