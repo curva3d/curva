@@ -19,6 +19,7 @@ mod closing;
 mod dimensions;
 mod layouts;
 mod levels;
+mod object_menu;
 mod panels;
 mod previews;
 mod printing;
@@ -35,6 +36,7 @@ use closing::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
+use object_menu::*;
 use panels::*;
 use previews::*;
 use printing::*;
@@ -53,6 +55,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "object-menu" => object_menu_check(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
