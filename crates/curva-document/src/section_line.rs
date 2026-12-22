@@ -7,7 +7,8 @@
 //! needs no change here and an undo that brings back an older name still finds it.
 
 use crate::Document;
-use crate::marker_sheet::Placement;
+use crate::annotation::{Annotation, Text, TextAlign};
+use crate::marker_sheet::{MarkerSheet, Placement};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,10 @@ pub struct SectionLine {
     /// Where the detail is placed on a sheet, if it has been.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<Placement>,
+    /// The objects drawn as this line's mark in plan: at each end a circle with the reference and
+    /// the sheet number, a divider and an arrow to the side it looks at.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<u64>,
 }
 
 /// The view of a section line with these points, looking to its left (or its right when `flip`):
@@ -105,8 +110,10 @@ impl Document {
             reference: reference.to_owned(),
             view: None,
             placement: None,
+            marks: Vec::new(),
         });
         self.make_section_view(object);
+        self.draw_section_mark(object);
         Some(object)
     }
 
@@ -174,6 +181,7 @@ impl Document {
                 saved.distance = distance;
             }
         }
+        self.redraw_section_marks();
     }
 
     /// The cut of a section view: a front plane on its line, keeping the side it looks to, and a
@@ -308,6 +316,7 @@ impl Document {
         if let Some(view) = self.state.section_lines[index].view {
             self.rename_view_by_id(view, &format!("Section {reference}"));
         }
+        self.draw_section_mark(object);
         true
     }
 
@@ -325,17 +334,162 @@ impl Document {
                     reference: line.reference.clone(),
                     view: None,
                     placement: None,
+                    marks: Vec::new(),
                 })
             })
             .collect();
+        let copied: Vec<u64> = copies.iter().map(|line| line.object).collect();
         self.state.section_lines.extend(copies);
+        for object in copied {
+            self.draw_section_mark(object);
+        }
     }
 
-    /// Drops the records of the objects being removed. Undo brings them back with the state.
+    /// Drops the records of the objects being removed, and the marks drawn for them. Undo brings
+    /// them back with the state.
     pub(crate) fn forget_section_lines(&mut self, ids: &[u64]) {
+        let marks: Vec<u64> = self
+            .state
+            .section_lines
+            .iter()
+            .filter(|line| ids.contains(&line.object))
+            .flat_map(|line| line.marks.iter().copied())
+            .collect();
+        self.state.objects.retain(|o| !marks.contains(&o.id));
         self.state
             .section_lines
             .retain(|line| !ids.contains(&line.object));
+    }
+
+    /// The text height of the labels in the current style, in the model's unit, as the text
+    /// command takes it: on a sheet, the paper height at the sheet's unit.
+    fn mark_text_height(&self) -> f64 {
+        let style = self.annotation_style(self.current_annotation_style());
+        match self.space().and_then(|id| self.layout(id)) {
+            Some(layout) => {
+                let millimetres = if style.imperial {
+                    style.text_height * 25.4
+                } else {
+                    style.text_height
+                };
+                millimetres / layout.unit.millimetres()
+            }
+            None => style.height_in(self.state().unit),
+        }
+    }
+
+    /// Draws the mark of section line `object` in plan again, from the line as it now is. The old
+    /// mark is taken out first. A line with no length, or no longer a curve, has no mark.
+    pub(crate) fn draw_section_mark(&mut self, object: u64) {
+        let Some(index) = self
+            .state
+            .section_lines
+            .iter()
+            .position(|line| line.object == object)
+        else {
+            return;
+        };
+        let old = std::mem::take(&mut self.state.section_lines[index].marks);
+        self.state.objects.retain(|o| !old.contains(&o.id));
+        let line = self.state.section_lines[index].clone();
+        let Some(points) = self.section_points(object) else {
+            return;
+        };
+        let Some((_, [forward, _, _], _)) = section_frame(&points, line.flip) else {
+            return;
+        };
+        let (a, b) = (points[0], points[1]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = (dx * dx + dy * dy).sqrt();
+        let d = [dx / length, dy / length, 0.0];
+        // The circle is ten millimetres on the sheet and its labels three and a half, so the mark
+        // is in proportion to the text, at whatever scale the sheet shows it.
+        let h = self.mark_text_height();
+        let r = h * 10.0 / 3.5 / 2.0;
+        let sheet = line
+            .view
+            .and_then(|view| match self.marker_sheet(view, line.placement) {
+                MarkerSheet::Sheet(number) => Some(number),
+                _ => None,
+            });
+        let style = self.current_annotation_style();
+        let mut ids = Vec::new();
+        for (end, sign) in [(a, -1.0), (b, 1.0)] {
+            let outward = [d[0] * sign, d[1] * sign, 0.0];
+            let centre = [end[0] + outward[0] * r, end[1] + outward[1] * r, end[2]];
+            ids.extend(self.end_mark(
+                centre,
+                d,
+                forward,
+                r,
+                h,
+                style,
+                &line.reference,
+                sheet.as_deref(),
+            ));
+        }
+        self.state.section_lines[index].marks = ids;
+    }
+
+    /// One end's mark: its circle, its divider, its arrow to the side it looks at, and its
+    /// reference above the divider and its sheet number below. Returns the objects made.
+    #[allow(clippy::too_many_arguments)]
+    fn end_mark(
+        &mut self,
+        centre: Point,
+        d: Point,
+        forward: Point,
+        r: f64,
+        h: f64,
+        style: u64,
+        reference: &str,
+        sheet: Option<&str>,
+    ) -> Vec<u64> {
+        // A point `u` along the line and `v` towards the side the section looks at, from the centre.
+        let at = |u: f64, v: f64| -> Point {
+            [
+                centre[0] + d[0] * u + forward[0] * v,
+                centre[1] + d[1] * u + forward[1] * v,
+                centre[2],
+            ]
+        };
+        let mut ids = Vec::new();
+        let circle: Vec<Point> = (0..24)
+            .map(|i| {
+                let t = std::f64::consts::TAU * f64::from(i) / 24.0;
+                at(r * t.cos(), r * t.sin())
+            })
+            .collect();
+        ids.extend(Curve::polyline(circle, true).ok().map(|c| self.add(c)));
+        let divider = vec![at(-r, 0.0), at(r, 0.0)];
+        ids.extend(Curve::polyline(divider, false).ok().map(|c| self.add(c)));
+        let arrow = vec![at(0.0, r * 1.9), at(-r * 0.45, r), at(r * 0.45, r)];
+        ids.extend(Curve::polyline(arrow, true).ok().map(|c| self.add(c)));
+        let label = |content: &str, v: f64| {
+            Annotation::Text(Text {
+                content: content.to_owned(),
+                origin: at(0.0, v - h / 2.0),
+                x: d,
+                y: forward,
+                height: h,
+                font: None,
+                align: TextAlign::Centre,
+                style,
+            })
+        };
+        ids.push(self.add_annotation(label(reference, r * 0.5)));
+        if let Some(number) = sheet {
+            ids.push(self.add_annotation(label(number, -r * 0.5)));
+        }
+        ids
+    }
+
+    /// Draws every section line's mark again, so each follows its line, side, reference and sheet.
+    fn redraw_section_marks(&mut self) {
+        let objects: Vec<u64> = self.state.section_lines.iter().map(|l| l.object).collect();
+        for object in objects {
+            self.draw_section_mark(object);
+        }
     }
 }
 
@@ -442,6 +596,36 @@ mod tests {
             .saved_view("Section Entrance")
             .expect("the view was not renamed");
         assert_eq!(doc.section_line(object).unwrap().view, Some(view.id));
+    }
+
+    /// The number of text objects that read `content`.
+    fn texts(doc: &Document, content: &str) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| {
+                matches!(
+                    &o.shape,
+                    crate::Shape::Annotation(crate::annotation::Annotation::Text(t))
+                        if t.content == content
+                )
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_section_line_has_its_reference_at_each_end_and_a_rename_moves_it() {
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        assert!(
+            !doc.section_line(object).unwrap().marks.is_empty(),
+            "no mark"
+        );
+        assert_eq!(texts(&doc, "A"), 2, "one reference per end");
+        assert!(doc.set_section_line_reference(object, "Entrance"));
+        assert_eq!(texts(&doc, "A"), 0);
+        assert_eq!(texts(&doc, "Entrance"), 2);
     }
 
     #[test]
