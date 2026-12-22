@@ -158,23 +158,28 @@ impl Curva {
                     Kind::Switch => {
                         let mut on = row.value == "Yes";
                         let text = if on { "On" } else { "Off" };
-                        if ui.checkbox(&mut on, text).changed() {
+                        if crate::ui_kit::controls::toggle(ui, &mut on, text).changed() {
                             let value = if on { "Yes" } else { "No" };
                             answers.push(format!("{}={value}", row.option));
                         }
                     }
                     Kind::Choice if row.option == "Type" => {
                         let mut picked = None;
-                        egui::ComboBox::from_id_salt("wall insert style")
-                            .selected_text(row.value.as_str())
-                            .show_ui(ui, |ui| {
+                        crate::ui_kit::controls::dropdown(
+                            ui,
+                            "wall insert style",
+                            row.value.as_str(),
+                            |ui| {
                                 for wall in curva_architecture::wall_types::wall_types() {
                                     let on = wall.name == row.value;
-                                    if ui.selectable_label(on, wall.name.as_str()).clicked() {
+                                    if crate::ui_kit::controls::choice(ui, on, wall.name.as_str())
+                                        .clicked()
+                                    {
                                         picked = Some(wall.name);
                                     }
                                 }
-                            });
+                            },
+                        );
                         if let Some(name) = picked {
                             answers.push(row.option.clone());
                             answers.push(name);
@@ -182,16 +187,21 @@ impl Curva {
                     }
                     Kind::Choice if row.option == "Alignment" => {
                         let mut picked = None;
-                        egui::ComboBox::from_id_salt("wall insert alignment")
-                            .selected_text(row.value.as_str())
-                            .show_ui(ui, |ui| {
+                        crate::ui_kit::controls::dropdown(
+                            ui,
+                            "wall insert alignment",
+                            row.value.as_str(),
+                            |ui| {
                                 for alignment in Alignment::ALL {
                                     let name = alignment.name();
-                                    if ui.selectable_label(name == row.value, name).clicked() {
+                                    if crate::ui_kit::controls::choice(ui, name == row.value, name)
+                                        .clicked()
+                                    {
                                         picked = Some(name.to_owned());
                                     }
                                 }
-                            });
+                            },
+                        );
                         if let Some(name) = picked {
                             answers.push(row.option.clone());
                             answers.push(name);
