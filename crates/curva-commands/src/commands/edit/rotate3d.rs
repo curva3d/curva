@@ -1,77 +1,112 @@
-//! `Rotate3D`: turns objects about a line between two points.
+//! `Rotate3D`, as in Rhino: turns objects about the line through two points, by an angle typed.
+//! `Copy` makes a copy for each angle instead, asking again until Enter; each copy turns the
+//! objects as they were, not the copy before (measured in Rhino 8, 14 December). `UseLastAxis`
+//! turns about the line of the last rotation that finished.
 
-use crate::commands::{
-    ask_objects, ask_point, ghost_bodies, ghosts, guide, objects_or_selection, unexpected,
-};
-use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::Document;
-use curva_kernel::{Curve, Point, Similarity, sub, unit};
+use crate::Message;
+use crate::commands::{Change, changed};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_kernel::{Curve, Similarity, sub, unit};
 
-/// The running command.
+const COPY: &str = "Copy";
+const USE_LAST_AXIS: &str = "UseLastAxis";
+
+/// The recipe.
 #[derive(Default)]
-pub struct Rotate3D {
-    ids: Option<Vec<u64>>,
-    start: Option<Point>,
-    axis: Option<Point>,
+pub struct Rotate3D;
+
+/// The angles answered so far, in degrees: the answers after the objects and the two axis points.
+fn angles(cx: &Context<'_>) -> Vec<f64> {
+    cx.values
+        .iter()
+        .skip(3)
+        .filter_map(|value| match value {
+            Value::Number(degrees) => Some(*degrees),
+            _ => None,
+        })
+        .collect()
 }
 
-impl Command for Rotate3D {
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(ids) = self.ids.clone() else {
-            let Some(chosen) = objects_or_selection(doc, answer) else {
-                return ask_objects("prompt.rotate.objects");
-            };
-            self.ids = Some(chosen);
-            return ask_point("prompt.rotate3d.start", Vec::new());
+impl Recipe for Rotate3D {
+    const NAME: &'static str = "rotate3d";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(COPY, false),
+        OptionDef::last_line(USE_LAST_AXIS),
+    ];
+    // Each copy goes in as its angle is given, so Escape keeps those made, as Rhino's do.
+    const PLACES_AS_IT_GOES: bool = true;
+
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let mut steps = vec![StepDef::objects("prompt.rotate.objects").offering(&[])];
+        if cx.values.is_empty() {
+            return steps;
+        }
+        steps.push(StepDef::point("prompt.rotate3d.start").offering(&[USE_LAST_AXIS]));
+        let Some(start) = cx.values.get(1).and_then(Value::point) else {
+            return steps;
         };
-        match (self.start, self.axis, answer) {
-            (None, None, Some(Answer::Point(start))) => {
-                self.start = Some(start);
-                ask_point("prompt.rotate3d.end", vec![start])
+        steps.push(
+            StepDef::point("prompt.rotate3d.end")
+                .from(start)
+                .offering(&[]),
+        );
+        if cx.values.get(2).and_then(Value::point).is_none() {
+            return steps;
+        }
+        // The first angle is asked. With Copy, each answer is followed by one more, until an empty
+        // answer (Enter) ends them, as in copy.rs.
+        let answered = cx.values.get(3..).unwrap_or_default();
+        let more =
+            answered.is_empty() || (cx.toggle(COPY) && answered.last() != Some(&Value::Empty));
+        let count = if more {
+            answered.len() + 1
+        } else {
+            answered.len()
+        };
+        for index in 0..count {
+            let angle = StepDef::number("prompt.rotate3d.angle").offering(&[COPY]);
+            steps.push(if index == 0 { angle } else { angle.optional() });
+        }
+        steps
+    }
+
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        match (
+            cx.values.get(1).and_then(Value::point),
+            cx.values.get(2).and_then(Value::point),
+        ) {
+            (Some(start), Some(end)) if unit(sub(end, start)).is_none() => {
+                Err(Message::new("error.reference_point"))
             }
-            (Some(start), None, Some(Answer::Point(end))) => {
-                let Some(axis) = unit(sub(end, start)) else {
-                    return Step::Failed(Message::new("error.reference_point"));
-                };
-                self.axis = Some(axis);
-                Step::Ask(Request::new("prompt.rotate3d.angle", Kind::Number))
-            }
-            (Some(start), Some(axis), Some(Answer::Number(degrees))) => {
-                doc.transform(
-                    &ids,
-                    &Similarity::rotation(start, axis, degrees.to_radians()),
-                );
-                Step::Done(Some(Message::with(
-                    "done.rotate",
-                    vec![ids.len().to_string()],
-                )))
-            }
-            _ => unexpected(),
+            _ => Ok(()),
         }
     }
 
-    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let (Some(ids), Some(start)) = (&self.ids, self.start) else {
-            return Vec::new();
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(Value::Objects(ids)), Some(start), Some(end)) = (
+            cx.values.first(),
+            cx.values.get(1).and_then(Value::point),
+            cx.values.get(2).and_then(Value::point),
+        ) else {
+            return Ok(Made::default());
         };
-        match (self.axis, live.number, live.cursor) {
-            (Some(axis), Some(degrees), _) => {
-                let turn = Similarity::rotation(start, axis, degrees.to_radians());
-                ghosts(doc, ids, |curve| curve.mapped(&turn))
-            }
-            (None, _, Some(cursor)) => guide(start, cursor),
-            _ => Vec::new(),
+        let Some(axis) = unit(sub(end, start)) else {
+            return Ok(Made::default());
+        };
+        let changes: Vec<Change> = angles(cx)
+            .into_iter()
+            .map(|degrees| Change::Map(Similarity::rotation(start, axis, degrees.to_radians())))
+            .collect();
+        if changes.is_empty() {
+            // Until an angle is typed, the axis alone shows where the objects will turn.
+            return Ok(Made {
+                guides: Curve::line(start, end).into_iter().collect(),
+                ..Made::default()
+            });
         }
-    }
-
-    fn preview_bodies(&self, doc: &Document, live: &Live) -> Vec<curva_kernel::Body> {
-        let (Some(ids), Some(start), Some(axis), Some(degrees)) =
-            (&self.ids, self.start, self.axis, live.number)
-        else {
-            return Vec::new();
-        };
-        let turn = Similarity::rotation(start, axis, degrees.to_radians());
-        ghost_bodies(doc, ids, |body| body.mapped(&turn))
+        let mut made = changed(cx, ids, &changes, cx.toggle(COPY), |_, _| None);
+        made.message = Some(Message::with("done.rotate", vec![ids.len().to_string()]));
+        Ok(made)
     }
 }
 
@@ -118,5 +153,137 @@ mod tests {
             processor.submit(&mut doc, typed);
         }
         assert_eq!(processor.preview(&doc, None, "90").len(), 1);
+    }
+
+    fn starts(doc: &Document) -> Vec<[f64; 3]> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|object| object.curve().unwrap().sample().unwrap()[0])
+            .collect()
+    }
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|axis| (a[axis] - b[axis]).abs() < 1e-9)
+    }
+
+    #[test]
+    fn copy_turns_a_copy_for_each_angle_and_keeps_the_original() {
+        let mut doc = selected_line();
+        run(
+            &mut doc,
+            &["rotate3d", "0,0,0", "1,0,0", "copy", "30", "60", ""],
+        );
+        let starts = starts(&doc);
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        // Each copy turns the original: the 60 copy is not the 30 copy turned again.
+        let root3 = 3f64.sqrt() / 2.0;
+        for wanted in [[0.0, 1.0, 0.0], [0.0, root3, 0.5], [0.0, 0.5, root3]] {
+            assert!(
+                starts.iter().any(|p| close(*p, wanted)),
+                "{wanted:?} not in {starts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn one_undo_takes_back_the_whole_copy_run() {
+        let mut doc = selected_line();
+        run(
+            &mut doc,
+            &["rotate3d", "0,0,0", "1,0,0", "copy", "30", "60", ""],
+        );
+        assert_eq!(starts(&doc).len(), 3);
+        assert!(doc.undo());
+        assert_eq!(starts(&doc), vec![[0.0, 1.0, 0.0]]);
+    }
+
+    #[test]
+    fn escape_keeps_the_copies_made_as_rhino_does() {
+        let mut doc = selected_line();
+        let mut processor = run(
+            &mut doc,
+            &["rotate3d", "0,0,0", "1,0,0", "copy", "30", "60"],
+        );
+        processor.cancel(&mut doc);
+        assert_eq!(starts(&doc).len(), 3);
+    }
+
+    #[test]
+    fn copy_is_remembered_for_the_next_run() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0, 1.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "copy", "90", ""]);
+        assert_eq!(doc.state().objects.len(), 2);
+        doc.select(&[id]);
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90", ""]);
+        assert_eq!(doc.state().objects.len(), 3);
+    }
+
+    #[test]
+    fn use_last_axis_is_offered_once_there_is_an_axis() {
+        let mut doc = selected_line();
+        let processor = run(&mut doc, &["rotate3d"]);
+        assert!(!processor.prompt().unwrap().contains("UseLastAxis"));
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
+        let processor = run(&mut doc, &["rotate3d"]);
+        assert!(processor.prompt().unwrap().contains("UseLastAxis"));
+    }
+
+    #[test]
+    fn use_last_axis_turns_about_the_last_axis() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
+        run(&mut doc, &["rotate3d", "uselastaxis", "90"]);
+        assert!(
+            close(starts(&doc)[0], [0.0, -1.0, 0.0]),
+            "{:?}",
+            starts(&doc)
+        );
+    }
+
+    #[test]
+    fn a_rotation_cancelled_leaves_the_last_axis() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
+        let mut processor = run(&mut doc, &["rotate3d", "0,0,0", "0,0,1"]);
+        processor.cancel(&mut doc);
+        run(&mut doc, &["rotate3d", "uselastaxis", "90"]);
+        assert!(
+            close(starts(&doc)[0], [0.0, -1.0, 0.0]),
+            "{:?}",
+            starts(&doc)
+        );
+    }
+
+    #[test]
+    fn new_forgets_the_last_axis() {
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
+        run(&mut doc, &["new", "no"]);
+        let id = doc.add(Curve::line([0.0, 1.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["rotate3d"]);
+        assert!(!processor.prompt().unwrap().contains("UseLastAxis"));
+    }
+
+    /// Curva reads its own files into a fresh model, which forgets the remembered options as New
+    /// does. The other formats keep them (see `through_the_list` in `open.rs`).
+    #[test]
+    fn open_forgets_the_last_axis_as_new_does() {
+        let folder =
+            std::env::temp_dir().join(format!("curva-rotate3d-open-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let typed = folder.join("model.curva").display().to_string();
+        run(&mut selected_line(), &["save", &typed]);
+        let mut doc = selected_line();
+        run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90"]);
+        run(&mut doc, &["open", "no", &typed]);
+        let id = doc.add(Curve::line([0.0, 1.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["rotate3d"]);
+        assert!(!processor.prompt().unwrap().contains("UseLastAxis"));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -100,10 +100,22 @@ pub(crate) fn draw_picture_in_chunks(
     let _turn = crate::device_turn::take();
     let [width, height] = size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let (_instance, adapter) = crate::timer::headless_adapter()?;
-    let (device, queue) =
+    #[cfg(test)]
+    let (device, queue) = {
+        let kind = if extras {
+            crate::shared_device::Kind::Extras
+        } else {
+            crate::shared_device::Kind::Plain
+        };
+        let shared = crate::shared_device::get(kind)?;
+        (shared.device, shared.queue)
+    };
+    #[cfg(not(test))]
+    let (device, queue) = {
+        let (_instance, adapter) = crate::timer::headless_adapter()?;
         pollster::block_on(adapter.request_device(&crate::device_descriptor(&adapter, extras)))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?
+    };
     let extent = wgpu::Extent3d {
         width,
         height,
@@ -194,6 +206,8 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         .lines
         .into_iter()
         .partition(|vertex| vertex.width == crate::GRID_WIDTH);
+    // A style with its grid off (Paper) draws none.
+    let grid = if style.grid { grid } else { Vec::new() };
     Drawing {
         clips: scene.clips.clone(),
         slot: 0,

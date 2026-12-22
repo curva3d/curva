@@ -6,10 +6,11 @@
 //! mapping tag, n-gons, and the points again at double precision. Rhino stores normals, texture
 //! coordinates and colours once per point and keeps a hard edge as two points at one place; Curva
 //! keeps those points as they are, which it reads as one edge (see `curva_mesh::Mesh::places`).
-//! An n-gon, kept by Rhino as a group of triangles with its outline, comes in as one face.
+//! An n-gon whose triangles bound one loop comes in as one face, its outline. A ring keeps its
+//! triangles, grouped with its loops (see `curva_mesh::NgonGroup`), so its hole stays a hole.
 
 use crate::archive::{Reader, Result, bad};
-use curva_mesh::{Attribute, Mesh, Point};
+use curva_mesh::{Attribute, Mesh, NgonGroup, Point, boundary_loops};
 
 /// One `ON_Mesh`, its class data.
 ///
@@ -21,8 +22,11 @@ pub(crate) fn mesh(r: &mut Reader) -> Result<Mesh> {
     let (ngons, doubles) = later_versions(r, minor, vcount)?;
     // Version 3.8's double-precision box after this is worked out again too.
     let points = chosen_points(&arrays.points, doubles, vcount);
-    let faces = faces(&quads, &ngons, vcount);
+    let (faces, groups) = faces(&quads, &ngons, vcount);
     let mesh = Mesh::new(points, &faces).map_err(|e| bad(e.to_string()))?;
+    let mesh = mesh
+        .with_ngon_groups(groups)
+        .map_err(|e| bad(e.to_string()))?;
     with_attributes(mesh, &arrays, vcount)
 }
 
@@ -205,18 +209,37 @@ fn chosen_points(points_f: &[f32], doubles: Vec<Point>, vcount: usize) -> Vec<Po
     if agree { doubles } else { singles }
 }
 
-/// Faces, with each n-gon's triangles replaced by its outline at its first triangle.
-fn faces(quads: &[[u32; 4]], ngons: &[Ngon], vcount: usize) -> Vec<Vec<u32>> {
+/// How an n-gon is kept, decided by the loops its triangles bound.
+enum Shape {
+    /// One face, its outline: the triangles bound one loop.
+    Merge,
+    /// A ring: its triangles, grouped with the loops that bound them, the outline's loop first.
+    Ring(Vec<Vec<u32>>),
+    /// Its triangles as they are: they bound no loop, or none that the outline names.
+    Triangles,
+}
+
+/// Faces, and the n-gon groups among them. An n-gon whose triangles bound one loop is one face, its
+/// outline, put at its first triangle. A ring keeps its triangles, and is a group with its loops.
+fn faces(quads: &[[u32; 4]], ngons: &[Ngon], vcount: usize) -> (Vec<Vec<u32>>, Vec<NgonGroup>) {
+    let shapes: Vec<Option<Shape>> = ngons
+        .iter()
+        .map(|ngon| {
+            let usable = ngon.0.len() >= 3 && ngon.1.iter().all(|&f| (f as usize) < quads.len());
+            usable.then(|| shape(quads, ngon))
+        })
+        .collect();
     let mut in_ngon: Vec<Option<usize>> = vec![None; quads.len()];
-    for (n, (outline, faces)) in ngons.iter().enumerate() {
-        if outline.len() >= 3 && faces.iter().all(|&f| (f as usize) < quads.len()) {
-            for &f in faces {
+    for (n, (shape, ngon)) in shapes.iter().zip(ngons).enumerate() {
+        if let Some(Shape::Merge) = shape {
+            for &f in &ngon.1 {
                 in_ngon[f as usize] = Some(n);
             }
         }
     }
     let mut placed = vec![false; ngons.len()];
     let mut faces: Vec<Vec<u32>> = Vec::with_capacity(quads.len());
+    let mut face_of: Vec<Option<usize>> = vec![None; quads.len()];
     for (f, vi) in quads.iter().enumerate() {
         let face: Vec<u32> = match in_ngon[f] {
             Some(n) if placed[n] => continue,
@@ -232,10 +255,70 @@ fn faces(quads: &[[u32; 4]], ngons: &[Ngon], vcount: usize) -> Vec<Vec<u32>> {
             && face.iter().all(|&v| (v as usize) < vcount)
             && (1..face.len()).all(|i| !face[..i].contains(&face[i]))
         {
+            face_of[f] = Some(faces.len());
             faces.push(face);
         }
     }
-    faces
+    let groups = shapes
+        .iter()
+        .zip(ngons)
+        .filter_map(|(shape, ngon)| match shape {
+            // A ring whose triangles were all kept (one left out leaves no group).
+            Some(Shape::Ring(loops)) => ngon
+                .1
+                .iter()
+                .map(|&f| face_of[f as usize])
+                .collect::<Option<Vec<usize>>>()
+                .map(|kept| NgonGroup::new(kept, loops.clone())),
+            _ => None,
+        })
+        .collect();
+    (faces, groups)
+}
+
+/// How one n-gon is kept (see [`Shape`]). A member that is not a triangle keeps the old merge.
+fn shape(quads: &[[u32; 4]], ngon: &Ngon) -> Shape {
+    let triangles: Option<Vec<[u32; 3]>> = ngon
+        .1
+        .iter()
+        .map(|&f| {
+            let vi = quads[f as usize];
+            (vi[2] == vi[3]).then(|| [vi[0], vi[1], vi[2]])
+        })
+        .collect();
+    let Some(triangles) = triangles else {
+        return Shape::Merge;
+    };
+    match boundary_loops(&triangles) {
+        Some(loops) if loops.len() == 1 => Shape::Merge,
+        Some(loops) if loops.len() > 1 => {
+            ring_loops(&loops, &ngon.0).map_or(Shape::Triangles, Shape::Ring)
+        }
+        _ => Shape::Triangles,
+    }
+}
+
+/// The loops with the one the outline goes round first, or `None` when the outline is none of them.
+fn ring_loops(loops: &[Vec<u32>], outline: &[u32]) -> Option<Vec<Vec<u32>>> {
+    let turned: Vec<u32> = outline.iter().rev().copied().collect();
+    let outer = loops
+        .iter()
+        .position(|lp| same_cycle(lp, outline) || same_cycle(lp, &turned))?;
+    let mut ordered = vec![loops[outer].clone()];
+    ordered.extend(
+        loops
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != outer)
+            .map(|(_, lp)| lp.clone()),
+    );
+    Some(ordered)
+}
+
+/// Whether two loops of vertices go round the same cycle, whichever vertex each starts from.
+fn same_cycle(a: &[u32], b: &[u32]) -> bool {
+    a.len() == b.len()
+        && (0..b.len()).any(|k| a.iter().zip(b.iter().cycle().skip(k)).all(|(x, y)| x == y))
 }
 
 /// The mesh with the normals, texture coordinates and colours Rhino kept for each point.

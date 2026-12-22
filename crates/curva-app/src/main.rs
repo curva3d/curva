@@ -10,7 +10,7 @@
 //! `--scene medium`, `large` or `far` uses a standard scene (spec `display-pipeline.md` §6);
 //! `--splines` and `--trees` change its counts of spline curves and tree instances, and
 //! `--wireframe` spins it in Wireframe rather than Shaded, and `--occlusion` in Shaded with the
-//! Ambient occlusion layer on.
+//! Ambient occlusion layer on, `--shadows` with the Shadows layer on.
 //!
 //! On Windows Curva is a GUI program, so no console opens beside it. Output from the command-line
 //! modes reaches a terminal when it is piped (`curva --picture out.png --run line | more`), and the
@@ -35,6 +35,7 @@ mod assistant_panel;
 mod benchmark;
 mod box_selections;
 mod clipping;
+mod close_prompt;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
@@ -49,35 +50,44 @@ mod gumball;
 mod gumball_relocate;
 mod icons;
 mod inside_detail;
+mod keymap;
 mod layout;
 mod menus;
 mod mesh_preview;
 mod mouse;
 mod named_views;
+mod navigation;
 mod notices;
+mod opo_select;
 mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod screen_lines;
 mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod shortcut_profile;
+mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
+mod slab_edit;
 mod status_bar;
 mod style_panel;
 mod styles;
 mod text_edit;
 mod theme;
 mod top_bar;
+mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
@@ -171,6 +181,8 @@ struct Curva {
     linked_seen: std::collections::HashMap<String, std::time::SystemTime>,
     /// Whether the window had focus last frame.
     window_had_focus: bool,
+    /// Where a close with unsaved changes has got to (#996).
+    window_closing: close_prompt::Closing,
     /// Whether Alt is held this frame, which turns object snaps off for the moment.
     alt_held: bool,
     snaps: SnapSet,
@@ -183,6 +195,8 @@ struct Curva {
     /// Whether the selection filter row shows in the status bar.
     filter_row: bool,
     outlines: Outlines,
+    /// A wall corner being dragged, until it is committed or cancelled (spec §4).
+    corner_drag: Option<wall_edit::CornerDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -267,6 +281,7 @@ impl Curva {
             agent_on: benchmark.is_none(),
             linked_seen: std::collections::HashMap::new(),
             window_had_focus: false,
+            window_closing: close_prompt::Closing::default(),
             alt_held: false,
             snaps: SnapSet::default(),
             ortho: false,
@@ -275,6 +290,7 @@ impl Curva {
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
+            corner_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
@@ -359,10 +375,11 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
     // Shaded with the Ambient occlusion layer on, kept in the model as a style of its own.
-    if benchmark.is_some_and(|scene| scene.occlusion) {
+    if let Some(scene) = benchmark.filter(|scene| scene.occlusion || scene.shadows) {
         let mut style = curva_document::style::ViewStyle::shaded();
-        style.name = "Shaded with ambient occlusion".to_owned();
-        style.occlusion.shown = true;
+        style.name = "Shaded with extra layers".to_owned();
+        style.occlusion.shown = scene.occlusion;
+        style.shadows.shown = scene.shadows;
         let name = style.name.clone();
         if doc.save_style(style).is_ok() {
             panes[PERSPECTIVE].set_style(&name);
@@ -417,6 +434,13 @@ impl eframe::App for Curva {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
     }
+
+    /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(checks) = self.startup.ui_checks.as_mut() {
+            raw_input.events.extend(checks.due_events());
+        }
+    }
 }
 
 impl Curva {
@@ -435,8 +459,15 @@ impl Curva {
         }
     }
 
+    /// The dialogs that open over the window, in the order they are shown.
+    fn dialogs(&mut self, ui: &mut egui::Ui) {
+        self.approval_window(ui);
+        self.recovery_window(ui);
+        self.close_prompt(ui);
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_pictures(ui.ctx());
+        self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
         self.follow_space();
@@ -464,8 +495,7 @@ impl Curva {
         let (free, reach) = self.panels(ui.ctx(), ui.max_rect());
         self.keep_agent_link(ui.ctx());
         self.serve_agents();
-        self.approval_window(ui);
-        self.recovery_window(ui);
+        self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
         self.unit_question(ui.ctx());
@@ -497,6 +527,7 @@ impl Curva {
                 ..self.snaps
             };
             let started = std::time::Instant::now();
+            benchmark.settle_snapping(&self.outlines);
             let _ = self.outlines.snap(
                 &self.panes[PERSPECTIVE].camera,
                 [400.0, 300.0],
@@ -504,12 +535,11 @@ impl Curva {
                 &every_snap,
                 Some([0.0; 3]),
             );
-            benchmark
-                .snapping
-                .push(started.elapsed().as_secs_f64() * 1000.0);
+            benchmark.note_snap(started);
             benchmark.select_step(&mut self.doc);
             if benchmark.record(ui, frame) {
                 benchmark.report(frame);
+                self.window_closing = close_prompt::Closing::Confirmed;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 self.benchmark = None;
             }
@@ -518,6 +548,8 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
+    curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
@@ -563,16 +595,34 @@ fn run() -> Result<(), String> {
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
         .map(|folder| ui_pictures::UiPictures::new(std::path::Path::new(folder)));
+    // `--ui-checks <folder>`: Curva's checks, fed to itself. Everything it keeps per user goes to
+    // `<folder>\app-data`, so the owner's files are neither read nor written.
+    let options = ui_checks::Options {
+        saved_layout: arguments
+            .iter()
+            .any(|argument| argument == "--saved-layout"),
+        first_sheet: arguments.iter().any(|argument| argument == "--first-sheet"),
+        check: value("--check")
+            .map_or("layouts", String::as_str)
+            .to_owned(),
+    };
+    let checks = value("--ui-checks").map(|folder| {
+        recovery::use_checks_folder(std::path::Path::new(folder).join("app-data"));
+        ui_checks::UiChecks::new(std::path::Path::new(folder), options)
+    });
+    let checking = checks.is_some();
+    // With the checks, `--open <file>` loads the model too (`.3dm`, `.dwg`, `.dxf` or `.curva`).
     let model = value("--open")
-        .filter(|_| benchmark.is_some())
+        .filter(|_| benchmark.is_some() || checking)
         .map(std::path::PathBuf::from);
     eframe::run_native(
         "Curva",
         native_options(),
         Box::new(move |context| {
             let mut app = Curva::new(context, benchmark).opened(&context.egui_ctx, file.as_deref());
-            app.startup.pictures_run = pictures.is_some();
+            app.startup.pictures_run = pictures.is_some() || checking;
             app.startup.ui_pictures = pictures;
+            app.startup.ui_checks = checks;
             if let Some(path) = model.as_deref() {
                 app.open_for_benchmark(path);
             }
@@ -639,6 +689,7 @@ fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
                 select: arguments.iter().any(|argument| argument == "--select"),
                 wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
                 occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
+                shadows: arguments.iter().any(|argument| argument == "--shadows"),
                 ..scene
             }
         })

@@ -12,6 +12,7 @@ use curva_kernel::{Body, Curve, KernelError, Point, cross};
 use std::f64::consts::TAU;
 
 const DIAMETER: &str = "Diameter";
+const WALL_THICKNESS: &str = "WallThickness";
 const SOLID: &str = "Solid";
 const BOTH_SIDES: &str = "BothSides";
 
@@ -55,6 +56,14 @@ fn spun(centre: Point, x: Point, up: Point, profile: &[(f64, f64)]) -> Result<Bo
         .collect();
     let outline = Curve::polyline(points, true)?;
     Body::revolved(&[outline], centre, up, TAU, true)
+}
+
+/// The sides alone of a cylinder-like solid: the straight `(out, high)` line spun about `up`,
+/// as Rhino's `Solid=No`.
+fn side(centre: Point, x: Point, up: Point, line: &[(f64, f64)]) -> Result<Body, KernelError> {
+    let at = |(out, high): &(f64, f64)| plus(plus(centre, x, *out), up, *high);
+    let line = Curve::polyline(line.iter().map(at).collect(), false)?;
+    Body::revolved(&[line], centre, up, TAU, false)
 }
 
 fn made(body: Result<Body, KernelError>, done: &'static str) -> Result<Made, Message> {
@@ -267,6 +276,7 @@ impl Recipe for Cone {
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
         OptionDef::toggle(DIAMETER, false),
+        OptionDef::toggle(SOLID, true),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -275,7 +285,7 @@ impl Recipe for Cone {
             "prompt.cone.radius",
             "prompt.cone.apex",
         ];
-        round_steps(cx, prompts, &[])
+        round_steps(cx, prompts, &[SOLID])
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -290,7 +300,12 @@ impl Recipe for Cone {
             let frame = (base.x, base.y, base.up());
             return Ok(sketched(base.centre, frame, &[&profile[1..]]));
         }
-        made(spun(base.centre, base.x, base.up(), &profile), "done.cone")
+        let body = if cx.toggle(SOLID) {
+            spun(base.centre, base.x, base.up(), &profile)
+        } else {
+            side(base.centre, base.x, base.up(), &profile[1..])
+        };
+        made(body, "done.cone")
     }
 }
 
@@ -300,6 +315,7 @@ pub struct TruncatedCone;
 
 impl Recipe for TruncatedCone {
     const NAME: &'static str = "truncatedcone";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(SOLID, true)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::point("prompt.cone.centre")];
@@ -330,10 +346,13 @@ impl Recipe for TruncatedCone {
         if cx.previewing {
             return Ok(sketched(c, (x, y, up), &[&[(r, 0.0), (top, high)]]));
         }
-        made(
-            spun(c, x, up, &[(0.0, 0.0), (r, 0.0), (top, high), (0.0, high)]),
-            "done.cone",
-        )
+        let body = if cx.toggle(SOLID) {
+            let profile = [(0.0, 0.0), (r, 0.0), (top, high), (0.0, high)];
+            spun(c, x, up, &profile)
+        } else {
+            side(c, x, up, &[(r, 0.0), (top, high)])
+        };
+        made(body, "done.cone")
     }
 }
 
@@ -401,24 +420,42 @@ impl Recipe for Torus {
     }
 }
 
-/// `Tube`: the centre of its base, the outer radius, the inner radius, then its height.
+/// `Tube`: the base's centre, two radii and the height. `Diameter` takes the sizes as diameters.
+/// At the second radius, `WallThickness` takes the wall's thickness instead, as in Rhino 8
+/// (measured): more than zero goes outwards from the first radius, less than zero inwards.
 #[derive(Default)]
 pub struct Tube;
 
 impl Recipe for Tube {
     const NAME: &'static str = "tube";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(BOTH_SIDES, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(DIAMETER, false),
+        OptionDef::mode(WALL_THICKNESS),
+        OptionDef::toggle(BOTH_SIDES, false),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::point("prompt.tube.centre").offering(&[])];
         if let Some(c) = point(cx, 0) {
-            steps.push(StepDef::number("prompt.tube.outer").from(c).offering(&[]));
+            steps.push(
+                StepDef::number("prompt.tube.outer")
+                    .from(c)
+                    .offering(&[DIAMETER]),
+            );
             if cx.values.len() >= 2 {
-                steps.push(StepDef::number("prompt.tube.inner").from(c).offering(&[]));
+                steps.push(if cx.mode == Some(WALL_THICKNESS) {
+                    StepDef::number("prompt.tube.wall")
+                        .remembered(WALL_THICKNESS, 1.0)
+                        .offering(&[])
+                } else {
+                    StepDef::number("prompt.tube.inner")
+                        .from(c)
+                        .offering(&[WALL_THICKNESS])
+                });
             }
             if cx.values.len() >= 3 {
                 let (_, _, up) = frame(cx);
-                steps.push(StepDef::along("prompt.tube.height", c, up));
+                steps.push(StepDef::along("prompt.tube.height", c, up).offering(&[BOTH_SIDES]));
             }
         }
         steps
@@ -426,13 +463,23 @@ impl Recipe for Tube {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (x, y, up) = frame(cx);
-        let (Some(c), Some(outer)) = (point(cx, 0), number(cx, 1)) else {
+        let (Some(c), Some(first)) = (point(cx, 0), number(cx, 1)) else {
             return Ok(Made::default());
         };
-        let (Some(inner), Some(high)) = (number(cx, 2), number(cx, 3)) else {
-            return Ok(circle_guide(c, outer, x, y));
+        let first = radius(cx, first);
+        // The wall's thickness is measured along the radius, diameters or not.
+        let second = number(cx, 2).map(|typed| {
+            if cx.mode == Some(WALL_THICKNESS) {
+                first + typed
+            } else {
+                radius(cx, typed)
+            }
+        });
+        let (Some(second), Some(high)) = (second, number(cx, 3)) else {
+            return Ok(circle_guide(c, first, x, y));
         };
-        if inner <= 1e-9 || inner >= outer || high.abs() <= 1e-9 {
+        let (outer, inner) = (first.max(second), first.min(second));
+        if inner <= 1e-9 || outer - inner <= 1e-9 || high.abs() <= 1e-9 {
             return Err(Message::new("error.tube"));
         }
         let (start, length) = if cx.toggle(BOTH_SIDES) {
@@ -491,6 +538,57 @@ mod tests {
             .unwrap()
             .volume()
             .unwrap()
+    }
+
+    /// The figures Rhino 8 gave: the wall grows outwards from the first radius, or inwards when
+    /// the thickness is below zero, and it is along the radius with `Diameter` on too.
+    #[test]
+    fn a_tube_takes_a_wall_thickness_or_diameters() {
+        for (answers, expected) in [
+            (
+                vec!["0,0,0", "10", "wallthickness", "2", "6"],
+                PI * 44.0 * 6.0,
+            ),
+            (
+                vec!["0,0,0", "10", "wallthickness", "-2", "4"],
+                PI * 36.0 * 4.0,
+            ),
+            (
+                vec!["0,0,0", "diameter", "20", "wallthickness", "2", "4"],
+                PI * 44.0 * 4.0,
+            ),
+            (vec!["0,0,0", "diameter", "20", "12", "4"], PI * 64.0 * 4.0),
+            (vec!["0,0,0", "6", "10", "4"], PI * 64.0 * 4.0),
+        ] {
+            let mut doc = Document::default();
+            let mut lines = vec!["tube"];
+            lines.extend(answers);
+            run(&mut doc, &lines);
+            let made = volume(&doc);
+            assert!(
+                (made - expected).abs() < 1e-3 * expected,
+                "{lines:?}: {made}"
+            );
+        }
+    }
+
+    /// Rhino 8's areas for a radius of 2, a height of 4 and a top radius of 1: the sides alone.
+    #[test]
+    fn a_cone_without_solid_is_its_side_alone() {
+        for (lines, expected) in [
+            (vec!["cone", "0,0,0", "2", "solid", "4"], 28.0993),
+            (
+                vec!["truncatedcone", "solid", "0,0,0", "2", "4", "1"],
+                38.8594,
+            ),
+        ] {
+            let mut doc = Document::default();
+            run(&mut doc, &lines);
+            let body = doc.state().objects[0].shape.body().unwrap();
+            assert!(!body.is_solid(), "{lines:?}");
+            let area = body.area().unwrap();
+            assert!((area - expected).abs() < 1e-3, "{lines:?}: {area}");
+        }
     }
 
     #[test]

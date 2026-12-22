@@ -71,6 +71,23 @@ pub(crate) fn circle_through(
     Some((centre, u.hypot(v)))
 }
 
+/// Whether the on/off option kept under `key` in the document is on. Commands keep their options
+/// there, so they are remembered from one run to the next, as Rhino does.
+pub(crate) fn option_on(doc: &curva_document::Document, key: &str) -> bool {
+    doc.remembered(key).is_some_and(|on| on != 0.0)
+}
+
+/// Turns the on/off option kept under `key` in the document on or off.
+pub(crate) fn flip_option(doc: &mut curva_document::Document, key: &str) {
+    let on = option_on(doc, key);
+    doc.remember(key, if on { 0.0 } else { 1.0 });
+}
+
+/// `Yes` or `No`, as the prompts show an option's state.
+pub(crate) fn yes_no(on: bool) -> &'static str {
+    if on { "Yes" } else { "No" }
+}
+
 pub(crate) fn geometry_failed(error: &KernelError) -> Step {
     Step::Failed(Message::with("error.geometry", vec![error.to_string()]))
 }
@@ -79,13 +96,6 @@ pub(crate) fn ask_point(key: &'static str, preview: Vec<Point>) -> Step {
     Step::Ask(Request {
         preview,
         ..Request::new(key, Kind::Point)
-    })
-}
-
-pub(crate) fn ask_point_or_number(key: &'static str, preview: Vec<Point>) -> Step {
-    Step::Ask(Request {
-        preview,
-        ..Request::new(key, Kind::PointOrNumber)
     })
 }
 

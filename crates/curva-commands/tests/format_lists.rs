@@ -95,6 +95,7 @@ fn export_and_export_selected_offer_these_formats_in_this_order() {
         ("files.dxf", &["dxf"]),
         ("files.dwg", &["dwg"]),
         ("files.step", &["stp", "step"]),
+        ("files.ifc", &["ifc"]),
         ("files.stl", &["stl"]),
         ("files.obj", &["obj"]),
         ("files.ply", &["ply"]),

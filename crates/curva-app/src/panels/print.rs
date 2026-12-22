@@ -27,6 +27,14 @@ pub(crate) struct PrintPanel {
     preview: super::print_preview::Preview,
 }
 
+impl PrintPanel {
+    /// Ticks these layouts and no others, and previews the first: the Layouts panel's Print.
+    pub(crate) fn choose(&mut self, layouts: Vec<u64>) {
+        self.chosen = Some(layouts);
+        self.page = 0;
+    }
+}
+
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
 fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, String)]) {
     for (id, name) in layouts {
@@ -102,6 +110,22 @@ fn page_preview(
     }
 }
 
+/// Whether a detail prints differently from how it shows on screen: drawn as anything but
+/// wireframe. The print draws its visible edges, without shading. Clipping planes cut the print
+/// as they cut the screen (#1245, #1290), so they no longer differ (#1186).
+fn prints_differently_from_screen(display: &str) -> bool {
+    display != "Wireframe"
+}
+
+/// Whether any of the chosen layouts holds a detail that prints differently from the screen.
+fn any_detail_prints_differently(doc: &Document, layouts: &[u64]) -> bool {
+    layouts
+        .iter()
+        .filter_map(|id| doc.layout(*id))
+        .flat_map(|layout| layout.details.iter())
+        .any(|detail| prints_differently_from_screen(&detail.display))
+}
+
 impl Curva {
     /// The Print panel's contents.
     pub(crate) fn print_panel(&mut self, ui: &mut egui::Ui) {
@@ -147,8 +171,13 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
+        if any_detail_prints_differently(&self.doc, &chosen) {
+            ui.label(say("ui.print.differs"));
+        }
         if !chosen.is_empty() {
             page_preview(ui, &self.doc, panel, &chosen, &say);
+            let missing = panel.preview.unhatched().to_vec();
+            self.notice_unhatched(&missing);
         }
         if go {
             if job.to == PrintTo::Printer {
@@ -205,5 +234,27 @@ impl Curva {
             job.to = PrintTo::Pdf(path);
             self.print(&job);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prints_differently_from_screen;
+
+    #[test]
+    fn a_wireframe_detail_prints_as_it_shows() {
+        assert!(!prints_differently_from_screen("Wireframe"));
+    }
+
+    #[test]
+    fn a_shaded_or_ghosted_detail_warns_it_prints_differently() {
+        assert!(prints_differently_from_screen("Shaded"));
+        assert!(prints_differently_from_screen("Ghosted"));
+    }
+
+    #[test]
+    fn a_clipped_wireframe_detail_prints_as_it_shows() {
+        // Cut by its planes in print as on screen (#1245), so it carries no warning.
+        assert!(!prints_differently_from_screen("Wireframe"));
     }
 }

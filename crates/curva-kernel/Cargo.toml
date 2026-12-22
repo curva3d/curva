@@ -12,15 +12,16 @@ workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "9342f32c0770aeaa570dba596e4ed2b7fe327849" }
+solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
 # The engine's body operations, its portable record of bodies (which files store) and its
-# display meshes. Same project and licence as solidcore. solidcore-ops is a patched copy in vendor/ (decision 0037).
-solidcore-ops = { path = "vendor/solidcore-ops" } # patched copy until solidcore has `with_own_kernel` (decision 0037)
-solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "9342f32c0770aeaa570dba596e4ed2b7fe327849" }
-solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "9342f32c0770aeaa570dba596e4ed2b7fe327849" }
+# display meshes. Same project and licence as solidcore. Upstream at 57878b9 runs calls side by
+# side on a kernel pool, so the patched copy (decision 0037) is no longer needed.
+solidcore-ops = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
 # STEP export (spec `export-formats.md` §4). Same project and licence as solidcore.
-solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "9342f32c0770aeaa570dba596e4ed2b7fe327849" }
-step-export = { git = "https://github.com/tangency-labs/solidcore", rev = "9342f32c0770aeaa570dba596e4ed2b7fe327849" }
+solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+step-export = { package = "solidcore-step-export", git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
 skrifa = "0.50.0"
 
 [dev-dependencies]

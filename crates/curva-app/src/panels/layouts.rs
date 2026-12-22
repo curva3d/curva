@@ -45,6 +45,8 @@ enum Asked {
     Open(Option<u64>),
     Copy(u64),
     Delete(Row),
+    /// The row's layouts, ticked in the Print panel.
+    Print(Row),
     Rename(Row),
     Renamed,
     /// Into a folder or none, before another layout or last.
@@ -74,7 +76,7 @@ impl Curva {
         }
     }
 
-    /// New layout, New folder, Copy and Delete, then the search box.
+    /// New layout, New folder, Copy, Print and Delete, then the search box.
     fn layouts_toolbar(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
@@ -89,9 +91,11 @@ impl Curva {
                     asked = Some(Asked::NewFolder);
                 }
                 let copy = tool("layouts.copy", say("ui.layouts.copy"));
+                let print = tool("print", say("ui.layouts.print"));
                 let delete = tool("layer.delete", say("ui.layer.delete"));
                 match picked {
                     Some(Row::Layout(id)) if copy => asked = Some(Asked::Copy(id)),
+                    Some(row) if print => asked = Some(Asked::Print(row)),
                     Some(row) if delete => asked = Some(Asked::Delete(row)),
                     _ => {}
                 }
@@ -288,6 +292,7 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
                 if ui.button(say(key)).clicked() {
@@ -348,6 +353,10 @@ impl Curva {
             }
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));
+            }
+            Asked::Print(row) => {
+                self.print_panel.choose(layouts_of(&self.doc, &row));
+                self.open_piece(crate::layout::Piece::Print);
             }
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
@@ -431,6 +440,19 @@ const GRIP: f32 = 12.0;
 const NUMBER_WIDTH: f32 = 52.0;
 
 /// A layout's paper in short: `A3`, or its size.
+/// The layouts a row stands for: itself, or a folder's, in the panel's order.
+fn layouts_of(doc: &Document, row: &Row) -> Vec<u64> {
+    let in_row = |layout: &&Layout| match row {
+        Row::Layout(id) => layout.id == *id,
+        Row::Folder(name) => layout.folder() == Some(name),
+    };
+    doc.layouts()
+        .iter()
+        .filter(in_row)
+        .map(|layout| layout.id)
+        .collect()
+}
+
 fn paper_words(layout: &Layout) -> String {
     let [w, h] = layout.size;
     layout.paper_name().map_or_else(
@@ -461,7 +483,7 @@ fn paper_choices(ui: &mut egui::Ui, layout: &Layout) -> Option<Asked> {
 mod tests {
     use super::*;
     use curva_document::Document;
-    use curva_document::layouts::paper_size;
+    use curva_document::layouts::{PaperUnit, paper_size};
 
     #[test]
     fn a_standard_sheet_is_named_whichever_way_it_lies() {
@@ -481,5 +503,20 @@ mod tests {
         let imperial = doc.add_layout_sized("Card".to_owned(), [8.0, 5.0], PaperUnit::Inches);
         assert_eq!(paper_words(doc.layout(metric).unwrap()), "301 × 199 mm");
         assert_eq!(paper_words(doc.layout(imperial).unwrap()), "8 × 5 in");
+    }
+
+    #[test]
+    fn print_takes_a_layout_or_a_folders_layouts() {
+        let mut doc = Document::default();
+        let [a, b, c] = ["A", "B", "C"].map(|name| {
+            doc.add_layout_sized(name.to_owned(), [297.0, 210.0], PaperUnit::Millimetres)
+        });
+        let folder = doc.add_layout_folder("Set");
+        doc.place_layout(a, Some(&folder), None);
+        doc.place_layout(c, Some(&folder), None);
+        assert_eq!(layouts_of(&doc, &Row::Layout(b)), [b]);
+        let mut in_folder = layouts_of(&doc, &Row::Folder(folder));
+        in_folder.sort_unstable();
+        assert_eq!(in_folder, [a, c]);
     }
 }

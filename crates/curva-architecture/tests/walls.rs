@@ -51,7 +51,7 @@ fn area(points: &[Point]) -> f64 {
 
 #[test]
 fn every_level_of_detail_builds_the_same_wall() {
-    let full = 5000.0 * THICK * 2700.0;
+    let full = 5000.0 * THICK * 3000.0;
     for detail in [Detail::Low, Detail::Medium, Detail::High] {
         let built = build(&straight(5000.0), WallSettings::default(), detail);
         assert_eq!(built.solids.len(), 1, "{detail:?}");
@@ -94,7 +94,7 @@ fn a_wall_meeting_another_in_its_middle_makes_a_t() {
     assert_eq!(built.solids.len(), 2);
     // The second wall stops at the first one's face, not its drawn line: together they fill
     // the long wall and the short one less the half thickness it would overlap.
-    let want = (6000.0 + 4000.0 - THICK / 2.0) * THICK * 2700.0;
+    let want = (6000.0 + 4000.0 - THICK / 2.0) * THICK * 3000.0;
     let v = volume(&built);
     assert!((v - want).abs() < 1e-4 * want, "{v} vs {want}");
 }
@@ -135,4 +135,105 @@ fn every_wall_is_a_closed_solid() {
     let built = build(&runs, WallSettings::default(), Detail::High);
     assert_eq!(built.solids.len(), 4);
     assert!(built.solids.iter().all(curva_kernel::Body::is_solid));
+}
+
+#[test]
+fn a_layer_thickness_from_the_object_changes_its_plan_band() {
+    use curva_architecture::settings::parameters;
+    use curva_architecture::walls::{Run, build_runs};
+    let layers = parameters("IfcWall")
+        .into_iter()
+        .find(|p| p.name == "layers")
+        .expect("the layers")
+        .default;
+    let mut layers = layers;
+    let first = layers[0]["thickness"].as_f64().expect("a thickness");
+    layers[0]["thickness"] = serde_json::json!(first * 2.0);
+    let mut stored = serde_json::Map::new();
+    stored.insert("layers".into(), layers);
+    let runs: Vec<Run> = vec![(
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        WallSettings::default(),
+        stored,
+    )];
+    let built = build_runs(&runs, &[], Detail::Medium).expect("builds");
+    let band = |layer: usize| -> f64 {
+        built
+            .hatches
+            .iter()
+            .filter(|h| h.layer == layer)
+            .flat_map(|h| h.loops.iter())
+            .map(|c| area(&c.sample().expect("points")))
+            .sum()
+    };
+    // The first layer is twice as thick in plan; the others are as they were.
+    assert!(
+        (band(0) - 5000.0 * LAYERS[0] * 2.0).abs() < 1e-4 * band(0),
+        "{}",
+        band(0)
+    );
+    assert!(
+        (band(1) - 5000.0 * LAYERS[1]).abs() < 1e-4 * band(1),
+        "{}",
+        band(1)
+    );
+}
+
+#[test]
+fn a_moved_corner_moves_every_wall_that_meets_there() {
+    // Two walls meet at (5000, 0); the corner is dragged to (5500, 0). Both walls' ends at that
+    // point follow, and nothing else moves (spec `docs/specs/opo-walls-and-doors.md` §4).
+    let mut runs = vec![
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+        vec![[0.0, 4000.0, 0.0], [0.0, 0.0, 0.0]],
+    ];
+    let moved =
+        curva_architecture::walls::move_corner(&mut runs, [5000.0, 0.0, 0.0], [5500.0, 0.0, 0.0]);
+    assert_eq!(moved, 2, "the two walls at the corner");
+    assert_eq!(runs[0][1], [5500.0, 0.0, 0.0]);
+    assert_eq!(runs[1][0], [5500.0, 0.0, 0.0]);
+    assert_eq!(runs[1][1], [5000.0, 4000.0, 0.0], "the far end stays");
+    assert_eq!(
+        runs[2][1],
+        [0.0, 0.0, 0.0],
+        "the walls not at the corner stay"
+    );
+}
+
+#[test]
+fn walls_after_a_corner_move_build_as_if_drawn_there() {
+    // The moved walls must join as walls drawn at the new corner do: the same solids, volumes
+    // and extent.
+    let before = vec![
+        vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+    ];
+    let mut moved = before.clone();
+    curva_architecture::walls::move_corner(&mut moved, [5000.0, 0.0, 0.0], [5500.0, 0.0, 0.0]);
+    let drawn = vec![
+        vec![[0.0, 0.0, 0.0], [5500.0, 0.0, 0.0]],
+        vec![[5500.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+    ];
+    let settings = WallSettings::default();
+    let a = build(&moved, settings, Detail::Medium);
+    let b = build(&drawn, settings, Detail::Medium);
+    assert_eq!(a.solids.len(), 2);
+    assert!(
+        (volume(&a) - volume(&b)).abs() < 1e-3 * volume(&b),
+        "volumes {} and {}",
+        volume(&a),
+        volume(&b)
+    );
+    assert_eq!(across(&a), across(&b));
+}
+
+#[test]
+fn a_point_no_wall_ends_at_moves_nothing() {
+    let mut runs = straight(5000.0);
+    let before = runs.clone();
+    let moved =
+        curva_architecture::walls::move_corner(&mut runs, [2500.0, 0.0, 0.0], [2600.0, 0.0, 0.0]);
+    assert_eq!(moved, 0);
+    assert_eq!(runs, before);
 }

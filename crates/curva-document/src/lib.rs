@@ -24,15 +24,19 @@ mod migrate;
 pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod clipping;
+pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod levels;
+pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
+pub mod plan;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
@@ -44,6 +48,7 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
@@ -180,6 +185,8 @@ pub struct Document {
     /// How many of the oldest undo steps were dropped to keep within `undo_limits`, so that
     /// marks from [`Self::undo_mark`] stay valid.
     undo_dropped: usize,
+    /// What was last saved or opened, for [`Self::unsaved_changes`] (#996). Not saved.
+    saved: Option<Box<unsaved::Saved>>,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
@@ -505,17 +512,6 @@ impl Document {
         self.trim_undo();
     }
 
-    /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
-    /// its real size, as Rhino offers; otherwise the numbers stay as they are.
-    pub fn set_unit(&mut self, unit: Unit, scale: bool) {
-        let factor = self.state.unit.millimetres() / unit.millimetres();
-        if scale && (factor - 1.0).abs() > f64::EPSILON {
-            let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
-            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
-        }
-        self.state.unit = unit;
-    }
-
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;
@@ -708,6 +704,7 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
+        self.mark_saved();
         Ok(())
     }
 
@@ -744,12 +741,6 @@ impl Document {
         std::fs::rename(&partial, path).map_err(|e| failed(&e))
     }
 
-    /// Sets or forgets the file the document saves to, as when a recovered copy is opened on
-    /// behalf of the file it was made from.
-    pub fn set_path(&mut self, path: Option<std::path::PathBuf>) {
-        self.path = path;
-    }
-
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -775,16 +766,24 @@ impl Document {
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
         let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
-        Ok(Self {
+        let mut doc = Self {
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
             styles: contents.styles,
             path: Some(path.to_owned()),
             ..Self::default()
-        })
+        };
+        // Built copies a file from before them lack (plan data, #987) are brought up to date now,
+        // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        doc.refresh_opo();
+        Ok(doc)
     }
 }
+
+/// Set once the model has been drawn for the first time (#1190): background repairs then use the
+/// cores the opening does not need.
+pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 mod tests {

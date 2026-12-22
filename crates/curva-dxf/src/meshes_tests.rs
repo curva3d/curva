@@ -446,3 +446,91 @@ fn a_polygon_mesh_is_a_quad_per_cell_wrapping_where_it_is_closed() {
         .collect();
     assert_eq!(face_points(&tube), expected_n);
 }
+
+/// A box, a sphere and an open surface go out as meshes on their own layers and come back with
+/// the bounds they had, to within the facets of their mesh, and on the same layers.
+#[test]
+fn surfaces_and_solids_go_out_as_meshes_with_their_bounds_and_layers() {
+    let mut doc = Document::default();
+    let solids = doc.add_layer("Solids".to_owned());
+    let surfaces = doc.add_layer("Surfaces".to_owned());
+    let line = |a: P, b: P| curva_kernel::Curve::line(a, b).unwrap();
+    let sheet = curva_kernel::Body::lofted(
+        &[
+            line([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]),
+            line([0.0, 3.0, 1.0], [4.0, 3.0, 2.0]),
+        ],
+        false,
+    )
+    .unwrap();
+    let sources = [
+        (
+            curva_kernel::Body::cuboid([0.0; 3], [2.0, 3.0, 4.0]).unwrap(),
+            solids,
+        ),
+        (
+            curva_kernel::Body::sphere([10.0, 0.0, 0.0], 2.0).unwrap(),
+            solids,
+        ),
+        (sheet, surfaces),
+    ];
+    for (body, layer) in &sources {
+        doc.add_shape_on(Shape::Body(body.clone()), Some(*layer));
+    }
+    for format in [Format::Dxf, Format::Dwg] {
+        let (bytes, report) = export(&doc, None, format).unwrap();
+        assert!(report.skipped.is_empty(), "{format:?}: {report:?}");
+        assert_eq!(
+            report.brought,
+            vec![("surfaces and solids written as meshes".to_owned(), 3)],
+            "{format:?}"
+        );
+        let mut back = Document::default();
+        import(&read(&bytes, format).unwrap(), &mut back);
+        let objects = &back.state().objects;
+        assert_eq!(objects.len(), 3, "{format:?}");
+        for ((body, layer), object) in sources.iter().zip(objects) {
+            let (low, high) = body.bounds().unwrap();
+            let (got_low, got_high) = object.shape.bounds().unwrap();
+            let size = (0..3).map(|a| high[a] - low[a]).fold(0.0, f64::max);
+            for axis in 0..3 {
+                assert!(
+                    (low[axis] - got_low[axis]).abs() <= 0.02 * size,
+                    "{format:?}"
+                );
+                assert!(
+                    (high[axis] - got_high[axis]).abs() <= 0.02 * size,
+                    "{format:?}"
+                );
+            }
+            assert_eq!(
+                back.state().layer_path(object.layer),
+                doc.state().layer_path(*layer),
+                "{format:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_subd_goes_out_as_its_mesh() {
+    // curva3d/curva#1275: a SubD was left out of DXF and DWG files.
+    let cage = Mesh::mesh_box(&curva_mesh::Frame::world(), [2.0, 3.0, 4.0], [1, 1, 1]);
+    let mut doc = Document::default();
+    doc.add_shape(Shape::SubD(curva_mesh::SubD::new(cage)));
+    for format in [Format::Dxf, Format::Dwg] {
+        let (bytes, report) = export(&doc, None, format).unwrap();
+        assert!(report.skipped.is_empty(), "{format:?}: {report:?}");
+        assert_eq!(
+            report.brought,
+            vec![("SubDs written as meshes".to_owned(), 1)],
+            "{format:?}"
+        );
+        let mut back = Document::default();
+        import(&read(&bytes, format).unwrap(), &mut back);
+        let objects = &back.state().objects;
+        assert_eq!(objects.len(), 1, "{format:?}");
+        let mesh = objects[0].shape.mesh().unwrap();
+        assert!(mesh.face_count() > 6, "{format:?}: the smooth surface");
+    }
+}

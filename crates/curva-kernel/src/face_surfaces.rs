@@ -52,6 +52,13 @@ impl Body {
             .map(|s| s.cut_to(record.faces[face].domain)))
     }
 
+    /// Face `face`'s whole surface, trimmed or not, as the engine's record gives it: the surface
+    /// the trims sit on, which ApplyMesh wraps a mesh onto (#847). `None` without a NURBS form.
+    pub fn face_surface_whole(&self, face: usize) -> Result<Option<NurbsSurface>, KernelError> {
+        let record = self.record()?;
+        Ok(NurbsSurface::of_face(&record, face).ok())
+    }
+
     /// [`Body::untrimmed_face_surface`] for every face, reading the record once.
     pub fn untrimmed_face_surfaces(&self) -> Result<Vec<Option<NurbsSurface>>, KernelError> {
         let record = self.record()?;
