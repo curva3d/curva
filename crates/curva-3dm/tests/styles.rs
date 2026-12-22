@@ -6,6 +6,7 @@ use curva_document::{Document, SavedView};
 
 fn saved_view(name: &str, style: Option<&str>) -> SavedView {
     SavedView {
+        id: 0,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],
@@ -120,7 +121,10 @@ fn a_model_file_keeps_each_views_layers_sun_and_lock() {
     doc.save(&path).unwrap();
     let opened = Document::open(&path).unwrap();
     let _ = std::fs::remove_dir_all(&folder);
-    assert_eq!(opened.saved_view("Submission"), Some(&view));
+    // The document gives the view its id when it is saved; the rest must be as it was.
+    let mut kept = opened.saved_view("Submission").expect("the view").clone();
+    kept.id = view.id;
+    assert_eq!(kept, view);
 }
 
 #[test]
