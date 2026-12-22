@@ -5,10 +5,14 @@
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
 use curva_document::tags::TagField;
+
+const FIELD: &str = "Field";
+const TYPE: &str = "Type";
+const STYLE: &str = "Style";
 
 /// The recipe.
 #[derive(Default)]
@@ -16,7 +20,8 @@ pub struct Tag;
 
 impl Recipe for Tag {
     const NAME: &'static str = "tag";
-    const OPTIONS: &'static [crate::recipe::OptionDef] = &[];
+    /// `Field`: `Type` or `Style`, or the name of one of the object's own values, such as `Width`.
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::name(FIELD, TYPE)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![StepDef::objects("prompt.tag.objects")]
@@ -27,10 +32,14 @@ impl Recipe for Tag {
             return Ok(Made::default());
         }
         let height = usual_height(cx.doc);
+        let field = match cx.name(FIELD).as_str() {
+            TYPE => TagField::Type,
+            STYLE => TagField::Style,
+            value => TagField::Parameter(value.to_owned()),
+        };
         let mut made = Made::default();
         let mut links = Vec::new();
         for &source in objects(cx, 0) {
-            let field = TagField::Type;
             let Some(text) = cx.doc.tag_text(source, &field, height) else {
                 continue;
             };

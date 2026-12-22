@@ -150,6 +150,9 @@ impl Document {
 
     /// Brings each tag's words and place up to date with its object, and writes only the tags
     /// that changed. A tag whose object is gone shows `No object` and stays where it was.
+    ///
+    /// This still reads every tag on each refresh. Skipping the tags whose objects did not change
+    /// is open: see #912.
     pub(crate) fn refresh_tags(&mut self) {
         for index in 0..self.state.objects.len() {
             let Some((source, field)) = TagField::read(&self.state.objects[index].user_text) else {
