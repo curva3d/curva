@@ -121,8 +121,11 @@ pub struct Export {
     chosen: Option<Vec<u64>>,
     /// A file to write once the mesh settings are given, for a format that meshes (#387).
     meshing: Option<PathBuf>,
-    /// A `.dwg` file waiting for its version (the Version option, as AutoCAD's years).
-    versioning: Option<PathBuf>,
+    /// A DXF or DWG file of an open layout, waiting for how the layout is drawn.
+    drawn: Option<PathBuf>,
+    /// A `.dwg` file waiting for its version (the Version option, as AutoCAD's years), and whether
+    /// its layout is drawn as on its sheet.
+    versioning: Option<(PathBuf, bool)>,
 }
 
 /// The `.dwg` versions the Version option offers, by year, oldest first: the same order as
@@ -131,6 +134,13 @@ const DWG_YEARS: [&str; 6] = ["2000", "2004", "2007", "2010", "2013", "2018"];
 
 /// The key the chosen `.dwg` version is remembered under for the session.
 const DWG_VERSION_KEY: &str = "dwg.version";
+
+/// How a DXF or DWG file of an open layout draws it: as drawn on its sheet (the default, Enter), or
+/// live from the model in viewports, as the export has always written it.
+const DRAWN_MODES: [&str; 2] = ["As drawn", "Live model views"];
+
+/// The key the chosen drawing mode is remembered under for the session.
+const DRAWN_KEY: &str = "export.drawn";
 
 /// `ExportSelected`.
 #[derive(Default)]
@@ -153,17 +163,37 @@ impl Export {
         {
             path.set_extension(extensions[0]);
         }
-        // A `.dwg` asks for its version first: Enter keeps the one remembered for the session.
+        // A DXF or DWG of an open layout asks first how the layout is drawn. A model with no layout
+        // open, and a selection, export as they always have.
+        if !self.selected && doc.space().is_some() && is_sheet_file(&path) {
+            self.drawn = Some(path);
+            let mut ask = Request::new("prompt.export.drawn", Kind::Choice);
+            ask.allow_empty = true;
+            ask.options = DRAWN_MODES.to_vec();
+            return Step::Ask(ask);
+        }
+        self.then_version(doc, path, false)
+    }
+
+    /// The version question for a `.dwg`, then the rest, with how the layout is drawn.
+    fn then_version(&mut self, doc: &mut Document, path: PathBuf, as_drawn: bool) -> Step {
+        // A `.dwg` asks for its version: Enter keeps the one remembered for the session.
         if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("dwg"))
         {
-            self.versioning = Some(path);
+            self.versioning = Some((path, as_drawn));
             let mut ask = Request::new("prompt.export.dwg_version", Kind::Choice);
             ask.allow_empty = true;
             ask.options = DWG_YEARS.to_vec();
             return Step::Ask(ask);
         }
+        self.finish(doc, path, as_drawn)
+    }
+
+    /// The file itself: the mesh settings a meshing format asks for first, then the sheet as drawn
+    /// or the model as it has always been written.
+    fn finish(&mut self, doc: &mut Document, path: PathBuf, as_drawn: bool) -> Step {
         // A format that meshes asks for the mesh settings first, in the interface's panel.
         if doc.formats().of(&path).is_some_and(|f| f.meshes) {
             self.meshing = Some(path);
@@ -171,6 +201,16 @@ impl Export {
                 "prompt.export.mesh",
                 crate::Panel::MeshSettings,
             ));
+        }
+        if as_drawn {
+            let Some(sheet) = doc.space() else {
+                return Step::Failed(Message::new("error.export_svg_no_layouts"));
+            };
+            return Step::View(ViewRequest::Print(PrintJob {
+                layouts: vec![sheet],
+                black: false,
+                to: PrintTo::Sheets(path.display().to_string()),
+            }));
         }
         self.written(doc, &path)
     }
@@ -209,7 +249,22 @@ impl Export {
 
 impl Command for Export {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        if let Some(path) = self.versioning.take() {
+        if let Some(path) = self.drawn.take() {
+            // Enter keeps the mode remembered for the session; as drawn at first.
+            let as_drawn = match answer {
+                Some(Answer::Option(mode)) => match DRAWN_MODES.iter().position(|m| *m == mode) {
+                    Some(index) => {
+                        doc.remember(DRAWN_KEY, index as f64);
+                        index == 0
+                    }
+                    None => return unexpected(),
+                },
+                Some(Answer::Empty) | None => doc.remembered(DRAWN_KEY).is_none_or(|i| i == 0.0),
+                Some(_) => return unexpected(),
+            };
+            return self.then_version(doc, path, as_drawn);
+        }
+        if let Some((path, as_drawn)) = self.versioning.take() {
             match answer {
                 Some(Answer::Option(year)) => match DWG_YEARS.iter().position(|y| *y == year) {
                     Some(index) => doc.remember(DWG_VERSION_KEY, index as f64),
@@ -218,7 +273,7 @@ impl Command for Export {
                 Some(Answer::Empty) | None => {}
                 Some(_) => return unexpected(),
             }
-            return self.written(doc, &path);
+            return self.finish(doc, path, as_drawn);
         }
         match answer {
             Some(Answer::Objects(list)) if self.selected && self.chosen.is_none() => {
@@ -411,4 +466,10 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.
+fn is_sheet_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dxf") || e.eq_ignore_ascii_case("dwg"))
 }
