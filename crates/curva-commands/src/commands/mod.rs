@@ -349,6 +349,8 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("Column", &[]),
+        ("Beam", &["0,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
@@ -1272,7 +1274,8 @@ mod tests {
                 "Curve",
                 "CurtainWall",
                 "CurtainPanel",
-                "CurtainWallFromCurves"
+                "CurtainWallFromCurves",
+                "Column"
             ]
         );
         assert_eq!(
@@ -1289,7 +1292,8 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout"
+                "CopyLayout",
+                "Column"
             ]
         );
     }

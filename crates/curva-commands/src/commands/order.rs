@@ -420,5 +420,7 @@ pub(super) const ORDER: &[&str] = &[
     "CurtainPanel",
     "CurtainWallFromCurves",
     "Window",
+    "Column",
+    "Beam",
     "Levels",
 ];
