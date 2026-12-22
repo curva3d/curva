@@ -1,7 +1,7 @@
 //! Layouts: paper sheets beside the model, as in Rhino 8 (spec `layouts.md` §1). A layout has a
 //! name and a paper size; objects drawn on it carry its id as their space.
 
-use crate::{Document, Object};
+use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
@@ -466,6 +466,32 @@ impl Document {
         }
     }
 
+    /// Adds each copy on its layer, returning (original, copy) id pairs.
+    pub(crate) fn add_copies(&mut self, copies: Vec<(u64, Shape, u64)>) -> Vec<(u64, u64)> {
+        copies
+            .into_iter()
+            .map(|(old, shape, layer)| (old, self.add_shape_on(shape, Some(layer))))
+            .collect()
+    }
+
+    /// A copied detail frame is a detail again: each detail on the same sheet gets a copy of its
+    /// detail that points at the copy of its frame (its view, scale and display are kept).
+    pub(crate) fn copy_details(&mut self, pairs: &[(u64, u64)]) {
+        let mut added: Vec<(u64, Detail)> = Vec::new();
+        for layout in &self.state.layouts {
+            for detail in &layout.details {
+                if let Some((_, new)) = pairs.iter().find(|(old, _)| *old == detail.frame) {
+                    let mut copy = detail.clone();
+                    copy.frame = *new;
+                    added.push((layout.id, copy));
+                }
+            }
+        }
+        for (layout, detail) in added {
+            self.add_detail(layout, detail);
+        }
+    }
+
     /// Puts each detail's frame on the sheet the detail is on, for files that kept frames as
     /// model objects. A frame already on a sheet is left as it is; a detail whose frame is missing
     /// is skipped; a rectangle no detail points at, such as one left by a deleted detail, is left
@@ -583,6 +609,24 @@ mod frame_repair_tests {
         assert!(!doc.selectable().contains(&frame));
         doc.set_space(Some(sheet));
         assert!(doc.selectable().contains(&frame));
+    }
+
+    #[test]
+    fn copying_a_frame_makes_a_detail_again_and_deleting_the_frame_takes_its_detail() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(rectangle());
+        doc.add_detail(sheet, detail(frame));
+        let copies = doc.copy(&[frame], [50.0, 0.0, 0.0]);
+        assert_eq!(copies.len(), 1);
+        let shown = doc.details_on(sheet);
+        assert_eq!(shown.len(), 2);
+        assert!(shown.iter().any(|(d, _)| d.frame == copies[0]));
+        doc.remove(&copies);
+        assert_eq!(doc.details_on(sheet).len(), 1);
+        doc.remove(&[frame]);
+        assert!(doc.layout(sheet).unwrap().details.is_empty());
     }
 }
 

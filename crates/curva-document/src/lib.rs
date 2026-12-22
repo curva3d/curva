@@ -538,6 +538,10 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        // A detail goes with its frame: a detail whose frame is gone is taken out too.
+        for layout in &mut self.state.layouts {
+            layout.details.retain(|detail| !ids.contains(&detail.frame));
+        }
     }
 
     /// Moves objects by a vector.
@@ -564,32 +568,30 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (object.id, object.shape.mapped(change), object.layer))
             .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        let pairs = self.add_copies(copies);
+        self.copy_details(&pairs);
+        pairs.into_iter().map(|(_, new)| new).collect()
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, object.shape.translated(by), object.layer))
             .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        let pairs = self.add_copies(copies);
+        self.copy_details(&pairs);
+        pairs.into_iter().map(|(_, new)| new).collect()
     }
 
     /// The selected ids, in order.
