@@ -124,7 +124,7 @@ mod tests {
     /// A placement of `view` on `sheet`, through the same call the Views panel uses.
     fn place(doc: &mut Document, view: u64, sheet: u64) -> Placement {
         let frame = doc
-            .place_view_in_free_space(view, sheet, None)
+            .place_view_in_free_space(view, sheet, None, None)
             .expect("the view fits")
             .frame;
         Placement {

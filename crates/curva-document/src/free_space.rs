@@ -32,6 +32,20 @@ pub struct Placing {
 /// A box on the paper: its lowest and highest corner, in millimetres.
 type Taken = [[f64; 2]; 2];
 
+/// How far off a gap may be and still count, in millimetres.
+const NEAR: f64 = 1e-6;
+
+/// Whether something of `size` with its lower left corner at `low` lies on a sheet of `paper`,
+/// clear of its edge and of what is there.
+fn is_free(paper: [f64; 2], low: [f64; 2], size: [f64; 2], taken: &[Taken]) -> bool {
+    let high = [low[0] + size[0], low[1] + size[1]];
+    let inside = (0..2).all(|k| low[k] >= GAP - NEAR && high[k] <= paper[k] - GAP + NEAR);
+    inside
+        && taken.iter().all(|[from, to]| {
+            (0..2).any(|k| low[k] >= to[k] + GAP - NEAR || high[k] <= from[k] - GAP + NEAR)
+        })
+}
+
 /// The first place for `size` on a sheet of `paper`, from the top left along each row.
 fn first_free(paper: [f64; 2], size: [f64; 2], taken: &[Taken]) -> Option<[f64; 2]> {
     let mut lefts = vec![GAP];
@@ -40,38 +54,38 @@ fn first_free(paper: [f64; 2], size: [f64; 2], taken: &[Taken]) -> Option<[f64; 
     tops.extend(taken.iter().map(|[low, _]| low[1] - GAP));
     lefts.sort_by(f64::total_cmp);
     tops.sort_by(|a, b| b.total_cmp(a));
-    let near = 1e-6;
     tops.iter().find_map(|top| {
-        lefts.iter().find_map(|left| {
-            let (low, high) = ([*left, top - size[1]], [left + size[0], *top]);
-            let inside = low[0] >= GAP - near
-                && low[1] >= GAP - near
-                && high[0] <= paper[0] - GAP + near
-                && high[1] <= paper[1] - GAP + near;
-            let clear = taken.iter().all(|[from, to]| {
-                (0..2).any(|k| low[k] >= to[k] + GAP - near || high[k] <= from[k] - GAP + near)
-            });
-            (inside && clear).then_some(low)
-        })
+        lefts
+            .iter()
+            .map(|left| [*left, top - size[1]])
+            .find(|low| is_free(paper, *low, size, taken))
     })
 }
 
 impl Document {
     /// Where a view goes on a sheet: `shows` is the width and height of the model it shows, in
     /// millimetres, and `scale` its own scale, `None` for a view with depth, whose frame is a
-    /// quarter of the paper or less. `None` when there is no such sheet or no room at any scale.
+    /// quarter of the paper or less. `middle` is the point of the paper it was let go at, in the
+    /// layout's units: it goes there when that spot is free, else to the first free space. `None`
+    /// when there is no such sheet or no room at any scale.
     #[must_use]
     pub fn placing_on(
         &self,
         layout: u64,
         shows: Option<[f64; 2]>,
         scale: Option<f64>,
+        middle: Option<[f64; 2]>,
     ) -> Option<Placing> {
         let sheet = self.layout(layout)?;
         let unit = sheet.unit.millimetres();
         let paper = sheet.size.map(|side| side * unit);
         let taken = self.taken_on(layout, paper, unit);
-        let at = |size: [f64; 2]| first_free(paper, size, &taken);
+        let at = |size: [f64; 2]| {
+            middle
+                .map(|m| std::array::from_fn(|k| m[k] * unit - size[k] / 2.0))
+                .filter(|low| is_free(paper, *low, size, &taken))
+                .or_else(|| first_free(paper, size, &taken))
+        };
         let placing = |corner: [f64; 2], size, scale, smaller| Placing {
             corner: corner.map(|c| c / unit),
             size,
@@ -137,7 +151,7 @@ mod tests {
         );
         // Ten metres by eight at 1:100 is 100 by 80 millimetres, and a little round it.
         let shows = Some([10_000.0, 8_000.0]);
-        let first = doc.placing_on(layout, shows, Some(0.01)).unwrap();
+        let first = doc.placing_on(layout, shows, Some(0.01), None).unwrap();
         assert!(close(first.corner, [10.0, 110.0]), "{first:?}");
         assert!(close(first.size, [110.0, 90.0]) && !first.smaller);
         let view = doc.saved_view("Plan").unwrap().id;
@@ -152,8 +166,13 @@ mod tests {
         let frame = doc.add(curva_kernel::Curve::polyline(corners, true).unwrap());
         doc.set_space(None);
         doc.place_view_on_layout(view, layout, frame).unwrap();
-        let next = doc.placing_on(layout, shows, Some(0.01)).unwrap();
+        let next = doc.placing_on(layout, shows, Some(0.01), None).unwrap();
         assert!(close(next.corner, [130.0, 110.0]), "{next:?}");
+        // Let go on a free spot it goes there; on the first one, to the free space again.
+        let below = doc.placing_on(layout, shows, Some(0.01), Some([200.0, 60.0]));
+        assert!(close(below.unwrap().corner, [145.0, 15.0]), "{below:?}");
+        let on_it = doc.placing_on(layout, shows, Some(0.01), Some([60.0, 150.0]));
+        assert_eq!(on_it, Some(next));
     }
 
     #[test]
@@ -161,12 +180,12 @@ mod tests {
         let mut doc = Document::default();
         let layout = sheet(&mut doc);
         let placing = doc
-            .placing_on(layout, Some([20_000.0, 15_000.0]), Some(0.02))
+            .placing_on(layout, Some([20_000.0, 15_000.0]), Some(0.02), None)
             .unwrap();
         assert_eq!((placing.scale, placing.smaller), (Some(0.01), true));
-        assert!(doc.placing_on(99, None, None).is_none());
+        assert!(doc.placing_on(99, None, None, None).is_none());
         // One with depth has no scale and starts at a quarter of the paper.
-        let deep = doc.placing_on(layout, None, None).unwrap();
+        let deep = doc.placing_on(layout, None, None, None).unwrap();
         assert_eq!(deep.scale, None);
         assert!(close(deep.size, [133.5, 90.0]), "{deep:?}");
     }

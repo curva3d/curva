@@ -40,6 +40,17 @@ pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
     }
 }
 
+/// What was let go on `response`, when it is a `T`: something else dragged there is left for
+/// whoever takes it.
+pub(crate) fn dropped<T: std::any::Any + Send + Sync>(
+    response: &egui::Response,
+) -> Option<std::sync::Arc<T>> {
+    if !egui::DragAndDrop::has_payload_of_type::<T>(&response.ctx) {
+        return None;
+    }
+    response.dnd_release_payload::<T>()
+}
+
 /// The accent line of a column divider being dragged or pointed at.
 pub(crate) fn divider_lit(ui: &egui::Ui, x: f32, y: egui::Rangef) {
     ui.painter().vline(x, y, colours::accent_line(LINE));

@@ -179,7 +179,7 @@ impl Curva {
             ui_kit::row_words(ui, ui_kit::strong(model));
         });
         ui_kit::drop_outline::<Dragged>(ui, &row, row.rect);
-        if let Some(dragged) = row.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&row) {
             return Some(Asked::Place(dragged.0, None, None));
         }
         row.double_clicked().then_some(Asked::Open(None))
@@ -240,7 +240,7 @@ impl Curva {
             }
         });
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
-        if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&response) {
             asked = Some(Asked::Place(dragged.0, Some(name.to_owned()), None));
         }
         if response.clicked() {
@@ -303,14 +303,14 @@ impl Curva {
             ui_kit::row_end(ui, ui_kit::quiet(paper_words(layout)));
         });
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
-        if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&response) {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
         // A view dragged from the Views panel onto this sheet's row is placed on it.
         ui_kit::drop_outline::<crate::panels::views::ViewDrag>(ui, &response, response.rect);
-        if let Some(drag) = response.dnd_release_payload::<crate::panels::views::ViewDrag>() {
-            self.place_view_on_row(layout.id, &drag.0);
+        if let Some(drag) = ui_kit::dropped::<crate::panels::views::ViewDrag>(&response) {
+            self.place_view_on_row(layout.id, drag.name());
         }
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);

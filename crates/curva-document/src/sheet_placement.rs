@@ -3,26 +3,19 @@
 //! marker points to one of its placements. Duplicate copies a sheet with its title block and its
 //! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
 
+use super::free_space::USUAL_SCALE;
 use super::layouts::{Detail, DetailLook};
 use super::{Document, SavedView, Shape};
 
-/// Paper millimetres kept clear round the sheet's edge, and between a new frame and the others.
-const MARGIN_MM: f64 = 10.0;
-const GAP_MM: f64 = 5.0;
-/// How far apart the candidate spots are tried, in paper millimetres.
-const STEP_MM: f64 = 10.0;
-/// The shares of a view's full frame tried in turn when it does not fit: the full frame, then
-/// smaller ones at the same scale, which crop what the view shows.
-const FIT_FACTORS: [f64; 6] = [1.0, 0.75, 0.5, 0.35, 0.25, 0.1];
-
-/// A view placed on a sheet: its frame, and whether the frame is smaller than the view's full
-/// size, so the view is cropped at its own scale.
+/// A view placed on a sheet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     /// The frame's object id.
     pub frame: u64,
-    /// True when the frame was made smaller than the view's full size to fit the free space.
-    pub cropped: bool,
+    /// Paper per model length; `None` for a view with depth.
+    pub scale: Option<f64>,
+    /// Whether that is smaller than the view's own scale, so that it fits the sheet.
+    pub smaller: bool,
 }
 
 /// Why a view was not placed on a sheet.
@@ -83,100 +76,51 @@ impl Document {
         Ok(())
     }
 
-    /// Places a saved view on a sheet in the first clear space that fits its frame, or at `near`
-    /// (the frame's lower left corner, in layout units) when that spot is clear. The frame's
-    /// height is the model height the view shows, its distance, at its scale; its width is four
-    /// to three of that. A view with no scale (a perspective) gets 80 by 60 millimetres. Refused
-    /// when the view is already placed, since Duplicate makes a copy for another sheet, or when no
-    /// clear space fits. Returns the frame's id; nothing is changed when it fails.
+    /// Places a saved view on a sheet: with its middle at `middle`, a point of the paper in the
+    /// layout's units, when that spot is free, else in the first free space (see
+    /// [`Self::placing_on`]). `shows` is the width and height of the model it shows, in
+    /// millimetres. It keeps its own scale, or takes the next smaller one that fits; a flat view
+    /// that was never given one starts at 1:100. Nothing is changed when it fails.
     pub fn place_view_in_free_space(
         &mut self,
         view: u64,
         layout: u64,
-        near: Option<[f64; 2]>,
+        middle: Option<[f64; 2]>,
+        shows: Option<[f64; 2]>,
     ) -> Result<Placed, PlaceError> {
-        let saved = self.view_by_id(view).cloned().ok_or(PlaceError::NoView)?;
-        let sheet = self.layout(layout).ok_or(PlaceError::NoLayout)?;
-        let (paper, mm) = (sheet.size, sheet.unit.millimetres());
-        let (width_mm, height_mm) = frame_size_mm(&saved);
-        // The full frame first; when no clear space holds it, a smaller frame at the same scale,
-        // so the view is cropped rather than rescaled.
-        for fit in FIT_FACTORS {
-            let size = [width_mm * fit / mm, height_mm * fit / mm];
-            let Some([x, y]) = near
-                .filter(|corner| self.clear_spot(layout, *corner, size, paper, mm))
-                .or_else(|| self.first_clear_spot(layout, size, paper, mm))
-            else {
-                continue;
-            };
-            let outline = curva_kernel::Curve::polyline(
-                vec![
-                    [x, y, 0.0],
-                    [x + size[0], y, 0.0],
-                    [x + size[0], y + size[1], 0.0],
-                    [x, y + size[1], 0.0],
-                ],
-                true,
-            )
-            .map_err(|_| PlaceError::NoFrame)?;
-            self.set_space(Some(layout));
-            let frame = self.add_shape(Shape::Curve(outline));
-            self.set_space(None);
-            self.place_view_on_layout(view, layout, frame)?;
-            return Ok(Placed {
-                frame,
-                cropped: fit < 1.0,
-            });
-        }
-        Err(PlaceError::NoSpace)
-    }
-
-    /// Whether a frame of `size` at `corner` lies inside the margins and clear of every detail's
-    /// frame by the gap.
-    fn clear_spot(
-        &self,
-        layout: u64,
-        corner: [f64; 2],
-        size: [f64; 2],
-        paper: [f64; 2],
-        mm: f64,
-    ) -> bool {
-        let (margin, gap) = (MARGIN_MM / mm, GAP_MM / mm);
-        let [x, y] = corner;
-        let inside = x >= margin
-            && y >= margin
-            && x + size[0] <= paper[0] - margin
-            && y + size[1] <= paper[1] - margin;
-        inside
-            && self.details_on(layout).iter().all(|(_, [low, high])| {
-                x + size[0] + gap <= low[0]
-                    || high[0] + gap <= x
-                    || y + size[1] + gap <= low[1]
-                    || high[1] + gap <= y
-            })
-    }
-
-    /// The first clear spot reading from the top left of the sheet, row by row.
-    fn first_clear_spot(
-        &self,
-        layout: u64,
-        size: [f64; 2],
-        paper: [f64; 2],
-        mm: f64,
-    ) -> Option<[f64; 2]> {
-        let (margin, step) = (MARGIN_MM / mm, STEP_MM / mm);
-        let mut y = paper[1] - margin - size[1];
-        while y >= margin {
-            let mut x = margin;
-            while x + size[0] <= paper[0] - margin {
-                if self.clear_spot(layout, [x, y], size, paper, mm) {
-                    return Some([x, y]);
-                }
-                x += step;
-            }
-            y -= step;
-        }
-        None
+        let saved = self.view_by_id(view).ok_or(PlaceError::NoView)?;
+        let scale = saved
+            .scale
+            .filter(|scale| *scale > 0.0)
+            .or(saved.parallel.then_some(USUAL_SCALE));
+        let unit = self
+            .layout(layout)
+            .ok_or(PlaceError::NoLayout)?
+            .unit
+            .millimetres();
+        let placing = self
+            .placing_on(layout, shows, scale, middle)
+            .ok_or(PlaceError::NoSpace)?;
+        let ([x, y], [w, h]) = (placing.corner, placing.size.map(|side| side / unit));
+        let corners = vec![
+            [x, y, 0.0],
+            [x + w, y, 0.0],
+            [x + w, y + h, 0.0],
+            [x, y + h, 0.0],
+        ];
+        let outline = curva_kernel::Curve::polyline(corners, true);
+        let outline = outline.map_err(|_| PlaceError::NoFrame)?;
+        let space = self.space();
+        self.set_space(Some(layout));
+        let frame = self.add_shape(Shape::Curve(outline));
+        self.set_space(space);
+        self.place_view_on_layout(view, layout, frame)?;
+        self.change_detail(frame, |detail| detail.scale = placing.scale);
+        Ok(Placed {
+            frame,
+            scale: placing.scale,
+            smaller: placing.smaller,
+        })
     }
 
     /// Duplicate: a copy of a sheet with its title block and annotation but no details, so the
@@ -219,18 +163,6 @@ impl Document {
             }
         }
         Some(copy)
-    }
-}
-
-/// The frame's size on the paper, in millimetres: its height is the model height the view shows
-/// (its distance) at its scale, and it is four to three wide. A view with no scale gets 80 by 60.
-fn frame_size_mm(view: &SavedView) -> (f64, f64) {
-    match view.scale {
-        Some(scale) if scale > 0.0 && view.distance > 0.0 => {
-            let height = view.distance * scale;
-            (height * 4.0 / 3.0, height)
-        }
-        _ => (80.0, 60.0),
     }
 }
 

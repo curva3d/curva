@@ -168,7 +168,7 @@ layouts. It gains:
 4. **Two panels**, as recommended. Besides the normal way (a detail on the layout, then choose its
    view), **drag a view** from the Views panel onto an open layout, or onto a layout's row in the
    Layouts panel, to place it; dropped on a row, it lands in the layout's first free space at the
-   view's scale.
+   view's scale, or the next smaller one that fits, and the command line says which (`ui-frame.md` §7e).
 
 ## 7. Sources
 

@@ -179,61 +179,6 @@ impl Document {
         moved
     }
 
-    /// Adds one view to a folder per level, each a copy of the view `template` with its target
-    /// lifted to the level's height and named "<template> <level>". A level already named is
-    /// skipped. Returns the names added; empty if there is no view called `template`.
-    pub fn add_clone_views(
-        &mut self,
-        template: &str,
-        folder: &str,
-        levels: &[(String, f64)],
-    ) -> Vec<String> {
-        let Some(base) = self.saved_view(template).cloned() else {
-            return Vec::new();
-        };
-        let folder = tidy(Some(folder));
-        self.remember_folders(folder.as_deref());
-        let mut added = Vec::new();
-        for (level, height) in levels {
-            let name = format!("{} {}", base.name, level);
-            if self.saved_view(&name).is_some() {
-                continue;
-            }
-            let mut view = base.clone();
-            view.name.clone_from(&name);
-            view.folder.clone_from(&folder);
-            view.target[2] = *height;
-            self.save_view(view);
-            added.push(name);
-        }
-        added
-    }
-
-    /// The views of a clone folder whose level is no longer in `levels`: named "<template> <level>"
-    /// in the folder, for a level that is gone. Nothing is removed here: a folder's own view with a
-    /// similar name would be taken too, so the caller shows these and removes them only if asked.
-    #[must_use]
-    pub fn stale_clone_views(
-        &self,
-        template: &str,
-        folder: &str,
-        levels: &[(String, f64)],
-    ) -> Vec<String> {
-        let Some(base) = self.saved_view(template) else {
-            return Vec::new();
-        };
-        let prefix = format!("{} ", base.name);
-        let current: Vec<String> = levels
-            .iter()
-            .map(|(level, _)| format!("{prefix}{level}"))
-            .collect();
-        self.views_in_folder(tidy(Some(folder)).as_deref())
-            .into_iter()
-            .map(|view| view.name.clone())
-            .filter(|name| name.starts_with(&prefix) && !current.contains(name))
-            .collect()
-    }
-
     /// Makes a detail show a saved view (by its id), or its own camera again (`None`). False if no
     /// detail has that frame, or no view has that id.
     pub fn link_detail_to_view(&mut self, frame: u64, view: Option<u64>) -> bool {
@@ -432,42 +377,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clone_folder_makes_one_view_per_level_and_skips_the_named_ones() {
-        let mut doc = Document::default();
-        doc.save_view(view("Plan", None));
-        let levels = vec![("Level 1".to_owned(), 3.0), ("Level 2".to_owned(), 6.5)];
-        assert_eq!(
-            doc.add_clone_views("Plan", "Floors", &levels),
-            vec!["Plan Level 1", "Plan Level 2"]
-        );
-        assert_eq!(
-            doc.add_clone_views("Plan", "Floors", &levels),
-            Vec::<String>::new()
-        );
-        let second = doc.saved_view("Plan Level 2").unwrap();
-        assert_eq!(second.target, [0.0, 0.0, 6.5]);
-        assert_eq!(second.folder.as_deref(), Some("Floors"));
-        assert!(doc.add_clone_views("Missing", "Floors", &levels).is_empty());
-    }
-
-    #[test]
-    fn a_clone_folder_reports_the_views_of_levels_that_are_gone_and_removes_nothing() {
-        let mut doc = Document::default();
-        doc.save_view(view("Plan", None));
-        let both = vec![("Level 1".to_owned(), 3.0), ("Level 2".to_owned(), 6.5)];
-        doc.add_clone_views("Plan", "Floors", &both);
-        let one = vec![("Level 1".to_owned(), 3.0)];
-        assert_eq!(
-            doc.stale_clone_views("Plan", "Floors", &one),
-            vec!["Plan Level 2"]
-        );
-        assert!(doc.stale_clone_views("Plan", "Floors", &both).is_empty());
-        // Reporting removes nothing: the view is still there until the caller deletes it.
-        assert!(doc.saved_view("Plan Level 2").is_some());
-        assert!(doc.stale_clone_views("Missing", "Floors", &one).is_empty());
-    }
-
-    #[test]
     fn a_dropped_view_becomes_a_detail_showing_it_and_an_unknown_one_places_nothing() {
         let mut doc = Document::default();
         doc.save_view(view("Plan", None));
@@ -478,7 +387,7 @@ mod tests {
             crate::layouts::PaperUnit::Millimetres,
         );
         let frame = doc
-            .place_view_in_free_space(view_id, layout, Some([10.0, 10.0]))
+            .place_view_in_free_space(view_id, layout, Some([60.0, 50.0]), None)
             .expect("a view on a layout places")
             .frame;
         assert_eq!(
@@ -495,31 +404,31 @@ mod tests {
             crate::layouts::PaperUnit::Millimetres,
         );
         assert!(
-            doc.place_view_in_free_space(view_id, other_sheet, None)
+            doc.place_view_in_free_space(view_id, other_sheet, None, None)
                 .is_ok()
         );
         assert_eq!(doc.sheets_using_view(view_id), vec![layout, other_sheet]);
         // A view that is not there places nothing.
         assert_eq!(
-            doc.place_view_in_free_space(999_999, layout, None),
+            doc.place_view_in_free_space(999_999, layout, None, None),
             Err(crate::sheet_placement::PlaceError::NoView)
         );
         // Another view near the first one's spot goes to the first clear space instead.
         doc.save_view(view("Section A", None));
         let other = doc.saved_view("Section A").unwrap().id;
         let second = doc
-            .place_view_in_free_space(other, layout, Some([10.0, 10.0]))
+            .place_view_in_free_space(other, layout, Some([60.0, 50.0]), None)
             .expect("a clear space is found")
             .frame;
         assert_ne!(second, frame);
     }
 
+    /// The next smaller scale rather than a cropped view, as in the interface plan
+    /// (`ui-frame.md` §7e).
     #[test]
-    fn a_view_too_big_for_the_sheet_is_cropped_at_its_scale_not_rescaled() {
+    fn a_view_too_big_for_the_sheet_takes_the_next_smaller_scale() {
         let mut doc = Document::default();
-        // 15 000 model millimetres at 1:50 is 300 paper millimetres high: taller than an A4 sheet.
         let mut big = view("Big", None);
-        big.distance = 15_000.0;
         big.scale = Some(0.02);
         doc.save_view(big);
         let view_id = doc.saved_view("Big").unwrap().id;
@@ -528,14 +437,22 @@ mod tests {
             [297.0, 210.0],
             crate::layouts::PaperUnit::Millimetres,
         );
+        // 15 metres at 1:50 is 300 paper millimetres high: taller than an A4 sheet.
+        let shows = Some([20_000.0, 15_000.0]);
         let placed = doc
-            .place_view_in_free_space(view_id, layout, None)
-            .expect("a smaller frame fits");
-        assert!(placed.cropped, "the frame is smaller than the view");
+            .place_view_in_free_space(view_id, layout, None, shows)
+            .expect("it fits at 1:100");
+        assert_eq!((placed.scale, placed.smaller), (Some(0.01), true));
         let detail = doc.details_on(layout);
         let (found, [low, high]) = &detail[0];
-        assert_eq!(found.scale, Some(0.02), "the scale is the view's own");
-        assert!(high[1] - low[1] <= 210.0, "the frame fits the sheet");
+        assert_eq!(found.scale, Some(0.01));
+        assert!(high[1] - low[1] >= 150.0, "all of it is in the frame");
+        assert!(
+            high[1] <= 210.0 && low[1] >= 0.0,
+            "the frame fits the sheet"
+        );
+        // The view itself keeps its scale.
+        assert_eq!(doc.view_by_id(view_id).unwrap().scale, Some(0.02));
     }
 
     #[test]

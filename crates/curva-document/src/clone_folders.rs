@@ -333,7 +333,8 @@ mod tests {
         let view = doc.saved_view("Area plans, Level 1").unwrap().id;
         let paper = crate::layouts::PaperUnit::Millimetres;
         let sheet = doc.add_layout_sized("A-101".to_owned(), [297.0, 210.0], paper);
-        doc.place_view_in_free_space(view, sheet, None).unwrap();
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .unwrap();
         doc.remove_level(first);
         doc.follow_levels();
         assert!(doc.view_by_id(view).is_some());
