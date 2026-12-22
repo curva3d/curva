@@ -386,6 +386,7 @@ fn object(record: &mut Reader<'_>) -> Result<std::result::Result<Object, String>
             }
             Some(tcode::OBJECT_RECORD_ATTRIBUTES_USERDATA) => {
                 let mut chunk = record.chunk()?;
+                attributes.records = user_records(&mut chunk.body.clone());
                 attributes.user_text = user_text(&mut chunk.body);
             }
             Some(tcode::OBJECT_RECORD_END) => break,
@@ -435,6 +436,35 @@ fn user_text(r: &mut Reader<'_>) -> Vec<(String, String)> {
         };
         if let Ok(pairs) = read(&mut chunk.body) {
             out.extend(pairs);
+        }
+    }
+    out
+}
+
+/// The records among an object's user data of classes other than the user text: each class ID
+/// and the bytes Rhino keeps. A record that cannot be read is left out, and the rest still come.
+fn user_records(r: &mut Reader<'_>) -> Vec<(Uuid, Vec<u8>)> {
+    let mut out = Vec::new();
+    while !r.is_done() {
+        let Ok(mut chunk) = r.chunk() else {
+            break;
+        };
+        if chunk.tcode != tcode::OPENNURBS_CLASS_USERDATA {
+            continue;
+        }
+        let read = |body: &mut Reader<'_>| -> Result<Option<(Uuid, Vec<u8>)>> {
+            let _version = body.chunk_version()?;
+            let mut header = body.expect(tcode::OPENNURBS_CLASS_USERDATA_HEADER)?;
+            let class = header.body.uuid()?;
+            if class == class::USER_STRING_LIST {
+                return Ok(None);
+            }
+            let mut data = body.expect(tcode::ANONYMOUS_CHUNK)?;
+            let left = data.body.left();
+            Ok(Some((class, data.body.bytes(left)?.to_vec())))
+        };
+        if let Ok(Some(record)) = read(&mut chunk.body) {
+            out.push(record);
         }
     }
     out

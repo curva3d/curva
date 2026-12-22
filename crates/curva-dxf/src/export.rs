@@ -600,6 +600,25 @@ impl Writer<'_> {
     }
 }
 
+/// Points each MLEADER at the document's multileader style and text style. Rhino and AutoCAD
+/// refuse a leader whose style reference is empty (#1051 review: the sample did not open in Rhino).
+fn link_leader_styles(cad: &mut CadDocument) {
+    let style = cad.objects.values().find_map(|object| match object {
+        acadrust::objects::ObjectType::MultiLeaderStyle(style) => Some(style.handle),
+        _ => None,
+    });
+    let Some(style) = style else {
+        return;
+    };
+    let text = cad.header.current_text_style_handle;
+    for entity in cad.entities_mut() {
+        if let EntityType::MultiLeader(leader) = entity {
+            leader.style_handle.get_or_insert(style);
+            leader.text_style_handle.get_or_insert(text);
+        }
+    }
+}
+
 /// The model (objects in the model, not on sheets), or the objects in `only`, written as a DXF
 /// or DWG file. Block instances go out as INSERTs of blocks holding their definitions.
 ///
@@ -664,6 +683,7 @@ pub fn export(
             writer.layer(id);
         }
     }
+    link_leader_styles(&mut writer.cad);
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),
         Format::Dwg => DwgWriter::write_to_vec(&writer.cad),

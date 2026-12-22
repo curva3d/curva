@@ -158,6 +158,7 @@ impl Out {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
                 .collect(),
+            records: Vec::new(),
             linetype,
             linetype_source,
             color: o.colour.map_or([0, 0, 0], |c| {

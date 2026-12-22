@@ -7,6 +7,7 @@ pub mod format;
 pub mod import;
 pub mod model;
 pub mod notes;
+pub mod own_record;
 pub mod read;
 pub mod sections;
 mod styles;

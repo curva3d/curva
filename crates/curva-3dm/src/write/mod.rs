@@ -23,30 +23,9 @@ use views::*;
 /// The openNURBS version a Rhino 7 file says wrote it.
 const OPENNURBS_VERSION: i64 = 2_382_393_748;
 
-/// Records of a class Rhino does not know, written beside the model's own data, to check that
-/// Rhino keeps them on save (the owner's plan for carrying Curva's data, #1464 review): one on
-/// the first object and one on the document. Each is the class ID and the record's bytes.
-#[derive(Clone, Debug, Default)]
-pub struct UnknownRecords {
-    /// A record on the first object of the model.
-    pub object: Option<(Uuid, Vec<u8>)>,
-    /// A record on the document.
-    pub document: Option<(Uuid, Vec<u8>)>,
-}
-
 /// The file's bytes.
 #[must_use]
 pub fn write(model: &Model) -> Vec<u8> {
-    write_with(model, &UnknownRecords::default())
-}
-
-/// The file's bytes, with the unknown records written as well.
-#[must_use]
-pub fn write_with_unknown_records(model: &Model, records: &UnknownRecords) -> Vec<u8> {
-    write_with(model, records)
-}
-
-fn write_with(model: &Model, records: &UnknownRecords) -> Vec<u8> {
     let mut w = Writer::default();
     write_start(&mut w);
     write_properties(&mut w, model);
@@ -54,21 +33,13 @@ fn write_with(model: &Model, records: &UnknownRecords) -> Vec<u8> {
     write_component_tables(&mut w, model);
     write_definition_tables(&mut w, model);
     table(&mut w, tcode::OBJECT_TABLE, |w| {
-        for (index, object) in model.objects.iter().enumerate() {
-            let extra = if index == 0 {
-                records.object.as_ref()
-            } else {
-                None
-            };
-            write_object(w, object, extra);
+        for object in &model.objects {
+            write_object(w, object);
         }
     });
     table(&mut w, tcode::HISTORYRECORD_TABLE, |_| {});
     if !model.document_text.is_empty() {
         write_document_text(&mut w, &model.document_text);
-    }
-    if let Some((class, bytes)) = &records.document {
-        write_document_record(&mut w, *class, bytes);
     }
     // The end mark holds the size of the whole file, itself included.
     let size = w.out.len() as i64 + 4 + 8 + 8;
@@ -484,7 +455,7 @@ fn object_type(g: &Geometry) -> i64 {
     }
 }
 
-fn write_object(w: &mut Writer, object: &Object, extra: Option<&(Uuid, Vec<u8>)>) {
+fn write_object(w: &mut Writer, object: &Object) {
     let g = &object.geometry;
     w.begin(tcode::OBJECT_RECORD);
     w.short(tcode::OBJECT_RECORD_TYPE, object_type(g));
@@ -498,9 +469,11 @@ fn write_object(w: &mut Writer, object: &Object, extra: Option<&(Uuid, Vec<u8>)>
         w.short(tcode::OPENNURBS_CLASS_END, 0);
         w.end();
     }
-    if let Some((class, bytes)) = extra {
+    if !object.attributes.records.is_empty() {
         w.begin(tcode::OBJECT_RECORD_ATTRIBUTES_USERDATA);
-        write_unknown_user_data(w, *class, bytes);
+        for (class, bytes) in &object.attributes.records {
+            write_unknown_user_data(w, *class, bytes);
+        }
         w.short(tcode::OPENNURBS_CLASS_END, 0);
         w.end();
     }
