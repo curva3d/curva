@@ -390,6 +390,7 @@ mod tests {
         "WallFromCurves",
         "WallSetPath",
         "WallSplit",
+        "WallJoin",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
