@@ -588,3 +588,34 @@ fn a_style_rename_to_a_taken_name_is_refused() {
         "Concrete"
     );
 }
+
+#[test]
+fn picking_a_built_in_wall_style_is_one_undo_step() {
+    let mut doc = curva_document::Document::default();
+    let wall = doc.add_opo(
+        curva_document::opo::OpoObject::new(crate::walls::WALL_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        ),
+    );
+    let before = doc.state().clone();
+    let style = crate::wall_types::built_in_style("Concrete 200").expect("a style");
+    doc.add_object_style(style);
+    crate::style::link_member(
+        &mut doc,
+        wall,
+        Some(curva_document::opo::StyleRef {
+            name: "Concrete 200".into(),
+            size: None,
+        }),
+    );
+    doc.record_change(before);
+    assert!(doc.object_styles().iter().any(|s| s.name == "Concrete 200"));
+    assert!(doc.undo(), "one undo step");
+    assert!(doc.object_styles().is_empty(), "the style is taken back");
+    assert!(doc.opo_object(wall).is_some(), "the wall stays");
+    assert!(
+        doc.opo_object(wall).is_some_and(|w| w.style.is_none()),
+        "and the link with it"
+    );
+}

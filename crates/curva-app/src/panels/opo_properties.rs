@@ -187,6 +187,8 @@ impl Curva {
     /// Links an object to a style, making the style first when it is a built-in type this model
     /// does not have yet, and brings the object's values up to the style.
     fn set_style(&mut self, id: u64, kind: &str, chosen: Option<String>) {
+        // One act, one undo step: the style, the link and the values go back together.
+        let before = self.doc.state().clone();
         if let Some(name) = &chosen {
             let known = self
                 .doc
@@ -197,11 +199,9 @@ impl Curva {
                 self.doc.add_object_style(style);
             }
         }
-        let style = chosen.clone().map(|name| StyleRef { name, size: None });
-        self.doc.edit_opo(id, |o| o.style = style);
-        if let Some(name) = chosen {
-            curva_architecture::style::refresh_members(&mut self.doc, &name);
-        }
+        let style = chosen.map(|name| StyleRef { name, size: None });
+        curva_architecture::style::link_member(&mut self.doc, id, style);
+        self.doc.record_change(before);
     }
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model

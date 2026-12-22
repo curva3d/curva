@@ -183,7 +183,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         if refresh.is_empty() {
             continue;
         }
-        doc.edit_opo(id, |object| {
+        edit_member(doc, id, |object| {
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
             }
@@ -223,7 +223,7 @@ pub fn rename_style(doc: &mut Document, kind: &str, from: &str, to: &str) -> Opt
         if !object.style.as_ref().is_some_and(|m| m.name == from) {
             continue;
         }
-        doc.edit_opo(id, |object| {
+        edit_member(doc, id, |object| {
             if let Some(member) = object.style.as_mut() {
                 to.clone_into(&mut member.name);
             }
@@ -231,4 +231,29 @@ pub fn rename_style(doc: &mut Document, kind: &str, from: &str, to: &str) -> Opt
         renamed += 1;
     }
     Some(renamed)
+}
+
+/// Changes one object without recording an undo step: the caller records the whole change once,
+/// so one undo takes every member back.
+fn edit_member(
+    doc: &mut Document,
+    id: u64,
+    edit: impl FnOnce(&mut curva_document::opo::OpoObject),
+) {
+    let Some(mut object) = doc.opo_object(id).cloned() else {
+        return;
+    };
+    edit(&mut object);
+    doc.replace_shape(id, Shape::Opo(object));
+    doc.refresh_history();
+}
+
+/// Links an object to a style, or to none, and brings it up to that style's numbers or layers. The
+/// caller records the change once, so one undo takes the link and the values back.
+pub fn link_member(doc: &mut Document, id: u64, style: Option<StyleRef>) {
+    let name = style.as_ref().map(|s| s.name.clone());
+    edit_member(doc, id, |object| object.style = style);
+    if let Some(name) = name {
+        refresh_members(doc, &name);
+    }
 }
