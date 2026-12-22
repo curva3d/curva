@@ -44,6 +44,26 @@ impl Curva {
         self.processor.note(said);
     }
 
+    /// Shows the floor plan in the active viewport, for the Levels panel (spec `levels.md`): the
+    /// first saved view that looks from above if there is one, else the standard top view. No new
+    /// kind of plan view is made.
+    pub(crate) fn set_view_to_floor_plan(&mut self) {
+        let top = StandardView::Top.key();
+        let saved = self
+            .doc
+            .views()
+            .iter()
+            .find(|view| view.kind == top)
+            .map(|view| view.name.clone());
+        match saved {
+            Some(name) => self.restore_view(&name),
+            None => {
+                let pane = &mut self.panes[self.active];
+                *pane = Pane::new(StandardView::Top);
+            }
+        }
+    }
+
     /// Shows the view saved as `name` in the active viewport, which becomes the saved view's
     /// kind (top, perspective and so on) if it was another.
     pub(crate) fn restore_view(&mut self, name: &str) {

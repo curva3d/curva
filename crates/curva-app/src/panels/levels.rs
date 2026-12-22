@@ -43,6 +43,7 @@ impl Curva {
             })
             .collect();
         let mut change = None;
+        let mut plan = None;
         for (id, name, elevation, walls, shown) in &rows {
             ui.horizontal(|ui| {
                 if ui.radio(current == Some(*id), "").clicked() {
@@ -66,6 +67,12 @@ impl Curva {
                     .clicked()
                 {
                     change = Some(Change::Isolate(*id));
+                }
+                if ui
+                    .small_button(self.text.render(&Message::new("ui.levels.floor_plan")))
+                    .clicked()
+                {
+                    plan = Some(*id);
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
@@ -141,6 +148,14 @@ impl Curva {
                 // Walls move and stretch with their levels.
                 doc.refresh_history();
             });
+        }
+        if let Some(id) = plan {
+            // The level becomes current, so new walls go on the floor being shown.
+            self.undoable(|doc| {
+                doc.set_current_level(id);
+                doc.refresh_history();
+            });
+            self.set_view_to_floor_plan();
         }
     }
 
