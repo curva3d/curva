@@ -113,7 +113,8 @@ fn evaluate(frame: &Frame, values: &Values, unit: f64) -> Result<Evaluated<'stat
         .collect();
     let mut inputs = Map::new();
     inputs.insert(BOUNDARY.to_owned(), Value::Array(boundary));
-    roof.evaluate(library, values, &inputs, None).map_err(failed)
+    roof.evaluate(library, values, &inputs, None)
+        .map_err(failed)
 }
 
 /// The solids of a roof on the rectangle `corners` (in plan, in the model's unit, at the height of
@@ -223,9 +224,19 @@ mod tests {
     #[test]
     fn a_gable_at_30_degrees_has_its_slopes_ridge_and_rise_from_the_library_sheet() {
         // The library's test values for a 10 by 6 m boundary at 30 degrees, with metres as the unit.
-        let frame = Frame::of(&[[0.0; 3], [10.0, 0.0, 0.0], [10.0, 6.0, 0.0], [0.0, 6.0, 0.0]]);
+        let frame = Frame::of(&[
+            [0.0; 3],
+            [10.0, 0.0, 0.0],
+            [10.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ]);
         let roof = evaluate(&frame, &values("gable", 30.0), 1000.0).expect("builds");
-        let number = |expr: &str| roof.value(expr).expect("evaluates").as_f64().expect("number");
+        let number = |expr: &str| {
+            roof.value(expr)
+                .expect("evaluates")
+                .as_f64()
+                .expect("number")
+        };
         assert!((number("slopes_area") - 69.282).abs() < 1e-3);
         assert!((number("ridge_length") - 10.0).abs() < 1e-6);
         assert!((number("ridge_rise") - 1.732).abs() < 1e-3);
@@ -233,9 +244,19 @@ mod tests {
 
     #[test]
     fn a_hip_at_30_degrees_has_a_ridge_four_metres_long() {
-        let frame = Frame::of(&[[0.0; 3], [10.0, 0.0, 0.0], [10.0, 6.0, 0.0], [0.0, 6.0, 0.0]]);
+        let frame = Frame::of(&[
+            [0.0; 3],
+            [10.0, 0.0, 0.0],
+            [10.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ]);
         let roof = evaluate(&frame, &values("hip", 30.0), 1000.0).expect("builds");
-        let number = |expr: &str| roof.value(expr).expect("evaluates").as_f64().expect("number");
+        let number = |expr: &str| {
+            roof.value(expr)
+                .expect("evaluates")
+                .as_f64()
+                .expect("number")
+        };
         assert!((number("ridge_length") - 4.0).abs() < 1e-6);
         assert!((number("slopes_area") - 69.282).abs() < 1e-3);
     }
@@ -273,8 +294,8 @@ mod tests {
 
     #[test]
     fn a_roof_at_an_odd_angle_has_the_volume_of_the_same_roof_on_the_axes() {
-        let axis = solids(&rectangle_mm([0.0, 0.0], 0.0), &values("gable", 30.0), 1.0)
-            .expect("builds");
+        let axis =
+            solids(&rectangle_mm([0.0, 0.0], 0.0), &values("gable", 30.0), 1.0).expect("builds");
         let turned = solids(
             &rectangle_mm([2000.0, 3000.0], 37.0),
             &values("gable", 30.0),

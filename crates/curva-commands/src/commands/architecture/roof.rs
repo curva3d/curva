@@ -129,7 +129,10 @@ mod tests {
         assert_eq!(roofs.len(), 1);
         assert_eq!(roofs[0].inputs["boundary"].len(), 4);
         assert_eq!(roofs[0].values["slope"].as_f64(), Some(32.66));
-        assert!(!roofs[0].values.contains_key("form"), "gable is the type's own");
+        assert!(
+            !roofs[0].values.contains_key("form"),
+            "gable is the type's own"
+        );
         assert!(roofs[0].built.is_some());
     }
 
