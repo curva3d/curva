@@ -63,6 +63,8 @@ pub struct Section {
     pub roll: f64,
     /// Whether the member is load bearing. OPO's default is yes.
     pub load_bearing: bool,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
     /// The values taken from its style and named size; see [`taken_from_style`].
     pub taken: Map<String, Value>,
 }
@@ -80,6 +82,9 @@ impl Section {
         values.insert("roll".into(), json!(self.roll));
         if !self.load_bearing {
             values.insert("load_bearing".into(), json!(false));
+        }
+        if self.mirror {
+            values.insert("mirror".into(), json!(true));
         }
         for (key, value) in &self.taken {
             values.insert(key.clone(), value.clone());
@@ -274,6 +279,24 @@ mod tests {
 
     fn near(a: f64, b: f64, tol: f64) -> bool {
         (a - b).abs() <= tol
+    }
+
+    /// Only a mirrored section says so to OPO; an unmirrored one leaves `mirror` to its default.
+    #[test]
+    fn a_mirrored_section_says_so_to_opo_and_an_unmirrored_one_leaves_it_out() {
+        let section = |mirror| Section {
+            profile: "rectangle",
+            width: 300.0,
+            depth: 300.0,
+            justification_h: "centre",
+            justification_v: "centre",
+            roll: 0.0,
+            load_bearing: true,
+            mirror,
+            taken: Map::new(),
+        };
+        assert_eq!(section(true).values().get("mirror"), Some(&json!(true)));
+        assert!(!section(false).values().contains_key("mirror"));
     }
 
     #[test]

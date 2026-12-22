@@ -20,6 +20,7 @@ const JUSTIFICATION: &str = "Justification";
 const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
+const MIRROR: &str = "Mirror";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 /// The style the member takes its section from, and the named size of that style.
 const STYLE: &str = "Style";
@@ -35,12 +36,16 @@ const PROFILES: [(&str, &str); 5] = [
 ];
 
 /// The justifications, as the command names them, with OPO's (horizontal, vertical) for each.
-const JUSTIFICATIONS: [(&str, (&str, &str)); 5] = [
+const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [
     ("Centre", ("centre", "centre")),
     ("Left", ("left", "centre")),
     ("Right", ("right", "centre")),
     ("Top", ("centre", "top")),
     ("Bottom", ("centre", "bottom")),
+    ("Top left", ("left", "top")),
+    ("Top right", ("right", "top")),
+    ("Bottom left", ("left", "bottom")),
+    ("Bottom right", ("right", "bottom")),
 ];
 
 /// A column's and a beam's size by default, in millimetres, and a column's height.
@@ -64,6 +69,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(TO_LEVEL_ABOVE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
@@ -126,6 +132,7 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
         justification_v,
         roll: cx.number(ROLL),
         load_bearing: cx.toggle(LOAD_BEARING),
+        mirror: cx.toggle(MIRROR),
         taken,
     }
 }
@@ -524,6 +531,16 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["column", "2000,1000"]);
         assert!(members(&doc, "IfcColumn")[0].style.is_none());
+    }
+
+    /// Each corner is a justification of its own: top left is left across and top down.
+    #[test]
+    fn a_column_justified_at_a_corner_keeps_both_its_places() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "justification", "top left", "0,0"]);
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["justification_h"], "left");
+        assert_eq!(columns[0].values["justification_v"], "top");
     }
 
     #[test]
