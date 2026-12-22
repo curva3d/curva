@@ -15,6 +15,7 @@ mod gumball;
 mod index;
 mod line_table;
 mod lines;
+pub mod scene_numbers;
 mod mesh_wires;
 mod meshes;
 mod outline;
