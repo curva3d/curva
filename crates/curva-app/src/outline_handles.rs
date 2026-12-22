@@ -17,6 +17,17 @@ fn pick_id(ui: &egui::Ui) -> egui::Id {
     ui.make_persistent_id("outline corner pick")
 }
 
+/// The outline's handles: the object, its slot and outline, and the view they are drawn in.
+struct OutlineView<'a> {
+    pane: usize,
+    id: u64,
+    slot: &'a str,
+    rect: egui::Rect,
+    size: [f64; 2],
+    ring: &'a [Point],
+    painter: &'a egui::Painter,
+}
+
 impl Curva {
     pub(crate) fn paint_outline_handles(
         &mut self,
@@ -61,19 +72,45 @@ impl Curva {
 
         self.paint_side_dimensions(ui, pane, rect, size, id, &ring);
         let painter = grips::handle_painter(ui, rect);
+        // An outline too small on screen shows neither its dimensions nor its handles.
+        let camera = &self.panes[pane].camera;
+        let outline_px: Vec<egui::Pos2> = ring
+            .iter()
+            .filter_map(|&p| {
+                camera
+                    .project(p, size)
+                    .map(|q| rect.min + egui::vec2(q[0] as f32, q[1] as f32))
+            })
+            .collect();
+        if !crate::dimension_layout::shows_handles(crate::dimension_layout::screen_extent(
+            &outline_px,
+        )) {
+            return;
+        }
+        let view = OutlineView {
+            pane,
+            id,
+            slot,
+            rect,
+            size,
+            ring: &ring,
+            painter: &painter,
+        };
+        self.paint_edge_grips(ui, &view);
+        self.paint_corner_grips(ui, &view, picked);
+    }
+
+    /// The edge grips: a drag moves the edge, a double click adds a corner on it. The grip slides
+    /// along its edge when the gumball's square is nearer than its clearance.
+    fn paint_edge_grips(&mut self, ui: &egui::Ui, view: &OutlineView) {
+        let (pane, id, slot, rect, size) = (view.pane, view.id, view.slot, view.rect, view.size);
+        let (ring, painter, n) = (view.ring, view.painter, view.ring.len());
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        // An outline too small on screen shows neither its dimensions nor its handles.
-        let outline_px: Vec<egui::Pos2> = ring.iter().filter_map(|&p| screen(p)).collect();
-        if !crate::dimension_layout::shows_handles(crate::dimension_layout::screen_extent(
-            &outline_px,
-        )) {
-            return;
-        }
         // The gumball's scale squares, on screen: an edge grip slides off them.
         let avoid: Vec<egui::Pos2> = self
             .gumball()
@@ -86,8 +123,6 @@ impl Curva {
             })
             .unwrap_or_default();
 
-        // The edge grips: a drag moves the edge, a double click adds a corner on it. The grip
-        // slides along its edge when the gumball's square is nearer than its clearance.
         for edge in 0..n {
             let (a, b) = (ring[edge], ring[(edge + 1) % n]);
             let (Some(sa), Some(sb)) = (screen(a), screen(b)) else {
@@ -99,7 +134,7 @@ impl Curva {
             let Some(centre) = screen(mid) else {
                 continue;
             };
-            grips::handle_ring(&painter, centre, grips::GRIP_SIZE * 0.8);
+            grips::handle_ring(painter, centre, grips::GRIP_SIZE * 0.8);
             let area = egui::Rect::from_center_size(
                 centre,
                 egui::Vec2::splat(crate::dimension_layout::REACH_PX),
@@ -131,15 +166,25 @@ impl Curva {
                 }
             }
         }
+    }
 
-        // The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as
-        // it is for walls), a double click removes it, a click picks it. Only these three read
-        // the corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px.
+    /// The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as it
+    /// is for walls), a double click removes it, a click picks it. Only these three read the
+    /// corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px.
+    fn paint_corner_grips(&mut self, ui: &egui::Ui, view: &OutlineView, picked: Option<Pick>) {
+        let (pane, id, slot, size) = (view.pane, view.id, view.slot, view.size);
+        let (ring, painter, n) = (view.ring, view.painter, view.ring.len());
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| view.rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
         for (index, &point) in ring.iter().enumerate() {
             let Some(centre) = screen(point) else {
                 continue;
             };
-            grips::handle_square(&painter, centre, CORNER_SIDE);
+            grips::handle_square(painter, centre, CORNER_SIDE);
             let area = egui::Rect::from_center_size(
                 centre,
                 egui::Vec2::splat(crate::dimension_layout::REACH_PX),
@@ -166,10 +211,10 @@ impl Curva {
                     .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
             }
             if picked.is_some_and(|(_, picked)| picked == index) {
-                grips::handle_ring(&painter, centre, CORNER_SIDE * 0.8);
+                grips::handle_ring(painter, centre, CORNER_SIDE * 0.8);
                 if n <= 3 {
                     grips::dimension_text(
-                        &painter,
+                        painter,
                         centre + egui::vec2(10.0, -10.0),
                         egui::Align2::LEFT_BOTTOM,
                         "An outline keeps at least three corners",
