@@ -203,16 +203,15 @@ pub fn mitred_prism(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
     // The outline's own normal, for an open end at its foot or head.
     let outline_normal = newell(&pts);
     let facing = dot(outline_normal, d);
-    if low.is_none() || high.is_none() {
-        if facing.abs() <= 1e-12
-            || !on_plane(
-                &pts,
-                pts[0],
-                outline_normal.map(|v| v / len(outline_normal)),
-            )
-        {
-            return None;
-        }
+    let open_end = low.is_none() || high.is_none();
+    let open_end_flat = facing.abs() > 1e-12
+        && on_plane(
+            &pts,
+            pts[0],
+            outline_normal.map(|v| v / len(outline_normal)),
+        );
+    if open_end && !open_end_flat {
+        return None;
     }
     let unit_normal = outline_normal.map(|v| v / len(outline_normal));
     let outward_low = match low {
