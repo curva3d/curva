@@ -212,7 +212,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Polygon | Center; corner or the middle of a side (`Mode`). `Edge`: start and end of a side, polygon to its left (`Flip`: right), corners from the end. `Star`: center, corner, second radius (Enter: the regular star's; picked: its distance only). Measured 5 December 2026 (#931) | `NumSides` `Mode` `Edge` `Star` `Flip` `Vertical` `AroundCurve` | `NumSides` `Mode` `Edge` `Star` `Flip` | partly |
 | Helix | Start of axis; end of axis; radius | `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `ReverseTwist` `Diameter` | partly |
 | Spiral | Start of axis; end; first radius; second radius | `Flat` `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `Flat` `ReverseTwist` `Diameter` | partly |
-| Plane | First corner; other corner | `Deformable` `Vertical` `Center` `3Point` | none | partly |
+| Plane | First corner; other corner (`Center`: centre, then a corner; `3Point`: a side, then the point on the opposite side) | `Deformable` `Vertical` `Center` `3Point` | `Center` `3Point` (`3Point` uses the Rectangle's helper; which side the surface faces, and the point's side, not confirmed in Rhino) | partly |
 | SrfPt | Three or four corner points | none | none | done |
 | ExtrudeSrf | Select surfaces; distance | `Direction` `BothSides` `Solid` `DeleteInput` `ToBoundary` `SetBasePoint` | `BothSides` `DeleteInput` | partly |
 | ArrayLinear | Select objects; number of elements; first and second reference points | none | none | done |

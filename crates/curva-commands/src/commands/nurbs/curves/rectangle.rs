@@ -25,7 +25,7 @@ fn plus(p: Point, direction: Point, amount: f64) -> Point {
 }
 
 /// The four corners on a plane from two opposite ones, or `None` if they are in line.
-fn corners(first: Point, other: Point, x: Point, y: Point) -> Option<Vec<Point>> {
+pub(crate) fn corners(first: Point, other: Point, x: Point, y: Point) -> Option<Vec<Point>> {
     let across = sub(other, first);
     let (wide, high) = (dot(across, x), dot(across, y));
     if wide.abs() < SMALLEST_SIDE || high.abs() < SMALLEST_SIDE {
@@ -37,7 +37,7 @@ fn corners(first: Point, other: Point, x: Point, y: Point) -> Option<Vec<Point>>
 
 /// The four corners from one side, `a` to `b`, and a point `c` on the opposite side, in the plane of
 /// the three points whatever the construction plane, as in Rhino (#695).
-fn from_side(a: Point, b: Point, c: Point, plane: [Point; 2]) -> Option<Vec<Point>> {
+pub(crate) fn from_side(a: Point, b: Point, c: Point, plane: [Point; 2]) -> Option<Vec<Point>> {
     let [x, y] = crate::commands::plane_through(a, b, c, plane);
     let along = unit(sub(b, a))?;
     let across = cross(cross(x, y), along);
