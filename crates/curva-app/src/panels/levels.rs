@@ -81,7 +81,12 @@ impl Curva {
                 }
                 // The plan's cut above this level, in metres: the style's when none is set.
                 let cut_key = ui.make_persistent_id(("level-cut", *id));
-                let cut_now = self.doc.state().levels.cut_of(*id).unwrap_or(STYLE_CUT_METRES);
+                let cut_now = self
+                    .doc
+                    .state()
+                    .levels
+                    .cut_of(*id)
+                    .unwrap_or(STYLE_CUT_METRES);
                 if let Some(cut) = committed_number(ui, cut_key, cut_now, 0.0..=10.0, 0.05) {
                     change = Some(Change::Cut(*id, Some(cut)));
                 }
