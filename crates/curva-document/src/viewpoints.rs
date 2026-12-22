@@ -123,6 +123,33 @@ impl Document {
         made
     }
 
+    /// The section lines still in the model, as (object, reference): each is a viewpoint.
+    #[must_use]
+    pub fn section_viewpoints(&self) -> Vec<(u64, String)> {
+        self.state
+            .section_lines
+            .iter()
+            .filter(|line| self.section_line(line.object).is_some())
+            .map(|line| (line.object, line.reference.clone()))
+            .collect()
+    }
+
+    /// Makes the saved view of a section line when it has none, and links it to its line as its
+    /// viewpoint. A view it already has is kept. Returns its id.
+    pub fn make_view_from_section(&mut self, object: u64) -> Option<u64> {
+        if let Some(view) = self
+            .section_line(object)
+            .and_then(|line| line.view)
+            .filter(|id| self.view_by_id(*id).is_some())
+        {
+            return Some(view);
+        }
+        self.make_section_view(object);
+        let view = self.section_line(object)?.view?;
+        self.set_viewpoint(view, Some(Viewpoint::Section(object)));
+        Some(view)
+    }
+
     /// Makes a saved view that looks from a level's plan cut: a plan from above at the level's
     /// height, in the Plans folder, named "<level> plan" (numbered when taken), linked to that
     /// viewpoint. Returns its id, or `None` when the level is not there.
@@ -333,5 +360,27 @@ mod plan_cut_view_tests {
         assert_ne!(again, made);
         assert!(doc.saved_view("Level 1 plan 2").is_some());
         assert!(doc.make_view_from_level(999).is_none());
+    }
+}
+
+#[cfg(test)]
+mod section_view_tests {
+    use super::*;
+
+    #[test]
+    fn a_section_line_is_a_viewpoint_and_makes_a_linked_view_once() {
+        let mut doc = Document::default();
+        let line = doc
+            .add_section_line(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], 3000.0, "A")
+            .unwrap();
+        assert_eq!(doc.section_viewpoints(), vec![(line, "A".to_owned())]);
+        let made = doc.make_view_from_section(line).unwrap();
+        assert_eq!(doc.viewpoint_of(made), Some(&Viewpoint::Section(line)));
+        // The view the line already made is kept, not made again.
+        assert_eq!(doc.make_view_from_section(line), Some(made));
+        assert_eq!(
+            doc.views().iter().filter(|v| v.name == "Section A").count(),
+            1
+        );
     }
 }

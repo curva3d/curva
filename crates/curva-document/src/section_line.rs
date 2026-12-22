@@ -112,7 +112,7 @@ impl Document {
 
     /// Makes the saved view of a section line, named "Section" and its reference, looking along
     /// its side from its middle. A view already called so is left as it is.
-    fn make_section_view(&mut self, object: u64) {
+    pub(crate) fn make_section_view(&mut self, object: u64) {
         let Some(points) = self.section_points(object) else {
             return;
         };

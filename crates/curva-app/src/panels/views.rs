@@ -69,19 +69,49 @@ impl Curva {
             .iter()
             .map(|level| (level.id, level.name.clone()))
             .collect();
-        if levels.is_empty() {
+        // The plan cuts first, then the section lines, each as a viewpoint with its own row.
+        let mut rows: Vec<(String, curva_document::viewpoints::Viewpoint)> = levels
+            .into_iter()
+            .map(|(level, name)| {
+                (
+                    format!("{name} plan"),
+                    curva_document::viewpoints::Viewpoint::Level(level),
+                )
+            })
+            .collect();
+        rows.extend(
+            self.doc
+                .section_viewpoints()
+                .into_iter()
+                .map(|(object, reference)| {
+                    (
+                        format!("Section {reference}"),
+                        curva_document::viewpoints::Viewpoint::Section(object),
+                    )
+                }),
+        );
+        if rows.is_empty() {
             return;
         }
         let heading = self.text.render(&Message::new("ui.views.viewpoints"));
         let make = self.text.render(&Message::new("ui.views.make_view"));
         ui.separator();
         ui.strong(heading);
-        for (level, name) in levels {
+        for (label, viewpoint) in rows {
             ui.horizontal(|ui| {
-                ui.label(format!("{name} plan"));
+                ui.label(label);
                 if ui.button(make.as_str()).clicked() {
                     let before = self.doc.state().clone();
-                    if self.doc.make_view_from_level(level).is_some() {
+                    let made = match viewpoint {
+                        curva_document::viewpoints::Viewpoint::Level(level) => {
+                            self.doc.make_view_from_level(level)
+                        }
+                        curva_document::viewpoints::Viewpoint::Section(object) => {
+                            self.doc.make_view_from_section(object)
+                        }
+                        curva_document::viewpoints::Viewpoint::Elevation(_) => None,
+                    };
+                    if made.is_some() {
                         self.doc.record_change(before);
                     }
                 }
