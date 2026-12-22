@@ -860,6 +860,7 @@ mod tests {
         let started = std::time::Instant::now();
         let full = placed_sheet(state, None, &objects, &keep);
         let full_ms = started.elapsed().as_secs_f64() * 1000.0;
+        println!("{label}: full run done in {full_ms:.0} ms");
         let started = std::time::Instant::now();
         let kept = placed_sheet_kept(keeper, Viewpoint::plan(0.0), state, &objects, &keep);
         let kept_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -882,6 +883,17 @@ mod tests {
     #[test]
     #[ignore = "a timing run: release build, --ignored --nocapture"]
     fn kept_plan_timing_on_a_building_of_five_thousand_walls() {
+        time_building(5, 25, 10);
+    }
+
+    #[test]
+    #[ignore = "a timing run: release build, --ignored --nocapture"]
+    fn kept_plan_timing_on_a_building_of_100_rooms() {
+        time_building(1, 10, 10);
+    }
+
+    /// The timing building: `levels_count` levels, each with `rows` by `columns` separate rooms.
+    fn time_building(levels_count: usize, columns: usize, rows: usize) {
         use curva_architecture::doors::DOOR_TYPE;
         use curva_architecture::slabs::SLAB_TYPE;
         use curva_architecture::walls::WALL_TYPE;
@@ -892,7 +904,7 @@ mod tests {
         let mut doc = Document::default();
         doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
         let mut levels = Vec::new();
-        for storey in 0..5 {
+        for storey in 0..levels_count {
             let name = format!("Level {storey}");
             levels.push(
                 doc.add_level(&name, storey as f64 * 3000.0)
@@ -906,8 +918,8 @@ mod tests {
         let mut windows = 0;
         for (storey, &level) in levels.iter().enumerate() {
             let z = storey as f64 * 3000.0;
-            for row in 0..10 {
-                for column in 0..25 {
+            for row in 0..rows {
+                for column in 0..columns {
                     let (x, y) = (column as f64 * 4200.0, row as f64 * 4200.0);
                     let (x1, y1) = (x + 4000.0, y + 4000.0);
                     for path in [
@@ -951,7 +963,7 @@ mod tests {
         let started = std::time::Instant::now();
         doc.refresh_history();
         println!(
-            "building: {} walls, {} doors, {} windows, 4 slabs; built in {:.0} ms",
+            "building: {} walls, {} doors, {} windows; built in {:.0} ms",
             walls.len(),
             doors.len(),
             windows,

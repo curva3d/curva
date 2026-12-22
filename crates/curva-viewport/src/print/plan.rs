@@ -124,6 +124,12 @@ thread_local! {
     static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+// How many edges the point tests looked at, counted by the tests.
+#[cfg(test)]
+thread_local! {
+    static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The placed sheet of `objects` at `view`, with each object's result kept in `keeper`. A kept result
 /// is used while it is up to date. An object without a plan is never kept and never a neighbour: it
 /// gives no lines and no joint, so its result is `None`. The stale results are made again together,
@@ -478,18 +484,30 @@ fn cell_of(v: f64) -> i64 {
 pub(super) struct EdgeIndex {
     edges: Vec<OutlineEdge>,
     cells: std::collections::HashMap<(i64, i64), Vec<usize>>,
-    max_x: f64,
+    /// The edges of each region, by region number, so a point is tested against one region's edges.
+    by_region: Vec<Vec<usize>>,
+    /// Each region's box, from its lowest corner to its highest; `None` for a region with no edges.
+    boxes: Vec<Option<([f64; 2], [f64; 2])>>,
 }
 
 impl EdgeIndex {
     fn new(edges: Vec<OutlineEdge>) -> Self {
         let mut cells: std::collections::HashMap<(i64, i64), Vec<usize>> =
             std::collections::HashMap::new();
-        let mut max_x = f64::NEG_INFINITY;
+        let regions = edges.iter().map(|edge| edge.region + 1).max().unwrap_or(0);
+        let mut by_region: Vec<Vec<usize>> = vec![Vec::new(); regions];
+        let mut boxes: Vec<Option<([f64; 2], [f64; 2])>> = vec![None; regions];
         for (index, edge) in edges.iter().enumerate() {
             let (x0, x1) = (edge.a[0].min(edge.b[0]), edge.a[0].max(edge.b[0]));
             let (y0, y1) = (edge.a[1].min(edge.b[1]), edge.a[1].max(edge.b[1]));
-            max_x = max_x.max(x1);
+            by_region[edge.region].push(index);
+            boxes[edge.region] = Some(match boxes[edge.region] {
+                None => ([x0, y0], [x1, y1]),
+                Some((lo, hi)) => (
+                    [lo[0].min(x0), lo[1].min(y0)],
+                    [hi[0].max(x1), hi[1].max(y1)],
+                ),
+            });
             for cx in cell_of(x0)..=cell_of(x1) {
                 for cy in cell_of(y0)..=cell_of(y1) {
                     cells.entry((cx, cy)).or_default().push(index);
@@ -499,7 +517,8 @@ impl EdgeIndex {
         Self {
             edges,
             cells,
-            max_x,
+            by_region,
+            boxes,
         }
     }
 
@@ -564,13 +583,18 @@ fn crossing_param(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
 /// Whether the plan point `p` is inside `region`, counting the crossings of a ray to its right with
 /// every loop of the region (so a hole is outside).
 fn inside_region(p: Point, region: usize, edges: &EdgeIndex) -> bool {
+    // A point below, above or to the right of the region's box has no crossing to its right.
+    let Some(Some((lo, hi))) = edges.boxes.get(region) else {
+        return false;
+    };
+    if p[1] < lo[1] || p[1] > hi[1] || p[0] >= hi[0] {
+        return false;
+    }
     let mut inside = false;
-    // Only the edges in the row of `p` that lie to its right can cross the ray.
-    for index in edges.near([p[0], p[1]], [edges.max_x, p[1]]) {
+    for &index in &edges.by_region[region] {
+        #[cfg(test)]
+        EDGES_LOOKED.with(|looked| looked.set(looked.get() + 1));
         let edge = &edges.edges[index];
-        if edge.region != region {
-            continue;
-        }
         let (a, b) = (edge.a, edge.b);
         if (a[1] > p[1]) != (b[1] > p[1]) {
             let x = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);

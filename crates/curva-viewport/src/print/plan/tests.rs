@@ -1366,3 +1366,34 @@ fn a_stair_kept_on_two_levels_gives_what_a_full_run_gives_on_each() {
     );
     assert!(own.lines.is_empty(), "no set from above on its own level");
 }
+
+#[test]
+fn the_edges_looked_at_per_room_stay_the_same_as_the_sheet_grows() {
+    fn looked_per_room(rooms: usize) -> f64 {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(counted_rects));
+        let side = (rooms as f64).sqrt().ceil() as usize;
+        for index in 0..rooms {
+            let (x0, y0) = (
+                (index % side) as f64 * 1000.0,
+                (index / side) as f64 * 1000.0,
+            );
+            doc.add_opo(
+                OpoObject::new("wall")
+                    .with_input("rect", vec![[x0, y0, 0.0], [x0 + 1000.0, y0 + 1000.0, 0.0]]),
+            );
+        }
+        doc.refresh_history();
+        let state = doc.state();
+        let objects: Vec<&Object> = state.objects.iter().map(|o| o.as_ref()).collect();
+        let keep = |_: &[Point]| true;
+        EDGES_LOOKED.with(|looked| looked.set(0));
+        let _ = placed_sheet(state, None, &objects, &keep);
+        EDGES_LOOKED.with(std::cell::Cell::get) as f64 / rooms as f64
+    }
+    let (small, large) = (looked_per_room(100), looked_per_room(400));
+    assert!(
+        large < small * 1.5,
+        "{small:.1} edges per room at 100 rooms, {large:.1} at 400"
+    );
+}
