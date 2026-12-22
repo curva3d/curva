@@ -325,9 +325,16 @@ impl Curva {
             origin: [0.0, 0.0, height],
             ..CPlane::WORLD_XY
         };
-        self.panes[pane]
-            .camera
-            .plane_point([f64::from(local.x), f64::from(local.y)], size, &level)
+        let cursor = [f64::from(local.x), f64::from(local.y)];
+        // The scene's own snap first: a point under the pointer is taken as it snaps, so a corner
+        // meets another wall's corner exactly. It follows the snap settings the user has on.
+        if let Some(hit) =
+            self.outlines
+                .snap(&self.panes[pane].camera, cursor, size, &self.snaps, None)
+        {
+            return Some(hit.point);
+        }
+        self.panes[pane].camera.plane_point(cursor, size, &level)
     }
 
     /// Wall editing in a pane: a press on a corner starts a drag that ends in a commit; Esc

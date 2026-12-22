@@ -141,6 +141,21 @@ impl Curva {
                         current.now_mm =
                             ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
                     }
+                    // A pointer on a snap point takes that point's height, as the scene's own snap does.
+                    if let Some(cursor) = ui.input(|i| i.pointer.interact_pos()) {
+                        let local = [
+                            f64::from(cursor.x - rect.min.x),
+                            f64::from(cursor.y - rect.min.y),
+                        ];
+                        if let Some(hit) =
+                            self.outlines.snap(camera, local, size, &self.snaps, None)
+                        {
+                            let above = hit.point[2] - base_z;
+                            if above > HEIGHT_STEP / 2.0 {
+                                current.now_mm = above;
+                            }
+                        }
+                    }
                     self.frames.height_drag = Some(current);
                 }
                 if response.drag_stopped()
