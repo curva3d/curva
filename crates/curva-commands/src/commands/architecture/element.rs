@@ -1,10 +1,11 @@
 //! `Element`, a thing with no object of its own: a tree, a person, a car, a fan (spec
 //! `docs/commands/visualarq-tests/behaviour/21-furniture-and-elements.md`). The chosen objects
-//! become one block, its base point where the first click is, and one instance of it stands
-//! where they were, turned to the second click. Its layer is Elements. Several can be made in a
-//! run, until Enter.
+//! become one block, and one instance of it stands where they were, turned to the second click.
+//! Its layer is Elements. Several can be made in a run, until Enter.
 //!
-//! This is the shape only: styles, OPO library objects and the settings panel come later.
+//! `Alignment` sets which point of the objects' outline from above sits on the position: the
+//! block's own base point (the first click, the default), or one of nine points of the outline's
+//! box (corners, middles of the sides, centre). Sizes (`Scale`) and styles come later.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
@@ -15,6 +16,22 @@ use curva_kernel::{Point, Similarity};
 const ELEMENTS: &str = "Elements";
 /// The user-text key an element keeps its kind under.
 pub(crate) const KIND_KEY: &str = ".curva.element.kind";
+/// The option that sets the alignment.
+pub(crate) const ALIGNMENT: &str = "Alignment";
+
+/// Where along each axis of the outline's box a point sits, as a fraction from its low end:
+/// 0 at the low side, 0.5 at the middle, 1 at the high side. Named as the spec names them.
+const ALIGNMENTS: &[(&str, [f64; 2])] = &[
+    ("BottomLeft", [0.0, 0.0]),
+    ("BottomCentre", [0.5, 0.0]),
+    ("BottomRight", [1.0, 0.0]),
+    ("MiddleLeft", [0.0, 0.5]),
+    ("Centre", [0.5, 0.5]),
+    ("MiddleRight", [1.0, 0.5]),
+    ("TopLeft", [0.0, 1.0]),
+    ("TopCentre", [0.5, 1.0]),
+    ("TopRight", [1.0, 1.0]),
+];
 
 /// Where the command is waiting for its next answer.
 #[derive(Default, Clone)]
@@ -22,6 +39,8 @@ enum Stage {
     /// The objects to make the element from are being chosen.
     #[default]
     Objects,
+    /// The alignment is being typed.
+    Alignment,
     /// The objects are chosen; the base point is asked for.
     Base(Vec<u64>),
     /// The base point is placed; the turn is asked for.
@@ -32,6 +51,8 @@ enum Stage {
 #[derive(Default)]
 pub struct Element {
     stage: Stage,
+    /// The outline point to place, as its name, or `None` for the block's base point.
+    alignment: Option<&'static str>,
     /// How many elements this run has made.
     added: usize,
 }
@@ -47,6 +68,38 @@ fn elements_layer(doc: &mut Document) -> u64 {
 /// The angle, in radians about the vertical axis, from `base` towards `turn`.
 fn turn_angle(base: Point, turn: Point) -> f64 {
     (turn[1] - base[1]).atan2(turn[0] - base[0])
+}
+
+/// The alignment a typed name stands for, if it is one of the nine.
+fn alignment_named(word: &str) -> Option<&'static str> {
+    ALIGNMENTS
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(word.trim()))
+        .map(|(name, _)| *name)
+}
+
+/// The point of the outline of `ids` seen from above that `alignment` names, with its height at
+/// the bottom of the objects. `None` if none of them has bounds.
+fn aligned_point(doc: &Document, ids: &[u64], alignment: &str) -> Option<Point> {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+        if let Some((a, b)) = object.shape.bounds() {
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(a[axis]);
+                hi[axis] = hi[axis].max(b[axis]);
+            }
+        }
+    }
+    if lo[0] > hi[0] {
+        return None;
+    }
+    let (_, [fx, fy]) = ALIGNMENTS.iter().find(|(name, _)| *name == alignment)?;
+    Some([
+        lo[0] + (hi[0] - lo[0]) * fx,
+        lo[1] + (hi[1] - lo[1]) * fy,
+        lo[2],
+    ])
 }
 
 /// Makes an element from `ids`: their block, with its base point at `base`, one instance in
@@ -71,7 +124,26 @@ impl Command for Element {
         let stage = self.stage.clone();
         match (stage, answer) {
             (stage, None) => self.ask(stage),
+            (Stage::Objects, Some(Answer::Option(ALIGNMENT))) => {
+                self.stage = Stage::Alignment;
+                self.ask(self.stage.clone())
+            }
+            (Stage::Alignment, Some(Answer::Path(word))) => {
+                self.alignment = if word.trim().eq_ignore_ascii_case("Base") {
+                    None
+                } else {
+                    alignment_named(&word)
+                };
+                self.stage = Stage::Objects;
+                self.ask(self.stage.clone())
+            }
             (Stage::Objects, Some(Answer::Objects(ids))) if !ids.is_empty() => {
+                if let Some(name) = self.alignment {
+                    if let Some(base) = aligned_point(doc, &ids, name) {
+                        self.stage = Stage::Turn(ids, base);
+                        return self.ask(self.stage.clone());
+                    }
+                }
                 self.stage = Stage::Base(ids);
                 self.ask(self.stage.clone())
             }
@@ -98,8 +170,14 @@ impl Element {
         let request = match stage {
             Stage::Objects => Request {
                 allow_empty: self.added > 0,
+                options: vec![ALIGNMENT],
+                option_labels: vec![format!(
+                    "{ALIGNMENT}={}",
+                    self.alignment.unwrap_or("Base")
+                )],
                 ..Request::new("prompt.element.objects", Kind::Objects)
             },
+            Stage::Alignment => Request::new("prompt.element.alignment", Kind::Path),
             Stage::Base(_) => Request::new("prompt.element.base", Kind::Point),
             Stage::Turn(_, base) => Request {
                 from: Some(base),
@@ -140,7 +218,10 @@ mod tests {
             .iter()
             .find(|o| matches!(o.shape, Shape::Instance(_)))
             .expect("one instance");
-        assert_eq!(instance.user_text.get(KIND_KEY).map(String::as_str), Some("element"));
+        assert_eq!(
+            instance.user_text.get(KIND_KEY).map(String::as_str),
+            Some("element")
+        );
         assert_eq!(state.layer_named(ELEMENTS), Some(instance.layer));
     }
 
@@ -156,5 +237,25 @@ mod tests {
     fn no_objects_make_no_element() {
         let mut doc = Document::default();
         assert!(!make(&mut doc, &[], [0.0; 3], [1.0, 0.0, 0.0]));
+    }
+
+    /// The nine names are found whatever their case, and anything else is not one.
+    #[test]
+    fn alignment_names_are_the_nine_points() {
+        assert_eq!(alignment_named("topcentre"), Some("TopCentre"));
+        assert_eq!(alignment_named(" Centre "), Some("Centre"));
+        assert_eq!(alignment_named("Middle"), None);
+        assert_eq!(ALIGNMENTS.len(), 9);
+    }
+
+    /// The centre of a 4 × 2 box, and its top right corner, from its outline seen from above.
+    #[test]
+    fn an_alignment_picks_a_point_of_the_outline_box() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([4.0, 2.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
+        assert_eq!(aligned_point(&doc, &[a, b], "Centre"), Some([2.0, 1.0, 0.0]));
+        assert_eq!(aligned_point(&doc, &[a, b], "TopRight"), Some([4.0, 2.0, 0.0]));
+        assert_eq!(aligned_point(&doc, &[], "Centre"), None);
     }
 }
