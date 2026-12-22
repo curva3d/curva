@@ -18,16 +18,34 @@ impl Curva {
         let drawings: Vec<_> = job
             .layouts
             .iter()
-            .filter_map(|id| curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour))
+            .filter_map(|id| {
+                curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)
+                    .map(|drawing| (*id, drawing))
+            })
             .collect();
         let mut unhatched: Vec<String> = drawings
             .iter()
-            .flat_map(|drawing| drawing.unhatched.iter().cloned())
+            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
             .collect();
         unhatched.sort();
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
-        let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
+        // Each layout's title, in the same order as its page, names its own file when printed so.
+        let titles: Vec<String> = drawings
+            .iter()
+            .map(
+                |(id, _)| match self.doc.layouts().iter().position(|l| l.id == *id) {
+                    Some(index) => {
+                        crate::sheets::layout_title(&self.text, &self.doc.layouts()[index], index)
+                    }
+                    None => String::new(),
+                },
+            )
+            .collect();
+        let pages: Vec<_> = drawings
+            .into_iter()
+            .map(|(_, drawing)| drawing.page)
+            .collect();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
         let failed = |error: String| Message::with("error.print_failed", vec![error]);
@@ -38,6 +56,13 @@ impl Curva {
             },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                None => failed("no printing format".to_owned()),
+            },
+            PrintTo::PdfEach(base) => match printer {
+                Some(write) => match each_pdf(write, pages, &titles, base) {
+                    Ok(count) => Message::with("done.print_each", vec![count.to_string()]),
+                    Err(error) => failed(error),
+                },
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::Printer => match printer {
@@ -58,6 +83,33 @@ impl Curva {
         let line = self.text.render(&report);
         self.processor.note(line);
     }
+}
+
+/// Writes each page to a PDF of its own, named after `base` and the layout's title, in the
+/// layouts' order. Stops at the first file that fails, and says how many were written.
+fn each_pdf(
+    write: curva_document::formats::PageWriter,
+    pages: Vec<curva_document::drawing::Page>,
+    titles: &[String],
+    base: &str,
+) -> Result<usize, String> {
+    let mut count = 0;
+    for (page, title) in pages.into_iter().zip(titles) {
+        let name = each_file_name(base, title);
+        write(&[page], std::path::Path::new(&name), &name)?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// The name of one layout's PDF: the base, then its title, with the characters a file name cannot
+/// hold turned into dashes.
+fn each_file_name(base: &str, title: &str) -> String {
+    let title: String = title
+        .chars()
+        .map(|c| if "/\\:*?\"<>|".contains(c) { '-' } else { c })
+        .collect();
+    format!("{base} {title}.pdf")
 }
 
 /// What a format reports, for the command line.
@@ -99,4 +151,19 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command
     };
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::each_file_name;
+
+    #[test]
+    fn each_pdf_is_named_after_its_base_and_its_layouts_title() {
+        assert_eq!(
+            each_file_name("drawings/set", "A-101"),
+            "drawings/set A-101.pdf"
+        );
+        // The characters a file name cannot hold are dashes.
+        assert_eq!(each_file_name("set", "A-1/2: plan"), "set A-1-2- plan.pdf");
+    }
 }

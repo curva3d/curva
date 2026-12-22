@@ -19,6 +19,8 @@ pub(crate) struct PrintPanel {
     black: bool,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
+    /// Whether a PDF comes out for each ticked layout, rather than one PDF for all of them.
+    each: bool,
     /// Which ticked layout the preview shows.
     page: usize,
     /// The save dialog open for the PDF, and the job waiting for its answer.
@@ -67,6 +69,15 @@ fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'stati
             [say("ui.print.pdf"), say("ui.print.printer")],
         );
     });
+    if !panel.printer {
+        ui.horizontal(|ui| {
+            ui_kit::either(
+                ui,
+                &mut panel.each,
+                [say("ui.print.one_pdf"), say("ui.print.pdf_each")],
+            );
+        });
+    }
 }
 
 /// The preview, one ticked layout at a time, with buttons to step through them; drawn in the
@@ -160,6 +171,8 @@ impl Curva {
             black: panel.black,
             to: if panel.printer {
                 PrintTo::Printer
+            } else if panel.each {
+                PrintTo::PdfEach(String::new())
             } else {
                 PrintTo::Pdf(String::new())
             },
@@ -231,7 +244,13 @@ impl Curva {
             if !path.to_ascii_lowercase().ends_with(".pdf") {
                 path.push_str(".pdf");
             }
-            job.to = PrintTo::Pdf(path);
+            // One PDF for each layout is named after the chosen path, without its ".pdf".
+            job.to = match job.to {
+                PrintTo::PdfEach(_) => {
+                    PrintTo::PdfEach(path[..path.len() - ".pdf".len()].to_owned())
+                }
+                _ => PrintTo::Pdf(path),
+            };
             self.print(&job);
         }
     }

@@ -149,6 +149,9 @@ pub const PAT_FILES: FileFormat = ("files.pat", &["pat"]);
 pub enum PrintTo {
     /// A PDF file at this location, every page in it.
     Pdf(String),
+    /// A PDF file for each layout: named after this location, then the layout's title, in the
+    /// layouts' order.
+    PdfEach(String),
     /// SVG files at this location: one for one page; for more, one each, named after their
     /// layouts beside it.
     Svg(String),
