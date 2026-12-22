@@ -844,6 +844,36 @@ mod tests {
         }
     }
 
+    /// Every option a command declares is offered at its first step, so it can be set while
+    /// drawing. A pair in `NOT_OFFERED` is an option that is set another way by design. All the
+    /// misses are reported at once.
+    #[test]
+    fn every_option_a_command_declares_is_offered_at_its_first_step() {
+        const NOT_OFFERED: &[(&str, &str)] = &[];
+        let fresh = || {
+            let mut doc = curva_document::Document::default();
+            let id = doc.add(curva_kernel::Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            doc
+        };
+        let mut missed = Vec::new();
+        for def in COMMANDS.iter().filter(|def| def.recipe) {
+            let mut probe = crate::Processor::default();
+            probe.submit(&mut fresh(), def.name);
+            let offered: Vec<&str> = probe.options().iter().map(|(name, _)| *name).collect();
+            for option in def.options {
+                let exempt = NOT_OFFERED.contains(&(def.name, option.name));
+                if !exempt && !offered.contains(&option.name) {
+                    missed.push(format!("{} {}", def.name, option.name));
+                }
+            }
+        }
+        assert!(
+            missed.is_empty(),
+            "declared but not offered at the first step: {missed:?}"
+        );
+    }
+
     /// The commands that move, copy or reshape objects already in the model, with the steps that
     /// reach the first step at which the objects move with the pointer (or with a typed value, where
     /// the step takes one: Rotate3D's angle).

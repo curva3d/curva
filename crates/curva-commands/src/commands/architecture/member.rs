@@ -229,8 +229,10 @@ impl Recipe for Column {
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
+            LOAD_BEARING,
             STYLE,
             SIZE,
+            "Undo",
         ];
         vec![StepDef::point("prompt.column.start").offering(&offered)]
     }
@@ -311,8 +313,10 @@ impl Recipe for Beam {
             JUSTIFICATION,
             ROLL,
             ELEVATION,
+            LOAD_BEARING,
             STYLE,
             SIZE,
+            "Undo",
         ];
         let points = clicks(cx);
         match points.as_slice() {
