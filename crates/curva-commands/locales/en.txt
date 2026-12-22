@@ -2006,3 +2006,6 @@ ui.style.above_below = Above and below
 ui.style.above = Above the cut
 ui.style.above_colour = Above colour
 ui.style.below = Below the cut
+ui.roof.edge = Edge
+ui.roof.set_edge = Set this edge
+ui.roof.gable = Gable

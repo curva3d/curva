@@ -107,6 +107,7 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        self.roof_edge_row(ui, id, opo);
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -130,6 +131,78 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+    }
+
+    /// A roof's edge: its number along the outline, and a slope for it, or Gable (90°). The rule
+    /// keeps a gable's ends, so only the picked edge changes; a failure is shown under the row.
+    fn roof_edge_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let Some(count) = opo
+            .inputs
+            .get(curva_document::opo::BOUNDARY)
+            .map(|b| b.len() as u64)
+        else {
+            return;
+        };
+        let edge_key = egui::Id::new(("roof-edge", id));
+        let slope_key = egui::Id::new(("roof-edge-slope", id));
+        let error_key = egui::Id::new(("roof-edge-error", id));
+        let mut edge = ui
+            .data(|d| d.get_temp::<u64>(edge_key))
+            .unwrap_or(1)
+            .clamp(1, count.max(1));
+        let mut angle = ui
+            .data(|d| d.get_temp::<f64>(slope_key))
+            .unwrap_or(curva_architecture::roofs::DEFAULT_SLOPE);
+        let mut apply = None;
+        let set = self.text.render(&Message::new("ui.roof.set_edge"));
+        let gable = self.text.render(&Message::new("ui.roof.gable"));
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.roof.edge")));
+            ui.add(egui::DragValue::new(&mut edge).range(1..=count.max(1)));
+            ui.add(
+                egui::DragValue::new(&mut angle)
+                    .range(curva_architecture::roofs::MIN_SLOPE..=90.0)
+                    .suffix("°"),
+            );
+            if ui.button(set).clicked() {
+                apply = Some(angle);
+            }
+            if ui.button(gable).clicked() {
+                apply = Some(90.0);
+            }
+        });
+        ui.data_mut(|d| {
+            d.insert_temp(edge_key, edge);
+            d.insert_temp(slope_key, angle);
+        });
+        if let Some(angle) = apply {
+            let error = self.apply_roof_edge(id, edge, angle).unwrap_or_default();
+            ui.data_mut(|d| d.insert_temp(error_key, error));
+        }
+        if let Some(message) = ui
+            .data(|d| d.get_temp::<String>(error_key))
+            .filter(|m| !m.is_empty())
+        {
+            ui.label(message);
+        }
+    }
+
+    /// Gives the roof's edge its own slope through the one rule the command also uses. Returns the
+    /// reason when the rule refuses, and nothing changes then.
+    fn apply_roof_edge(&mut self, id: u64, edge: u64, angle: f64) -> Option<String> {
+        let opo = self.doc.opo_object(id)?.clone();
+        let boundary = opo.inputs.get(curva_document::opo::BOUNDARY)?.clone();
+        let mut values = opo.values.clone();
+        match curva_architecture::roofs::edge_slope(&mut values, &boundary, edge, angle) {
+            Ok(()) => {
+                self.doc.edit_opo(id, |o| o.values = values);
+                None
+            }
+            Err(message) => Some(message.to_owned()),
         }
     }
 
