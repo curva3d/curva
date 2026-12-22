@@ -199,10 +199,11 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<curva_document::opo::Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let grid = BeamGrid::of(doc);
     for &id in ids {
         let made = doc
             .opo_object(id)
-            .map(|object| rebuild(doc, id, object, unit));
+            .map(|object| rebuild(&grid, id, object, unit));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -213,7 +214,7 @@ pub(crate) fn rebuild_each(
 
 /// A column's or beam's copy, as the document keeps it.
 fn rebuild(
-    doc: &curva_document::Document,
+    grid: &BeamGrid,
     id: u64,
     object: &curva_document::opo::OpoObject,
     unit: f64,
@@ -230,7 +231,7 @@ fn rebuild(
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
     let ends = [path[0], path[1]];
     let values = if object.opo_type == BEAM_TYPE {
-        with_corner_cuts(doc, Some(id), &ends, &object.values)
+        with_cuts(grid, Some(id), &ends, &object.values)
     } else {
         object.values.clone()
     };
@@ -364,6 +365,9 @@ pub fn set_cut(values: &mut Map<String, Value>, end: usize, normal: [f64; 3]) {
 /// Ends closer than this, in millimetres, meet at one joint.
 const JOINT_MM: f64 = 10.0;
 
+/// The side of a cell of the grid of beams, in millimetres.
+const CELL_MM: f64 = 1000.0;
+
 /// A corner that turns by less than this, in degrees, is straight: its ends stay square.
 const CORNER_TURN: f64 = 20.0;
 
@@ -374,21 +378,72 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// The beams of `doc` with their paths, all but `skip`.
-fn beams_of(doc: &curva_document::Document, skip: Option<u64>) -> Vec<(u64, [Point; 2])> {
-    doc.state()
-        .objects
-        .iter()
-        .filter(|o| Some(o.id) != skip)
-        .filter_map(|o| {
-            let object = doc.opo_object(o.id)?;
-            if object.opo_type != BEAM_TYPE {
-                return None;
+/// The beams of a document with their paths, in a grid of cells. A beam is listed in every cell
+/// that its box, grown by the joint tolerance, covers. So the beams that could meet a point are
+/// the ones listed in the point's own cell, and a joint looks at those alone.
+pub struct BeamGrid {
+    tol: f64,
+    cell: f64,
+    beams: Vec<(u64, [Point; 2])>,
+    cells: std::collections::HashMap<[i64; 3], Vec<usize>>,
+}
+
+fn cell_of(p: Point, cell: f64) -> [i64; 3] {
+    p.map(|x| (x / cell).floor() as i64)
+}
+
+impl BeamGrid {
+    /// The beams of `doc`, all of them.
+    #[must_use]
+    pub fn of(doc: &curva_document::Document) -> Self {
+        let unit = doc.state().unit.millimetres();
+        let tol = JOINT_MM / unit;
+        let cell = CELL_MM / unit;
+        let beams: Vec<(u64, [Point; 2])> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let object = doc.opo_object(o.id)?;
+                if object.opo_type != BEAM_TYPE {
+                    return None;
+                }
+                let points = object.inputs.get(PATH)?;
+                (points.len() == 2).then(|| (o.id, [points[0], points[1]]))
+            })
+            .collect();
+        let mut cells: std::collections::HashMap<[i64; 3], Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, (_, [a, b])) in beams.iter().enumerate() {
+            let lo: Point = std::array::from_fn(|k| a[k].min(b[k]) - tol);
+            let hi: Point = std::array::from_fn(|k| a[k].max(b[k]) + tol);
+            let (lo, hi) = (cell_of(lo, cell), cell_of(hi, cell));
+            for x in lo[0]..=hi[0] {
+                for y in lo[1]..=hi[1] {
+                    for z in lo[2]..=hi[2] {
+                        cells.entry([x, y, z]).or_default().push(index);
+                    }
+                }
             }
-            let points = object.inputs.get(PATH)?;
-            (points.len() == 2).then(|| (o.id, [points[0], points[1]]))
-        })
-        .collect()
+        }
+        Self {
+            tol,
+            cell,
+            beams,
+            cells,
+        }
+    }
+
+    /// The beams that could meet `at`, all but `skip`.
+    fn near(&self, at: Point, skip: Option<u64>) -> Vec<(u64, [Point; 2])> {
+        self.cells
+            .get(&cell_of(at, self.cell))
+            .into_iter()
+            .flatten()
+            .map(|&index| self.beams[index])
+            .filter(|(id, _)| Some(*id) != skip)
+            .collect()
+    }
 }
 
 fn sub(a: Point, b: Point) -> Point {
@@ -434,27 +489,21 @@ fn runs_through(at: Point, q: &[Point; 2], tol: f64) -> bool {
     length(sub(at, foot)) <= tol && length(sub(at, q[0])) > tol && length(sub(at, q[1])) > tol
 }
 
-/// The mitre normal at each end of a beam with `path`, from the other beams of `doc` (all but
-/// `id`). An end gets one where exactly one other beam's end meets it at a corner that turns by
+/// The mitre normal at each end of a beam with `path`, from the beams of `grid` other than `skip`.
+/// An end gets one where exactly one other beam's end meets it at a corner that turns by
 /// `CORNER_TURN` or more, and no beam runs through the joint; a third end, or a beam through the
 /// joint, leaves the end square. Each normal points out of the beam.
-#[must_use]
-pub fn corner_cuts(
-    doc: &curva_document::Document,
-    id: Option<u64>,
-    path: &[Point; 2],
-) -> [Option<Point>; 2] {
-    let tol = JOINT_MM / doc.state().unit.millimetres();
-    let beams = beams_of(doc, id);
+fn cuts_in(grid: &BeamGrid, skip: Option<u64>, path: &[Point; 2]) -> [Option<Point>; 2] {
     let mut cuts: [Option<Point>; 2] = [None, None];
     for (end, &at) in path.iter().enumerate() {
-        if beams.iter().any(|(_, q)| runs_through(at, q, tol)) {
+        let near = grid.near(at, skip);
+        if near.iter().any(|(_, q)| runs_through(at, q, grid.tol)) {
             continue;
         }
         let mut meeting = Vec::new();
-        for (_, q) in &beams {
+        for (_, q) in &near {
             for (k, &point) in q.iter().enumerate() {
-                if length(sub(point, at)) <= tol {
+                if length(sub(point, at)) <= grid.tol {
                     meeting.push((k, *q));
                 }
             }
@@ -470,17 +519,28 @@ pub fn corner_cuts(
     cuts
 }
 
-/// The values a beam with `path` is built with: its own values, and the mitre at each end that has
-/// one and no cut of its own. A cut set on the beam stays as it is.
+/// The mitre normal at each end of a beam with `path`, from the other beams of `doc` (all but
+/// `id`). See [`cuts_in`].
 #[must_use]
-pub fn with_corner_cuts(
+pub fn corner_cuts(
     doc: &curva_document::Document,
+    id: Option<u64>,
+    path: &[Point; 2],
+) -> [Option<Point>; 2] {
+    cuts_in(&BeamGrid::of(doc), id, path)
+}
+
+/// The values a beam is built with, given the grid of beams: its own values, and the mitre at each
+/// end that has one and no cut of its own. A cut set on the beam stays as it is.
+#[must_use]
+pub fn with_cuts(
+    grid: &BeamGrid,
     id: Option<u64>,
     path: &[Point; 2],
     values: &Map<String, Value>,
 ) -> Map<String, Value> {
     let mut values = values.clone();
-    for (end, normal) in corner_cuts(doc, id, path).into_iter().enumerate() {
+    for (end, normal) in cuts_in(grid, id, path).into_iter().enumerate() {
         let name = if end == 0 { "start_cut" } else { "end_cut" };
         if let (Some(normal), false) = (normal, values.contains_key(name)) {
             set_cut(&mut values, end, normal);
@@ -489,16 +549,28 @@ pub fn with_corner_cuts(
     values
 }
 
+/// The values a beam with `path` is built with, from the beams of `doc`. See [`with_cuts`].
+#[must_use]
+pub fn with_corner_cuts(
+    doc: &curva_document::Document,
+    id: Option<u64>,
+    path: &[Point; 2],
+    values: &Map<String, Value>,
+) -> Map<String, Value> {
+    with_cuts(&BeamGrid::of(doc), id, path, values)
+}
+
 /// The beams whose corner cuts differ from the ones they were last built with, or that are new:
 /// the ones to build again. The cuts found are recorded, so a later call reports only changes.
 pub(crate) fn corner_changes(doc: &curva_document::Document) -> Vec<u64> {
-    let beams = beams_of(doc, None);
+    let grid = BeamGrid::of(doc);
+    let ids: std::collections::HashSet<u64> = grid.beams.iter().map(|(id, _)| *id).collect();
     CORNERS_BUILT.with(|built| {
         let mut built = built.borrow_mut();
-        built.retain(|id, _| beams.iter().any(|(b, _)| b == id));
+        built.retain(|id, _| ids.contains(id));
         let mut changed = Vec::new();
-        for (id, path) in &beams {
-            let cuts = corner_cuts(doc, Some(*id), path);
+        for (id, path) in &grid.beams {
+            let cuts = cuts_in(&grid, Some(*id), path);
             if built.get(id) != Some(&cuts) {
                 built.insert(*id, cuts);
                 changed.push(*id);
@@ -526,6 +598,12 @@ mod cut_tests {
         corner_cuts(doc, Some(id), &[path[0], path[1]])
     }
 
+    fn move_to(doc: &mut Document, id: u64, a: Point, b: Point) {
+        doc.edit_opo(id, |o| {
+            o.inputs.insert(PATH.into(), vec![a, b]);
+        });
+    }
+
     #[test]
     fn a_plane_cut_at_an_end_is_written_with_its_normal() {
         let mut values = Map::new();
@@ -537,34 +615,56 @@ mod cut_tests {
     }
 
     #[test]
-    fn moving_a_partner_away_and_back_releases_and_restores_the_mitre() {
+    fn a_right_angle_mitres_both_beams_and_a_lone_beam_stays_square() {
         let mut doc = Document::default();
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
+        let lone = beam(&mut doc, [12000.0, 0.0, 0.0], [18000.0, 0.0, 0.0]);
         assert!(cuts(&doc, a)[1].is_some());
         assert!(cuts(&doc, b)[0].is_some());
-        doc.edit_opo(b, |o| {
-            o.inputs.insert(
-                PATH.into(),
-                vec![[9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]],
-            );
-        });
+        assert_eq!(cuts(&doc, lone), [None, None]);
+    }
+
+    #[test]
+    fn moving_a_partner_away_releases_the_mitre_and_undo_restores_it() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
+        move_to(&mut doc, b, [9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]);
         assert_eq!(cuts(&doc, a), [None, None]);
-        doc.edit_opo(b, |o| {
-            o.inputs
-                .insert(PATH.into(), vec![[6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]]);
-        });
+        assert!(doc.undo());
         assert!(cuts(&doc, a)[1].is_some());
         assert!(cuts(&doc, b)[0].is_some());
     }
 
     #[test]
-    fn deleting_a_partner_leaves_the_other_end_square() {
+    fn moving_a_partner_back_restores_the_mitre() {
         let mut doc = Document::default();
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
+        move_to(&mut doc, b, [9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]);
+        move_to(&mut doc, b, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
         assert!(cuts(&doc, a)[1].is_some());
+        assert!(cuts(&doc, b)[0].is_some());
+    }
+
+    #[test]
+    fn deleting_a_partner_leaves_the_other_end_square_and_undo_restores_it() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
         doc.remove(&[b]);
+        assert_eq!(cuts(&doc, a), [None, None]);
+        assert!(doc.undo());
+        assert!(cuts(&doc, a)[1].is_some());
+    }
+
+    #[test]
+    fn a_beam_through_a_joint_leaves_the_ends_meeting_it_square() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
+        beam(&mut doc, [3000.0, -3000.0, 0.0], [3000.0, 3000.0, 0.0]);
         assert_eq!(cuts(&doc, a), [None, None]);
     }
 
@@ -577,12 +677,7 @@ mod cut_tests {
         first.sort_unstable();
         assert_eq!(first, vec![a, b]);
         assert!(corner_changes(&doc).is_empty());
-        doc.edit_opo(b, |o| {
-            o.inputs.insert(
-                PATH.into(),
-                vec![[9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]],
-            );
-        });
+        move_to(&mut doc, b, [9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]);
         let mut moved = corner_changes(&doc);
         moved.sort_unstable();
         assert_eq!(moved, vec![a, b]);
