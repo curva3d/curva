@@ -559,6 +559,56 @@ mod tests {
         );
     }
 
+    /// The page the keeper gives is the page a build from scratch gives, line for line and face for
+    /// face, so a move, a delete and an undo leave no stale piece behind (live-plans spec §5).
+    fn same_as_from_scratch(state: &State, identity: u64, keeper: &mut Option<PlanKeeper>) {
+        let style = ViewStyle::default();
+        let built = Built::build(
+            state.clone(),
+            identity,
+            Vec::new(),
+            500.0,
+            style.clone(),
+            keeper.take(),
+        );
+        let scratch = Built::build(state.clone(), identity, Vec::new(), 500.0, style, None);
+        assert!(
+            built.lines == scratch.lines,
+            "the lines differ from a page built from scratch"
+        );
+        assert!(
+            built.faces == scratch.faces,
+            "the faces differ from a page built from scratch"
+        );
+        *keeper = built.keeper;
+    }
+
+    #[test]
+    fn a_page_as_it_changes_equals_one_built_from_scratch() {
+        let mut doc = sample();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        doc.add(curva_kernel::Curve::line([0.0, 5.0, 0.0], [1000.0, 5.0, 0.0]).unwrap());
+        let identity = doc.identity();
+        let mut keeper = None;
+        same_as_from_scratch(doc.state(), identity, &mut keeper);
+        // A move: the first line is shorter and shifted.
+        let mut moved = doc.state().clone();
+        let first = moved.objects[0].id;
+        Arc::make_mut(&mut moved.objects[0]).shape = curva_document::Shape::Curve(
+            curva_kernel::Curve::line([2.0, 0.0, 0.0], [600.0, 3.0, 0.0]).unwrap(),
+        );
+        same_as_from_scratch(&moved, identity, &mut keeper);
+        // A delete of the second line.
+        let second = doc.state().objects[1].id;
+        doc.remove(&[second]);
+        same_as_from_scratch(doc.state(), identity, &mut keeper);
+        // An undo brings the second line back, as the state it was.
+        assert!(doc.undo(), "the delete can be undone");
+        same_as_from_scratch(doc.state(), identity, &mut keeper);
+        assert!(doc.state().objects.iter().any(|object| object.id == second));
+        assert_ne!(first, second);
+    }
+
     #[test]
     fn the_cut_lines_take_the_views_width_and_colour() {
         let mut style = ViewStyle::default();
