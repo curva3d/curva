@@ -236,6 +236,8 @@ pub(crate) struct Picking {
     /// How the view draws, which says whether a crossing box also takes objects by the faces
     /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
     pub(crate) style: curva_viewport::Style,
+    /// The viewport the pick is made in, which says which plan page it picks on.
+    pub(crate) pane: usize,
 }
 
 impl Picking {
@@ -502,6 +504,7 @@ impl Curva {
             remove: keys.command,
             parts: self.picks_parts(keys),
             style: self.pane_style(pane),
+            pane,
         };
         // Checked once, so the click that ends a command does not also change the selection.
         if self.takes_position() {
@@ -645,7 +648,11 @@ impl Curva {
             self.doc.select_faces(&[]);
             self.doc.select_mesh_parts(&[]);
         }
-        let hits = if boxed {
+        // A viewport that shows its plan picks on the page; the page's answer goes through the same
+        // filters, groups and selection as the 3D view's.
+        let hits = if let Some(page) = self.page_picks(p, from, to, boxed) {
+            page
+        } else if boxed {
             self.outlines
                 .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
