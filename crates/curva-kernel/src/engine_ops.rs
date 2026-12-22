@@ -112,6 +112,18 @@ fn from_sweep(
         .collect()
 }
 
+/// Whether two pieces' samples are the same curve, in either direction, within the sewing
+/// tolerance: the copies of one shared boundary that two faces each give.
+fn same_samples(a: &[Point], b: &[Point]) -> bool {
+    if a.is_empty() || a.len() != b.len() {
+        return false;
+    }
+    let near = |p: Point, q: Point| (0..3).all(|i| (p[i] - q[i]).abs() <= crate::SEW_TOLERANCE);
+    let forward = a.iter().zip(b).all(|(p, q)| near(*p, *q));
+    let backward = a.iter().zip(b.iter().rev()).all(|(p, q)| near(*p, *q));
+    forward || backward
+}
+
 fn sweep_records(curves: &[Curve]) -> Result<Vec<solidcore_ops::sweep::Curve>, KernelError> {
     let mut out = Vec::new();
     for curve in curves {
@@ -275,7 +287,9 @@ impl Body {
             return Ok(Vec::new());
         }
         let (body, order) = self.engine_with_order()?;
-        let mut pieces = Vec::new();
+        let mut pieces: Vec<Curve> = Vec::new();
+        // The samples of each piece kept so far, to find the copies below.
+        let mut samples: Vec<Vec<Point>> = Vec::new();
         for face in 0..order.faces.len() {
             match solidcore_ops::sweep::face_section(
                 &body,
@@ -285,7 +299,26 @@ impl Body {
                 normal,
                 crate::SEW_TOLERANCE,
             ) {
-                Ok(found) => pieces.extend(from_sweep(found)?),
+                Ok(found) => {
+                    for piece in from_sweep(found)? {
+                        // solidcore returns a boundary shared by two faces once for each of them
+                        // (`shared_for_each_face`); keep one copy, or the copies join into a
+                        // second loop of their own.
+                        let Ok(sampled) = piece.sample() else {
+                            pieces.push(piece);
+                            samples.push(Vec::new());
+                            continue;
+                        };
+                        if samples
+                            .iter()
+                            .any(|kept| same_samples(kept, &sampled))
+                        {
+                            continue;
+                        }
+                        pieces.push(piece);
+                        samples.push(sampled);
+                    }
+                }
                 Err(solidcore_ops::Error::Empty) => {}
                 Err(e) => return Err(failed("sectioning", e)),
             }
