@@ -42,3 +42,15 @@ a plain solid made with Curva's own boolean, the same way `RoofExplode` leaves a
 
 Each command: a roof and a box, one undo brings both back, and the roof is gone with one result after
 the command.
+
+## Plan once object memory lands
+
+The coordinator's direction: keep these two on `check/roof-edit` and do not open a pull request for them
+yet. The plain-solid result is a stop-gap that loses what the roof was made from. "Build object memory
+into Curva" is building one general record of an object's maker, options and inputs. Once that is in:
+
+- A cut roof keeps its roof and its cutter as inputs, with the cut as its recipe, so it stays a roof and
+  remains editable: change the roof, or the cutter, and the cut follows.
+- `RoofAdd` does the same with the added solids as inputs.
+- Until then, `RoofSubtract` and `RoofAdd` stay on the branch unmerged. `RoofChangeSlopeAngle`, 3Point
+  mode and `RoofExplode` do not depend on this and can go ahead by themselves.
