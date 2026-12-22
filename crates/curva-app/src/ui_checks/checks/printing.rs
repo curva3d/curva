@@ -508,3 +508,73 @@ fn print_plans_to_pdf(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resu
         .to_vec();
     pdf_of(c, run, "print-plans.pdf", layouts)
 }
+
+/// The plan of the sample house, drawn on the screen from its page and saved beside the PDF page of
+/// the same cut (live-plans spec §2). The setting is on only for this check.
+pub(super) fn plan_view_check() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Command("wall"),
+        Step::Command("0,0"),
+        Step::Command("5000,0"),
+        Step::Command(""),
+        Step::Command("wall"),
+        Step::Command("5000,0"),
+        Step::Command("5000,3000"),
+        Step::Command(""),
+        Step::Wait(6),
+        Step::Do("show the pane's plan from its page", show_plan_page),
+        Step::Settle,
+        Step::Check(
+            "Pv1 the plan's page is drawn on the screen",
+            plan_page_on_screen,
+        ),
+        Step::Do("save the screen's picture of the plan", save_screen_plan),
+        Step::Settle,
+        Step::Do("add plan sheets at 1:50 and 1:100", add_plan_sheets),
+        Step::Check(
+            "Pv2 the PDF page of the same plan writes a PNG",
+            pdf_plan_png,
+        ),
+    ]
+}
+
+fn show_plan_page(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.plan_pages = true;
+    let pane = c.active;
+    let plane = c.panes[pane].plane;
+    c.panes[pane].view = curva_viewport::StandardView::Top;
+    c.panes[pane].camera.plan(&plane);
+    verdict(
+        c.plan_page_drawing(pane).is_some(),
+        format!("pane {pane} is a top view with its plan page"),
+    )
+}
+
+fn plan_page_on_screen(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let lines = c
+        .plan_page_drawing(c.active)
+        .map_or(0, |(lines, _)| lines.len());
+    verdict(
+        lines > 0,
+        format!("{lines} line vertices drawn from the page"),
+    )
+}
+
+fn save_screen_plan(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let _ = c;
+    run.snapshot(ui.ctx(), "plan-view-screen.png");
+    verdict(true, "plan-view-screen.png requested".to_string())
+}
+
+fn pdf_plan_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let drawing = plan_drawing(c, run, 0)?;
+    let bytes = curva_viewport::print::page_png(&drawing.page, 300.0)?;
+    std::fs::write(run.folder.join("plan-view-pdf.png"), &bytes).map_err(debug_text)?;
+    verdict(true, format!("plan-view-pdf.png, {} bytes", bytes.len()))
+}

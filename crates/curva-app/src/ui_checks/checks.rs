@@ -68,6 +68,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "panels" => panels(),
         "print" => print_check(),
         "plan-print" => plan_print_check(),
+        "plan-view" => plan_view_check(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
@@ -81,7 +82,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-print, plan-view and gumball"
             ));
         }
     })
