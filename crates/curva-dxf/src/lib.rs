@@ -17,6 +17,7 @@ mod layouts;
 mod lost;
 mod meshes;
 mod ocs;
+pub mod sheet;
 mod units;
 
 pub(crate) use export::*;
