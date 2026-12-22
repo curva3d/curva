@@ -4,6 +4,7 @@
 //! redone with the document, and nothing new is stored in the file.
 
 use crate::annotation::{Annotation, Text, TextAlign};
+use crate::measures;
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::collections::BTreeMap;
@@ -70,20 +71,11 @@ fn union(boxes: impl Iterator<Item = (Point, Point)>) -> Option<(Point, Point)> 
     })
 }
 
-/// A value of an OPO object as the words a tag shows. OPO's lengths and areas are in metres, so a
-/// number shows to two decimals with its trailing zeros dropped (0.30 is 0.3, 3.00 is 3), the same
-/// as the metres a schedule shows.
+/// A value of an OPO object that is not a number, as the words a tag shows.
 fn value_words(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Null => String::new(),
-        serde_json::Value::Number(number) => match number.as_f64() {
-            Some(x) => format!("{x:.2}")
-                .trim_end_matches('0')
-                .trim_end_matches('.')
-                .to_owned(),
-            None => number.to_string(),
-        },
         other => other.to_string(),
     }
 }
@@ -102,9 +94,17 @@ impl Document {
         }
     }
 
-    /// The words a tag of `field` shows of object `source`: `No object` once there is none.
+    /// The words a tag of `field` shows of object `source`, a measure with its unit after it:
+    /// `No object` once there is none.
     #[must_use]
     pub fn tag_words(&self, source: u64, field: &TagField) -> String {
+        self.field_words(source, field, true)
+    }
+
+    /// The words of `field` of object `source`; with `with_unit`, a measure carries its unit. A
+    /// schedule's cells leave the unit out, since its heading carries it.
+    #[must_use]
+    pub(crate) fn field_words(&self, source: u64, field: &TagField, with_unit: bool) -> String {
         let Some(object) = self.state.objects.iter().find(|o| o.id == source) else {
             return NO_OBJECT.to_owned();
         };
@@ -115,9 +115,30 @@ impl Document {
                 .as_ref()
                 .map(|style| style.name.clone())
                 .unwrap_or_default(),
-            (Shape::Opo(opo), TagField::Parameter(name)) => {
-                opo.values.get(name).map(value_words).unwrap_or_default()
-            }
+            (Shape::Opo(opo), TagField::Parameter(name)) => match opo.values.get(name) {
+                Some(value) => match value.as_f64() {
+                    Some(x) => {
+                        let words = measures::number_words(
+                            x,
+                            name,
+                            self.state.unit,
+                            self.state.length_display,
+                        );
+                        let unit = if with_unit {
+                            measures::suffix(name, self.state.unit)
+                        } else {
+                            String::new()
+                        };
+                        if unit.is_empty() {
+                            words
+                        } else {
+                            format!("{words} {unit}")
+                        }
+                    }
+                    None => value_words(value),
+                },
+                None => String::new(),
+            },
             (Shape::Curve(_), TagField::Type) => "Curve".to_owned(),
             (_, TagField::Type) => "Object".to_owned(),
             _ => String::new(),
@@ -245,22 +266,11 @@ mod tests {
         opo.values.insert("width".into(), serde_json::json!(0.3));
         let wall = doc.add_opo(opo);
         let id = tag(&mut doc, wall, &TagField::Parameter("width".into()));
-        assert_eq!(text_of(&doc, id).content, "0.3");
+        assert_eq!(text_of(&doc, id).content, "300 mm");
         doc.edit_opo(wall, |o| {
             o.values.insert("width".into(), serde_json::json!(0.4));
         });
         doc.refresh_history();
-        assert_eq!(text_of(&doc, id).content, "0.4");
-    }
-
-    /// Numbers show to two decimals without trailing zeros: whole numbers lose the point, and a
-    /// value of nothing shows as 0.
-    #[test]
-    fn a_number_shows_to_two_decimals_without_trailing_zeros() {
-        assert_eq!(value_words(&serde_json::json!(3.0)), "3");
-        assert_eq!(value_words(&serde_json::json!(0.3)), "0.3");
-        assert_eq!(value_words(&serde_json::json!(69.28202)), "69.28");
-        assert_eq!(value_words(&serde_json::json!(0.0)), "0");
-        assert_eq!(value_words(&serde_json::json!(100)), "100");
+        assert_eq!(text_of(&doc, id).content, "400 mm");
     }
 }

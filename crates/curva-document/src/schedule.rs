@@ -5,6 +5,7 @@
 //! a value, an object or the title moves.
 
 use crate::annotation::{Annotation, Text, TextAlign};
+use crate::measures;
 use crate::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, perimeter};
 use crate::tags::TagField;
 use crate::{Document, Shape};
@@ -93,7 +94,11 @@ impl Spec {
 #[must_use]
 pub fn schedule_rows(doc: &Document, spec: &Spec) -> Vec<Vec<String>> {
     let ids = schedule_objects(doc, spec);
-    let mut header = spec.fields.clone();
+    let mut header: Vec<String> = spec
+        .fields
+        .iter()
+        .map(|field| heading_of(doc, &spec.kind, field))
+        .collect();
     let mut groups: Vec<(Vec<String>, usize)> = Vec::new();
     for &id in &ids {
         let values: Vec<String> = spec
@@ -128,7 +133,7 @@ pub fn schedule_rows(doc: &Document, spec: &Spec) -> Vec<Vec<String>> {
         .iter()
         .map(|field| {
             if SUMMED.contains(&field.to_ascii_lowercase().as_str()) {
-                format!("{:.2}", sum(doc, &ids, &spec.kind, field))
+                total_of(doc, &ids, &spec.kind, field)
             } else {
                 String::new()
             }
@@ -231,7 +236,7 @@ fn level_of(doc: &Document, id: u64) -> String {
         .iter()
         .find(|o| o.id == id)
         .and_then(|o| o.user_text.get(LEVEL_KEY).cloned());
-    own.unwrap_or_else(|| doc.tag_words(id, &TagField::Parameter("level".to_owned())))
+    own.unwrap_or_else(|| doc.field_words(id, &TagField::Parameter("level".to_owned()), false))
 }
 
 /// What one column shows of one object: a space's own values, else the value a tag shows.
@@ -244,7 +249,7 @@ fn value(doc: &Document, id: u64, kind: &str, field: &str) -> String {
         "style" => TagField::Style,
         _ => TagField::Parameter(field.to_owned()),
     };
-    doc.tag_words(id, &tag)
+    doc.field_words(id, &tag, false)
 }
 
 /// What one column shows of a space: its name, level, height, or its area or perimeter in metres.
@@ -272,6 +277,41 @@ fn space_value(doc: &Document, id: u64, field: &str) -> String {
             }
         }
         _ => String::new(),
+    }
+}
+
+/// A schedule's heading for `field`: its unit goes in brackets. A space's measures are in metres
+/// whatever the model's unit, so they are headed so.
+fn heading_of(doc: &Document, kind: &str, field: &str) -> String {
+    if kind == SPACE_KIND {
+        return match field.to_ascii_lowercase().as_str() {
+            "area" => "area (m²)".to_owned(),
+            "perimeter" => "perimeter (m)".to_owned(),
+            _ => field.to_owned(),
+        };
+    }
+    measures::heading(field, doc.state().unit)
+}
+
+/// The total of a measured column: a space's in metres, an object's summed in OPO's metres and
+/// shown the way the model shows that measure.
+fn total_of(doc: &Document, ids: &[u64], kind: &str, field: &str) -> String {
+    if kind == SPACE_KIND {
+        return format!("{:.2}", sum(doc, ids, kind, field));
+    }
+    let total: f64 = ids
+        .iter()
+        .filter_map(|&id| raw_number(doc, id, field))
+        .sum();
+    measures::number_words(total, field, doc.state().unit, doc.state().length_display)
+}
+
+/// An object's own number for `field`, as OPO keeps it (in metres), if it has one.
+fn raw_number(doc: &Document, id: u64, field: &str) -> Option<f64> {
+    let object = doc.state().objects.iter().find(|o| o.id == id)?;
+    match &object.shape {
+        Shape::Opo(opo) => opo.values.get(field)?.as_f64(),
+        _ => None,
     }
 }
 

@@ -35,6 +35,7 @@ pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
 pub mod log_file;
+pub mod measures;
 pub mod meshing;
 pub mod opo;
 mod organise;
