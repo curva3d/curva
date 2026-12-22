@@ -164,9 +164,10 @@ fn evaluate(
         .map_err(failed)
 }
 
-/// OPO's plan at the middle of the wall's height, in the model's frame: the cut of its plan solids,
-/// each with the plan category it draws as. The stick names its parts (`Frame members`, `Panels`),
-/// so the frames are `frame` and the panels `glass`; fire stops are not drawn in the plan.
+/// OPO's plan at the middle of the wall's height, in the model's frame, as the plan draws it: one
+/// `frame` outline for each mullion, and one `glass` line through each panel. The stick's frame
+/// members at mid height are a mullion with its pressure caps touching it, so the pieces that touch
+/// along the wall make one frame; the parts are named `Frame members` and `Panels`.
 fn plan_items(
     evaluated: &Evaluated<'_>,
     start: Point,
@@ -180,21 +181,68 @@ fn plan_items(
     to_model[3] = [0.0, 0.0, start[2], 1.0];
     let at = [0.0, 0.0, start[2] + height / 2.0];
     let mut report = Report::default();
-    let mut out = Vec::new();
+    // Each piece as its bounds (x and y), for the frames, and for the glass its centre line.
+    let mut frames: Vec<[f64; 4]> = Vec::new();
+    let mut glass = Vec::new();
     for part in evaluated.plan_cut(Detail::Medium.lod()).map_err(failed)? {
-        let category = match part.part.as_deref() {
-            Some("Frame members") => "frame",
-            Some("Panels") => "glass",
+        let frame = match part.part.as_deref() {
+            Some("Frame members") => true,
+            Some("Panels") => false,
             _ => continue,
         };
         let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? else {
             continue;
         };
         let body = body.transformed(to_model).map_err(failed)?;
-        let curves = body.section(at, [0.0, 0.0, 1.0]).map_err(failed)?;
-        out.push((category, curves.into_iter().collect()));
+        for curve in body.section(at, [0.0, 0.0, 1.0]).map_err(failed)? {
+            let bounds = bounds(&curve)?;
+            if frame {
+                frames.push(bounds);
+            } else {
+                let y = (bounds[2] + bounds[3]) / 2.0;
+                glass.push(
+                    Curve::line([bounds[0], y, start[2]], [bounds[1], y, start[2]]).map_err(failed)?,
+                );
+            }
+        }
     }
-    Ok(out)
+    // The pieces that touch along the wall (within a millimetre) are one mullion.
+    let tolerance = 1.0 / unit;
+    frames.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let mut groups: Vec<[f64; 4]> = Vec::new();
+    for f in frames {
+        match groups.last_mut() {
+            Some(g) if f[0] <= g[1] + tolerance => {
+                g[1] = g[1].max(f[1]);
+                g[2] = g[2].min(f[2]);
+                g[3] = g[3].max(f[3]);
+            }
+            _ => groups.push(f),
+        }
+    }
+    let mut mullions = Vec::new();
+    for g in groups {
+        let corners = vec![
+            [g[0], g[2], start[2]],
+            [g[1], g[2], start[2]],
+            [g[1], g[3], start[2]],
+            [g[0], g[3], start[2]],
+        ];
+        mullions.push(Curve::polyline(corners, true).map_err(failed)?);
+    }
+    Ok(vec![("frame", mullions), ("glass", glass)])
+}
+
+/// The bounds of a curve's points: `[x_lo, x_hi, y_lo, y_hi]`.
+fn bounds(curve: &Curve) -> Result<[f64; 4], WallError> {
+    let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+    for p in curve.divided(16).map_err(failed)? {
+        b[0] = b[0].min(p[0]);
+        b[1] = b[1].max(p[0]);
+        b[2] = b[2].min(p[1]);
+        b[3] = b[3].max(p[1]);
+    }
+    Ok(b)
 }
 
 /// Where the frame members lie across the wall: the lowest and highest points of their cuts,
