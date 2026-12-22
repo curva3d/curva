@@ -60,6 +60,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),
