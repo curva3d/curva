@@ -1,13 +1,16 @@
 //! A plan page as the viewport draws it: the page's own line marks, turned into the vertices the
-//! graphics card draws, with the page's colours and widths. The screen adds nothing a page does
-//! not have here: no second set of weights or colours. Dashes and fills come later, and each line
-//! is drawn as given, so picking and snapping can join it to its object afterwards.
+//! graphics card draws, with the page's colours, widths and dashes. The screen adds nothing a page
+//! does not have here: no second set of weights, colours or dashes. Fills come later, and each
+//! line is drawn as given, so picking and snapping can join it to its object afterwards.
 
 use crate::lines::{LineKind, NO_OBJECT, Vertex, line_width};
+use crate::patterns::pattern_number;
 use curva_document::drawing::Mark;
 
-/// The vertices of a page's lines, two to a segment, each segment's ends placed by `to_screen`
-/// (the caller's map from the page's millimetres to model units). Fills are not drawn here.
+/// The vertices of a page's lines, two to a segment, each end placed by `to_screen` (the caller's
+/// map from the page's millimetres to model units). Dashes the graphics card holds are drawn by
+/// it; the others are cut here, in millimetres on the page, before they are placed. Fills are not
+/// drawn here.
 #[must_use]
 pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> Vec<Vertex> {
     let mut vertices = Vec::new();
@@ -17,6 +20,7 @@ pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -
             closed,
             colour,
             width,
+            dashes,
             ..
         } = mark
         else {
@@ -26,20 +30,77 @@ pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -
         if *closed && points.len() > 2 {
             ends.push(points[0]);
         }
-        for pair in ends.windows(2) {
-            for end in pair {
-                vertices.push(Vertex {
-                    position: to_screen(*end),
-                    colour: *colour,
-                    width: line_width(Some(*width), false),
-                    object: NO_OBJECT,
-                    kind: LineKind::Given,
-                    pattern: 0,
-                });
+        let card = pattern_number(dashes);
+        let runs = match card {
+            Some(_) => vec![ends],
+            None if dashes.is_empty() => vec![ends],
+            None => dash_runs(&ends, dashes),
+        };
+        let pattern = card.unwrap_or(0);
+        for run in runs {
+            for pair in run.windows(2) {
+                for end in pair {
+                    vertices.push(Vertex {
+                        position: to_screen(*end),
+                        colour: *colour,
+                        width: line_width(Some(*width), false),
+                        object: NO_OBJECT,
+                        kind: LineKind::Given,
+                        pattern,
+                    });
+                }
             }
         }
     }
     vertices
+}
+
+/// The parts of a polyline that are drawn with `dashes` (dash and gap lengths, alternating, in the
+/// same units as the points), starting with a dash at its first point. A line with no positive
+/// length in its dashes is drawn whole.
+fn dash_runs(points: &[[f64; 2]], dashes: &[f64]) -> Vec<Vec<[f64; 2]>> {
+    if !dashes.iter().any(|d| *d > 0.0) || points.is_empty() {
+        return vec![points.to_vec()];
+    }
+    let mut runs = Vec::new();
+    let mut run = vec![points[0]];
+    let mut on = true;
+    let mut index = 0;
+    let mut left = dashes[0];
+    for pair in points.windows(2) {
+        let mut from = pair[0];
+        let delta = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
+        let length = delta[0].hypot(delta[1]);
+        if length <= 0.0 {
+            continue;
+        }
+        let direction = [delta[0] / length, delta[1] / length];
+        let mut travelled = 0.0;
+        while travelled < length {
+            let step = left.min(length - travelled);
+            let next = [from[0] + direction[0] * step, from[1] + direction[1] * step];
+            if on {
+                run.push(next);
+            }
+            travelled += step;
+            from = next;
+            left -= step;
+            if left <= 0.0 {
+                if on {
+                    runs.push(std::mem::take(&mut run));
+                } else {
+                    run = vec![from];
+                }
+                on = !on;
+                index = (index + 1) % dashes.len();
+                left = dashes[index];
+            }
+        }
+    }
+    if on && run.len() > 1 {
+        runs.push(run);
+    }
+    runs
 }
 
 #[cfg(test)]
@@ -50,20 +111,24 @@ mod tests {
         [point[0] as f32, point[1] as f32, 0.0]
     }
 
-    fn line(points: Vec<[f64; 2]>, closed: bool) -> Mark {
+    fn line(points: Vec<[f64; 2]>, closed: bool, dashes: Vec<f64>) -> Mark {
         Mark::Line {
             points,
             closed,
             colour: [1.0, 0.0, 0.0],
             width: 0.25,
-            dashes: Vec::new(),
+            dashes,
             source: Some(7),
         }
     }
 
     #[test]
     fn an_open_line_is_a_segment_for_each_pair_of_points() {
-        let marks = [line(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], false)];
+        let marks = [line(
+            vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
+            false,
+            Vec::new(),
+        )];
         let vertices = page_vertices(&marks, &flat);
         assert_eq!(vertices.len(), 4);
         assert_eq!(vertices[1].position, [1.0, 0.0, 0.0]);
@@ -72,7 +137,11 @@ mod tests {
 
     #[test]
     fn a_closed_line_runs_back_to_its_first_point() {
-        let marks = [line(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], true)];
+        let marks = [line(
+            vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
+            true,
+            Vec::new(),
+        )];
         let vertices = page_vertices(&marks, &flat);
         assert_eq!(vertices.len(), 6);
         assert_eq!(vertices[5].position, [0.0, 0.0, 0.0]);
@@ -80,12 +149,29 @@ mod tests {
 
     #[test]
     fn the_page_colour_and_width_are_kept_and_lines_are_drawn_as_given() {
-        let marks = [line(vec![[0.0, 0.0], [1.0, 0.0]], false)];
+        let marks = [line(vec![[0.0, 0.0], [1.0, 0.0]], false, Vec::new())];
         let vertex = page_vertices(&marks, &flat)[0];
         assert_eq!(vertex.colour, [1.0, 0.0, 0.0]);
         assert_eq!(vertex.width, line_width(Some(0.25), false));
         assert_eq!(vertex.object, NO_OBJECT);
         assert_eq!(vertex.kind, LineKind::Given);
+        assert_eq!(vertex.pattern, 0);
+    }
+
+    #[test]
+    fn a_dashed_line_is_cut_in_its_pages_millimetres() {
+        // Dashes of 2 and gaps of 2 along 10 mm: dashes at 0–2, 4–6 and 8–10.
+        let runs = dash_runs(&[[0.0, 0.0], [10.0, 0.0]], &[2.0, 2.0]);
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[1], vec![[4.0, 0.0], [6.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_pattern_the_card_holds_is_its_number_and_the_line_is_not_cut() {
+        let marks = [line(vec![[0.0, 0.0], [10.0, 0.0]], false, vec![2.0, 2.0])];
+        let vertices = page_vertices(&marks, &flat);
+        assert_eq!(vertices.len(), 2);
+        assert_ne!(vertices[0].pattern, 0);
     }
 
     #[test]
