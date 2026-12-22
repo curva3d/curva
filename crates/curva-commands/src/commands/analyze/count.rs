@@ -15,6 +15,7 @@ impl Command for Count {
         if ids.is_empty() {
             return ask_objects("prompt.count.objects");
         }
+        let ids = curva_document::id_set(&ids);
         let (mut curves, mut surfaces, mut solids, mut blocks) = (0, 0, 0, 0);
         for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
             match &object.shape {

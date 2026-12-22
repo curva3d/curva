@@ -14,11 +14,12 @@ impl Command for BoundingBox {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.boundingbox.objects");
         };
+        let chosen_set = curva_document::id_set(&chosen);
         let boxes: Vec<_> = doc
             .state()
             .objects
             .iter()
-            .filter(|o| chosen.contains(&o.id))
+            .filter(|o| chosen_set.contains(&o.id))
             .filter_map(|o| crate::commands::edit::support::bounds_of(doc, o))
             .collect();
         let Some((low, high)) = boxes.into_iter().reduce(|(lo, hi), (l, h)| {

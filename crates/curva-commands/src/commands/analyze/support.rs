@@ -53,12 +53,13 @@ impl<const VOLUME: bool> Recipe for Centroid<VOLUME> {
             }
         }
         // Meshes too, as Rhino: the volume's centre only for a closed one (#925).
+        let ids_set = curva_document::id_set(ids);
         for object in cx
             .doc
             .state()
             .objects
             .iter()
-            .filter(|o| ids.contains(&o.id))
+            .filter(|o| ids_set.contains(&o.id))
         {
             let Some(mesh) = object.shape.mesh() else {
                 continue;

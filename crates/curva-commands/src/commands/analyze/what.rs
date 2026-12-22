@@ -25,12 +25,13 @@ impl Recipe for What {
         let Some(Value::Objects(ids)) = cx.values.first() else {
             return Ok(Made::default());
         };
+        let ids_set = curva_document::id_set(ids);
         let described: Vec<String> = cx
             .doc
             .state()
             .objects
             .iter()
-            .filter(|o| ids.contains(&o.id))
+            .filter(|o| ids_set.contains(&o.id))
             .map(|o| block(o, cx.doc))
             .collect();
         Ok(Made {

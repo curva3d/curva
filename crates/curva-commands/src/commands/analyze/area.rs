@@ -27,11 +27,12 @@ impl Command for Area {
                 Err(error) => return geometry_failed(&error),
             }
         }
+        let chosen_set = curva_document::id_set(&chosen);
         for object in doc
             .state()
             .objects
             .iter()
-            .filter(|o| chosen.contains(&o.id))
+            .filter(|o| chosen_set.contains(&o.id))
         {
             if let Some(mesh) = object.shape.mesh() {
                 total += mesh.area();
