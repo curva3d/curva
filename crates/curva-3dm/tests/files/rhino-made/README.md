@@ -14,7 +14,8 @@ small and themed, so one failing call does not hold the rest back.
 
 ## Not made yet, and why
 
-- **Blocks and annotation**: now in `annotation-blocks-mm.3dm`, written from a headless `RhinoDoc` with `WriteFile`. A dimension style of its own and a second dimension are not in it.
+- **Blocks and annotation**: now in `annotation-blocks-mm.3dm`, written from a headless `RhinoDoc` with `WriteFile`, and read back in Rhino: the hatch is present (`Hatch`), with the Leader, Dimension and text. The hatch uses pattern index 0 (solid), not ANSI31: a headless document has no hatch patterns, so ANSI31 can't be looked up there. A dimension style of its own and a second dimension are not in it.
+- **Parent layer** (`structure-mm.3dm`): the Child layer's `ParentLayerId` is now written and read back as the id of Parent. The earlier file had it empty, so Curva's reader saw no parent link. That was a write problem in the earlier file, not a Curva reader bug.
 - **Document user text**: in `annotation-blocks-mm.3dm`, through `doc.Strings.SetString`. The `File3dm.Strings.Set` call in the earlier files still fails; not retried.
 - **Named views and a layout with a detail**: not tried.
 - **DWG 2018 and DXF**: not written. The DWG route was not started; the earlier DWG import hang is on the open side only.

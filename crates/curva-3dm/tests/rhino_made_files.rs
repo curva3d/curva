@@ -72,10 +72,12 @@ fn structure_mm_keeps_its_layer_tree_and_object_user_text() {
         doc.layers().iter().any(|l| l.name == "Parent"),
         "the Parent layer"
     );
-    assert!(
-        doc.layers().iter().any(|l| l.name == "Child"),
-        "the Child layer"
-    );
+    let child = doc
+        .layers()
+        .iter()
+        .find(|l| l.name == "Child")
+        .expect("Child");
+    assert_eq!(doc.state().layer_path(child.id), "Parent::Child");
     let oak = doc
         .state()
         .objects
@@ -119,7 +121,7 @@ fn feet_and_metres_files_come_in_with_their_units_and_sizes() {
 }
 
 #[test]
-fn annotation_and_blocks_come_in_with_their_text_dimension_leader_and_blocks() {
+fn annotation_and_blocks_come_in_with_their_text_hatch_dimension_leader_and_blocks() {
     use curva_document::annotation::Annotation;
     let doc = open("annotation-blocks-mm.3dm");
     let kinds: Vec<&str> = doc
@@ -137,7 +139,7 @@ fn annotation_and_blocks_come_in_with_their_text_dimension_leader_and_blocks() {
             _ => None,
         })
         .collect();
-    for kind in ["text", "dimension", "leader"] {
+    for kind in ["text", "hatch", "dimension", "leader"] {
         assert!(kinds.contains(&kind), "a {kind} comes in: {kinds:?}");
     }
     let names: Vec<&str> = doc.definitions().iter().map(|d| d.name.as_str()).collect();
