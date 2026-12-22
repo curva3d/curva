@@ -650,12 +650,14 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -669,13 +671,15 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 

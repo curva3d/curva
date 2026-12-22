@@ -114,7 +114,11 @@ impl Document {
                 .map(|held| held.id)
                 .unwrap_or_else(|| self.new_view_id());
         }
+        let sets_up = self.clone_folders().iter().any(|c| c.from == view.id);
         self.keep_view(view);
+        if sets_up {
+            self.follow_levels();
+        }
     }
 
     /// Puts a view in place of the one with its name, or adds it.

@@ -161,6 +161,7 @@ impl Document {
                 view.folder = Some(new.clone());
             }
         }
+        self.follow_levels();
         true
     }
 

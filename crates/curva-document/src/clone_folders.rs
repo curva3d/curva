@@ -11,7 +11,7 @@ use crate::viewpoints::Viewpoint;
 use crate::{Document, SavedView};
 
 /// A folder with one view for each level.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CloneFolder {
     /// The folder's name.
     pub folder: String,
@@ -24,6 +24,17 @@ pub struct CloneFolder {
     /// The view of each level, both by id.
     #[serde(default)]
     pub views: BTreeMap<u64, u64>,
+    /// The views of deleted levels, by level, for when an undo brings the level back. Not saved.
+    #[serde(skip)]
+    pub(crate) put_away: BTreeMap<u64, SavedView>,
+}
+
+/// Two are the same when the file keeps the same of both, whatever they have put away.
+impl PartialEq for CloneFolder {
+    fn eq(&self, other: &Self) -> bool {
+        let kept = |c: &Self| (c.from, c.left_out.clone(), c.views.clone());
+        self.folder == other.folder && kept(self) == kept(other)
+    }
 }
 
 /// What the file keeps of the Views panel beside the views themselves.
@@ -99,6 +110,7 @@ impl Document {
             from,
             left_out,
             views: BTreeMap::new(),
+            put_away: BTreeMap::new(),
         });
         self.follow_levels();
         Ok(())
@@ -142,7 +154,8 @@ impl Document {
     }
 
     /// Brings every clone folder up to date with the levels and with its set-up view. Returns
-    /// whether anything changed, so the app can call it whenever the model may have.
+    /// whether anything changed. Every change of a level, undone ones too, and of a set-up view
+    /// ends with it.
     pub fn follow_levels(&mut self) -> bool {
         if self.view_extras.clone_folders.is_empty() {
             return false;
@@ -168,13 +181,22 @@ impl Document {
         let Some(base) = self.view_by_id(clones.from).cloned() else {
             return false;
         };
-        let mut views = clones.views.clone();
+        let (mut views, mut put_away) = (clones.views.clone(), clones.put_away.clone());
         let mut changed = false;
         for (level, name, height) in levels {
             if clones.left_out.contains(level) {
                 continue;
             }
             let wanted = format!("{}, {name}", clones.folder);
+            if let Some(back) = put_away.remove(level)
+                && self.view_by_id(back.id).is_none()
+            {
+                // The same view again, so the sheets and the annotation that had it have it back.
+                views.insert(*level, back.id);
+                let name = self.free_view_name(&back.name);
+                self.save_view(SavedView { name, ..back });
+                changed = true;
+            }
             let held = views.get(level).and_then(|id| self.view_by_id(*id));
             let view = clone_of(&base, held, &clones.folder, *height);
             let id = match held {
@@ -216,12 +238,14 @@ impl Document {
         for (level, view) in gone {
             // A view a sheet shows stays until it is taken off, so no drawing empties by itself.
             if self.sheets_using_view(view).is_empty() {
+                put_away.extend(self.view_by_id(view).map(|kept| (level, kept.clone())));
                 self.delete_view_by_id(view);
                 views.remove(&level);
                 changed = true;
             }
         }
-        self.view_extras.clone_folders[place].views = views;
+        let kept = &mut self.view_extras.clone_folders[place];
+        (kept.views, kept.put_away) = (views, put_away);
         changed
     }
 
@@ -301,7 +325,7 @@ mod tests {
         doc.add_level("Roof", 6000.0).unwrap();
         doc.rename_level(first, "First floor");
         doc.remove_level(ground);
-        assert!(doc.follow_levels());
+        assert!(!doc.follow_levels(), "each change was followed at once");
         assert_eq!(
             names(&doc, "Area plans"),
             ["Area plans, First floor", "Area plans, Roof"]
@@ -319,7 +343,6 @@ mod tests {
         let mut base = doc.view_by_id(from).unwrap().clone();
         base.scale = Some(0.02);
         doc.save_view(base);
-        assert!(doc.follow_levels());
         let clone = doc.saved_view("Area plans, Ground floor").unwrap();
         assert_eq!(clone.scale, Some(0.02));
         assert_eq!(clone.target, [50.0, 60.0, 0.0]);
@@ -336,11 +359,45 @@ mod tests {
         doc.place_view_in_free_space(view, sheet, None, None)
             .unwrap();
         doc.remove_level(first);
-        doc.follow_levels();
         assert!(doc.view_by_id(view).is_some());
+        assert_eq!(doc.sheets_using_view(view), vec![sheet]);
+        assert_eq!(doc.details_on(sheet).len(), 1);
         doc.delete_layout(sheet);
         doc.follow_levels();
         assert!(doc.view_by_id(view).is_none());
+    }
+
+    #[test]
+    fn one_undo_takes_back_a_new_level_with_its_view() {
+        let (mut doc, from, levels) = two_levels();
+        doc.add_clone_folder("Plans", from, &levels).unwrap();
+        let before = doc.state().clone();
+        doc.add_level("Roof", 6000.0).unwrap();
+        doc.record_change(before);
+        let roof = doc.saved_view("Plans, Roof").unwrap().id;
+        assert!(doc.undo());
+        assert_eq!(doc.state().levels.highest_first().len(), 2);
+        assert_eq!(names(&doc, "Plans").len(), 2);
+        assert!(doc.redo());
+        assert_eq!(doc.saved_view("Plans, Roof").unwrap().id, roof);
+        assert!(!doc.follow_levels());
+    }
+
+    #[test]
+    fn undoing_a_deleted_level_brings_back_the_same_view_where_it_was() {
+        let (mut doc, from, [ground, first]) = two_levels();
+        doc.add_clone_folder("Plans", from, &[ground, first])
+            .unwrap();
+        let mut panned = doc.saved_view("Plans, Level 1").unwrap().clone();
+        panned.target = [70.0, 80.0, 3000.0];
+        doc.save_view(panned.clone());
+        let before = doc.state().clone();
+        assert!(doc.remove_level(first));
+        doc.record_change(before);
+        assert!(doc.saved_view("Plans, Level 1").is_none());
+        assert!(doc.undo());
+        assert_eq!(doc.saved_view("Plans, Level 1"), Some(&panned));
+        assert_eq!(doc.viewpoint_of(panned.id), Some(&Viewpoint::Level(first)));
     }
 
     #[test]
@@ -375,7 +432,6 @@ mod tests {
         let (mut doc, from, levels) = two_levels();
         doc.add_clone_folder("Plans", from, &levels).unwrap();
         assert!(doc.rename_view_folder("Plans", "Client"));
-        doc.follow_levels();
         assert_eq!(
             names(&doc, "Client"),
             ["Client, Ground floor", "Client, Level 1"]
