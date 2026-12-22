@@ -241,17 +241,24 @@ fn attribute<T: Copy>(
 pub fn write(meshes: &[(&str, &Mesh)]) -> String {
     let mut out = String::from("# Written by Curva\n");
     let (mut v0, mut vt0, mut vn0) = (1usize, 1usize, 1usize);
+    // Each object keeps a name of its own: a second "mesh" becomes "mesh 2", since programs
+    // that read OBJ merge objects that share a name (Rhino did, #1148).
+    let mut used: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (name, mesh) in meshes {
         let name = name.replace(['\r', '\n'], " ");
-        let _ = writeln!(
-            out,
-            "o {}",
-            if name.trim().is_empty() {
-                "mesh"
-            } else {
-                name.trim()
-            }
-        );
+        let base = if name.trim().is_empty() {
+            "mesh".to_owned()
+        } else {
+            name.trim().to_owned()
+        };
+        let count = used.entry(base.clone()).or_insert(0);
+        *count += 1;
+        let unique = if *count == 1 {
+            base
+        } else {
+            format!("{base} {count}")
+        };
+        let _ = writeln!(out, "o {unique}");
         let colours = point_colours(mesh);
         for (i, [x, y, z]) in mesh.vertices().iter().enumerate() {
             match colours.as_ref().map(|c| c[i]) {
@@ -332,6 +339,18 @@ fn point_colours(mesh: &Mesh) -> Option<Vec<[f32; 3]>> {
 mod tests {
     use super::*;
     use crate::stl::tests::cube;
+
+    #[test]
+    fn meshes_that_share_a_name_get_names_of_their_own() {
+        // Rhino merges OBJ objects that share a name (#1148), so the second "mesh" is "mesh 2".
+        let cube = cube();
+        let text = write(&[("mesh", &cube), ("mesh", &cube), ("box", &cube)]);
+        let names: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("o ")).collect();
+        assert_eq!(names, ["mesh", "mesh 2", "box"]);
+        let contents = read(text.as_bytes()).unwrap();
+        let back: Vec<&str> = contents.meshes.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(back, ["mesh", "mesh 2", "box"]);
+    }
 
     #[test]
     fn a_mesh_with_every_kind_of_data_reads_back_exactly() {
