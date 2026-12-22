@@ -8,9 +8,9 @@
 //! box (corners, middles of the sides, centre). Sizes (`Scale`) and styles come later.
 
 use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_document::{Document, Shape};
-use curva_kernel::{Point, Similarity};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::Document;
+use curva_kernel::{Curve, Point, Similarity};
 
 /// The layer elements go on, made the first time one is needed.
 const ELEMENTS: &str = "Elements";
@@ -162,6 +162,17 @@ impl Command for Element {
             _ => unexpected(),
         }
     }
+
+    /// While the turn is asked for, the line from the base point to the pointer, which is the
+    /// direction the element will face.
+    fn preview(&self, _doc: &Document, live: &Live) -> Vec<Curve> {
+        match (&self.stage, live.cursor) {
+            (Stage::Turn(_, base), Some(turn)) => {
+                Curve::line(*base, turn).ok().into_iter().collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 impl Element {
@@ -171,10 +182,7 @@ impl Element {
             Stage::Objects => Request {
                 allow_empty: self.added > 0,
                 options: vec![ALIGNMENT],
-                option_labels: vec![format!(
-                    "{ALIGNMENT}={}",
-                    self.alignment.unwrap_or("Base")
-                )],
+                option_labels: vec![format!("{ALIGNMENT}={}", self.alignment.unwrap_or("Base"))],
                 ..Request::new("prompt.element.objects", Kind::Objects)
             },
             Stage::Alignment => Request::new("prompt.element.alignment", Kind::Path),
@@ -201,7 +209,7 @@ impl Element {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_kernel::Curve;
+    use curva_document::Shape;
 
     /// A made element leaves its objects out of the model as one instance on the Elements layer,
     /// with its kind kept; and it stands turned to the second click.
@@ -254,8 +262,14 @@ mod tests {
         let mut doc = Document::default();
         let a = doc.add(Curve::line([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]).unwrap());
         let b = doc.add(Curve::line([4.0, 2.0, 0.0], [0.0, 2.0, 0.0]).unwrap());
-        assert_eq!(aligned_point(&doc, &[a, b], "Centre"), Some([2.0, 1.0, 0.0]));
-        assert_eq!(aligned_point(&doc, &[a, b], "TopRight"), Some([4.0, 2.0, 0.0]));
+        assert_eq!(
+            aligned_point(&doc, &[a, b], "Centre"),
+            Some([2.0, 1.0, 0.0])
+        );
+        assert_eq!(
+            aligned_point(&doc, &[a, b], "TopRight"),
+            Some([4.0, 2.0, 0.0])
+        );
         assert_eq!(aligned_point(&doc, &[], "Centre"), None);
     }
 }
