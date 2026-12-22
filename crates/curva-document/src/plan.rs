@@ -212,18 +212,23 @@ pub struct PlanShown<'a> {
 /// What an object shows on a plan of `shown_level`, given its own `object_level` and the storeys.
 /// An object with a set from above (a stair) shows its own plan on its own level, the set from
 /// above on the next level up only, and nothing on any other level. An object without one shows its
-/// own plan on every level, as before. The one place that chooses between the sets; the print path
-/// and the store of plan results call it with the object's data, its level and the level shown.
+/// own plan on every level, as before. When either level is not known (a stair with no level, or a
+/// model with no levels), the object shows its own plan, so nothing is hidden for want of a level.
+/// The one place that chooses between the sets; the print path and the store of plan results call
+/// it with the object's data, its level and the level shown.
 #[must_use]
 pub fn shown_on_plan<'a>(
     data: &'a PlanData,
-    object_level: u64,
-    shown_level: u64,
+    object_level: Option<u64>,
+    shown_level: Option<u64>,
     levels: &crate::levels::Levels,
 ) -> PlanShown<'a> {
     let own = PlanShown {
         curves: &data.curves,
         texts: &data.texts,
+    };
+    let (Some(object_level), Some(shown_level)) = (object_level, shown_level) else {
+        return own;
     };
     if data.from_above.is_empty() {
         return own;
@@ -446,5 +451,66 @@ mod level_and_file_tests {
             .find(|b| b.id == 9)
             .expect("the block is saved");
         assert_eq!(block.plan, Some(sample));
+    }
+}
+
+#[cfg(test)]
+mod shown_on_plan_tests {
+    use super::*;
+    use crate::levels::Levels;
+
+    fn line(category: &str) -> PlanCurve {
+        PlanCurve {
+            curve: Curve::polyline(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], false).expect("a line"),
+            role: PlanRole::Projected,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }
+    }
+
+    fn stair() -> PlanData {
+        PlanData {
+            curves: vec![line("own")],
+            from_above: PlanAbove {
+                curves: vec![line("above")],
+                texts: Vec::new(),
+            },
+            ..PlanData::default()
+        }
+    }
+
+    fn storeys() -> (Levels, u64, u64, u64) {
+        let mut levels = Levels::default();
+        let ground = levels.add_level("Ground", 0.0).expect("ground");
+        let first = levels.add_level("First", 3000.0).expect("first");
+        let second = levels.add_level("Second", 6000.0).expect("second");
+        (levels, ground, first, second)
+    }
+
+    #[test]
+    fn a_stair_with_no_level_shows_its_own_plan() {
+        let (levels, _, first, _) = storeys();
+        let shown = shown_on_plan(&stair(), None, Some(first), &levels);
+        assert_eq!(shown.curves[0].category, "own");
+    }
+
+    #[test]
+    fn a_plan_with_no_level_shown_shows_the_objects_own_plan() {
+        let (levels, ground, _, _) = storeys();
+        let shown = shown_on_plan(&stair(), Some(ground), None, &levels);
+        assert_eq!(shown.curves[0].category, "own");
+    }
+
+    #[test]
+    fn a_stair_is_seen_from_above_on_the_next_level_only() {
+        let (levels, ground, first, second) = storeys();
+        let next = shown_on_plan(&stair(), Some(ground), Some(first), &levels);
+        assert_eq!(next.curves[0].category, "above");
+        let higher = shown_on_plan(&stair(), Some(ground), Some(second), &levels);
+        assert!(
+            higher.curves.is_empty(),
+            "a stair two floors up is not drawn"
+        );
     }
 }
