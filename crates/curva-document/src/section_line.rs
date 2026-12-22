@@ -8,6 +8,7 @@
 
 use crate::Document;
 use crate::annotation::{Annotation, Text, TextAlign};
+use crate::clipping::PlaneCut;
 use crate::marker_sheet::{MarkerSheet, Placement};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,63 @@ pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3],
     Some((target, [forward, right, up], length))
 }
 
+/// Why a section line cannot be drawn: a piece runs back over an earlier one across the view.
+pub const RUNS_BACK: &str = "A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.";
+
+/// Below this, two positions along the view's width are the same.
+const SPAN_EPSILON: f64 = 1e-9;
+
+/// One piece of a section line that the view sees: where it starts, which way it looks, and its
+/// span along the view's right axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Piece {
+    start: Point,
+    forward: Point,
+    from: f64,
+    to: f64,
+}
+
+/// The pieces of a section line that the view sees. A piece that runs in the viewing direction
+/// (no span along the right axis) cuts nothing to see and is left out. Err when a piece runs back
+/// over an earlier one along the right axis. The view's axes are those of the first piece.
+fn section_pieces(points: &[Point], flip: bool) -> Result<Vec<Piece>, &'static str> {
+    let Some(first) = points.first().copied() else {
+        return Ok(Vec::new());
+    };
+    let Some((_, [_, right, _], _)) = section_frame(points, flip) else {
+        return Ok(Vec::new());
+    };
+    let across = |p: Point| (p[0] - first[0]) * right[0] + (p[1] - first[1]) * right[1];
+    let sign = if flip { -1.0 } else { 1.0 };
+    let mut pieces: Vec<Piece> = Vec::new();
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = (dx * dx + dy * dy).sqrt();
+        if length <= 0.0 {
+            continue;
+        }
+        let (ca, cb) = (across(a), across(b));
+        let (from, to) = (ca.min(cb), ca.max(cb));
+        if to - from <= SPAN_EPSILON {
+            continue;
+        }
+        if pieces
+            .iter()
+            .any(|p| from < p.to - SPAN_EPSILON && p.from < to - SPAN_EPSILON)
+        {
+            return Err(RUNS_BACK);
+        }
+        pieces.push(Piece {
+            start: a,
+            forward: [sign * -dy / length, sign * dx / length, 0.0],
+            from,
+            to,
+        });
+    }
+    Ok(pieces)
+}
+
 /// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
 #[must_use]
 pub fn reference_name(mut n: usize) -> String {
@@ -101,6 +159,8 @@ impl Document {
         depth: f64,
         reference: &str,
     ) -> Option<u64> {
+        // Refused, with `RUNS_BACK`, when a piece runs back over an earlier one across the view.
+        section_pieces(&points, false).ok()?;
         let curve = Curve::polyline(points, false).ok()?;
         let object = self.add(curve);
         // The line between the mark's ends is drawn dash-dot, as a section line is.
@@ -228,6 +288,110 @@ impl Document {
                 section: SectionFill::default(),
             },
         ]
+    }
+
+    /// The cut of each region of a section view. A line with one piece has exactly its one cut
+    /// (`section_cut`). With more pieces, each piece that sees something is one region: the cut
+    /// beyond that piece, between its two ends along the view's right axis, and up to the far
+    /// plane. The drawing is what each region shows, all in the view's frame. Err when a piece runs
+    /// back over an earlier one (`RUNS_BACK`).
+    ///
+    /// Not confirmed (VisualARQ notes, `docs/commands/visualarq-tests/behaviour/37-section-line-styles.md`):
+    /// the view is square to the first piece, and the depth is measured from the first piece.
+    pub(crate) fn section_regions(&self, view: u64) -> Result<Vec<Vec<PlaneCut>>, &'static str> {
+        let Some(line) = self
+            .state
+            .section_lines
+            .iter()
+            .find(|l| l.view == Some(view))
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(points) = self.section_points(line.object) else {
+            return Ok(Vec::new());
+        };
+        if points.len() <= 2 {
+            return Ok(vec![self.section_cut(view)]);
+        }
+        let pieces = section_pieces(&points, line.flip)?;
+        let Some((_, [forward, right, _], _)) = section_frame(&points, line.flip) else {
+            return Ok(Vec::new());
+        };
+        let front = points[0];
+        let at = |t: f64, along: Point| -> Point {
+            [
+                front[0] + along[0] * t,
+                front[1] + along[1] * t,
+                front[2] + along[2] * t,
+            ]
+        };
+        let far = at(line.depth, forward);
+        let flat = |keep: Point, origin: Point| PlaneCut {
+            frame: 0,
+            origin,
+            keep,
+            section: crate::clipping::SectionFill::default(),
+        };
+        let back = |v: Point| [-v[0], -v[1], -v[2]];
+        Ok(pieces
+            .iter()
+            .map(|piece| {
+                vec![
+                    flat(piece.forward, piece.start),
+                    flat(right, at(piece.from, right)),
+                    flat(back(right), at(piece.to, right)),
+                    flat(back(forward), far),
+                ]
+            })
+            .collect())
+    }
+
+    /// The lines of a section view's drawing that lie in a joint between two of its regions, where
+    /// pieces meet, are left out: a wall crossing a jog has no line at the jog. Other lines stay.
+    #[must_use]
+    pub(crate) fn without_joint_lines(&self, view: u64, curves: Vec<Curve>) -> Vec<Curve> {
+        let Some(line) = self
+            .state
+            .section_lines
+            .iter()
+            .find(|l| l.view == Some(view))
+        else {
+            return curves;
+        };
+        let Some(points) = self.section_points(line.object) else {
+            return curves;
+        };
+        let (Ok(pieces), Some((_, [_, right, _], _))) = (
+            section_pieces(&points, line.flip),
+            section_frame(&points, line.flip),
+        ) else {
+            return curves;
+        };
+        let front = points[0];
+        let across = |p: Point| (p[0] - front[0]) * right[0] + (p[1] - front[1]) * right[1];
+        // A joint is a position where one piece's end meets another piece's start or end.
+        let mut joints: Vec<f64> = Vec::new();
+        for p in &pieces {
+            for q in &pieces {
+                for (end, start) in [(p.to, q.from), (p.from, q.to)] {
+                    if (end - start).abs() < SPAN_EPSILON {
+                        joints.push(end);
+                    }
+                }
+            }
+        }
+        curves
+            .into_iter()
+            .filter(|curve| {
+                let Ok(on) = curve.control_points() else {
+                    return true;
+                };
+                let in_joint = on
+                    .iter()
+                    .all(|&p| joints.iter().any(|&j| (across(p) - j).abs() < SPAN_EPSILON));
+                !(in_joint && !on.is_empty())
+            })
+            .collect()
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -670,6 +834,99 @@ mod tests {
             0,
             "a deleted sheet takes its number with it"
         );
+    }
+
+    /// A section line with two jogs' worth of pieces: across the view from x 0 to 4000, then on
+    /// to x 6000 and 1000 towards the view's far side. Its view is returned with it.
+    fn jog_doc() -> (Document, u64) {
+        let mut doc = Document::default();
+        let object = doc
+            .add_section_line(
+                vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [6000.0, 1000.0, 0.0]],
+                3000.0,
+                "A",
+            )
+            .expect("a jogged section line");
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        (doc, view)
+    }
+
+    /// Whether a point is shown: some region keeps all of its cuts.
+    fn shown(doc: &Document, view: u64, p: [f64; 3]) -> bool {
+        doc.section_regions(view)
+            .expect("regions")
+            .iter()
+            .any(|cuts| cuts.iter().all(|c| !c.cuts(p)))
+    }
+
+    #[test]
+    fn a_line_with_one_piece_has_exactly_its_one_cut() {
+        let (doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        assert_eq!(
+            doc.section_regions(view).expect("regions"),
+            vec![doc.section_cut(view)]
+        );
+    }
+
+    #[test]
+    fn a_jog_shows_each_piece_only_in_its_own_strip() {
+        let (doc, view) = jog_doc();
+        assert_eq!(doc.section_regions(view).expect("regions").len(), 2);
+        assert!(
+            shown(&doc, view, [2000.0, 1500.0, 0.0]),
+            "behind the first piece, in its strip"
+        );
+        assert!(
+            !shown(&doc, view, [2000.0, -500.0, 0.0]),
+            "in front of the first piece"
+        );
+        assert!(
+            shown(&doc, view, [5000.0, 1500.0, 0.0]),
+            "behind the second piece, in its strip"
+        );
+        assert!(
+            !shown(&doc, view, [5000.0, -2000.0, 0.0]),
+            "in front of the second piece"
+        );
+        assert!(
+            !shown(&doc, view, [5000.0, 200.0, 0.0]),
+            "in front of the second piece, behind the first but outside its strip"
+        );
+    }
+
+    #[test]
+    fn a_wall_crossing_a_jog_has_no_line_at_the_jog() {
+        let (doc, view) = jog_doc();
+        let at_jog = curva_kernel::Curve::polyline(
+            vec![[4000.0, -1000.0, 0.0], [4000.0, 1000.0, 0.0]],
+            false,
+        )
+        .expect("a line");
+        let elsewhere = curva_kernel::Curve::polyline(
+            vec![[2000.0, -1000.0, 0.0], [2000.0, 1000.0, 0.0]],
+            false,
+        )
+        .expect("a line");
+        let kept = doc.without_joint_lines(view, vec![at_jog, elsewhere]);
+        assert_eq!(kept.len(), 1, "only the line away from the jog stays");
+        assert_eq!(kept[0].control_points().expect("points")[0][0], 2000.0);
+    }
+
+    #[test]
+    fn a_piece_that_runs_back_over_an_earlier_one_is_refused() {
+        let points = vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0]];
+        assert_eq!(super::section_pieces(&points, false), Err(super::RUNS_BACK));
+        let mut doc = Document::default();
+        assert!(doc.add_section_line(points, 3000.0, "A").is_none());
     }
 
     /// The heights of the reference labels, one per end.
