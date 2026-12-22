@@ -63,7 +63,7 @@ fn object(doc: &Document, o: &curva_document::Object, through: &str) -> String {
         Shape::Annotation(Annotation::Hatch(h)) => format!(
             "hatch {} scale {} turned {} loops {} {}",
             h.pattern.to_lowercase(),
-            if through == "3dm" || h.pattern.eq_ignore_ascii_case("solid") {
+            if through == "3dm" || through == "curva" || h.pattern.eq_ignore_ascii_case("solid") {
                 n(h.scale)
             } else {
                 "left aside (#1055)".to_owned()
@@ -286,4 +286,72 @@ fn curvas_own_files_in_every_format_come_back_as_they_were_written() {
         let _ = std::fs::remove_file(&path);
         same(&model, &back, &format!("Curva's {ext}"));
     }
+}
+
+/// Each object's layer, colour, linetype, name and flags, each layer's settings, and the units:
+/// what the sweep checks beyond the geometry in `fingerprint`.
+fn attributes(doc: &Document) -> Vec<String> {
+    let state = doc.state();
+    let mut lines: Vec<String> = doc
+        .layers()
+        .iter()
+        .map(|l| {
+            format!(
+                "layer {} colour {:?} visible {} locked {} linetype {:?} width {:?}",
+                l.name, l.colour, l.visible, l.locked, l.linetype, l.print_width
+            )
+        })
+        .collect();
+    for o in &state.objects {
+        let layer = doc
+            .layers()
+            .iter()
+            .find(|l| l.id == o.layer)
+            .map_or("?", |l| l.name.as_str());
+        lines.push(format!(
+            "object {} on {layer} colour {:?} linetype {:?} hidden {} locked {} width {:?}",
+            o.name, o.colour, o.linetype, o.hidden, o.locked, o.print_width
+        ));
+    }
+    lines.push(format!("units {:?}", state.unit));
+    lines.sort();
+    lines
+}
+
+#[test]
+fn sweep_curva_own_file_keeps_geometry_and_attributes() {
+    let mut doc = open(&fixture("3dm"));
+    let model = fingerprint(&doc, "3dm");
+    let model_attrs = attributes(&doc);
+    let path = scratch("sweep.curva");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(
+        &model,
+        &fingerprint(&reopened, "curva"),
+        "Curva's own .curva file",
+    );
+    same(
+        &model_attrs,
+        &attributes(&reopened),
+        "Curva's own .curva attributes",
+    );
+}
+
+#[test]
+fn sweep_curva_3dm_file_keeps_geometry_and_attributes() {
+    let mut doc = open(&fixture("3dm"));
+    let model = fingerprint(&doc, "3dm");
+    let model_attrs = attributes(&doc);
+    let path = scratch("sweep.3dm");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(&model, &fingerprint(&reopened, "3dm"), "Curva's .3dm file");
+    same(
+        &model_attrs,
+        &attributes(&reopened),
+        "Curva's .3dm attributes",
+    );
 }
