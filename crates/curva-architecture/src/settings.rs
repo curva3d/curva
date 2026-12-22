@@ -19,7 +19,8 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
         stair if is_stair(stair) => {
-            return stair_type(stair).map_or_else(|_| Vec::new(), |(_, object)| object.parameters());
+            return stair_type(stair)
+                .map_or_else(|_| Vec::new(), |(_, object)| object.parameters());
         }
         _ => return Vec::new(),
     };
