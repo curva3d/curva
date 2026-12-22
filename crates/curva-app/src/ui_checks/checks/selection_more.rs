@@ -1,6 +1,5 @@
-//! More selection checks: Shift adds to the selection, Ctrl takes away, and an object on a locked
-//! layer cannot be picked. (Escape during a window drag is not asserted: Rhino's behaviour is not
-//! confirmed here.)
+//! More selection checks: Shift adds to the selection, Ctrl takes away, Escape cancels a window
+//! drag, and an object on a locked layer cannot be picked.
 
 use super::*;
 
@@ -27,6 +26,15 @@ pub(super) fn selection_more() -> Vec<Step> {
         ),
         Step::Do("M3 clear the selection", clear_selection),
         Step::Wait(SETTLE),
+        Step::Do(
+            "M4 window drag, Escape pressed while it is held",
+            escape_during_window,
+        ),
+        Step::Wait(SETTLE),
+        Step::Check(
+            "M4 Escape cancels the window: nothing is selected",
+            nothing_selected_more,
+        ),
         Step::Do(
             "M5 clear, then lock the first rectangle's layer",
             lock_layer_of_a,
@@ -146,4 +154,51 @@ fn lock_layer_of_a(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<
     c.doc.set_layer_locked(other, true);
     let locked = c.doc.layers().iter().any(|l| l.id == other && l.locked);
     verdict(locked, format!("layer {other} locked: {locked}"))
+}
+
+/// A window drag over the view with Escape pressed while the button is held: nothing is taken.
+fn escape_during_window(
+    c: &mut Curva,
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    let from = c
+        .resolve(ui.ctx(), Spot::Pane(VIEW, 0.115, 0.02))
+        .ok_or("no view")?;
+    let to = c
+        .resolve(ui.ctx(), Spot::Pane(VIEW, 0.97, 0.95))
+        .ok_or("no view")?;
+    let mid = from + (to - from) * 0.5;
+    run.timed.push((0, egui::Event::PointerMoved(from)));
+    run.timed.push((
+        1,
+        egui::Event::PointerButton {
+            pos: from,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ));
+    run.timed.push((3, egui::Event::PointerMoved(mid)));
+    run.timed.push((
+        2,
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ));
+    run.timed.push((8, egui::Event::PointerMoved(to)));
+    run.timed.push((
+        10,
+        egui::Event::PointerButton {
+            pos: to,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ));
+    Ok("window started, Escape pressed, released".to_owned())
 }
