@@ -117,6 +117,24 @@ pub(crate) fn popup_above(opener: &egui::Response, width: f32, add: impl FnOnce(
         });
 }
 
+/// What `opener` opens above it when it was just `asked`; asking again, a
+/// click elsewhere or Escape closes it.
+pub(crate) fn popup_above_when(
+    opener: &egui::Response,
+    asked: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Popup::from_response(opener)
+        .open_memory(asked.then_some(egui::SetOpenCommand::Toggle))
+        .align(egui::RectAlign::TOP_START)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
 /// A tab among others: lit when it is the one showing.
 pub(crate) fn tab(
     ui: &mut egui::Ui,

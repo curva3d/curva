@@ -21,6 +21,7 @@ mod corner;
 mod dimensions;
 mod layouts;
 mod levels;
+mod open_views;
 mod panels;
 mod previews;
 mod printing;
@@ -58,6 +59,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
         "corner" => corner::corner(),
+        "open-views" => open_views::open_views(),
         "command-line" => command_line::command_line(),
         "top-row" => top_row(),
         "command-bar" => command_bar_check(),
@@ -87,7 +89,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
             ));
         }
     })

@@ -140,8 +140,13 @@ fn tall(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, St
     let over = others
         .iter()
         .find(|piece| c.drawn_of(**piece).is_some_and(|r| r.intersects(rect)));
+    // Up to the room of the open views' tabs under the command bar.
+    let bar = c
+        .drawn_of(layout::Piece::CommandTabs)
+        .ok_or("no command bar")?;
+    let top = bar.max.y + layout::GAP + layout::VIEW_TABS_HEIGHT + layout::VIEW_TABS_GAP;
     verdict(
-        rect.height() > 3.0 * COMMAND_HEIGHT && over.is_none(),
+        (rect.min.y - top).abs() < 1.0 && over.is_none(),
         format!("{rect:?}, over {over:?}"),
     )
 }

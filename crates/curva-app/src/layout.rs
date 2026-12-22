@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
     FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, NAVIGATION_HEIGHT,
     NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STANDARD_LAYER_COLUMNS,
-    STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
+    STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
@@ -273,16 +273,6 @@ impl Default for Layout {
                     Align::Fill,
                     [SIDE_WIDTH, 0.0],
                 ),
-                // The display mode button, below the top-left panel.
-                Place::new(
-                    vec![Piece::Display],
-                    Dock::Floating {
-                        x: GAP,
-                        y: GAP + COMMAND_TABS_HEIGHT + GAP,
-                    },
-                    Align::Fill,
-                    [DISPLAY_WIDTH, 64.0],
-                ),
             ],
             closed: PANELS
                 .iter()
@@ -306,6 +296,9 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
         let size = vec2(width, free.max(FLOATING_STANDARD.y));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
+    }
+    if let Start::Called(Opening::Small([x, y])) = piece.entry().start {
+        return (DISPLAY_CORNER.to_pos2(), vec2(x, y));
     }
     let size = FLOATING_STANDARD;
     (window.center() - size / 2.0 - window.min.to_vec2(), size)
@@ -768,6 +761,7 @@ mod older;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit::DISPLAY_WIDTH;
     use crate::ui_kit::OLD_SIDE_WIDTH;
 
     fn window(width: f32, height: f32) -> Rect {
@@ -808,6 +802,11 @@ mod tests {
 
     fn rect_of(placed: &[(PanelId, Rect)], panel: PanelId) -> Rect {
         placed.iter().find(|(p, _)| *p == panel).unwrap().1
+    }
+
+    /// The standard arrangement with the Display panel opened.
+    fn with_display() -> Layout {
+        Layout::default().restored(Piece::Display, window(1600.0, 1000.0))
     }
 
     fn index_of(layout: &Layout, panel: PanelId) -> usize {
@@ -868,15 +867,15 @@ mod tests {
             assert_eq!(side.max.x, width - GAP);
             assert_eq!(side.min.y, tabs.max.y + GAP);
             let under = if bar.max.x > side.min.x && bar.max.y < corner.min.y {
-                bar.min.y
+                // Over the open views' tabs, which stand over the command line.
+                bar.min.y - VIEW_TABS_GAP - VIEW_TABS_HEIGHT
             } else {
                 // Over the view's buttons, which stand over the corner.
                 corner.min.y - CORNER_GAP - NAVIGATION_HEIGHT
             };
             assert_eq!(side.max.y, under - GAP);
             // The viewports get the rest, and no panel overlaps them or another panel.
-            // The Display panel floats over the viewports, by design; the docked ones do not.
-            for (_, rect) in placed.iter().filter(|(p, _)| *p != Piece::Display) {
+            for (_, rect) in &placed {
                 assert!(!rect.intersects(free.shrink(0.5)), "{rect:?} over {free:?}");
                 assert!(screen.contains_rect(*rect));
             }
@@ -974,8 +973,7 @@ mod tests {
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
-                Edge::Right,
-                Edge::Left
+                Edge::Right
             ]
         );
         // A hidden panel leaves its space to the viewports but keeps its place to slide from.
@@ -1077,7 +1075,7 @@ mod tests {
             assert_eq!(side(&old.completed()), opens);
         }
         // Docked on the left, a panel takes the standard width it fits.
-        let display = Layout::default().moved(Piece::Display, Dock::Left, Vec2::ZERO);
+        let display = with_display().moved(Piece::Display, Dock::Left, Vec2::ZERO);
         let place = display.places.iter().find(|p| p.pieces == [Piece::Display]);
         assert!(PANEL_WIDTHS.contains(&place.unwrap().size[0]), "{place:?}");
     }
@@ -1086,7 +1084,8 @@ mod tests {
     #[test]
     fn a_layout_saved_by_0_2_0_opens_with_the_new_sizes() {
         let standard = Layout::default();
-        let mut old = standard.clone();
+        let mut old = with_display();
+        old.places.retain(|p| p.pieces != [Piece::Corner]);
         for place in &mut old.places {
             match place.id() {
                 Piece::Command => place.size = [720.0, 128.0],
@@ -1343,7 +1342,7 @@ mod tests {
         assert_eq!(place.showing(), Piece::Command);
         // A file without the newer pieces gains them.
         let mut old = Layout::default();
-        old.places.retain(|p| p.pieces != [Piece::Display]);
+        old.places.retain(|p| p.pieces != [Piece::Status]);
         old.closed.clear();
         assert!(old.completed().is_complete());
     }
@@ -1356,8 +1355,8 @@ mod tests {
             let place = layout.places.iter().find(|p| p.pieces == [Piece::Display]);
             place.unwrap().size[0]
         };
-        assert_eq!(width(&Layout::default()), DISPLAY_WIDTH);
-        let mut old = Layout::default();
+        assert_eq!(width(&with_display()), DISPLAY_WIDTH);
+        let mut old = with_display();
         for wide in [180.0, 320.0] {
             for place in &mut old.places {
                 if place.pieces == [Piece::Display] {

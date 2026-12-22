@@ -637,10 +637,15 @@ impl Curva {
     ) -> Vec<(usize, egui::Rect, egui::Response)> {
         let mut shown = Vec::new();
         self.pane_areas = [None; VIEW_SLOTS];
+        let fresh = self.new_views_frame();
         for (pane, visible) in pane_rects(area, self.maximised) {
             let rect = reaching(visible, area, reach);
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
+            if let Some((low, high)) = fresh {
+                self.frame_pane(pane, low, high);
+                self.panes[pane].settled = self.panes[pane].camera;
+            }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.

@@ -133,6 +133,8 @@ impl Layout {
                     .filter(|r| r.max.x > rect.min.x && r.min.x < rect.max.x)
                     .map(|r| r.max.y + GAP)
                     .fold(inner.min.y, f32::max);
+                // The open views' tabs stay in sight over it.
+                let top = top + VIEW_TABS_HEIGHT + VIEW_TABS_GAP;
                 rect.min.y = (rect.max.y - height).max(top.min(rect.max.y - BAR_HEIGHT));
                 let beside = |r: &Rect| r.max.y > rect.min.y;
                 let left = docked(Dock::Left).filter(beside).map(|r| r.max.x + GAP);
@@ -221,6 +223,9 @@ fn column_room(
         // The view's buttons stand over the corner's bar.
         let over = if *piece == Piece::Corner && rect.height() <= BAR_HEIGHT {
             CORNER_GAP + NAVIGATION_HEIGHT
+        } else if *piece == Piece::Command && rect.height() <= COMMAND_HEIGHT {
+            // The open views' tabs stand over the command line.
+            VIEW_TABS_GAP + VIEW_TABS_HEIGHT
         } else {
             0.0
         };
@@ -455,7 +460,9 @@ mod tests {
             |placed: &[(PanelId, Rect)], piece| placed.iter().find(|(p, _)| *p == piece).unwrap().1;
         let (was, is) = (of(&before, Piece::Command), of(&after, Piece::Command));
         assert_eq!(is.max.y, was.max.y);
-        assert_eq!(is.min.y, of(&after, Piece::CommandTabs).max.y + GAP);
+        // Up to the open views' tabs, which stay in sight a gap under the command bar.
+        let tabs = VIEW_TABS_HEIGHT + VIEW_TABS_GAP;
+        assert_eq!(is.min.y, of(&after, Piece::CommandTabs).max.y + GAP + tabs);
         assert_eq!(tall.stretched(window), layout, "and back");
     }
 }

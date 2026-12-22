@@ -5,7 +5,7 @@
 use crate::Curva;
 use crate::icons::panels::{self as icons, PanelIcon};
 use crate::layout::Piece;
-use crate::ui_kit::{self, SIDE_WIDTH, STYLES_WIDTH, Scroll};
+use crate::ui_kit::{self, DISPLAY_HEIGHT, DISPLAY_WIDTH, SIDE_WIDTH, STYLES_WIDTH, Scroll};
 use eframe::egui;
 
 /// One panel.
@@ -42,6 +42,8 @@ pub(crate) enum Opening {
     Middle,
     /// As a tall column this wide, beside the Layers panel.
     Column(f32),
+    /// As a small one of this size at the top left, under the command bar.
+    Small([f32; 2]),
 }
 
 const MIDDLE: Start = Start::Called(Opening::Middle);
@@ -93,7 +95,8 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Display,
         name: "ui.piece.display",
         icon: icons::display,
-        start: Start::Placed,
+        // The corner has the display style, and the open views' tabs what they look at.
+        start: Start::Called(Opening::Small([DISPLAY_WIDTH, DISPLAY_HEIGHT])),
         scroll: None,
         draw: |app, ui| app.display_piece(ui),
     },

@@ -45,6 +45,11 @@ pub(crate) fn note_spot(ctx: &egui::Context, what: (&'static str, &'static str),
     }
 }
 
+/// Where something noted with [`note_spot`] was last drawn.
+fn spot_rect(ctx: &egui::Context, what: (&'static str, &'static str)) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(spot_id(what)))
+}
+
 fn spot_id(what: (&'static str, &'static str)) -> egui::Id {
     egui::Id::unique(("ui-checks-spot", what))
 }

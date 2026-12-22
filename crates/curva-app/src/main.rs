@@ -62,6 +62,7 @@ mod mouse;
 mod named_views;
 mod navigation;
 mod notices;
+mod open_views;
 mod opo_select;
 mod pan;
 mod pane_drawing;
@@ -158,6 +159,8 @@ struct Curva {
     panes: [Pane; VIEW_SLOTS],
     active: usize,
     maximised: Option<usize>,
+    /// The open views, a tab each.
+    open_views: open_views::OpenViews,
     gumball_on: bool,
     /// Whether a text field other than the command line has the keyboard, so keys go there.
     naming_layer: bool,
@@ -264,6 +267,7 @@ impl Curva {
             panes,
             active: PERSPECTIVE,
             maximised: STARTING_LAYOUT,
+            open_views: open_views::OpenViews::default(),
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,

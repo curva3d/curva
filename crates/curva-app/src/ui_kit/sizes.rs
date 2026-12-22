@@ -162,6 +162,14 @@ pub(crate) const NAVIGATION_WIDTH: f32 = 3.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PA
 pub(crate) const NAVIGATION_PAD: f32 = 6.0;
 pub(crate) const VIEW_BUTTON: f32 = 40.0;
 pub(crate) const CORNER_GAP: f32 = 8.0;
+/// The row of the open views' tabs over the command line: how tall it is, the room inside it and
+/// the gap under it.
+pub(crate) const VIEW_TABS_HEIGHT: f32 = ROW + 2.0 * VIEW_TABS_PAD;
+pub(crate) const VIEW_TABS_PAD: f32 = 3.0;
+pub(crate) const VIEW_TABS_GAP: f32 = 10.0;
+/// The most of a view's name its tab shows, and the room the cross on the one in use takes.
+pub(crate) const VIEW_TAB_NAME: f32 = 160.0;
+pub(crate) const VIEW_TAB_CLOSE: f32 = 20.0;
 /// A window narrower than this leaves out what can be said on hover.
 pub(crate) const NARROW_WINDOW: f32 = 1240.0;
 /// How wide the list of object snaps is.
@@ -169,6 +177,7 @@ pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,
 /// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
 pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
+pub(crate) const DISPLAY_HEIGHT: f32 = 64.0;
 /// The width of the Layers and Properties column in the standard layout, which the agent panel
 /// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
 /// was, which left long layer names hard to read (#488).
@@ -182,6 +191,8 @@ pub(crate) const OLD_COMMAND_HEIGHT: f32 = 128.0;
 pub(crate) const OLD_COMMAND_WIDTH: f32 = 720.0;
 /// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
 pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
+/// Where the Display panel opens: under the command bar, on the left.
+pub(crate) const DISPLAY_CORNER: egui::Vec2 = egui::vec2(GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The smallest a panel can be made.

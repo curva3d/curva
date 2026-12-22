@@ -36,6 +36,8 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 6b, the corner at the bottom right:** a bar with the active view's display style, the file's unit and the version, and over it Orbit (hold and drag), Zoom extents and Home (the view as it started, with the model in it). Choosing a unit asks what Settings asks, with a wall as the example (`corner.rs`). In a window under 1240 wide the version is said when hovering the unit. Checked with `--ui-checks <folder> --check corner`. Not yet: the 350 ms glide of the view, and Focus view's button (step 8).
 
+**Step 6a, the open views' tabs:** a row over the command line, never wider than it: the model from one side, four views as one tab, and layouts. The plus opens another, a click on the one in use has the views and the lens the Display panel had, a right-click closes one or all the others, and Ctrl+PageUp and Ctrl+PageDown go round them. Each view keeps its camera and style while another shows (`open_views.rs`, `ui_kit/view_tabs.rs`). The Display panel no longer starts on screen; Workspaces brings it back. Checked with `--ui-checks <folder> --check open-views`. Not yet: tabs of saved views, and keeping the open views with the file.
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
 **Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.

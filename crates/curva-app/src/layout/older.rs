@@ -2,7 +2,7 @@
 
 use super::{Align, Dock, Piece, Place};
 use crate::ui_kit::{
-    AIDS_WIDTH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, GAP,
+    AIDS_WIDTH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_WIDTH, DISPLAY_CORNER, DISPLAY_WIDTH,
     OLD_COMMAND_HEIGHT, OLD_COMMAND_WIDTH, OLD_DISPLAY_CORNER, OLD_SIDE_WIDTH, SIDE_WIDTH,
     STATUS_WIDTH,
 };
@@ -90,6 +90,7 @@ impl super::Layout {
             corner.size = [AIDS_WIDTH, BAR_HEIGHT];
             self.closed.insert(0, Piece::Agent);
         }
+        self.close_unmoved_display();
         for piece in Piece::ALL {
             let has = self.places.iter().any(|p| p.pieces.contains(&piece))
                 || self.closed.contains(&piece);
@@ -137,9 +138,29 @@ impl super::Layout {
             if let Dock::Floating { x, y } = &mut place.dock
                 && vec2(*x, *y) == OLD_DISPLAY_CORNER
             {
-                (*x, *y) = (GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
+                (*x, *y) = (DISPLAY_CORNER.x, DISPLAY_CORNER.y);
             }
         }
         self
+    }
+
+    /// Closes the Display panel where it started before the corner and the open views' tabs took
+    /// over what it holds. Moved anywhere else it stays.
+    fn close_unmoved_display(&mut self) {
+        let corner_known =
+            self.panel_of(Piece::Corner).is_some() || self.closed.contains(&Piece::Corner);
+        if !corner_known {
+            let starts = [OLD_DISPLAY_CORNER, DISPLAY_CORNER].map(|at| (at.x, at.y));
+            let before = self.places.len();
+            self.places.retain(|p| {
+                let unmoved = matches!(p.dock, Dock::Floating { x, y } if starts.contains(&(x, y)));
+                p.pieces != [Piece::Display] || !unmoved
+            });
+            if self.places.len() < before {
+                self.closed.push(Piece::Display);
+                self.closed
+                    .sort_by_key(|piece| Piece::ALL.iter().position(|p| p == piece));
+            }
+        }
     }
 }

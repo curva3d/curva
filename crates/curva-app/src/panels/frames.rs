@@ -206,11 +206,15 @@ impl Curva {
             self.save_layout();
         }
         self.focus_tab(ctx, full_window);
+        self.open_views_row(ctx, free, full_window);
         // In focus mode the viewports take the window, short of the tabs left at its edges.
         if self.frames.focus {
             let shrunk = full_window.shrink(layout::STRIP);
             return (shrunk, shrunk);
         }
+        // What a view frames stays clear of the open views' tabs too.
+        let tabs = ui_kit::VIEW_TABS_HEIGHT + ui_kit::VIEW_TABS_GAP;
+        let free = free.with_max_y((free.max.y - tabs).max(free.min.y));
         // The viewports reach under the glass panels, so there is something to see through
         // them; their titles and frames stay in the free area.
         (free, full_window)

@@ -350,6 +350,34 @@ pub(crate) fn dots(ink: &Ink<'_>) {
     }
 }
 
+/// A cube, for a view of the model in depth.
+pub(crate) fn solid_view(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 2.0),
+        (17.0, 6.0),
+        (17.0, 14.0),
+        (10.0, 18.0),
+        (3.0, 14.0),
+        (3.0, 6.0),
+    ]);
+    ink.line((3.0, 6.0), (10.0, 10.0));
+    ink.line((17.0, 6.0), (10.0, 10.0));
+    ink.line((10.0, 10.0), (10.0, 18.0));
+}
+
+/// A plan's walls, for a view of the model without depth.
+pub(crate) fn flat_view(ink: &Ink<'_>) {
+    ink.outline(&[(3.0, 3.0), (17.0, 3.0), (17.0, 17.0), (3.0, 17.0)]);
+    ink.line((10.0, 3.0), (10.0, 9.0));
+    ink.line((3.0, 11.0), (7.0, 11.0));
+}
+
+/// A plus, for opening another.
+pub(crate) fn plus(ink: &Ink<'_>) {
+    ink.line((10.0, 3.5), (10.0, 16.5));
+    ink.line((3.5, 10.0), (16.5, 10.0));
+}
+
 /// A cross, for closing.
 pub(crate) fn cross(ink: &Ink<'_>) {
     ink.line((4.0, 4.0), (16.0, 16.0));

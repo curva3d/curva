@@ -19,8 +19,8 @@ pub(crate) fn mode_background(mode: DisplayMode) -> (egui::Color32, egui::Color3
 pub(crate) struct OpenSheet {
     /// The layout shown.
     pub(crate) layout: u64,
-    /// The model's viewports and which one was maximised, put back when the model is shown again.
-    model: Option<([Pane; VIEW_SLOTS], Option<usize>)>,
+    /// The model's viewports, put back when the model is shown again.
+    pub(crate) model: Option<crate::open_views::ModelViews>,
     /// Whether the sheet has been framed in the part of its pane the panels leave free.
     framed: bool,
 }
@@ -110,17 +110,17 @@ impl Curva {
         }
         let model = match self.sheets.open.take() {
             Some(open) => open.model,
-            None => Some((
-                std::mem::replace(&mut self.panes, standard_panes()),
-                self.maximised,
-            )),
+            None => Some(self.swap_views(crate::open_views::ModelViews {
+                panes: standard_panes(),
+                maximised: Some(PERSPECTIVE),
+                active: PERSPECTIVE,
+            })),
         };
         let sheet = wanted.and_then(|id| self.doc.layout(id).cloned());
         match sheet {
             None => {
-                if let Some((panes, maximised)) = model {
-                    self.panes = panes;
-                    self.maximised = maximised;
+                if let Some(model) = model {
+                    self.swap_views(model);
                 }
             }
             Some(layout) => {
@@ -130,7 +130,6 @@ impl Curva {
                 let index = self.doc.layouts().iter().position(|l| l.id == layout.id);
                 pane.named = Some(layout_title(&self.text, &layout, index.unwrap_or(0)));
                 self.panes[PERSPECTIVE] = pane;
-                self.maximised = Some(PERSPECTIVE);
                 self.sheets.open = Some(OpenSheet {
                     layout: layout.id,
                     model,

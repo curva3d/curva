@@ -311,9 +311,17 @@ impl Document {
     pub fn replace_with(&mut self, mut other: Document) {
         other.formats = Arc::clone(&self.formats);
         other.just_opened = true;
+        other.arrivals = self.arrivals + 1;
         *self = other;
         // What was just opened or made counts as saved (#996).
         self.mark_saved();
+    }
+
+    /// A number that changes each time another model takes this one's place
+    /// ([`Self::replace_with`]), so what the window keeps of a model is not kept for the next.
+    #[must_use]
+    pub fn arrivals(&self) -> u64 {
+        self.arrivals
     }
 
     /// Whether the model has just replaced another (see [`Self::replace_with`]), once: asking

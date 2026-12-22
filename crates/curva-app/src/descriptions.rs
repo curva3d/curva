@@ -76,6 +76,14 @@ mod tests {
                 .map(|group| group.name),
         );
         keys.extend(["ui.unit", "ui.display_style"]);
+        keys.extend([
+            "ui.open_views.add",
+            "ui.open_views.tab",
+            "ui.open_views.close",
+            "ui.open_views.close_others",
+            "ui.open_views.previous",
+            "ui.open_views.next",
+        ]);
         keys.extend(crate::corner::VIEW_BUTTONS);
         keys.extend(crate::drawing_aids::AIDS);
         keys.extend(crate::drawing_aids::SNAP_KINDS.map(crate::snap_label));

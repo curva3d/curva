@@ -383,7 +383,7 @@ impl Curva {
         }
     }
 
-    fn stop_command(&mut self) {
+    pub(crate) fn stop_command(&mut self) {
         if self.processor.is_running() {
             self.processor.cancel(&mut self.doc);
         }
