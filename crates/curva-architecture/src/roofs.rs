@@ -457,3 +457,35 @@ mod tests {
         assert!((number(&a, "slopes_area") - number(&b, "slopes_area")).abs() < 1e-6);
     }
 }
+
+/// Gives edge `edge` (counted from 1 along the boundary) its own slope of `angle` degrees, 90 for a
+/// gable edge. The roof becomes a slope for each edge (`by_edge`), and every other edge keeps its
+/// own entry, or the roof's slope when it has none. An entry for this edge is replaced.
+pub fn set_edge_slope(values: &mut Values, edge: u64, angle: f64) {
+    values.insert("form".to_owned(), json!("by_edge"));
+    let mut list: Vec<Value> = values
+        .get("edge_slopes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    list.retain(|entry| entry.get(0).and_then(Value::as_u64) != Some(edge));
+    list.push(json!([edge, angle]));
+    values.insert("edge_slopes".to_owned(), Value::Array(list));
+}
+
+#[cfg(test)]
+mod edge_slope_tests {
+    use super::{set_edge_slope, values};
+    use serde_json::json;
+
+    #[test]
+    fn an_edge_slope_makes_a_slope_for_each_edge_and_keeps_the_others() {
+        let mut v = values("hip", 30.0);
+        set_edge_slope(&mut v, 1, 45.0);
+        set_edge_slope(&mut v, 3, 90.0);
+        set_edge_slope(&mut v, 1, 40.0);
+        assert_eq!(v["form"], "by_edge");
+        assert_eq!(v["slope"], 30.0, "the roof's own slope stays");
+        assert_eq!(v["edge_slopes"], json!([[3, 90.0], [1, 40.0]]));
+    }
+}
