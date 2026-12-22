@@ -42,6 +42,6 @@ FBX: Curva does not write FBX (no FBX format on the list), so there is no FBX fi
 - Layers Walls (red), Solids (green), Notes (blue) exist, with those colours.
 - Block table: Pin and Post, with Pin nested in Post. Model placements: Pin twice, Post once, and the wall, which is a block of its own ("OPO wall 16"). Expect 4 model placements and 3 Pin placements in all.
 - The three curves have the lengths above.
-- OBJ: one object per mesh (the file has `o` lines); Rhino showed one merged mesh when it ignored object groups, so check the mesh count with groups on.
+- OBJ: the file has three object lines, all named `o mesh` (the same name for all three). Rhino merged them into one mesh of 1552 faces on import. Expect three meshes. Export gives every object the same name; unique names would avoid the merge (a follow-up for Curva, not fixed here).
 - Hatch, text and dimension show at the positions above.
 - Report any object that is missing, moved, mirrored, or in the wrong layer or colour.
