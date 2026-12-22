@@ -198,6 +198,13 @@ pub struct Document {
     drawing_in: Option<clipping::ClipView>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
+    /// The input each remembered object was last made from, as it was then (#912). Held so that
+    /// a changed input is a different `Arc` (its next edit clones it), and an unchanged one is the
+    /// same. Runtime only: not saved, and not part of undo.
+    made_from: std::collections::HashMap<u64, std::sync::Arc<Object>>,
+    /// How many remembered objects were remade, for tests (#912).
+    #[cfg(test)]
+    remakes: usize,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.

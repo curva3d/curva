@@ -132,8 +132,18 @@ impl Document {
         if !self.recording_history {
             return;
         }
+        let Some(source) = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == recipe.source())
+            .cloned()
+        else {
+            return;
+        };
         if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
             std::sync::Arc::make_mut(object).recipe = Some(recipe);
+            self.made_from.insert(id, source);
         }
     }
 
@@ -160,25 +170,41 @@ impl Document {
         self.refresh_ties();
     }
 
-    /// Remakes the objects made with History from the objects they follow.
+    /// Remakes the objects made with History from the objects they follow, but only those whose
+    /// input changed since they were last made (#912). An input that is the same `Arc` as the one
+    /// kept when the object was made is unchanged, since any edit to it clones it first. A
+    /// different `Arc` with an equal shape (a new colour or name, say) is not a change either.
     fn refresh_curve_history(&mut self) {
         for index in 0..self.state.objects.len() {
             let Some(recipe) = self.state.objects[index].recipe else {
                 continue;
             };
+            let id = self.state.objects[index].id;
             let source = self
                 .state
                 .objects
                 .iter()
                 .find(|object| object.id == recipe.source())
-                .map(|object| object.shape.clone())
-                .filter(|shape| recipe.takes(shape));
-            match source {
-                None => std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None,
-                Some(shape) => {
-                    if let Some(made) = recipe.make(&shape) {
-                        std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
-                    }
+                .filter(|object| recipe.takes(&object.shape))
+                .cloned();
+            let Some(source) = source else {
+                self.made_from.remove(&id);
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
+                continue;
+            };
+            let unchanged = self.made_from.get(&id).is_some_and(|kept| {
+                std::sync::Arc::ptr_eq(kept, &source) || kept.shape == source.shape
+            });
+            if unchanged {
+                self.made_from.insert(id, source);
+                continue;
+            }
+            if let Some(made) = recipe.make(&source.shape) {
+                std::sync::Arc::make_mut(&mut self.state.objects[index]).shape = made;
+                self.made_from.insert(id, source);
+                #[cfg(test)]
+                {
+                    self.remakes += 1;
                 }
             }
         }
@@ -339,4 +365,73 @@ mod tests {
         assert!(doc.recipe_of(mesh).is_none());
         assert_eq!(bounds(&doc), ([0.0; 3], [20.0, 10.0, 5.0]));
     }
+
+    /// A line, a mirror of it, and a mirror of that, all remembered, with history on.
+    fn with_chain() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(line());
+        let b = doc.copy_transformed(&[a], &mirror())[0];
+        doc.record_recipe(b, Recipe::Mirror { source: a, change: mirror() });
+        let c = doc.copy_transformed(&[b], &mirror())[0];
+        doc.record_recipe(c, Recipe::Mirror { source: b, change: mirror() });
+        (doc, a, b, c)
+    }
+
+    fn shape_of(doc: &Document, id: u64) -> Shape {
+        doc.state().objects.iter().find(|o| o.id == id).unwrap().shape.clone()
+    }
+
+    #[test]
+    fn a_changed_input_remakes_its_chain_once() {
+        let (mut doc, a, b, c) = with_chain();
+        doc.refresh_history();
+        assert_eq!(doc.remakes, 0, "nothing changed, so nothing is remade");
+        let other = Curve::line([5.0, 0.0, 0.0], [6.0, 0.0, 0.0]).unwrap();
+        doc.replace(a, other);
+        doc.remakes = 0;
+        doc.refresh_history();
+        assert_eq!(doc.remakes, 2, "the mirror and the mirror of it follow the input");
+        assert_ne!(shape_of(&doc, c), shape_of(&doc, b));
+    }
+
+    #[test]
+    fn an_unrelated_edit_remakes_nothing() {
+        let (mut doc, _, _, _) = with_chain();
+        doc.refresh_history();
+        doc.add(Curve::line([9.0, 9.0, 0.0], [9.5, 9.0, 0.0]).unwrap());
+        doc.remakes = 0;
+        doc.refresh_history();
+        assert_eq!(doc.remakes, 0);
+    }
+
+    #[test]
+    fn a_change_that_keeps_the_shape_remakes_nothing() {
+        let (mut doc, a, _, _) = with_chain();
+        doc.refresh_history();
+        std::sync::Arc::make_mut(doc.state.objects.iter_mut().find(|o| o.id == a).unwrap())
+            .name = "renamed".to_owned();
+        doc.remakes = 0;
+        doc.refresh_history();
+        assert_eq!(doc.remakes, 0, "a new name is not a new shape");
+    }
+
+    #[test]
+    fn undo_brings_back_the_shape_it_had() {
+        let (mut doc, a, b, _) = with_chain();
+        doc.refresh_history();
+        let before = shape_of(&doc, b);
+        let state_before = doc.state().clone();
+        doc.replace(a, Curve::line([5.0, 0.0, 0.0], [6.0, 0.0, 0.0]).unwrap());
+        doc.refresh_history();
+        doc.record_change(state_before);
+        assert!(doc.undo());
+        doc.remakes = 0;
+        doc.refresh_history();
+        assert_eq!(shape_of(&doc, b), before);
+        assert_eq!(doc.remakes, 2, "the restored input differs from the last one it was made from");
+        assert!(doc.redo());
+        doc.refresh_history();
+    }
 }
+
