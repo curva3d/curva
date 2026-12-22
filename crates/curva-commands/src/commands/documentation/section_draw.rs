@@ -223,6 +223,7 @@ mod tests {
             .objects
             .iter()
             .filter(|o| o.user_text.contains_key(SOURCE_KEY))
+            .map(|o| &**o)
             .collect()
     }
 
