@@ -162,9 +162,20 @@ impl Recipe for SectionDraw {
             count
         };
 
+        // A drawing made before from this line is replaced: only the lines that remember this
+        // section line go, and anything drawn by hand stays. One undo step does both.
+        let source = line.id.to_string();
+        let earlier: Vec<u64> = state
+            .objects
+            .iter()
+            .filter(|o| o.user_text.get(SOURCE_KEY) == Some(&source))
+            .map(|o| o.id)
+            .collect();
+
         let shapes: Vec<Shape> = curves.into_iter().map(Shape::Curve).collect();
         Ok(Made {
             add: shapes,
+            remove: earlier,
             edits: vec![
                 Edit::LayerNew(DRAWING_LAYER.to_owned()),
                 Edit::UserTextNew(SOURCE_KEY.to_owned(), line.id.to_string()),
@@ -278,6 +289,26 @@ mod tests {
         let line = section_line(&mut doc, "3000");
         draw(&mut doc, line);
         assert!(drawn(&doc).is_empty());
+    }
+
+    #[test]
+    fn drawing_again_replaces_the_drawing_and_keeps_hand_drawn_lines() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([2.0, -5.0, 0.0], [6.0, 10.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        let first = drawn(&doc).len();
+        let hand = doc.add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]).unwrap());
+        draw(&mut doc, line);
+        assert_eq!(
+            drawn(&doc).len(),
+            first,
+            "the drawing is replaced, not added to"
+        );
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == hand),
+            "a hand-drawn line stays"
+        );
     }
 
     #[test]
