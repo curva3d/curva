@@ -405,7 +405,7 @@ impl Curva {
             Asked::OpenView(name) => self.show_view_row(&name),
             Asked::TakeOff(frame) => self.undoable(|doc| doc.take_detail_off(frame)),
             Asked::PlaceView(name, id) => {
-                self.place_on(&name, id, None);
+                self.place_view_on_row(id, &name);
                 self.frames.layouts_ui.unfolded.insert(id);
             }
             Asked::Duplicate(id, views) => self.duplicate_layout(id, views),

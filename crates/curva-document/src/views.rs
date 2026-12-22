@@ -114,7 +114,11 @@ impl Document {
                 .map(|held| held.id)
                 .unwrap_or_else(|| self.new_view_id());
         }
+        let sets_up = self.clone_folders().iter().any(|c| c.from == view.id);
         self.keep_view(view);
+        if sets_up {
+            self.follow_levels();
+        }
     }
 
     /// Puts a view in place of the one with its name, or adds it.
@@ -429,5 +433,24 @@ mod opened_tests {
                 None
             ]
         );
+    }
+}
+
+impl Document {
+    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
+    /// and not part of undo.
+    pub fn set_active_view(&mut self, view: Option<u64>) {
+        self.active_view = view;
+    }
+
+    /// The saved view the active viewport shows, if any.
+    #[must_use]
+    pub fn active_view(&self) -> Option<u64> {
+        self.active_view
+    }
+
+    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
+    pub fn set_entered_view(&mut self, view: Option<u64>) {
+        self.entered_view = view;
     }
 }

@@ -1,9 +1,9 @@
 //! The Views panel's logic, apart from its drawing (spec `layouts-and-views-panels.md`): the
 //! folders that hold saved views (kept while empty), moving a view between them, duplicating a
-//! view, and the link from a detail to the view it shows. Names match ignoring case, as saved views do.
+//! view, clone folders that make one view per level, and the link from a detail to the view it
+//! shows. Names match ignoring case, as saved views do.
 
 use super::{Document, SavedView};
-use crate::sheet_placement::PlaceError;
 
 /// Why a pan or a turn of a detail did not change its view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,7 +109,13 @@ impl Document {
     /// then "A copy 2" and so on while taken. `None` if there is no view called `name`.
     pub fn duplicate_view(&mut self, name: &str) -> Option<String> {
         let original = self.saved_view(name)?.clone();
-        let candidate = self.free_view_name(&format!("{} copy", original.name));
+        let base = format!("{} copy", original.name);
+        let mut candidate = base.clone();
+        let mut number = 2;
+        while self.saved_view(&candidate).is_some() {
+            candidate = format!("{base} {number}");
+            number += 1;
+        }
         let original_id = original.id;
         let mut copy = original;
         copy.id = 0;
@@ -155,6 +161,7 @@ impl Document {
                 view.folder = Some(new.clone());
             }
         }
+        self.follow_levels();
         true
     }
 
@@ -173,54 +180,13 @@ impl Document {
         moved
     }
 
-    /// Places a saved view on a layout as a new detail: a frame of 80 by 60 millimetres on the paper,
-    /// its lower left corner at `corner` (layout units), showing the view (spec
-    /// `layouts-and-views-panels.md` §4). Returns the frame's id, or why it was not placed; nothing
-    /// is changed in that case, so an undo step is taken only when this is `Ok`.
-    pub fn place_view_at(
-        &mut self,
-        layout: u64,
-        view: u64,
-        corner: [f64; 2],
-    ) -> Result<u64, PlaceError> {
-        self.place_view_framed(layout, view, corner, [80.0, 60.0])
-    }
-
-    /// [`Self::place_view_at`] with a frame of `size` millimetres on the paper.
-    pub fn place_view_framed(
-        &mut self,
-        layout: u64,
-        view: u64,
-        corner: [f64; 2],
-        size: [f64; 2],
-    ) -> Result<u64, PlaceError> {
-        if self.view_by_id(view).is_none() {
-            return Err(PlaceError::NoView);
+    /// Takes the detail in `frame` off its sheet, its frame with it. The view it shows stays.
+    pub fn take_detail_off(&mut self, frame: u64) {
+        for layout in &mut self.state.layouts {
+            layout.details.retain(|d| d.frame != frame);
         }
-        let unit = self
-            .layout(layout)
-            .ok_or(PlaceError::NoLayout)?
-            .unit
-            .millimetres();
-        let placed = self.sheets_using_view(view);
-        if !placed.is_empty() {
-            return Err(PlaceError::AlreadyPlaced(placed));
-        }
-        let ([x, y], [width, height]) = (corner, size.map(|side| side / unit));
-        let corners = vec![
-            [x, y, 0.0],
-            [x + width, y, 0.0],
-            [x + width, y + height, 0.0],
-            [x, y + height, 0.0],
-        ];
-        let rectangle =
-            curva_kernel::Curve::polyline(corners, true).map_err(|_| PlaceError::NoFrame)?;
-        let frame = self.add(rectangle);
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == frame) {
-            std::sync::Arc::make_mut(object).space = Some(layout);
-        }
-        self.place_view_on_layout(view, layout, frame)?;
-        Ok(frame)
+        self.state.detail_views.remove(&frame);
+        self.remove(&[frame]);
     }
 
     /// Makes a detail show a saved view (by its id), or its own camera again (`None`). False if no
@@ -305,29 +271,6 @@ impl Document {
             })
             .map(|l| l.id)
             .collect()
-    }
-
-    /// Takes a view off every sheet: the details showing it go with their frames. The view stays.
-    pub fn take_view_off_sheets(&mut self, id: u64) {
-        let frames: Vec<u64> = self
-            .state
-            .detail_views
-            .iter()
-            .filter(|(_, view)| **view == id)
-            .map(|(frame, _)| *frame)
-            .collect();
-        for frame in frames {
-            self.take_detail_off(frame);
-        }
-    }
-
-    /// Takes the detail in `frame` off its sheet, its frame with it. The view it shows stays.
-    pub fn take_detail_off(&mut self, frame: u64) {
-        for layout in &mut self.state.layouts {
-            layout.details.retain(|d| d.frame != frame);
-        }
-        self.state.detail_views.remove(&frame);
-        self.remove(&[frame]);
     }
 }
 
@@ -454,18 +397,72 @@ mod tests {
             crate::layouts::PaperUnit::Millimetres,
         );
         let frame = doc
-            .place_view_at(layout, view_id, [10.0, 10.0])
-            .expect("a view on a layout places");
+            .place_view_in_free_space(view_id, layout, Some([60.0, 50.0]), None)
+            .expect("a view on a layout places")
+            .frame;
         assert_eq!(
             doc.detail_view(frame).map(|v| v.name.as_str()),
             Some("Plan")
         );
         assert_eq!(doc.sheets_using_view(view_id), vec![layout]);
         assert_eq!(doc.details_on(layout).len(), 1);
-        // A view that is not there places nothing, and changes nothing.
-        let before = doc.state().objects.len();
-        assert!(doc.place_view_at(layout, 999_999, [0.0, 0.0]).is_err());
-        assert_eq!(doc.state().objects.len(), before);
+        // A view can sit on several sheets (the owner's answer of 26 November 2026): the panel
+        // lists every one, and each detail shows the view.
+        let other_sheet = doc.add_layout_sized(
+            "A-103".to_owned(),
+            [297.0, 210.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        assert!(
+            doc.place_view_in_free_space(view_id, other_sheet, None, None)
+                .is_ok()
+        );
+        assert_eq!(doc.sheets_using_view(view_id), vec![layout, other_sheet]);
+        // A view that is not there places nothing.
+        assert_eq!(
+            doc.place_view_in_free_space(999_999, layout, None, None),
+            Err(crate::sheet_placement::PlaceError::NoView)
+        );
+        // Another view near the first one's spot goes to the first clear space instead.
+        doc.save_view(view("Section A", None));
+        let other = doc.saved_view("Section A").unwrap().id;
+        let second = doc
+            .place_view_in_free_space(other, layout, Some([60.0, 50.0]), None)
+            .expect("a clear space is found")
+            .frame;
+        assert_ne!(second, frame);
+    }
+
+    /// The next smaller scale rather than a cropped view, as in the interface plan
+    /// (`ui-frame.md` §7e).
+    #[test]
+    fn a_view_too_big_for_the_sheet_takes_the_next_smaller_scale() {
+        let mut doc = Document::default();
+        let mut big = view("Big", None);
+        big.scale = Some(0.02);
+        doc.save_view(big);
+        let view_id = doc.saved_view("Big").unwrap().id;
+        let layout = doc.add_layout_sized(
+            "A-102".to_owned(),
+            [297.0, 210.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        // 15 metres at 1:50 is 300 paper millimetres high: taller than an A4 sheet.
+        let shows = Some([20_000.0, 15_000.0]);
+        let placed = doc
+            .place_view_in_free_space(view_id, layout, None, shows)
+            .expect("it fits at 1:100");
+        assert_eq!((placed.scale, placed.smaller), (Some(0.01), true));
+        let detail = doc.details_on(layout);
+        let (found, [low, high]) = &detail[0];
+        assert_eq!(found.scale, Some(0.01));
+        assert!(high[1] - low[1] >= 150.0, "all of it is in the frame");
+        assert!(
+            high[1] <= 210.0 && low[1] >= 0.0,
+            "the frame fits the sheet"
+        );
+        // The view itself keeps its scale.
+        assert_eq!(doc.view_by_id(view_id).unwrap().scale, Some(0.02));
     }
 
     #[test]
@@ -540,6 +537,12 @@ mod tests {
         assert!(!doc.link_detail_to_view(frame, Some(plan + 100)));
         assert!(doc.link_detail_to_view(frame, Some(plan)));
         assert_eq!(doc.detail_view(frame).unwrap().name, "Plan");
+        assert_eq!(doc.sheets_using_view(plan), vec![sheet]);
+        // With its frame deleted the view is on no sheet, and undo puts it back.
+        let before = doc.state().clone();
+        doc.remove(&[frame]);
+        assert!(doc.sheets_using_view(plan).is_empty());
+        doc.restore(before);
         assert_eq!(doc.sheets_using_view(plan), vec![sheet]);
         assert!(doc.delete_view("Plan"));
         assert!(doc.detail_view(frame).is_none());

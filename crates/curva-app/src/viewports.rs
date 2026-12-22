@@ -293,6 +293,7 @@ impl Curva {
             | ViewRequest::UndoCPlane
             | ViewRequest::RedoCPlane) => self.apply_plane_request(request),
             ViewRequest::Show(name) => self.look_from(name),
+            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
             ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
@@ -302,7 +303,6 @@ impl Curva {
             ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
             ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
             ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
-            ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
             // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
             // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
@@ -522,7 +522,7 @@ impl Curva {
             }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.shows_sheet(pane) {
-                self.drop_view_on_sheet(pane, rect, pane_size(rect), &response);
+                self.drop_view_on_sheet(ui, pane, rect, pane_size(rect), &response);
             }
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.

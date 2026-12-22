@@ -63,9 +63,13 @@ pub mod tie;
 pub mod units;
 pub use shape::Shape;
 mod detail_views_on_open;
+mod layout_clipboard;
+pub use layout_clipboard::LayoutClip;
 mod layout_views;
+pub mod marker_sheet;
 mod sheet_numbers;
-pub mod sheet_placement;
+mod sheet_placement;
+pub use sheet_placement::{PlaceError, Placed};
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod unsaved;
@@ -106,8 +110,8 @@ struct FileContents {
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
     /// Clone folders and the viewpoints under each view; files leave out none.
-    #[serde(default, skip_serializing_if = "view_positions::ViewExtras::is_empty")]
-    view_extras: view_positions::ViewExtras,
+    #[serde(default, skip_serializing_if = "clone_folders::ViewExtras::is_empty")]
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles, each as its `.curvastyle` text; none in files saved before
     /// styles were kept.
     #[serde(default, with = "style::kept::as_text")]
@@ -252,7 +256,7 @@ pub struct Document {
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
     /// Clone folders and the viewpoints under each view. Saved in the file, but not part of undo.
-    view_extras: view_positions::ViewExtras,
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
     styles: Vec<style::ViewStyle>,
     /// Objects showing their control points. Not saved, and not part of undo.
@@ -407,23 +411,6 @@ impl Document {
             self.state.annotation_views.insert(id, view);
         }
         id
-    }
-
-    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
-    /// and not part of undo.
-    pub fn set_active_view(&mut self, view: Option<u64>) {
-        self.active_view = view;
-    }
-
-    /// The saved view the active viewport shows, if any.
-    #[must_use]
-    pub fn active_view(&self) -> Option<u64> {
-        self.active_view
-    }
-
-    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
-    pub fn set_entered_view(&mut self, view: Option<u64>) {
-        self.entered_view = view;
     }
 
     /// Adds a curve on a given layer, or the current one if `None`, and returns its id.
@@ -673,12 +660,14 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -692,13 +681,15 @@ impl Document {
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now.
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -1013,7 +1004,7 @@ mod tests {
             state: doc.state().clone(),
             views: Vec::new(),
             cplanes: Vec::new(),
-            view_extras: view_positions::ViewExtras::default(),
+            view_extras: clone_folders::ViewExtras::default(),
             styles: Vec::new(),
         })
         .unwrap();

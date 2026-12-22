@@ -5,12 +5,9 @@
 //! Not to be confused with [`crate::viewpoints`], what in the model a view looks from (a level's
 //! cut, a section line), which several views may share.
 
-use std::collections::BTreeMap;
-
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
-use crate::clone_folders::CloneFolder;
 use crate::{Document, SavedView};
 
 /// A place to look from, saved under a view.
@@ -61,22 +58,6 @@ impl ViewPosition {
             lens: self.lens,
             ..view.clone()
         }
-    }
-}
-
-/// What the file keeps of the Views panel beside the views themselves.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ViewExtras {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) clone_folders: Vec<CloneFolder>,
-    /// The viewpoints under each view, by its id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) positions: BTreeMap<u64, Vec<ViewPosition>>,
-}
-
-impl ViewExtras {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.clone_folders.is_empty() && self.positions.is_empty()
     }
 }
 

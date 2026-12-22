@@ -203,7 +203,7 @@ fn placing() -> Vec<Step> {
     ]
 }
 
-/// A view that is on a sheet already dropped on the open one, that sheet in Properties, and the
+/// A view that is on a sheet already dropped on the open one too, that sheet in Properties, and the
 /// sheet deleted.
 fn on_the_open_sheet() -> Vec<Step> {
     let ground = view("Floor plans, Ground floor");
@@ -212,27 +212,19 @@ fn on_the_open_sheet() -> Vec<Step> {
         Step::Wait(SETTLE),
         Step::Drag(ground, Spot::Screen(0.45, 0.45), LEFT),
         Step::Wait(SETTLE),
-        Step::Picture("twice.png"),
-        Step::Check("V11 a view on a sheet already asks first", |c, _, _| {
-            verdict(c.frames.views_ui.twice.is_some(), "asked".to_owned())
+        Step::Check("V11 a view can be on two sheets", |c, _, _| {
+            let view = c
+                .doc
+                .saved_view("Floor plans, Ground floor")
+                .ok_or("no view")?;
+            let sheets = c.doc.sheets_using_view(view.id);
+            let names: Vec<String> = sheets.iter().map(|id| c.sheet_number(*id)).collect();
+            verdict(names == ["A-101", "A-102"], format!("{names:?}"))
         }),
-        Step::Click(Spot::Noted("twice", "second", 0.0, 0.0), false),
-        Step::Wait(SETTLE),
-        Step::Check(
-            "V12 Move takes it off the one and puts it on the other",
-            |c, _, _| {
-                let view = c
-                    .doc
-                    .saved_view("Floor plans, Ground floor")
-                    .ok_or("no view")?;
-                let sheets = c.doc.sheets_using_view(view.id);
-                let names: Vec<String> = sheets.iter().map(|id| c.sheet_number(*id)).collect();
-                verdict(names == ["A-102"], format!("{names:?}"))
-            },
-        ),
+        Step::Picture("two-sheets.png"),
         Step::Do("a perspective on it too", |c, _, _| {
             let layout = c.open_layout().ok_or("no sheet")?;
-            c.place_on("Plan A", layout, None);
+            c.place_view_on_row(layout, "Plan A");
             c.open_piece(layout::Piece::Layouts);
             Ok("placed".to_owned())
         }),
@@ -246,7 +238,7 @@ fn on_the_open_sheet() -> Vec<Step> {
         Step::Enter,
         Step::Wait(SETTLE),
         Step::Check(
-            "V13 the open sheet's name is typed in Properties",
+            "V12 the open sheet's name is typed in Properties",
             |c, _, _| {
                 let layout = c.open_layout().and_then(|id| c.doc.layout(id));
                 let name = layout.ok_or("no sheet")?.name.clone();
@@ -261,7 +253,7 @@ fn on_the_open_sheet() -> Vec<Step> {
             Ok(format!("{} views before", run.count))
         }),
         Step::Wait(SETTLE),
-        Step::Check("V14 deleting a sheet keeps its views", |c, _, run| {
+        Step::Check("V13 deleting a sheet keeps its views", |c, _, run| {
             let now = c.doc.views().len();
             verdict(now == run.count, format!("{now} views"))
         }),

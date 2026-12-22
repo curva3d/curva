@@ -24,9 +24,25 @@ pub struct NamedView {
     renaming: Option<String>,
 }
 
+impl Command for NamedView {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let Some(action) = self.action else {
+            return self.choose(doc, answer);
+        };
+        let Some(Answer::Path(name)) = answer else {
+            return unexpected();
+        };
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Step::Failed(Message::new("error.no_view_name"));
+        }
+        self.act(doc, action, name)
+    }
+}
+
 impl NamedView {
-    /// The first question: what to do with the saved views.
-    fn asked_what(&mut self, doc: &Document, answer: Option<Answer>) -> Step {
+    /// The first question: which action, or for List the names, which is then the whole answer.
+    fn choose(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => {
                 let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
@@ -65,20 +81,9 @@ impl NamedView {
             _ => unexpected(),
         }
     }
-}
 
-impl Command for NamedView {
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(action) = self.action else {
-            return self.asked_what(doc, answer);
-        };
-        let Some(Answer::Path(name)) = answer else {
-            return unexpected();
-        };
-        let name = name.trim().to_owned();
-        if name.is_empty() {
-            return Step::Failed(Message::new("error.no_view_name"));
-        }
+    /// The chosen action on the view named `name`.
+    fn act(&mut self, doc: &mut Document, action: &'static str, name: String) -> Step {
         match action {
             // Rename: the view to rename, then its new name.
             RENAME => match self.renaming.take() {

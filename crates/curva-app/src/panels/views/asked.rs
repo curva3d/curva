@@ -92,7 +92,7 @@ impl Curva {
                 }
             }
             Asked::PlaceEach(folder) => self.place_each(&folder),
-            Asked::Place(name, layout) => self.place_on(&name, layout, None),
+            Asked::Place(name, layout) => self.place_view_on_row(layout, &name),
             other => self.view_changed(other),
         }
     }

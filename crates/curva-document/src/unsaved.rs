@@ -9,7 +9,7 @@ pub(crate) struct Saved {
     state: State,
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
-    view_extras: crate::view_positions::ViewExtras,
+    view_extras: crate::clone_folders::ViewExtras,
     styles: Vec<style::ViewStyle>,
 }
 

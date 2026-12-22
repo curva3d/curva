@@ -44,8 +44,6 @@ pub(crate) struct ViewsUi {
     renaming: Option<(Row, String, bool)>,
     /// The clone folder being set up.
     clones: Option<clones::Draft>,
-    /// A view that is on another sheet already, dropped on one.
-    pub(crate) twice: Option<placing::Twice>,
 }
 
 /// Where a view that is in no folder of the user's is listed: with those of its kind.

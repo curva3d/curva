@@ -1,14 +1,12 @@
-//! Putting a view on a sheet (plan `ui-frame.md` §7e): dropped on the open sheet it goes where it
-//! is let go, on a layout's row in the first free space, at its own scale or the next smaller one
-//! that fits. A view on another sheet already asks whether to place a duplicate or move it.
+//! Putting a view on a sheet (specs `layouts-and-views-panels.md` §4 and `ui-frame.md` §7e):
+//! dropped on the open sheet it goes where it is let go, on a layout's row in the first free space,
+//! at its own scale or the next smaller one that fits.
 
-use super::Kind;
 use crate::*;
-use curva_document::SavedView;
-use curva_document::free_space::{Placing, USUAL_SCALE};
 use curva_document::layouts::scale_text;
+use curva_document::{PlaceError, Placed, SavedView};
 
-/// A view dragged from its row in the panel, by its name.
+/// A view dragged from its row in the panel, by its name, to a sheet.
 #[derive(Clone)]
 pub(crate) struct ViewDrag(String);
 
@@ -60,15 +58,6 @@ impl Carried {
     }
 }
 
-/// A view dropped on a sheet while it is on another.
-pub(crate) struct Twice {
-    view: String,
-    layout: u64,
-    at: Option<[f64; 2]>,
-    /// The sheets it is on.
-    on: Vec<u64>,
-}
-
 /// The sheet point under a screen position, given where the sheet's origin and its unit steps along
 /// x and y fall on screen, in pixels. `None` when the steps are parallel (the sheet seen edge on).
 pub(crate) fn sheet_point(
@@ -105,6 +94,14 @@ fn shown_by(bounds: (Point, Point), target: Point, right: Point, up: Point) -> [
     half.map(|reach| 2.0 * reach)
 }
 
+/// The width and height of the model `view` shows on a sheet, in millimetres, when the model lies
+/// between `bounds`: all of it, evenly about the view's middle.
+pub(crate) fn model_shown_by(bounds: (Point, Point), view: &SavedView) -> [f64; 2] {
+    let camera = Camera::from_saved(view);
+    let [right, up] = camera.across();
+    shown_by(bounds, camera.target, right, up)
+}
+
 impl Curva {
     /// The name beside the pointer while a view is dragged, also once its row is out of sight, as
     /// when the panel has turned to the layouts.
@@ -114,15 +111,19 @@ impl Curva {
         }
     }
 
-    /// A view dropped on the open sheet goes there, its middle at the pointer (spec §4). Nothing
-    /// happens unless a sheet is open and the drop is on `pane`'s area.
+    /// A view dropped on the open sheet is placed as a detail with its middle at the pointer, or in
+    /// the first free space when something is there (spec §4: a view dragged from the panel onto a
+    /// layout). Nothing happens unless a sheet is open and the drop is on `pane`'s area.
     pub(crate) fn drop_view_on_sheet(
         &mut self,
+        ui: &egui::Ui,
         pane: usize,
         rect: egui::Rect,
         size: [f64; 2],
         response: &egui::Response,
     ) {
+        // The outline shows while a view is dragged over the sheet, where it would go.
+        ui_kit::drop_outline::<ViewDrag>(ui, response, rect);
         let Some(drag) = ui_kit::dropped::<ViewDrag>(response) else {
             return;
         };
@@ -140,100 +141,77 @@ impl Curva {
         let step = |to: [f64; 2]| [to[0] - origin[0], to[1] - origin[1]];
         let local = [f64::from(at.x - rect.min.x), f64::from(at.y - rect.min.y)];
         if let Some(middle) = sheet_point(origin, step(x), step(y), local) {
-            self.place_on(&drag.0, layout, Some(middle));
+            self.place_view_at(layout, drag.name(), Some(middle));
         }
     }
 
-    /// Puts a view on a sheet, in the first free space or with its middle `at` a point of the
-    /// paper; or asks first, when it is on a sheet already.
-    pub(crate) fn place_on(&mut self, name: &str, layout: u64, at: Option<[f64; 2]>) {
-        let Some(view) = self.doc.saved_view(name) else {
+    /// A view dropped on a layout's row, or placed there from its menu, goes in the sheet's first
+    /// free space.
+    pub(crate) fn place_view_on_row(&mut self, layout: u64, name: &str) {
+        self.place_view_at(layout, name, None);
+    }
+
+    /// Places the view called `name` on `layout`, with its middle at `middle` when that spot is
+    /// free. One undo step, taken only when it is placed; the command line says at what scale.
+    fn place_view_at(&mut self, layout: u64, name: &str, middle: Option<[f64; 2]>) {
+        let Some(view) = self.doc.saved_view(name).cloned() else {
             return;
         };
-        let (view, name) = (view.id, view.name.clone());
-        let on = self.doc.sheets_using_view(view);
-        if on.is_empty() {
-            self.undoable_placing(view, layout, at);
-        } else {
-            self.frames.views_ui.twice = Some(Twice {
-                view: name,
-                layout,
-                at,
-                on,
-            });
-        }
-    }
-
-    /// Places a view that is on no sheet, as one undo step, and says so.
-    fn undoable_placing(&mut self, view: u64, layout: u64, at: Option<[f64; 2]>) {
         let before = self.doc.state().clone();
-        if let Some(line) = self.place_view(view, layout, at) {
-            self.doc.record_change(before);
-            self.processor.note(line);
+        match self.place_view(&view, layout, middle) {
+            Ok(placed) => {
+                self.doc.record_change(before);
+                let line = self.placed_line(&view, layout, placed);
+                self.processor.note(line);
+            }
+            Err(PlaceError::NoSpace) => {
+                let words = vec![view.name, self.sheet_number(layout)];
+                let line = self.text.render(&Message::with("ui.views.no_space", words));
+                self.notices.push(crate::notices::Notice::new(
+                    line,
+                    crate::notices::NoticeAction::None,
+                ));
+            }
+            Err(_) => {}
         }
     }
 
-    /// Places a view that is on no sheet, and says where in words.
-    fn place_view(&mut self, view: u64, layout: u64, at: Option<[f64; 2]>) -> Option<String> {
-        let saved = self.doc.view_by_id(view)?.clone();
-        let camera = Camera::from_saved(&saved);
-        let flat = Kind::of(&saved.kind) != Kind::Deep || camera.is_parallel();
-        let scale = flat.then(|| saved.scale.unwrap_or(USUAL_SCALE));
-        let shows = self.model_shown_by(&saved);
-        let placing = self.doc.placing_on(layout, shows, scale);
-        let mut placing = placing.unwrap_or(Placing {
-            corner: [0.0; 2],
-            size: [80.0, 60.0],
-            scale,
-            smaller: false,
-        });
-        if let Some(at) = at {
-            // Where it is let go nothing has to be free, so it keeps its scale and may hang over.
-            if let (Some(scale), Some(shows)) = (scale, shows) {
-                placing.size = shows.map(|side| (side * scale + 10.0).max(20.0));
-                (placing.scale, placing.smaller) = (Some(scale), false);
-            }
-            let unit = self.doc.layout(layout)?.unit.millimetres();
-            placing.corner = std::array::from_fn(|k| at[k] - placing.size[k] / unit / 2.0);
-        }
-        let frame = self
+    /// Places a view on a layout, with no undo step of its own.
+    fn place_view(
+        &mut self,
+        view: &SavedView,
+        layout: u64,
+        middle: Option<[f64; 2]>,
+    ) -> Result<Placed, PlaceError> {
+        let bounds = self.model_bounds();
+        let shows = bounds.map(|bounds| model_shown_by(bounds, view));
+        let placed = self
             .doc
-            .place_view_framed(layout, view, placing.corner, placing.size)
-            .ok()?;
-        self.look_through(frame, &saved, placing.scale);
-        Some(self.placed_line(&saved, layout, &placing))
+            .place_view_in_free_space(view.id, layout, middle, shows)?;
+        self.look_through(placed.frame, view);
+        Ok(placed)
     }
 
-    /// Has the detail in `frame` look as the view does: the same way, and as much of the model.
-    fn look_through(&mut self, frame: u64, view: &SavedView, scale: Option<f64>) {
+    /// Has the detail in `frame` look the way the view does, and show as much of the model.
+    fn look_through(&mut self, frame: u64, view: &SavedView) {
+        let Some(standard) = StandardView::from_key(&view.kind) else {
+            return;
+        };
         let camera = Camera::from_saved(view);
-        let standard = StandardView::from_key(&view.kind);
-        let style = view.style.clone();
         self.doc.change_detail(frame, |detail| {
-            if let Some(standard) = standard {
-                detail.look = detail.look.or_else(|| camera.detail_look(standard));
-                detail.distance = 2.0 * crate::inside_detail::half_height(&camera);
-            }
-            detail.scale = scale;
-            if let Some(style) = style {
-                detail.display = style;
-            }
+            detail.look = detail.look.or_else(|| camera.detail_look(standard));
+            detail.distance = 2.0 * crate::inside_detail::half_height(&camera);
         });
     }
 
-    fn placed_line(&self, view: &SavedView, layout: u64, placing: &Placing) -> String {
-        let sheet = self.sheet_number(layout);
-        let mut words = vec![view.name.clone(), sheet];
-        let key = match placing.scale {
+    /// Where a view went, in words, with the scale when it has one.
+    fn placed_line(&self, view: &SavedView, layout: u64, placed: Placed) -> String {
+        let mut words = vec![view.name.clone(), self.sheet_number(layout)];
+        words.extend(placed.scale.map(scale_text));
+        let key = match placed.scale {
             None => "ui.views.placed_on",
-            Some(scale) => {
-                words.push(scale_text(scale));
-                if placing.smaller {
-                    "ui.views.placed_smaller"
-                } else {
-                    "ui.views.placed_at"
-                }
-            }
+            Some(_) if placed.smaller => "ui.views.placed_smaller",
+            Some(_) => "ui.views.placed_at",
         };
         self.text.render(&Message::with(key, words))
     }
@@ -247,71 +225,6 @@ impl Curva {
         let layout = &layouts[index];
         let title = || crate::sheets::layout_title(&self.text, layout, index);
         layout.number().map_or_else(title, str::to_owned)
-    }
-
-    /// The width and height of the model a flat view shows, in millimetres.
-    fn model_shown_by(&mut self, view: &SavedView) -> Option<[f64; 2]> {
-        let bounds = self.model_bounds()?;
-        let camera = Camera::from_saved(view);
-        let [right, up] = camera.across();
-        Some(shown_by(bounds, camera.target, right, up))
-    }
-
-    /// The question about a view that is on a sheet already.
-    pub(crate) fn placed_twice_dialog(&mut self, ctx: &egui::Context) {
-        let Some(twice) = self.frames.views_ui.twice.take() else {
-            return;
-        };
-        let say = |key: &'static str| self.text.render(&Message::new(key));
-        let on: Vec<String> = twice.on.iter().map(|id| self.sheet_number(*id)).collect();
-        let title = Message::with("ui.views.twice", vec![twice.view.clone(), on.join(", ")]);
-        let title = self.text.render(&title);
-        let to = vec![self.sheet_number(twice.layout)];
-        let there = self.text.render(&Message::with("ui.views.twice_move", to));
-        let buttons = [
-            ui_kit::main_choice(say("ui.views.twice_copy")),
-            ui_kit::other_choice(there),
-            ui_kit::other_choice(say("ui.close.cancel")),
-        ];
-        let answer = ui_kit::dialog(ctx, "twice", &title, &buttons, |ui| {
-            ui.label(say("ui.views.twice_why"));
-        });
-        match answer {
-            Some(0) => self.place_duplicate(&twice),
-            Some(1) => self.move_view_here(&twice),
-            Some(_) => {}
-            None => self.frames.views_ui.twice = Some(twice),
-        }
-    }
-
-    fn place_duplicate(&mut self, twice: &Twice) {
-        let Some(copy) = self.doc.duplicate_view(&twice.view) else {
-            return;
-        };
-        let Some(view) = self.doc.saved_view(&copy) else {
-            return;
-        };
-        let (view, folder) = (view.id, view.folder.clone());
-        if folder.is_some_and(|folder| self.doc.clone_folder(&folder).is_some()) {
-            self.doc.move_view(&copy, None);
-        }
-        self.undoable_placing(view, twice.layout, twice.at);
-    }
-
-    /// Takes the view off the sheets it is on and puts it on this one, as one undo step.
-    fn move_view_here(&mut self, twice: &Twice) {
-        let Some(view) = self.doc.saved_view(&twice.view).map(|view| view.id) else {
-            return;
-        };
-        let before = self.doc.state().clone();
-        self.doc.take_view_off_sheets(view);
-        match self.place_view(view, twice.layout, twice.at) {
-            Some(line) => {
-                self.doc.record_change(before);
-                self.processor.note(line);
-            }
-            None => self.doc.record_change(before),
-        }
     }
 
     /// Each view of a clone folder that is on no sheet, on a new one of its own named for its
@@ -331,12 +244,15 @@ impl Curva {
             let Some(level) = self.doc.state().levels.get(*level) else {
                 continue;
             };
-            if !self.doc.sheets_using_view(*view).is_empty() {
+            let Some(view) = self.doc.view_by_id(*view).cloned() else {
+                continue;
+            };
+            if !self.doc.sheets_using_view(view.id).is_empty() {
                 continue;
             }
             let name = format!("{}, {}", clones.folder, level.name);
             let layout = self.doc.add_layout_sized(name, size, unit);
-            if self.place_view(*view, layout, None).is_some() {
+            if self.place_view(&view, layout, None).is_ok() {
                 made += 1;
             }
         }
