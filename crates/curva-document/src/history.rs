@@ -159,6 +159,7 @@ impl Document {
         self.refresh_opo();
         self.refresh_ties();
         self.refresh_tags();
+        self.refresh_spaces();
     }
 
     /// Remakes the objects made with History from the objects they follow, but only those whose

@@ -62,6 +62,7 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+pub mod spaces;
 pub mod tags;
 mod unsaved;
 mod views;
