@@ -6,27 +6,21 @@ use super::layouts::{Detail, paper_size};
 use super::{Document, SavedView};
 use curva_kernel::Curve;
 
+/// A saved view with these settings. Built from JSON, so it does not name the fields a branch
+/// may not have yet; the fields left out are `None`.
 fn view(name: &str, target: [f64; 3]) -> SavedView {
-    SavedView {
-        id: 0,
-        name: name.to_owned(),
-        kind: "Top".to_owned(),
-        target,
-        yaw: 0.0,
-        pitch: 0.0,
-        distance: 5.0,
-        axes: None,
-        parallel: true,
-        lens: None,
-        style: None,
-        hidden_layers: None,
-        sun: None,
-        locked: false,
-        folder: None,
-        scale: Some(0.02),
-        look: None,
-        display: None,
-    }
+    serde_json::from_value(serde_json::json!({
+        "name": name,
+        "kind": "Top",
+        "target": target,
+        "yaw": 0.0,
+        "pitch": 0.0,
+        "distance": 5.0,
+        "parallel": true,
+        "locked": false,
+        "scale": 0.02,
+    }))
+    .unwrap()
 }
 
 #[test]
@@ -41,7 +35,7 @@ fn each_detail_still_follows_its_own_view_after_a_save_and_reopen() {
     for sheet in [sheet_a, sheet_b] {
         doc.set_space(Some(sheet));
         let line = Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap();
-        let frame = doc.add_shape(curva_document::Shape::Curve(line));
+        let frame = doc.add_shape(crate::Shape::Curve(line));
         doc.set_space(None);
         doc.add_detail(
             sheet,
