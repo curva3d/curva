@@ -860,8 +860,8 @@ mod opening_row_tests {
                 .filter(|n| !OPENING_ROW_PARAMETERS.contains(&n.as_str()))
                 .collect();
             for size in sizes {
-                let listed = names.iter().filter(|n| n.as_str() == size).count();
-                let shown_again = generic.iter().filter(|n| n.as_str() == size).count();
+                let listed = names.iter().filter(|n| n.as_str() == *size).count();
+                let shown_again = generic.iter().filter(|n| n.as_str() == *size).count();
                 assert!(listed <= 1, "{kind}: {size} is listed {listed} times");
                 assert_eq!(shown_again, 0, "{kind}: {size} is also a generic row");
             }
