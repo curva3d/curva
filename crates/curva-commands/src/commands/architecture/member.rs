@@ -484,19 +484,17 @@ mod tests {
         let mut doc = Document::default();
         assert!(doc.add_object_style(style("column", "Steel", "Tube", 300.0)));
         doc.edit_object_style("column", "Steel", |s| {
-            s.values
-                .insert("profile_kind".into(), serde_json::json!("circ_hollow"));
-            s.values
-                .insert("material".into(), serde_json::json!("steel"));
+            s.values.insert("profile_kind".into(), "circ_hollow".into());
+            s.values.insert("material".into(), "steel".into());
             s.sizes[0]
                 .values
-                .insert("wall_thickness".into(), serde_json::json!(0.01));
+                .insert("wall_thickness".into(), 0.01.into());
         });
         run(
             &mut doc,
             &["column", "style", "Steel", "size", "Tube", "0,0"],
         );
-        let columns = members(&doc, COLUMN_TYPE);
+        let columns = members(&doc, "IfcColumn");
         assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
         assert_eq!(columns[0].values["material"], "steel");
         assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
