@@ -149,10 +149,20 @@ pub fn style_layers(
     styles: &[ObjectStyle],
     settings: &StyleSettings,
 ) -> Result<Option<Value>, WallError> {
+    layers_of("slab", styles, settings)
+}
+
+/// The layers a style of `kind` gives an object of that kind: [`style_layers`] for slabs, and the
+/// same for roofs.
+pub fn layers_of(
+    kind: &str,
+    styles: &[ObjectStyle],
+    settings: &StyleSettings,
+) -> Result<Option<Value>, WallError> {
     let Some(name) = &settings.style else {
         return Ok(None);
     };
-    let Some(style) = styles.iter().find(|s| s.kind == "slab" && &s.name == name) else {
+    let Some(style) = styles.iter().find(|s| s.kind == kind && &s.name == name) else {
         return Ok(None);
     };
     let mut layers = Vec::new();

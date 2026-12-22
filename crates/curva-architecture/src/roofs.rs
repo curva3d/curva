@@ -13,7 +13,7 @@ use crate::slabs;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{BOUNDARY, OpoObject, Rebuilt};
-use curva_document::{Document, Shape};
+use curva_document::{Document, ObjectStyle, Shape};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -24,6 +24,10 @@ pub const ROOF_TYPE: &str = "IfcRoof";
 /// The slope a new roof starts with, in degrees, as VisualARQ 3.2 starts it. The library's own
 /// starting slope is 30.
 pub const DEFAULT_SLOPE: f64 = 32.66;
+
+/// The style a new roof uses when the document holds no roof style of its own: its layers are the
+/// template's.
+pub const DEFAULT_STYLE: &str = "Default";
 
 /// The library's pitched roof (class template `IfcRoof`, CC0-1.0), built in.
 const ROOF_OBJECT: &[u8] = include_bytes!("../assets/RoofPitched/object.ifcx");
@@ -51,6 +55,33 @@ pub fn values(form: &str, slope: f64) -> Values {
     }
     values.insert("slope".to_owned(), json!(slope));
     values
+}
+
+/// The settings of a roof of `form` at `slope` in roof style `style`: [`values`], and the style it
+/// keeps by name.
+#[must_use]
+pub fn styled_values(form: &str, slope: f64, style: &str) -> Values {
+    let mut out = values(form, slope);
+    out.extend(slabs::style_values(&slabs::StyleSettings {
+        style: Some(style.to_owned()),
+        own: slabs::Overrides::new(),
+        load_bearing: None,
+    }));
+    out
+}
+
+/// The values a roof is built from: its settings, with its layers taken from its roof style when
+/// the document holds that style.
+///
+/// # Errors
+///
+/// When a style layer cannot be built, as [`slabs::style_layers`].
+pub fn built_values(styles: &[ObjectStyle], settings: &Values) -> Result<Values, WallError> {
+    let mut built = settings.clone();
+    if let Some(layers) = slabs::layers_of("roof", styles, &slabs::read_style(settings))? {
+        built.insert("layers".to_owned(), layers);
+    }
+    Ok(built)
 }
 
 /// The four corners of a rectangle at any angle, in plan, when `points` are four corners of one:
@@ -183,8 +214,11 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let styles = doc.object_styles();
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, styles));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -198,7 +232,12 @@ pub(crate) fn rebuild_each(
 /// # Errors
 ///
 /// When the object has no rectangle, or as [`solids`].
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+fn rebuild(
+    id: u64,
+    object: &OpoObject,
+    unit: f64,
+    styles: &[ObjectStyle],
+) -> Result<Rebuilt, WallError> {
     let corners = object
         .inputs
         .get(BOUNDARY)
@@ -206,7 +245,8 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
-    let shapes = solids(corners, &holes, &object.values, unit)?
+    let built = built_values(styles, &object.values)?;
+    let shapes = solids(corners, &holes, &built, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
