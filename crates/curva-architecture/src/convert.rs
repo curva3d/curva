@@ -96,20 +96,7 @@ fn body_with(
             axis,
             angle,
             rise,
-        } => {
-            // OPO's revolution is a solid: its loops lie in a plane through the axis.
-            if *rise != 0.0 {
-                return Err(KernelError(
-                    "a solid that turns and rises at once cannot be built yet".to_owned(),
-                ));
-            }
-            let mut curves = vec![loop_curve(outer)?];
-            for h in holes {
-                curves.push(loop_curve(h)?);
-            }
-            report.revolutions += 1;
-            Body::revolved(&curves, mm(*center), *axis, angle.to_radians(), true).map(Some)
-        }
+        } => revolution(outer, holes, *center, *axis, *angle, *rise, report).map(Some),
         OpoBody::Union { of } => {
             let mut acc: Option<Body> = None;
             for part in of {
@@ -151,6 +138,31 @@ fn body_with(
             Ok(Some(acc))
         }
     }
+}
+
+/// An OPO revolution as a Curva solid: its loops lie in a plane through the axis and are spun
+/// about it. A screw motion (a rise along the axis as it turns) has no Curva builder yet, so it
+/// is refused rather than turned as if the rise were zero.
+fn revolution(
+    outer: &Loop,
+    holes: &[Loop],
+    center: [f64; 3],
+    axis: [f64; 3],
+    angle: f64,
+    rise: f64,
+    report: &mut Report,
+) -> Result<Body, KernelError> {
+    if rise != 0.0 {
+        return Err(KernelError(
+            "a solid that turns and rises at once cannot be built yet".to_owned(),
+        ));
+    }
+    let mut curves = vec![loop_curve(outer)?];
+    for h in holes {
+        curves.push(loop_curve(h)?);
+    }
+    report.revolutions += 1;
+    Body::revolved(&curves, mm(center), axis, angle.to_radians(), true)
 }
 
 /// The corners of a loop in millimetres: a straight edge's ends, or samples along a curved one.
