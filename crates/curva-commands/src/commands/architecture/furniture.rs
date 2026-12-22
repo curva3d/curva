@@ -4,20 +4,25 @@
 //! where they were, turned to the second click. Its layer is Furniture. Several can be made in a
 //! run, until Enter.
 //!
-//! This is the shape only: styles, OPO library objects and the settings panel come later.
+//! A piece can also come from OPO's furniture library (`Library`, the bed, chair, desk, shelving,
+//! sofa, storage or table), at the library's own default sizes, which are not yet checked. Its
+//! solids are placed where the first click is, as the objects picked would be.
+//!
+//! This is the shape only: styles, the settings panel and the plan drawings come later.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
-use curva_document::Document;
-use curva_kernel::{Curve, Point, Similarity};
+use curva_document::{Document, Shape};
+use curva_kernel::{Body, Curve, Point, Similarity};
 
 /// The layer furniture goes on, made the first time one is needed.
 const FURNITURE: &str = "Furniture";
 /// The user-text key a furniture keeps its kind under.
 pub(crate) const KIND_KEY: &str = ".curva.furniture.kind";
-/// The option that makes the furniture from objects picked in the viewport, the only source
-/// until the OPO furniture library is built in.
+/// The option that makes the furniture from objects picked in the viewport.
 pub(crate) const FROM_OBJECTS: &str = "FromObjects";
+/// The option that makes the furniture from a library object, named in the next answer.
+pub(crate) const LIBRARY: &str = "Library";
 
 /// Where the command is waiting for its next answer.
 #[derive(Default, Clone)]
@@ -25,6 +30,8 @@ enum Stage {
     /// The objects to make the furniture from are being chosen.
     #[default]
     Objects,
+    /// The library object's name is being typed.
+    Library,
     /// The objects are chosen; the base point is asked for.
     Base(Vec<u64>),
     /// The base point is placed; the turn is asked for.
@@ -35,6 +42,8 @@ enum Stage {
 #[derive(Default)]
 pub struct Furniture {
     stage: Stage,
+    /// The solids of a library piece, until its base point is placed.
+    library: Vec<Body>,
     /// How many furniture this run has made.
     added: usize,
 }
@@ -78,7 +87,11 @@ impl Command for Furniture {
                 self.stage = Stage::Base(ids);
                 self.ask(self.stage.clone())
             }
-            (Stage::Base(ids), Some(Answer::Point(base))) => {
+            (Stage::Base(mut ids), Some(Answer::Point(base))) => {
+                // A library piece's solids join the model here, as the objects picked would.
+                for body in std::mem::take(&mut self.library) {
+                    ids.push(doc.add_shape_on(Shape::Body(body), None));
+                }
                 self.stage = Stage::Turn(ids, base);
                 self.ask(self.stage.clone())
             }
@@ -90,6 +103,24 @@ impl Command for Furniture {
                 self.ask(self.stage.clone())
             }
             (Stage::Objects, Some(Answer::Option(FROM_OBJECTS))) => self.ask(Stage::Objects),
+            (Stage::Objects, Some(Answer::Option(LIBRARY))) => {
+                self.stage = Stage::Library;
+                self.ask(self.stage.clone())
+            }
+            (Stage::Library, Some(Answer::Path(word))) => {
+                let unit = doc.state().unit.millimetres();
+                match curva_architecture::furniture::solids(&word, unit) {
+                    Ok(Some(bodies)) if !bodies.is_empty() => {
+                        // Kept until the base point is placed, so a cancelled command leaves
+                        // nothing in the model.
+                        self.library = bodies;
+                        self.stage = Stage::Base(Vec::new());
+                        self.ask(self.stage.clone())
+                    }
+                    // Not a library object, or one that made nothing: asked again.
+                    _ => self.ask(Stage::Library),
+                }
+            }
             (Stage::Objects, Some(Answer::Empty)) => self.finish(),
             _ => unexpected(),
         }
@@ -113,10 +144,11 @@ impl Furniture {
         let request = match stage {
             Stage::Objects => Request {
                 allow_empty: self.added > 0,
-                options: vec![FROM_OBJECTS],
-                option_labels: vec![FROM_OBJECTS.to_owned()],
+                options: vec![FROM_OBJECTS, LIBRARY],
+                option_labels: vec![FROM_OBJECTS.to_owned(), LIBRARY.to_owned()],
                 ..Request::new("prompt.furniture.objects", Kind::Objects)
             },
+            Stage::Library => Request::new("prompt.furniture.library", Kind::Path),
             Stage::Base(_) => Request::new("prompt.furniture.base", Kind::Point),
             Stage::Turn(_, base) => Request {
                 from: Some(base),
@@ -140,7 +172,6 @@ impl Furniture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_document::Shape;
 
     /// A made furniture leaves its objects out of the model as one instance on the Furniture layer,
     /// with its kind kept; and it stands turned to the second click.
