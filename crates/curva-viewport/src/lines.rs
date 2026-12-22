@@ -565,6 +565,7 @@ pub(crate) fn chunk_of(number: u32) -> u32 {
 }
 
 /// The chunks that hold at least one numbered object, in ascending order.
+#[cfg(test)]
 pub(crate) fn chunks_of(numbers: &std::collections::HashMap<u64, u32>) -> Vec<u32> {
     let mut chunks: Vec<u32> = numbers.values().map(|&n| chunk_of(n)).collect();
     chunks.sort_unstable();
@@ -572,66 +573,10 @@ pub(crate) fn chunks_of(numbers: &std::collections::HashMap<u64, u32>) -> Vec<u3
     chunks
 }
 
-/// Each object's id with a fingerprint of everything its lines depend on: its points, colour,
-/// width, dashes, lock, seam, edge-on-faces and line kind. An object whose fingerprint changes
-/// has its chunk drawn again ([`crate::scene_numbers::SceneChunks::update`]).
-#[must_use]
-pub(crate) fn object_prints(outlines: &Outlines) -> Vec<(u64, u64)> {
-    use std::hash::{Hash, Hasher};
-    outlines
-        .objects
-        .iter()
-        .enumerate()
-        .map(|(index, (id, points))| {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            points.as_ptr().hash(&mut hasher);
-            points.len().hash(&mut hasher);
-            for channel in outlines.colours.get(index).copied().unwrap_or(CURVE_COLOUR) {
-                channel.to_bits().hash(&mut hasher);
-            }
-            outlines
-                .widths
-                .get(index)
-                .copied()
-                .flatten()
-                .map(f64::to_bits)
-                .hash(&mut hasher);
-            outlines
-                .dashes
-                .get(index)
-                .map(|dashes| (dashes.as_ptr() as usize, dashes.len()))
-                .hash(&mut hasher);
-            outlines
-                .locked
-                .get(index)
-                .copied()
-                .unwrap_or(false)
-                .hash(&mut hasher);
-            outlines
-                .seams
-                .get(index)
-                .copied()
-                .unwrap_or(false)
-                .hash(&mut hasher);
-            outlines
-                .on_faces
-                .get(index)
-                .copied()
-                .unwrap_or(false)
-                .hash(&mut hasher);
-            outlines
-                .line_kinds
-                .get(index)
-                .map(std::mem::discriminant)
-                .hash(&mut hasher);
-            (*id, hasher.finish())
-        })
-        .collect()
-}
-
 /// The lines of the objects in `chunk` alone, drawn as [`lines_of`] draws them in a window scene
 /// (apart, numbered by `numbers`). A chunk is valid only for the `origin` it was drawn from: when
 /// the origin moves, every chunk is drawn again.
+#[cfg(test)]
 pub(crate) fn chunk_lines(
     outlines: &Outlines,
     numbers: &std::collections::HashMap<u64, u32>,
