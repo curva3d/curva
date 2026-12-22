@@ -314,6 +314,12 @@ impl Command for Export {
     }
 }
 
+/// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.
+fn is_sheet_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dxf") || e.eq_ignore_ascii_case("dwg"))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -466,10 +472,4 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.
-fn is_sheet_file(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("dxf") || e.eq_ignore_ascii_case("dwg"))
 }
