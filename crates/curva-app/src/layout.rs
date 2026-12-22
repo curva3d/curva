@@ -311,6 +311,7 @@ impl Default for Layout {
                 Piece::Notes,
                 Piece::Styles,
                 Piece::Levels,
+                Piece::Views,
             ],
             layer_columns: STANDARD_LAYER_COLUMNS,
         }

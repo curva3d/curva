@@ -187,6 +187,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Pan | Drag in a view, or an option for one step | `Down` `Left` `Right` `Up` `In` `Out` | `Down` `Left` `Right` `Up` `In` `Out` | partly |
 | ZoomExtents | none | none | none | partly |
 | ZoomSelected | none | none | none | partly |
+| Views | (Curva) Opens the Views panel: every saved view by its folder, with its scale, lock and the layouts it is on | none | Opens the Views panel. A click shows the view; a drag onto a sheet places it there as a detail showing the view. | partly |
 | NamedView | A panel in Rhino: save, restore, delete views | `List` `Save` `Restore` `Delete` `Rename` `Import` `TabVisibility` `WidgetVisibility` | `List` `Save` `Restore` `Delete` `Rename` | partly |
 | NamedCPlane | A panel in Rhino: save, restore, delete construction planes | `List` `Save` `Restore` `Delete` `Rename` `Import` `Select` `Visible` | `List` `Save` `Restore` `Delete` `Rename` | partly |
 | SetDisplayMode | Not read: Rhino's page redirected; complete from Rhino | to confirm | `Wireframe` `Shaded` `Ghosted` | partly |

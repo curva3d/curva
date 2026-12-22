@@ -30,7 +30,7 @@ impl Curva {
             let id = egui::Id::new(("view row", row.name.clone()));
             let response = ui
                 .dnd_drag_source(id, ViewDrag(row.name.clone()), |ui| {
-                    ui.selectable_label(false, line)
+                    ui_kit::list_row(ui, false, false, |ui| ui_kit::row_words(ui, line))
                 })
                 .inner;
             if response.clicked() {

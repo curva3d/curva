@@ -115,6 +115,16 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 pen.dot(6.0, 15.0);
             }
         }
+        // Three saved views stacked, the one on top lit: the Views command.
+        "views" => {
+            pen.rect(3.0, 3.0, 16.0, 4.5);
+            pen.rect(3.0, 9.5, 16.0, 4.5);
+            pen.rect(3.0, 16.0, 16.0, 4.5);
+            pen.filled(
+                &[(3.0, 3.0), (19.0, 3.0), (19.0, 7.5), (3.0, 7.5)],
+                theme::ACCENT.gamma_multiply(0.6),
+            );
+        }
         "namedview" | "undoview" | "redoview" => {
             pen.camera();
             match key {
