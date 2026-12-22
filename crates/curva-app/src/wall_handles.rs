@@ -87,16 +87,15 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let painter = ui.painter_at(rect);
-        let colour = ui.visuals().text_color();
-        let grip_colour = egui::Color32::from_rgb(200, 120, 40);
+        let painter = grips::handle_painter(ui, rect);
+        let colour = grips::dimension_colour(ui);
 
         // While the height is dragged: the new top, as an outline.
         if drag.is_some() {
             let top_a = screen([a[0], a[1], base_z + shown_mm]);
             let top_b = screen([b[0], b[1], base_z + shown_mm]);
             if let (Some(p), Some(q)) = (top_a, top_b) {
-                painter.line_segment([p, q], egui::Stroke::new(1.5, grip_colour));
+                grips::handle_outline(&painter, p, q);
             }
         }
 
@@ -110,13 +109,7 @@ impl Curva {
                 // Screen movement for 1000 mm of height, so a pointer's movement can be read as height.
                 let per_metre = up - centre;
                 let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
-                painter.rect_filled(square, 0.0, grip_colour);
-                painter.rect_stroke(
-                    square,
-                    0.0,
-                    egui::Stroke::new(1.0, egui::Color32::BLACK),
-                    egui::StrokeKind::Inside,
-                );
+                grips::handle_square(&painter, centre, GRIP);
                 let id = ui.scope_id().with(("wall height grip", wall_id));
                 let response = ui.interact(square, id, egui::Sense::drag());
                 if response.drag_started() {
@@ -180,11 +173,12 @@ impl Curva {
                 }
                 if drag.is_some() {
                     let label = format!("Height {shown_mm:.0} mm");
-                    painter.text(
+                    grips::dimension_text(
+                        &painter,
                         centre + egui::vec2(10.0, -10.0),
                         egui::Align2::LEFT_BOTTOM,
-                        label,
-                        egui::FontId::proportional(13.0),
+                        &label,
+                        &grips::dimension_font(),
                         colour,
                     );
                 }
@@ -203,7 +197,7 @@ impl Curva {
                 let id = ui.scope_id().with(("wall flip", wall_id));
                 let area = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP * 1.8));
                 let response = ui.interact(area, id, egui::Sense::click());
-                painter.circle_stroke(at, GRIP * 0.8, egui::Stroke::new(1.5, grip_colour));
+                grips::handle_ring(&painter, at, GRIP * 0.8);
                 if response.clicked() {
                     flip_wall(&mut self.doc, wall_id);
                 }
