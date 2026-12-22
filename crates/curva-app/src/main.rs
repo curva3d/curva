@@ -746,11 +746,11 @@ fn native_options() -> eframe::NativeOptions {
                 .with_icon(icon)
                 .with_app_id(desktop::APP_ID)
                 .with_maximized(true)
-                .with_min_inner_size([1024.0, 640.0]),
+                .with_min_inner_size([1280.0, 680.0]),
             None => egui::ViewportBuilder::default()
                 .with_app_id(desktop::APP_ID)
                 .with_maximized(true)
-                .with_min_inner_size([1024.0, 640.0]),
+                .with_min_inner_size([1280.0, 680.0]),
         },
         ..eframe::NativeOptions::default()
     }
