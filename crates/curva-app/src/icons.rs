@@ -425,9 +425,13 @@ mod tests {
 
     #[test]
     fn every_command_has_an_icon() {
-        for def in &curva_commands::commands::COMMANDS {
-            assert!(super::has(def.name), "{} has no icon", def.name);
-        }
+        // Every command without an icon, in one failure, so the list is complete.
+        let missing: Vec<&str> = curva_commands::commands::COMMANDS
+            .iter()
+            .map(|def| def.name)
+            .filter(|name| !super::has(name))
+            .collect();
+        assert!(missing.is_empty(), "commands with no icon: {missing:?}");
     }
 
     /// The owner's rule: every icon's ink sits in the middle of its button, across and down
