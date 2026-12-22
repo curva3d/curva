@@ -145,6 +145,10 @@ pub enum Edit {
     CopyOutOfGroups(Vec<u64>),
     /// Selects these objects, and only these.
     Select(Vec<u64>),
+    /// Selects the pieces an object was split into, and only those: the objects the command adds
+    /// and those it changes in place. Rhino 8 leaves the pieces of SplitDisjointMesh and Explode
+    /// selected (curva3d/curva#869).
+    SelectPieces,
     /// Shows these hidden objects (ShowSelected); others are left as they are.
     Show(Vec<u64>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a
