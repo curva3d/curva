@@ -71,6 +71,12 @@ fn body_with(
             holes,
             direction,
         } => {
+            // A plain straight wall (no holes) is the kernel's extrusion of its outline: the same
+            // solid as its faces sewn (see the tests), with nothing to sew. Falls back to the faces.
+            if straight && holes.is_empty() && let Some(solid) = plain_extrusion(b) {
+                report.straight_cuts += 1;
+                return Ok(Some(solid));
+            }
             if straight && let Some(solid) = straight_faces(b, &[]) {
                 report.straight_cuts += 1;
                 return Ok(Some(solid));
@@ -137,6 +143,23 @@ fn body_with(
             Ok(Some(acc))
         }
     }
+}
+
+/// A plain straight wall's outline extruded by the kernel, as one solid. `None` when the outline
+/// is not a plain straight one or the kernel does not close it into a solid.
+fn plain_extrusion(b: &OpoBody) -> Option<Body> {
+    let OpoBody::Extrusion { outer, direction, .. } = b else {
+        return None;
+    };
+    straight_outline(b)?;
+    let len = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= 0.0 {
+        return None;
+    }
+    let dir = direction.map(|d| d / len);
+    let curve = loop_curve(outer).ok()?;
+    let solid = Body::extruded(&[curve], dir, len * MM, true).ok()?;
+    solid.is_solid().then_some(solid)
 }
 
 /// The corners of a loop in millimetres: a straight edge's ends, or samples along a curved one.
@@ -976,5 +999,57 @@ mod tests {
             Some(OpoBody::Extrusion { holes, .. }) => assert!(holes.is_empty()),
             _ => panic!("the wall was not kept"),
         }
+    }
+
+    /// The kernel's own extrusion of a plain straight wall's outline, as `body_with` makes it when
+    /// the faces path does not take it.
+    fn extruded_wall(b: &OpoBody) -> Body {
+        let OpoBody::Extrusion { outer, direction, .. } = b else {
+            panic!("an extrusion");
+        };
+        let len = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+        let dir = direction.map(|d| d / len);
+        Body::extruded(&[loop_curve(outer).expect("curve")], dir, len * MM, true)
+            .expect("extrudes")
+    }
+
+    /// For a plain straight wall: the faces path and the kernel's extrusion agree on volume,
+    /// bounds, face and edge counts, and both are solids.
+    fn faces_and_extrusion_agree(b: &OpoBody) {
+        let stitched = straight_faces(b, &[]).expect("the faces path takes it");
+        let extruded = extruded_wall(b);
+        assert!(stitched.is_solid() && extruded.is_solid());
+        close(stitched.volume().expect("v"), extruded.volume().expect("v"), 1.0);
+        let (a0, a1) = stitched.bounds().expect("b");
+        let (e0, e1) = extruded.bounds().expect("b");
+        for k in 0..3 {
+            close(a0[k], e0[k], 1e-3);
+            close(a1[k], e1[k], 1e-3);
+        }
+        assert_eq!(stitched.counts().expect("c"), extruded.counts().expect("c"));
+    }
+
+    #[test]
+    fn a_plain_block_wall_extrudes_to_the_same_solid_as_the_faces_path() {
+        for (x, t) in [(4.0, 0.23), (1.2, 0.1), (9.0, 0.3)] {
+            faces_and_extrusion_agree(&block(0.0, 0.0, x, t, 2.7));
+        }
+    }
+
+    #[test]
+    fn a_mitred_l_wall_extrudes_to_the_same_solid_as_the_faces_path() {
+        let l = OpoBody::Extrusion {
+            outer: Loop::polygon(&[
+                [0.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [4.0, 3.0, 0.0],
+                [3.77, 3.0, 0.0],
+                [3.77, 0.23, 0.0],
+                [0.0, 0.23, 0.0],
+            ]),
+            holes: vec![],
+            direction: [0.0, 0.0, 2.7],
+        };
+        faces_and_extrusion_agree(&l);
     }
 }

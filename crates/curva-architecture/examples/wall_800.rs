@@ -7,7 +7,6 @@ use curva_architecture::walls::{WALL_TYPE, WallSettings};
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Unit};
 use curva_kernel::Point;
-use serde_json::Value;
 use std::time::Instant;
 
 fn main() {
@@ -32,7 +31,6 @@ fn main() {
             }
         }
     }
-    let _ = Value::Null;
     println!("walls: {count}");
     let start = Instant::now();
     doc.refresh_history();
