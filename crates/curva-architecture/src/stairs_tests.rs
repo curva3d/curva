@@ -239,3 +239,13 @@ fn a_straight_stair_has_its_whole_flight_from_above() {
     let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
     assert!(!above.is_empty(), "the flight is drawn from above");
 }
+
+#[test]
+fn a_stair_from_above_points_its_arrow_down() {
+    // The arrow is a shaft and a head; the walkline carries no UP arrow from OPO in this view.
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let above = plan_from_above(STRAIGHT, &path, &v, 1.0).expect("the plan from above");
+    let arrows = above.iter().filter(|line| line.category == "arrow").count();
+    assert_eq!(arrows, 2, "the shaft and the head of the DN arrow");
+}

@@ -181,13 +181,20 @@ impl PlanData {
     }
 }
 
-/// The plan lines an object shows on a plan: those seen from above when the plan shows the level
-/// above the object's and the object has them, else its own. The one place that chooses between
-/// the two sets; the print path and the store of plan results call it with the object's data and
-/// whether the level shown is above the object's.
+/// The plan lines an object shows on a plan of `shown_level`: those seen from above when that is
+/// the level directly above the object's `object_level` and the object has them, else its own.
+/// Only the next level up sees them: a higher one does not. The one place that chooses between the
+/// two sets; the print path and the store of plan results call it with the object's data, its
+/// level and the level shown.
 #[must_use]
-pub fn curves_shown(data: &PlanData, showing_above: bool) -> &[PlanCurve] {
-    if showing_above && !data.from_above.is_empty() {
+pub fn curves_shown(
+    data: &PlanData,
+    object_level: u64,
+    shown_level: u64,
+    levels: &crate::levels::Levels,
+) -> &[PlanCurve] {
+    let next_up = levels.above(object_level).map(|level| level.id);
+    if next_up == Some(shown_level) && !data.from_above.is_empty() {
         &data.from_above
     } else {
         &data.curves

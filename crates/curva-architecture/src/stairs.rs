@@ -381,11 +381,12 @@ pub fn plan_curves(
     unit: f64,
 ) -> Result<Vec<PlanCurve>, WallError> {
     let evaluated = evaluate(opo_type, path, values, unit)?;
-    curves_of(&evaluated, opo_type, path, values, unit)
+    curves_of(&evaluated, opo_type, path, values, unit, false)
 }
 
-/// The plan lines of a stair from the level above: the whole flight, cut one metre above its rise,
-/// so no break line is drawn and the treads read DN from the top.
+/// The plan lines of a stair seen from the level above: the whole flight, cut one metre above its
+/// rise, so no break line is drawn. OPO's walkline carries the UP arrow, which this view does not
+/// show, so the walkline and a DN arrow are drawn from the path instead (see [`walkline_down`]).
 ///
 /// # Errors
 ///
@@ -405,16 +406,72 @@ pub fn plan_from_above(
         ..Context::default()
     };
     let evaluated = evaluate_on(opo_type, path, values, unit, Some(&context))?;
-    curves_of(&evaluated, opo_type, path, values, unit)
+    let mut lines = curves_of(&evaluated, opo_type, path, values, unit, true)?;
+    lines.extend(walkline_down(path, unit));
+    Ok(lines)
 }
 
-/// The plan lines of an evaluated stair, placed where the stair stands.
+/// The walkline of a stair and a DN arrow on it, from its path: the arrow points down, from the top
+/// of the flight to its foot, which is the first point of the path. The arrow is 200 mm long with a
+/// head 90 mm wide each side, in the model's unit.
+fn walkline_down(path: &[Point], unit: f64) -> Vec<PlanCurve> {
+    let plan_line = |curve: Curve, category: &str| PlanCurve {
+        curve,
+        role: role_of(Some("walking_line")),
+        category: category.to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    };
+    let mut lines = Vec::new();
+    if let Ok(walkline) = Curve::polyline(path.to_vec(), false) {
+        lines.push(plan_line(walkline, "walking_line"));
+    }
+    let (Some(a), Some(b)) = (path.first(), path.get(1)) else {
+        return lines;
+    };
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return lines;
+    }
+    // Travel is from the top towards the foot: the direction from the second point to the first.
+    let travel = [dx / length, dy / length];
+    let side = [-travel[1], travel[0]];
+    let head = 200.0 / unit;
+    let half = 90.0 / unit;
+    let back = |s: f64| {
+        [
+            a[0] - travel[0] * head + side[0] * half * s,
+            a[1] - travel[1] * head + side[1] * half * s,
+            a[2],
+        ]
+    };
+    let tail = [
+        a[0] - travel[0] * 4.0 * head,
+        a[1] - travel[1] * 4.0 * head,
+        a[2],
+    ];
+    for curve in [
+        Curve::polyline(vec![tail, *a], false),
+        Curve::polyline(vec![back(1.0), *a, back(-1.0)], false),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        lines.push(plan_line(curve, "arrow"));
+    }
+    lines
+}
+
+/// The plan lines of an evaluated stair, placed where the stair stands. From above, OPO's break
+/// line and walkline are left out: the first is not seen from above, the second has the UP arrow.
 fn curves_of(
     evaluated: &Evaluated<'_>,
     opo_type: &str,
     path: &[Point],
     values: &Values,
     unit: f64,
+    from_above: bool,
 ) -> Result<Vec<PlanCurve>, WallError> {
     let (origin, angle) = frame_of(opo_type, path, values, unit)?;
     let to_model = model_map(origin, angle, unit);
@@ -425,6 +482,9 @@ fn curves_of(
     {
         let role = role_of(item.class.as_deref());
         let category = item.role.clone().unwrap_or_else(|| "symbol".to_owned());
+        if from_above && matches!(category.as_str(), "break_line" | "walking_line") {
+            continue;
+        }
         for nurbs in &item.curves {
             let curve = convert::curve(nurbs).map_err(failed)?;
             let points: Vec<Point> = curve
