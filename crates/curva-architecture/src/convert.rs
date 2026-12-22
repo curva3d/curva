@@ -211,6 +211,8 @@ pub struct Report {
     pub failed: Vec<String>,
     /// Walls made as one elevation outline extruded across the thickness, with no boolean.
     pub straight_cuts: usize,
+    /// Prisms cut at both ends by two planes, built as one solid with no boolean (see `mitre`).
+    pub mitres: usize,
     /// Objects taken from copies built before instead of built again.
     pub reused: usize,
 }
@@ -277,6 +279,10 @@ fn body_with(
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => {
+            if straight && let Some(solid) = crate::mitre::mitred_prism(from, minus) {
+                report.mitres += 1;
+                return Ok(Some(solid));
+            }
             if straight && let Some(solid) = straight_faces(from, minus) {
                 report.straight_cuts += 1;
                 return Ok(Some(solid));

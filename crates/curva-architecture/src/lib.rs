@@ -17,6 +17,7 @@ mod ifc_stairs;
 mod ifc_storeys;
 mod joins;
 pub mod levels;
+mod mitre;
 pub mod settings;
 pub mod slabs;
 pub mod stair_clearance;
