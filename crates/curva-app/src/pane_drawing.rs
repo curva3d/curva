@@ -92,7 +92,6 @@ impl Curva {
         self.paint_opening_slide(ui, pane, rect, size);
         self.paint_sill_head(ui, pane, rect, size);
         self.paint_member_grips(ui, pane, rect, size);
-        self.paint_stair_grips(ui, pane, rect, size);
         self.paint_wall_arrows(ui, pane, rect, size);
         self.paint_wall_handles(ui, pane, rect, size);
         self.paint_outline_handles(ui, pane, rect, size);

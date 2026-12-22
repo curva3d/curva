@@ -28,7 +28,6 @@ pub(crate) struct Frames {
     /// A window's sill or head being moved by its grip.
     pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
     pub(crate) member_drag: Option<crate::member_grips::MemberDrag>,
-    pub(crate) stair_drag: Option<crate::stair_grips::StairDrag>,
     /// A wall's side or down arrow being dragged.
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// The tab the wall command pushed Properties over, until the command ends.
