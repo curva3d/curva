@@ -72,6 +72,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
         "plan" => plan_check(),
+        "plan-edit" => plan_edit_check(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),

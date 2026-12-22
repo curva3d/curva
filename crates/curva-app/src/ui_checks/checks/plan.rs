@@ -288,3 +288,57 @@ fn plan_snap_locked_end(
 ) -> Result<String, String> {
     plan_snap_at(c, ui, LOCKED_END, SnapKind::End, "locked line end")
 }
+
+/// The steps of `plan-edit`: a wall drawn over a plan page. Its preview is held over the plan when the
+/// wall is made, and released once a shown page has the wall in it (live-plans spec §3, decision B).
+/// Gumball moves and typed dimensions are not scripted here: they need handle positions read from the
+/// running window. Their paths are covered by the code that builds the preview, not by this check.
+pub(super) fn plan_edit_check() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("show the pane's plan from its page", plan_show_page),
+        Step::Settle,
+        Step::Do("frame the plan", plan_frame),
+        Step::Wait(SETTLE),
+        Step::Check("the plan page is drawn", plan_page_drawn),
+        Step::Command("wall"),
+        Step::Command("0,0"),
+        Step::Command("5000,0"),
+        Step::Wait(3),
+        Step::Picture("plan-edit-wall-drawing.png"),
+        Step::Command(""),
+        Step::Wait(1),
+        Step::Check(
+            "the wall's preview is held over the plan when it is made",
+            plan_edit_held,
+        ),
+        Step::Settle,
+        Step::Check(
+            "the hold is released once the plan shows the wall",
+            plan_edit_released,
+        ),
+        Step::Picture("plan-edit-wall-made.png"),
+    ]
+}
+
+fn plan_edit_held(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let held = c.held_previews.len();
+    verdict(
+        held > 0,
+        format!("{held} preview(s) held over the plan after the wall was made"),
+    )
+}
+
+fn plan_edit_released(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let held = c.held_previews.len();
+    let page = c.plan_page_drawing(VIEW).is_some();
+    verdict(
+        held == 0 && page,
+        format!("{held} preview(s) still held; plan page drawn: {page}"),
+    )
+}
