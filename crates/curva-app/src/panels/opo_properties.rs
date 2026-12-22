@@ -104,6 +104,9 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type == WALL_TYPE {
+            self.wall_style_row(ui, id);
+        }
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }

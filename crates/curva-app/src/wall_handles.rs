@@ -192,3 +192,53 @@ impl Curva {
         }
     }
 }
+
+impl Curva {
+    /// The style row of a selected wall in Properties: the document's wall styles, from the same
+    /// records slabs use. Choosing one gives the wall that style's layers, as one undo step. Only
+    /// this wall changes; the style itself is not edited.
+    pub(crate) fn wall_style_row(&mut self, ui: &mut egui::Ui, wall: u64) {
+        let styles: Vec<(String, Vec<curva_document::ObjectLayer>)> = self
+            .doc
+            .object_styles()
+            .iter()
+            .filter(|style| style.kind == "wall")
+            .map(|style| (style.name.clone(), style.layers.clone()))
+            .collect();
+        if styles.is_empty() {
+            return;
+        }
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            ui.label("Style");
+            egui::ComboBox::from_id_salt(("wall style row", wall))
+                .selected_text("Choose")
+                .show_ui(ui, |ui| {
+                    for (name, layers) in &styles {
+                        if ui.selectable_label(false, name.as_str()).clicked() {
+                            picked = Some(layers.clone());
+                        }
+                    }
+                });
+        });
+        if let Some(layers) = picked {
+            let layers: Vec<serde_json::Value> = layers
+                .iter()
+                .map(|layer| {
+                    let mut map = serde_json::Map::new();
+                    map.insert("thickness".to_owned(), json!(layer.thickness));
+                    map.insert("function".to_owned(), json!(layer.function));
+                    map.insert("core".to_owned(), json!(layer.core));
+                    if let Some(material) = &layer.material {
+                        map.insert("material".to_owned(), json!(material));
+                    }
+                    serde_json::Value::Object(map)
+                })
+                .collect();
+            self.doc.edit_opo(wall, |w| {
+                w.values
+                    .insert("layers".to_owned(), serde_json::Value::Array(layers));
+            });
+        }
+    }
+}
