@@ -77,13 +77,18 @@ mod tests {
         let lofted = doc.state().objects[2].id;
         assert_eq!(
             doc.recipe_of(lofted),
-            Some(curva_document::Recipe::Loft { sources: vec![a, b] })
+            Some(curva_document::Recipe::Loft {
+                sources: vec![a, b]
+            })
         );
         let before = doc.state().objects[2].shape.body().unwrap().area().unwrap();
         doc.replace(b, Curve::circle([0.0, 0.0, 3.0], 4.0).unwrap());
         doc.refresh_history();
         let after = doc.state().objects[2].shape.body().unwrap().area().unwrap();
-        assert!(after > before, "the loft follows its edited curve: {before} -> {after}");
+        assert!(
+            after > before,
+            "the loft follows its edited curve: {before} -> {after}"
+        );
     }
 
     #[test]

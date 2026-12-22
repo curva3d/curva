@@ -72,7 +72,9 @@ impl Recipe {
     fn takes(&self, source: &Shape) -> bool {
         match self {
             Self::Mirror { .. } | Self::Offset { .. } => source.curve().is_some(),
-            Self::Loft { .. } => source.curve().is_some_and(|c| !matches!(c, Curve::Point { .. })),
+            Self::Loft { .. } => source
+                .curve()
+                .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             Self::MeshOf { .. } => source.body().is_some(),
         }
     }
@@ -425,14 +427,32 @@ mod tests {
         doc.set_recording_history(true);
         let a = doc.add(line());
         let b = doc.copy_transformed(&[a], &mirror())[0];
-        doc.record_recipe(b, Recipe::Mirror { source: a, change: mirror() });
+        doc.record_recipe(
+            b,
+            Recipe::Mirror {
+                source: a,
+                change: mirror(),
+            },
+        );
         let c = doc.copy_transformed(&[b], &mirror())[0];
-        doc.record_recipe(c, Recipe::Mirror { source: b, change: mirror() });
+        doc.record_recipe(
+            c,
+            Recipe::Mirror {
+                source: b,
+                change: mirror(),
+            },
+        );
         (doc, a, b, c)
     }
 
     fn shape_of(doc: &Document, id: u64) -> Shape {
-        doc.state().objects.iter().find(|o| o.id == id).unwrap().shape.clone()
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .clone()
     }
 
     #[test]
@@ -444,7 +464,10 @@ mod tests {
         doc.replace(a, other);
         doc.remakes = 0;
         doc.refresh_history();
-        assert_eq!(doc.remakes, 2, "the mirror and the mirror of it follow the input");
+        assert_eq!(
+            doc.remakes, 2,
+            "the mirror and the mirror of it follow the input"
+        );
         assert_ne!(shape_of(&doc, c), shape_of(&doc, b));
     }
 
@@ -462,8 +485,8 @@ mod tests {
     fn a_change_that_keeps_the_shape_remakes_nothing() {
         let (mut doc, a, _, _) = with_chain();
         doc.refresh_history();
-        std::sync::Arc::make_mut(doc.state.objects.iter_mut().find(|o| o.id == a).unwrap())
-            .name = "renamed".to_owned();
+        std::sync::Arc::make_mut(doc.state.objects.iter_mut().find(|o| o.id == a).unwrap()).name =
+            "renamed".to_owned();
         doc.remakes = 0;
         doc.refresh_history();
         assert_eq!(doc.remakes, 0, "a new name is not a new shape");
@@ -493,9 +516,11 @@ mod tests {
         doc.remakes = 0;
         doc.refresh_history();
         assert_eq!(shape_of(&doc, b), before);
-        assert_eq!(doc.remakes, 2, "the restored input differs from the last one it was made from");
+        assert_eq!(
+            doc.remakes, 2,
+            "the restored input differs from the last one it was made from"
+        );
         assert!(doc.redo());
         doc.refresh_history();
     }
 }
-
