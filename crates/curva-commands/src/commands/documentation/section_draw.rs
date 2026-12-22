@@ -46,8 +46,6 @@ impl Recipe for SectionDraw {
             .iter()
             .find(|o| ids.contains(&o.id) && o.user_text.contains_key(VIEWER_KEY))
             .ok_or_else(not_a_line)?;
-        let not_made =
-            |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let sample = line
             .curve()
             .ok_or_else(not_a_line)?
@@ -100,67 +98,15 @@ impl Recipe for SectionDraw {
             ),
         ];
 
-        let mut curves: Vec<Curve> = Vec::new();
-        let mut behind: Vec<Body> = Vec::new();
-        for object in state
-            .objects
-            .iter()
-            .filter(|o| o.space.is_none() && !o.hidden)
-        {
-            let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
-                continue;
-            };
-            curves.extend(cut_outlines(body, first, towards, &end_cuts));
-            if let Some(kept) = clip_all(body, &behind_cuts) {
-                behind.push(kept);
-            }
-        }
+        let (mut curves, behind) = cut_solids(state, first, towards, &end_cuts, &behind_cuts);
         let cuts = curves.len();
 
         // The visible edges beyond the cut, seen from the viewer's side. Viewed flat: right along
         // the section, up as up, and the eye far back on the viewer's side. Each drawn line comes
         // back in that flat view; it is placed on the section plane through the line.
-        let beyond_count = if behind.is_empty() {
-            0
-        } else {
-            let right = [away[1], -away[0], 0.0];
-            let view = View {
-                eye: away.map(|c| -c * 1e9),
-                forward: away,
-                right,
-                up: [0.0, 0.0, 1.0],
-                parallel: true,
-            };
-            let offset = first[0] * away[0] + first[1] * away[1];
-            let place = |p: Point| -> Point {
-                [
-                    right[0] * p[0] + away[0] * offset,
-                    right[1] * p[0] + away[1] * offset,
-                    p[1],
-                ]
-            };
-            let lines = hidden_lines(
-                &behind,
-                &[],
-                &view,
-                Options {
-                    tangent_edges: false,
-                    first_from: None,
-                },
-            )
-            .map_err(not_made)?;
-            let mut count = 0;
-            for line in lines.iter().filter(|l| l.visible) {
-                if let Ok(points) = line.curve.sample() {
-                    let placed: Vec<Point> = points.into_iter().map(place).collect();
-                    if let Ok(curve) = Curve::polyline(placed, false) {
-                        curves.push(curve);
-                        count += 1;
-                    }
-                }
-            }
-            count
-        };
+        let beyond = beyond_lines(&behind, first, away)?;
+        let beyond_count = beyond.len();
+        curves.extend(beyond);
 
         // A drawing made before from this line is replaced: only the lines that remember this
         // section line go, and anything drawn by hand stays. One undo step does both.
@@ -321,4 +267,80 @@ mod tests {
         draw(&mut doc, line);
         assert!(drawn(&doc).is_empty());
     }
+}
+
+/// The message for a kernel error met while cutting or drawing.
+fn not_made(e: curva_kernel::KernelError) -> Message {
+    Message::with("error.geometry", vec![e.to_string()])
+}
+
+/// The outlines the solids cut by `end_cuts` give, and the parts of the solids that lie behind
+/// the cut, kept by `behind_cuts`.
+fn cut_solids(
+    state: &curva_document::State,
+    first: Point,
+    towards: [f64; 3],
+    end_cuts: &[PlaneCut],
+    behind_cuts: &[PlaneCut],
+) -> (Vec<Curve>, Vec<Body>) {
+    let mut curves: Vec<Curve> = Vec::new();
+    let mut behind: Vec<Body> = Vec::new();
+    for object in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && !o.hidden)
+    {
+        let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
+            continue;
+        };
+        curves.extend(cut_outlines(body, first, towards, end_cuts));
+        if let Some(kept) = clip_all(body, behind_cuts) {
+            behind.push(kept);
+        }
+    }
+    (curves, behind)
+}
+
+/// The visible edges of the solids behind the cut, seen from the viewer's side: viewed flat, right
+/// along the section and up as up, and placed on the section plane through the line.
+fn beyond_lines(behind: &[Body], first: Point, away: [f64; 3]) -> Result<Vec<Curve>, Message> {
+    if behind.is_empty() {
+        return Ok(Vec::new());
+    }
+    let right = [away[1], -away[0], 0.0];
+    let view = View {
+        eye: away.map(|c| -c * 1e9),
+        forward: away,
+        right,
+        up: [0.0, 0.0, 1.0],
+        parallel: true,
+    };
+    let offset = first[0] * away[0] + first[1] * away[1];
+    let place = |p: Point| -> Point {
+        [
+            right[0] * p[0] + away[0] * offset,
+            right[1] * p[0] + away[1] * offset,
+            p[1],
+        ]
+    };
+    let lines = hidden_lines(
+        behind,
+        &[],
+        &view,
+        Options {
+            tangent_edges: false,
+            first_from: None,
+        },
+    )
+    .map_err(not_made)?;
+    let mut drawn = Vec::new();
+    for line in lines.iter().filter(|l| l.visible) {
+        if let Ok(points) = line.curve.sample() {
+            let placed: Vec<Point> = points.into_iter().map(place).collect();
+            if let Ok(curve) = Curve::polyline(placed, false) {
+                drawn.push(curve);
+            }
+        }
+    }
+    Ok(drawn)
 }
