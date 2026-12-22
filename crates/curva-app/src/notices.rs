@@ -2,6 +2,16 @@
 
 use crate::*;
 
+impl Startup {
+    /// The start of a run that found `left_behind` after a crash. Everything else starts empty.
+    pub(crate) fn after(left_behind: Option<std::path::PathBuf>) -> Self {
+        Self {
+            left_behind,
+            ..Self::default()
+        }
+    }
+}
+
 /// A model left behind by a crash, and the update check and download.
 #[derive(Default)]
 pub(crate) struct Startup {

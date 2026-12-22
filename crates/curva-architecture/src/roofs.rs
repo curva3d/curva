@@ -57,28 +57,24 @@ pub fn values(form: &str, slope: f64) -> Values {
     values
 }
 
-/// The settings of a roof of `form` at `slope` in roof style `style`: [`values`], and the style it
-/// keeps by name.
-#[must_use]
-pub fn styled_values(form: &str, slope: f64, style: &str) -> Values {
-    let mut out = values(form, slope);
-    out.extend(slabs::style_values(&slabs::StyleSettings {
-        style: Some(style.to_owned()),
-        own: slabs::Overrides::new(),
-        load_bearing: None,
-    }));
-    out
-}
-
-/// The values a roof is built from: its settings, with its layers taken from its roof style when
-/// the document holds that style.
+/// The values a roof is built from: its settings, with its layers taken from its roof style `style`
+/// (the name the roof's object keeps in its style link) when the document holds that style. The
+/// roof's own thickness overrides stay in `settings`.
 ///
 /// # Errors
 ///
 /// When a style layer cannot be built, as [`slabs::style_layers`].
-pub fn built_values(styles: &[ObjectStyle], settings: &Values) -> Result<Values, WallError> {
+pub fn built_values(
+    styles: &[ObjectStyle],
+    settings: &Values,
+    style: Option<&str>,
+) -> Result<Values, WallError> {
     let mut built = settings.clone();
-    if let Some(layers) = slabs::layers_of("roof", styles, &slabs::read_style(settings))? {
+    let style = slabs::StyleSettings {
+        style: style.map(str::to_owned),
+        ..slabs::read_style(settings)
+    };
+    if let Some(layers) = slabs::layers_of("roof", styles, &style)? {
         built.insert("layers".to_owned(), layers);
     }
     Ok(built)
@@ -292,7 +288,8 @@ fn rebuild(
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
-    let built = built_values(styles, &object.values)?;
+    let style = object.style.as_ref().map(|s| s.name.as_str());
+    let built = built_values(styles, &object.values, style)?;
     let shapes = solids(corners, &holes, &built, unit)?
         .into_iter()
         .map(Shape::Body)

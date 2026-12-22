@@ -8,7 +8,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_po
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::opo::{BOUNDARY, OpoObject, StyleRef};
 use curva_document::{Document, Shape};
 use curva_kernel::Curve;
 
@@ -109,8 +109,9 @@ impl Recipe for Roof {
         let level = cx.doc.state().levels.current();
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx);
+        let style = cx.name(STYLE);
         // What the solids are built from: the style's layers, when the document holds the style.
-        let built = roofs::built_values(cx.doc.object_styles(), &values)
+        let built = roofs::built_values(cx.doc.object_styles(), &values, Some(style.as_str()))
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         let mut add = Vec::new();
         for floor in floors {
@@ -132,6 +133,10 @@ impl Recipe for Roof {
                 roof = roof.with_input(&slabs::hole(n), hole);
             }
             roof.values.clone_from(&values);
+            roof.style = Some(StyleRef {
+                name: style.clone(),
+                size: None,
+            });
             roof.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -153,7 +158,7 @@ fn settings(cx: &Context<'_>) -> Values {
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed))
         .map_or("gable", |(_, form)| form);
-    roofs::styled_values(form, cx.number(SLOPE), &cx.name(STYLE))
+    roofs::values(form, cx.number(SLOPE))
 }
 
 #[cfg(test)]
@@ -331,10 +336,18 @@ mod tests {
         );
         let roofs = roofs(&doc);
         assert_eq!(roofs.len(), 1);
-        assert_eq!(roofs[0].values["style"], "Slate");
+        assert!(
+            !roofs[0].values.contains_key("style"),
+            "the style is kept on the object, not in its values"
+        );
+        assert_eq!(roofs[0].style.as_ref().expect("linked").name, "Slate");
         assert!(roofs[0].built.is_some());
-        let built = curva_architecture::roofs::built_values(doc.object_styles(), &roofs[0].values)
-            .expect("builds from its style");
+        let built = curva_architecture::roofs::built_values(
+            doc.object_styles(),
+            &roofs[0].values,
+            roofs[0].style.as_ref().map(|s| s.name.as_str()),
+        )
+        .expect("builds from its style");
         assert_eq!(built["layers"][0]["thickness"], 0.2);
     }
 }
