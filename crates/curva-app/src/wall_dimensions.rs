@@ -112,53 +112,9 @@ impl Curva {
         }
         let top = height.and_then(|h| screen([a[0], a[1], a[2] + h]));
 
-        // Each dimension is drawn outside the wall: the length below its base, the height beside
-        // its end. Only the number shows; its name and unit are in the hover hint.
-        let mut labels = Vec::new();
-        if let Some(place) = dimension_layout::place_dimension(start, end, egui::vec2(0.0, 1.0)) {
-            grips::dimension_marks(&painter, &place, colour);
-            labels.push(Label {
-                kind: DimKind::Length,
-                text: format!("{length:.0}"),
-                hint: format!("Length {length:.0} mm"),
-                at: place.label,
-                anchor: egui::Align2::CENTER_CENTER,
-            });
-        }
-        if let (Some(height), Some(top)) = (height, top)
-            && let Some(place) =
-                dimension_layout::place_dimension(start, top, egui::vec2(-1.0, 0.0))
-        {
-            grips::dimension_marks(&painter, &place, colour);
-            labels.push(Label {
-                kind: DimKind::Height,
-                text: format!("{height:.0}"),
-                hint: format!("Height {height:.0} mm"),
-                at: place.label,
-                anchor: egui::Align2::CENTER_CENTER,
-            });
-        }
-        // The thickness is not typed: a wall that follows a style takes it from the style. A click
-        // on it brings Properties forward, where the style is chosen.
+        let labels = dimension_labels(&painter, start, end, top, length, height, colour);
         if let Some(thickness) = thickness {
-            let galley = grips::number_label(
-                &painter,
-                end + egui::vec2(0.0, 8.0),
-                egui::Align2::LEFT_TOP,
-                &format!("{thickness:.0}"),
-                &font,
-                colour,
-                panel,
-            );
-            let id = ui.scope_id().with(("wall thickness", wall_id));
-            let response = ui
-                .interact(galley, id, egui::Sense::click())
-                .on_hover_text(format!(
-                    "Thickness {thickness:.0} mm. Click to choose its style in Properties"
-                ));
-            if response.clicked() {
-                self.show_piece(crate::layout::Piece::Properties);
-            }
+            self.paint_thickness(ui, &painter, wall_id, end, thickness);
         }
 
         for label in labels {
@@ -337,5 +293,77 @@ mod tests {
         ];
         assert!((thickness_mm(&layers) - 150.0).abs() < 1e-9);
         assert_eq!(thickness_mm(&[]), 0.0);
+    }
+}
+
+/// The length and height labels of a wall: their marks are drawn here, and the labels returned.
+fn dimension_labels(
+    painter: &egui::Painter,
+    start: egui::Pos2,
+    end: egui::Pos2,
+    top: Option<egui::Pos2>,
+    length: f64,
+    height: Option<f64>,
+    colour: egui::Color32,
+) -> Vec<Label> {
+    // Each dimension is drawn outside the wall: the length below its base, the height beside
+    // its end. Only the number shows; its name and unit are in the hover hint.
+    let mut labels = Vec::new();
+    if let Some(place) = dimension_layout::place_dimension(start, end, egui::vec2(0.0, 1.0)) {
+        grips::dimension_marks(painter, &place, colour);
+        labels.push(Label {
+            kind: DimKind::Length,
+            text: format!("{length:.0}"),
+            hint: format!("Length {length:.0} mm"),
+            at: place.label,
+            anchor: egui::Align2::CENTER_CENTER,
+        });
+    }
+    if let (Some(height), Some(top)) = (height, top)
+        && let Some(place) = dimension_layout::place_dimension(start, top, egui::vec2(-1.0, 0.0))
+    {
+        grips::dimension_marks(painter, &place, colour);
+        labels.push(Label {
+            kind: DimKind::Height,
+            text: format!("{height:.0}"),
+            hint: format!("Height {height:.0} mm"),
+            at: place.label,
+            anchor: egui::Align2::CENTER_CENTER,
+        });
+    }
+    labels
+}
+
+impl Curva {
+    /// The thickness, a click on it brings Properties forward, where the style is chosen.
+    fn paint_thickness(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        wall_id: u64,
+        end: egui::Pos2,
+        thickness: f64,
+    ) {
+        let font = grips::dimension_font();
+        let colour = grips::dimension_colour(ui);
+        let panel = crate::ui_kit::colours::panel();
+        let galley = grips::number_label(
+            painter,
+            end + egui::vec2(0.0, 8.0),
+            egui::Align2::LEFT_TOP,
+            &format!("{thickness:.0}"),
+            &font,
+            colour,
+            panel,
+        );
+        let id = ui.scope_id().with(("wall thickness", wall_id));
+        let response = ui
+            .interact(galley, id, egui::Sense::click())
+            .on_hover_text(format!(
+                "Thickness {thickness:.0} mm. Click to choose its style in Properties"
+            ));
+        if response.clicked() {
+            self.show_piece(crate::layout::Piece::Properties);
+        }
     }
 }

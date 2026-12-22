@@ -65,11 +65,13 @@ impl Curva {
         let [a, b] = ends.as_slice() else {
             return;
         };
-        let (a, b) = (*a, *b);
-        let base_z = a[2];
-        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, base_z];
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let len = dx.hypot(dy);
+        let geom = WallGeom::new(*a, *b);
+        let view = WallView {
+            pane,
+            wall: wall_id,
+            rect,
+            size,
+        };
 
         // Escape ends a height drag and leaves the wall as it was.
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -80,7 +82,6 @@ impl Curva {
             .height_drag
             .filter(|d| d.pane == pane && d.wall == wall_id);
         let shown_mm = drag.map_or(stored_mm, |d| d.now_mm);
-
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
@@ -88,128 +89,227 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         // A wall too small on screen shows neither its dimensions nor its handles.
-        if let (Some(p), Some(q)) = (screen(a), screen(b))
+        if let (Some(p), Some(q)) = (screen(geom.a), screen(geom.b))
             && !crate::dimension_layout::shows_handles(p.distance(q))
         {
             return;
         }
         let painter = grips::handle_painter(ui, rect);
-        let colour = grips::dimension_colour(ui);
-
+        // The flip arrow sits beside the wall, on the side its normal points to.
+        let flip_at = (geom.len > f64::EPSILON).then(|| {
+            let normal = [-geom.dy / geom.len, geom.dx / geom.len];
+            let beside = [
+                geom.mid[0] + normal[0] * FLIP_OFFSET,
+                geom.mid[1] + normal[1] * FLIP_OFFSET,
+                geom.base_z,
+            ];
+            screen(beside)
+        });
         // While the height is dragged: the new top, as an outline.
         if drag.is_some() {
-            let top_a = screen([a[0], a[1], base_z + shown_mm]);
-            let top_b = screen([b[0], b[1], base_z + shown_mm]);
-            if let (Some(p), Some(q)) = (top_a, top_b) {
-                grips::handle_outline(&painter, p, q);
-            }
+            self.paint_height_outline(&painter, view, &geom, shown_mm);
         }
-
-        // The height grip, at the top of the wall. Not on a wall whose top a level sets.
-        if !tied_to_level && len > f64::EPSILON {
-            let top = [mid[0], mid[1], base_z + shown_mm];
-            if let (Some(centre), Some(up)) = (
-                screen(top),
-                screen([mid[0], mid[1], base_z + shown_mm + 1000.0]),
-            ) {
-                // Screen movement for 1000 mm of height, so a pointer's movement can be read as height.
-                let per_metre = up - centre;
-                let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
-                grips::handle_square(&painter, centre, GRIP);
-                let id = ui.scope_id().with(("wall height grip", wall_id));
-                let response = ui.interact(square, id, egui::Sense::drag());
-                if response.drag_started() {
-                    self.frames.height_drag = Some(HeightDrag {
-                        pane,
-                        wall: wall_id,
-                        start_mm: stored_mm,
-                        now_mm: stored_mm,
-                        offset: egui::Vec2::ZERO,
-                    });
-                }
-                if response.dragged()
-                    && let Some(mut current) = self.frames.height_drag
-                    && current.pane == pane
-                    && current.wall == wall_id
-                {
-                    current.offset += response.drag_delta();
-                    let along = per_metre.length_sq();
-                    if along > f32::EPSILON {
-                        let mm = current.start_mm
-                            + 1000.0 * f64::from(current.offset.dot(per_metre)) / f64::from(along);
-                        current.now_mm =
-                            ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
-                    }
-                    // A pointer on a snap point takes that point's height, as the scene's own snap
-                    // does. Alt turns snapping off, and the wall's own ends are not snapped to, or
-                    // its old top would hold it in place.
-                    let snapping = !ui.input(|i| i.modifiers.alt);
-                    if let Some(cursor) =
-                        ui.input(|i| i.pointer.interact_pos()).filter(|_| snapping)
-                    {
-                        let local = [
-                            f64::from(cursor.x - rect.min.x),
-                            f64::from(cursor.y - rect.min.y),
-                        ];
-                        if let Some(hit) =
-                            self.outlines.snap(camera, local, size, &self.snaps, None)
-                        {
-                            let on_own_end = [a, b].iter().any(|own| {
-                                (hit.point[0] - own[0]).hypot(hit.point[1] - own[1]) < 1.0
-                            });
-                            let above = hit.point[2] - base_z;
-                            if !on_own_end && above > HEIGHT_STEP / 2.0 {
-                                current.now_mm = above;
-                            }
-                        }
-                    }
-                    self.frames.height_drag = Some(current);
-                }
-                if response.drag_stopped()
-                    && let Some(done) = self.frames.height_drag.take()
-                    && done.pane == pane
-                    && done.wall == wall_id
-                    && (done.now_mm - done.start_mm).abs() > f64::EPSILON
-                {
-                    let metres = done.now_mm / 1000.0;
-                    self.doc.edit_opo(wall_id, |wall| {
-                        wall.values
-                            .insert("unconnected_height".to_owned(), json!(metres));
-                    });
-                }
-                if drag.is_some() {
-                    let label = format!("Height {shown_mm:.0} mm");
-                    grips::dimension_text(
-                        &painter,
-                        centre + egui::vec2(10.0, -10.0),
-                        egui::Align2::LEFT_BOTTOM,
-                        &label,
-                        &grips::dimension_font(),
-                        colour,
-                    );
-                }
-            }
+        if !tied_to_level && geom.len > f64::EPSILON {
+            self.paint_height_grip(ui, &painter, view, &geom, stored_mm);
         }
-
-        // The flip arrow, beside the wall on the side its normal points to.
-        if len > f64::EPSILON {
-            let normal = [-dy / len, dx / len];
-            let beside = [
-                mid[0] + normal[0] * FLIP_OFFSET,
-                mid[1] + normal[1] * FLIP_OFFSET,
-                base_z,
-            ];
-            if let Some(at) = screen(beside) {
-                let id = ui.scope_id().with(("wall flip", wall_id));
-                let area = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP * 1.8));
-                let response = ui.interact(area, id, egui::Sense::click());
-                grips::handle_ring(&painter, at, GRIP * 0.8);
-                if response.clicked() {
-                    flip_wall(&mut self.doc, wall_id);
-                }
-            }
+        if let Some(Some(at)) = flip_at {
+            self.paint_flip_arrow(ui, &painter, wall_id, at);
         }
     }
+
+    /// The height grip at the top of the wall: a drag sets the height, a pointer on a snap point
+    /// takes its height, and release commits the height as one undo step.
+    fn paint_height_grip(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: WallView,
+        geom: &WallGeom,
+        stored_mm: f64,
+    ) {
+        let WallView {
+            pane,
+            wall: wall_id,
+            rect,
+            size,
+        } = view;
+        let drag = self
+            .frames
+            .height_drag
+            .filter(|d| d.pane == pane && d.wall == wall_id);
+        let shown_mm = drag.map_or(stored_mm, |d| d.now_mm);
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        let top = [geom.mid[0], geom.mid[1], geom.base_z + shown_mm];
+        let above = [geom.mid[0], geom.mid[1], geom.base_z + shown_mm + 1000.0];
+        let (Some(centre), Some(up)) = (screen(top), screen(above)) else {
+            return;
+        };
+        // Screen movement for 1000 mm of height, so a pointer's movement can be read as height.
+        let per_metre = up - centre;
+        let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
+        grips::handle_square(painter, centre, GRIP);
+        let id = ui.scope_id().with(("wall height grip", wall_id));
+        let response = ui.interact(square, id, egui::Sense::drag());
+        if response.drag_started() {
+            self.frames.height_drag = Some(HeightDrag {
+                pane,
+                wall: wall_id,
+                start_mm: stored_mm,
+                now_mm: stored_mm,
+                offset: egui::Vec2::ZERO,
+            });
+        }
+        if response.dragged()
+            && let Some(mut current) = self.frames.height_drag
+            && current.pane == pane
+            && current.wall == wall_id
+        {
+            current.offset += response.drag_delta();
+            let along = per_metre.length_sq();
+            if along > f32::EPSILON {
+                let mm = current.start_mm
+                    + 1000.0 * f64::from(current.offset.dot(per_metre)) / f64::from(along);
+                current.now_mm = ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
+            }
+            if let Some(above) = self.snapped_height(ui, view, geom) {
+                current.now_mm = above;
+            }
+            self.frames.height_drag = Some(current);
+        }
+        if response.drag_stopped() {
+            self.commit_height(pane, wall_id);
+        }
+        if drag.is_some() {
+            let label = format!("Height {shown_mm:.0} mm");
+            grips::dimension_text(
+                painter,
+                centre + egui::vec2(10.0, -10.0),
+                egui::Align2::LEFT_BOTTOM,
+                &label,
+                &grips::dimension_font(),
+                grips::dimension_colour(ui),
+            );
+        }
+    }
+
+    /// The height a pointer on a snap point takes, as the scene's own snap does. Alt turns snapping
+    /// off, and the wall's own ends are not snapped to, or its old top would hold it in place.
+    fn snapped_height(&self, ui: &egui::Ui, view: WallView, geom: &WallGeom) -> Option<f64> {
+        if ui.input(|i| i.modifiers.alt) {
+            return None;
+        }
+        let cursor = ui.input(|i| i.pointer.interact_pos())?;
+        let local = [
+            f64::from(cursor.x - view.rect.min.x),
+            f64::from(cursor.y - view.rect.min.y),
+        ];
+        let camera = &self.panes[view.pane].camera;
+        let hit = self
+            .outlines
+            .snap(camera, local, view.size, &self.snaps, None)?;
+        let on_own_end = [geom.a, geom.b]
+            .iter()
+            .any(|own| (hit.point[0] - own[0]).hypot(hit.point[1] - own[1]) < 1.0);
+        let above = hit.point[2] - geom.base_z;
+        (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above)
+    }
+
+    /// Commits a finished height drag of this wall, when the height changed.
+    fn commit_height(&mut self, pane: usize, wall_id: u64) {
+        let Some(done) = self.frames.height_drag.take() else {
+            return;
+        };
+        if done.pane != pane
+            || done.wall != wall_id
+            || (done.now_mm - done.start_mm).abs() <= f64::EPSILON
+        {
+            return;
+        }
+        let metres = done.now_mm / 1000.0;
+        self.doc.edit_opo(wall_id, |wall| {
+            wall.values
+                .insert("unconnected_height".to_owned(), json!(metres));
+        });
+    }
+
+    /// The new top of a wall whose height is dragged, drawn as an outline.
+    fn paint_height_outline(
+        &self,
+        painter: &egui::Painter,
+        view: WallView,
+        geom: &WallGeom,
+        shown_mm: f64,
+    ) {
+        let camera = &self.panes[view.pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, view.size)
+                .map(|p| view.rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        let top_a = screen([geom.a[0], geom.a[1], geom.base_z + shown_mm]);
+        let top_b = screen([geom.b[0], geom.b[1], geom.base_z + shown_mm]);
+        if let (Some(p), Some(q)) = (top_a, top_b) {
+            grips::handle_outline(painter, p, q);
+        }
+    }
+
+    /// The flip arrow: a click flips the wall's layers.
+    fn paint_flip_arrow(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        wall_id: u64,
+        at: egui::Pos2,
+    ) {
+        let id = ui.scope_id().with(("wall flip", wall_id));
+        let area = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP * 1.8));
+        let response = ui.interact(area, id, egui::Sense::click());
+        grips::handle_ring(painter, at, GRIP * 0.8);
+        if response.clicked() {
+            flip_wall(&mut self.doc, wall_id);
+        }
+    }
+}
+
+/// A wall's plan: its ends, the base height, the middle of its base line, and its length.
+#[derive(Clone, Copy)]
+struct WallGeom {
+    a: Point,
+    b: Point,
+    base_z: f64,
+    mid: Point,
+    len: f64,
+    dx: f64,
+    dy: f64,
+}
+
+impl WallGeom {
+    fn new(a: Point, b: Point) -> Self {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        Self {
+            a,
+            b,
+            base_z: a[2],
+            mid: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]],
+            len: dx.hypot(dy),
+            dx,
+            dy,
+        }
+    }
+}
+
+/// The view a wall's handles are drawn in: its pane, its rect and the pane's size.
+#[derive(Clone, Copy)]
+struct WallView {
+    pane: usize,
+    wall: u64,
+    rect: egui::Rect,
+    size: [f64; 2],
 }
 
 impl Curva {
