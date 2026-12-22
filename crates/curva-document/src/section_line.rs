@@ -66,21 +66,6 @@ pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3],
 /// Why a section line cannot be drawn: a piece runs back over an earlier one across the view.
 pub const RUNS_BACK: &str = "A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.";
 
-/// Why a section view cannot be drawn: its line runs back over itself, or the drawing failed.
-#[derive(Debug)]
-pub enum SectionDrawingError {
-    /// A piece runs back over an earlier one across the view (`RUNS_BACK`).
-    RunsBack,
-    /// The drawing of a region failed.
-    Kernel(curva_kernel::KernelError),
-}
-
-impl From<curva_kernel::KernelError> for SectionDrawingError {
-    fn from(error: curva_kernel::KernelError) -> Self {
-        Self::Kernel(error)
-    }
-}
-
 /// Below this, two positions along the view's width are the same.
 const SPAN_EPSILON: f64 = 1e-9;
 
@@ -400,29 +385,21 @@ impl Document {
         joints
     }
 
-    /// The drawing of a section view: `draw` makes the lines of one region's cut, seen from `look`
-    /// (a parallel view, as the section is), and the drawing is what each region shows, all in the
-    /// view's frame. Lines that lie in a joint between two regions are left out, so a wall crossing
-    /// a jog has no line at the jog. A line with one region is `draw` of its one cut, unchanged.
-    pub(crate) fn section_drawing(
+    /// The lines of a section view's drawing without those that lie in a joint between two of its
+    /// regions: a wall crossing a jog has no line at the jog. For a parallel `look`, a point's
+    /// horizontal position is its position along `look.right`, less the eye's. The joints are along
+    /// the section's right axis from its first point. Other lines stay as they are.
+    #[must_use]
+    pub fn section_joint_lines(
         &self,
         view: u64,
         look: &curva_kernel::hidden::View,
-        draw: &dyn Fn(&[PlaneCut]) -> Result<Vec<DrawnLine>, curva_kernel::KernelError>,
-    ) -> Result<Vec<DrawnLine>, SectionDrawingError> {
-        let regions = self
-            .section_regions(view)
-            .map_err(|_| SectionDrawingError::RunsBack)?;
-        let mut lines = Vec::new();
-        for cuts in &regions {
-            lines.extend(draw(cuts)?);
-        }
+        lines: Vec<DrawnLine>,
+    ) -> Vec<DrawnLine> {
         let joints = self.section_joints(view);
         if joints.is_empty() {
-            return Ok(lines);
+            return lines;
         }
-        // For a parallel view a point's horizontal position is its position along `look.right`,
-        // less the eye's. The joints are along the section's right axis from its first point.
         let Some(points) = self
             .state
             .section_lines
@@ -430,14 +407,14 @@ impl Document {
             .find(|l| l.view == Some(view))
             .and_then(|l| self.section_points(l.object))
         else {
-            return Ok(lines);
+            return lines;
         };
         let front = points[0];
         let offset = (front[0] - look.eye[0]) * look.right[0]
             + (front[1] - look.eye[1]) * look.right[1]
             + (front[2] - look.eye[2]) * look.right[2];
         let joints_in_view: Vec<f64> = joints.iter().map(|j| j + offset).collect();
-        Ok(lines
+        lines
             .into_iter()
             .filter(|line| {
                 let Ok(on) = line.curve.control_points() else {
@@ -451,7 +428,36 @@ impl Document {
                     });
                 !in_joint
             })
-            .collect())
+            .collect()
+    }
+
+    /// The regions of the section a detail shows, each with the clipping planes that cut the
+    /// detail, when the section has more than one region. `None` for a detail that shows no
+    /// section, or a section with one region, which is drawn as it always was. Also the view.
+    #[must_use]
+    pub fn detail_section_regions(&self, frame: u64) -> Option<(u64, Vec<Vec<PlaneCut>>)> {
+        let view = *self.state.detail_views.get(&frame)?;
+        let regions = self.section_regions(view).ok()?;
+        if regions.len() < 2 {
+            return None;
+        }
+        let base: Vec<PlaneCut> = self
+            .state
+            .clipping_planes
+            .iter()
+            .filter(|c| {
+                c.views.contains(&crate::clipping::ClipView::Detail(frame))
+                    || c.views.contains(&crate::clipping::ClipView::View(view))
+            })
+            .filter_map(|c| self.cut_of(c))
+            .collect();
+        Some((
+            view,
+            regions
+                .into_iter()
+                .map(|region| base.iter().copied().chain(region).collect())
+                .collect(),
+        ))
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -968,38 +974,28 @@ mod tests {
     #[test]
     fn a_wall_crossing_a_jog_has_no_line_at_the_jog() {
         let (doc, view) = jog_doc();
-        // Each region draws the same two lines: one at the jog (x 4000), one away from it (x 2000).
-        let drawn = doc
-            .section_drawing(view, &parallel_look(), &|_| {
-                Ok(vec![drawn_line_at(4000.0), drawn_line_at(2000.0)])
-            })
-            .expect("a drawing");
-        // Two regions, each showing the line away from the jog; the line at the jog is left out.
-        assert_eq!(drawn.len(), 2);
-        for line in &drawn {
-            let x = line.curve.control_points().expect("points")[0][0];
-            assert!((x - 2000.0).abs() < 1e-9, "a line at the jog was drawn");
-        }
+        // A line at the jog (x 4000) and one away from it (x 2000), as the regions draw them.
+        let lines = vec![drawn_line_at(4000.0), drawn_line_at(2000.0)];
+        let kept = doc.section_joint_lines(view, &parallel_look(), lines);
+        assert_eq!(kept.len(), 1, "the line at the jog is left out");
+        let x = kept[0].curve.control_points().expect("points")[0][0];
+        assert!(
+            (x - 2000.0).abs() < 1e-9,
+            "the line away from the jog stays"
+        );
     }
 
     #[test]
-    fn a_line_with_one_piece_draws_its_one_cut_unchanged() {
+    fn a_line_with_one_piece_has_no_joint_so_nothing_is_left_out() {
         let (doc, object) = line_doc();
         let view = doc
             .section_line(object)
             .unwrap()
             .view
             .expect("the line's view");
-        let calls = std::cell::Cell::new(0);
-        let drawn = doc
-            .section_drawing(view, &parallel_look(), &|cuts| {
-                calls.set(calls.get() + 1);
-                assert_eq!(cuts, doc.section_cut(view).as_slice());
-                Ok(vec![drawn_line_at(1000.0)])
-            })
-            .expect("a drawing");
-        assert_eq!(calls.get(), 1, "one region, drawn once");
-        assert_eq!(drawn.len(), 1, "nothing is left out without a joint");
+        let lines = vec![drawn_line_at(1000.0), drawn_line_at(4000.0)];
+        let kept = doc.section_joint_lines(view, &parallel_look(), lines);
+        assert_eq!(kept.len(), 2, "no joint, so nothing is left out");
     }
 
     /// The view the jog tests draw from: parallel, looking along +y, with x across.
@@ -1022,6 +1018,55 @@ mod tests {
             kind: curva_kernel::hidden::LineKind::Curve,
             source: 0,
         }
+    }
+
+    #[test]
+    fn a_detail_of_a_jogged_section_has_a_region_per_piece() {
+        let mut doc = Document::default();
+        let object = doc
+            .add_section_line(
+                vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [6000.0, 1000.0, 0.0]],
+                3000.0,
+                "A",
+            )
+            .expect("a jogged section line");
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        let sheet = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let frame = doc
+            .place_view_in_free_space(view, sheet, None, None)
+            .expect("the view fits")
+            .frame;
+        let (shown, regions) = doc.detail_section_regions(frame).expect("two regions");
+        assert_eq!(shown, view);
+        assert_eq!(regions.len(), 2);
+    }
+
+    #[test]
+    fn a_detail_of_a_one_piece_section_has_no_regions_to_draw_apart() {
+        let (mut doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        let sheet = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let frame = doc
+            .place_view_in_free_space(view, sheet, None, None)
+            .expect("the view fits")
+            .frame;
+        assert!(doc.detail_section_regions(frame).is_none());
     }
 
     #[test]

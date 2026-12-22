@@ -58,7 +58,9 @@ impl Plane {
 }
 
 /// Appends the marks a detail prints: its model seen through `camera` and cut by the planes
-/// that cut the detail, drawn as the screen draws it.
+/// that cut the detail, drawn as the screen draws it. A section with several pieces is drawn once
+/// per region, each with its own cut, and the lines that lie in a joint between two regions are
+/// left out (for a parallel camera). A section with one piece is drawn as it always was.
 pub(super) fn detail_marks(
     doc: &Document,
     detail: &Detail,
@@ -68,21 +70,84 @@ pub(super) fn detail_marks(
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
+    let Some((view, regions)) = doc.detail_section_regions(detail.frame) else {
+        let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
+        let pass = Pass {
+            camera,
+            cuts: &cuts,
+            joint: None,
+        };
+        return region_marks(doc, detail, placing, fields, colour_mode, marks, pass);
+    };
+    let look = view_of(camera);
+    let joint: &dyn Fn(Vec<DrawnLine>) -> Vec<DrawnLine> =
+        &|lines| doc.section_joint_lines(view, &look, lines);
+    let joint = camera.is_parallel().then_some(joint);
+    let mut unhatched = Vec::new();
+    for cuts in &regions {
+        let pass = Pass {
+            camera,
+            cuts,
+            joint,
+        };
+        unhatched.extend(region_marks(
+            doc,
+            detail,
+            placing,
+            fields,
+            colour_mode,
+            marks,
+            pass,
+        ));
+    }
+    unhatched
+}
+
+/// What one region of a detail is drawn with: the camera it is seen through, its cuts, and the
+/// filter that leaves out the lines in a joint between regions, if it applies.
+struct Pass<'a> {
+    camera: &'a Camera,
+    cuts: &'a [PlaneCut],
+    joint: Option<&'a dyn Fn(Vec<DrawnLine>) -> Vec<DrawnLine>>,
+}
+
+/// The marks of one region of a detail: its model cut by `pass.cuts`, seen through `pass.camera`.
+fn region_marks(
+    doc: &Document,
+    detail: &Detail,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+    pass: Pass<'_>,
+) -> Vec<String> {
     let state = doc.state();
-    let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
-    let (cut, others) = cut_model(state, detail, &cuts);
-    let unhatched = fill_marks(state, detail, &cuts, placing, colour_mode, marks);
+    let cuts = pass.cuts;
+    let (cut, others) = cut_model(state, detail, cuts);
+    let unhatched = fill_marks(state, detail, cuts, placing, colour_mode, marks);
     let drawn = (detail.display != "Wireframe")
-        .then(|| hidden(camera, &cut))
-        .flatten();
+        .then(|| hidden(pass.camera, &cut))
+        .flatten()
+        .map(|lines| match pass.joint {
+            Some(joint) => joint(lines),
+            None => lines,
+        });
     match drawn {
-        Some(lines) => hidden_marks(state, camera, &cut, &lines, placing, colour_mode, marks),
+        Some(lines) => hidden_marks(
+            state,
+            pass.camera,
+            &cut,
+            &lines,
+            placing,
+            colour_mode,
+            marks,
+        ),
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
     let placing = Placing {
         project: placing.project,
         frame: placing.frame,
-        cuts: &cuts,
+        cuts,
     };
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
@@ -200,15 +265,25 @@ fn cut_body(body: &Body, cuts: &[PlaneCut]) -> Option<Body> {
 /// The exact visible and hidden lines of the cut model seen through `camera`, as the engine
 /// draws them; `None` where the engine cannot.
 fn hidden(camera: &Camera, cut: &Cut) -> Option<Vec<DrawnLine>> {
+    hidden_lines(
+        &cut.bodies,
+        &cut.curves,
+        &view_of(camera),
+        Options::default(),
+    )
+    .ok()
+}
+
+/// The view the camera sees the model from, as `hidden_lines` takes it.
+fn view_of(camera: &Camera) -> View {
     let (forward, right, up) = camera.axes();
-    let view = View {
+    View {
         eye: camera.eye(),
         forward,
         right,
         up,
         parallel: camera.is_parallel(),
-    };
-    hidden_lines(&cut.bodies, &cut.curves, &view, Options::default()).ok()
+    }
 }
 
 /// The visible lines of a shaded detail, put back into the model so that they print where the
