@@ -1192,3 +1192,36 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+#[test]
+fn each_offered_kind_cuts_its_hole_and_gives_plan_lines_and_solids() {
+    let offered: Vec<&str> = crate::kinds::door_kinds()
+        .iter()
+        .chain(crate::kinds::window_kinds())
+        .map(|kind| kind.opo_type)
+        .filter(|opo_type| crate::kinds::is_offered(opo_type))
+        .collect();
+    assert_eq!(offered.len(), 11, "every bundled kind, and no roof window");
+    let full = 5000.0 * 230.0 * 2700.0;
+    for opo_type in offered {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let mut opening = OpoObject::new(opo_type).hosted(Host::new(wall, 2500.0));
+        opening.values = DoorSize::default().values();
+        let id = doc.add_opo(opening);
+        doc.refresh_history();
+        assert!(!solids(&doc, id).is_empty(), "{opo_type} has solids");
+        assert!(
+            full - volume(&shapes(&doc, wall)) > 0.0,
+            "{opo_type} cuts its hole"
+        );
+        assert!(
+            !plan_of(&doc, id).curves.is_empty(),
+            "{opo_type} has plan lines"
+        );
+    }
+}
