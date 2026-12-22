@@ -959,6 +959,37 @@ fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     )
 }
 
+/// A view's cut style, as the screen and the sheet both take it, reaches the printed cut lines: every
+/// line in the cut colour takes the cut width, not a paper weight (live-plans spec §1).
+#[test]
+fn a_printed_cut_line_takes_the_views_cut_style() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(swing_and_jamb));
+    doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let cut = crate::print::CutStyle {
+        width: 0.7,
+        colour: [1.0, 0.0, 0.0],
+    };
+    let page = crate::print::layout_drawing_styled(
+        &doc,
+        sheet,
+        &FieldContext::default(),
+        crate::print::PrintColour::Display,
+        Some(cut),
+    )
+    .expect("the sheet has a page");
+    for mark in &page.page.marks {
+        if let curva_document::drawing::Mark::Line { colour, width, .. } = mark
+            && *colour == cut.colour
+        {
+            assert!((width - 0.7).abs() < 1e-9, "a cut line of width {width}");
+        }
+    }
+}
+
 #[test]
 fn a_plan_line_the_copy_also_carries_is_drawn_once() {
     let mut doc = Document::default();

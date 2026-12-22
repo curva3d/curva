@@ -61,6 +61,7 @@ impl Plane {
 
 /// Appends the marks a detail prints: its model seen through `camera` and cut by the planes
 /// that cut the detail, drawn as the screen draws it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn detail_marks(
     doc: &Document,
     detail: &Detail,
@@ -68,6 +69,7 @@ pub(super) fn detail_marks(
     placing: &Placing<'_>,
     fields: &FieldContext,
     colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     let state = doc.state();
@@ -335,7 +337,7 @@ fn fill_marks(
         }
     }
     if plan::is_plan(cuts) {
-        plan_marks(state, detail, cuts, placing, colour_mode, marks)
+        plan_marks(state, detail, cuts, placing, colour_mode, cut_style, marks)
     } else {
         Vec::new()
     }
@@ -396,6 +398,19 @@ pub struct CutStyle {
     pub width: f64,
     /// The cut lines' colour, as the screen draws it.
     pub colour: [f32; 3],
+}
+
+impl CutStyle {
+    /// The cut style of a view's style. The screen and every PDF of that view both take it from here,
+    /// so they cannot drift apart.
+    #[must_use]
+    pub fn of_view(style: &curva_document::style::ViewStyle) -> Self {
+        let [red, green, blue] = style.drawings.cut.colour.0;
+        Self {
+            width: f64::from(style.drawings.cut.width),
+            colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
+        }
+    }
 }
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.
@@ -574,6 +589,7 @@ fn plan_marks(
     cuts: &[PlaneCut],
     placing: &Placing<'_>,
     colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     let denominator = detail
@@ -601,7 +617,7 @@ fn plan_marks(
         placing,
         denominator,
         colour_mode,
-        cut_style: None,
+        cut_style,
     };
     let mut unhatched = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
