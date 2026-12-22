@@ -160,6 +160,132 @@ fn wall_length_mm(doc: &Document, wall: u64) -> Option<f64> {
     Some(crate::wall_dimensions::plan_length(*a, *b))
 }
 
+/// The height of an opening in millimetres: a window's `height`, a door's `nominal_height`.
+pub(crate) fn height_mm(opening: &OpoObject) -> Option<f64> {
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "height"
+    } else {
+        "nominal_height"
+    };
+    opening
+        .values
+        .get(key)
+        .and_then(serde_json::Value::as_f64)
+        .map(|metres| metres * 1000.0)
+}
+
+/// One number of a selected opening, with the marks that carry it.
+pub(crate) struct Number {
+    pub(crate) part: Part,
+    pub(crate) value: f64,
+    pub(crate) text: String,
+    pub(crate) marks: dimension_layout::Placement,
+}
+
+/// The numbers to draw for the one selected opening, placed on screen. `screen` maps a model
+/// point to the screen, or `None` when it is not visible: a camera, or a plain scale in a test.
+/// Empty when the object is not a door or window in a wall, or when its longest side on screen is
+/// under the size at which dimensions show.
+pub(crate) fn opening_numbers(
+    doc: &Document,
+    id: u64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+) -> Vec<Number> {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return Vec::new();
+    };
+    let Some(host) = opening.host else {
+        return Vec::new();
+    };
+    let Some(width) = width_mm(opening) else {
+        return Vec::new();
+    };
+    let sill = sill_mm(opening);
+    let wall = host.wall;
+    let ends = crate::wall_edit::corners(doc, wall);
+    let [a, b] = ends.as_slice() else {
+        return Vec::new();
+    };
+    let (a, b) = (*a, *b);
+    let length = crate::wall_dimensions::plan_length(a, b);
+    if length <= f64::EPSILON {
+        return Vec::new();
+    }
+    let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    // A point along the wall at `d` millimetres, and `z` millimetres above its base.
+    let point = |d: f64, z: f64| -> Point { [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + z] };
+    let distance = host.distance;
+    let others = others_in(doc, wall, id);
+    let (left, right) = bounds(distance, width, &others, length);
+
+    // The opening's own longest side on screen: its width, or its height from the sill up.
+    let base = sill.unwrap_or(0.0);
+    let top = base + height_mm(opening).unwrap_or(0.0);
+    let corners: Vec<egui::Pos2> = [
+        point(distance, base),
+        point(distance + width, base),
+        point(distance, top),
+        point(distance + width, top),
+    ]
+    .into_iter()
+    .filter_map(screen)
+    .collect();
+    if !dimension_layout::shows_handles(dimension_layout::screen_extent(&corners)) {
+        return Vec::new();
+    }
+
+    let below = egui::vec2(0.0, 1.0);
+    let mut numbers = Vec::new();
+    let s0 = screen(point(distance, 0.0));
+    let s1 = screen(point(distance + width, 0.0));
+    if let (Some(s0), Some(s1)) = (s0, s1)
+        && let Some(marks) = place_dimension_at(s0, s1, below, WIDTH_OFFSET)
+    {
+        numbers.push(Number {
+            part: Part::Width,
+            value: width,
+            text: format!("{width:.0}"),
+            marks,
+        });
+    }
+    let gap_start = distance - left;
+    if let (Some(from), Some(s0)) = (screen(point(left, 0.0)), s0)
+        && let Some(marks) = place_dimension_at(from, s0, below, GAP_OFFSET)
+    {
+        numbers.push(Number {
+            part: Part::Start,
+            value: gap_start,
+            text: format!("{gap_start:.0}"),
+            marks,
+        });
+    }
+    let gap_end = right - (distance + width);
+    if let (Some(s1), Some(to)) = (s1, screen(point(right, 0.0)))
+        && let Some(marks) = place_dimension_at(s1, to, below, GAP_OFFSET)
+    {
+        numbers.push(Number {
+            part: Part::End,
+            value: gap_end,
+            text: format!("{gap_end:.0}"),
+            marks,
+        });
+    }
+    if let Some(sill) = sill
+        && let (Some(foot), Some(head)) =
+            (screen(point(distance, 0.0)), screen(point(distance, sill)))
+        && let Some(marks) =
+            place_dimension_at(foot, head, egui::vec2(-1.0, 0.0), dimension_layout::OFFSET)
+    {
+        numbers.push(Number {
+            part: Part::Sill,
+            value: sill,
+            text: format!("{sill:.0}"),
+            marks,
+        });
+    }
+    numbers
+}
+
 impl Curva {
     /// Paints the dimensions of the one selected door or window, and takes a click on a number.
     pub(crate) fn paint_opening_dimensions(
@@ -175,116 +301,54 @@ impl Curva {
             return;
         };
         let id = *id;
-        let Some(opening) = self.doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
-            return;
-        };
-        let Some(host) = opening.host.clone() else {
-            return;
-        };
-        let Some(width) = width_mm(opening) else {
-            return;
-        };
-        let sill = sill_mm(opening);
-        let wall = host.wall;
-        let ends = crate::wall_edit::corners(&self.doc, wall);
-        let [a, b] = ends.as_slice() else {
-            return;
-        };
-        let (a, b) = (*a, *b);
-        let length = crate::wall_dimensions::plan_length(a, b);
-        if length <= f64::EPSILON {
-            return;
-        }
-        let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-        // A point along the wall at `d` millimetres, and `z` millimetres above its base.
-        let point = |d: f64, z: f64| -> Point { [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + z] };
-        let distance = host.distance;
-        let others = others_in(&self.doc, wall, id);
-        let (left, right) = bounds(distance, width, &others, length);
-
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        // A wall too small on screen shows none of its openings' dimensions either.
-        let (Some(s_a), Some(s_b)) = (screen(a), screen(b)) else {
-            return;
-        };
-        if !dimension_layout::shows_handles(s_a.distance(s_b)) {
+        let numbers = opening_numbers(&self.doc, id, &screen);
+        if numbers.is_empty() {
             return;
         }
-        let (Some(s0), Some(s1)) = (
-            screen(point(distance, 0.0)),
-            screen(point(distance + width, 0.0)),
-        ) else {
-            return;
-        };
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
         let panel = crate::ui_kit::colours::panel();
-
-        let below = egui::vec2(0.0, 1.0);
-        let mut numbers: Vec<(Part, f64, String, egui::Pos2)> = Vec::new();
-        if let Some(place) = place_dimension_at(s0, s1, below, WIDTH_OFFSET) {
-            grips::dimension_marks(&painter, &place, colour);
-            numbers.push((Part::Width, width, format!("{width:.0}"), place.label));
-        }
-        if let Some(from) = screen(point(left, 0.0))
-            && let Some(place) = place_dimension_at(from, s0, below, GAP_OFFSET)
-        {
-            grips::dimension_marks(&painter, &place, colour);
-            let gap = distance - left;
-            numbers.push((Part::Start, gap, format!("{gap:.0}"), place.label));
-        }
-        if let Some(to) = screen(point(right, 0.0))
-            && let Some(place) = place_dimension_at(s1, to, below, GAP_OFFSET)
-        {
-            grips::dimension_marks(&painter, &place, colour);
-            let gap = right - (distance + width);
-            numbers.push((Part::End, gap, format!("{gap:.0}"), place.label));
-        }
-        if let Some(sill) = sill
-            && let (Some(base), Some(top)) =
-                (screen(point(distance, 0.0)), screen(point(distance, sill)))
-            && let Some(place) =
-                place_dimension_at(base, top, egui::vec2(-1.0, 0.0), dimension_layout::OFFSET)
-        {
-            grips::dimension_marks(&painter, &place, colour);
-            numbers.push((Part::Sill, sill, format!("{sill:.0}"), place.label));
+        for number in &numbers {
+            grips::dimension_marks(&painter, &number.marks, colour);
         }
 
-        for (part, value, text, at) in numbers {
+        for number in numbers {
             let editing = self
                 .frames
                 .opening_edit
                 .as_ref()
-                .is_some_and(|e| e.pane == pane && e.opening == id && e.part == part);
+                .is_some_and(|e| e.pane == pane && e.opening == id && e.part == number.part);
             if editing {
-                self.opening_field(ui, at);
+                self.opening_field(ui, number.marks.label);
                 continue;
             }
             let label_rect = grips::number_label(
                 &painter,
-                at,
+                number.marks.label,
                 egui::Align2::CENTER_CENTER,
-                &text,
+                &number.text,
                 &font,
                 colour,
                 panel,
             );
-            let hint = match part {
-                Part::Width => format!("Width {value:.0} mm"),
-                Part::Sill => format!("Sill height {value:.0} mm"),
-                Part::Start => format!("Distance to the start {value:.0} mm"),
-                Part::End => format!("Distance to the end {value:.0} mm"),
+            let hint = match number.part {
+                Part::Width => format!("Width {:.0} mm", number.value),
+                Part::Sill => format!("Sill height {:.0} mm", number.value),
+                Part::Start => format!("Distance to the start {:.0} mm", number.value),
+                Part::End => format!("Distance to the end {:.0} mm", number.value),
             };
             let response = ui
                 .interact(
                     label_rect,
-                    ui.scope_id().with(("opening dimension", id, part as u8)),
+                    ui.scope_id()
+                        .with(("opening dimension", id, number.part as u8)),
                     egui::Sense::click(),
                 )
                 .on_hover_text(hint);
@@ -292,8 +356,8 @@ impl Curva {
                 self.frames.opening_edit = Some(OpeningEdit {
                     pane,
                     opening: id,
-                    part,
-                    text: format!("{value:.0}"),
+                    part: number.part,
+                    text: format!("{:.0}", number.value),
                 });
             }
         }
@@ -422,5 +486,78 @@ mod tests {
             !set_gap(&mut doc, window, Part::End, 9000.0),
             "a gap cannot leave the wall"
         );
+    }
+}
+
+#[cfg(test)]
+mod numbers_tests {
+    use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::opo::{Host, PATH};
+
+    /// A 6 m wall along X, with a window 1 m wide and 1.2 m high at 1 m on a sill of 900 mm.
+    fn wall_and_window() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1000.0));
+        window.values.insert("width".to_owned(), json!(1.0));
+        window.values.insert("height".to_owned(), json!(1.2));
+        window.values.insert("sill_height".to_owned(), json!(0.9));
+        let window = doc.add_opo(window);
+        (doc, wall, window)
+    }
+
+    /// A plan-like view at `scale` pixels per millimetre: model x runs right, model z runs down.
+    fn view(scale: f32) -> impl Fn(Point) -> Option<egui::Pos2> {
+        move |p: Point| Some(egui::pos2((p[0] as f32) * scale, (-p[2] as f32) * scale))
+    }
+
+    #[test]
+    fn a_selected_window_in_a_six_metre_wall_gets_its_four_numbers() {
+        let (doc, _, window) = wall_and_window();
+        // 0.1 px/mm: the window's height is 210 px, well past the 80 px it needs.
+        let numbers = opening_numbers(&doc, window, &view(0.1));
+        let parts: Vec<Part> = numbers.iter().map(|n| n.part).collect();
+        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End, Part::Sill]);
+        let width = numbers
+            .iter()
+            .find(|n| n.part == Part::Width)
+            .expect("width");
+        assert_eq!(width.text, "1000");
+        let end = numbers.iter().find(|n| n.part == Part::End).expect("end");
+        assert_eq!(
+            end.text, "4000",
+            "6000 less the window's 1000 and its 1000 offset"
+        );
+    }
+
+    #[test]
+    fn a_small_window_shows_no_numbers_and_nor_do_objects_outside_a_wall() {
+        let (doc, _, window) = wall_and_window();
+        assert!(
+            opening_numbers(&doc, window, &view(0.01)).is_empty(),
+            "under 80 px"
+        );
+        assert!(
+            opening_numbers(&doc, 999_999, &view(0.1)).is_empty(),
+            "no such object"
+        );
+    }
+
+    #[test]
+    fn a_door_gets_its_width_and_gaps_but_no_sill() {
+        let (mut doc, wall, _) = wall_and_window();
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3000.0));
+        door.values.insert("nominal_width".to_owned(), json!(0.9));
+        door.values.insert("nominal_height".to_owned(), json!(2.1));
+        let door = doc.add_opo(door);
+        let parts: Vec<Part> = opening_numbers(&doc, door, &view(0.1))
+            .iter()
+            .map(|n| n.part)
+            .collect();
+        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End]);
     }
 }
