@@ -299,3 +299,117 @@ mod tests {
         }
     }
 }
+
+/// How close two edge ends must be to be one joint, in millimetres.
+const JOINT: f64 = 1e-5;
+/// How nearly opposite the two outward directions at a joint must be to carry on smoothly: the
+/// cosine of about 0.3 degrees.
+const SMOOTH: f64 = -0.999_99;
+
+/// The two ends of an edge curve, each as its point and the direction out of the curve there.
+fn ends_of(curve: &Curve) -> Result<[(Point, Point); 2], KernelError> {
+    let spline = crate::Spline::of(curve)?;
+    let (start, end) = spline.domain();
+    let out_at_start = crate::vectors::sub([0.0; 3], spline.derivative(start));
+    Ok([
+        (spline.point(start), out_at_start),
+        (spline.point(end), spline.derivative(end)),
+    ])
+}
+
+/// Whether two edges meet at a joint where they carry on smoothly.
+fn carry_on(a: &[(Point, Point); 2], b: &[(Point, Point); 2]) -> bool {
+    a.iter().any(|(pa, ta)| {
+        b.iter().any(|(pb, tb)| {
+            crate::vectors::gap(*pa, *pb) < JOINT
+                && matches!(
+                    (crate::vectors::unit(*ta), crate::vectors::unit(*tb)),
+                    (Some(ua), Some(ub)) if crate::vectors::dot(ua, ub) < SMOOTH
+                )
+        })
+    })
+}
+
+impl Body {
+    /// The edges in the smooth chain that edge `index` belongs to (Rhino's ChainEdges): edges
+    /// meeting at a joint where their tangents carry on, followed from one to the next, the
+    /// picked edge included, in the body's edge numbering. An edge with no such partner is alone.
+    pub fn chained_edges(&self, index: usize) -> Result<Vec<usize>, KernelError> {
+        let mesh = self.shared_mesh()?;
+        let curves = self.edge_curves()?;
+        let Some(first) = mesh.edge_ids.iter().position(|id| *id == index) else {
+            return Ok(vec![index]);
+        };
+        let ends: Vec<[(Point, Point); 2]> =
+            curves.iter().map(ends_of).collect::<Result<_, _>>()?;
+        let mut seen = vec![false; curves.len()];
+        seen[first] = true;
+        let mut stack = vec![first];
+        let mut chain = Vec::new();
+        while let Some(at) = stack.pop() {
+            chain.push(mesh.edge_ids[at]);
+            for (next, done) in seen.iter_mut().enumerate() {
+                if !*done && carry_on(&ends[at], &ends[next]) {
+                    *done = true;
+                    stack.push(next);
+                }
+            }
+        }
+        chain.sort_unstable();
+        Ok(chain)
+    }
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use crate::join::join_all;
+    use crate::{Body, Curve};
+
+    /// A stadium: two lines and two half circles, each joined with its tangent carried on.
+    fn stadium() -> Body {
+        let bottom = Curve::line([0.0, -5.0, 0.0], [10.0, -5.0, 0.0]).unwrap();
+        let right = Curve::arc(
+            [10.0, 0.0, 0.0],
+            [10.0, -5.0, 0.0],
+            [10.0, 5.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap();
+        let top = Curve::line([10.0, 5.0, 0.0], [0.0, 5.0, 0.0]).unwrap();
+        let left = Curve::arc(
+            [0.0; 3],
+            [0.0, 5.0, 0.0],
+            [0.0, -5.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap();
+        let loops = join_all(&[bottom, right, top, left]).unwrap();
+        assert_eq!(loops.len(), 1);
+        Body::planar(&loops).unwrap()
+    }
+
+    #[test]
+    fn a_smooth_loop_chains_all_its_edges() {
+        let body = stadium();
+        let edges = body.shared_mesh().unwrap().edge_ids.clone();
+        assert_eq!(edges.len(), 4);
+        for edge in edges {
+            let mut chain = body.chained_edges(edge).unwrap();
+            chain.sort_unstable();
+            let mut all = body.shared_mesh().unwrap().edge_ids.clone();
+            all.sort_unstable();
+            assert_eq!(chain, all);
+        }
+    }
+
+    #[test]
+    fn a_corner_does_not_chain() {
+        let body = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let edges = body.shared_mesh().unwrap().edge_ids.clone();
+        for edge in edges {
+            assert_eq!(body.chained_edges(edge).unwrap(), vec![edge]);
+        }
+    }
+}
