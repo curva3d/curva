@@ -343,7 +343,7 @@ mod tests {
             .map(|line| {
                 let (id, rest) = line[1..].split_once('=').unwrap();
                 let open = rest.find('(').unwrap();
-                let args = match value(rest[open..].as_bytes(), &mut 0) {
+                let args = match value(&rest.as_bytes()[open..], &mut 0) {
                     Value::List(items) => items,
                     other => panic!("arguments of {line}: {other:?}"),
                 };
