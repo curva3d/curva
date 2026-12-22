@@ -35,7 +35,7 @@ The one shared blur and its speed limit.
 |---|---|---|---|
 | `panel-system.md` | §1 pieces and panels, §2 titles as grips, §4 merging and pulling out, no overlaps | §4 the merge glow and §2 the active tab are neutral, not orange. §5 the grid is 14 points, not 24 | §3 edge tabs with the name written along the edge: a collapsed side is a strip of icons |
 | `ui-floating-panels.md` | Panels floating over viewports that fill the window. F12 | Focus mode keeps the open-view tabs, the command line, the aids and the navigation buttons | The arrow tab at the top centre and the strips of hidden panels: one Show panels button |
-| `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: in the title bar |
+| `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: the name in the top row, the version under the unit |
 | `ui-look-and-layout.md` | §1 two themes, Inter, glass or solid, the blur; §3 resizing and pointers; §6 suggestions; §7 units; §8 the grid's spacing | §1 colours. §2 the command bar is 560 wide and gaps are 14. §4 File is a menu. §11 rows are 26 points, corners as in §3 below | §12 deep black glass, and the accent on every chosen thing. Icon strokes lose their accent |
 | `command-groups.md` | §2 which command is in which tab, §3 the folders | The bar shows a handful per group, with the rest behind the dots | Nothing |
 | `layouts-and-views-panels.md` | All of it | Nothing | Nothing |
@@ -66,8 +66,8 @@ else. Sizes are in points, at 100% interface size.
 | Side panel width | 208, or 264 for Properties with fields, and Layers | |
 | Collapsed strip | 44 wide, 32 buttons, 6 inside | |
 
-The pictures draw the title bar inside the window, 28 tall. In the app that is the system's own bar (step 3), so
-the top row starts 14 below the window's top like everything else.
+There is no title bar: the top row starts 14 below the window's top and carries the file's name and the window's
+own buttons (step 3). The pictures show the Windows buttons.
 
 ### Corners
 
@@ -89,7 +89,7 @@ a rounded end follows it.
 |---|---|---|
 | Body, menus, fields | 13 | 400, titles 600 |
 | Rows in lists | 12 | 400 |
-| Section labels, the title bar | 11 | 600 for labels |
+| Section labels, the folder under the file's name, the version | 11 | 600 for labels |
 | Names under command icons | 11 | 400, 600 when the tool is in use |
 
 Body text keeps its approved size (`ui-look-and-layout.md` §12). The pictures use these sizes.
@@ -105,7 +105,6 @@ Body text keeps its approved size (`ui-look-and-layout.md` §12). The pictures u
 | Command line edge, split divider | white at 22% | black at 14% |
 | Text | `#f2f3f5` | `#1c1d21` |
 | Quiet text | `#d6d8de` | `#575a64` |
-| Title bar text | `#eceef2` | `#4a4d56` |
 | Field, button | white at 8% | black at 5% |
 | Chosen: tab, row, menu item | white at 16% | black at 10% |
 | Switched on: Ortho, Grid, Done | `#f2f3f5` with `#2f3138` text | `#1c1d21` with white text |
@@ -163,20 +162,30 @@ tightly as the old one.
   with every piece in a panel.
 - **Picture:** `main-dark.webp`, the side panels.
 
-### Step 3: the top row and the title bar
+### Step 3: the top row
 
 - One row: the bare mark, File, Edit, View, Help, the specialization's tabs, Search, the specialization menu
   and Workspaces (which offers only Reset until step 9).
 - The specialization menu lists all five of decision 0041. Urban is still missing from the app.
-- The file's name, short folder path and Curva's version go in **the system's own title bar**, so Windows and
-  Linux do not get two. "Copy file path" moves to the File menu.
+- **The system's title bar goes** (the owner, 22 December 2026: the strip "seems to waste quite a bit of space").
+  The file's name, with a dot before it when there are unsaved changes, sits between the tabs and Search, with
+  the short folder path under it. Hovering shows the full path; clicking offers Copy path and Open folder.
+- The window's own buttons are at the right end of the row on Windows and Linux. On a Mac the system's buttons
+  stay, at the left of the row. Dragging an empty part of the row or the file's name moves the window, and a
+  double-click maximises it. With the panels hidden, the buttons stay in the Show panels pill.
+- Curva's version is at the bottom right, under the unit.
+- When the row is too narrow, things give way in this order: Search becomes an icon, the folder path goes,
+  Workspaces becomes an icon, the last tabs fold behind dots. The name shortens last. On a wide window
+  Search is a field; the pictures, 1280 wide, show the icon.
+- **To check first on Windows:** without the system's bar, resizing from every edge, dragging to a screen edge to
+  snap, and the snap choices over the maximise button. If one cannot be kept, tell the owner before going on.
 - The AI Assistant's icon sits beside Search, with a dot when an agent is connected. It opens the assistant as
   a panel like any other (`assistant_panel.rs`), and a request that needs approval still appears by itself.
 - Search runs the command it finds and shows its key. It uses the command line's matching.
 - **Files:** `top_bar.rs`, `menus.rs`, `main.rs` (`native_options`), `command_line.rs` (sharing the
   matching), `layout.rs`.
-- **Tested:** the tabs hold every command once, as now. The title text for a new, a saved, a changed and a
-  deeply nested file. Search and the command line give the same list. At 1000 points wide nothing overlaps.
+- **Tested:** the tabs hold every command once, as now. The name and folder for a new, a saved, a changed and a
+  deeply nested file. The order in which things give way. Search and the command line give the same list. At 1000 points wide nothing overlaps.
 - **Picture:** `main-dark.webp`, the top row, and `assistant.webp`.
 
 ### Step 4: the command bar
@@ -201,7 +210,7 @@ tightly as the old one.
   row above it, as they do now.
 - Beside it, Ortho, Grid, Gumball, Planar and Snap. Snap opens the object snaps with their keys.
 - The status panel becomes two pills: the level, the pointer's coordinates and the current layer at the
-  left, the unit at the right. The layer can be changed there, as now. When the left pill runs out of room,
+  left, the unit with Curva's version under it at the right. The layer can be changed there, as now. When the left pill runs out of room,
   the level's and the layer's names shorten, never the numbers.
 - **Files:** `command_line.rs`, `status_bar.rs`, `notices.rs`, `selection_filter.rs`, `layout.rs`.
 - **Tested:** the existing typing and snapping checks pass unchanged. The options of every command fit or
