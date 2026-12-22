@@ -664,7 +664,7 @@ mod cut_tests {
         let mut doc = Document::default();
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
-        beam(&mut doc, [3000.0, -3000.0, 0.0], [3000.0, 3000.0, 0.0]);
+        beam(&mut doc, [6000.0, -3000.0, 0.0], [6000.0, 3000.0, 0.0]);
         assert_eq!(cuts(&doc, a), [None, None]);
     }
 
