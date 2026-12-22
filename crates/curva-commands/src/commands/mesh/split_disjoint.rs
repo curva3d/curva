@@ -4,7 +4,7 @@
 
 use super::check::meshes;
 use crate::Message;
-use crate::recipe::{Context, Derived, Made, Recipe, StepDef};
+use crate::recipe::{Context, Derived, Edit, Made, Recipe, StepDef};
 use curva_document::Shape;
 
 /// The recipe.
@@ -40,6 +40,7 @@ impl Recipe for SplitDisjointMesh {
         if made.remove.is_empty() {
             return Err(Message::new("error.splitdisjointmesh_none"));
         }
+        made.edits.push(Edit::SelectPieces);
         made.message = Some(Message::with(
             "done.splitdisjointmesh",
             vec![chosen.to_string(), made.derived.len().to_string()],
@@ -83,6 +84,22 @@ mod tests {
         }
         run(&mut doc, &["undo"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn the_pieces_are_left_selected_as_in_rhino() {
+        // Measured in Rhino 8 (curva3d/curva#869): the pieces come out selected.
+        let mut doc = Document::default();
+        let joined = Mesh::joined(&[&box_at(0.0), &box_at(5.0)]).unwrap();
+        let id = doc.add_shape(Shape::Mesh(joined));
+        doc.select(&[id]);
+        run(&mut doc, &["splitdisjointmesh"]);
+        let mut pieces: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut chosen = doc.selection();
+        pieces.sort_unstable();
+        chosen.sort_unstable();
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(chosen, pieces);
     }
 
     #[test]
