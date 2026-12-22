@@ -20,8 +20,6 @@ use curva_kernel::{Body, Curve, KernelError, Point};
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
 const SURFACE: &str = "Surface";
-/// How far from one plane a face may lie and still be flat, in the document's units.
-const FLAT_TOLERANCE: f64 = 0.01;
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -128,10 +126,38 @@ fn made_at(cx: &Context<'_>, mut floors: Vec<Floor>, levelled: bool) -> Result<M
         points.for_each(|p| p[2] = level.elevation);
     }
     let unit = cx.doc.state().unit.millimetres();
-    let values = settings(cx, unit);
+    let base = settings(cx, unit);
+    // Each floor's values: the Offset option, and, for a surface kept at its own height, the offset
+    // from its level, as `put_on_level` stores it: the outline at the level's height, the offset in
+    // `elevation_offset`, added to the Offset option.
+    let mut floor_values = Vec::new();
+    for floor in &mut floors {
+        let mut values = base.clone();
+        if let (Some(level), false) = (level, levelled) {
+            let drawn = floor.outline.first().map_or(level.elevation, |p| p[2]);
+            let own = values
+                .get("elevation_offset")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let offset = own + (drawn - level.elevation) * unit / 1000.0;
+            for p in floor
+                .outline
+                .iter_mut()
+                .chain(floor.holes.iter_mut().flatten())
+            {
+                p[2] = level.elevation;
+            }
+            if offset.abs() > 1e-9 {
+                values.insert("elevation_offset".to_owned(), offset.into());
+            } else {
+                values.remove("elevation_offset");
+            }
+        }
+        floor_values.push(values);
+    }
     let mut add = Vec::new();
-    for floor in &floors {
-        let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
+    for (floor, values) in floors.iter().zip(&floor_values) {
+        let solids = slabs::solids(&floor.outline, &floor.holes, values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
             add.extend(solids.into_iter().map(Shape::Body));
@@ -141,7 +167,7 @@ fn made_at(cx: &Context<'_>, mut floors: Vec<Floor>, levelled: bool) -> Result<M
         for (n, hole) in floor.holes.iter().enumerate() {
             slab = slab.with_input(&slabs::hole(n), hole.clone());
         }
-        slab.values.clone_from(&values);
+        slab.values.clone_from(values);
         slab.level = level.map(|level| OnLevel {
             id: level.id,
             reaches_above: false,
@@ -168,7 +194,10 @@ fn surface_floors(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             continue;
         };
         let fail = |e: KernelError| Message::with("error.geometry", vec![e.to_string()]);
-        if !body.face_is_planar(*face, FLAT_TOLERANCE).map_err(fail)? {
+        if !body
+            .face_is_planar(*face, cx.doc.state().unit.tolerance())
+            .map_err(fail)?
+        {
             return Err(Message::new("error.slab.not_flat"));
         }
         if !is_horizontal(&body, *face).map_err(fail)? {
@@ -531,6 +560,61 @@ mod tests {
         doc.select_faces(&[(ball, 0)]);
         run(&mut doc, &["slab", "Surface", ""]);
         assert!(slabs(&doc).is_empty());
+    }
+
+    /// A slab made from the top face of a 1000 mm block on a level at 0; returns the level's id.
+    fn slab_on_a_level(doc: &mut Document) -> u64 {
+        let level = doc.add_level("Ground", 0.0).unwrap();
+        doc.set_current_level(level);
+        let block = Body::cuboid([0.0; 3], [2000.0, 3000.0, 1000.0]).unwrap();
+        let top = (0..block.face_count().unwrap())
+            .find(|&f| {
+                let centre = block.centroid().unwrap();
+                is_horizontal(&block, f).unwrap()
+                    && block.face_normal_near(f, centre).unwrap()[2] > 0.0
+            })
+            .unwrap();
+        let cube = doc.add_body(block);
+        doc.select_faces(&[(cube, top)]);
+        run(doc, &["slab", "Surface", ""]);
+        level
+    }
+
+    /// The height the slab sits at: its outline's height plus its offset from its level.
+    fn sits_at(doc: &Document) -> f64 {
+        let slab = slabs(doc).remove(0);
+        let z = slab.inputs["boundary"][0][2];
+        let offset = slab.values.get("elevation_offset").and_then(|v| v.as_f64());
+        z + offset.unwrap_or(0.0) * 1000.0
+    }
+
+    #[test]
+    fn a_surface_slab_keeps_its_height_when_its_thickness_changes() {
+        let mut doc = Document::default();
+        slab_on_a_level(&mut doc);
+        assert!((sits_at(&doc) - 1000.0).abs() < 1e-6);
+        let id = doc.state().objects[0].id;
+        doc.edit_opo(id, |slab| {
+            slab.values.insert("thickness".into(), 0.3.into());
+        });
+        assert!((sits_at(&doc) - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_surface_slab_moves_with_its_level() {
+        let mut doc = Document::default();
+        let level = slab_on_a_level(&mut doc);
+        assert!(doc.set_level_elevation(level, 300.0));
+        assert!((sits_at(&doc) - 1300.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_surface_slab_stores_its_offset_from_its_level() {
+        let mut doc = Document::default();
+        slab_on_a_level(&mut doc);
+        let slab = slabs(&doc).remove(0);
+        let offset = slab.values["elevation_offset"].as_f64().unwrap();
+        assert!((offset * 1000.0 - 1000.0).abs() < 1e-6);
     }
 
     #[test]
