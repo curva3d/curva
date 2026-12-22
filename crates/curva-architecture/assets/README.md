@@ -17,3 +17,6 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `furniture/furniture-*/object.ifcx` (bed, chair, desk, shelving, sofa, storage, table): the OPO library's furniture objects,
+  from `opo-format/library` at 4e640e6 (built with the engine of #1394). CC0-1.0. Their default sizes are illustrative and
+  not yet checked. Read by `furniture.rs` for the Furniture command's Library option; their plan symbols are not built in yet.

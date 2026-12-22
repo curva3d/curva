@@ -1,0 +1,686 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-desk/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "fb68a13a-4240-5f1f-be06-32df84ec4bae",
+      "children": {
+        "Model_top_body_1": "424dfe6c-4f08-55a3-9015-3dbf603f93a0",
+        "Model_legs_four_1": "50621e39-485e-5330-9080-ef9f723879ab",
+        "Model_legs_four_2": "60c69a5a-dc55-56ee-96da-771e7c652acf",
+        "Model_legs_four_3": "b252a4be-57d4-58e2-9967-ed3a2ee31490",
+        "Model_legs_four_4": "3f9567c1-4c66-5c09-9836-71a2733b4b6b",
+        "Plan_plan_top_1": "7b8a2b58-045e-563f-a130-2072541b1ee0",
+        "Plan_plan_legs_four_1": "0ca6642d-7f46-50bb-b6cd-8ccd8453934a",
+        "Plan_plan_legs_four_2": "a22919a0-7c8a-5c28-9b96-13a6b244fea2",
+        "Plan_plan_legs_four_3": "3eb1a3ef-fed2-5dda-8479-f367fdf9213d",
+        "Plan_plan_legs_four_4": "33d808cf-838e-58e3-acf5-508942f8dd84"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Desk / workstation",
+        "bsi::ifc::prop::TypeName": "Desk / workstation",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-desk",
+          "name": "Desk / workstation",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Straight desk: a top on four legs or two side panels, an optional modesty panel and an optional fixed pedestal of drawers. Plan shows the top outline with legs and pedestal dashed beneath. Sizes and heights are illustrative design values, not maker or norm values; the 0.74 m default height is a common figure and is to_verify against EN 527-1.",
+          "tags": [
+            "furniture",
+            "desk"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "width",
+            "type": "length",
+            "default": 1.4,
+            "label": "Width",
+            "group": "Size",
+            "limits": {
+              "min": 0.6,
+              "max": 3.0
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.7,
+            "label": "Depth",
+            "group": "Size",
+            "limits": {
+              "min": 0.4,
+              "max": 1.2
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 0.74,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.5,
+              "max": 1.3
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "top_thickness",
+            "type": "length",
+            "default": 0.025,
+            "label": "Top thickness",
+            "group": "Size",
+            "limits": {
+              "min": 0.01,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "legs",
+            "type": "choice",
+            "default": "four",
+            "label": "Supports",
+            "group": "Legs",
+            "options": [
+              "four",
+              "panels"
+            ],
+            "option_labels": {
+              "four": "Four legs",
+              "panels": "Two side panels"
+            }
+          },
+          {
+            "name": "leg_size",
+            "type": "length",
+            "default": 0.05,
+            "label": "Leg size",
+            "group": "Legs",
+            "limits": {
+              "min": 0.02,
+              "max": 0.15
+            },
+            "description": "Side of a square leg, or the thickness of a side panel."
+          },
+          {
+            "name": "leg_inset",
+            "type": "length",
+            "default": 0.03,
+            "label": "Leg inset from the edge",
+            "group": "Legs",
+            "visible": "legs = \"four\"",
+            "limits": {
+              "min": 0,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "modesty_panel",
+            "type": "boolean",
+            "default": false,
+            "label": "Modesty panel",
+            "group": "Options"
+          },
+          {
+            "name": "pedestal",
+            "type": "choice",
+            "default": "none",
+            "label": "Pedestal",
+            "group": "Options",
+            "options": [
+              "none",
+              "fixed"
+            ],
+            "option_labels": {
+              "none": "None",
+              "fixed": "Fixed, under the right end"
+            }
+          },
+          {
+            "name": "pedestal_width",
+            "type": "length",
+            "default": 0.4,
+            "label": "Pedestal width",
+            "group": "Options",
+            "visible": "pedestal = \"fixed\"",
+            "limits": {
+              "min": 0.25,
+              "max": 0.7
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "top_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Top",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leg_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Supports, panel and pedestal",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "leg_height",
+              "expr": "height - top_thickness"
+            },
+            {
+              "name": "pedestal_x1",
+              "expr": "width / 2 - 0.08"
+            },
+            {
+              "name": "pedestal_x0",
+              "expr": "pedestal_x1 - pedestal_width"
+            }
+          ],
+          "checks": [
+            {
+              "id": "legs_fit",
+              "expr": "legs = \"panels\" or 2 * (leg_inset + leg_size) < min(width, depth)",
+              "severity": "error",
+              "message": "The legs do not fit under the top."
+            },
+            {
+              "id": "pedestal_fits",
+              "expr": "pedestal = \"none\" or width > pedestal_width + 0.5",
+              "severity": "error",
+              "message": "The pedestal leaves too little legroom: make the desk wider or the pedestal narrower."
+            },
+            {
+              "id": "top_thinner_than_desk",
+              "expr": "top_thickness < height",
+              "severity": "error",
+              "message": "The top is as thick as the desk is high."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "top_body",
+            "op": "box",
+            "args": {
+              "min": "[-width / 2, 0, leg_height]",
+              "max": "[width / 2, depth, height]"
+            }
+          },
+          {
+            "id": "legs_four",
+            "op": "for_each",
+            "when": "legs = \"four\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "box([if c[1] < 0 then -width / 2 + leg_inset else width / 2 - leg_inset - leg_size, if c[2] < 0 then leg_inset else depth - leg_inset - leg_size, 0], [if c[1] < 0 then -width / 2 + leg_inset + leg_size else width / 2 - leg_inset, if c[2] < 0 then leg_inset + leg_size else depth - leg_inset, leg_height])"
+            }
+          },
+          {
+            "id": "panels_two",
+            "op": "for_each",
+            "when": "legs = \"panels\"",
+            "args": {
+              "items": "[-1, 1]",
+              "as": "c",
+              "do": "box([if c < 0 then -width / 2 + 0.03 else width / 2 - 0.03 - leg_size, 0.05, 0], [if c < 0 then -width / 2 + 0.03 + leg_size else width / 2 - 0.03, depth - 0.05, leg_height])"
+            }
+          },
+          {
+            "id": "modesty_body",
+            "op": "box",
+            "when": "modesty_panel",
+            "args": {
+              "min": "[-width / 2 + 0.1, depth - 0.05 - leg_size, 0.3]",
+              "max": "[width / 2 - 0.1, depth - 0.05, leg_height]"
+            }
+          },
+          {
+            "id": "pedestal_body",
+            "op": "box",
+            "when": "pedestal = \"fixed\"",
+            "args": {
+              "min": "[pedestal_x0, 0.05, 0.05]",
+              "max": "[pedestal_x1, depth - 0.05, leg_height]"
+            }
+          },
+          {
+            "id": "plan_top",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-width / 2, 0]",
+              "max": "[width / 2, depth]"
+            }
+          },
+          {
+            "id": "plan_legs_four",
+            "op": "for_each",
+            "when": "legs = \"four\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "rectangle([if c[1] < 0 then -width / 2 + leg_inset else width / 2 - leg_inset - leg_size, if c[2] < 0 then leg_inset else depth - leg_inset - leg_size], [if c[1] < 0 then -width / 2 + leg_inset + leg_size else width / 2 - leg_inset, if c[2] < 0 then leg_inset + leg_size else depth - leg_inset])"
+            }
+          },
+          {
+            "id": "plan_panels_two",
+            "op": "for_each",
+            "when": "legs = \"panels\"",
+            "args": {
+              "items": "[-1, 1]",
+              "as": "c",
+              "do": "rectangle([if c < 0 then -width / 2 + 0.03 else width / 2 - 0.03 - leg_size, 0.05], [if c < 0 then -width / 2 + 0.03 + leg_size else width / 2 - 0.03, depth - 0.05])"
+            }
+          },
+          {
+            "id": "plan_pedestal",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "pedestal = \"fixed\"",
+            "args": {
+              "min": "[pedestal_x0, 0.05]",
+              "max": "[pedestal_x1, depth - 0.05]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "top_body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "panels_two",
+                "material": "leg_material",
+                "part": "Panels"
+              },
+              {
+                "geometry": "modesty_body",
+                "material": "leg_material",
+                "part": "Modesty panel"
+              },
+              {
+                "geometry": "pedestal_body",
+                "material": "leg_material",
+                "part": "Pedestal"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "top_body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "panels_two",
+                "material": "leg_material",
+                "part": "Panels"
+              },
+              {
+                "geometry": "modesty_body",
+                "material": "leg_material",
+                "part": "Modesty panel"
+              },
+              {
+                "geometry": "pedestal_body",
+                "material": "leg_material",
+                "part": "Pedestal"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "top_body",
+                "material": "top_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "panels_two",
+                "material": "leg_material",
+                "part": "Panels"
+              },
+              {
+                "geometry": "modesty_body",
+                "material": "leg_material",
+                "part": "Modesty panel"
+              },
+              {
+                "geometry": "pedestal_body",
+                "material": "leg_material",
+                "part": "Pedestal"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_panels_two",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_pedestal",
+                "class": "hidden"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_top",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_panels_two",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_pedestal",
+                "class": "hidden"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"DESK\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "424dfe6c-4f08-55a3-9015-3dbf603f93a0",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.7, 0.0, 0.715], [0.7, 0.0, 0.715], [0.7, 0.7, 0.715], [-0.7, 0.7, 0.715], [-0.7, 0.0, 0.74], [0.7, 0.0, 0.74], [0.7, 0.7, 0.74], [-0.7, 0.7, 0.74]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "50621e39-485e-5330-9080-ef9f723879ab",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.67, 0.03, 0.0], [-0.62, 0.03, 0.0], [-0.62, 0.08, 0.0], [-0.67, 0.08, 0.0], [-0.67, 0.03, 0.715], [-0.62, 0.03, 0.715], [-0.62, 0.08, 0.715], [-0.67, 0.08, 0.715]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "60c69a5a-dc55-56ee-96da-771e7c652acf",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.62, 0.03, 0.0], [0.67, 0.03, 0.0], [0.67, 0.08, 0.0], [0.62, 0.08, 0.0], [0.62, 0.03, 0.715], [0.67, 0.03, 0.715], [0.67, 0.08, 0.715], [0.62, 0.08, 0.715]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b252a4be-57d4-58e2-9967-ed3a2ee31490",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.62, 0.62, 0.0], [0.67, 0.62, 0.0], [0.67, 0.67, 0.0], [0.62, 0.67, 0.0], [0.62, 0.62, 0.715], [0.67, 0.62, 0.715], [0.67, 0.67, 0.715], [0.62, 0.67, 0.715]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "3f9567c1-4c66-5c09-9836-71a2733b4b6b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.67, 0.62, 0.0], [-0.62, 0.62, 0.0], [-0.62, 0.67, 0.0], [-0.67, 0.67, 0.0], [-0.67, 0.62, 0.715], [-0.62, 0.62, 0.715], [-0.62, 0.67, 0.715], [-0.67, 0.67, 0.715]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7b8a2b58-045e-563f-a130-2072541b1ee0",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.7, 0.0, 0.0], [0.7, 0.0, 0.0], [0.7, 0.7, 0.0], [-0.7, 0.7, 0.0], [-0.7, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "0ca6642d-7f46-50bb-b6cd-8ccd8453934a",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.67, 0.03, 0.0], [-0.62, 0.03, 0.0], [-0.62, 0.08, 0.0], [-0.67, 0.08, 0.0], [-0.67, 0.03, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "a22919a0-7c8a-5c28-9b96-13a6b244fea2",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.62, 0.03, 0.0], [0.67, 0.03, 0.0], [0.67, 0.08, 0.0], [0.62, 0.08, 0.0], [0.62, 0.03, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "3eb1a3ef-fed2-5dda-8479-f367fdf9213d",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.62, 0.62, 0.0], [0.67, 0.62, 0.0], [0.67, 0.67, 0.0], [0.62, 0.67, 0.0], [0.62, 0.62, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "33d808cf-838e-58e3-acf5-508942f8dd84",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.67, 0.62, 0.0], [-0.62, 0.62, 0.0], [-0.62, 0.67, 0.0], [-0.67, 0.67, 0.0], [-0.67, 0.62, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    }
+  ]
+}
