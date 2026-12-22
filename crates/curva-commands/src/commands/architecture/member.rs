@@ -304,7 +304,7 @@ impl Recipe for Beam {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL, STYLE, SIZE];
+        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL, ELEVATION, STYLE, SIZE];
         let points = clicks(cx);
         match points.as_slice() {
             [] => vec![StepDef::point("prompt.beam.start").offering(&offered)],
