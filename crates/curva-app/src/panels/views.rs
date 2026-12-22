@@ -325,7 +325,7 @@ impl Curva {
         self.each_on_sheet_controls(ui, &folder);
     }
 
-    /// Places each level of a clone folder on a sheet of its own (the owner's answer 3). The
+    /// Places each level of a clone folder on a sheet of its own. The
     /// title block is chosen from the model's templates; the folder keeps the choice.
     fn each_on_sheet_controls(&mut self, ui: &mut egui::Ui, folder: &str) {
         let each = self.text.render(&Message::new("ui.views.each_on_sheet"));

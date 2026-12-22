@@ -511,7 +511,7 @@ pub(crate) fn lines_of(
     })
 }
 
-/// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
+/// Objects per chunk of a window scene's lines. Objects are grouped by number, so an
 /// edit redraws only the chunk that holds its object.
 pub(crate) const CHUNK_OBJECTS: u32 = 256;
 
@@ -795,7 +795,7 @@ mod tests {
     }
 
     /// The chunks, put together, are the whole scene's lines; and hiding one object (its number
-    /// freed) changes only the chunk that held it (step 2a).
+    /// freed) changes only the chunk that held it.
     #[test]
     fn an_edit_redraws_only_its_chunk() {
         let mut doc = curva_document::Document::default();

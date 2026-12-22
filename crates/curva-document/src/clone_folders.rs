@@ -131,27 +131,6 @@ impl Document {
         Ok(())
     }
 
-    /// Gives a clone folder another set-up view or other levels.
-    pub fn change_clone_folder(
-        &mut self,
-        name: &str,
-        from: u64,
-        levels: &[u64],
-    ) -> Result<(), CloneError> {
-        self.set_up_view(from)?;
-        let left_out = self.levels_beside(levels);
-        let clones = self
-            .view_extras
-            .clone_folders
-            .iter_mut()
-            .find(|c| c.folder.eq_ignore_ascii_case(name))
-            .ok_or(CloneError::NoName)?;
-        clones.from = from;
-        clones.left_out = left_out;
-        self.follow_levels();
-        Ok(())
-    }
-
     /// Deletes a clone folder with the views it made. Details showing them keep their picture.
     pub fn delete_clone_folder(&mut self, name: &str) {
         let Some(place) = self
