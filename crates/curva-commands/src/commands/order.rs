@@ -418,5 +418,6 @@ pub(super) const ORDER: &[&str] = &[
     "Slab",
     "Window",
     "Element",
+    "Furniture",
     "Levels",
 ];
