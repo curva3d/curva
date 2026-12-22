@@ -6,6 +6,7 @@
 //! Units: every length here is in metres, as OPO's files give them; a reader converts to the
 //! drawing's units. Colours are OPO's `#rrggbb` strings.
 
+use crate::annotation::Text;
 use curva_kernel::Curve;
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +94,13 @@ pub enum PlanRole {
     Swing,
     /// The open leaf of a door, drawn in plan with its hatch.
     OpenLeaf,
+    /// A line of the object that lies below the plan's cut and is seen from above, such as a
+    /// stair's treads above the cut, drawn dashed.
+    Hidden,
+    /// A line of the object that is seen from above and is not cut, such as a stair's break line.
+    Projected,
+    /// A symbol the object draws in plan, such as a stair's walkline and its arrow.
+    Symbol,
 }
 
 /// One line of a plan.
@@ -109,6 +117,20 @@ pub struct PlanCurve {
     pub level: Level,
     /// Its hatch, when it has one.
     pub hatch: Option<HatchDef>,
+}
+
+/// One piece of text in a plan, such as a stair's UP. It is placed with its object, as a line is.
+/// Its height is the height on paper, in millimetres: a plan draws it at that size at any scale.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanText {
+    /// The text, in the object's own frame.
+    pub text: Text,
+    /// What the text is.
+    pub role: PlanRole,
+    /// The OPO category of the part it belongs to, as the object gives it.
+    pub category: String,
+    /// The level of detail it is drawn at.
+    pub level: Level,
 }
 
 /// One built part of an object: its name, category and level, and which of the copy's shapes it
@@ -137,13 +159,19 @@ pub struct PlanData {
     /// The built parts, each pointing at its shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<PlanPart>,
+    /// The text of the plan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<PlanText>,
 }
 
 impl PlanData {
     /// Whether there is no plan data at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.hatches.is_empty() && self.curves.is_empty() && self.parts.is_empty()
+        self.hatches.is_empty()
+            && self.curves.is_empty()
+            && self.parts.is_empty()
+            && self.texts.is_empty()
     }
 }
 
@@ -156,6 +184,8 @@ pub struct LevelPlan<'a> {
     pub curves: Vec<&'a PlanCurve>,
     /// The built parts at this level.
     pub parts: Vec<&'a PlanPart>,
+    /// The text at this level.
+    pub texts: Vec<&'a PlanText>,
 }
 
 /// A level whose plan data is not built yet: a view falls back from it, never draws an empty plan.
@@ -190,6 +220,7 @@ impl PlanData {
             hatches: self.hatches.iter().filter(|h| h.level == level).collect(),
             curves: self.curves.iter().filter(|c| c.level == level).collect(),
             parts: self.parts.iter().filter(|p| p.level == level).collect(),
+            texts: self.texts.iter().filter(|t| t.level == level).collect(),
         })
     }
 }
@@ -225,6 +256,7 @@ mod tests {
                 level: Level::High,
                 shape: 0,
             }],
+            texts: Vec::new(),
         }
     }
 
