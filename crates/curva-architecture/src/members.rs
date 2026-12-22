@@ -230,10 +230,11 @@ fn rebuild(
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
     let ends = [path[0], path[1]];
-    let values = if object.opo_type == BEAM_TYPE {
-        with_cuts(grid, Some(id), &ends, &object.values)
+    let (values, cuts) = if object.opo_type == BEAM_TYPE {
+        let cuts = cuts_in(grid, Some(id), &ends);
+        (apply_cuts(&object.values, cuts), cuts)
     } else {
-        object.values.clone()
+        (object.values.clone(), [None, None])
     };
     let shapes = solids(kind, ends, &values, unit)?
         .into_iter()
@@ -241,7 +242,7 @@ fn rebuild(
         .collect();
     Ok(curva_document::opo::Rebuilt {
         object: id,
-        key: format!("member {id}"),
+        key: cuts_key(id, &cuts),
         shapes: Some(shapes),
         placement: Some(curva_document::blocks::PLACED_AS_IS),
         opo_type: None,
@@ -370,13 +371,6 @@ const CELL_MM: f64 = 1000.0;
 
 /// A corner that turns by less than this, in degrees, is straight: its ends stay square.
 const CORNER_TURN: f64 = 20.0;
-
-thread_local! {
-    /// The corner cuts each beam was last built with, by id: a beam is built again when its own
-    /// corner cuts change, which is how a neighbour's move or delete reaches it.
-    static CORNERS_BUILT: std::cell::RefCell<std::collections::HashMap<u64, [Option<Point>; 2]>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
 
 /// The beams of a document with their paths, in a grid of cells. A beam is listed in every cell
 /// that its box, grown by the joint tolerance, covers. So the beams that could meet a point are
@@ -539,14 +533,44 @@ pub fn with_cuts(
     path: &[Point; 2],
     values: &Map<String, Value>,
 ) -> Map<String, Value> {
+    apply_cuts(values, cuts_in(grid, id, path))
+}
+
+/// `values` with the mitre `cuts` written in at each end that has one and no cut of its own.
+fn apply_cuts(values: &Map<String, Value>, cuts: [Option<Point>; 2]) -> Map<String, Value> {
     let mut values = values.clone();
-    for (end, normal) in cuts_in(grid, id, path).into_iter().enumerate() {
+    for (end, normal) in cuts.into_iter().enumerate() {
         let name = if end == 0 { "start_cut" } else { "end_cut" };
         if let (Some(normal), false) = (normal, values.contains_key(name)) {
             set_cut(&mut values, end, normal);
         }
     }
     values
+}
+
+/// The key of a beam's built copy: the beam's id, and the mitre at each end that has one, rounded
+/// to six digits. A copy built with the same cuts has the same key, so a beam whose cuts changed
+/// is found by comparing keys. A beam without cuts has the plain key `member {id}`.
+fn cuts_key(id: u64, cuts: &[Option<Point>; 2]) -> String {
+    let mut key = format!("member {id}");
+    for (end, cut) in cuts.iter().enumerate() {
+        if let Some(normal) = cut {
+            let name = if end == 0 { "s" } else { "e" };
+            let [x, y, z] = normal.map(|c| (c * 1e6).round() / 1e6 + 0.0);
+            key.push_str(&format!(" {name}:{x:.6},{y:.6},{z:.6}"));
+        }
+    }
+    key
+}
+
+/// The key of the copy a beam is built as, as the document holds it now.
+fn built_key(doc: &curva_document::Document, id: u64) -> Option<String> {
+    let built = doc.opo_object(id)?.built?;
+    doc.definitions()
+        .iter()
+        .find(|d| d.id == built)?
+        .opo
+        .clone()
 }
 
 /// The values a beam with `path` is built with, from the beams of `doc`. See [`with_cuts`].
@@ -560,24 +584,19 @@ pub fn with_corner_cuts(
     with_cuts(&BeamGrid::of(doc), id, path, values)
 }
 
-/// The beams whose corner cuts differ from the ones they were last built with, or that are new:
-/// the ones to build again. The cuts found are recorded, so a later call reports only changes.
+/// The beams whose corner cuts differ from the ones in the key of their present copy, or that have
+/// no copy yet: the ones to build again. Nothing is recorded outside the document, so an undo or a
+/// redo that brings back a copy brings back its key with it.
 pub(crate) fn corner_changes(doc: &curva_document::Document) -> Vec<u64> {
     let grid = BeamGrid::of(doc);
-    let ids: std::collections::HashSet<u64> = grid.beams.iter().map(|(id, _)| *id).collect();
-    CORNERS_BUILT.with(|built| {
-        let mut built = built.borrow_mut();
-        built.retain(|id, _| ids.contains(id));
-        let mut changed = Vec::new();
-        for (id, path) in &grid.beams {
-            let cuts = cuts_in(&grid, Some(*id), path);
-            if built.get(id) != Some(&cuts) {
-                built.insert(*id, cuts);
-                changed.push(*id);
-            }
-        }
-        changed
-    })
+    grid.beams
+        .iter()
+        .filter(|(id, path)| {
+            let key = cuts_key(*id, &cuts_in(&grid, Some(*id), path));
+            built_key(doc, *id).as_deref() != Some(key.as_str())
+        })
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 #[cfg(test)]
@@ -602,6 +621,26 @@ mod cut_tests {
         doc.edit_opo(id, |o| {
             o.inputs.insert(PATH.into(), vec![a, b]);
         });
+    }
+
+    /// A builder that builds nothing, so a test's built copies are the ones it makes itself.
+    fn no_build(_doc: &Document, _ids: &[u64]) -> Vec<curva_document::opo::Rebuilt> {
+        Vec::new()
+    }
+
+    /// Builds the copies of `ids` as the builder would, and keeps them in the document.
+    fn build_all(doc: &mut Document, ids: &[u64]) {
+        let unit = doc.state().unit.millimetres();
+        let mut out = Vec::new();
+        let mut failed = Vec::new();
+        rebuild_each(doc, ids, unit, &mut out, &mut failed);
+        assert!(failed.is_empty(), "{failed:?}");
+        doc.keep_rebuilt(out);
+    }
+
+    /// The key of a beam's built copy.
+    fn key_of(doc: &Document, id: u64) -> String {
+        built_key(doc, id).expect("a built copy")
     }
 
     #[test]
@@ -653,7 +692,9 @@ mod cut_tests {
         let mut doc = Document::default();
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
+        let before = doc.state().clone();
         doc.remove(&[b]);
+        doc.record_change(before);
         assert_eq!(cuts(&doc, a), [None, None]);
         assert!(doc.undo());
         assert!(cuts(&doc, a)[1].is_some());
@@ -671,12 +712,16 @@ mod cut_tests {
     #[test]
     fn a_change_of_cuts_reports_the_beams_to_build_again() {
         let mut doc = Document::default();
+        doc.set_opo_builder(Some(no_build));
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]);
         let mut first = corner_changes(&doc);
         first.sort_unstable();
         assert_eq!(first, vec![a, b]);
+        build_all(&mut doc, &[a, b]);
         assert!(corner_changes(&doc).is_empty());
+        assert!(key_of(&doc, a).contains(" e:"));
+        assert!(key_of(&doc, b).contains(" s:"));
         move_to(&mut doc, b, [9000.0, 9000.0, 0.0], [9000.0, 15000.0, 0.0]);
         let mut moved = corner_changes(&doc);
         moved.sort_unstable();
