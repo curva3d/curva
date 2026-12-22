@@ -266,50 +266,54 @@ impl Command for Detail {
                 self.make(doc, layout, a, b)
             }
             (Stage::Details(word), Some(Answer::Objects(ids))) => {
-                let frames = details_among(doc, &ids);
-                if frames.is_empty() {
-                    return Step::Failed(Message::new("error.detail_none_picked"));
-                }
-                match word {
-                    SCALE => {
-                        self.stage = Stage::ScaleOf(frames);
-                        Step::Ask(Request::new("prompt.detail.scale", Kind::Path))
-                    }
-                    _ => {
-                        let locked = word == LOCK;
-                        for frame in &frames {
-                            doc.change_detail(*frame, |d| d.locked = locked);
-                        }
-                        Step::Done(Some(Message::with(
-                            if locked {
-                                "done.detail_locked"
-                            } else {
-                                "done.detail_unlocked"
-                            },
-                            vec![frames.len().to_string()],
-                        )))
-                    }
-                }
+                self.picked_details(doc, word, &ids)
             }
-            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => {
-                let Some(scale) = parse_scale(&text) else {
-                    self.stage = Stage::ScaleOf(frames);
-                    return Step::Failed(Message::with("error.detail_scale", vec![text]));
-                };
-                for frame in &frames {
-                    doc.change_detail(*frame, |d| {
-                        if d.is_flat() {
-                            d.scale = Some(scale);
-                        }
-                    });
-                }
-                Step::Done(Some(Message::with(
-                    "done.detail_scaled",
-                    vec![curva_document::layouts::scale_text(scale)],
-                )))
-            }
+            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => self.scale_of(doc, frames, text),
             _ => unexpected(),
         }
+    }
+
+    /// The objects picked for a scale, lock or unlock: each one that is a detail is changed.
+    fn picked_details(&mut self, doc: &mut Document, word: &'static str, ids: &[u64]) -> Step {
+        let frames = details_among(doc, ids);
+        if frames.is_empty() {
+            return Step::Failed(Message::new("error.detail_none_picked"));
+        }
+        if word == SCALE {
+            self.stage = Stage::ScaleOf(frames);
+            return Step::Ask(Request::new("prompt.detail.scale", Kind::Path));
+        }
+        let locked = word == LOCK;
+        for frame in &frames {
+            doc.change_detail(*frame, |d| d.locked = locked);
+        }
+        Step::Done(Some(Message::with(
+            if locked {
+                "done.detail_locked"
+            } else {
+                "done.detail_unlocked"
+            },
+            vec![frames.len().to_string()],
+        )))
+    }
+
+    /// The scale typed for the picked details; a flat detail takes it, others keep theirs.
+    fn scale_of(&mut self, doc: &mut Document, frames: Vec<u64>, text: String) -> Step {
+        let Some(scale) = parse_scale(&text) else {
+            self.stage = Stage::ScaleOf(frames);
+            return Step::Failed(Message::with("error.detail_scale", vec![text]));
+        };
+        for frame in &frames {
+            doc.change_detail(*frame, |d| {
+                if d.is_flat() {
+                    d.scale = Some(scale);
+                }
+            });
+        }
+        Step::Done(Some(Message::with(
+            "done.detail_scaled",
+            vec![curva_document::layouts::scale_text(scale)],
+        )))
     }
 }
 
