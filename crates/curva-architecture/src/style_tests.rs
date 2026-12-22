@@ -478,6 +478,109 @@ fn a_member_whose_named_size_is_gone_turns_to_other_with_its_numbers() {
     assert_eq!(object.style.as_ref().expect("linked").size, None);
 }
 
+/// A member of `opo_type` that takes the style `style` (a wall, slab, or curtain wall).
+fn member_of(doc: &mut curva_document::Document, opo_type: &str, style: &str) -> u64 {
+    let mut object = curva_document::opo::OpoObject::new(opo_type);
+    object.style = Some(curva_document::opo::StyleRef {
+        name: style.into(),
+        size: None,
+    });
+    doc.add_opo(object)
+}
+
+/// A wall or slab style with one layer of the given thickness.
+fn layered_record(kind: &str, name: &str, thickness: f64) -> curva_document::ObjectStyle {
+    curva_document::ObjectStyle {
+        kind: kind.into(),
+        name: name.into(),
+        sizes: vec![],
+        layers: vec![curva_document::ObjectLayer {
+            id: 1,
+            thickness,
+            function: "structure".into(),
+            core: true,
+            material: Some("brick".into()),
+        }],
+        next_layer_id: 2,
+        extra: Default::default(),
+        values: Default::default(),
+    }
+}
+
+#[test]
+fn a_style_change_moves_the_members_of_every_kind_in_one_undo_step() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
+    assert!(doc.add_object_style(layered_record("slab", "Floor", 0.2)));
+    let mut curtain = curva_document::ObjectStyle {
+        kind: "curtain_wall".into(),
+        name: "Four".into(),
+        sizes: vec![],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: Default::default(),
+    };
+    curtain
+        .values
+        .insert("columns_count".into(), serde_json::json!(4));
+    assert!(doc.add_object_style(curtain));
+
+    let column = column_on(&mut doc, "Concrete", Some("Small"));
+    let wall = member_of(&mut doc, crate::walls::WALL_TYPE, "Brick");
+    let slab = member_of(&mut doc, crate::slabs::SLAB_TYPE, "Floor");
+    let curtain_wall = member_of(&mut doc, crate::curtain_walls::CURTAIN_TYPE, "Four");
+
+    let before = doc.state().clone();
+    doc.edit_object_style("column", "Concrete", |s| s.sizes[0].width = 500.0);
+    refresh_members(&mut doc, "Concrete");
+    doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.25);
+    refresh_members(&mut doc, "Brick");
+    doc.edit_object_style("slab", "Floor", |s| s.layers[0].thickness = 0.3);
+    refresh_members(&mut doc, "Floor");
+    doc.edit_object_style("curtain_wall", "Four", |s| {
+        s.values
+            .insert("columns_count".into(), serde_json::json!(6));
+    });
+    refresh_members(&mut doc, "Four");
+    doc.record_change(before);
+
+    let followed = |doc: &curva_document::Document| {
+        (
+            doc.opo_object(column).expect("there").values["width"].as_f64(),
+            doc.opo_object(wall).expect("there").values["layers"][0]["thickness"].as_f64(),
+            doc.opo_object(slab).expect("there").values["layers"][0]["thickness"].as_f64(),
+            doc.opo_object(curtain_wall).expect("there").values["columns_count"].as_u64(),
+        )
+    };
+    assert_eq!(followed(&doc), (Some(0.5), Some(0.25), Some(0.3), Some(6)));
+
+    assert!(doc.undo());
+    let back = (
+        doc.opo_object(column).expect("there").values["width"].as_f64(),
+        doc.opo_object(wall)
+            .expect("there")
+            .values
+            .get("layers")
+            .cloned(),
+        doc.opo_object(slab)
+            .expect("there")
+            .values
+            .get("layers")
+            .cloned(),
+        doc.opo_object(curtain_wall)
+            .expect("there")
+            .values
+            .get("columns_count")
+            .cloned(),
+    );
+    assert_eq!(back.0, Some(0.3), "one undo takes the column back");
+    assert_eq!(back.1, None, "and the wall");
+    assert_eq!(back.2, None, "and the slab");
+    assert_eq!(back.3, None, "and the curtain wall");
+}
+
 #[test]
 fn a_layer_keeps_its_material_through_the_document_records() {
     let mut styles = Styles::new();

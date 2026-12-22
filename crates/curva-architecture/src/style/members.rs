@@ -6,12 +6,14 @@ use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
 /// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size; a curtain wall takes its style's values. Walls, roofs and slabs are not
-/// refreshed yet: their arms come with their own changes, each with its test.
+/// beam takes a named size; a wall or slab takes its style's layers; a curtain wall takes its
+/// style's values. Roofs are not refreshed yet: their arm comes with their own change, with its test.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
+        crate::walls::WALL_TYPE => Some("wall"),
+        crate::slabs::SLAB_TYPE => Some("slab"),
         crate::curtain_walls::CURTAIN_TYPE => Some("curtain_wall"),
         _ => None,
     }
@@ -89,6 +91,14 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
+    if kind == "wall" || kind == "slab" {
+        // A wall or slab keeps its style's layers; a slab's thickness is their sum, so it follows.
+        let layers = layer_values(record);
+        if object.values.get("layers") != Some(&layers) {
+            refresh.values.push(("layers".to_owned(), layers));
+        }
+        return refresh;
+    }
     if kind == "curtain_wall" {
         // A curtain wall that takes the style keeps its values: each one that differs is refreshed.
         if object.style.is_some() {
@@ -132,6 +142,28 @@ fn refresh_of(
         }
     }
     refresh
+}
+
+/// The `layers` value a wall or slab keeps for a style: each layer's thickness, function and core
+/// flag, with its material when it has one, from the inside outwards.
+#[must_use]
+pub fn layer_values(record: &ObjectStyle) -> Value {
+    Value::Array(
+        record
+            .layers
+            .iter()
+            .map(|layer| {
+                let mut map = serde_json::Map::new();
+                if let Some(material) = &layer.material {
+                    map.insert("material".into(), json!(material));
+                }
+                map.insert("thickness".into(), json!(layer.thickness));
+                map.insert("function".into(), json!(layer.function));
+                map.insert("core".into(), json!(layer.core));
+                Value::Object(map)
+            })
+            .collect(),
+    )
 }
 
 /// Brings every member of style `style` up to the style's numbers or layers: columns and beams
