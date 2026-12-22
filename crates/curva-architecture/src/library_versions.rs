@@ -13,6 +13,10 @@ use serde_json::{Map, Value, json};
 /// The value that says which library version an object was built with.
 pub const VERSION_KEY: &str = "object_version";
 
+/// The library version the bundled door and window are built at, and the version new objects are
+/// given.
+pub const CURRENT: &str = "0.11.1";
+
 /// The fit gap the door had before 0.11.1 (metres), now 0.
 const OLD_DOOR_FIT_GAP: f64 = 0.005;
 
