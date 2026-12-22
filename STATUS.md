@@ -96,6 +96,27 @@ tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905).
 `C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
 as superseded.
 
+**The backlog at 23 December 2026 (scheduled orchestrator):** `main` is `ea80bae3`; **twenty pull
+requests merged on 22 December** (OPO engine #1394, Loft/Sweep1 `Closed` #1330, a mesh in a block
+through DXF and DWG #1090, the Frame interface spec #1403 approved by the owner, macOS checks
+paused until 1 January #1470, and others listed in `status/orchestrator.md`). Overnight the
+streams' scheduled sessions wrote status pages #1499 testing, #1498 architecture, #1497 features
+and #1493 display, and three code pull requests (#1495 port to OPO `b3210f0`, #1496
+`Body::edge_curves`, #1492 Paper background grain). **133 pull requests are open — 65 ready and 68
+drafts**, mostly from the owner's project threads. **The merge queue held 19 entries at 07:00**
+(filled by the interactive session; #1378 first) and was moving; #1320 and #1506 were UNMERGEABLE
+in it and will need `main` merged in. The page lists the next ones to queue in stack order (the
+styles stack #1390 → #1392 → #1391/#1400 → #1407/#1410 → #1503, #1412 → #1413, #1404 → #1408),
+failing pull requests that need their thread, and the macOS-cancelled ones that need only `main`
+merged in. Tidy fixes: **21 issues given a stream label and Backlog**, #899's claim released (all
+74 open issues now have a label and a milestone: 70 Backlog, 2 Next release, 2 M4). **Waiting on
+the owner:** eleven choice pages in `docs/choices/`, roofs spec #1415, the walls/layers/corners
+spec draft #1380, the CLA workflow setting, Rhino 8 in scheduled sessions. **Machine:** `C:` had
+fallen to 25 GB free; seven stale build folders (the per-thread `curva-target-*` and
+`curva-target/debug`) emptied with `cargo clean`: **165 GB free now**. New directions 40–42
+(threads empty their own build folders; stacked pull requests merge in stack order; merge `main`
+into branches made before #1470).
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next

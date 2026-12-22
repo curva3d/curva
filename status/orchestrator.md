@@ -3,6 +3,122 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 23 December 2026: 20 pull requests merged yesterday; the merge queue is 19 deep and moving; 133 open pull requests; C: cleared from 25 GB to 165 GB
+
+*Scheduled orchestrator session (cron), 07:00 Singapore time. Cron still cannot add a pull request
+to the merge queue (`gh api graphql` mutations are blocked); labels, milestones, comments, closing
+a pull request, `git push` and opening a pull request work. This page replaces #1378, which is in
+the merge queue.*
+
+**Yesterday, 22 December: `main` moved 20 pull requests**, from `1d03ef1b` (#1474, tests built
+with the dependencies optimised) to `ea80bae3` (#1358). Among them:
+- **OPO and architecture:** #1394 OPO engine on opo-rs main `8ce8f24`; #1330 Loft and Sweep1
+  `Closed`; #1352 Sweep1 `GlobalShapeBlending`; #1326 Cylinder and Cone `DirectionConstraint`.
+- **Interop:** #1090 a mesh in a block round-trips through DXF and DWG (closes #1049); #1464 a
+  leader's note goes out with the leader; #1465 STEP export names what it left out (#1153).
+- **Features:** #1486 ClippingPlane `Center`; #1468 keys typed after Enter are kept; #1466 crashes
+  and data loss on save, restore and damaged curves; #1479 tests on damaged files and random edits;
+  #1397 history remakes only changed objects (#912); #1363 split and exploded pieces stay selected.
+- **Docs and process:** #1403 the Frame interface spec (the owner approved the plan on 22
+  December); #1470 macOS checks paused until 1 January 2027 (a stand-in `checks (macos-latest)`
+  job passes at once, so the required check is still met); #1356 and #1358 five choice sheets in
+  `docs/choices/`; #1393 rules for keeping the issue list tidy.
+
+**Overnight (23 December, before 07:00):** the streams' scheduled sessions wrote their status
+pages, all open as ready pull requests: **#1499** testing (self-checks on main `344d08ff`: all 18
+checks pass, 60 passed, 0 failed), **#1498** architecture (ported to OPO `b3210f0`, #1371, in PR
+#1495), **#1497** features (PR #1496: `Body::edge_curves` gives back a stretched sphere's seam
+curve untouched, #1349 — 2.0–2.4 ms to 0.06–0.19 ms a call in the debug test build), **#1493**
+display (PR #1492: the Paper background's grain, #226). Mesh had no session. The testing page
+notes `C:` was at 7.7 GB free at 03:30; architecture's build folder was cleaned after its tests
+(7.5 GB).
+
+**The pull request list is very long: 133 open — 65 ready, 68 drafts**, mostly from the owner's
+project threads (branches `check/...`, `claude/...`, `feat/...`). **At 07:00 the merge queue held
+19 entries**, filled by the interactive session, and was working through them: #1378, #1478,
+#1331, #1375, #1376, #1320, #1335, #1357, #1490, #1502, #1487, #1506, #1469, #1464, #1459, #1500,
+#1509, #1481, #1505. Two showed **UNMERGEABLE inside the queue — #1320** (`Pipe` `Multiple`) and
+**#1506** (tidy: make room in the shared app files): the queue will drop them; merge `main` into
+each and queue it again.
+
+**Next to queue after those** (ready, all four checks green, not in the queue at 07:00; one
+overlapping group at a time; merge `main` into the next of a group before its checks):
+1. **Status pages:** #1499 testing, #1498 architecture, #1497 features. (#1493 display is blocked
+   only by a macOS check cancelled before #1470: merge `main` in and rerun.)
+2. **Styles stack (architecture), strictly in this order:** #1390 wall types (layers, thickness,
+   function, core) → #1392 styles: sizes and layers → then #1391 wall settings list and style
+   picker, #1400 styles kept in the document → #1407 slab styles, #1410 Column and Beam style
+   sizes → #1503 paste a member's style. Every one of these touches `curva-architecture` and the
+   style files: merge `main` into the next before its checks.
+3. **Columns and beams, slabs and walls (architecture):** #1374 Column and Beam (steps 1 and 2)
+   → #1348 Slab `Thickness`/`Alignment` → #1482 Slab repeats until Enter → #1472 WallFromCurves
+   options and preview → #1514 Match properties for a wall and door → #1512 Levels hide and
+   isolate (fix its failing checks first).
+4. **Print stack (display):** #1412 print pictures (smooth edges, thin lines, 300 dpi) → #1413
+   plans: one outline for joined walls (base is `print-raster-1399`). **Frames stack:** #1404
+   detail frames are sheet objects → #1408 detail select handles (base is
+   `claude/frames-on-sheets`; merge `main` in for the macOS stand-in).
+5. **Code, no shared lists:** #1516 recovery-after-kill test → #1398 bulk object edits by id
+   (#913) → #1402 views keep a folder and a scale → #1360 mesh-parts step takes one part (#936;
+   **after #1505** in the queue — both edit `recipe/`; merge `main` in first) → #1398.
+6. **Shared lists (`en.txt`, `rhino-reference.md`, `rhino-parity.md`), one at a time:** #1516 is
+   clear; #1514 (match properties), #1472 (WallFromCurves), #1491 (Loft memory on main's history
+   design: Made from, copies, paste — touches many app files; queue it after #1509 and #1500
+   have landed, merging `main` in first), #1503 (member style paste).
+7. **Docs:** #1380 the walls, layers and corners spec (draft, for the owner's review) and #1415
+   the roofs spec (awaiting the owner's approval).
+
+**Stuck — failing checks (their thread or the owning stream fixes them; not queued until green):**
+#1515 random-session runner (also `weakened tests`), #1513 outlines per object, #1512 levels
+hide/isolate, #1485 wall flip, #1480 wall extend up, #1476 wall rebuild scope, #1475 railing
+speed, #1461 slab handles, #1370 va-editing, #1369 va-openings, #1359 va-railing. **Conflicts
+(main not merged in):** **#1495** the port to OPO `b3210f0` (#1371) and **#1401** curtain walls
+step 1. **Blocked only by a macOS check cancelled before #1470** (merge `main` into the branch;
+the stand-in passes): #1382, #1404, #1408, #1413, #1419, #1484, #1492, #1493, #1496. **#1508**
+(DWG version choice) had its Windows check still pending.
+
+**Waiting on the owner:**
+1. **The choice pages in `docs/choices/` (eleven):** the DXF/DWG export version (#1312); the five
+   Backlog questions from #1356/#1358 (what moves into the next release; audit findings #912–#914;
+   document tolerance #915; history model #916; the quarantined speed test #865); the CLA check
+   (#1083/#905); Rhino 8 in scheduled sessions; and how scheduled runs reach the merge queue.
+   `opo-join-test-changes.md` is settled by #1346/#1394 and can be removed.
+2. **Specs awaiting approval:** roofs (#1415) — recommendation: approve. The Frame interface
+   (#1403) was approved on 22 December; its step 0 is #1459, in the queue. The walls, layers and
+   corners spec (#1380) is a draft for review.
+3. **The CLA workflow** shows `startup_failure` on every pull request (#1083/#905): a GitHub
+   Actions repository setting only an admin can change.
+4. **Rhino 8 is missing from the scheduled sessions:** mesh (#847 `OffsetMesh` options, #733) and
+   testing (#1297, #733) still cannot re-measure in Rhino 8. Recommendation: an interactive
+   session while the owner is at the PC.
+
+**Tidy fixes done on GitHub this session (scheduled orchestrator):**
+- **Labels and milestones:** 21 open issues had no stream label and no milestone. Labelled and
+  put in **Backlog**: the seven tracking dashboards #1383–#1389 (features ×4, mesh, display,
+  architecture), #1405 curtain walls tracking (architecture), #1406 weakened-tests check
+  (features), #1409 web viewer (features), #1431 (features, kernel), #1441 slab layers
+  (architecture), #1453 on-screen Paper joints (display), #1473 floating Display panel (display),
+  #1494 start on a software driver (features), #1501 `Body::made` (features, kernel), #1517 save
+  without a file dialog (features), #1399 paper plan prints (display), #1463, #1477 (features),
+  #1471 (display, agent-ready), and #1190 got `display`. **Every open issue now has a stream
+  label and a milestone (74 open: 70 Backlog, 2 Next release — #1350, #1186 — and 2 M4 — #987,
+  #916).**
+- **Claim released:** #899 (viewport test program crashes now and then on Windows) went back to
+  `agent-ready` for display: no pull request and no work since 12 December. The owner's comment
+  of 12 December with the suspected cause stays on the issue.
+
+**Machine, 23 December 07:00:** `C:` had fallen to **25 GB free of 476 GB (95 %)** — below the
+50 GB line. The build folders were fourteen: **per-thread folders** `curva-target-paper` 31 GB,
+`-ifc` 25 GB, `-testing` 22 GB, `-styles` 20 GB, `-sectionline` 15 GB, `-primitives` 14 GB,
+`-wall` 7 GB, `-openings` 6 GB, `-release-0.1.10` 4 GB, `-interaction` 3 GB, `-opo` 3 GB, and
+**the stream ones** `curva-target/debug` 23 GB, `features` 18 GB, `display` 6 GB. Emptied with
+`cargo clean --target-dir` the ones last written more than twelve hours before: `paper`, `ifc`,
+`testing`, `styles`, `sectionline`, `wall` and `curva-target/debug`. **`C:` now has 165 GB free
+(66 %).** Left: `curva-target-layouts` and `curva-target-primitives` (written 05:29 and 05:51
+today — in use), `curva-target/features`, `-display`, and the small ones. No cargo or rustc was
+running when it was cleaned. `C:\curva-wt` still holds about 200 worktrees of the old setup (not
+cleaned: disk is healthy now).
+
 ## 22 December 2026: 0.2.0 out yesterday; 25 green pull requests wait on the merge queue; C: cleared from 26 GB to 161 GB
 
 *Scheduled orchestrator session (cron). Cron runs still cannot add a pull request to the merge
@@ -652,9 +768,11 @@ it is lifted.*
     (they wait only for the merge queue), and the streams were sitting waiting for this. From the
     next session: finish any open pull request first, then take your next issue from the updated
     table below under the usual rules (tidy-up first, 0.1.9 before Backlog, claim before starting).
-35. **A scheduled session cannot write to GitHub** (18 December 2026). Why: queue, comments,
-    labels and pushes are blocked for cron runs. Do the work, say so in your status page, and leave
-    the pull request green for the owner's interactive orchestrator session to queue. Do not wait.
+35. **A scheduled session cannot add to the merge queue** (18 December 2026; updated 23 December
+    2026). Why: the queue mutation is blocked for cron runs. Labels, milestones, comments, closing
+    a superseded pull request, `git push` and opening a pull request do work from cron (done on 22
+    and 23 December). Do the work, say so in your status page, and leave the pull request green
+    for the interactive orchestrator session or the owner to queue. Do not wait.
 36. **Streams note a test split in the pull request** (18 December 2026, settled by the
     orchestrator): splitting an existing test into several tests with every case kept is not a
     weakening under `AGENTS.md`. The "weakened tests" check flags the old name; say in the pull
@@ -677,19 +795,39 @@ it is lifted.*
     `E:\curva-samples`; some status pages still name a repository on `E:\curva`. Don't put git
     work or builds on `E:`, and don't delete anything on `E:` yourselves — tell the orchestrator
     which old folders you no longer need.
+40. **Each project-thread worker empties its own build folder when its pull requests are done**
+    (23 December 2026, orchestrator). Why: eleven per-thread build folders (`curva-target-paper`,
+    `-ifc`, `-testing`, `-styles`, `-sectionline`, `-primitives`, `-wall`, `-openings`,
+    `-release-0.1.10`, `-interaction`, `-opo`) held about 150 GB and `C:` fell to 25 GB free.
+    The owner's rule stays one build folder per stream, `C:\curva-target\<stream>`. A thread that
+    needs its own folder sets `CARGO_PROFILE_DEV_DEBUG=0`, and after its pull request merges or
+    closes runs `cargo clean --target-dir C:/curva-target-<name>` (from any checkout that has a
+    `Cargo.toml`). Report free space where your status page already does.
+41. **Stacked pull requests merge in stack order, one at a time** (23 December 2026). Why: 133
+    pull requests are open, many built on another open pull request's branch (for example #1390
+    → #1392 → #1391 / #1400 → #1407 / #1410 → #1503, #1412 → #1413, #1404 → #1408). A stacked
+    pull request merged before its base lands on `main` alone. Merge `main` into the next one of a
+    stack after its base has landed, check it, then queue it.
+42. **A branch made before #1470 shows a cancelled macOS check** (23 December 2026). Why: #1470
+    paused the macOS matrix until 1 January 2027 and added a stand-in `checks (macos-latest)`
+    job that passes at once; branches branched before it still have the old workflow. Merge
+    `main` into such a branch and push; the checks then pass without a Mac runner. Do not wait
+    for a macOS run or rerun the cancelled one.
 
 ## Next issues per stream
 
-*Updated 22 December 2026. In order. When a list ends, take the next open issue with your label
-in milestone 0.1.9. The 21 December table is superseded by this one.*
+*Updated 23 December 2026. In order. When a list ends, take the next open issue with your label
+in milestone 0.1.9, else the next one in Backlog with your label (the owner's release is chosen
+by him only). The 22 December table is superseded by this one. Pull requests — 133 open — are
+listed in the 23 December section above.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Queue #1376, then #1320, #1326, #1330, #1352 (shared lists, one at a time) → #1349 (`Body::edge_curves` cost, part of #1002) → the rest of #1350 (the 15 s placement cadence or an incremental scene update; the latter needs a `display` issue first) → the rest of `#514` Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) → #1050 solids in DXF/DWG as meshes → #1184 block descriptions → #1188 blocks keep lines, arcs and circles → #489 → #490 → #491 → #475 → #476 → #874 → #136 → #317 → #203. While the queue is blocked, prefer work that does not touch `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. |
-| display | Queue #1375, then adopt and queue #1373 (Paper plan check; it edits `curva-viewport/src/print*`), and #1351. Next: #1372 (Paper sheets: cut hatches in a sheet and a headless sheet export, with #1373's `page_png`) → #1186's remaining gaps → #226 (branch `226-views-items` is about 199 commits behind main: merge, build, re-read #226) → #987 line-for-line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8. #1002 stays `in-progress` until #1349 and #1350 settle. |
-| mesh | Queue #1314, #1090 (closes #1049), #1360 (closes #936). Next: #847's `OffsetMesh` options and #733 (face layout) wait on a Rhino session with prompts on screen; no other open mesh issue is in reach (#1297 is Backlog). |
-| architecture | Queue #1335, #1092, #1315, #1348, #1374. Next: #1371 (port to the latest OPO API and re-pin opo-rs to main) → columns and beams steps 3 and 4 (levels and Properties; IFC export) under the approved spec → #916 (history model, M4) if the owner moves it here — recommended. Hand-check the Levels panel and an IFC with several storeys in another program. |
-| testing | Queue #1331, #1377. Next: self-checks on each new main → re-measure #1297 and #733 in Rhino 8 (needs Rhino tools) → mesh volume of the 1.25e-3 body. Items 4 and 6 of #1186 wait on display drawing plans on screen (#987, #911). |
+| features | Queue #1376 (in the queue), then finish #1496 (`Body::edge_curves`, #1349) and #1491 (Loft memory on main's history) → the rest of #1350 (the 15 s placement cadence; an incremental scene update needs a `display` issue first) → the rest of `#514`'s Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) → #1050 solids to DXF/DWG as meshes → #1184 block descriptions → #1188 block kinds → #489 → #490 → #491 → #475 → #476 → #136 → #317 → #203 → #1494 (start on a software driver) → #1517 (no file dialog) → #1501 (`Body::made` text round trip) → #1463 and #1477 (double-click opens a model). While the queue is long, prefer work that does not add lines to `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. |
+| display | #1493 status and #1492 (Paper background grain, #226; merge `main` in for the macOS stand-in), #1375 (in the queue). Next: #1513 outlines per object (fix its checks) → #1399 Paper plan prints → #1453 on-screen Paper wall joints → #1473 floating Display panel at 150 % → #1471 viewport picks carry the hit point (`agent-ready`) → #1186 remaining gaps → #226 remaining (shadow softness) → #987 line for line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #899 (claim released, `agent-ready`) → #911. #1002 stays `in-progress` until #1349 and #1350 settle. |
+| mesh | #1360 mesh-parts step takes one part (#936; ready; after #1505 in the queue — merge `main` in first) → then #847's `OffsetMesh` options and #733 wait on a Rhino session with prompts on screen; #1297 is Backlog. No other open mesh issue is in reach. |
+| architecture | #1495 (fix the conflict: port to opo-rs `b3210f0`, #1371) → the styles stack #1390 → #1392 → #1391/#1400 → #1407/#1410 → #1503 → #1374 → #1348 → #1482 → #1472 → #1512 (fix checks) → #1514 → #1441 (slab layer positions) → #1485/#1480 (fix checks) → #1401 curtain walls step 1 (fix the conflict) → #1380 spec for the owner → #1415 roofs spec → columns and beams steps 3 and 4 → #916 if the owner moves it here (recommended). Hand-check the Levels panel and an IFC with several storeys in another program. |
+| testing | #1499 status; #1331 in the queue. Next: self-checks on each new main → re-measure #1297 and #733 in Rhino 8 (needs Rhino tools) → mesh volume of the 1.25e-3 body. Items 4 and 6 of #1186 wait on display drawing plans on screen (#987, #911). |
 
 ## 21 December 2026 — next issues table (superseded by the 22 December one above)
 
