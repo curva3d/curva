@@ -295,18 +295,20 @@ impl Document {
         {
             return false;
         }
-        match self
+        let Some(index) = self
             .state
             .section_lines
-            .iter_mut()
-            .find(|line| line.object == object)
-        {
-            Some(line) => {
-                line.reference = reference.to_owned();
-                true
-            }
-            None => false,
+            .iter()
+            .position(|line| line.object == object)
+        else {
+            return false;
+        };
+        self.state.section_lines[index].reference = reference.to_owned();
+        // The view is named for the reference, and the sheet markers show that name, so it follows.
+        if let Some(view) = self.state.section_lines[index].view {
+            self.rename_view_by_id(view, &format!("Section {reference}"));
         }
+        true
     }
 
     /// Gives each copy of a section line its own record, with the same side, depth and reference
@@ -424,6 +426,22 @@ mod tests {
         doc.translate(&[object], [0.0, 4.0, 0.0]);
         let moved = doc.saved_view("Section A").expect("the view");
         assert_eq!(moved.target, [5.0, 4.0, 0.0]);
+    }
+
+    #[test]
+    fn changing_the_reference_renames_the_view_it_made() {
+        let mut doc = Document::default();
+        let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        let object = doc.add_section_line(points, 3.0, "A").expect("a line");
+        assert!(doc.set_section_line_reference(object, "Entrance"));
+        assert!(
+            doc.saved_view("Section A").is_none(),
+            "the old name is still there"
+        );
+        let view = doc
+            .saved_view("Section Entrance")
+            .expect("the view was not renamed");
+        assert_eq!(doc.section_line(object).unwrap().view, Some(view.id));
     }
 
     #[test]
