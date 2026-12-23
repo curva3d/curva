@@ -593,4 +593,50 @@ mod tests {
         );
         assert_eq!(roofs(&doc)[0].values["ridge_along"], "y");
     }
+
+    #[test]
+    fn several_closed_curves_picked_make_one_roof_each_in_one_run() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "10000,0", "16000,4000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert_eq!(
+            roofs(&doc).len(),
+            2,
+            "each picked curve makes its roof in one run"
+        );
+        assert!(doc.undo(), "the two roofs are one undo step");
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_slope_typed_in_one_run_is_remembered_for_the_next() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "slope",
+                "20",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        run(
+            &mut doc,
+            &["roof", "10000,0", "16000,0", "16000,4000", "10000,4000", ""],
+        );
+        let made = roofs(&doc);
+        assert_eq!(made.len(), 2);
+        assert_eq!(made[0].values["slope"].as_f64(), Some(20.0));
+        assert_eq!(made[1].values["slope"].as_f64(), Some(20.0), "remembered");
+    }
 }
