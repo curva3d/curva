@@ -164,6 +164,9 @@ pub enum Edit {
     /// object's place in `add`, the key, and the place of the object whose id is written. A
     /// space's link to the outline it makes with it.
     UserTextLink(Vec<(usize, String, usize)>),
+    /// Writes user text onto objects just made: each entry is the object's place in `add`, and
+    /// the pairs of key and value to write. A space's name, area and links to its room.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
 }
 
 /// A new object made from an existing one, such as an offset.

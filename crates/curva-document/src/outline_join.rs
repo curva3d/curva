@@ -1,7 +1,7 @@
 //! Splits closed flat curves into the regions they bound, and joins the outlines of the regions that
 //! are picked. Shared by `CurveBoolean` and by the slab commands that add or subtract an area.
 
-use curva_kernel::{Curve, KernelError, Point, crossings, dot, join_all, sub};
+use curva_kernel::{Curve, Point, crossings, dot, join_all, sub};
 
 /// Why no region outline could be made.
 #[derive(Debug)]
@@ -9,7 +9,7 @@ pub enum RegionError {
     /// No pick lies inside any of the curves.
     Outside,
     /// The boundary pieces could not be joined back into outlines.
-    Join(KernelError),
+    Join,
 }
 
 /// A point in the plane's own coordinates.
@@ -59,14 +59,16 @@ pub fn regions(
         .collect();
     let signature =
         |p: [f64; 2]| -> Vec<bool> { rings.iter().map(|r| inside_ring(p, r)).collect() };
-    let wanted: Vec<Vec<bool>> = picks
+    // The picks inside some curve, each with the membership it has in every curve.
+    let inside: Vec<([f64; 2], Vec<bool>)> = picks
         .iter()
-        .map(|p| signature(flat(*p, origin, x, y)))
-        .filter(|s| s.iter().any(|inside| *inside))
+        .map(|p| (flat(*p, origin, x, y), signature(flat(*p, origin, x, y))))
+        .filter(|(_, s)| s.iter().any(|inside| *inside))
         .collect();
-    if wanted.is_empty() {
+    if inside.is_empty() {
         return Err(RegionError::Outside);
     }
+    let wanted: Vec<Vec<bool>> = inside.iter().map(|(_, s)| s.clone()).collect();
     // Every curve cut where the others cross it.
     let mut pieces = Vec::new();
     for (i, curve) in curves.iter().enumerate() {
@@ -90,7 +92,7 @@ pub fn regions(
         wanted.iter().map(|w| vec![w.clone()]).collect()
     };
     let mut found = Vec::new();
-    for region in groups {
+    for (index, region) in groups.into_iter().enumerate() {
         let held = |p: [f64; 2]| region.contains(&signature(p));
         let edges: Vec<Curve> = pieces
             .iter()
@@ -98,12 +100,15 @@ pub fn regions(
                 let Ok(points) = piece.sample() else {
                     return false;
                 };
-                let middle = points.len() / 2;
-                let (a, b) = (
-                    points[middle.saturating_sub(1)],
-                    points[(middle + 1).min(points.len() - 1)],
-                );
-                let m = points[middle];
+                // The middle of the piece's middle segment, so that a piece of two points is
+                // tested at its own middle, not at an end where both sides meet.
+                let k = (points.len() - 1) / 2;
+                let (a, b) = (points[k], points[k + 1]);
+                let m = [
+                    (a[0] + b[0]) / 2.0,
+                    (a[1] + b[1]) / 2.0,
+                    (a[2] + b[2]) / 2.0,
+                ];
                 let along = flat(sub(b, a), [0.0; 3], x, y);
                 let n = (along[0].hypot(along[1])).max(1e-12);
                 let side = [-along[1] / n * nudge, along[0] / n * nudge];
@@ -112,9 +117,97 @@ pub fn regions(
             })
             .cloned()
             .collect();
-        found.push(join_all(&edges).map_err(RegionError::Join)?);
+        let joined = join_all(&edges).map_err(|_| RegionError::Join)?;
+        // Picked apart, two regions can hold the same membership: keep the outlines that hold
+        // this pick, and the holes inside them.
+        found.push(if combine {
+            joined
+        } else {
+            keep_around(joined, inside[index].0, (origin, x, y))
+        });
     }
     Ok(found)
+}
+
+/// The outline of the face that holds the flat point `at`, with the holes in it: of the outlines
+/// that hold `at`, the smallest, and the outlines whose smallest enclosing outline is that one.
+fn keep_around(
+    joined: Vec<Curve>,
+    at: [f64; 2],
+    (origin, x, y): (Point, Point, Point),
+) -> Vec<Curve> {
+    let rings: Vec<Vec<[f64; 2]>> = joined
+        .iter()
+        .map(|c| {
+            c.sample()
+                .unwrap_or_default()
+                .iter()
+                .map(|p| flat(*p, origin, x, y))
+                .collect()
+        })
+        .collect();
+    let area = |ring: &[[f64; 2]]| {
+        let (lo, hi) = ring
+            .iter()
+            .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+                (
+                    [lo[0].min(p[0]), lo[1].min(p[1])],
+                    [hi[0].max(p[0]), hi[1].max(p[1])],
+                )
+            });
+        (hi[0] - lo[0]) * (hi[1] - lo[1])
+    };
+    // The smallest outline holding `point`, other than `skip`.
+    let smallest_around = |point: [f64; 2], skip: usize| {
+        (0..rings.len())
+            .filter(|&j| j != skip && !rings[j].is_empty() && inside_ring(point, &rings[j]))
+            .min_by(|&a, &b| area(&rings[a]).total_cmp(&area(&rings[b])))
+    };
+    let Some(outer) = smallest_around(at, usize::MAX) else {
+        return Vec::new();
+    };
+    joined
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, _)| {
+            i == outer || (!rings[i].is_empty() && smallest_around(rings[i][0], i) == Some(outer))
+        })
+        .map(|(_, c)| c)
+        .collect()
+}
+
+/// Points that lie in every face the curves make, one on each side of every piece of every curve
+/// (the pieces cut where the curves cross), a distance `nudge` off the piece. Every face has a piece
+/// on its edge, so these reach them all; the caller keeps the ones it wants.
+#[must_use]
+pub fn face_picks(curves: &[Curve], nudge: f64) -> Vec<Point> {
+    let mut picks = Vec::new();
+    for (i, curve) in curves.iter().enumerate() {
+        let mut cuts = Vec::new();
+        for (j, other) in curves.iter().enumerate() {
+            if i != j {
+                cuts.extend(crossings(curve, other).unwrap_or_default());
+            }
+        }
+        for piece in curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]) {
+            let Ok(points) = piece.sample() else {
+                continue;
+            };
+            for pair in points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let length = dx.hypot(dy);
+                if length < 1e-12 {
+                    continue;
+                }
+                let (ox, oy) = (-dy / length * nudge, dx / length * nudge);
+                let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
+                picks.push([m[0] + ox, m[1] + oy, m[2]]);
+                picks.push([m[0] - ox, m[1] - oy, m[2]]);
+            }
+        }
+    }
+    picks
 }
 
 #[cfg(test)]
@@ -193,38 +286,4 @@ mod tests {
             Err(RegionError::Outside)
         ));
     }
-}
-
-/// Points that lie in every face the curves make, one on each side of every piece of every curve
-/// (the pieces cut where the curves cross), a distance `nudge` off the piece. Every face has a piece
-/// on its edge, so these reach them all; the caller keeps the ones it wants.
-#[must_use]
-pub fn face_picks(curves: &[Curve], nudge: f64) -> Vec<Point> {
-    let mut picks = Vec::new();
-    for (i, curve) in curves.iter().enumerate() {
-        let mut cuts = Vec::new();
-        for (j, other) in curves.iter().enumerate() {
-            if i != j {
-                cuts.extend(crossings(curve, other).unwrap_or_default());
-            }
-        }
-        for piece in curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]) {
-            let Ok(points) = piece.sample() else {
-                continue;
-            };
-            for pair in points.windows(2) {
-                let (a, b) = (pair[0], pair[1]);
-                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-                let length = dx.hypot(dy);
-                if length < 1e-12 {
-                    continue;
-                }
-                let (ox, oy) = (-dy / length * nudge, dx / length * nudge);
-                let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
-                picks.push([m[0] + ox, m[1] + oy, m[2]]);
-                picks.push([m[0] - ox, m[1] - oy, m[2]]);
-            }
-        }
-    }
-    picks
 }

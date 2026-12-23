@@ -2,7 +2,7 @@
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
-use crate::annotation::{Annotation, TextAlign};
+use crate::annotation::Annotation;
 use crate::room_spaces::{ROOM_LEVEL_KEY, point_of, point_text};
 use crate::{Document, Shape};
 use curva_kernel::Point;
@@ -311,6 +311,19 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Sets user text `pairs` on the object `id`, replacing any value under the same key. Undone
+    /// with the command that made the change, as its snapshot holds the whole document.
+    pub fn add_user_text(&mut self, id: u64, pairs: &[(String, String)]) {
+        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+            let object = Arc::make_mut(object);
+            for (key, value) in pairs {
+                object.user_text.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,9 +351,6 @@ mod tests {
         let mut doc = Document::default();
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let label = doc.add_annotation(Annotation::Text(Text {
-            columns: Vec::new(),
-            heading_rows: 0,
-            total_rows: 0,
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

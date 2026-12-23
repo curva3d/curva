@@ -215,7 +215,7 @@ fn gap_of(outline: &[Point], lo: [f64; 2], hi: [f64; 2], eps: f64) -> Option<[Po
 #[must_use]
 pub fn room_at(walls: &[WallLine], columns: &[Curve], point: Point) -> Option<Room> {
     let footprints: Vec<Curve> = walls.iter().filter_map(footprint).collect();
-    if footprints.is_empty() {
+    if footprints.is_empty() || footprints.iter().any(|f| inside_footprint(point, f)) {
         return None;
     }
     let frame = frame_around(&footprints, point[2])?;
@@ -225,7 +225,7 @@ pub fn room_at(walls: &[WallLine], columns: &[Curve], point: Point) -> Option<Ro
     curves.extend(columns.iter().cloned());
     let found = match regions(&curves, &[point], [X, Y], false) {
         Ok(found) => found,
-        Err(RegionError::Outside | RegionError::Join(_)) => return None,
+        Err(RegionError::Outside | RegionError::Join) => return None,
     };
     let edges = found.into_iter().next()?;
     let outlines: Vec<Vec<Point>> = edges.iter().filter_map(|c| c.sample().ok()).collect();
@@ -371,6 +371,13 @@ fn probe_cut(
 }
 
 /// A room's outline as plan points.
+/// Whether `point` lies in a wall's footprint: a point in a wall is in no room.
+fn inside_footprint(point: Point, footprint: &Curve) -> bool {
+    footprint
+        .sample()
+        .is_ok_and(|points| inside_ring([point[0], point[1]], &ring_2d(&points)))
+}
+
 fn ring_2d(room: &[Point]) -> Vec<[f64; 2]> {
     room.iter().map(|q| [q[0], q[1]]).collect()
 }

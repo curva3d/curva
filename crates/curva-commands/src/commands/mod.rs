@@ -575,6 +575,8 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs walls or an outline to pick, tested in its own file.
+        "Space",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
