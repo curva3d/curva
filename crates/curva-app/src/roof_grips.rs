@@ -132,7 +132,9 @@ impl Curva {
         let slope = slope.unwrap_or(DEFAULT_SLOPE);
         let view = (pane, id, rect, size);
         let painter = ui.painter_at(rect);
-        let top = [centre[0], centre[1], centre[2] + ridge_mm];
+        // The ridge height is in millimetres, the model in the document's unit.
+        let unit = self.doc.state().unit.millimetres();
+        let top = [centre[0], centre[1], centre[2] + ridge_mm / unit];
         let (eave_at, top_at) = {
             let camera = &self.panes[pane].camera;
             let screen = |at: Point| {
@@ -221,5 +223,25 @@ impl Curva {
                 RoofGrip::Height => commit_height(&mut self.doc, id, now),
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+    use curva_document::opo::OpoObject;
+    use curva_document::{Document, Unit};
+
+    #[test]
+    fn a_half_metre_ridge_drag_stores_half_a_metre_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = doc.add_opo(OpoObject::new(ROOF_TYPE));
+        assert!(commit_height(&mut doc, id, 500.0));
+        let stored = doc
+            .opo_object(id)
+            .and_then(|o| o.values.get("ridge_height"))
+            .and_then(Value::as_f64);
+        assert_eq!(stored, Some(0.5));
     }
 }
