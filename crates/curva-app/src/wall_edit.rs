@@ -330,7 +330,14 @@ impl Curva {
             ..CPlane::WORLD_XY
         };
         let cursor = [f64::from(local.x), f64::from(local.y)];
-        let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        let (shift, alt, ctrl) =
+            ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.ctrl));
+        if ctrl {
+            // Ctrl runs the corner up and down its vertical, as a height does in the drawing commands.
+            return view
+                .camera
+                .line_point(cursor, size, drag.from, [0.0, 0.0, 1.0]);
+        }
         let hit = (!alt)
             .then(|| self.snap_for_corner(pane, cursor, size, &level))
             .flatten();
