@@ -54,6 +54,9 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     if let Some(circle) = plain_circle(doc, id) {
         return vec![circle_diameter(doc, circle)];
     }
+    if let Some(corners) = plain_rectangle(doc, id) {
+        return rectangle_sides(doc, &corners);
+    }
     let Some(object) = doc.opo_object(id) else {
         return Vec::new();
     };
@@ -116,6 +119,114 @@ pub(crate) fn set_circle_diameter(doc: &mut Document, id: u64, mm: f64, _near: u
     };
     let radius = mm / 2.0 * model_per_mm(doc);
     match curva_kernel::Curve::circle_on(centre, radius, x, y) {
+        Ok(curve) => {
+            doc.replace_shape(id, Shape::Curve(curve));
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// The corners of a plain rectangle: a closed four-point polyline with square corners.
+fn plain_rectangle(doc: &Document, id: u64) -> Option<Vec<Point>> {
+    let Shape::Curve(curva_kernel::Curve::Polyline {
+        points,
+        closed: true,
+    }) = &doc.state().object(id)?.shape
+    else {
+        return None;
+    };
+    if points.len() != 4 {
+        return None;
+    }
+    let square = (0..4).all(|i| {
+        let (p, q, r) = (points[i], points[(i + 1) % 4], points[(i + 2) % 4]);
+        let (a, b): (Point, Point) = (
+            std::array::from_fn(|k| p[k] - q[k]),
+            std::array::from_fn(|k| r[k] - q[k]),
+        );
+        let dot: f64 = (0..3).map(|k| a[k] * b[k]).sum();
+        let (la, lb) = (
+            (0..3).map(|k| a[k] * a[k]).sum::<f64>().sqrt(),
+            (0..3).map(|k| b[k] * b[k]).sum::<f64>().sqrt(),
+        );
+        la > f64::EPSILON && lb > f64::EPSILON && dot.abs() <= 1e-6 * la * lb
+    });
+    square.then(|| points.clone())
+}
+
+/// A rectangle's two sides, each a size row: its length, from one corner to the next.
+fn rectangle_sides(doc: &Document, corners: &[Point]) -> Vec<SizeLine> {
+    let side = |i: usize| -> (Point, Point) { (corners[i], corners[(i + 1) % 4]) };
+    let (a0, a1) = side(0);
+    let (b0, b1) = side(1);
+    let length = |p: Point, q: Point| (0..3).map(|k| (q[k] - p[k]).powi(2)).sum::<f64>().sqrt();
+    vec![
+        SizeLine {
+            name: "Side 1",
+            from: a0,
+            to: a1,
+            prefer: egui::vec2(0.0, 1.0),
+            mm: mm_of(doc, length(a0, a1)),
+            set: set_rectangle_side_1,
+        },
+        SizeLine {
+            name: "Side 2",
+            from: b0,
+            to: b1,
+            prefer: egui::vec2(1.0, 0.0),
+            mm: mm_of(doc, length(b0, b1)),
+            set: set_rectangle_side_2,
+        },
+    ]
+}
+
+/// Sets the first side of a rectangle. See [`set_rectangle_side`].
+fn set_rectangle_side_1(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+    set_rectangle_side(doc, id, 0, mm, near)
+}
+
+/// Sets the second side of a rectangle. See [`set_rectangle_side`].
+fn set_rectangle_side_2(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+    set_rectangle_side(doc, id, 1, mm, near)
+}
+
+/// Sets one side of a rectangle to a typed length. The corner nearer the click moves along the side
+/// and the opposite side moves with it, so the rectangle stays square; the other two corners stay.
+/// False for an object that is not a rectangle, or a length that is not positive.
+fn set_rectangle_side(doc: &mut Document, id: u64, side: usize, mm: f64, near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let Some(corners) = plain_rectangle(doc, id) else {
+        return false;
+    };
+    let start = side;
+    let end = (side + 1) % 4;
+    let (moving, fixed) = if near == 0 {
+        (start, end)
+    } else {
+        (end, start)
+    };
+    let other = if (fixed + 1) % 4 == moving {
+        (fixed + 3) % 4
+    } else {
+        (fixed + 1) % 4
+    };
+    let opposite = (fixed + 2) % 4;
+    let (c_m, c_f) = (corners[moving], corners[fixed]);
+    let delta: [f64; 3] = std::array::from_fn(|k| c_m[k] - c_f[k]);
+    let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= f64::EPSILON {
+        return false;
+    }
+    let scale = mm * model_per_mm(doc) / len;
+    let new_moving: Point = std::array::from_fn(|k| c_f[k] + delta[k] * scale);
+    let new_opposite: Point = std::array::from_fn(|k| corners[other][k] + delta[k] * scale);
+    let mut made = corners.clone();
+    made[moving] = new_moving;
+    made[opposite] = new_opposite;
+    match curva_kernel::Curve::polyline(made, true) {
         Ok(curve) => {
             doc.replace_shape(id, Shape::Curve(curve));
             true
@@ -473,6 +584,29 @@ mod tests {
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 4000.0).abs() < 1e-6, "{}", after[0].mm);
         assert_eq!(after[0].from, [-1000.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_rectangles_side_typed_keeps_it_square_and_the_other_side_stays() {
+        let mut doc = Document::default();
+        let corners = vec![
+            [0.0, 0.0, 0.0],
+            [3000.0, 0.0, 0.0],
+            [3000.0, 2000.0, 0.0],
+            [0.0, 2000.0, 0.0],
+        ];
+        let id = doc.add(curva_kernel::Curve::polyline(corners, true).unwrap());
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines.len(), 2);
+        assert!((lines[0].mm - 3000.0).abs() < 1e-6 && (lines[1].mm - 2000.0).abs() < 1e-6);
+        // The end of side 1 nearer the click moves: the corner at (3000, 0).
+        assert!((lines[0].set)(&mut doc, id, 4000.0, 1));
+        let after = size_lines(&doc, id);
+        assert!((after[0].mm - 4000.0).abs() < 1e-6, "{}", after[0].mm);
+        assert!((after[1].mm - 2000.0).abs() < 1e-6, "{}", after[1].mm);
+        let near_to = |p: Point, q: Point| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-6);
+        assert!(near_to(after[0].to, [4000.0, 0.0, 0.0]));
+        assert!(near_to(after[1].to, [4000.0, 2000.0, 0.0]));
     }
 
     #[test]
