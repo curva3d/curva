@@ -86,6 +86,7 @@ impl Refresh {
 fn refresh_of(
     kind: &str,
     record: &ObjectStyle,
+    previous: Option<&ObjectStyle>,
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
@@ -121,10 +122,32 @@ fn refresh_of(
             Some(size) => {
                 let width = json!(size.width / crate::convert::MM);
                 let depth = json!(size.height / crate::convert::MM);
-                if object.values.get("width") != Some(&width) {
+                // Typed, then style, then default: a width or depth follows the style only where
+                // the member still holds what the earlier style gave it, so a typed one stays.
+                // None: no earlier style, so all follow. Some(None): the earlier style had no such
+                // size, so the member's numbers are its own.
+                let earlier = previous.map(|prev| {
+                    prev.sizes
+                        .iter()
+                        .find(|z| z.name == size_name)
+                        .map(|z| (z.width, z.height))
+                });
+                let follows = |key: &str| match earlier {
+                    None => true,
+                    Some(None) => false,
+                    Some(Some((was_width, was_height))) => {
+                        let was = if key == "width" {
+                            was_width
+                        } else {
+                            was_height
+                        };
+                        object.values.get(key) == Some(&json!(was / crate::convert::MM))
+                    }
+                };
+                if follows("width") && object.values.get("width") != Some(&width) {
                     refresh.values.push(("width".to_owned(), width));
                 }
-                if object.values.get("depth") != Some(&depth) {
+                if follows("depth") && object.values.get("depth") != Some(&depth) {
                     refresh.values.push(("depth".to_owned(), depth));
                 }
                 for (key, value) in crate::members::taken_from_style(record, Some(size)) {
@@ -153,6 +176,35 @@ fn refresh_of(
 /// the style no longer has turns to `Other`, with the numbers it had. A member on `Other` from the
 /// start keeps its own numbers. Returns how many members were changed.
 pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
+    refresh_from(doc, style, None)
+}
+
+/// Changes the style of `kind` named `name` with `change`, and every member of it follows at once.
+/// A member's width and depth follow only where they still hold what the style gave them before
+/// `change`, so a typed one stays. Returns false when there is no such style, and changes nothing.
+pub fn change_style(
+    doc: &mut Document,
+    kind: &str,
+    name: &str,
+    change: impl FnOnce(&mut ObjectStyle),
+) -> bool {
+    let Some(previous) = doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)
+        .cloned()
+    else {
+        return false;
+    };
+    if !doc.edit_object_style(kind, name, change) {
+        return false;
+    }
+    refresh_from(doc, name, Some(&previous));
+    true
+}
+
+/// Refreshes every member of `style` from the style as it is now, and from `previous` when given.
+fn refresh_from(doc: &mut Document, style: &str, previous: Option<&ObjectStyle>) -> usize {
     let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
     let mut changed = 0;
     for id in ids {
@@ -172,7 +224,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         let Some(record) = styles.iter().find(|s| s.kind == kind && s.name == style) else {
             continue;
         };
-        let refresh = refresh_of(kind, record, object);
+        let refresh = refresh_of(kind, record, previous, object);
         if refresh.is_empty() {
             continue;
         }
