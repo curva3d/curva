@@ -522,3 +522,28 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Curtain walls: the selection of them, and the flip of their direction. Stroke only, centred on
+/// (11, 11).
+pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(key, "selcurtainwalls" | "flipcurtainwall") {
+        return false;
+    }
+    let accent = pen.stroke();
+    let frame = [(3.0, 5.0), (19.0, 5.0), (19.0, 17.0), (3.0, 17.0)];
+    pen.path_in(&frame, true, accent);
+    match key {
+        "selcurtainwalls" => {
+            // The panes of a curtain wall, cut by a mullion and a transom.
+            pen.line((11.0, 5.0), (11.0, 17.0));
+            pen.line((3.0, 11.0), (19.0, 11.0));
+        }
+        _ => {
+            // A curtain wall turned round: an arrow from one end to the other.
+            pen.line((7.0, 11.0), (15.0, 11.0));
+            pen.line((12.0, 8.0), (15.0, 11.0));
+            pen.line((12.0, 14.0), (15.0, 11.0));
+        }
+    }
+    true
+}
