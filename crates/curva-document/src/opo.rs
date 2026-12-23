@@ -733,3 +733,44 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+/// One of a door's two flips: its hinge side, or the side it swings to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoorFlip {
+    /// The hinge: right or left.
+    Hinge,
+    /// The swing: opening the other way.
+    Swing,
+}
+
+impl crate::Document {
+    /// Toggles one of a door's flips, as one undo step. False when there is no object with a host
+    /// to flip, such as a wall or a missing id.
+    pub fn flip_door(&mut self, id: u64, flip: DoorFlip) -> bool {
+        if !self.opo_object(id).is_some_and(|o| o.host.is_some()) {
+            return false;
+        }
+        self.edit_opo(id, |object| {
+            if let Some(host) = object.host.as_mut() {
+                match flip {
+                    DoorFlip::Hinge => host.hinge_flipped = !host.hinge_flipped,
+                    DoorFlip::Swing => host.swing_flipped = !host.swing_flipped,
+                }
+            }
+        });
+        true
+    }
+}
+
+#[cfg(test)]
+mod door_flip_tests {
+    use crate::Document;
+    use crate::opo::DoorFlip;
+
+    #[test]
+    fn a_flip_of_a_missing_object_changes_nothing() {
+        let mut doc = Document::default();
+        assert!(!doc.flip_door(999, DoorFlip::Hinge));
+        assert!(!doc.flip_door(999, DoorFlip::Swing));
+    }
+}
