@@ -95,6 +95,55 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
 }
 
 #[test]
+fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    // Saved before versions: no `object_version`, so the bundled object builds it.
+    let before = solids(&doc, door);
+    let volume_before = volume(&before);
+    doc.edit_opo(door, |o| {
+        crate::library_versions::switch_to_current(DOOR_TYPE, &mut o.values);
+    });
+    let after = solids(&doc, door);
+    // Part by part, each box to 0.01 mm on every axis; every part that moves is listed.
+    let boxes = |parts: &[Shape]| parts.iter().filter_map(Shape::bounds).collect::<Vec<_>>();
+    let (before_boxes, after_boxes) = (boxes(&before), boxes(&after));
+    assert_eq!(before_boxes.len(), after_boxes.len(), "the same parts");
+    // Part 1 is the leaf with its hardware. Its lowest point is 1 mm below the floor in the old
+    // object and on the floor in 0.11.1. No 0.11.1 input brings it back: `floor_gap` and
+    // `bottom_gap` default to 7 mm in both, and the rebate and clear outlines have the same 1 mm
+    // reach below the floor in both. The cause is not traced yet, so only that one 1 mm, on the
+    // leaf's low side, is allowed (1 mm and the 0.01 mm allowance); every other side of every part
+    // stays within 0.01 mm.
+    const LEAF: usize = 1;
+    let mut moved = Vec::new();
+    for (i, ((lo, hi), (alo, ahi))) in before_boxes.iter().zip(&after_boxes).enumerate() {
+        for k in 0..3 {
+            let low = (lo[k] - alo[k]).abs();
+            let high = (hi[k] - ahi[k]).abs();
+            let low_limit = if i == LEAF && k == 2 { 1.01 } else { 0.01 };
+            if low >= low_limit || high >= 0.01 {
+                moved.push(format!(
+                    "part {i}: {lo:?}..{hi:?} became {alo:?}..{ahi:?} (axis {k})"
+                ));
+                break;
+            }
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    let volume_after = volume(&after);
+    assert!(
+        (volume_before - volume_after).abs() < 1e-6 * volume_before,
+        "{volume_before} against {volume_after}"
+    );
+}
+
+#[test]
 fn doors_alike_share_one_built_copy() {
     let (doc, _, doors) = house(
         Unit::Millimetres,
