@@ -1249,6 +1249,13 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_of_a_view_on_no_sheet_says_not_placed() {
+        let (doc, _) = line_doc();
+        assert_eq!(texts(&doc, "Not placed"), 2, "at each end");
+        assert_eq!(texts(&doc, "Lost its sheet"), 0);
+    }
+
+    #[test]
     fn views_from_a_file_without_ids_get_their_own() {
         let mut doc = Document::default();
         // Views read from a file saved before ids have none (0).

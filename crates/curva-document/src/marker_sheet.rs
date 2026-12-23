@@ -267,8 +267,11 @@ impl Document {
     /// no sheet.
     #[must_use]
     pub fn mark_sheet_text(&self, view: u64, chosen: Option<Placement>) -> Option<String> {
-        let MarkerSheet::Sheet(sheet) = self.marker_sheet(view, chosen) else {
-            return None;
+        let sheet = match self.marker_sheet(view, chosen) {
+            MarkerSheet::Sheet(sheet) => sheet,
+            // Said plainly, so the marker never looks finished when it is not.
+            MarkerSheet::NotPlaced => return Some("Not placed".to_owned()),
+            MarkerSheet::LostSheet => return Some("Lost its sheet".to_owned()),
         };
         let placed = shown_placement(view, chosen, &self.state.layouts, &self.state.detail_views)?;
         Some(match self.detail_title_of(placed.frame).number {
