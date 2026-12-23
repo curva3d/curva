@@ -1906,6 +1906,7 @@ dependencies = [
  "curva-kernel",
  "curva-mesh",
  "flate2",
+ "serde_json",
 ]
 
 [[package]]
@@ -1998,6 +1999,7 @@ dependencies = [
 name = "curva-ifc"
 version = "0.2.0"
 dependencies = [
+ "curva-kernel",
  "ifc-lite-core",
  "ifc-lite-geometry",
  "rustc-hash 2.1.3",
@@ -2014,6 +2016,7 @@ dependencies = [
  "solidcore-convert",
  "solidcore-ops",
  "solidcore-record",
+ "solidcore-step",
  "solidcore-step-export",
  "solidcore-tess",
 ]
@@ -4383,8 +4386,8 @@ source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183
 
 [[package]]
 name = "opo-engine"
-version = "0.2.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
+version = "0.5.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=40709fd#40709fdb16c4f1e8502e40c8abca68c2b9fd20bf"
 dependencies = [
  "opo-feel",
  "opo-model",
@@ -4396,16 +4399,17 @@ dependencies = [
 
 [[package]]
 name = "opo-feel"
-version = "0.2.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
+version = "0.5.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=40709fd#40709fdb16c4f1e8502e40c8abca68c2b9fd20bf"
 dependencies = [
+ "geo",
  "serde_json",
 ]
 
 [[package]]
 name = "opo-ifcx"
-version = "0.2.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
+version = "0.5.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=40709fd#40709fdb16c4f1e8502e40c8abca68c2b9fd20bf"
 dependencies = [
  "serde",
  "serde_json",
@@ -4413,8 +4417,8 @@ dependencies = [
 
 [[package]]
 name = "opo-model"
-version = "0.2.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
+version = "0.5.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=40709fd#40709fdb16c4f1e8502e40c8abca68c2b9fd20bf"
 dependencies = [
  "serde",
  "serde_json",
@@ -4422,8 +4426,8 @@ dependencies = [
 
 [[package]]
 name = "opo-recipe"
-version = "0.2.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
+version = "0.5.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=40709fd#40709fdb16c4f1e8502e40c8abca68c2b9fd20bf"
 dependencies = [
  "earcutr",
  "geo",
@@ -5465,6 +5469,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-step"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore",
+ "solidcore-convert",
+ "solidcore-ops",
+ "solidcore-record",
 ]
 
 [[package]]
