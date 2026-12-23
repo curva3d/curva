@@ -309,6 +309,15 @@ impl Curva {
         text: &curva_document::annotation::Text,
     ) {
         self.table_properties(ui, id);
+        let open = self.doc.state().objects.iter().any(|o| {
+            o.id == id
+                && o.user_text
+                    .contains_key(curva_document::room_spaces::ROOM_OPEN_KEY)
+        });
+        if open {
+            let note = self.text.render(&Message::new("ui.space.open"));
+            ui.weak(note);
+        }
         self.text_properties(ui, id, text);
     }
 

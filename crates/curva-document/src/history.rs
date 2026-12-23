@@ -159,6 +159,7 @@ impl Document {
         self.refresh_opo();
         self.refresh_ties();
         self.refresh_tags();
+        self.refresh_rooms();
         self.refresh_spaces();
     }
 

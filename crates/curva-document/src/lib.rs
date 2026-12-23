@@ -80,7 +80,8 @@ mod groups;
 mod linetype;
 mod object;
 mod outline_join;
-mod rooms;
+pub mod room_spaces;
+pub mod rooms;
 mod state;
 pub use groups::numbered_group_name;
 pub use layers::*;
@@ -158,6 +159,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.

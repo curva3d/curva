@@ -2,19 +2,32 @@
 //! its level. Openings are not walls here, so a door does not leak a room, and a column inside a
 //! room is an island: a hole in its outline.
 
-use crate::outline_join::{RegionError, regions};
+use crate::Document;
+use crate::Shape;
+use crate::opo::{OpoObject, PATH};
+use crate::outline_join::{RegionError, face_picks, inside_ring, regions};
 use curva_kernel::{Curve, Point};
+use serde_json::Value;
+use std::hash::{Hash, Hasher};
 
 const X: Point = [1.0, 0.0, 0.0];
 const Y: Point = [0.0, 1.0, 0.0];
 
-/// A wall as the plan keeps it: its path's two points, at the height of the first, and its total
-/// thickness, all in the model's units.
+/// The thickness a wall is taken to have when its object keeps no layers, in millimetres.
+const DEFAULT_THICKNESS_MM: f64 = 200.0;
+
+/// A wall's footprint in plan: the path's segment, with the wall reaching `left` to its left and
+/// `right` to its right, in the model's units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WallLine {
+    /// The segment's start.
     pub start: Point,
+    /// The segment's end.
     pub end: Point,
-    pub thickness: f64,
+    /// How far the wall reaches to the left of the segment.
+    pub left: f64,
+    /// How far the wall reaches to the right of the segment.
+    pub right: f64,
 }
 
 /// The room around a point.
@@ -22,16 +35,92 @@ pub struct WallLine {
 pub enum Room {
     /// A closed room: its outline, and the islands inside it as holes.
     Closed {
+        /// The outer outline, closed.
         outline: Vec<Point>,
+        /// Each island inside the outline, as its own closed outline.
         holes: Vec<Vec<Point>>,
     },
-    /// The walls do not close the room. `gap` is the two points where the room's outline leaves
-    /// the walls at its opening, when that can be found.
-    Open { gap: Option<[Point; 2]> },
+    /// The walls do not close the room.
+    Open {
+        /// The two points where the room's outline leaves the walls at its opening, when that can
+        /// be found.
+        gap: Option<[Point; 2]>,
+    },
 }
 
-/// A wall's footprint: its thickness along its path, reaching half a thickness past each end so
-/// that walls meeting at a corner fill it. None for a wall with no length.
+/// The walls on a level, as footprints: each segment of each wall's path, with the thickness its
+/// layers give and the side of the path the wall lies on, from its location line. `None` is the
+/// level of walls that are on no level.
+#[must_use]
+pub fn level_walls(doc: &Document, level: Option<u64>) -> Vec<WallLine> {
+    let per_unit = doc.state().unit.millimetres();
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if x.level.as_ref().map(|l| l.id) == level => Some(x),
+            _ => None,
+        })
+        .flat_map(|x| wall_lines(x, per_unit))
+        .collect()
+}
+
+/// The footprints of one wall object: none unless it has a path.
+fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
+    let Some(path) = object.inputs.get(PATH) else {
+        return Vec::new();
+    };
+    let layers = object.values.get("layers").and_then(Value::as_array);
+    let metres: f64 = layers
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer["thickness"].as_f64())
+        .sum();
+    let millimetres = if metres > 0.0 {
+        metres * 1000.0
+    } else {
+        DEFAULT_THICKNESS_MM
+    };
+    let thickness = millimetres / per_unit;
+    let line = object
+        .values
+        .get("location_line")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let (left, right) = match line {
+        "finish_left" | "core_left" => (0.0, thickness),
+        "finish_right" | "core_right" => (thickness, 0.0),
+        _ => (thickness / 2.0, thickness / 2.0),
+    };
+    path.windows(2)
+        .map(|pair| WallLine {
+            start: pair[0],
+            end: pair[1],
+            left,
+            right,
+        })
+        .collect()
+}
+
+/// A number that changes when any wall on the level changes, so that a room is found again only
+/// then.
+#[must_use]
+pub fn level_signature(walls: &[WallLine]) -> u64 {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    for wall in walls {
+        for p in [wall.start, wall.end] {
+            for c in p {
+                c.to_bits().hash(&mut hash);
+            }
+        }
+        wall.left.to_bits().hash(&mut hash);
+        wall.right.to_bits().hash(&mut hash);
+    }
+    hash.finish()
+}
+
+/// A wall's footprint: the segment with its thickness each side of it, reaching the larger side
+/// past each end so that walls meeting at a corner fill it. None for a segment with no length.
 fn footprint(wall: &WallLine) -> Option<Curve> {
     let d = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]];
     let len = d[0].hypot(d[1]);
@@ -40,12 +129,21 @@ fn footprint(wall: &WallLine) -> Option<Curve> {
     }
     let u = [d[0] / len, d[1] / len];
     let n = [-u[1], u[0]];
-    let h = wall.thickness / 2.0;
+    let reach = wall.left.max(wall.right);
     let z = wall.start[2];
-    let a = [wall.start[0] - u[0] * h, wall.start[1] - u[1] * h];
-    let b = [wall.end[0] + u[0] * h, wall.end[1] + u[1] * h];
+    let a = [wall.start[0] - u[0] * reach, wall.start[1] - u[1] * reach];
+    let b = [wall.end[0] + u[0] * reach, wall.end[1] + u[1] * reach];
     let at = |p: [f64; 2], side: f64| [p[0] + n[0] * side, p[1] + n[1] * side, z];
-    Curve::polyline(vec![at(a, h), at(b, h), at(b, -h), at(a, -h)], true).ok()
+    Curve::polyline(
+        vec![
+            at(a, wall.left),
+            at(b, wall.left),
+            at(b, -wall.right),
+            at(a, -wall.right),
+        ],
+        true,
+    )
+    .ok()
 }
 
 /// The lowest and highest corners of the points, in the plane.
@@ -56,6 +154,44 @@ fn bounds(points: impl Iterator<Item = [f64; 2]>) -> Option<([f64; 2], [f64; 2])
             [lo[0].min(p[0]), lo[1].min(p[1])],
             [hi[0].max(p[0]), hi[1].max(p[1])],
         )),
+    })
+}
+
+/// A rectangle around the walls, so that a room open through a gap reaches its edge and is seen to
+/// be open.
+struct Frame {
+    lo: [f64; 2],
+    hi: [f64; 2],
+    margin: f64,
+    curve: Curve,
+}
+
+/// The frame around the footprints, at the height `z`.
+fn frame_around(footprints: &[Curve], z: f64) -> Option<Frame> {
+    let all = footprints
+        .iter()
+        .filter_map(|c| c.sample().ok())
+        .flatten()
+        .map(|p| [p[0], p[1]]);
+    let (low, high) = bounds(all)?;
+    let margin = (high[0] - low[0]).max(high[1] - low[1]) * 0.25 + 1.0;
+    let lo = [low[0] - margin, low[1] - margin];
+    let hi = [high[0] + margin, high[1] + margin];
+    let curve = Curve::polyline(
+        vec![
+            [lo[0], lo[1], z],
+            [hi[0], lo[1], z],
+            [hi[0], hi[1], z],
+            [lo[0], hi[1], z],
+        ],
+        true,
+    )
+    .ok()?;
+    Some(Frame {
+        lo,
+        hi,
+        margin,
+        curve,
     })
 }
 
@@ -96,28 +232,9 @@ pub fn room_at(walls: &[WallLine], columns: &[Curve], point: Point) -> Option<Ro
     if footprints.is_empty() {
         return None;
     }
-    let all = footprints
-        .iter()
-        .filter_map(|c| c.sample().ok())
-        .flatten()
-        .map(|p| [p[0], p[1]]);
-    let (low, high) = bounds(all)?;
-    // A frame around the walls, so that a room open through a gap reaches it and is seen to.
-    let margin = (high[0] - low[0]).max(high[1] - low[1]) * 0.25 + 1.0;
-    let lo = [low[0] - margin, low[1] - margin];
-    let hi = [high[0] + margin, high[1] + margin];
-    let z = point[2];
-    let frame = Curve::polyline(
-        vec![
-            [lo[0], lo[1], z],
-            [hi[0], lo[1], z],
-            [hi[0], hi[1], z],
-            [lo[0], hi[1], z],
-        ],
-        true,
-    )
-    .ok()?;
-    let mut curves = vec![frame];
+    let frame = frame_around(&footprints, point[2])?;
+    let (lo, hi, margin) = (frame.lo, frame.hi, frame.margin);
+    let mut curves = vec![frame.curve];
     curves.extend(footprints);
     curves.extend(columns.iter().cloned());
     let found = match regions(&curves, &[point], [X, Y], false) {
@@ -153,16 +270,50 @@ pub fn room_at(walls: &[WallLine], columns: &[Curve], point: Point) -> Option<Ro
     })
 }
 
+/// Every closed room the walls make, each with a point inside it, and its outline. A room is
+/// found once, however many of its faces the picks reach.
+#[must_use]
+pub fn all_rooms(walls: &[WallLine]) -> Vec<(Point, Vec<Point>)> {
+    let footprints: Vec<Curve> = walls.iter().filter_map(footprint).collect();
+    let Some(frame) = frame_around(&footprints, 0.0) else {
+        return Vec::new();
+    };
+    let size = frame
+        .lo
+        .iter()
+        .chain(frame.hi.iter())
+        .fold(0.0_f64, |m, v| m.max(v.abs()))
+        .max(1.0);
+    let mut curves = vec![frame.curve];
+    curves.extend(footprints);
+    let mut rooms: Vec<(Point, Vec<Point>)> = Vec::new();
+    for pick in face_picks(&curves, size * 1e-5) {
+        let inside_found = rooms.iter().any(|(_, outline)| {
+            let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
+            inside_ring([pick[0], pick[1]], &ring)
+        });
+        if inside_found {
+            continue;
+        }
+        if let Some(Room::Closed { outline, .. }) = room_at(walls, &[], pick) {
+            rooms.push((pick, outline));
+        }
+    }
+    rooms
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Room, WallLine, room_at};
+    use super::{Room, WallLine, all_rooms, room_at};
     use curva_kernel::{Curve, Point};
 
+    /// A wall centred on its line, `thickness` thick.
     fn wall(start: [f64; 2], end: [f64; 2], thickness: f64) -> WallLine {
         WallLine {
             start: [start[0], start[1], 0.0],
             end: [end[0], end[1], 0.0],
-            thickness,
+            left: thickness / 2.0,
+            right: thickness / 2.0,
         }
     }
 
@@ -286,5 +437,38 @@ mod tests {
         let (lo, hi) = bbox(&outline);
         assert!(close(lo, [0.1, 0.1], 1e-3), "{lo:?}");
         assert!(close(hi, [3.9, 2.9], 1e-3), "{hi:?}");
+    }
+
+    #[test]
+    fn a_wall_on_the_finished_side_reaches_its_whole_thickness_one_way() {
+        // Its path is its left face and it lies to the right, so the room starts at the path itself.
+        let walls = vec![
+            WallLine {
+                start: [0.0, 0.0, 0.0],
+                end: [4000.0, 0.0, 0.0],
+                left: 0.0,
+                right: 200.0,
+            },
+            wall([4000.0, 0.0], [4000.0, 3000.0], 200.0),
+            wall([4000.0, 3000.0], [0.0, 3000.0], 200.0),
+            wall([0.0, 3000.0], [0.0, 0.0], 200.0),
+        ];
+        let (outline, _) = closed(room_at(&walls, &[], [2000.0, 1500.0, 0.0]));
+        let (lo, _) = bbox(&outline);
+        assert!(close(lo, [100.0, 0.0], 1.0), "{lo:?}");
+    }
+
+    #[test]
+    fn every_closed_room_of_a_level_is_found_once() {
+        let mut walls = walls_of_box(8000.0, 3000.0, 200.0, None);
+        walls.push(wall([4000.0, 0.0], [4000.0, 3000.0], 200.0));
+        let rooms = all_rooms(&walls);
+        assert_eq!(rooms.len(), 2, "{rooms:?}");
+    }
+
+    #[test]
+    fn an_open_room_is_not_among_the_closed_rooms() {
+        let walls = walls_of_box(4000.0, 3000.0, 200.0, Some(0));
+        assert!(all_rooms(&walls).is_empty());
     }
 }

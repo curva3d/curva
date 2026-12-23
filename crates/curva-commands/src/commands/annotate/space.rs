@@ -2,26 +2,74 @@
 //! curves; each gets a label beside it with its name, its area and its perimeter, which the
 //! document keeps in step with the outline (`curva_document::spaces`). With a `Pattern`, the space
 //! is also filled with a hatch of it, and its height and the level it was made on are kept with
-//! its label. Rooms bounded by walls are not in this slice.
+//! its label. `Point` makes the space of the closed room a picked point is in, from the walls on
+//! its level, and `All` makes a space in every closed room of the level; such a space keeps its
+//! point and finds its outline again when those walls change (`curva_document::room_spaces`).
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::architecture::slab::ring;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
+use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
+use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
 use curva_document::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, centre, words};
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
 
 const NAME_OPTION: &str = "Name";
 const PATTERN_OPTION: &str = "Pattern";
 const HEIGHT_OPTION: &str = "Height";
+const WAY_OPTION: &str = "Way";
 const DEFAULT_NAME: &str = "Space";
 const DEFAULT_PATTERN: &str = "Hatch1";
 /// The `Pattern` answer that fills no hatch. An empty answer keeps the default instead.
 const NO_PATTERN: &str = "None";
 const DEFAULT_HEIGHT: f64 = 2800.0;
+/// The `Way` answers: the drawn outline, a point in a room, or every closed room of the level.
+const OUTLINE: &str = "Outline";
+const POINT: &str = "Point";
+const ALL: &str = "All";
+const WAY_WORDS: [&str; 3] = [OUTLINE, POINT, ALL];
+
+/// One outline a space is made on: a drawn curve, by id, or a room, by its outline and a point in it.
+enum Found {
+    /// A drawn closed curve.
+    Drawn {
+        /// The curve's id.
+        id: u64,
+        /// Its points.
+        outline: Vec<Point>,
+    },
+    /// A closed room the walls make.
+    Room {
+        /// Its outline, closed.
+        outline: Vec<Point>,
+        /// A point inside it, where the space is kept.
+        at: Point,
+    },
+}
+
+/// What every space made by one run shares.
+struct Look {
+    /// The space's name.
+    name: String,
+    /// The hatch's pattern, or `None` for none.
+    pattern: String,
+    /// The space's height.
+    height: f64,
+    /// The name of the level it is made on.
+    level_name: String,
+    /// The id of that level, or none when there is none.
+    level: Option<u64>,
+    /// The height of its label.
+    text_height: f64,
+    /// The plane its labels and hatches are on.
+    plane: [Point; 2],
+    /// Millimetres in one unit of the model.
+    per_unit: f64,
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -30,96 +78,158 @@ pub struct Space;
 impl Recipe for Space {
     const NAME: &'static str = "space";
     /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; `None` for none.
-    /// `Height`: the space's height, kept with it.
+    /// `Height`: the space's height, kept with it. `Way`: the outline, a point, or all rooms.
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
         OptionDef::distance(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
+        OptionDef::name(WAY_OPTION, OUTLINE),
     ];
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.space.curves").curves().one()]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
+        match cx.name(WAY_OPTION).as_str() {
+            POINT => vec![way, StepDef::point("prompt.space.point")],
+            ALL => vec![way],
+            _ => vec![way, StepDef::objects("prompt.space.curves").curves().one()],
+        }
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.previewing {
             return Ok(Made::default());
         }
-        let name = cx.name(NAME_OPTION);
-        let pattern = cx.name(PATTERN_OPTION);
-        let height = cx.number(HEIGHT_OPTION);
-        let level = cx
+        let level = cx.doc.state().levels.current();
+        let [x, y] = cx.plane();
+        let look = Look {
+            name: cx.name(NAME_OPTION),
+            pattern: cx.name(PATTERN_OPTION),
+            height: cx.number(HEIGHT_OPTION),
+            level_name: level.map(|l| l.name.clone()).unwrap_or_default(),
+            level: level.map(|l| l.id),
+            text_height: usual_height(cx.doc),
+            plane: [x, y],
+            per_unit: cx.doc.state().unit.millimetres(),
+        };
+        let found = match cx.name(WAY_OPTION).as_str() {
+            POINT => {
+                let Some(at) = point(cx, 1) else {
+                    return Ok(Made::default());
+                };
+                match room_at(&level_walls(cx.doc, look.level), &[], at) {
+                    Some(Room::Closed { outline, .. }) => vec![Found::Room { outline, at }],
+                    _ => return Err(Message::new("error.space.room")),
+                }
+            }
+            ALL => all_rooms(&level_walls(cx.doc, look.level))
+                .into_iter()
+                .map(|(at, outline)| Found::Room { outline, at })
+                .collect(),
+            _ => drawn_outlines(cx)?,
+        };
+        Ok(spaces(cx, &look, &found))
+    }
+}
+
+/// The closed curves the command was given, as outlines.
+fn drawn_outlines(cx: &Context<'_>) -> Result<Vec<Found>, Message> {
+    let mut found = Vec::new();
+    for &id in objects(cx, 0) {
+        let outline = cx
             .doc
             .state()
-            .levels
-            .current()
-            .map(|level| level.name.clone())
-            .unwrap_or_default();
-        let text_height = usual_height(cx.doc);
-        let [x, y] = cx.plane();
-        let per_unit = cx.doc.state().unit.millimetres();
-        let mut made = Made::default();
-        let mut links = Vec::new();
-        for &id in objects(cx, 0) {
-            let outline = cx
-                .doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == id)
-                .and_then(|o| o.shape.curve())
-                .and_then(ring);
-            let Some(outline) = outline else {
-                return Err(Message::new("error.space.closed"));
-            };
-            let text = Text {
-                columns: Vec::new(),
-                heading_rows: 0,
-                total_rows: 0,
-                content: words(&name, &outline, per_unit),
-                origin: centre(&outline),
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+            .and_then(ring);
+        let Some(outline) = outline else {
+            return Err(Message::new("error.space.closed"));
+        };
+        found.push(Found::Drawn { id, outline });
+    }
+    Ok(found)
+}
+
+/// The spaces made on each outline: a label with its words, the outline itself for a room, and a
+/// hatch when there is a pattern. Each label keeps what it was made from.
+fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
+    let mut made = Made::default();
+    let mut links = Vec::new();
+    let mut joins = Vec::new();
+    let [x, y] = look.plane;
+    for item in found {
+        let outline = match item {
+            Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
+        };
+        let outline_at = match item {
+            Found::Drawn { .. } => None,
+            Found::Room { outline, .. } => {
+                let Ok(curve) = Curve::polyline(outline.clone(), true) else {
+                    continue;
+                };
+                made.add.push(Shape::Curve(curve));
+                Some(made.add.len() - 1)
+            }
+        };
+        let label_at = made.add.len();
+        let text = Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: words(&look.name, outline, look.per_unit),
+            origin: centre(outline),
+            x,
+            y,
+            height: look.text_height,
+            font: None,
+            align: TextAlign::Centre,
+            style: cx.doc.current_annotation_style(),
+        };
+        made.add.push(Shape::Annotation(Annotation::Text(text)));
+        let mut pairs = vec![
+            (NAME_KEY.to_owned(), look.name.clone()),
+            (HEIGHT_KEY.to_owned(), look.height.to_string()),
+            (LEVEL_KEY.to_owned(), look.level_name.clone()),
+        ];
+        match (item, outline_at) {
+            (Found::Drawn { id, .. }, _) => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
+            (Found::Room { at, .. }, Some(curve_at)) => {
+                pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
+                pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
+                joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
+            }
+            (Found::Room { .. }, None) => {}
+        }
+        links.push((label_at, pairs));
+        if look.pattern != NO_PATTERN
+            && let Ok(curve) = Curve::polyline(outline.clone(), true)
+        {
+            made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
+                loops: vec![curve],
+                pattern: look.pattern.clone(),
+                scale: 1.0,
+                rotation: 0.0,
+                base: [0.0; 3],
                 x,
                 y,
-                height: text_height,
-                font: None,
-                align: TextAlign::Centre,
-                style: cx.doc.current_annotation_style(),
-            };
-            links.push((
-                made.add.len(),
-                vec![
-                    (OUTLINE_KEY.to_owned(), id.to_string()),
-                    (NAME_KEY.to_owned(), name.clone()),
-                    (HEIGHT_KEY.to_owned(), height.to_string()),
-                    (LEVEL_KEY.to_owned(), level.clone()),
-                ],
-            ));
-            made.add.push(Shape::Annotation(Annotation::Text(text)));
-            if pattern != NO_PATTERN
-                && let Ok(curve) = Curve::polyline(outline.clone(), true)
-            {
-                made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
-                    loops: vec![curve],
-                    pattern: pattern.clone(),
-                    scale: 1.0,
-                    rotation: 0.0,
-                    base: [0.0; 3],
-                    x,
-                    y,
-                })));
-            }
+            })));
         }
-        if !links.is_empty() {
-            made.edits.push(Edit::UserText(links));
-        }
-        Ok(made)
     }
+    if !links.is_empty() {
+        made.edits.push(Edit::UserText(links));
+    }
+    if !joins.is_empty() {
+        made.edits.push(Edit::UserTextLink(joins));
+    }
+    made
 }
 
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
+    use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
     use curva_document::spaces::OUTLINE_KEY;
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
@@ -225,5 +335,101 @@ mod tests {
             "{labels:?}"
         );
         assert!(labels.iter().any(|c| c.starts_with("Bath")), "{labels:?}");
+    }
+
+    /// Draws a rectangle of four walls, 6 m by 4 m, and returns the walls' ids.
+    fn box_of_walls(doc: &mut Document) -> Vec<u64> {
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+        ] {
+            crate::commands::run(doc, &["wall", line[0], line[1], ""]);
+        }
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| matches!(o.shape, Shape::Opo(_)))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// The labels made at a point in a room, as the labels that keep one.
+    fn room_labels(doc: &Document) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.user_text.contains_key(ROOM_KEY))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// The outline a label is linked to, as its points.
+    fn outline_of(doc: &Document, label: u64) -> Vec<[f64; 3]> {
+        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
+        let outline: u64 = object.user_text[OUTLINE_KEY].parse().unwrap();
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == outline)
+            .and_then(|o| o.shape.curve())
+            .and_then(|c| c.sample().ok())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_point_in_a_room_makes_the_space_of_the_walls_around_it() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let labels = room_labels(&doc);
+        assert_eq!(labels.len(), 1, "{labels:?}");
+        let max_x = outline_of(&doc, labels[0])
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        assert!(max_x > 5000.0 && max_x < 6000.0, "{max_x}");
+    }
+
+    #[test]
+    fn all_makes_a_space_in_every_closed_room_of_the_level() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        crate::commands::run(&mut doc, &["wall", "3000,0", "3000,4000", ""]);
+        run(&mut doc, &["Space", "All"]);
+        assert_eq!(room_labels(&doc).len(), 2);
+    }
+
+    #[test]
+    fn a_room_space_finds_its_outline_again_when_a_wall_of_its_level_moves() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let before = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        // The east wall is the second one drawn.
+        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
+        let after = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        assert!(after > before + 500.0, "{before} {after}");
+    }
+
+    #[test]
+    fn a_room_the_walls_no_longer_close_keeps_its_outline_and_is_marked_open() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let outline = outline_of(&doc, label);
+        doc.remove(&[walls[2]]);
+        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
+        assert!(object.user_text.contains_key(ROOM_OPEN_KEY));
+        assert_eq!(outline_of(&doc, label), outline);
+        doc.undo();
+        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
+        assert!(!object.user_text.contains_key(ROOM_OPEN_KEY));
     }
 }
