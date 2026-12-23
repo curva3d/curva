@@ -463,6 +463,20 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
+                Edit::UserText(tags) => {
+                    for (index, pairs) in tags {
+                        if let Some(&id) = added.get(index) {
+                            for (key, value) in &pairs {
+                                doc.set_user_text(&[id], key, value);
+                            }
+                        }
+                    }
+                }
+                Edit::SetNumbers(numbers) => {
+                    for (id, number) in numbers {
+                        doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
+                    }
+                }
                 Edit::WallPath(wall, path) => {
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);

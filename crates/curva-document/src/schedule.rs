@@ -7,13 +7,15 @@
 //! Cut down for the tables branch: doors, windows, walls and slabs only. Styles, members, roofs
 //! and spaces are not here; spaces come back once they are on main.
 
-use crate::annotation::{Column, TextAlign};
+use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::quantities::walls::wall_figures;
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 pub use crate::schedule_fields::*;
 
@@ -33,6 +35,9 @@ pub struct View<'a> {
     pub level: &'a str,
     /// The column the rows are sorted by; empty for none.
     pub sort: &'a str,
+    /// Whether objects of the same size and level share one row, with their count and their
+    /// numbers listed. Off by default: each object then has its own row.
+    pub group: bool,
 }
 
 /// The first of a value's names that holds a number.
@@ -220,10 +225,53 @@ pub fn rows(
             _ => None,
         })
         .collect();
+    if view.group {
+        rows = grouped(fields, rows);
+    }
     if let Some(at) = fields.iter().position(|field| field.key == view.sort) {
         rows.sort_by(|a, b| compare_cells(&a[at], &b[at]));
     }
     rows
+}
+
+/// Joins the rows that have the same cells in every column except name, number and count: one row
+/// for each group, in the order its first object came, with the count of its objects, their numbers
+/// listed `D01, D03`, and the first object's name and other cells. Objects with no number add
+/// nothing to the list.
+fn grouped(fields: &[&Field], rows: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let count_at = fields.iter().position(|field| field.key == "count");
+    let number_at = fields.iter().position(|field| field.key == "number");
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    let mut joined: Vec<(Vec<String>, usize, Vec<String>)> = Vec::new();
+    for row in rows {
+        let key: Vec<String> = fields
+            .iter()
+            .zip(&row)
+            .filter(|(field, _)| !matches!(field.key, "name" | "number" | "count"))
+            .map(|(_, cell)| cell.clone())
+            .collect();
+        let at = *index.entry(key).or_insert_with(|| {
+            joined.push((row.clone(), 0, Vec::new()));
+            joined.len() - 1
+        });
+        let group = &mut joined[at];
+        group.1 += 1;
+        if let Some(number) = number_at.map(|n| row[n].as_str()).filter(|n| !n.is_empty()) {
+            group.2.push(number.to_owned());
+        }
+    }
+    joined
+        .into_iter()
+        .map(|(mut cells, count, numbers)| {
+            if let Some(at) = number_at {
+                cells[at] = numbers.join(", ");
+            }
+            if let Some(at) = count_at {
+                cells[at] = count.to_string();
+            }
+            cells
+        })
+        .collect()
 }
 
 /// Two cells in order: numbers by their value, so `9` comes before `10`, and words by their text.
@@ -235,19 +283,26 @@ pub fn compare_cells(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// The totals line of a schedule's rows: a count of rows, and the sum of each area and volume
-/// column. Its first cell is `Total`; the other cells it does not sum stay empty.
+/// The totals line of a schedule's rows: the sum of their counts, and the sum of each area and
+/// volume column, each row's value counted as many times as its row's count says. Its first cell is
+/// `Total`; the other cells it does not sum stay empty.
 #[must_use]
 pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
+    let count_at = fields.iter().position(|field| field.key == "count");
+    let times = |row: &[String]| {
+        count_at
+            .and_then(|at| row[at].parse::<f64>().ok())
+            .unwrap_or(1.0)
+    };
     fields
         .iter()
         .enumerate()
         .map(|(at, field)| match field.key {
-            "count" => rows.len().to_string(),
+            "count" => rows.iter().map(|row| times(row)).sum::<f64>().to_string(),
             "area" | "volume" | "gross" | "net" => {
                 let sum: f64 = rows
                     .iter()
-                    .filter_map(|row| row[at].parse::<f64>().ok())
+                    .filter_map(|row| row[at].parse::<f64>().ok().map(|v| v * times(row)))
                     .sum();
                 format!("{sum:.2}")
             }
@@ -312,6 +367,92 @@ pub fn columns(words: &str, aligns: &[TextAlign], font: Option<&str>, height: f6
             align: *align,
         })
         .collect()
+}
+
+/// The user text key a table is marked with: a text that keeps a schedule's view of the model.
+pub const TABLE_KEY: &str = ".curva.va.table";
+/// The user text key a table keeps its kind under: `Label=type` pairs, `;` apart.
+pub const KINDS_KEY: &str = ".curva.va.table.kinds";
+/// Whether a table has its heading row: `1` for on. A table without the key has none.
+pub const HEADING_KEY: &str = ".curva.va.table.heading";
+/// Whether a table has its totals line: `0` for off. A table without the key has one.
+pub const TOTALS_KEY: &str = ".curva.va.table.totals";
+/// Whether a table groups its objects of one size into one row: `1` for on.
+pub const GROUP_KEY: &str = ".curva.va.table.group";
+
+/// Where a table's new lines and their heading and totals go: the words, the rows of the heading
+/// and of the totals, and the widths of the columns, which are worked out only when the words change.
+struct TableUpdate {
+    index: usize,
+    words: String,
+    columns: Vec<Column>,
+    heading_rows: usize,
+    total_rows: usize,
+}
+
+impl Document {
+    /// Brings each table's lines up to date with the objects of its kind, and writes only a table
+    /// whose lines, heading or totals changed. A table with no schedule name is left alone.
+    pub(crate) fn refresh_schedules(&mut self) {
+        let updates: Vec<TableUpdate> = self
+            .state
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(index, object)| self.table_update(index, object))
+            .collect();
+        for update in updates {
+            let object = Arc::make_mut(&mut self.state.objects[update.index]);
+            if let Shape::Annotation(Annotation::Text(text)) = &mut object.shape {
+                text.content = update.words;
+                text.columns = update.columns;
+                text.heading_rows = update.heading_rows;
+                text.total_rows = update.total_rows;
+            }
+        }
+    }
+
+    /// The update for the table at `index`, when its lines changed; None when it is up to date or
+    /// is not a schedule.
+    fn table_update(&self, index: usize, object: &crate::Object) -> Option<TableUpdate> {
+        let user_text = &object.user_text;
+        if !user_text.contains_key(TABLE_KEY) {
+            return None;
+        }
+        let name = user_text.get(SCHEDULE_KEY)?;
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return None;
+        };
+        let text_of = |key: &str| user_text.get(key).map_or("", String::as_str);
+        let list = user_text
+            .get(FIELDS_KEY)
+            .map_or(default_fields(name), String::as_str);
+        let view = View {
+            level: text_of(LEVEL_FILTER_KEY),
+            sort: text_of(SORT_KEY),
+            group: text_of(GROUP_KEY) == "1",
+        };
+        let heading = text_of(HEADING_KEY) == "1";
+        let totals = user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
+        let (words, heading_rows, total_rows) =
+            words(self, text_of(KINDS_KEY), name, list, heading, totals, &view);
+        if text.content == words
+            && text.heading_rows == heading_rows
+            && text.total_rows == total_rows
+            && !text.columns.is_empty()
+        {
+            return None;
+        }
+        let aligns: Vec<TextAlign> = chosen(name, list).iter().map(|f| f.align).collect();
+        let columns = columns(&words, &aligns, text.font.as_deref(), text.height);
+        Some(TableUpdate {
+            index,
+            words,
+            columns,
+            heading_rows,
+            total_rows,
+        })
+    }
 }
 
 #[cfg(test)]
