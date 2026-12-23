@@ -40,6 +40,7 @@ impl Curva {
             })
             .collect();
         let mut change = None;
+        let mut plan = None;
         for (id, name, elevation, walls) in &rows {
             ui.horizontal(|ui| {
                 if ui.radio(current == Some(*id), "").clicked() {
@@ -65,6 +66,10 @@ impl Curva {
                     change = Some(Change::Height(*id, height));
                 }
                 ui.label(unit.symbol());
+                let new_plan = self.text.render(&Message::new("ui.views.new_plan"));
+                if ui.button(new_plan).clicked() {
+                    plan = Some(*id);
+                }
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
                 let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
                 if *walls > 0 {
@@ -83,26 +88,34 @@ impl Curva {
         if ui.button(self.text.render(&Message::new(add))).clicked() {
             self.add_level();
         }
-        if let Some(change) = change {
-            self.undoable(|doc| {
-                match change {
-                    Change::Current(id) => {
-                        doc.set_current_level(id);
-                    }
-                    Change::Rename(id, name) => {
-                        doc.rename_level(id, &name);
-                    }
-                    Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
-                    }
-                    Change::Delete(id) => {
-                        doc.remove_level(id);
-                    }
-                }
-                // Walls move and stretch with their levels.
-                doc.refresh_history();
-            });
+        if let Some(id) = plan {
+            self.views_undoable(|app| app.doc.make_view_from_level(id));
         }
+        if let Some(change) = change {
+            self.apply_level_change(change);
+        }
+    }
+
+    /// Applies one change to a level, as one undo step.
+    fn apply_level_change(&mut self, change: Change) {
+        self.undoable(|doc| {
+            match change {
+                Change::Current(id) => {
+                    doc.set_current_level(id);
+                }
+                Change::Rename(id, name) => {
+                    doc.rename_level(id, &name);
+                }
+                Change::Height(id, height) => {
+                    doc.set_level_elevation(id, height);
+                }
+                Change::Delete(id) => {
+                    doc.remove_level(id);
+                }
+            }
+            // Walls move and stretch with their levels.
+            doc.refresh_history();
+        });
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
