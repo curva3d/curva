@@ -1143,3 +1143,31 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+#[test]
+fn a_cut_above_a_door_fills_the_wall_the_door_would_break() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let stored = plan_of(&doc, wall).hatches;
+    let loops = |hatches: &[curva_document::plan::PlanHatch]| {
+        hatches.iter().map(|h| h.loops.len()).sum::<usize>()
+    };
+    // The door's head is about 2100 high: a cut at 1200 passes through it, so nothing is built again.
+    assert!(super::hatches_for_cut(&doc, 1200.0).unwrap().is_empty());
+    // A cut at 2300 is above the door's head: the wall is built without the door.
+    let made = super::hatches_for_cut(&doc, 2300.0).unwrap();
+    assert_eq!(made.len(), 1);
+    let (id, hatches) = &made[0];
+    assert_eq!(*id, wall);
+    assert_eq!(hatches.len(), stored.len(), "each layer is kept");
+    assert!(
+        loops(hatches) < loops(&stored),
+        "the door's holes are gone: {} against {}",
+        loops(hatches),
+        loops(&stored)
+    );
+}
