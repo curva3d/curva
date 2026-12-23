@@ -26,6 +26,7 @@ mod printing;
 mod slabs;
 mod snapping;
 mod solids;
+mod top_row;
 mod typing;
 mod walls;
 mod windows;
@@ -43,6 +44,7 @@ use printing::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
+use top_row::*;
 use typing::*;
 use walls::*;
 use windows::*;
@@ -55,6 +57,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "top-row" => top_row(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
@@ -65,6 +68,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),
@@ -74,7 +78,11 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "print" => print_check(),
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
+        "plan-view" => plan_view_check(),
         "paper-plan-print" => paper_plan_print_check(),
+        "joint-l" => joint_l_check(),
+        "joint-t" => joint_t_check(),
+        "joint-butt" => joint_butt_check(),
         "gumball" => gumball_check(),
         "wall-probe" => wall_probe(),
         "wall-click-probe" => wall_click_probe(),
@@ -84,7 +92,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-hatch, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

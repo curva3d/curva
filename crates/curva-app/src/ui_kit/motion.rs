@@ -30,10 +30,12 @@ pub(crate) const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_m
 pub(crate) const STYLE_MERGE_SECONDS: f64 = 0.8;
 /// How often work on a thread of its own is looked at, so that its progress moves.
 pub(crate) const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
-/// How long a worker waits between checks that a measurement has finished.
-pub(crate) const POLL_FAST: std::time::Duration = std::time::Duration::from_millis(5);
-/// How long a worker waits between checks that a preview has finished, when it takes longer.
-pub(crate) const POLL_SLOW: std::time::Duration = std::time::Duration::from_millis(10);
+/// How often the window is drawn again while a plan updates or an edit's preview is held, so that the
+/// update shows as it lands.
+pub(crate) const REPAINT_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long an edit's preview may hold over the plan before the status line says the plan is updating
+/// (spec `live-plans.md` §3).
+pub(crate) const UPDATING_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
 
 // Reduce motion.
 
