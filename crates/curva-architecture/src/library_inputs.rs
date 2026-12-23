@@ -326,6 +326,37 @@ pub fn of(opo_type: &str) -> &'static [Input] {
     }
 }
 
+/// The opening niche's inputs: a plain hole in a wall, sized by its width, height and sill.
+pub const NICHE: &[Input] = &[
+    Input {
+        name: "width",
+        group: Group::Shape,
+        label: "Width",
+        kind: Kind::Length {
+            min: 0.1,
+            max: 10.0,
+        },
+    },
+    Input {
+        name: "height",
+        group: Group::Shape,
+        label: "Height",
+        kind: Kind::Length {
+            min: 0.1,
+            max: 10.0,
+        },
+    },
+    Input {
+        name: "sill_height",
+        group: Group::Shape,
+        label: "Sill",
+        kind: Kind::Length {
+            min: 0.0,
+            max: 10.0,
+        },
+    },
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,34 +492,3 @@ mod tests {
         assert_eq!(before, names.len());
     }
 }
-
-/// The opening niche's inputs: a plain hole in a wall, sized by its width, height and sill.
-pub const NICHE: &[Input] = &[
-    Input {
-        name: "width",
-        group: Group::Shape,
-        label: "Width",
-        kind: Kind::Length {
-            min: 0.1,
-            max: 10.0,
-        },
-    },
-    Input {
-        name: "height",
-        group: Group::Shape,
-        label: "Height",
-        kind: Kind::Length {
-            min: 0.1,
-            max: 10.0,
-        },
-    },
-    Input {
-        name: "sill_height",
-        group: Group::Shape,
-        label: "Sill",
-        kind: Kind::Length {
-            min: 0.0,
-            max: 10.0,
-        },
-    },
-];
