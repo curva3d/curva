@@ -579,6 +579,7 @@ impl Document {
             object.linetype = source.linetype;
             object.print_width = source.print_width;
             object.user_text.clone_from(&source.user_text);
+            object.section.clone_from(&source.section);
             if let Shape::Opo(opo) = &mut object.shape
                 && let Some(host) = opo.host.as_mut()
                 && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)

@@ -204,4 +204,21 @@ mod tests {
             Some(SectionHatch::new("Grid"))
         );
     }
+
+    #[test]
+    fn a_copy_keeps_the_objects_own_style_and_clearing_it_takes_the_layers() {
+        let mut doc = Document::default();
+        let (object, _frame) = model(&mut doc);
+        let own = SectionStyle {
+            fill: SectionFill::Solid([1.0, 0.0, 0.0]),
+            hatch: Some(SectionHatch::new("Hatch1")),
+        };
+        doc.set_section_style(&[object], Some(own.clone()));
+        let copies = doc.copy(&[object], [5.0, 0.0, 0.0]);
+        let copied = doc.state().object(copies[0]).and_then(|o| o.section.clone());
+        assert_eq!(copied, Some(own), "the copy keeps the style");
+        doc.set_section_style(&[object], None);
+        assert!(doc.state().object(object).is_some_and(|o| o.section.is_none()));
+        assert!(doc.state().object(copies[0]).is_some_and(|o| o.section.is_some()), "the copy keeps its own");
+    }
 }
