@@ -207,6 +207,12 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// The name of the command running, if any.
+    #[must_use]
+    pub fn running(&self) -> Option<&'static str> {
+        self.active.as_ref().map(|active| active.def.name)
+    }
+
     /// Whether the running command is asking whether to overwrite a file another window or program
     /// changed. A script or agent cannot answer that, so it is refused rather than asked.
     #[must_use]
