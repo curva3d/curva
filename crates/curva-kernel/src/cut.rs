@@ -442,6 +442,10 @@ impl Curve {
 
     /// Whether the curve ends where it starts, as a circle or closed polyline does.
     pub fn is_closed(&self) -> Result<bool, KernelError> {
+        // An interpolated curve has many sample points, and its ends are all this needs.
+        if let Some((first, last)) = self.end_points()? {
+            return Ok(gap(first, last) <= JOIN_TOLERANCE);
+        }
         let path = self.sample()?;
         Ok(match (path.first(), path.last()) {
             (Some(first), Some(last)) => path.len() > 2 && gap(*first, *last) <= JOIN_TOLERANCE,

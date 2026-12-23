@@ -83,6 +83,22 @@ impl Curve {
         })
     }
 
+    /// The first and last points of an interpolated curve, without sampling it all. Other curves
+    /// are sampled, as [`Self::sample`] does.
+    pub(crate) fn end_points(&self) -> Result<Option<(Point, Point)>, KernelError> {
+        let Self::Interpolated { points, closed } = self else {
+            return Ok(None);
+        };
+        let kernel = Kernel::default();
+        let curve = spline(points, *closed)?;
+        let interval = curve.natural_interval();
+        let at = |t: f64| -> Result<Point, KernelError> {
+            let p = curve.evaluate_point(&kernel, t).map_err(engine_error)?;
+            Ok([p.x, p.y, p.z])
+        };
+        Ok(Some((at(interval.min())?, at(interval.max())?)))
+    }
+
     /// Points along the curve for drawing. Corners of lines and polylines are kept exactly.
     pub fn sample(&self) -> Result<Vec<Point>, KernelError> {
         Ok(match self {
