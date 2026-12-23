@@ -56,6 +56,17 @@ impl Document {
             return false;
         }
         self.state.levels.set_linked(id, linked);
+        let sub_levels: Vec<u64> = self
+            .state
+            .levels
+            .list
+            .iter()
+            .filter(|l| l.parent == Some(id))
+            .map(|l| l.id)
+            .collect();
+        for sub in sub_levels {
+            self.state.levels.set_linked(sub, linked);
+        }
         true
     }
 

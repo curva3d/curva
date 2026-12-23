@@ -7,6 +7,32 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 "Not in description" means `docs/behaviour` leaves it out. "Tried" means tried in VisualARQ 3.2 on 15 December 2026, by script
 in a new file. "Needs the mouse" means it could not be tried by script.
 
+## Curva status (checked 23 December 2026)
+
+Checked against our own code: `origin/main` for what is in main, `check/levels-main` for the levels work awaiting the lane, and
+`check/levels-sublevel-switch` for the change on this branch. The test names cited in the rows below (`levels.rs ...`,
+`follow.rs ...`, `level_view.rs ...`) are not in our code, so those "done" marks name Curva Lite's tests and are not proof for Curva.
+
+| Feature | Curva (main) | Curva (levels-main) | This branch |
+|---|---|---|---|
+| Levels panel, dockable | done (`panels/levels.rs`) | same | same |
+| Set the current level, remove a level | done | same | same |
+| Elevation moves the objects on that level | done | same | same |
+| New building, with one level | missing | done (`add_building`) | same |
+| New level, three metres above the highest | missing | done (`add_level`) | same |
+| Several levels at once | missing | done (`levels/several.rs`), not run | same |
+| New sub-level | missing | done (`add_sub_level`) | same |
+| Duplicate a level or building | missing | done (`duplicate_level`, `duplicate_building`) | same |
+| Bottom offset | missing | field only, no control | same |
+| Level states: save, restore, delete | missing | done (`levels/states.rs`) | same |
+| Objects follow the level: switches per level and per object | missing | done (`levels/switches.rs`) | same |
+| A click on a level's switch also sets its sub-levels | missing | missing | done (`switch_tests.rs a_click_on_a_levels_switch_sets_its_sub_levels_too`), written, not run |
+| Right-click menu of the list | missing | missing | missing |
+| Ceiling plan, plan drawing, one switch for all views, level marks in the plan | missing | missing | missing |
+
+Missing on the levels list, not started: the right-click menu of the list; the ceiling plan and its drawing; the plan drawing of a level
+from the panel; the faint plan of a level on the construction plane of a view.
+
 ## Commands and buttons
 
 - `Levels` opens a panel that can be docked — **done** (`Levels`; `LevelTests.LevelsLookRight`)

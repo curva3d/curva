@@ -49,3 +49,20 @@ fn an_object_follows_its_level_only_while_both_switches_are_on() {
     assert!(doc.undo());
     assert!(!doc.state().levels.linked(level));
 }
+
+#[test]
+fn a_click_on_a_levels_switch_sets_its_sub_levels_too() {
+    let mut doc = Document::default();
+    let level = doc.add_level("First", 3000.0).expect("level");
+    let sub = doc
+        .add_sub_level(level, "Mezzanine", 1200.0)
+        .expect("sub-level");
+    let before = doc.state().clone();
+    assert!(doc.set_level_linked(level, false));
+    doc.record_change(before);
+    assert!(!doc.state().levels.linked(sub));
+    let before = doc.state().clone();
+    assert!(doc.set_level_linked(level, true));
+    doc.record_change(before);
+    assert!(doc.state().levels.linked(sub));
+}
