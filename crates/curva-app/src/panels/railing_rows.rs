@@ -168,41 +168,6 @@ impl crate::Curva {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn railing(doc: &mut Document) -> u64 {
-        let railing = OpoObject::new(RAILING_TYPE).with_input(
-            curva_document::opo::PATH,
-            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0]],
-        );
-        doc.add_opo(railing)
-    }
-
-    #[test]
-    fn a_railing_shows_its_type_sizes_until_it_keeps_its_own() {
-        let mut doc = Document::default();
-        let id = railing(&mut doc);
-        let size = railing_size(doc.opo_object(id).expect("a railing")).expect("sized");
-        assert!((size.height_mm - DEFAULT_HEIGHT_MM).abs() < 1e-6);
-        assert!((size.post_mm - DEFAULT_POST_MM).abs() < 1e-6);
-    }
-
-    #[test]
-    fn a_height_is_stored_in_metres_and_a_bad_size_changes_nothing() {
-        let mut doc = Document::default();
-        let id = railing(&mut doc);
-        assert!(set_railing_size(&mut doc, id, "height", 1100.0));
-        assert_eq!(
-            doc.opo_object(id).expect("a railing").values["height"].as_f64(),
-            Some(1.1)
-        );
-        assert!(!set_railing_size(&mut doc, id, "post_size", 0.0));
-        assert!(!set_railing_size(&mut doc, 999_999, "height", 900.0));
-    }
-}
-
 /// Sets a railing's glass fixing: clamped between posts, or in a base channel with no posts. False
 /// when it is not a railing.
 pub(crate) fn set_glass_fixing(doc: &mut Document, id: u64, base_channel: bool) -> bool {
@@ -447,5 +412,40 @@ mod baluster_tests {
             "from_gap"
         );
         assert!(!set_baluster_mode(&mut doc, id + 9, true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn railing(doc: &mut Document) -> u64 {
+        let railing = OpoObject::new(RAILING_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0]],
+        );
+        doc.add_opo(railing)
+    }
+
+    #[test]
+    fn a_railing_shows_its_type_sizes_until_it_keeps_its_own() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        let size = railing_size(doc.opo_object(id).expect("a railing")).expect("sized");
+        assert!((size.height_mm - DEFAULT_HEIGHT_MM).abs() < 1e-6);
+        assert!((size.post_mm - DEFAULT_POST_MM).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_height_is_stored_in_metres_and_a_bad_size_changes_nothing() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        assert!(set_railing_size(&mut doc, id, "height", 1100.0));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["height"].as_f64(),
+            Some(1.1)
+        );
+        assert!(!set_railing_size(&mut doc, id, "post_size", 0.0));
+        assert!(!set_railing_size(&mut doc, 999_999, "height", 900.0));
     }
 }
