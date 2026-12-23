@@ -141,9 +141,6 @@ impl crate::Curva {
             ] {
                 ui.label(label);
                 ui.label(text);
-                if let Some(note) = comfort_note(size.riser_mm, size.going_mm) {
-                    ui.weak(note);
-                }
                 ui.end_row();
             }
         });
