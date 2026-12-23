@@ -151,29 +151,23 @@ pub fn text_outlines(
     x: Point,
     y: Point,
 ) -> Result<Vec<Vec<Curve>>, KernelError> {
+    use skrifa::MetadataProvider;
     use skrifa::instance::{LocationRef, Size};
     use skrifa::outline::DrawSettings;
-    use skrifa::{FontRef, MetadataProvider};
-    let face =
-        FontRef::new(font).map_err(|e| KernelError(format!("the font could not be read: {e}")))?;
+    let face = read_face(font)?;
     // Everything in font units: the outlines are scaled to the height asked by `scale`.
-    let metrics = face.metrics(Size::unscaled(), LocationRef::default());
-    let per_em = f64::from(metrics.units_per_em);
-    let capital = metrics.cap_height.map_or(per_em * 0.7, f64::from);
+    let (per_em, capital) = em_and_capital(&face);
     let outlines = face.outline_glyphs();
-    let widths = face.glyph_metrics(Size::unscaled(), LocationRef::default());
-    let charmap = face.charmap();
     let scale = height / capital.max(1.0);
-    let mut advance = 0.0;
+    let (placed, _) = placements(&face, per_em, text);
     let mut glyphs = Vec::new();
-    for ch in text.chars() {
-        let Some(glyph) = charmap.map(ch) else {
-            advance += per_em * 0.5;
+    for (glyph, shift) in placed {
+        let Some(glyph) = glyph else {
             continue;
         };
         let mut tracer = Tracer {
             scale,
-            shift: advance,
+            shift,
             origin,
             x,
             y,
@@ -189,9 +183,64 @@ pub fn text_outlines(
         if !tracer.contours.is_empty() {
             glyphs.push(tracer.contours);
         }
-        advance += f64::from(widths.advance_width(glyph).unwrap_or(0.0));
     }
     Ok(glyphs)
+}
+
+/// The width of `text` set in `font` with capital height about `height`, in the same units as
+/// [`text_outlines`] places its glyphs by: the advance of the whole text, scaled as its outlines are.
+/// Both read the advances through the same placement, so a width and the glyphs drawn for it agree.
+///
+/// # Errors
+///
+/// When the font cannot be read.
+pub fn text_width(text: &str, font: &[u8], height: f64) -> Result<f64, KernelError> {
+    let face = read_face(font)?;
+    let (per_em, capital) = em_and_capital(&face);
+    let (_, advance) = placements(&face, per_em, text);
+    Ok(advance * height / capital.max(1.0))
+}
+
+/// The font as a face, or the reason it could not be read.
+fn read_face(font: &[u8]) -> Result<skrifa::FontRef<'_>, KernelError> {
+    skrifa::FontRef::new(font).map_err(|e| KernelError(format!("the font could not be read: {e}")))
+}
+
+/// The em size and the capital height, in font units.
+fn em_and_capital(face: &skrifa::FontRef<'_>) -> (f64, f64) {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+    let per_em = f64::from(metrics.units_per_em);
+    (per_em, metrics.cap_height.map_or(per_em * 0.7, f64::from))
+}
+
+/// Each character of `text` with the glyph that draws it (none when the font has none) and where
+/// that glyph starts, in font units; and the advance of the whole text.
+fn placements(
+    face: &skrifa::FontRef<'_>,
+    per_em: f64,
+    text: &str,
+) -> (Vec<(Option<skrifa::GlyphId>, f64)>, f64) {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    let widths = face.glyph_metrics(Size::unscaled(), LocationRef::default());
+    let charmap = face.charmap();
+    let mut advance = 0.0;
+    let mut placed = Vec::new();
+    for ch in text.chars() {
+        match charmap.map(ch) {
+            Some(glyph) => {
+                placed.push((Some(glyph), advance));
+                advance += f64::from(widths.advance_width(glyph).unwrap_or(0.0));
+            }
+            None => {
+                placed.push((None, advance));
+                advance += per_em * 0.5;
+            }
+        }
+    }
+    (placed, advance)
 }
 
 #[cfg(test)]
@@ -223,5 +272,17 @@ mod tests {
             .fold(f64::NEG_INFINITY, f64::max);
         assert!((top - 10.0).abs() < 0.5, "{top}");
         assert!(glyphs.iter().flatten().all(|c| c.is_closed().unwrap()));
+    }
+
+    #[test]
+    fn a_text_width_is_the_advance_of_its_letters_and_grows_with_the_height() {
+        use super::text_width;
+        let font = font_bytes(None);
+        assert_eq!(text_width("", &font, 10.0).unwrap(), 0.0);
+        let one = text_width("A", &font, 10.0).unwrap();
+        let two = text_width("AA", &font, 10.0).unwrap();
+        assert!(one > 0.0 && (two - 2.0 * one).abs() < 1e-9, "{one} {two}");
+        let double = text_width("A", &font, 20.0).unwrap();
+        assert!((double - 2.0 * one).abs() < 1e-9, "{double} {one}");
     }
 }
