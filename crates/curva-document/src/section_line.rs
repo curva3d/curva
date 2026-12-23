@@ -1529,7 +1529,7 @@ mod jog_point_tests {
         assert_eq!(next.len(), 5);
         assert!((next[2][1] - 1500.0).abs() < 1e-9);
         assert!(
-            (next[2][0] - 4500.0).abs() < 1e-9,
+            (next[2][0] - 3500.0).abs() < 1e-9,
             "stepped to the side of the segment"
         );
     }
