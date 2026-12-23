@@ -174,7 +174,13 @@ pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
                 }
             }
         }
-        OpoBody::Revolution { .. } => {}
+        OpoBody::Revolution { outer, holes, .. } => {
+            for l in std::iter::once(outer).chain(holes) {
+                for c in &l.0 {
+                    out.extend(&c.points);
+                }
+            }
+        }
         OpoBody::Loft { sections } => {
             for section in sections {
                 out.extend(section.iter().copied());
@@ -202,10 +208,12 @@ fn uncut_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
     match b {
         OpoBody::Difference { from, .. } => uncut_points(from, out),
         OpoBody::Union { of } => of.iter().for_each(|p| uncut_points(p, out)),
-        OpoBody::Extrusion { .. } | OpoBody::Loft { .. } | OpoBody::Face { .. } => {
+        OpoBody::Extrusion { .. }
+        | OpoBody::Revolution { .. }
+        | OpoBody::Loft { .. }
+        | OpoBody::Face { .. } => {
             body_points(b, out);
         }
-        OpoBody::Revolution { .. } => {}
         _ => {}
     }
 }
@@ -594,7 +602,21 @@ fn in_frame(
             holes: holes.iter().map(|h| h.mapped(point)).collect(),
             direction: vector(*direction),
         },
-        OpoBody::Revolution { .. } => b.clone(),
+        OpoBody::Revolution {
+            outer,
+            holes,
+            center,
+            axis,
+            angle,
+            rise,
+        } => OpoBody::Revolution {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+            center: point(*center),
+            axis: vector(*axis),
+            angle: *angle,
+            rise: *rise,
+        },
         OpoBody::Union { of } => OpoBody::Union {
             of: of.iter().map(|p| in_frame(p, point, vector)).collect(),
         },
