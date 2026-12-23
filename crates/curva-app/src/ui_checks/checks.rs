@@ -26,6 +26,7 @@ mod printing;
 mod slabs;
 mod snapping;
 mod solids;
+mod top_row;
 mod typing;
 mod walls;
 mod windows;
@@ -43,6 +44,7 @@ use printing::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
+use top_row::*;
 use typing::*;
 use walls::*;
 use windows::*;
@@ -55,6 +57,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "typing" => typing(),
+        "top-row" => top_row(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
@@ -84,7 +87,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-hatch, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, print, plan-hatch, plan-print and gumball"
             ));
         }
     })
