@@ -28,6 +28,25 @@ const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const RIDGE: &str = "Ridge";
 
+/// A preview build slower than this shows the outline instead, until the corners change: the
+/// real roof is shown while each mouse move can afford it.
+const PREVIEW_LIMIT: std::time::Duration = std::time::Duration::from_millis(30);
+
+thread_local! {
+    /// The corner count of the last preview build, and whether that build was too slow.
+    static SLOW_PREVIEW: std::cell::Cell<Option<(usize, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the last preview build with this many corners was too slow to repeat.
+fn preview_too_slow(corners: usize) -> bool {
+    SLOW_PREVIEW.with(|s| matches!(s.get(), Some((n, true)) if n == corners))
+}
+
+/// Records how long a preview build with this many corners took.
+fn note_preview(corners: usize, took: std::time::Duration) {
+    SLOW_PREVIEW.with(|s| s.set(Some((corners, took > PREVIEW_LIMIT))));
+}
+
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
 const RIDGES: [&str; 3] = ["Auto", "Along", "Across"];
 
@@ -236,9 +255,17 @@ impl Recipe for Roof {
             if let Err(refusal) = roof_overhang::check(&built, &outline) {
                 return Err(Message::new(refusal.key()));
             }
+            let corners = outline.len() + holes.iter().map(Vec::len).sum::<usize>();
+            if cx.previewing && preview_too_slow(corners) {
+                // The outline stands in for the roof until the corners change.
+                add.extend(Curve::polyline(outline, true).ok().map(Shape::Curve));
+                continue;
+            }
+            let started = std::time::Instant::now();
             let solids = roofs::solids(&outline, &holes, &built, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
+                note_preview(corners, started.elapsed());
                 add.extend(solids.into_iter().map(Shape::Body));
                 continue;
             }
