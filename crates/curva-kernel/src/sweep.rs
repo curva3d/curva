@@ -74,6 +74,21 @@ impl Body {
         Self::made(&made)
     }
 
+    /// A closed loft through `curves`, as Rhino's Closed loft: the skin continues past the last
+    /// curve and round to the first one, so the two ends meet and the surface closes on itself.
+    /// Needs at least three curves. Ported from main (#1330): it keeps that behaviour, on the
+    /// `lofted` of this engine.
+    pub fn lofted_closed(curves: &[Curve]) -> Result<Self, KernelError> {
+        if curves.len() < 3 {
+            return Err(KernelError(
+                "a closed loft needs at least three curves".to_owned(),
+            ));
+        }
+        let mut round = curves.to_vec();
+        round.push(curves[0].clone());
+        Self::lofted(&round, false)
+    }
+
     /// A skin stretched through the curves in order, straight between each curve and the next
     /// (degree 1), as OPO's loft is. With `cap`, closed curves are closed at the first and last
     /// into a solid.
@@ -264,6 +279,30 @@ mod tests {
         let (low, high) = body.bounds().unwrap();
         assert!(close(low[2], 0.0) && close(high[2], 4.0));
         assert!(body.volume().unwrap() > 0.0);
+    }
+
+    #[test]
+    fn a_closed_loft_through_three_sections_closes_on_itself() {
+        let sections: Vec<Curve> = [(0.0, 2.0), (2.0, 1.0), (4.0, 2.0)]
+            .iter()
+            .map(|(z, r)| Curve::circle([0.0, 0.0, *z], *r).unwrap())
+            .collect();
+        let body = Body::lofted_closed(&sections).unwrap();
+        // One face closed round, with no open boundary: every edge shared twice.
+        assert!(body.is_solid(), "{:?}", body.counts());
+        assert_eq!(body.counts().unwrap()[0], 1);
+        let (low, high) = body.bounds().unwrap();
+        assert!(low[2] <= 1e-6 && high[2] > 4.0, "{low:?} {high:?}");
+        assert!(body.area().unwrap() > 0.0);
+    }
+
+    #[test]
+    fn a_closed_loft_needs_three_sections() {
+        let two: Vec<Curve> = [(0.0, 2.0), (2.0, 1.0)]
+            .iter()
+            .map(|(z, r)| Curve::circle([0.0, 0.0, *z], *r).unwrap())
+            .collect();
+        assert!(Body::lofted_closed(&two).is_err());
     }
 
     #[test]
