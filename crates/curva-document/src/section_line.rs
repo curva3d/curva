@@ -1334,3 +1334,110 @@ mod sheet_mark_tests {
         assert!(mark_texts(&doc, line).contains(&"A".to_owned()));
     }
 }
+
+impl Document {
+    /// Adds a jog to a section line: on its segment `segment`, at `fraction` along it, the line
+    /// steps `offset` across it, so the cut follows each piece. False when there is no such segment,
+    /// the fraction is outside it, or the offset is zero.
+    pub fn add_section_jog(
+        &mut self,
+        object: u64,
+        segment: usize,
+        fraction: f64,
+        offset: f64,
+    ) -> bool {
+        if !(0.0..=1.0).contains(&fraction) || offset.abs() < 1e-9 {
+            return false;
+        }
+        let Some(points) = self.section_points(object) else {
+            return false;
+        };
+        if segment + 1 >= points.len() {
+            return false;
+        }
+        let (a, b) = (points[segment], points[segment + 1]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = dx.hypot(dy);
+        if length < 1e-9 {
+            return false;
+        }
+        let on = [a[0] + dx * fraction, a[1] + dy * fraction, a[2]];
+        let across = [
+            on[0] - dy / length * offset,
+            on[1] + dx / length * offset,
+            a[2],
+        ];
+        let mut next = points[..=segment].to_vec();
+        next.push(on);
+        next.push(across);
+        next.extend_from_slice(&points[segment + 1..]);
+        self.set_section_points(object, next)
+    }
+
+    /// Removes a jog: the point `index` of a section line, which must be one of its inner points.
+    /// False when it is an end or not on the line.
+    pub fn remove_section_jog(&mut self, object: u64, index: usize) -> bool {
+        let Some(mut points) = self.section_points(object) else {
+            return false;
+        };
+        if index == 0 || index + 1 >= points.len() {
+            return false;
+        }
+        points.remove(index);
+        self.set_section_points(object, points)
+    }
+
+    fn set_section_points(&mut self, object: u64, points: Vec<Point>) -> bool {
+        let Ok(curve) = Curve::polyline(points, false) else {
+            return false;
+        };
+        self.replace_shape(object, crate::Shape::Curve(curve));
+        true
+    }
+}
+
+#[cfg(test)]
+mod jog_edit_tests {
+    use crate::Document;
+
+    fn straight(doc: &mut Document) -> u64 {
+        doc.add_section_line(vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]], 3000.0, "A")
+            .expect("a section line")
+    }
+
+    #[test]
+    fn a_jog_steps_the_line_across_its_segment() {
+        let mut doc = Document::default();
+        let id = straight(&mut doc);
+        assert!(doc.add_section_jog(id, 0, 0.5, 1000.0));
+        let points = doc.section_points(id).expect("the line's points");
+        assert_eq!(points.len(), 4);
+        assert!((points[1][0] - 2000.0).abs() < 1e-9);
+        assert!(
+            (points[2][1] - 1000.0).abs() < 1e-9,
+            "the step is across the segment"
+        );
+    }
+
+    #[test]
+    fn removing_a_jog_gives_back_the_straight_line() {
+        let mut doc = Document::default();
+        let id = straight(&mut doc);
+        assert!(doc.add_section_jog(id, 0, 0.5, 1000.0));
+        assert!(doc.remove_section_jog(id, 1));
+        assert_eq!(doc.section_points(id).expect("points").len(), 3);
+    }
+
+    #[test]
+    fn a_jog_is_refused_off_the_line_and_an_end_cannot_be_removed() {
+        let mut doc = Document::default();
+        let id = straight(&mut doc);
+        assert!(!doc.add_section_jog(id, 3, 0.5, 1000.0), "no such segment");
+        assert!(
+            !doc.add_section_jog(id, 0, 1.5, 1000.0),
+            "fraction outside the segment"
+        );
+        assert!(!doc.add_section_jog(id, 0, 0.5, 0.0), "no offset");
+        assert!(!doc.remove_section_jog(id, 0), "an end");
+    }
+}
