@@ -118,10 +118,11 @@ pub(super) fn cut_outlines_of(
     offset: usize,
     sheet_edges: &EdgeIndex,
     rule: JointRule,
-) -> Vec<Curve> {
-    let mut cut_outlines: Vec<Curve> = Vec::new();
+) -> Vec<PlanLine> {
+    let mut cut_outlines: Vec<PlanLine> = Vec::new();
     for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
         let key = rule.key(&region.hatch);
+        let category = region.category.as_str();
         for (outline, points) in region.loops.iter().zip(samples) {
             let searching = std::time::Instant::now();
             let runs = points
@@ -132,11 +133,11 @@ pub(super) fn cut_outlines_of(
                 searching.elapsed().as_secs_f64() * 1000.0,
             );
             match runs {
-                None => push_line(&mut cut_outlines, outline.clone()),
+                None => push_outline(&mut cut_outlines, outline.clone(), category),
                 Some(runs) => {
                     for run in runs {
                         if let Ok(curve) = Curve::polyline(run, false) {
-                            push_line(&mut cut_outlines, curve);
+                            push_outline(&mut cut_outlines, curve, category);
                         }
                     }
                 }
@@ -144,6 +145,18 @@ pub(super) fn cut_outlines_of(
         }
     }
     cut_outlines
+}
+
+/// Adds `curve` as a cut outline of a part of `category`, unless the same curve is there already, in
+/// which case the first part's category stays.
+fn push_outline(outlines: &mut Vec<PlanLine>, curve: Curve, category: &str) {
+    if !outlines.iter().any(|line| line.curve == curve) {
+        outlines.push(PlanLine {
+            curve,
+            role: PlanRole::Cut,
+            category: category.to_owned(),
+        });
+    }
 }
 
 /// Adds `curve` to `lines` unless it is there already.

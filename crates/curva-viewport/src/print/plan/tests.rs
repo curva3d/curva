@@ -846,7 +846,7 @@ fn two_walls_that_meet_share_no_outline_at_their_joint() {
         let outlines = &entry.as_ref().expect("each wall has a plan").cut_outlines;
         report.push(format!("wall {index}: {} outlines", outlines.len()));
         for outline in outlines {
-            let points = outline.sample().expect("a sampled outline");
+            let points = outline.curve.sample().expect("a sampled outline");
             if points
                 .windows(2)
                 .any(|w| on_joint(&w[0]) && on_joint(&w[1]))

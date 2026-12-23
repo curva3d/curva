@@ -454,7 +454,11 @@ fn plan_marks_of(
         .iter()
         .map(|line| &line.curve)
         .zip(&layer_looks)
-        .chain(plan.cut_outlines.iter().map(|curve| (curve, &cut_look)));
+        .chain(
+            plan.cut_outlines
+                .iter()
+                .map(|line| (&line.curve, &cut_look)),
+        );
     for (line, line_look) in curves {
         for piece in clipped_curve(line, &cuts, None) {
             // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
