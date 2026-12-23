@@ -358,3 +358,54 @@ pub(super) fn plan_marks(
     }
     unhatched
 }
+
+#[cfg(test)]
+mod beyond_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::style::{Beyond, ViewStyle};
+    use curva_kernel::Body;
+
+    fn beyond(shown: bool, depth: f32) -> Beyond {
+        let mut beyond = ViewStyle::built_in("Wireframe").unwrap().drawings.beyond;
+        beyond.shown = shown;
+        beyond.depth = depth;
+        beyond
+    }
+
+    /// The marks of a plan whose cut lies 1500 units above a box that tops out at 1000: the whole box is
+    /// below the cut, so its lines are the beyond lines, drawn with `beyond`.
+    fn marks_with(beyond: Beyond) -> usize {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1000.0; 3]).unwrap());
+        let state = doc.state();
+        let mut keeper = plan_keeper(state);
+        let project = |p: Point| Some([p[0], p[1]]);
+        let mut cut_style = CutStyle::of_view(&ViewStyle::built_in("Wireframe").unwrap());
+        cut_style.beyond = Some(beyond);
+        plan_page(
+            &mut keeper,
+            state,
+            1500.0,
+            &[],
+            &project,
+            None,
+            crate::page_hatch::MODEL_VIEW_DENOMINATOR,
+            PrintColour::Display,
+            Some(cut_style),
+        )
+        .len()
+    }
+
+    /// With the style's beyond off, the lines below the cut are left out.
+    #[test]
+    fn beyond_off_hides_the_lines_below_the_cut() {
+        assert!(marks_with(beyond(false, 10.0)) < marks_with(beyond(true, 10.0)));
+    }
+
+    /// A part lower than the beyond depth is left out: a shallow depth keeps fewer lines than a deep one.
+    #[test]
+    fn beyond_depth_leaves_out_parts_lower_than_it() {
+        assert!(marks_with(beyond(true, 0.01)) < marks_with(beyond(true, 1.0)));
+    }
+}
