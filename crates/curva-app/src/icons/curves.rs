@@ -273,7 +273,7 @@ pub(super) fn curves_4(pen: &Pen<'_>, key: &str) -> bool {
         "titleblock" => {
             pen.rect(2.0, 3.0, 18.0, 16.0);
             pen.rect(10.0, 13.0, 10.0, 6.0);
-            pen.line_in((10.0, 16.0), (20.0, 16.0), pen.accent());
+            pen.line_in((10.0, 16.0), (20.0, 16.0), pen.stroke());
         }
         // A bar of alternate filled and empty blocks over a ruler's ticks.
         "scalebar" => {
@@ -301,13 +301,13 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((3.0, 7.0), (19.0, 7.0));
             pen.line((8.0, 7.0), (8.0, 19.0));
             for y in [11.0, 15.0] {
-                pen.line_in((3.0, y), (19.0, y), pen.accent());
+                pen.line_in((3.0, y), (19.0, y), pen.stroke());
             }
         }
         // A revision triangle with a row of the table under it.
         "revision" => {
             pen.path(&[(11.0, 3.0), (18.0, 14.0), (4.0, 14.0)], true);
-            pen.line_in((3.0, 18.0), (19.0, 18.0), pen.accent());
+            pen.line_in((3.0, 18.0), (19.0, 18.0), pen.stroke());
         }
         // A printer with a sheet coming out.
         "print" => {
@@ -358,7 +358,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((11.0, 5.0), (11.0, 17.0));
             pen.line((5.0, 11.0), (17.0, 11.0));
             if let Some(painter) = pen.painter {
-                painter.circle_filled(pen.at((11.0, 11.0)), 2.4 * pen.scale(), theme::ACCENT);
+                painter.circle_filled(pen.at((11.0, 11.0)), 2.4 * pen.scale(), pen.ink);
             }
         }
         _ => return false,
@@ -368,7 +368,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "divide" => {
             pen.line((3.0, 15.0), (19.0, 7.0));
@@ -387,7 +387,7 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
         "insertknot" | "removeknot" => {
             pen.cubic((3.0, 15.0), (8.0, 5.0), (14.0, 5.0), (19.0, 15.0));
             let stroke = if key == "insertknot" {
-                pen.accent()
+                pen.stroke()
             } else {
                 red
             };
@@ -434,7 +434,7 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
                 ],
                 false,
             );
-            pen.quad_in((13.0, 14.0), (16.0, 6.0), (19.0, 11.0), pen.accent());
+            pen.quad_in((13.0, 14.0), (16.0, 6.0), (19.0, 11.0), pen.stroke());
         }
         _ => return false,
     }
@@ -448,16 +448,16 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
         "flip" => {
             pen.arrow((4.0, 8.0), (18.0, 8.0));
             pen.line((18.0, 15.0), (4.0, 15.0));
-            pen.arrow_head((4.0, 15.0), (18.0, 15.0), pen.accent());
+            pen.arrow_head((4.0, 15.0), (18.0, 15.0), pen.stroke());
         }
         "dir" => {
             pen.cubic((3.0, 17.0), (8.0, 3.0), (14.0, 19.0), (19.0, 5.0));
-            pen.arrow_head((19.0, 5.0), (17.0, 9.0), pen.accent());
-            pen.arrow_head((11.0, 11.0), (9.0, 13.0), pen.accent());
+            pen.arrow_head((19.0, 5.0), (17.0, 9.0), pen.stroke());
+            pen.arrow_head((11.0, 11.0), (9.0, 13.0), pen.stroke());
         }
         "closecrv" => {
             pen.arc((3.0, 3.0, 16.0, 16.0), 60.0, 290.0);
-            pen.line_in((15.0, 4.1), (18.3, 9.0), pen.accent());
+            pen.line_in((15.0, 4.1), (18.3, 9.0), pen.stroke());
         }
         "offset" => {
             pen.quad((4.0, 17.0), (11.0, 9.0), (18.0, 12.0));
@@ -475,24 +475,24 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
         "fillet" => {
             pen.line((4.0, 18.0), (4.0, 9.0));
             pen.line((9.0, 4.0), (18.0, 4.0));
-            pen.quad_in((4.0, 9.0), (4.0, 4.0), (9.0, 4.0), pen.accent());
+            pen.quad_in((4.0, 9.0), (4.0, 4.0), (9.0, 4.0), pen.stroke());
         }
         "filletcorners" => {
             pen.path(&[(3.0, 17.0), (3.0, 9.0)], false);
             pen.path(&[(8.0, 4.0), (13.0, 4.0)], false);
             pen.path(&[(18.0, 9.0), (18.0, 17.0)], false);
-            pen.quad_in((3.0, 9.0), (3.0, 4.0), (8.0, 4.0), pen.accent());
-            pen.quad_in((13.0, 4.0), (18.0, 4.0), (18.0, 9.0), pen.accent());
+            pen.quad_in((3.0, 9.0), (3.0, 4.0), (8.0, 4.0), pen.stroke());
+            pen.quad_in((13.0, 4.0), (18.0, 4.0), (18.0, 9.0), pen.stroke());
         }
         "chamfer" => {
             pen.line((4.0, 18.0), (4.0, 9.0));
             pen.line((9.0, 4.0), (18.0, 4.0));
-            pen.line_in((4.0, 9.0), (9.0, 4.0), pen.accent());
+            pen.line_in((4.0, 9.0), (9.0, 4.0), pen.stroke());
         }
         "tweencurves" => {
             pen.quad((3.0, 5.0), (11.0, 1.0), (19.0, 5.0));
             pen.quad((3.0, 18.0), (11.0, 14.0), (19.0, 18.0));
-            pen.quad_in((3.0, 11.5), (11.0, 7.5), (19.0, 11.5), pen.accent());
+            pen.quad_in((3.0, 11.5), (11.0, 7.5), (19.0, 11.5), pen.stroke());
         }
         "projecttocplane" => {
             pen.cubic((4.0, 6.0), (8.0, 2.0), (14.0, 9.0), (18.0, 4.0));
@@ -502,7 +502,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
             );
             for x in [6.0, 12.0] {
                 pen.dashed(&[(x, 6.0), (x, 15.5)], 0.9);
-                pen.arrow_head((x, 15.5), (x, 10.0), pen.accent());
+                pen.arrow_head((x, 15.5), (x, 10.0), pen.stroke());
             }
         }
         "join" => {
@@ -518,7 +518,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "explode" => {
             for (dx, dy) in SPOKES {
@@ -540,7 +540,7 @@ pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in(
                 (11.0, 4.0),
                 (11.0, 19.0),
-                Stroke::new(1.5 * pen.scale(), theme::ACCENT),
+                Stroke::new(1.5 * pen.scale(), pen.ink),
             );
         }
         "polygon" => {
@@ -604,8 +604,8 @@ pub(super) fn curves_9(pen: &Pen<'_>, key: &str) -> bool {
         }
         "dupedge" => {
             pen.cube(4.0, 6.0, 9.0);
-            pen.line_in((15.5, 4.0), (15.5, 13.0), pen.accent());
-            pen.line_in((19.0, 2.0), (19.0, 11.0), pen.accent());
+            pen.line_in((15.5, 4.0), (15.5, 13.0), pen.stroke());
+            pen.line_in((19.0, 2.0), (19.0, 11.0), pen.stroke());
         }
         "parabola" => {
             pen.quad((3.0, 3.0), (11.0, 30.0), (19.0, 3.0));
@@ -614,8 +614,8 @@ pub(super) fn curves_9(pen: &Pen<'_>, key: &str) -> bool {
         }
         "changedegree" => {
             pen.cubic((3.0, 17.0), (7.0, 3.0), (15.0, 3.0), (19.0, 17.0));
-            pen.line_in((14.0, 15.0), (18.0, 15.0), pen.accent());
-            pen.line_in((14.0, 18.5), (18.0, 18.5), pen.accent());
+            pen.line_in((14.0, 15.0), (18.0, 15.0), pen.stroke());
+            pen.line_in((14.0, 18.5), (18.0, 18.5), pen.stroke());
         }
         "handlecurve" => {
             pen.cubic((3.0, 17.0), (6.0, 5.0), (14.0, 5.0), (19.0, 15.0));
@@ -637,8 +637,8 @@ pub(super) fn curves_9(pen: &Pen<'_>, key: &str) -> bool {
                 ],
                 false,
             );
-            pen.line_in((15.0, 15.0), (19.0, 11.0), pen.accent());
-            pen.line_in((19.0, 11.0), (20.0, 12.0), pen.accent());
+            pen.line_in((15.0, 15.0), (19.0, 11.0), pen.stroke());
+            pen.line_in((19.0, 11.0), (20.0, 12.0), pen.stroke());
         }
         "conic" => {
             pen.dashed_in(&[(3.0, 18.0), (11.0, 3.0), (19.0, 18.0)], thin(1.2));
@@ -668,7 +668,7 @@ pub(super) fn curves_10(pen: &Pen<'_>, key: &str) -> bool {
                 (12.0, 16.0),
                 (10.0, 6.0),
                 (14.0, 6.0),
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "offsetmultiple" => {
@@ -680,12 +680,12 @@ pub(super) fn curves_10(pen: &Pen<'_>, key: &str) -> bool {
         "dupborder" => {
             let outline = [(5.0, 5.0), (17.0, 4.0), (18.0, 17.0), (4.0, 18.0)];
             pen.filled(&outline, fill);
-            pen.path_in(&outline, true, pen.accent());
+            pen.path_in(&outline, true, pen.stroke());
         }
         "extend" => {
             pen.line((3.0, 15.0), (11.0, 11.0));
             pen.dashed_in(&[(11.0, 11.0), (17.0, 8.0)], thin(1.4));
-            pen.line_in((18.0, 3.0), (18.0, 19.0), pen.accent());
+            pen.line_in((18.0, 3.0), (18.0, 19.0), pen.stroke());
         }
         "fair" => {
             pen.path_in(
@@ -700,19 +700,19 @@ pub(super) fn curves_10(pen: &Pen<'_>, key: &str) -> bool {
                 false,
                 thin(1.0),
             );
-            pen.quad_in((3.0, 13.0), (11.0, 7.0), (19.0, 10.0), pen.accent());
+            pen.quad_in((3.0, 13.0), (11.0, 7.0), (19.0, 10.0), pen.stroke());
         }
         "curveboolean" => {
             pen.rect(3.0, 3.0, 10.0, 10.0);
             pen.rect(9.0, 9.0, 10.0, 10.0);
             pen.filled(
                 &[(9.0, 9.0), (13.0, 9.0), (13.0, 13.0), (9.0, 13.0)],
-                pen.accent().color,
+                pen.stroke().color,
             );
         }
         "match" => {
             pen.cubic((2.0, 17.0), (6.0, 6.0), (10.0, 12.0), (12.0, 9.0));
-            pen.line_in((12.0, 9.0), (20.0, 9.0), pen.accent());
+            pen.line_in((12.0, 9.0), (20.0, 9.0), pen.stroke());
             pen.dot(12.0, 9.0);
         }
         "simplifycrv" => {
@@ -734,12 +734,12 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
             for x in [3.0, 8.0, 14.0, 19.0] {
                 pen.line_in((x, 11.0), (x, 17.0), thin(1.2));
             }
-            pen.line_in((3.0, 6.0), (19.0, 6.0), pen.accent());
+            pen.line_in((3.0, 6.0), (19.0, 6.0), pen.stroke());
         }
         "makeuniform" => {
             pen.quad((3.0, 15.0), (11.0, 3.0), (19.0, 15.0));
             for x in [3.0, 7.0, 11.0, 15.0, 19.0] {
-                pen.line_in((x, 18.0), (x, 20.0), pen.accent());
+                pen.line_in((x, 18.0), (x, 20.0), pen.stroke());
             }
         }
         "weight" => {
@@ -747,23 +747,23 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
             pen.quad((3.0, 18.0), (11.0, 3.0), (19.0, 18.0));
             pen.filled(
                 &[(9.0, 1.5), (13.0, 1.5), (14.0, 6.0), (8.0, 6.0)],
-                pen.accent().color,
+                pen.stroke().color,
             );
         }
         "section" | "contour" => {
             pen.cube(4.0, 6.0, 10.0);
             if key == "section" {
-                pen.line_in((11.0, 2.0), (11.0, 20.0), pen.accent());
+                pen.line_in((11.0, 2.0), (11.0, 20.0), pen.stroke());
             } else {
                 for y in [8.0, 12.0, 16.0] {
-                    pen.line_in((2.0, y), (20.0, y), pen.accent());
+                    pen.line_in((2.0, y), (20.0, y), pen.stroke());
                 }
             }
         }
         "intersect" | "intersecttwosets" => {
             pen.ellipse((2.0, 5.0, 12.0, 12.0));
             pen.ellipse((8.0, 5.0, 12.0, 12.0));
-            pen.line_in((11.0, 6.0), (11.0, 16.0), pen.accent());
+            pen.line_in((11.0, 6.0), (11.0, 16.0), pen.stroke());
         }
         "pull" | "project" => {
             pen.line((4.0, 4.0), (18.0, 4.0));
@@ -775,7 +775,7 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
                 &[(2.0, 15.0), (16.0, 15.0), (20.0, 20.0), (6.0, 20.0)],
                 true,
             );
-            pen.quad_in((5.0, 17.5), (11.0, 14.0), (17.0, 18.5), pen.accent());
+            pen.quad_in((5.0, 17.5), (11.0, 14.0), (17.0, 18.5), pen.stroke());
             if key == "offsetcrvonsrf" {
                 pen.quad_in((6.0, 19.0), (12.0, 15.5), (18.0, 19.5), thin(1.0));
             }
@@ -783,7 +783,7 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
         }
         "silhouette" => {
             pen.ellipse((4.0, 4.0, 14.0, 14.0));
-            pen.arc_in((4.0, 4.0, 14.0, 14.0), 0.0, 360.0, pen.accent());
+            pen.arc_in((4.0, 4.0, 14.0, 14.0), 0.0, 360.0, pen.stroke());
             pen.ellipse((8.0, 8.0, 6.0, 3.0));
         }
         "dupfaceborder" => {
@@ -791,7 +791,7 @@ pub(super) fn curves_11(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(4.0, 6.0), (10.0, 2.0), (21.0, 2.0), (15.0, 6.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         _ => return false,

@@ -10,12 +10,15 @@ use eframe::egui::{self, Color32, Pos2, Stroke};
 const BOX: f32 = 20.0;
 /// The stroke's width, in the box's units: twice a command icon's.
 const STROKE: f32 = 2.6;
+/// The stroke's width of an icon in the top row, finer, as the row holds words too.
+const BAR_STROKE: f32 = 1.9;
 
 /// Draws in a 20-unit box scaled into a rectangle.
-struct Ink<'a> {
+pub(crate) struct Ink<'a> {
     painter: &'a egui::Painter,
     rect: egui::Rect,
     colour: Color32,
+    stroke: f32,
 }
 
 impl Ink<'_> {
@@ -29,7 +32,7 @@ impl Ink<'_> {
     }
 
     fn stroke(&self) -> Stroke {
-        Stroke::new(STROKE * self.scale(), self.colour)
+        Stroke::new(self.stroke * self.scale(), self.colour)
     }
 
     fn fill(&self, points: &[(f32, f32)]) {
@@ -82,154 +85,198 @@ impl Ink<'_> {
     }
 }
 
-/// Draws `piece`'s icon in `rect`, in `colour`.
+/// Draws a panel's icon.
+pub(crate) type PanelIcon = fn(&Ink<'_>);
+
+/// Draws `piece`'s icon, the one the list of panels names, in `rect`, in `colour`.
 pub(crate) fn panel_icon(painter: &egui::Painter, rect: egui::Rect, piece: Piece, colour: Color32) {
-    let ink = Ink {
+    (piece.entry().icon)(&Ink {
         painter,
         rect,
         colour,
-    };
-    match piece {
-        Piece::Settings
-        | Piece::Blocks
-        | Piece::Layouts
-        | Piece::AnnotationStyles
-        | Piece::Print
-        | Piece::Notes
-        | Piece::Levels
-        | Piece::Styles => document_icon(&ink, piece),
-        _ => workspace_icon(&ink, piece),
+        stroke: STROKE,
+    });
+}
+
+/// Draws an icon of the top row in `rect`, in `colour`.
+pub(crate) fn bar_icon(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    icon: PanelIcon,
+    colour: Color32,
+) {
+    icon(&Ink {
+        painter,
+        rect,
+        colour,
+        stroke: BAR_STROKE,
+    });
+}
+
+/// Four blocks: the buttons of the operations.
+pub(crate) fn command_tabs(ink: &Ink<'_>) {
+    ink.block((2.0, 2.0), (9.0, 9.0));
+    ink.block((11.0, 2.0), (18.0, 9.0));
+    ink.block((2.0, 11.0), (9.0, 18.0));
+    ink.block((11.0, 11.0), (18.0, 18.0));
+}
+
+/// Two sheets stacked, the top one solid.
+pub(crate) fn layers(ink: &Ink<'_>) {
+    ink.outline(&[(10.0, 9.0), (19.0, 13.5), (10.0, 18.0), (1.0, 13.5)]);
+    ink.fill(&[(10.0, 2.0), (19.0, 6.5), (10.0, 11.0), (1.0, 6.5)]);
+}
+
+/// Three sliders.
+pub(crate) fn properties(ink: &Ink<'_>) {
+    for (y, knob) in [(4.0, 13.0), (10.0, 6.0), (16.0, 11.0)] {
+        ink.line((2.0, y), (18.0, y));
+        ink.dot((knob, y), 2.8);
     }
 }
 
-/// The icons of the panels always there: operations, layers, properties, the command line, the
-/// assistant, display and status.
-fn workspace_icon(ink: &Ink<'_>, piece: Piece) {
-    match piece {
-        // Four blocks: the buttons of the operations.
-        Piece::CommandTabs => {
-            ink.block((2.0, 2.0), (9.0, 9.0));
-            ink.block((11.0, 2.0), (18.0, 9.0));
-            ink.block((2.0, 11.0), (9.0, 18.0));
-            ink.block((11.0, 11.0), (18.0, 18.0));
-        }
-        // Two sheets stacked, the top one solid.
-        Piece::Layers => {
-            ink.outline(&[(10.0, 9.0), (19.0, 13.5), (10.0, 18.0), (1.0, 13.5)]);
-            ink.fill(&[(10.0, 2.0), (19.0, 6.5), (10.0, 11.0), (1.0, 6.5)]);
-        }
-        // Three sliders.
-        Piece::Properties => {
-            for (y, knob) in [(4.0, 13.0), (10.0, 6.0), (16.0, 11.0)] {
-                ink.line((2.0, y), (18.0, y));
-                ink.dot((knob, y), 2.8);
-            }
-        }
-        // A prompt: a chevron and a line.
-        Piece::Command => {
-            ink.painter.add(egui::Shape::line(
-                vec![ink.at((3.0, 5.0)), ink.at((9.0, 10.0)), ink.at((3.0, 15.0))],
-                ink.stroke(),
-            ));
-            ink.block((11.0, 14.0), (18.0, 17.0));
-        }
-        // A four-pointed spark.
-        Piece::Agent => ink.fill(&[
-            (10.0, 1.0),
-            (12.5, 7.5),
-            (19.0, 10.0),
-            (12.5, 12.5),
-            (10.0, 19.0),
-            (7.5, 12.5),
-            (1.0, 10.0),
-            (7.5, 7.5),
-        ]),
-        // A screen on its stand.
-        Piece::Display => {
-            ink.frame((2.0, 3.0), (18.0, 13.0));
-            ink.block((8.0, 15.0), (12.0, 16.5));
-            ink.block((5.0, 16.5), (15.0, 18.0));
-        }
-        // A target: where the pointer is.
-        Piece::Status => {
-            ink.ring((10.0, 10.0), 6.0);
-            ink.dot((10.0, 10.0), 2.4);
-            ink.line((10.0, 0.5), (10.0, 4.0));
-            ink.line((10.0, 16.0), (10.0, 19.5));
-            ink.line((0.5, 10.0), (4.0, 10.0));
-            ink.line((16.0, 10.0), (19.5, 10.0));
-        }
-        _ => {}
+/// A prompt: a chevron and a line.
+pub(crate) fn command(ink: &Ink<'_>) {
+    ink.painter.add(egui::Shape::line(
+        vec![ink.at((3.0, 5.0)), ink.at((9.0, 10.0)), ink.at((3.0, 15.0))],
+        ink.stroke(),
+    ));
+    ink.block((11.0, 14.0), (18.0, 17.0));
+}
+
+/// A four-pointed spark.
+pub(crate) fn agent(ink: &Ink<'_>) {
+    ink.fill(&[
+        (10.0, 1.0),
+        (12.5, 7.5),
+        (19.0, 10.0),
+        (12.5, 12.5),
+        (10.0, 19.0),
+        (7.5, 12.5),
+        (1.0, 10.0),
+        (7.5, 7.5),
+    ]);
+}
+
+/// A screen on its stand.
+pub(crate) fn display(ink: &Ink<'_>) {
+    ink.frame((2.0, 3.0), (18.0, 13.0));
+    ink.block((8.0, 15.0), (12.0, 16.5));
+    ink.block((5.0, 16.5), (15.0, 18.0));
+}
+
+/// A target: where the pointer is.
+pub(crate) fn status(ink: &Ink<'_>) {
+    ink.ring((10.0, 10.0), 6.0);
+    ink.dot((10.0, 10.0), 2.4);
+    ink.line((10.0, 0.5), (10.0, 4.0));
+    ink.line((10.0, 16.0), (10.0, 19.5));
+    ink.line((0.5, 10.0), (4.0, 10.0));
+    ink.line((16.0, 10.0), (19.5, 10.0));
+}
+
+/// A cog: a ring with teeth.
+pub(crate) fn settings(ink: &Ink<'_>) {
+    ink.ring((10.0, 10.0), 5.5);
+    for k in 0..8 {
+        let angle = k as f32 * std::f32::consts::TAU / 8.0;
+        let (s, c) = angle.sin_cos();
+        ink.line(
+            (10.0 + 6.0 * c, 10.0 + 6.0 * s),
+            (10.0 + 9.0 * c, 10.0 + 9.0 * s),
+        );
     }
 }
 
-/// The icons of the panels a command opens: settings, blocks, layouts, annotation styles, print,
-/// notes and styles.
-fn document_icon(ink: &Ink<'_>, piece: Piece) {
-    match piece {
-        // A cog: a ring with teeth.
-        Piece::Settings => {
-            ink.ring((10.0, 10.0), 5.5);
-            for k in 0..8 {
-                let angle = k as f32 * std::f32::consts::TAU / 8.0;
-                let (s, c) = angle.sin_cos();
-                ink.line(
-                    (10.0 + 6.0 * c, 10.0 + 6.0 * s),
-                    (10.0 + 9.0 * c, 10.0 + 9.0 * s),
-                );
-            }
-        }
-        // A cube, its top solid.
-        Piece::Blocks => {
-            ink.fill(&[(10.0, 1.5), (18.0, 5.5), (10.0, 9.5), (2.0, 5.5)]);
-            ink.outline(&[
-                (2.0, 5.5),
-                (10.0, 9.5),
-                (18.0, 5.5),
-                (18.0, 14.5),
-                (10.0, 18.5),
-                (2.0, 14.5),
-            ]);
-            ink.line((10.0, 9.5), (10.0, 18.5));
-        }
-        // A sheet with a drawing frame on it.
-        Piece::Layouts => {
-            ink.frame((2.0, 4.0), (18.0, 16.0));
-            ink.block((5.0, 7.0), (12.0, 13.0));
-            ink.block((13.5, 11.0), (15.5, 13.0));
-        }
-        // A dimension: a line between two ticks, with a solid A above.
-        Piece::AnnotationStyles => {
-            ink.fill(&[(10.0, 1.5), (14.5, 11.0), (5.5, 11.0)]);
-            ink.line((2.0, 15.5), (18.0, 15.5));
-            ink.line((2.0, 12.5), (2.0, 18.5));
-            ink.line((18.0, 12.5), (18.0, 18.5));
-        }
-        // A printer: its body solid, the sheet coming out.
-        Piece::Print => {
-            ink.frame((6.0, 2.0), (14.0, 7.0));
-            ink.block((2.0, 7.0), (18.0, 14.0));
-            ink.frame((6.0, 12.0), (14.0, 18.5));
-        }
-        // A note with lines.
-        Piece::Notes => {
-            ink.frame((3.0, 2.0), (17.0, 18.0));
-            for y in [7.0, 10.5, 14.0] {
-                ink.line((6.0, y), (14.0, y));
-            }
-        }
-        // Three floors.
-        Piece::Levels => {
-            for y in [5.0, 10.0, 15.0] {
-                ink.line((3.0, y), (17.0, y));
-            }
-        }
-        // Three swatches.
-        Piece::Styles => {
-            ink.dot((6.0, 7.0), 4.0);
-            ink.ring((14.0, 7.0), 3.5);
-            ink.dot((10.0, 14.5), 4.0);
-        }
-        _ => {}
+/// A cube, its top solid.
+pub(crate) fn blocks(ink: &Ink<'_>) {
+    ink.fill(&[(10.0, 1.5), (18.0, 5.5), (10.0, 9.5), (2.0, 5.5)]);
+    ink.outline(&[
+        (2.0, 5.5),
+        (10.0, 9.5),
+        (18.0, 5.5),
+        (18.0, 14.5),
+        (10.0, 18.5),
+        (2.0, 14.5),
+    ]);
+    ink.line((10.0, 9.5), (10.0, 18.5));
+}
+
+/// A sheet with a drawing frame on it.
+pub(crate) fn layouts(ink: &Ink<'_>) {
+    ink.frame((2.0, 4.0), (18.0, 16.0));
+    ink.block((5.0, 7.0), (12.0, 13.0));
+    ink.block((13.5, 11.0), (15.5, 13.0));
+}
+
+/// A dimension: a line between two ticks, with a solid A above.
+pub(crate) fn annotation_styles(ink: &Ink<'_>) {
+    ink.fill(&[(10.0, 1.5), (14.5, 11.0), (5.5, 11.0)]);
+    ink.line((2.0, 15.5), (18.0, 15.5));
+    ink.line((2.0, 12.5), (2.0, 18.5));
+    ink.line((18.0, 12.5), (18.0, 18.5));
+}
+
+/// A printer: its body solid, the sheet coming out.
+pub(crate) fn print(ink: &Ink<'_>) {
+    ink.frame((6.0, 2.0), (14.0, 7.0));
+    ink.block((2.0, 7.0), (18.0, 14.0));
+    ink.frame((6.0, 12.0), (14.0, 18.5));
+}
+
+/// A note with lines.
+pub(crate) fn notes(ink: &Ink<'_>) {
+    ink.frame((3.0, 2.0), (17.0, 18.0));
+    for y in [7.0, 10.5, 14.0] {
+        ink.line((6.0, y), (14.0, y));
+    }
+}
+
+/// Three floors.
+pub(crate) fn levels(ink: &Ink<'_>) {
+    for y in [5.0, 10.0, 15.0] {
+        ink.line((3.0, y), (17.0, y));
+    }
+}
+
+/// Three swatches.
+pub(crate) fn styles(ink: &Ink<'_>) {
+    ink.dot((6.0, 7.0), 4.0);
+    ink.ring((14.0, 7.0), 3.5);
+    ink.dot((10.0, 14.5), 4.0);
+}
+
+/// A magnifying glass, for Search.
+pub(crate) fn search(ink: &Ink<'_>) {
+    ink.ring((8.5, 8.5), 6.0);
+    ink.line((13.0, 13.0), (18.0, 18.0));
+}
+
+/// A four-pointed spark in outline, for the assistant in the top row.
+pub(crate) fn spark(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 1.5),
+        (12.2, 7.8),
+        (18.5, 10.0),
+        (12.2, 12.2),
+        (10.0, 18.5),
+        (7.8, 12.2),
+        (1.5, 10.0),
+        (7.8, 7.8),
+    ]);
+}
+
+/// Panels arranged in a window, for Workspaces.
+pub(crate) fn workspaces(ink: &Ink<'_>) {
+    ink.frame((2.0, 2.0), (8.0, 11.0));
+    ink.frame((12.0, 2.0), (18.0, 7.0));
+    ink.frame((2.0, 15.0), (8.0, 18.0));
+    ink.frame((12.0, 11.0), (18.0, 18.0));
+}
+
+/// Three dots, for what did not fit.
+pub(crate) fn dots(ink: &Ink<'_>) {
+    for x in [4.0, 10.0, 16.0] {
+        ink.dot((x, 10.0), 1.6);
     }
 }
