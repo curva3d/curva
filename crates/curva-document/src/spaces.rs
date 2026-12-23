@@ -397,6 +397,56 @@ mod tests {
         assert!(!without.contains("Total"), "{without}");
         assert!(without.contains("Walls\t0"), "{without}");
     }
+
+    #[test]
+    fn a_table_keeps_its_text_style_when_a_space_changes() {
+        let mut doc = Document::default();
+        let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
+        let table = doc.add_annotation(Annotation::Text(Text {
+            content: String::new(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 100.0,
+            font: None,
+            align: crate::annotation::TextAlign::Left,
+            style: 7,
+        }));
+        doc.add_user_text(table, &[(TABLE_KEY.to_owned(), "1".to_owned())]);
+        let label = doc.add_annotation(Annotation::Text(Text {
+            content: String::new(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 100.0,
+            font: None,
+            align: crate::annotation::TextAlign::Centre,
+            style: 0,
+        }));
+        doc.add_user_text(
+            label,
+            &[
+                (OUTLINE_KEY.to_owned(), outline.to_string()),
+                (NAME_KEY.to_owned(), "Kitchen".to_owned()),
+            ],
+        );
+        doc.refresh_history();
+        doc.replace_shape(
+            outline,
+            Shape::Curve(Curve::polyline(square(3000.0, 4000.0), true).unwrap()),
+        );
+        doc.refresh_history();
+        let style = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == table)
+            .and_then(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.style),
+                _ => None,
+            });
+        assert_eq!(style, Some(7));
+    }
 }
 
 #[cfg(test)]

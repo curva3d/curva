@@ -332,7 +332,57 @@ impl Curva {
                 changed.align = aligns[index];
             }
         });
-        if changed != *text && !changed.content.trim().is_empty() {
+        // The text style, from the document's list; a table and every other text share the row.
+        ui.horizontal(|ui| {
+            ui.label(say("ui.text.style"));
+            let styles = self.doc.annotation_styles();
+            let held = styles
+                .iter()
+                .find(|s| s.id == changed.style)
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+            ui_kit::dropdown(ui, ("text_style", id), held, |ui| {
+                for style in &styles {
+                    if ui
+                        .selectable_label(style.id == changed.style, &style.name)
+                        .clicked()
+                    {
+                        changed.style = style.id;
+                    }
+                }
+            });
+        });
+        if changed.style != text.style {
+            // The style is one change for every selected text, in one undo step.
+            let style = changed.style;
+            let updates: Vec<(u64, curva_document::annotation::Text)> = self
+                .doc
+                .selection()
+                .into_iter()
+                .filter_map(|sel| {
+                    match self
+                        .doc
+                        .state()
+                        .objects
+                        .iter()
+                        .find(|o| o.id == sel)
+                        .map(|o| &o.shape)
+                    {
+                        Some(Shape::Annotation(Annotation::Text(t))) => {
+                            let mut t = t.clone();
+                            t.style = style;
+                            Some((sel, t))
+                        }
+                        _ => None,
+                    }
+                })
+                .collect();
+            self.undoable(|doc| {
+                for (sel, t) in updates {
+                    doc.replace_shape(sel, Shape::Annotation(Annotation::Text(t)));
+                }
+            });
+        } else if changed != *text && !changed.content.trim().is_empty() {
             self.undoable(|doc| {
                 doc.replace_shape(id, Shape::Annotation(Annotation::Text(changed)));
             });
