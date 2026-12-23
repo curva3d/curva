@@ -1,5 +1,51 @@
 # Parity: walls
 
+## Curva status (checked 23 December 2026, by reading the code on main 024253d4)
+
+The "Curva Lite" column below names Curva Lite's tests, so it says nothing about Curva. This section is Curva's own status. Nothing here has been run.
+
+**On main**, the wall commands are `Wall` (point to point, a joined run, Enter for a new start, `Close`, `Chain`, `Height`, `Alignment`, `Flip`, `Offset`, `BaseOffset`, `Type`, `ToLevelAbove`), `WallRectangle`, `WallFromCurves` and `WallSetPath`. Walls keep layers (`walls.rs`, `wall.rs`). Door is the only other opening command. Not on main: styles window, from solid, custom solid, extend, unextend, trim, join, split, fillet, flip as a command, load bearing, cleanup radius, maximum extension, length, area and volume in the panel, and the wall joint command.
+
+**On branches** (each one is written and not yet run):
+- `check/walls-edit-main` (7cc6211d): `WallJoin`, `WallTrim` and `WallExtendTo` icons and reference rows, with a line as a target for trim.
+- `check/wall-flip-main` (2e918948): #1485 flip with layer order, merged with main; waits on Lourenço's yes.
+- `check/extend-up-main` (2543f3bd): #1480 extend up and down, and unextend; merged with main; waits on Lourenço's yes.
+- `check/walls-options-main`, `check/wall-load-bearing`, `check/wall-from-solid`, `feat/wall-quantities`, `check/wall-split`, `check/wall-fillet`: branch names only; their contents were not read for this page.
+
+| VisualARQ item | Curva main | Branch |
+|---|---|---|
+| Point to point, run, Enter, Close | yes (`Wall`) | |
+| Undo while drawing | not found on main | |
+| From curves | yes (`WallFromCurves`) | |
+| Set path, straight curves | yes (`WallSetPath`) | |
+| Set path button in the panel | no | |
+| Flip, layers change sides | no as a command | `check/wall-flip-main` |
+| Extend up and down, unextend | no | `check/extend-up-main` |
+| Trim, extend to a plane, join, split at points | no | `check/walls-edit-main` |
+| Load bearing, yes or no | no | `check/wall-load-bearing` (name only) |
+| Cleanup radius, maximum extension | no | waits on library #275 |
+| Length, area, volume, thickness in the panel | no | `feat/wall-quantities` (name only) |
+| Select all walls of one style | no | |
+| Layers and thickness per layer | yes (`walls.rs`) | |
+
+## Missing without styles or OPO, most used by an architect first
+
+1. Load bearing on the wall: a Yes or No setting, typed and in the panel. Branch `check/wall-load-bearing` exists.
+2. Wall joint (none, miter, butt): a command that sets the joint kind of selected walls. Icon and row on `check/walls-edit-main`.
+3. Trim and extend to a plane or level, and split at points: on `check/walls-edit-main`.
+4. Flip, with the layers changing sides: `check/wall-flip-main`, waits on Lourenço (#1485).
+5. Extend up and down, and unextend: `check/extend-up-main`, waits on Lourenço (#1480).
+6. Length, area, volume and thickness shown in the panel: `feat/wall-quantities` (name only).
+7. Set path button in the panel, for straight curves: the command exists on main, the button does not.
+8. Select all walls of one style.
+9. Undo while drawing, as a typed option: not found on main.
+10. IFC tag of one wall.
+
+Waits on styles: the styles window, the section style of one wall, attributes per layer, the wall height in a style, and the wall's layer hatches. Waits on OPO: curved walls and arcs (#70), joints of normal layers (#68 and #69), layer offsets (library #154), slopes in extend (library #152), fillet with radius (OPO), cleanup radius and maximum extension (library #275), plan visibility (paused with the plans thread).
+
+---
+
+
 Checked on 15 December 2026 against VisualARQ's public help, descriptions 01, 03, 04, 06, 22 and 23, and the code and tests
 of Curva Lite. Curva Lite itself was not tried by hand. `Undo`, `Close` and the use of selected curves were checked again later that
 day, in the code and tests of the working tree.

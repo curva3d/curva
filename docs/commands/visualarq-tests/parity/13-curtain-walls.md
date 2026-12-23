@@ -1,5 +1,44 @@
 # Curtain walls: everything VisualARQ does
 
+## Curva status (checked 23 December 2026, by reading the code on main 024253d4)
+
+The "Curva Lite" column below names Curva Lite's tests, so it says nothing about Curva. This section is Curva's own status. Nothing here has been run.
+
+**On main there is no curtain wall command at all.** No `CurtainWall`, no `CurtainWallFromCurves`, and no styles.
+
+**On branches** (each written, not yet run):
+- `check/curtain-curves` (cf614277, the newest): `CurtainWall` (between two points, with the panel and a preview) and `CurtainWallFromCurves`. Built without the follow and top line of `check/curtain-extend`.
+- `check/curtain-steps-2-5`, `check/curtain-section`, `check/curtain-panels`: earlier cuts of the same commands; not read for this page.
+- `check/curtain-extend`: Extend and Unextend, with the follow and top line. Not read for this page.
+- `check/curtain-styles`, `feat/curtain-wall-line`, `feat/curtain-wall-objects`, `feat/curtain-wall-counts`: names only.
+
+| VisualARQ item | Curva main | Branch |
+|---|---|---|
+| Draw between two points, with a live length | no | `check/curtain-curves` |
+| From curves, straight pieces | no | `check/curtain-curves` |
+| From surfaces | no | |
+| Styles window and settings | no | `check/curtain-styles` (name only) |
+| Extend and unextend | no | `check/curtain-extend` |
+| Plan and section drawing | no | |
+| Right-click menu and selecting all curtain walls | no | |
+
+## Missing without styles or OPO, most used by an architect first
+
+1. Extend up and down to a level or a surface, and unextend. On `check/curtain-extend`; not read yet.
+2. Draw between two points and from curves, on main: they exist on `check/curtain-curves`, which is written and not run.
+3. Select all curtain walls, and a right-click menu for properties, style, flip, delete and duplicate. Not on main.
+4. Top point to lean the curtain wall to one side. Not on main or on a branch I have read.
+5. Split and flip for curtain walls. Not on main. Flip is listed as done in Curva Lite and not checked here.
+6. Start and end points typed or picked from the panel. Not on main.
+7. Divide a cell again into parts of its own size, in rows or columns (Types 3 and 4), with sizes as a percentage or a length. Missing; whether it needs OPO is not checked.
+8. Supports behind the panels: any number, upright or level, with where they stand and their distance. Missing; whether it needs OPO is not checked.
+9. Length, area, volume and thickness shown in the panel. Not on main.
+
+Waits on styles: the styles window, its preview, the parts tree, a style made from a Grasshopper definition, and another style inside a cell. Waits on OPO: exact cells and a fixed number of columns and rows (library #140), curved curtain walls (#65), leaning surfaces and other outlines (#67), panels as surfaces and their thickness, frame and mullion profiles, empty cells and gaps (library #140), IFC export of a curtain wall (opo-rs #118), and the mitre where two meet (library #140).
+
+---
+
+
 Read from VisualARQ's public help on 15 December 2026 and compared with our code and tests. Only lines that say
 "as tried" were tried by hand, in VisualARQ 3.2. Where the help gives no starting value, the line says "to try in VisualARQ".
 
