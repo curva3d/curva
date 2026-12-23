@@ -37,6 +37,10 @@ const SHAPE: &str = "Shape";
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
 const TYPE_PANELS: u32 = 2;
+/// The size a new window starts with, in millimetres (width, height, sill), and its leaves: as tried
+/// in VisualARQ 3.2. The styles keep OPO's own values, `TYPE_SIZE`.
+const START_SIZE: [f64; 3] = [900.0, 1000.0, 1000.0];
+const START_PANELS: u32 = 1;
 
 /// How far from a wall's drawn line, in millimetres, the pointer still picks it.
 const REACH: f64 = 1000.0;
@@ -50,10 +54,10 @@ impl Recipe for Window {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(KIND, "Casement"),
         OptionDef::name(SIZE, OTHER),
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
-        OptionDef::distance(SILL, TYPE_SIZE[2], true),
-        OptionDef::whole(PANELS, TYPE_PANELS, 1, 3),
+        OptionDef::distance(WIDTH, START_SIZE[0], false),
+        OptionDef::distance(HEIGHT, START_SIZE[1], false),
+        OptionDef::distance(SILL, START_SIZE[2], true),
+        OptionDef::whole(PANELS, START_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
@@ -295,5 +299,16 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::{START_PANELS, START_SIZE};
+
+    #[test]
+    fn a_new_window_starts_at_900_by_1000_with_its_sill_at_1000_and_one_leaf() {
+        assert_eq!(START_SIZE, [900.0, 1000.0, 1000.0]);
+        assert_eq!(START_PANELS, 1);
     }
 }
