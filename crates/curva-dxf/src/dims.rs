@@ -10,8 +10,8 @@
 use crate::ocs::object_axes;
 use crate::{P, cross, dot, p3, unit, v3};
 use acadrust::entities::dimension::{
-    Dimension, DimensionAligned, DimensionAngular2Ln, DimensionArc, DimensionDiameter,
-    DimensionLinear, DimensionOrdinate, DimensionRadius,
+    Dimension, DimensionAligned, DimensionAngular2Ln, DimensionArc, DimensionBase,
+    DimensionDiameter, DimensionLinear, DimensionOrdinate, DimensionRadius,
 };
 use acadrust::entities::{
     EntityType, Leader as CadLeader, LeaderContentType, LeaderLine, LeaderRoot, Line, MultiLeader,
@@ -222,7 +222,7 @@ fn plain_leader(l: &Leader, normal: P) -> EntityType {
 }
 
 /// Typed dimension text from DXF, or none when it shows the value alone.
-fn typed_in(base: &acadrust::entities::dimension::DimensionBase) -> Option<String> {
+fn typed_in(base: &DimensionBase) -> Option<String> {
     let text = base.user_text.clone().unwrap_or_else(|| base.text.clone());
     let trimmed = text.trim();
     (!trimmed.is_empty() && trimmed != "<>").then_some(text)
@@ -230,40 +230,49 @@ fn typed_in(base: &acadrust::entities::dimension::DimensionBase) -> Option<Strin
 
 /// A DIMENSION entity as Curva's dimension, on the world's XY plane: every kind DXF has.
 /// The object axes of a dimension's plane, from its normal (the world XY plane when it has none).
-fn plane_in(base: &acadrust::entities::dimension::DimensionBase) -> (P, P) {
+fn plane_in(base: &DimensionBase) -> (P, P) {
     let normal = unit(p3(&base.normal)).unwrap_or([0.0, 0.0, 1.0]);
     object_axes(normal)
+}
+
+/// A linear or aligned dimension, read in the plane of its base: its two measured points and the
+/// line's point, as the file gives them.
+fn linear_in(kind: DimensionKind, base: &DimensionBase, points: [P; 3]) -> Annotation {
+    let (x, y) = plane_in(base);
+    let [first, second, line] = points;
+    Annotation::Dimension(Linear {
+        kind,
+        first,
+        second,
+        line,
+        x,
+        y,
+        style: 0,
+        text: typed_in(base),
+    })
 }
 
 pub(crate) fn dimension_in(d: &Dimension) -> Annotation {
     let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     match d {
-        Dimension::Aligned(a) => {
-            let (x, y) = plane_in(&a.base);
-            Annotation::Dimension(Linear {
-                kind: DimensionKind::Aligned,
-                first: p3(&a.first_point),
-                second: p3(&a.second_point),
-                line: p3(&a.definition_point),
-                x,
-                y,
-                style: 0,
-                text: typed_in(&a.base),
-            })
-        }
-        Dimension::Linear(l) => {
-            let (x, y) = plane_in(&l.base);
-            Annotation::Dimension(Linear {
-                kind: DimensionKind::Rotated(l.rotation),
-                first: p3(&l.first_point),
-                second: p3(&l.second_point),
-                line: p3(&l.definition_point),
-                x,
-                y,
-                style: 0,
-                text: typed_in(&l.base),
-            })
-        }
+        Dimension::Aligned(a) => linear_in(
+            DimensionKind::Aligned,
+            &a.base,
+            [
+                p3(&a.first_point),
+                p3(&a.second_point),
+                p3(&a.definition_point),
+            ],
+        ),
+        Dimension::Linear(l) => linear_in(
+            DimensionKind::Rotated(l.rotation),
+            &l.base,
+            [
+                p3(&l.first_point),
+                p3(&l.second_point),
+                p3(&l.definition_point),
+            ],
+        ),
         Dimension::Radius(r) => Annotation::Radial(RadialDimension {
             diameter: false,
             centre: p3(&r.angle_vertex),
