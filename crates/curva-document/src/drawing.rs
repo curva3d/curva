@@ -33,6 +33,33 @@ pub enum Mark {
         /// The object it was drawn from, as for a line.
         source: Option<u64>,
     },
+    /// Text, invisible over the outlines it is drawn with, so that a reader can search and copy it.
+    Text {
+        /// One line of the text.
+        content: String,
+        /// Where the line starts, in page millimetres.
+        origin: [f64; 2],
+        /// The direction its letters run, a unit vector in page millimetres.
+        direction: [f64; 2],
+        /// The height of its capitals, in page millimetres.
+        letters: f64,
+        /// The object it came from, if any.
+        source: Option<u64>,
+    },
+}
+
+/// PDF points in a millimetre (1/72 inch over 25.4 mm).
+pub const POINTS_PER_MM: f64 = 72.0 / 25.4;
+
+/// Where a paper point lies on a PDF page `height` millimetres tall, in points. Paper is up from
+/// the page's bottom edge in millimetres; the PDF is down from its top edge in points. This is the
+/// one mapping of paper to PDF, which the PDF writer uses and the screen is tested against.
+#[must_use]
+pub fn pdf_point(p: [f64; 2], height: f64) -> [f32; 2] {
+    [
+        (p[0] * POINTS_PER_MM) as f32,
+        ((height - p[1]) * POINTS_PER_MM) as f32,
+    ]
 }
 
 /// A sheet of paper and what is on it.

@@ -35,6 +35,16 @@ fn another_text_box_has_keys(ctx: &egui::Context, command_line: egui::Id) -> boo
             .is_some_and(|f| f != command_line)
 }
 
+/// Whether a dialog is asking something: the keys are its own then, so the command line gives them
+/// up, and Return answers the dialog without also running a command.
+pub(crate) fn dialog_has_keys(ctx: &egui::Context, command_line: Option<egui::Id>) -> bool {
+    let asked = ctx.memory(|memory| memory.top_modal_layer().is_some());
+    if let Some(field) = command_line.filter(|_| asked) {
+        ctx.memory_mut(|memory| memory.surrender_focus(field));
+    }
+    asked
+}
+
 /// Whether Tab runs SubDDisplayToggle, as in Rhino 8: only with nothing typed and no command
 /// running, as Tab completes a command name being typed and has its own meaning inside a command.
 fn tab_toggles_subds(typed: &str, running: bool) -> bool {
@@ -72,10 +82,38 @@ pub(crate) fn history_rows(
     (blanks, skip.min(notices), &log[log_skip.min(log.len())..])
 }
 
-/// A command button: its icon, with its name on hover, or its name where it has no icon yet.
-pub(crate) fn command_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    ui_kit::icon_button(ui, name, ui_kit::COMMAND_BUTTON, name)
+/// The switch of a kind of snap.
+fn snap_switch(snaps: &mut SnapSet, kind: SnapKind) -> &mut bool {
+    match kind {
+        SnapKind::End => &mut snaps.end,
+        SnapKind::Mid => &mut snaps.mid,
+        SnapKind::Center => &mut snaps.center,
+        SnapKind::Intersection => &mut snaps.intersection,
+        SnapKind::Perpendicular => &mut snaps.perpendicular,
+        SnapKind::Tangent => &mut snaps.tangent,
+        SnapKind::Quad => &mut snaps.quad,
+        SnapKind::Point => &mut snaps.point,
+        SnapKind::Near => &mut snaps.near,
+        SnapKind::Knot => &mut snaps.knot,
+        SnapKind::Vertex => &mut snaps.vertex,
+        SnapKind::Track => &mut snaps.track,
+    }
 }
+
+/// The kinds of snap, in the order they stand in.
+pub(crate) const SNAP_KINDS: [SnapKind; 11] = [
+    SnapKind::End,
+    SnapKind::Mid,
+    SnapKind::Center,
+    SnapKind::Intersection,
+    SnapKind::Perpendicular,
+    SnapKind::Tangent,
+    SnapKind::Quad,
+    SnapKind::Point,
+    SnapKind::Near,
+    SnapKind::Knot,
+    SnapKind::Vertex,
+];
 
 impl Curva {
     /// The commands to offer for what has been typed. None while a command is asking for input.
@@ -83,7 +121,7 @@ impl Curva {
         if self.processor.is_running() {
             Vec::new()
         } else {
-            self.processor.completions(&self.typed)
+            top_bar::search::matches(&self.typed)
         }
     }
 
@@ -128,13 +166,7 @@ impl Curva {
             .get(..typed)
             .is_some_and(|start| start.eq_ignore_ascii_case(&self.typed));
         if continues {
-            ui.painter().text(
-                output.galley_pos + egui::vec2(output.galley.rect.right(), 0.0),
-                egui::Align2::LEFT_TOP,
-                &name[typed..],
-                egui::TextStyle::Body.resolve(ui.style()),
-                ui.visuals().weak_text_color(),
-            );
+            ui_kit::typed_remainder(ui, output, &name[typed..]);
         }
     }
 
@@ -144,48 +176,17 @@ impl Curva {
         if matches.is_empty() {
             return None;
         }
-        let mut clicked = None;
-        egui::Area::new(ui.scope_id().with("command matches"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(above)
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .show(ui.ctx(), |ui| {
-                // As wide as the longest name, one per row, never cut; ten rows, then it scrolls.
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let widest = matches
-                        .iter()
-                        .map(|name| {
-                            ui.painter()
-                                .layout_no_wrap(
-                                    (*name).to_owned(),
-                                    font.clone(),
-                                    egui::Color32::WHITE,
-                                )
-                                .size()
-                                .x
-                        })
-                        .fold(0.0, f32::max);
-                    ui.set_min_width(widest + 2.0 * ui.spacing().button_padding.x);
-                    let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                    // It follows the highlight only when the arrows move it, so the wheel can scroll
-                    // the list freely (#517: it jumped back to the highlight every frame).
-                    let follow = highlight_moved(ui, self.highlight);
-                    ui_kit::scroll_list(ui, row * MOST_MATCH_ROWS, |ui| {
-                        for (index, name) in matches.iter().enumerate() {
-                            let shown = ui_kit::list_item(ui, index == self.highlight, *name);
-                            if follow && index == self.highlight {
-                                shown.scroll_to_me(None);
-                            }
-                            if shown.clicked() {
-                                clicked = Some(*name);
-                            }
-                        }
-                    });
-                });
-            });
-        clicked
+        // It follows the highlight only when the arrows move it, so the wheel can scroll the list
+        // freely (#517: it jumped back to the highlight every frame).
+        let follow = highlight_moved(ui, self.highlight);
+        ui_kit::suggestions(
+            ui,
+            "command matches",
+            above,
+            &matches,
+            (self.highlight, follow),
+            |name| self.about_command(ui.ctx(), name),
+        )
     }
 
     /// The row of object snaps, the Osnap switch first, as Rhino's Osnap bar: with it off the
@@ -196,22 +197,18 @@ impl Curva {
         let snaps = &mut self.snaps;
         let on = snaps.on;
         let kind = |ui: &mut egui::Ui, value: &mut bool, kind: SnapKind| {
-            ui_kit::toggle_when(ui, on, value, text.render(&Message::new(snap_label(kind))));
+            let about = descriptions::of_control(text, snap_label(kind));
+            let chip = ui_kit::toggle_when(ui, on, value, about.name.as_str());
+            ui_kit::described(chip, || about);
         };
         ui_kit::chip_row(ui, |ui| {
-            ui_kit::toggle(ui, &mut snaps.on, text.render(&Message::new("ui.osnap")));
+            let about = descriptions::of_control(text, "ui.osnap");
+            let chip = ui_kit::toggle(ui, &mut snaps.on, about.name.as_str());
+            ui_kit::described(chip, || about);
             ui_kit::divider(ui);
-            kind(ui, &mut snaps.end, SnapKind::End);
-            kind(ui, &mut snaps.mid, SnapKind::Mid);
-            kind(ui, &mut snaps.center, SnapKind::Center);
-            kind(ui, &mut snaps.intersection, SnapKind::Intersection);
-            kind(ui, &mut snaps.perpendicular, SnapKind::Perpendicular);
-            kind(ui, &mut snaps.tangent, SnapKind::Tangent);
-            kind(ui, &mut snaps.quad, SnapKind::Quad);
-            kind(ui, &mut snaps.point, SnapKind::Point);
-            kind(ui, &mut snaps.near, SnapKind::Near);
-            kind(ui, &mut snaps.knot, SnapKind::Knot);
-            kind(ui, &mut snaps.vertex, SnapKind::Vertex);
+            for each in SNAP_KINDS {
+                kind(ui, snap_switch(snaps, each), each);
+            }
         });
     }
 
@@ -232,10 +229,10 @@ impl Curva {
         // Errors in red, so they stand apart from notes (owner, 23 November 2026).
         let first = log.len() - shown.len();
         for (offset, row) in shown.iter().enumerate() {
-            let words = if self.processor.is_error_line(first + offset) {
-                ui_kit::error(row.as_str())
+            let words: egui::WidgetText = if self.processor.is_error_line(first + offset) {
+                ui_kit::error(row.as_str()).into()
             } else {
-                egui::RichText::new(row.as_str())
+                row.as_str().into()
             };
             ui.add(egui::Label::new(words).truncate());
         }
@@ -260,7 +257,8 @@ impl Curva {
         let mut clicked = None;
         ui.horizontal_wrapped(|ui| {
             for (name, label) in options {
-                let chip = ui_kit::option_chip(ui, label).on_hover_text(name);
+                let chip = ui_kit::option_chip(ui, label);
+                let chip = ui_kit::described(chip, || name.to_owned().into());
                 if crate::ui_checks::recording() {
                     // The checks find a chip to click by its answer; nothing else reads this.
                     let rect = chip.rect;
@@ -340,7 +338,11 @@ impl Curva {
     ) -> (bool, Option<&'static str>, bool) {
         ui.horizontal(|ui| {
             ui.label(format!("{}:", self.processor.question().unwrap_or(prompt)));
-            let output = egui::TextEdit::singleline(&mut self.typed)
+            // A fixed id: the option chips above the prompt come and go, and an id made from the
+            // widgets before the box would change with them, losing the focus and the keys typed
+            // straight after Enter (#810).
+            let output = ui_kit::field(&mut self.typed)
+                .id_salt("command line field")
                 .event_filter(COMMAND_KEYS)
                 .desired_width(f32::INFINITY)
                 .show(ui);
@@ -406,6 +408,7 @@ impl Curva {
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
+            && !self.searching(ui.ctx())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });
@@ -478,7 +481,7 @@ mod tests {
         let mut boxed = None;
         for _ in 0..2 {
             let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut angle));
+                let field = ui.add(ui_kit::field(&mut angle));
                 field.request_focus();
                 boxed = Some(field.id);
             });
@@ -490,6 +493,45 @@ mod tests {
             !another_text_box_has_keys(&ctx, boxed.unwrap()),
             "not when it is the command line"
         );
+    }
+
+    #[test]
+    fn return_answers_a_dialog_and_not_the_command_line_behind_it() {
+        let ctx = egui::Context::default();
+        let mut typed = String::new();
+        let mut frame = |asks: bool, keys: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events: keys,
+                ..Default::default()
+            };
+            let (mut has_keys, mut answer) = (false, None);
+            let output = ctx.run_ui(input, |ui| {
+                let command_line = egui::Id::NULL.with("command line");
+                has_keys = dialog_has_keys(ui.ctx(), Some(command_line));
+                let field = ui.add(egui::TextEdit::singleline(&mut typed).id(command_line));
+                if !has_keys {
+                    field.request_focus();
+                }
+                if asks {
+                    let choices = [ui_kit::main_choice("Save".to_owned())];
+                    answer = ui_kit::dialog(ui.ctx(), "asks", "Save?", &choices, |_| {});
+                }
+            });
+            output.drop_without_applying_deltas();
+            (has_keys, answer)
+        };
+        assert_eq!(frame(false, Vec::new()), (false, None));
+        frame(true, Vec::new());
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(frame(true, vec![enter]), (true, Some(0)));
+        frame(false, Vec::new());
+        assert_eq!(frame(false, Vec::new()), (false, None), "it has them back");
     }
 
     #[test]
