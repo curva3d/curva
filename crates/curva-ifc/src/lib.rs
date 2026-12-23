@@ -15,12 +15,14 @@ mod profile;
 mod psets;
 mod slab;
 mod solid;
+mod stair;
 mod step;
 mod storeys;
 mod window;
 
 pub use slab::Slab;
 pub use solid::solids_view;
+pub use stair::Stair;
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;
@@ -178,6 +180,19 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
+    storeys_view_with_stairs(name, time_stamp, storeys, slabs, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the stairs on each storey: `stairs[n]` are those of
+/// `storeys[n]`, their heights measured from it.
+#[must_use]
+pub fn storeys_view_with_stairs(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    stairs: &[Vec<Stair>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -208,6 +223,10 @@ pub fn storeys_view_with_slabs(
             on_it,
             contexts,
             placement,
+        ));
+        let flights = stairs.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(stair::write_stairs(
+            &mut w, &mut ids, flights, contexts, placement,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }

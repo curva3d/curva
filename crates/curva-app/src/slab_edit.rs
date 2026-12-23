@@ -1,4 +1,5 @@
 //! A slab's corner grips (spec `docs/specs/slabs.md`): the corners of its outline and holes.
+//! The points of a stair's path are carried here too ([`crate::stair_edit`]).
 //! Dragging one moves that corner of that slab; the walls under it stay where they are.
 
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
@@ -22,6 +23,7 @@ pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
             corners.extend(ring.iter().map(|&p| (id, p)));
         }
     }
+    corners.extend(crate::stair_edit::selected_points(doc));
     corners
 }
 
@@ -39,6 +41,9 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 /// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
 /// did not move.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
+    if crate::stair_edit::is_stair(doc, id) {
+        return crate::stair_edit::move_point(doc, id, from, to);
+    }
     let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
     if !is_slab || from == to {
         return false;
@@ -50,6 +55,9 @@ pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -
 /// What the drag shows while it lasts: the outline and holes as lines, and the solids when the
 /// outline is one a slab can have.
 pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
+    if crate::stair_edit::is_stair(doc, id) {
+        return crate::stair_edit::preview(doc, id, from, to);
+    }
     let Some(slab) = doc.opo_object(id).map(|slab| moved(slab, from, to)) else {
         return (Vec::new(), Vec::new());
     };
