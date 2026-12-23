@@ -424,6 +424,9 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -437,8 +440,13 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         },
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
             target: [10.0, 5.0, 0.0],
@@ -452,8 +460,13 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         },
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
             target: [0.0, 0.0, 4.0],
@@ -467,6 +480,8 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         },
     ];
     for v in &views {

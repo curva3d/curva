@@ -21,6 +21,19 @@ impl Outlines {
     /// sharing what is held. What each draws as is added in the model's order either way.
     #[must_use]
     pub fn of_space(state: &State, space: Option<u64>, cache: &mut MeshCache) -> Self {
+        Self::of_space_in_view(state, space, None, cache)
+    }
+
+    /// The same drawing as seen from a view (`None` is the model itself): annotation that belongs
+    /// to another view is left out, by the one rule `State::annotation_shows` (spec
+    /// `layouts-and-views-panels.md` §2.2a).
+    #[must_use]
+    pub fn of_space_in_view(
+        state: &State,
+        space: Option<u64>,
+        view: Option<u64>,
+        cache: &mut MeshCache,
+    ) -> Self {
         cache.refresh(state);
         // Turns are worked out again per drawing, so meshes that have gone are not kept.
         cache.turns.clear();
@@ -30,53 +43,55 @@ impl Outlines {
             .as_ref()
             .is_some_and(|held| same_context(held, state));
         let mut earlier = std::mem::take(&mut cache.drawn);
-        let objects: Vec<&Arc<Object>> =
-            state.objects.iter().filter(|o| o.space == space).collect();
+        let objects: Vec<&Arc<Object>> = state
+            .objects
+            .iter()
+            .filter(|o| o.space == space && state.annotation_shows(o.id, view))
+            .collect();
         // Each object's layer and the layer's parents, whose being off or locked rules it too,
-        // and what it drew as before where that holds. Text with fields, scale bars and tables
-        // read other things, which can change without them, so those are always drawn again;
-        // other annotation and instances too when the settings they read changed, or an
-        // instance's blocks hold such shapes; any other object only when it or its layers
-        // changed.
-        let kept: Vec<(Vec<Layer>, Option<Outlines>)> = objects
+        // and its part as drawn before where that holds. Nothing is kept unless the context
+        // (see [`same_context`]) is as it was. Text with fields, scale bars and tables read other
+        // things, which can change without them, so those are always drawn again; an instance
+        // whose blocks hold such shapes too. A kept object keeps its layer chain as it was, so no
+        // chain is copied for it.
+        let kept: Vec<(Vec<Layer>, Option<Arc<Outlines>>)> = objects
             .iter()
             .map(|object| {
-                let chain: Vec<Layer> = state
-                    .layer_chain(object.layer)
-                    .into_iter()
-                    .cloned()
-                    .collect();
-                let part = match earlier.remove(&object.id) {
+                let now = state.layer_chain(object.layer);
+                match earlier.remove(&object.id) {
                     Some((was, was_chain, part))
-                        if Arc::ptr_eq(&was, object)
-                            && was_chain == chain
+                        if context_same
+                            && Arc::ptr_eq(&was, object)
+                            && was_chain.iter().eq(now.iter().copied())
                             && !has_fields(&object.shape)
                             && match &object.shape {
                                 Shape::Instance(instance) => {
-                                    context_same && !block_has_fields(state, instance.definition, 0)
+                                    !block_has_fields(state, instance.definition, 0)
                                 }
-                                Shape::Annotation(_) => context_same,
                                 _ => true,
                             } =>
                     {
-                        Some(part)
+                        (was_chain, Some(part))
                     }
-                    _ => None,
-                };
-                (chain, part)
+                    _ => (now.into_iter().cloned().collect(), None),
+                }
             })
             .collect();
         let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
         let at_once = drawn_at_once(state, &objects, &kept);
-        let mut outlines = Self::default();
+        let mut parts: Vec<Arc<Outlines>> = Vec::with_capacity(objects.len());
         for ((object, (chain, part)), drawn) in objects.into_iter().zip(kept).zip(at_once) {
-            let part = part
-                .or(drawn)
-                .unwrap_or_else(|| Self::of_object(state, object, layer_of(object), cache));
-            outlines.append(&part);
+            let part = match part {
+                Some(part) => part,
+                None => Arc::new(match drawn {
+                    Some(drawn) => drawn,
+                    None => Self::of_object(state, object, layer_of(object), cache),
+                }),
+            };
             cache
                 .drawn
-                .insert(object.id, (Arc::clone(object), chain, part));
+                .insert(object.id, (Arc::clone(object), chain, Arc::clone(&part)));
+            parts.push(part);
         }
         if !context_same {
             cache.context = Some(State {
@@ -84,7 +99,7 @@ impl Outlines {
                 ..state.clone()
             });
         }
-        outlines
+        Self::combined(&parts)
     }
 }
 
@@ -96,7 +111,7 @@ impl Outlines {
 fn drawn_at_once(
     state: &State,
     objects: &[&Arc<Object>],
-    kept: &[(Vec<Layer>, Option<Outlines>)],
+    kept: &[(Vec<Layer>, Option<Arc<Outlines>>)],
 ) -> Vec<Option<Outlines>> {
     let layer_of = |object: &Object| state.layers.iter().find(|l| l.id == object.layer);
     let runs: Vec<Vec<Option<Outlines>>> = runs_of(objects)
@@ -333,5 +348,105 @@ mod tests {
         let drawn = Outlines::of(state);
         assert_eq!(drawn, drawn_in_turn(state));
         assert!(drawn.objects.len() > 50, "{}", drawn.objects.len());
+    }
+
+    /// A small deterministic generator, so the random edits below are the same on every run.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn pick(&mut self, below: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from(self.0 >> 33).unwrap() % below
+        }
+    }
+
+    /// After each of many random edits to curves, bodies, layers and their settings (hiding,
+    /// showing, moving between layers, colours, visibility, locks, print widths, new curves), the
+    /// drawing from the cache that was kept is exactly the drawing of a full walk.
+    #[test]
+    fn random_edits_draw_as_a_full_walk() {
+        let mut doc = curva_document::Document::default();
+        let layers = [
+            doc.add_layer("Red".to_owned()),
+            doc.add_layer("Blue".to_owned()),
+        ];
+        for i in 0..40 {
+            let x = f64::from(i) * 5.0;
+            match i % 3 {
+                0 => doc.add_on(
+                    Curve::line([x, 0.0, 0.0], [x + 2.0, 1.0, 0.0]).unwrap(),
+                    Some(layers[0]),
+                ),
+                1 => doc.add_body(Body::cuboid([x, 0.0, 0.0], [x + 2.0, 2.0, 2.0]).unwrap()),
+                _ => doc.add(Curve::circle([x, 0.0, 0.0], 1.5).unwrap()),
+            };
+        }
+        let mut rng = Lcg(7);
+        let mut cache = MeshCache::default();
+        let _ = Outlines::of_space(doc.state(), None, &mut cache);
+        for step in 0..150 {
+            let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+            let object = ids[rng.pick(ids.len())];
+            let layer = layers[rng.pick(layers.len())];
+            match rng.pick(9) {
+                0 => doc.hide(&[object]),
+                1 => {
+                    doc.show(&[object]);
+                }
+                2 => doc.move_to_layer(&[object], layer),
+                3 => {
+                    let shade = f32::from(u16::try_from(rng.pick(256)).unwrap()) / 255.0;
+                    doc.set_layer_colour(layer, [shade, 0.2, 0.4]);
+                }
+                4 => doc.set_layer_visible(layer, rng.pick(2) == 0),
+                5 => doc.set_layer_locked(layer, rng.pick(2) == 0),
+                6 => doc.set_layer_print_width(
+                    layer,
+                    Some(0.1 + f64::from(u8::try_from(rng.pick(4)).unwrap()) * 0.1),
+                ),
+                _ => {
+                    let y = f64::from(u32::try_from(step).unwrap());
+                    doc.add_on(
+                        Curve::line([0.0, 0.0, 0.0], [1.0, y, 0.0]).unwrap(),
+                        Some(layer),
+                    );
+                }
+            }
+            let kept = Outlines::of_space(doc.state(), None, &mut cache);
+            let full = Outlines::of(doc.state());
+            assert_eq!(kept, full, "after edit {step}");
+        }
+    }
+
+    /// An edit to one object keeps every other object's part as it was: the same allocation, not a
+    /// copy, so an unchanged object costs nothing beyond its pointer.
+    #[test]
+    fn unchanged_objects_keep_their_parts() {
+        let mut doc = curva_document::Document::default();
+        let mut ids = Vec::new();
+        for i in 0..30 {
+            let x = f64::from(i) * 5.0;
+            ids.push(doc.add(Curve::line([x, 0.0, 0.0], [x + 2.0, 1.0, 0.0]).unwrap()));
+        }
+        let mut cache = MeshCache::default();
+        let _ = Outlines::of_space(doc.state(), None, &mut cache);
+        let before: std::collections::HashMap<u64, Arc<Outlines>> = cache
+            .drawn
+            .iter()
+            .map(|(id, (_, _, part))| (*id, Arc::clone(part)))
+            .collect();
+        doc.hide(&ids[..1]);
+        let changed = Outlines::of_space(doc.state(), None, &mut cache);
+        assert_eq!(changed, Outlines::of(doc.state()));
+        for id in &ids[1..] {
+            assert!(
+                Arc::ptr_eq(&cache.drawn[id].2, &before[id]),
+                "{id} was drawn again"
+            );
+        }
+        assert!(!Arc::ptr_eq(&cache.drawn[&ids[0]].2, &before[&ids[0]]));
     }
 }

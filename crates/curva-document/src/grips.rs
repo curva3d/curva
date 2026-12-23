@@ -29,11 +29,12 @@ impl Document {
     /// Shows the control points of these objects, leaving out those that have none.
     /// Returns how many objects now show them.
     pub fn points_on(&mut self, ids: &[u64]) -> usize {
+        let ids_set = crate::id_set(ids);
         let editable: Vec<u64> = self
             .state
             .objects
             .iter()
-            .filter(|o| ids.contains(&o.id) && !points_of(&o.shape).is_empty())
+            .filter(|o| ids_set.contains(&o.id) && !points_of(&o.shape).is_empty())
             .map(|o| o.id)
             .collect();
         self.showing_points.extend(editable.iter().copied());

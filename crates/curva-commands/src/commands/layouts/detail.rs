@@ -125,6 +125,9 @@ pub(crate) fn framed_detail(
                 look: None,
             },
         );
+        // "New view from these settings": the detail shows a view of its own camera, listed in the
+        // Views panel.
+        doc.view_for_detail(layout, frame_id);
         Some(scale)
     }
 }

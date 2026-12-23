@@ -11,6 +11,7 @@ mod fills;
 mod finish;
 mod glass;
 mod gpu;
+mod grid_draw;
 mod gumball;
 mod index;
 mod line_table;
@@ -25,6 +26,7 @@ mod patterns;
 mod pick;
 mod pilot;
 pub mod print;
+pub mod scene_numbers;
 #[cfg(test)]
 mod shared_device;
 mod simplify;

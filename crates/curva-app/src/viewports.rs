@@ -2,6 +2,22 @@
 
 use crate::*;
 
+/// What a pane's model drawing is made of. Panes that show the same view with the same hidden
+/// layers share one scene, and the plain model is shared by every pane that shows it. The active
+/// pane's scene sits in the fields of [`Curva`] that picking and snapping read; the others wait
+/// in `Curva::scenes` until their pane is drawn.
+#[derive(Default)]
+pub(crate) struct Scene {
+    pub(crate) outlines: Outlines,
+    pub(crate) lines: Arc<Vec<curva_viewport::Vertex>>,
+    pub(crate) drawing: ViewportCache,
+    pub(crate) drawn: Option<(State, Vec<u64>, bool)>,
+}
+
+/// What a scene is drawn for: the view it shows, its hidden layers, and whether the hidden objects
+/// are drawn alone. The origin is not part of it; each scene keeps the origin it was drawn from.
+pub(crate) type SceneId = (curva_viewport::scene_numbers::SceneKey, bool);
+
 /// What the viewports draw, kept between frames.
 #[derive(Default)]
 pub(crate) struct ViewportCache {
@@ -285,6 +301,7 @@ impl Curva {
     /// Carries out one change of view.
     pub(crate) fn apply_view(&mut self, request: ViewRequest) {
         match request {
+            ViewRequest::UpdateView(name) => self.update_view(&name),
             ViewRequest::UndoView => self.panes[self.active].step_view(false),
             ViewRequest::RedoView => self.panes[self.active].step_view(true),
             ViewRequest::ZoomBy(factor) => {
@@ -470,6 +487,8 @@ impl Curva {
     pub(crate) fn viewports(&mut self, ui: &mut egui::Ui, area: egui::Rect, reach: egui::Rect) {
         self.drop_stale_picks();
         let shown = self.lay_out_panes(ui, area, reach);
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
         self.refresh_scene();
         let hovered = shown
             .iter()
@@ -484,25 +503,18 @@ impl Curva {
         let (drag_lines, drag_bodies) =
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
-        let origin = self.drawing.origin;
-        let edges = self.drawing.mesh_preview.edges(origin);
-        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
-        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
-        let (faces, shapes) = self.faces_shown(cursor);
-        let frame = PaneFrame {
-            overlay,
-            preview_faces,
-            previewed,
-            faces,
-            shapes,
-            hovered,
-            aimed,
-        };
+        // The previews and the faces they replace are made for each pane's own scene, since each
+        // scene has its own origin: see `pane_frame`.
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
                 self.paint_still_sheet(ui, *pane, *rect);
                 continue;
             }
+            // This pane's own scene: its view and hidden layers, drawn again only if it changed.
+            let id = self.scene_id_of(*pane);
+            self.use_scene(id);
+            self.refresh_scene();
+            let frame = self.pane_frame(cursor, &previewed, drag_bodies.clone(), hovered, aimed);
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
             // Out to the window's edges, so the panels float over the view (owner, 22 December
             // 2026); what a view frames stays in the part they leave free.
@@ -513,6 +525,15 @@ impl Curva {
                 self.mark_inside(ui, area, *rect);
             }
         }
+        // Picking and snapping read the active pane's scene, so it is held again once every pane
+        // is drawn; scenes no pane shows any more are let go.
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
+        let live: Vec<SceneId> = shown
+            .iter()
+            .map(|(pane, _, _)| self.scene_id_of(*pane))
+            .collect();
+        self.scenes.retain(|id, _| live.contains(id));
     }
 
     /// Picked edges and faces stay picked, as Ctrl+Shift picks them for the gumball and the
@@ -632,6 +653,37 @@ impl Curva {
                 egui::Stroke::new(1.5, theme::current().text),
                 egui::StrokeKind::Middle,
             );
+        }
+    }
+
+    /// The frame one pane is drawn with: the previews, and the faces they replace, made for the
+    /// scene that pane draws, so they sit where that scene's origin puts them.
+    fn pane_frame(
+        &mut self,
+        cursor: Option<Point>,
+        previewed: &[Curve],
+        drag_bodies: Vec<curva_kernel::Body>,
+        hovered: Hovered,
+        aimed: Aimed,
+    ) -> PaneFrame {
+        let origin = self.drawing.origin;
+        let edges = self.drawing.mesh_preview.edges(origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(previewed, origin), edges);
+        // The ghost faces are kept for one origin; another pane's origin makes them again.
+        if self.ghosted_origin != origin {
+            self.ghosted.0.clear();
+            self.ghosted_origin = origin;
+        }
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        let (faces, shapes) = self.faces_shown(cursor);
+        PaneFrame {
+            overlay,
+            preview_faces,
+            previewed: previewed.to_vec(),
+            faces,
+            shapes,
+            hovered,
+            aimed,
         }
     }
 

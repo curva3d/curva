@@ -35,6 +35,7 @@ pub(crate) fn only_hidden(doc: &curva_document::Document, seen: &State) -> State
 impl Curva {
     /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
     pub(crate) fn refresh_scene(&mut self) {
+        self.sync_active_view();
         let selection = self.doc.selection();
         // While ShowSelected asks, the hidden objects are drawn alone, as in Rhino (#851).
         let hidden_only = self
@@ -54,15 +55,8 @@ impl Curva {
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
         if !model_same {
-            // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = self.standard_ink();
-            let seen = self.state_to_draw().into_owned();
-            self.outlines = self.outlines_of(&seen, hidden_only).inked(ink);
-            // The trees snapping searches, made away from the frame (#130).
-            self.outlines.prepare_snapping();
+            self.redraw_outlines(hidden_only);
             self.take_parts();
-            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
@@ -82,17 +76,41 @@ impl Curva {
         });
     }
 
-    /// What picks and snaps read of `seen`, with the hidden objects alone while ShowSelected asks.
-    fn outlines_of(&mut self, seen: &State, hidden_only: bool) -> Outlines {
-        let space = self.doc.space();
-        if hidden_only {
-            // A cache of their own, so the model's meshes are still held when the step ends: the
-            // model's cache drops every object missing from the state it is given.
+    /// Draws the outlines the picks and snaps read, from the model as this pane shows it.
+    fn redraw_outlines(&mut self, hidden_only: bool) {
+        // Text fields read the file and the time as well as the model.
+        self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+        let ink = self.standard_ink();
+        let mut seen = self.state_to_draw().into_owned();
+        // The shown view's hidden layers are out of sight in its own pane only.
+        for layer in &mut seen.layers {
+            if self.current_scene.0.hidden_layers.contains(&layer.id) {
+                layer.visible = false;
+            }
+        }
+        self.outlines = if hidden_only {
+            // A cache of their own, so the model's meshes are still held when the step ends:
+            // the model's cache drops every object missing from the state it is given.
             let mut meshes = MeshCache::default();
             meshes.fields = self.drawing.meshes.fields.clone();
-            return Outlines::of_space(&only_hidden(&self.doc, seen), space, &mut meshes);
+            Outlines::of_space_in_view(
+                &only_hidden(&self.doc, &seen),
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut meshes,
+            )
+        } else {
+            Outlines::of_space_in_view(
+                &seen,
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut self.drawing.meshes,
+            )
         }
-        Outlines::of_space(seen, space, &mut self.drawing.meshes)
+        .inked(ink);
+        // The trees snapping searches, made away from the frame (#130).
+        self.outlines.prepare_snapping();
+        curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Hands what the outlines draw as to the viewports.
@@ -110,6 +128,47 @@ impl Curva {
         self.drawing.origin = parts.origin;
         self.drawing.objects = Arc::new(parts.objects);
         self.drawing.faces_without.0.clear();
+    }
+
+    /// The scene a pane draws: the view it shows with that view's hidden layers, and whether the
+    /// hidden objects are drawn alone (the same for every pane).
+    pub(crate) fn scene_id_of(&self, pane: usize) -> SceneId {
+        let view = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name));
+        let shown = view.map(|saved| saved.id);
+        let hidden = view
+            .and_then(|saved| saved.hidden_layers.clone())
+            .unwrap_or_default();
+        let hidden_only = self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.hidden_only);
+        (
+            curva_viewport::scene_numbers::SceneKey::new(shown, hidden, [0.0; 3]),
+            hidden_only,
+        )
+    }
+
+    /// Makes `id` the scene the fields hold, keeping the one they held in `scenes`.
+    pub(crate) fn use_scene(&mut self, id: SceneId) {
+        if self.current_scene == id {
+            return;
+        }
+        let held = Scene {
+            outlines: std::mem::take(&mut self.outlines),
+            lines: std::mem::replace(&mut self.scene, Arc::new(Vec::new())),
+            drawing: std::mem::take(&mut self.drawing),
+            drawn: self.drawn.take(),
+        };
+        let next = self.scenes.remove(&id).unwrap_or_default();
+        self.outlines = next.outlines;
+        self.scene = next.lines;
+        self.drawing = next.drawing;
+        self.drawn = next.drawn;
+        let previous = std::mem::replace(&mut self.current_scene, id);
+        self.scenes.insert(previous, held);
     }
 
     /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden

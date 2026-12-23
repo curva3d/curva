@@ -14,7 +14,7 @@ pub(crate) fn sheets_png(model: &Path, folder: &Path) -> Result<Vec<String>, Str
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let mut written = Vec::new();
-    for sheet in doc.layouts() {
+    for sheet in doc.sheets() {
         let drawing = curva_viewport::print::layout_drawing(
             &doc,
             sheet.id,

@@ -370,11 +370,12 @@ impl Document {
     /// Replaces instances by the objects of their definitions, placed (one level). Returns the
     /// new objects.
     pub fn explode_instances(&mut self, ids: &[u64]) -> Vec<u64> {
+        let ids_set = crate::id_set(ids);
         let found: Vec<(u64, Instance, u64)> = self
             .state
             .objects
             .iter()
-            .filter(|o| ids.contains(&o.id))
+            .filter(|o| ids_set.contains(&o.id))
             .filter_map(|o| match &o.shape {
                 Shape::Instance(i) => Some((o.id, *i, o.layer)),
                 // An OPO object explodes into its built copy's plain solids and curves.
@@ -405,9 +406,10 @@ impl Document {
 
     /// Points instances at another definition.
     pub fn replace_definition(&mut self, ids: &[u64], definition: u64) -> usize {
+        let ids_set = crate::id_set(ids);
         let mut count = 0;
         for object in &mut self.state.objects {
-            if ids.contains(&object.id)
+            if ids_set.contains(&object.id)
                 && let Shape::Instance(i) = &mut std::sync::Arc::make_mut(object).shape
             {
                 i.definition = definition;

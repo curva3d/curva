@@ -45,6 +45,23 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The folders saved views are listed in, kept while empty (the Views panel). Files leave out
+    /// an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_folders: Vec<String>,
+    /// The saved view each detail shows, by the detail's frame and the view's id; a detail with no
+    /// entry shows its own camera. Undone with the layouts. Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub detail_views: std::collections::BTreeMap<u64, u64>,
+    /// The viewpoint each saved view looks from, by the view's id (spec `layouts-and-views-panels.md`
+    /// §2.2); a view with no entry is a free camera. Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub view_viewpoints: std::collections::BTreeMap<u64, crate::viewpoints::Viewpoint>,
+    /// The saved view each annotation belongs to, by the object's id (spec `layouts-and-views-panels.md`
+    /// §2.2): a dimension, text or tag drawn in a view shows only there. Undone with the objects.
+    /// Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub annotation_views: std::collections::BTreeMap<u64, u64>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -324,6 +341,10 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            view_folders,
+            detail_views,
+            view_viewpoints,
+            annotation_views,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -351,6 +372,10 @@ impl State {
             && *block_edit == other.block_edit
             && *length_display == other.length_display
             && *layouts == other.layouts
+            && *view_folders == other.view_folders
+            && *detail_views == other.detail_views
+            && *view_viewpoints == other.view_viewpoints
+            && *annotation_views == other.annotation_views
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
@@ -435,6 +460,10 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            view_folders: Vec::new(),
+            detail_views: std::collections::BTreeMap::new(),
+            view_viewpoints: std::collections::BTreeMap::new(),
+            annotation_views: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

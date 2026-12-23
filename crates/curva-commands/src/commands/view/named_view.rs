@@ -9,6 +9,12 @@ const RESTORE: &str = "Restore";
 const DELETE: &str = "Delete";
 const LIST: &str = "List";
 const RENAME: &str = "Rename";
+// The Views panel's Duplicate and Duplicate with annotation (spec `layouts-and-views-panels.md`
+// §2.2): the same view again, with or without the annotation that belongs to it (§2.2a).
+const DUPLICATE: &str = "Duplicate";
+const DUPLICATE_ANNOTATION: &str = "DuplicateAnnotation";
+// The Update action for a plan or section waiting for its update (`live-plans.md` §3).
+const UPDATE: &str = "Update";
 
 /// The running command.
 #[derive(Default)]
@@ -18,37 +24,53 @@ pub struct NamedView {
     renaming: Option<String>,
 }
 
+impl NamedView {
+    /// The first step: which action the view command does, and for List its answer, else its name.
+    fn choose_action(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match answer {
+            None => {
+                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
+                let key = if names.is_empty() {
+                    "prompt.namedview.action_none"
+                } else {
+                    "prompt.namedview.action"
+                };
+                Step::Ask(Request {
+                    prompt: Message::with(key, vec![names.join(", ")]),
+                    options: vec![
+                        SAVE,
+                        RESTORE,
+                        DELETE,
+                        RENAME,
+                        LIST,
+                        DUPLICATE,
+                        DUPLICATE_ANNOTATION,
+                        UPDATE,
+                    ],
+                    ..Request::new(key, Kind::Choice)
+                })
+            }
+            // The saved views' names, as Rhino's List says them (#776).
+            Some(Answer::Option(LIST)) => {
+                let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
+                Step::Done(Some(Message::with(
+                    "done.namedview.list",
+                    vec![names.join(", ")],
+                )))
+            }
+            Some(Answer::Option(word)) => {
+                self.action = Some(word);
+                Step::Ask(Request::new("prompt.namedview.name", Kind::Path))
+            }
+            _ => unexpected(),
+        }
+    }
+}
+
 impl Command for NamedView {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(action) = self.action else {
-            return match answer {
-                None => {
-                    let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
-                    let key = if names.is_empty() {
-                        "prompt.namedview.action_none"
-                    } else {
-                        "prompt.namedview.action"
-                    };
-                    Step::Ask(Request {
-                        prompt: Message::with(key, vec![names.join(", ")]),
-                        options: vec![SAVE, RESTORE, DELETE, RENAME, LIST],
-                        ..Request::new(key, Kind::Choice)
-                    })
-                }
-                // The saved views' names, as Rhino's List says them (#776).
-                Some(Answer::Option(LIST)) => {
-                    let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
-                    Step::Done(Some(Message::with(
-                        "done.namedview.list",
-                        vec![names.join(", ")],
-                    )))
-                }
-                Some(Answer::Option(word)) => {
-                    self.action = Some(word);
-                    Step::Ask(Request::new("prompt.namedview.name", Kind::Path))
-                }
-                _ => unexpected(),
-            };
+            return self.choose_action(doc, answer);
         };
         let Some(Answer::Path(name)) = answer else {
             return unexpected();
@@ -77,6 +99,21 @@ impl Command for NamedView {
             DELETE if doc.delete_view(&name) => {
                 Step::Done(Some(Message::with("done.namedview.delete", vec![name])))
             }
+            UPDATE if doc.saved_view(&name).is_some() => Step::View(ViewRequest::UpdateView(name)),
+            DUPLICATE => match doc.duplicate_view(&name) {
+                Some(copy) => Step::Done(Some(Message::with(
+                    "done.namedview.duplicate",
+                    vec![name, copy],
+                ))),
+                None => Step::Failed(Message::with("error.no_view", vec![name])),
+            },
+            DUPLICATE_ANNOTATION => match doc.duplicate_view_with_annotation(&name) {
+                Some(copy) => Step::Done(Some(Message::with(
+                    "done.namedview.duplicate_annotation",
+                    vec![name, copy],
+                ))),
+                None => Step::Failed(Message::with("error.no_view", vec![name])),
+            },
             _ => Step::Failed(Message::with("error.no_view", vec![name])),
         }
     }
@@ -91,6 +128,9 @@ mod tests {
     fn with_view(name: &str) -> Document {
         let mut doc = Document::default();
         doc.save_view(SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: "Top".to_owned(),
             target: [0.0; 3],
@@ -104,6 +144,8 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         });
         doc
     }

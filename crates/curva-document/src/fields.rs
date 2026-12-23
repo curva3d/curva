@@ -257,7 +257,13 @@ impl Evaluator<'_> {
                 let number = (index + 1) as f64;
                 number
             }))),
-            "NumPages" => count(self.state.layouts.len()),
+            "NumPages" => count(
+                self.state
+                    .layouts
+                    .iter()
+                    .filter(|l| !l.is_template())
+                    .count(),
+            ),
             "PageWidth" => Some(Value::Number(self.page(&[])?.1.size[0])),
             "PageHeight" => Some(Value::Number(self.page(&[])?.1.size[1])),
             "PaperName" => text(self.page(&[])?.1.paper_name()?),

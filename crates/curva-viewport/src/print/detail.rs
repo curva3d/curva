@@ -99,13 +99,15 @@ fn cut_model<'a>(
     cuts: &[PlaneCut],
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
+    // The view the detail shows: annotation that belongs to another view is not printed (§2.2a).
+    let view = state.detail_views.get(&detail.frame).copied();
     let (mut bodies, mut curves, mut others) = (Vec::new(), Vec::new(), Vec::new());
     // A clipping plane's own rectangle is not printed, as Rhino prints by default.
     let is_plane = |id| state.clipping_planes.iter().any(|plane| plane.frame == id);
     for entry in state
         .objects
         .iter()
-        .filter(|o| o.space.is_none() && !is_plane(o.id))
+        .filter(|o| o.space.is_none() && !is_plane(o.id) && state.annotation_shows(o.id, view))
     {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
@@ -390,7 +392,12 @@ fn plan_marks(
     let denominator = detail
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
-    for entry in state.objects.iter().filter(|o| o.space.is_none()) {
+    let view = state.detail_views.get(&detail.frame).copied();
+    for entry in state
+        .objects
+        .iter()
+        .filter(|o| o.space.is_none() && state.annotation_shows(o.id, view))
+    {
         let object: &Object = entry;
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;

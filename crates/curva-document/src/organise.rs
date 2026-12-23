@@ -5,14 +5,15 @@ use crate::Document;
 impl Document {
     /// Locks objects: they stay in sight but cannot be picked or changed until unlocked.
     pub fn lock(&mut self, ids: &[u64]) -> usize {
+        let ids_set = crate::id_set(ids);
         let mut count = 0;
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) && !object.locked {
+            if ids_set.contains(&object.id) && !object.locked {
                 std::sync::Arc::make_mut(object).locked = true;
                 count += 1;
             }
         }
-        self.selection.retain(|id| !ids.contains(id));
+        self.selection.retain(|id| !ids_set.contains(id));
         count
     }
 
@@ -31,6 +32,7 @@ impl Document {
     /// Puts objects in one new group, out of any group they were in, and returns its id. It is
     /// called by its number, or by the next free one when a named group has that name.
     pub fn group(&mut self, ids: &[u64]) -> u64 {
+        let ids = crate::id_set(ids);
         let group = self.state.next_group;
         self.state.next_group += 1;
         for object in &mut self.state.objects {
@@ -44,6 +46,7 @@ impl Document {
 
     /// Takes objects out of their groups and returns how many groups were broken up.
     pub fn ungroup(&mut self, ids: &[u64]) -> usize {
+        let ids = crate::id_set(ids);
         let groups: std::collections::BTreeSet<u64> = self
             .state
             .objects
@@ -64,8 +67,9 @@ impl Document {
 
     /// Sets objects' linetype.
     pub fn set_linetype(&mut self, ids: &[u64], linetype: crate::Linetype) {
+        let ids_set = crate::id_set(ids);
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if ids_set.contains(&object.id) {
                 std::sync::Arc::make_mut(object).linetype = linetype;
             }
         }
@@ -73,8 +77,9 @@ impl Document {
 
     /// Sets objects' own colour, or `None` to take their layer's again.
     pub fn set_colour(&mut self, ids: &[u64], colour: Option<[f32; 3]>) {
+        let ids_set = crate::id_set(ids);
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if ids_set.contains(&object.id) {
                 std::sync::Arc::make_mut(object).colour = colour;
             }
         }
@@ -110,8 +115,9 @@ impl Document {
 
     /// Sets (or, with an empty value, removes) a key of user text on objects.
     pub fn set_user_text(&mut self, ids: &[u64], key: &str, value: &str) {
+        let ids_set = crate::id_set(ids);
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if ids_set.contains(&object.id) {
                 if value.is_empty() {
                     std::sync::Arc::make_mut(object).user_text.remove(key);
                 } else {
@@ -217,9 +223,10 @@ impl Document {
 
     /// Unlocks some objects.
     pub fn unlock(&mut self, ids: &[u64]) -> usize {
+        let ids_set = crate::id_set(ids);
         let mut count = 0;
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) && object.locked {
+            if ids_set.contains(&object.id) && object.locked {
                 std::sync::Arc::make_mut(object).locked = false;
                 count += 1;
             }
@@ -229,10 +236,11 @@ impl Document {
 
     /// Moves objects in the drawing order: to the front (drawn last) or back, or one step.
     pub fn reorder(&mut self, ids: &[u64], to_front: bool, all_the_way: bool) {
+        let ids_set = crate::id_set(ids);
         let objects = &mut self.state.objects;
         if all_the_way {
             let (moving, mut rest): (Vec<_>, Vec<_>) =
-                objects.drain(..).partition(|o| ids.contains(&o.id));
+                objects.drain(..).partition(|o| ids_set.contains(&o.id));
             if to_front {
                 rest.extend(moving);
                 *objects = rest;
@@ -246,7 +254,7 @@ impl Document {
         let order: Vec<usize> = (0..objects.len()).collect();
         let indices: Vec<usize> = order
             .into_iter()
-            .filter(|i| ids.contains(&objects[*i].id))
+            .filter(|i| ids_set.contains(&objects[*i].id))
             .collect();
         if to_front {
             for i in indices.into_iter().rev() {
