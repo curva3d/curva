@@ -58,7 +58,7 @@ impl Curva {
         let line = self.text.render(&report);
         self.processor.note(line);
         // Said after the print, and never stops it: the fields on the sheets that show ####.
-        let empty = empty_fields(&self.doc, &job.layouts, &fields);
+        let empty = empty_fields(&self.doc, &job.layouts, &fields, &self.text);
         if !empty.is_empty() {
             let shown = self
                 .text
@@ -115,6 +115,7 @@ pub(crate) fn empty_fields(
     doc: &curva_document::Document,
     layouts: &[u64],
     fields: &curva_document::fields::FieldContext,
+    words: &curva_commands::Translations,
 ) -> Vec<String> {
     layouts
         .iter()
@@ -137,7 +138,7 @@ pub(crate) fn empty_fields(
                     _ => None,
                 })
                 .flatten()
-                .map(|expression| field_label(&expression))
+                .map(|expression| field_label(&expression, words))
                 .collect();
             labels.sort();
             labels.dedup();
@@ -152,20 +153,22 @@ pub(crate) fn empty_fields(
         .collect()
 }
 
-/// A field's name on the command line: its last quoted key, such as `DrawnBy` as `Drawn by`, else the expression.
-fn field_label(expression: &str) -> String {
+/// A field's name on the command line: its label from the locale file when it has one, else its key as written, so a
+/// person's own field is named too. The key is the last quoted one, such as `DrawnBy`.
+fn field_label(expression: &str, words: &curva_commands::Translations) -> String {
     let Some(key) = expression.rsplit('"').nth(1) else {
         return expression.to_owned();
     };
-    match key {
-        "DrawnBy" => "Drawn by".to_owned(),
-        "CheckedBy" => "Checked by".to_owned(),
-        "Project" => "Project name".to_owned(),
-        "ProjectNumber" => "Project number".to_owned(),
-        "Number" => "Sheet number".to_owned(),
-        "Title" => "Drawing title".to_owned(),
-        other => other.to_owned(),
-    }
+    let name = match key {
+        "DrawnBy" => "field.drawn_by",
+        "CheckedBy" => "field.checked_by",
+        "Project" => "field.project",
+        "ProjectNumber" => "field.project_number",
+        "Number" => "field.sheet_number",
+        "Title" => "field.title",
+        other => return other.to_owned(),
+    };
+    words.render(&curva_commands::Message::new(name))
 }
 
 #[cfg(test)]
@@ -204,7 +207,12 @@ mod empty_tests {
         let id = sheet(&mut doc, "A-101");
         cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
         assert_eq!(
-            empty_fields(&doc, &[id], &FieldContext::default()),
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
             vec!["A-101: Drawn by".to_owned()]
         );
     }
@@ -216,7 +224,12 @@ mod empty_tests {
         cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
         cell(&mut doc, "%<DocumentText(\"CheckedBy\")>%");
         assert_eq!(
-            empty_fields(&doc, &[id], &FieldContext::default()),
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
             vec!["A-101: Checked by, Drawn by".to_owned()]
         );
     }
@@ -227,7 +240,15 @@ mod empty_tests {
         doc.set_document_text("DrawnBy", "LV");
         let id = sheet(&mut doc, "A-101");
         cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
-        assert!(empty_fields(&doc, &[id], &FieldContext::default()).is_empty());
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -238,7 +259,12 @@ mod empty_tests {
         let second = sheet(&mut doc, "A-102");
         cell(&mut doc, "%<LayoutUserText(\"Title\")>%");
         assert_eq!(
-            empty_fields(&doc, &[first, second], &FieldContext::default()),
+            empty_fields(
+                &doc,
+                &[first, second],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
             vec![
                 "A-101: Drawn by".to_owned(),
                 "A-102: Drawing title".to_owned()
@@ -251,6 +277,14 @@ mod empty_tests {
         let mut doc = Document::default();
         let id = sheet(&mut doc, "A-101");
         cell(&mut doc, "LV");
-        assert!(empty_fields(&doc, &[id], &FieldContext::default()).is_empty());
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
     }
 }
