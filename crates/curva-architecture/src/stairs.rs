@@ -629,3 +629,30 @@ mod spiral_tests {
         assert!(is_stair(SPIRAL));
     }
 }
+
+/// The outer diameter of a spiral stair set by its centre and its edge pick, in millimetres: the
+/// typed diameter when one is given, otherwise twice the distance from the centre to the edge.
+#[must_use]
+pub fn spiral_diameter(centre: Point, edge: Point, typed_mm: Option<f64>, unit: f64) -> f64 {
+    typed_mm.unwrap_or_else(|| 2.0 * (edge[0] - centre[0]).hypot(edge[1] - centre[1]) * unit)
+}
+
+#[cfg(test)]
+mod spiral_diameter_tests {
+    use super::spiral_diameter;
+
+    #[test]
+    fn the_edge_pick_gives_twice_its_distance_from_the_centre() {
+        assert!(
+            (spiral_diameter([0.0, 0.0, 0.0], [0.9, 0.0, 0.0], None, 1000.0) - 1800.0).abs() < 1e-9
+        );
+    }
+
+    #[test]
+    fn a_typed_diameter_wins_over_the_edge_pick() {
+        assert_eq!(
+            spiral_diameter([0.0, 0.0, 0.0], [0.9, 0.0, 0.0], Some(1500.0), 1000.0),
+            1500.0
+        );
+    }
+}

@@ -2011,3 +2011,5 @@ ui.style.above_below = Above and below
 ui.style.above = Above the cut
 ui.style.above_colour = Above colour
 ui.style.below = Below the cut
+prompt.stair.spiral.centre = Click the centre of the spiral stair
+prompt.stair.spiral.edge = Click the outer edge: the stair starts from this direction
