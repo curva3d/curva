@@ -360,3 +360,26 @@ mod doc_tests {
         assert!((after[0] - before[0] - 1000.0).abs() < 1e-6, "the hole moved with its slab");
     }
 }
+
+#[cfg(test)]
+mod placed_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_placed_opening_keeps_its_width_and_sill_in_its_values() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["opening", "2000,300"]);
+        let opening = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| doc.opo_object(o.id).is_some_and(|opo| opo.opo_type == curva_architecture::kinds::OPENING_NICHE))
+            .last()
+            .and_then(|o| doc.opo_object(o.id))
+            .expect("an opening in the wall");
+        assert_eq!(opening.values["width"], 0.9, "the default width");
+        assert_eq!(opening.values["sill_height"], 0.0, "the default sill");
+    }
+}
