@@ -1,5 +1,7 @@
 # Columns: everything VisualARQ does
 
+Curva note: the Insertion point row in Properties shows one selected member at a time. With several selected, the row is not shown together for them; each is moved from its own row.
+
 Read from VisualARQ's public help on 15 December 2026 and compared with our code and tests. Only lines that say
 "as tried" were tried by hand, in VisualARQ 3.2. Where the help gives no starting value, the line says "to try in VisualARQ".
 
