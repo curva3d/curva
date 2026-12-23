@@ -1,4 +1,4 @@
-//! Files Rhino 8 wrote itself (`tests/files/rhino-made`, with their README): what each should read
+//! Files Rhino 8 wrote itself (`tests/rhino-made`, with their README): what each should read
 //! back as in Curva. The files are fixtures; the README says what each holds.
 
 use curva_document::{Document, Shape, Unit};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/files/rhino-made")
+        .join("tests/rhino-made")
         .join(name)
 }
 
