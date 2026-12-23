@@ -1,21 +1,33 @@
-//! `Opening`: makes holes in slabs from the closed curves picked in them, as VisualARQ's
-//! opening from curves does. The curves stay in the model. A curve that is open, that crosses a
-//! slab's edge or another hole, or that lies in no slab is skipped, and the count with the reasons
-//! is reported. Every change of one run is one undo step: the changed slabs are replaced together.
-//! Only slabs host openings for now; `host_of` finds the slab a curve lies in, so walls and roofs
-//! can be added beside it later.
+//! `Opening` (VisualARQ's opening, in its plainest form): a rectangular hole in a wall, with no door
+//! or window in it, placed as `Window` places one (`Width`, `Height` and `Sill`). Its mode
+//! `FromCurves` instead makes holes in slabs from the closed curves picked in them. The curves stay
+//! in the model. A curve that is open, that crosses a slab's edge or another hole, or that lies in
+//! no slab is skipped, and the count with the reasons is reported. Every change of one run is one
+//! undo step: the changed slabs are replaced together. Only slabs host curve openings for now;
+//! `host_of` finds the slab a curve lies in, so walls and roofs can be added beside it later.
 
+use super::window::host;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::doors::DoorSize;
+use curva_architecture::kinds::OPENING_NICHE;
+use curva_architecture::library_versions;
 use curva_architecture::slabs::{self, SLAB_TYPE};
 use curva_document::Shape;
+use curva_architecture::builder::door_preview;
 use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_kernel::Point;
 use std::collections::BTreeMap;
 
-/// The option that makes holes from the curves picked in a slab.
+const WIDTH: &str = "Width";
+const HEIGHT: &str = "Height";
+const SILL: &str = "Sill";
+/// The mode that makes holes from the curves picked in slabs.
 const FROM_CURVES: &str = "FromCurves";
+
+/// The default opening size, in millimetres.
+const TYPE_SIZE: [f64; 3] = [900.0, 2100.0, 0.0];
 
 /// The recipe.
 #[derive(Default)]
@@ -23,82 +35,125 @@ pub struct Opening;
 
 impl Recipe for Opening {
     const NAME: &'static str = "opening";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(FROM_CURVES, true)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::distance(SILL, TYPE_SIZE[2], true),
+        OptionDef::mode(FROM_CURVES),
+    ];
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.openingfromcurves.curves").curves()]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![StepDef::objects("prompt.openingfromcurves.curves").curves()];
+        }
+        vec![StepDef::point_or_number("prompt.window.place").offering(&[WIDTH, HEIGHT, SILL])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        if !cx.toggle(FROM_CURVES) {
-            return Ok(Made::default());
+        if cx.mode == Some(FROM_CURVES) {
+            return curve_holes(cx);
         }
-        // The slabs changed so far in this run, each with the holes it now has.
-        let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
-        let mut made = 0usize;
-        let mut skipped: Vec<String> = Vec::new();
-        for &id in objects(cx, 0) {
-            let Some(curve) = cx
-                .doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == id)
-                .and_then(|o| o.shape.curve())
-            else {
-                skipped.push(format!("{id}: not a curve"));
-                continue;
+        let unit = cx.doc.state().unit.millimetres();
+        // The sill is not passed on yet: a niche value needs a serde value this crate does not hold.
+        let size = DoorSize {
+            width: Some(cx.number(WIDTH) * unit),
+            height: Some(cx.number(HEIGHT) * unit),
+            opo_type: Some(OPENING_NICHE.to_owned()),
+            version: Some(library_versions::CURRENT.to_owned()),
+            ..DoorSize::default()
+        };
+        let Some(host) = host(cx, &size) else {
+            return if cx.previewing || cx.values.is_empty() {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.door.no_wall"))
             };
-            let ring = match (curve.control_points(), curve.is_closed()) {
-                (Ok(points), Ok(true)) => without_repeat(points),
-                _ => {
-                    skipped.push(format!("{id}: open or not a polyline"));
-                    continue;
-                }
-            };
-            if ring.len() < 3 {
-                skipped.push(format!("{id}: fewer than three points"));
-                continue;
-            }
-            let Some(slab) = host_of(cx, &ring, &changed) else {
-                skipped.push(format!("{id}: lies in no slab"));
-                continue;
-            };
-            let mut next = changed
-                .get(&slab)
-                .cloned()
-                .or_else(|| cx.doc.opo_object(slab).cloned())
-                .unwrap_or_else(|| OpoObject::new(SLAB_TYPE));
-            let outline = next.inputs.get(BOUNDARY).cloned().unwrap_or_default();
-            if let Err(reason) = fits(&outline, &ring) {
-                skipped.push(format!("{id}: {reason}"));
-                continue;
-            }
-            let holes = existing_holes(&next);
-            if holes.iter().any(|hole| overlaps(hole, &ring)) {
-                skipped.push(format!("{id}: overlaps another hole"));
-                continue;
-            }
-            next.inputs.insert(slabs::hole(holes.len()), ring);
-            changed.insert(slab, next);
-            made += 1;
+        };
+        if cx.previewing {
+            let add = door_preview(cx.doc, host.wall, host, size)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            return Ok(Made {
+                add,
+                ..Made::default()
+            });
         }
-        if made == 0 && skipped.is_empty() {
-            return Ok(Made::default());
-        }
-        let replace = changed
-            .into_iter()
-            .map(|(slab, opo)| (slab, Shape::Opo(opo)))
-            .collect();
+        let mut opening = OpoObject::new(OPENING_NICHE).hosted(host);
+        opening.values = size.values();
         Ok(Made {
-            replace,
-            message: Some(Message::with(
-                "done.openingfromcurves",
-                vec![made.to_string(), skipped.len().to_string(), skipped.join("; ")],
-            )),
+            add: vec![Shape::Opo(opening)],
+            message: Some(Message::new("done.window")),
             ..Made::default()
         })
     }
+}
+
+/// The holes made from the picked closed curves, one run's worth.
+fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
+    // The slabs changed so far in this run, each with the holes it now has.
+    let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
+    let mut made = 0usize;
+    let mut skipped: Vec<String> = Vec::new();
+    for &id in objects(cx, 0) {
+        let Some(curve) = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+        else {
+            skipped.push(format!("{id}: not a curve"));
+            continue;
+        };
+        let ring = match (curve.control_points(), curve.is_closed()) {
+            (Ok(points), Ok(true)) => without_repeat(points),
+            _ => {
+                skipped.push(format!("{id}: open or not a polyline"));
+                continue;
+            }
+        };
+        if ring.len() < 3 {
+            skipped.push(format!("{id}: fewer than three points"));
+            continue;
+        }
+        let Some(slab) = host_of(cx, &ring, &changed) else {
+            skipped.push(format!("{id}: lies in no slab"));
+            continue;
+        };
+        let mut next = changed
+            .get(&slab)
+            .cloned()
+            .or_else(|| cx.doc.opo_object(slab).cloned())
+            .unwrap_or_else(|| OpoObject::new(SLAB_TYPE));
+        let outline = next.inputs.get(BOUNDARY).cloned().unwrap_or_default();
+        if let Err(reason) = fits(&outline, &ring) {
+            skipped.push(format!("{id}: {reason}"));
+            continue;
+        }
+        let holes = existing_holes(&next);
+        if holes.iter().any(|hole| overlaps(hole, &ring)) {
+            skipped.push(format!("{id}: overlaps another hole"));
+            continue;
+        }
+        next.inputs.insert(slabs::hole(holes.len()), ring);
+        changed.insert(slab, next);
+        made += 1;
+    }
+    if made == 0 && skipped.is_empty() {
+        return Ok(Made::default());
+    }
+    let replace = changed
+        .into_iter()
+        .map(|(slab, opo)| (slab, Shape::Opo(opo)))
+        .collect();
+    Ok(Made {
+        replace,
+        message: Some(Message::with(
+            "done.openingfromcurves",
+            vec![made.to_string(), skipped.len().to_string(), skipped.join("; ")],
+        )),
+        ..Made::default()
+    })
 }
 
 /// The points of a closed polyline without its repeated last point.
@@ -281,6 +336,7 @@ mod doc_tests {
         let (mut doc, slabs, curves) = two_slabs();
         let mut processor = Processor::default();
         processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, "FromCurves");
         doc.select(&curves);
         processor.submit(&mut doc, "");
         assert_eq!(holes_of(&doc, slabs[0]), 1, "the first slab has its hole");
@@ -295,6 +351,7 @@ mod doc_tests {
         let (mut doc, slabs, curves) = two_slabs();
         let mut processor = Processor::default();
         processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, "FromCurves");
         doc.select(&curves);
         processor.submit(&mut doc, "");
         let before = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)][0];

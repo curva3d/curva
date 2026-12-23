@@ -20,6 +20,9 @@ pub struct KindOf {
     pub opo_type: &'static str,
 }
 
+/// The object of a plain opening: a hole in a wall with no door or window in it.
+pub const OPENING_NICHE: &str = "opening-niche";
+
 /// The door kinds, in the order the library lists them.
 const DOORS: &[KindOf] = &[
     KindOf {
@@ -125,6 +128,11 @@ const BUNDLED: &[(&str, &str, &[u8])] = &[
         "window-top-bottom-hung-0.2.1",
         include_bytes!("../assets/window-top-bottom-hung-0.2.1/object.ifcx"),
     ),
+    (
+        "opening-niche",
+        "opening-niche-0.1.0",
+        include_bytes!("../assets/opening-niche-0.1.0/object.ifcx"),
+    ),
 ];
 
 /// Every door kind, offered or not.
@@ -192,7 +200,7 @@ pub fn is_window_type(opo_type: &str) -> bool {
 /// Whether `opo_type` is an opening's type: a door or a window kind, wherever it is in a wall.
 #[must_use]
 pub fn is_opening_type(opo_type: &str) -> bool {
-    is_door_type(opo_type) || is_window_type(opo_type)
+    is_door_type(opo_type) || is_window_type(opo_type) || opo_type == OPENING_NICHE
 }
 
 /// The built library object of a bundled kind, loaded once: its library and its object.

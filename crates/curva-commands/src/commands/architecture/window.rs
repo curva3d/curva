@@ -141,7 +141,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
 /// which way it faces.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+pub(crate) fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
     let (at, typed) = match cx.values.first() {
         Some(Value::Point(p)) => (*p, None),
