@@ -265,8 +265,7 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let mut command_bar = command_bar::CommandBar::default();
-        command_bar.enter(settings.specialization, 0.0);
+        let command_bar = command_bar::CommandBar::opened(settings.specialization);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
