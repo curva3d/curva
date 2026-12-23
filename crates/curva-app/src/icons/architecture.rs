@@ -22,6 +22,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "roofadd" => roof(pen),
         "column" => column(pen),
         "beam" => beam(pen),
+        "tag" => tag(pen),
         _ => return false,
     }
     true
@@ -145,4 +146,19 @@ fn roof(pen: &Pen<'_>) {
     pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
     pen.line((2.0, 18.0), (20.0, 18.0));
     pen.dot(11.0, 4.0);
+}
+
+/// A tag: a label with a point at one end and a hole in it.
+fn tag(pen: &Pen<'_>) {
+    pen.path(
+        &[
+            (2.0, 6.0),
+            (13.0, 6.0),
+            (19.0, 12.0),
+            (13.0, 18.0),
+            (2.0, 18.0),
+        ],
+        true,
+    );
+    pen.path(&[(5.0, 10.0), (7.0, 10.0), (7.0, 14.0), (5.0, 14.0)], true);
 }
