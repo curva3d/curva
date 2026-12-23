@@ -248,6 +248,28 @@ pub fn annotation_drawing(
     state: &crate::State,
     space: Option<u64>,
 ) -> AnnotationDrawing {
+    drawing_at(annotation, state, space, None)
+}
+
+/// What a model annotation draws on a page at `denominator` (1 to `denominator`). Its text and arrows
+/// take the style's sizes in paper millimetres, so they print the same size at any scale. A sheet's
+/// annotation is not changed by this; use [`annotation_drawing`] for that.
+#[must_use]
+pub fn annotation_drawing_on_page(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    denominator: f64,
+) -> AnnotationDrawing {
+    drawing_at(annotation, state, None, Some(denominator))
+}
+
+/// `annotation_drawing`, with the page's denominator when the annotation is drawn at a scale.
+fn drawing_at(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    page: Option<f64>,
+) -> AnnotationDrawing {
     let text_drawing = |text: &crate::annotation::Text| {
         let fills = text_glyphs(text);
         AnnotationDrawing {
@@ -270,7 +292,7 @@ pub fn annotation_drawing(
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
         _ => {}
     }
-    let Some(parts) = annotation_parts(annotation, state, space) else {
+    let Some(parts) = annotation_parts_at(annotation, state, space, page) else {
         return AnnotationDrawing::default();
     };
     let mut drawing = text_drawing(&parts.text);
@@ -296,6 +318,17 @@ pub fn annotation_parts(
     state: &crate::State,
     space: Option<u64>,
 ) -> Option<crate::annotation::DimensionParts> {
+    annotation_parts_at(annotation, state, space, None)
+}
+
+/// `annotation_parts`, with the page's denominator when the annotation is drawn at a scale. At a
+/// denominator the style's paper sizes are scaled to the model by it, so the paper size stays the same.
+fn annotation_parts_at(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    page: Option<f64>,
+) -> Option<crate::annotation::DimensionParts> {
     use crate::annotation::Annotation;
     let styles = if state.annotation_styles.is_empty() {
         crate::annotation::standard_styles(matches!(
@@ -313,7 +346,10 @@ pub fn annotation_parts(
     let paper = space
         .and_then(|id| state.layouts.iter().find(|l| l.id == id))
         .map(|l| l.unit);
-    let scale = style.scale_to(state.unit, paper);
+    let scale = match page {
+        Some(denominator) => style.scale_to(state.unit, None) * denominator,
+        None => style.scale_to(state.unit, paper),
+    };
     let length = |value: f64| match (state.unit, space) {
         (crate::Unit::Feet | crate::Unit::Inches, None) => {
             crate::units::format_length(value, state.unit, state.length_display)
