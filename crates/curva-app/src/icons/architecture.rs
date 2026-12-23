@@ -71,8 +71,6 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 17.0), (20.0, 17.0));
             pen.dot(2.0, 11.0);
         }
-        "wallfromcurves" => wall_from_curves(pen),
-        "wallsetpath" => wall_set_path(pen),
         _ => return false,
     }
     true
