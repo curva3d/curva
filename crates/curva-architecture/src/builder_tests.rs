@@ -1171,3 +1171,28 @@ fn a_cut_above_a_door_fills_the_wall_the_door_would_break() {
         loops(&stored)
     );
 }
+
+#[test]
+fn a_cut_shows_each_opening_as_it_is_cut_or_missed() {
+    // The stored fill is built at 1200: a door is cut there, so the fill has its gap. A cut at
+    // 2300 misses the door, so the wall is built without it, and its fill differs.
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let stored = plan_of(&doc, wall).hatches;
+    assert!(super::hatches_for_cut(&doc, 1200.0).unwrap().is_empty());
+    let made = super::hatches_for_cut(&doc, 2300.0).unwrap();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].0, wall);
+    assert_eq!(made[0].1.len(), stored.len(), "each layer is kept");
+    let loops = |hatches: &[curva_document::plan::PlanHatch]| {
+        hatches.iter().map(|h| h.loops.len()).sum::<usize>()
+    };
+    assert!(
+        loops(&made[0].1) < loops(&stored),
+        "the door's holes are gone"
+    );
+}

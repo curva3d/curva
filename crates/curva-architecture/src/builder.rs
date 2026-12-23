@@ -533,18 +533,15 @@ fn moved_or_stored(
     }
 }
 
-/// The layer hatches of each wall that a cut misses an opening of, built with those openings left
-/// out, so the cut shows the whole fill there. A door or window is missed when the cut is below its
-/// sill or above its head. The walls joined to those walls are built with them, so their corners
-/// stay as they are; only the walls with a missed opening are returned. Empty when the cut passes
-/// through every opening.
-///
-/// # Errors
-///
-/// When a group of walls cannot be built.
-pub fn hatches_for_cut(doc: &Document, cut: f64) -> Result<Vec<(u64, Vec<PlanHatch>)>, WallError> {
+/// The cut height the walls' stored plan is built at. An opening is in the stored fill when the
+/// cut passes through it (the stored fill has its gap) and out of it when the cut misses it.
+const STORED_CUT_MM: f64 = 1200.0;
+
+/// The openings of the document that a cut misses, as (wall, opening): a door or window is missed
+/// when the cut is below its sill or above its head.
+fn missed_openings(doc: &Document, cut: f64) -> Vec<(u64, u64)> {
     let unit = doc.state().unit.millimetres();
-    let mut missed: Vec<(u64, u64)> = Vec::new();
+    let mut missed = Vec::new();
     for object in &doc.state().objects {
         let Some(opo) = doc.opo_object(object.id) else {
             continue;
@@ -565,22 +562,55 @@ pub fn hatches_for_cut(doc: &Document, cut: f64) -> Result<Vec<(u64, Vec<PlanHat
                     .and_then(|p| p.default.as_f64())
                     .map_or(0.0, |metres| metres * 1000.0)
             });
-        let sill = opo.placement[3][2];
+        // A window's sill is its own value, in metres; a door sits on the floor.
+        let sill = match opo
+            .values
+            .get("sill_height")
+            .and_then(serde_json::Value::as_f64)
+        {
+            Some(metres) => metres * 1000.0 / unit,
+            None => opo.placement[3][2],
+        };
         let head = sill + height / unit;
         if cut < sill || cut > head {
             missed.push((host.wall, object.id));
         }
     }
-    if missed.is_empty() {
+    missed
+}
+
+/// The layer hatches of each wall whose openings the cut shows differently from the stored fill:
+/// an opening the cut misses is filled, and one the cut passes through, which the stored fill
+/// filled, is cut. Each such wall is built again with the openings the cut misses left out, through
+/// its joined group so its corners stay as OPO made them. Walls whose openings are as stored are
+/// not returned, and nor are neighbours. Empty when the cut shows every wall as stored.
+///
+/// # Errors
+///
+/// When a group of walls cannot be built.
+pub fn hatches_for_cut(doc: &Document, cut: f64) -> Result<Vec<(u64, Vec<PlanHatch>)>, WallError> {
+    let unit = doc.state().unit.millimetres();
+    let at_cut = missed_openings(doc, cut);
+    let stored = missed_openings(doc, STORED_CUT_MM);
+    let is_missed_at_cut = |door: u64| at_cut.iter().any(|(_, d)| *d == door);
+    let is_missed_stored = |door: u64| stored.iter().any(|(_, d)| *d == door);
+    // Walls with an opening the cut shows differently from the stored fill.
+    let changed: BTreeSet<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| is_missed_at_cut(object.id) != is_missed_stored(object.id))
+        .filter_map(|object| doc.opo_object(object.id)?.host.map(|host| host.wall))
+        .collect();
+    if changed.is_empty() {
         return Ok(Vec::new());
     }
-    let walls: BTreeSet<u64> = missed.iter().map(|(wall, _)| *wall).collect();
-    let skip: Vec<u64> = missed.iter().map(|(_, door)| *door).collect();
+    let skip: Vec<u64> = at_cut.iter().map(|(_, door)| *door).collect();
     let all = joins::walls(doc);
     let mut out = Vec::new();
-    for group in joins::groups(&all, &walls, &[], TOUCHING / unit) {
+    for group in joins::groups(&all, &changed, &[], TOUCHING / unit) {
         for made in rebuild_group(doc, &group, unit, None, &[], &skip)? {
-            if walls.contains(&made.object) {
+            if changed.contains(&made.object) {
                 let hatches = made.plan.map(|plan| plan.hatches).unwrap_or_default();
                 out.push((made.object, hatches));
             }
