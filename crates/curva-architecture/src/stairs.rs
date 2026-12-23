@@ -588,3 +588,44 @@ fn plan_of(
 #[cfg(test)]
 #[path = "stairs_tests.rs"]
 mod tests;
+
+/// The settings of a spiral stair, in OPO's names (lengths in metres): its rise, its outer and
+/// column diameters, and its turn, counter-clockwise or clockwise. `outer_mm` is the whole
+/// diameter, so the radius is half of it.
+#[must_use]
+pub fn spiral_values(
+    rise_mm: f64,
+    outer_mm: f64,
+    column_mm: f64,
+    counter_clockwise: bool,
+) -> Values {
+    let mut values = Map::new();
+    values.insert("rise_mode".to_owned(), json!("value"));
+    values.insert("rise_value".to_owned(), json!(rise_mm / MM));
+    values.insert("outer_diameter".to_owned(), json!(outer_mm / MM));
+    values.insert("column_diameter".to_owned(), json!(column_mm / MM));
+    values.insert(
+        "direction".to_owned(),
+        json!(if counter_clockwise { "ccw" } else { "cw" }),
+    );
+    values
+}
+
+#[cfg(test)]
+mod spiral_tests {
+    use super::{SPIRAL, is_stair, spiral_values};
+
+    #[test]
+    fn a_spiral_takes_its_diameters_in_metres_and_its_turn() {
+        let values = spiral_values(3000.0, 1800.0, 200.0, false);
+        assert_eq!(values["rise_value"], 3.0);
+        assert_eq!(values["outer_diameter"], 1.8);
+        assert_eq!(values["column_diameter"], 0.2);
+        assert_eq!(values["direction"], "cw");
+    }
+
+    #[test]
+    fn the_spiral_is_one_of_the_stairs() {
+        assert!(is_stair(SPIRAL));
+    }
+}
