@@ -23,6 +23,8 @@ pub use part_moves::CornerPick;
 mod extrude;
 mod grips;
 mod history;
+mod network;
+mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
@@ -70,6 +72,7 @@ pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
     SweepOptions,
 };
+pub use network::network_families;
 
 mod groups;
 mod linetype;
@@ -538,7 +541,39 @@ impl Document {
             .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
             .collect();
         self.copy_memory(&originals, &new, &change);
+        self.copy_details(&originals, &new);
         new
+    }
+
+    /// Gives each copy what its original has that the copy does not get from its shape: name,
+    /// colour, line type, print width and user text. A door or window copied with its wall is
+    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
+    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
+        let pairs: Vec<(u64, u64)> = originals
+            .iter()
+            .copied()
+            .zip(copies.iter().copied())
+            .collect();
+        for &(original, copy) in &pairs {
+            let Some(source) = self.state.object(original).cloned() else {
+                continue;
+            };
+            let Some(object) = self.state.object_mut(copy) else {
+                continue;
+            };
+            let object = std::sync::Arc::make_mut(object);
+            object.name.clone_from(&source.name);
+            object.colour = source.colour;
+            object.linetype = source.linetype;
+            object.print_width = source.print_width;
+            object.user_text.clone_from(&source.user_text);
+            if let Shape::Opo(opo) = &mut object.shape
+                && let Some(host) = opo.host.as_mut()
+                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
+            {
+                host.wall = *wall;
+            }
+        }
     }
 
     /// The selected ids, in order.

@@ -22,6 +22,7 @@ solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "57
 # STEP export (spec `export-formats.md` §4). Same project and licence as solidcore.
 solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
 step-export = { package = "solidcore-step-export", git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
+solidcore-step = { git = "https://github.com/tangency-labs/solidcore", rev = "57878b9ec56520992ed18f8b11cb78b419226acc" }
 skrifa = "0.50.0"
 
 [dev-dependencies]
