@@ -7,6 +7,21 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 24 December 2026
+
+**Done**
+- **#1492 (Paper background grain, #226) and #1493 (the 23 December status page) brought up to date with `main` and pushed; both all green** on Linux, Windows, the macOS stand-in, `plan` and `weakened tests`. They wait only for the merge queue (cron cannot enqueue them).
+- **#1513 (outlines per object, from the owner's project thread) check failure fixed:** clippy's `items_after_test_module` in `curva-viewport/src/scene_numbers.rs` — the two chunk helpers sat after the test module; moved before it, no behaviour change; `main` merged in just before the push (head `df1d62b8`). Locally on Windows (worktree `C:\curva-wt\display-1513`, target `C:\curva-target\display`): `cargo fmt --all --check` clean; `cargo clippy -p curva-viewport --all-targets --locked -- -D warnings` clean; `cargo test -p curva-viewport --lib --locked` 432 passed, 0 failed (389 before `main`'s 43 new tests came in); the six `scene_numbers` tests each alone with `--exact` pass. GitHub checks were running when this page was written.
+
+**Claimed**
+- #226 (in progress on #1492) and #1002 as before. No new issue taken this session: #1513 was the orchestrator's next item.
+
+**Waiting to merge**
+- #1492, #1493 and #1513 — all green (once #1513's checks finish); queue them by hand from an interactive session.
+
+**Next, in the orchestrator's 23 December order**
+- #1399 Paper plan prints → #1453 on-screen Paper wall joints → #1473 floating Display panel at 150 % → #1471 viewport picks carry the hit point → #1186 remaining gaps → #226 remaining (shadow softness) → #987 line for line with OPO's plan (needs an `opo` build) → #227 figures against Rhino 8 → #899 → #911. #1002 stays `in-progress` until features' #1349 and #1350 settle.
+
 ## 23 December 2026
 
 **Done**
