@@ -358,6 +358,7 @@ pub(super) const ORDER: &[&str] = &[
     "Import",
     "Export",
     "ExportSelected",
+    "TableExport",
     "New",
     "Layout",
     "CopyLayout",
