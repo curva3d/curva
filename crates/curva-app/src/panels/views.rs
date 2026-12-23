@@ -115,19 +115,15 @@ impl Curva {
             ui.horizontal(|ui| {
                 ui.label(label);
                 if ui.button(make.as_str()).clicked() {
-                    let before = self.doc.state().clone();
-                    let made = match viewpoint {
+                    self.views_undoable(|app| match viewpoint {
                         curva_document::viewpoints::Viewpoint::Level(level) => {
-                            self.doc.make_view_from_level(level)
+                            app.doc.make_view_from_level(level)
                         }
                         curva_document::viewpoints::Viewpoint::Section(object) => {
-                            self.doc.make_view_from_section(object)
+                            app.doc.make_view_from_section(object)
                         }
                         curva_document::viewpoints::Viewpoint::Elevation(_) => None,
-                    };
-                    if made.is_some() {
-                        self.doc.record_change(before);
-                    }
+                    });
                 }
             });
         }
@@ -460,23 +456,18 @@ impl Curva {
 
     /// Renames a view, as one undo step when it is renamed.
     fn rename_undoable(&mut self, old: &str, new: &str) {
-        let before = self.doc.state().clone();
-        if self.doc.rename_view(old, new) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.rename_view(old, new));
     }
 
     /// A copy of a view, with its annotation too when asked, as one undo step.
     fn duplicate_undoable(&mut self, name: &str, annotation: bool) {
-        let before = self.doc.state().clone();
-        let copy = if annotation {
-            self.doc.duplicate_view_with_annotation(name)
-        } else {
-            self.doc.duplicate_view(name)
-        };
-        if copy.is_some() {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| {
+            if annotation {
+                app.doc.duplicate_view_with_annotation(name)
+            } else {
+                app.doc.duplicate_view(name)
+            }
+        });
     }
 
     /// Saves the active viewport's view under a new name, "View", "View 2" and so on, as one undo
@@ -495,17 +486,12 @@ impl Curva {
         let Some(name) = name else {
             return;
         };
-        let before = self.doc.state().clone();
-        self.save_view_as(name);
-        self.doc.record_change(before);
+        self.views_undoable(|app| app.save_view_as(name));
     }
 
     /// Moves a view into a folder (or out of any), as one undo step when it moves.
     fn move_undoable(&mut self, name: &str, folder: Option<&str>) {
-        let before = self.doc.state().clone();
-        if self.doc.move_view(name, folder) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.move_view(name, folder));
     }
 
     /// A new folder, named "New folder" or, when that is taken, "New folder 2" and so on.
@@ -527,13 +513,12 @@ impl Curva {
 
     /// Turns a view's lock on or off, as one undo step.
     fn toggle_lock(&mut self, name: &str) {
-        let Some(mut view) = self.doc.saved_view(name).cloned() else {
-            return;
-        };
-        let before = self.doc.state().clone();
-        view.locked = !view.locked;
-        self.doc.save_view(view);
-        self.doc.record_change(before);
+        self.views_undoable(|app| {
+            if let Some(mut view) = app.doc.saved_view(name).cloned() {
+                view.locked = !view.locked;
+                app.doc.save_view(view);
+            }
+        });
     }
 
     /// Deletes a view at once when no sheet shows it; otherwise asks first, naming the sheets.
@@ -552,10 +537,7 @@ impl Curva {
 
     /// Deletes a view, as one undo step when it is deleted.
     fn delete_undoable(&mut self, name: &str) {
-        let before = self.doc.state().clone();
-        if self.doc.delete_view(name) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.delete_view(name));
     }
 
     /// The question a delete of a placed view asks, naming the sheets it is on. Delete is the
@@ -658,10 +640,7 @@ impl Curva {
             });
         let label = self.text.render(&Message::new("ui.views.new_plan"));
         if ui.button(label).clicked() {
-            let before = self.doc.state().clone();
-            if self.doc.make_view_from_level(chosen).is_some() {
-                self.doc.record_change(before);
-            }
+            self.views_undoable(|app| app.doc.make_view_from_level(chosen));
         }
     }
 
@@ -696,9 +675,6 @@ impl Curva {
 impl Curva {
     /// New elevation: a section line outside the model and its elevation view, as one undo step.
     fn new_elevation(&mut self) {
-        let before = self.doc.state().clone();
-        if self.doc.add_elevation().is_some() {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.add_elevation());
     }
 }

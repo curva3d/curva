@@ -361,6 +361,20 @@ mod tests {
         assert!(!doc.set_view_layers(999, None));
     }
 
+    #[test]
+    fn undoing_a_view_change_brings_the_view_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 10.0));
+        let (before, before_views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.rename_view("Plan", "Ground"));
+        doc.record_views_change(before, before_views);
+        assert!(doc.saved_view("Ground").is_some());
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some() && doc.saved_view("Ground").is_none());
+        assert!(doc.redo());
+        assert!(doc.saved_view("Ground").is_some());
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,

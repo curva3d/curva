@@ -47,12 +47,14 @@ impl Curva {
         let (Some(name), layers) = (pane.named.clone(), pane.layers_off.clone()) else {
             return;
         };
-        if let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) {
-            self.doc
-                .set_view_layers(id, (!layers.is_empty()).then_some(layers));
-            self.doc.mark_unsaved();
-            self.drawn = None;
-        }
+        self.views_undoable(|app| {
+            if let Some(id) = app.doc.saved_view(&name).map(|saved| saved.id) {
+                app.doc
+                    .set_view_layers(id, (!layers.is_empty()).then_some(layers));
+            }
+        });
+        self.doc.mark_unsaved();
+        self.drawn = None;
     }
 
     /// A name no saved view has yet: the views panel\'s "New view", then "New view 2" and so on.
