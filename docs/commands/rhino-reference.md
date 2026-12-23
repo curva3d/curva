@@ -230,7 +230,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Points | Points until Enter | `MarkPoints` | none | partly |
 | Lines | A chain of points until Enter, a separate line between each and the next | `BothSides` | none | partly |
 | Slot | Center of first end; center of second end; width | `Vertical` | none | partly |
-| Ellipsoid | Center; end of first axis; end of second; end of third | `Corner` `Diameter` `FromFoci` `AroundCurve` | none | partly |
+| Ellipsoid | Center; end of first axis; end of second; end of third | `Corner` `Diameter` `FromFoci` `AroundCurve` | `Diameter` (help: "Creates an ellipsoid by defining the length of each axis.") | partly |
 | BooleanSplit | Objects to split; cutting objects | `DeleteInput` | `DeleteInput` | done |
 | DupEdge | Select edges | none | none | done |
 | Parabola | Focus (or vertex); direction; end | `Vertex` `Marks` `FocusMarks` `HalfParabola` | `Vertex` | partly |
