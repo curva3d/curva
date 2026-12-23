@@ -125,10 +125,10 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 
 ### Geometry
 
-- Volume, shown — **missing**. Not in description
-- Area, shown: upright, along the middle of the wall — **missing**. Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03
-- Length, shown — **missing**. Not in description
-- Thickness, shown — **missing**. Not in description
+- Volume, shown — **done** as the net area times the layers' thickness, in the panel. The solid's own volume waits for check/solid-volume, not yet on main
+- Area, shown: upright, along the middle of the wall — **done**, gross and net of the openings (`quantities/walls.rs`, Properties). Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03
+- Length, shown — **done** (`quantities/walls.rs`, Properties). Not in description
+- Thickness, shown — **done**: the sum of the wall's own layers; a dash for a wall with none
 - Height of this wall — **done**
 - Thickness of each layer of this one wall — **done** (`ReachTests.TheThicknessOfOneLayerOfOneWallCanBeTyped`, core `wall_layers.rs`)
 - Top and bottom offset of each layer of this one wall — **waits on OPO** (library 154). Tried: a positive number goes up and a negative one down, at the top and at the bottom. Not in description
@@ -137,7 +137,7 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 ### Location
 
 - Elevation — **done**
-- Path curve: a button to pick another curve — **missing**
+- Path curve: a button to pick another curve — **left out** for now: no panel button starts a command yet. `WallSetPath` does the job
 - Start and end point, picked or typed — **unsure**: the help names them for railings, and for walls only the curve. Ours can be dragged, not typed. Needs the mouse
 - Alignment: left, center, right — **done**
 - Alignment offset — **done**
@@ -249,8 +249,8 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 - Fillet with radius 0 to join two walls at a corner — **done** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`); with a radius **waits on OPO**
 - Add, subtract and extract solids — **done** (`SolidsTests`)
 - Interferences — **done** (`SolidsTests`)
-- Fillet, also with radius 0 to join two walls at a corner — **missing**
-- Select all walls, same style — **missing**
+- Fillet, also with radius 0 to join two walls at a corner — **done** (see above)
+- Select all walls, same style — **differs**: `SelectSameWalls` matches by layers (material, thickness, order) until styles (#1529) exist
 
 ## With other objects
 
@@ -299,9 +299,9 @@ In VisualARQ a style that changes between core and normal does not redo all cuts
 3. Wall joint: none, miter or butt, and butt by itself between different styles. Then the sort order (opo 69).
 4. A hatch, material and line for each layer, and no line where hatches are the same.
 5. Extend to a slab or to a level plain surface or solid, and unextend. A sloping face, a stair, a roof and another wall wait on OPO.
-6. The height in the wall style, and length, area, volume and thickness in the panel.
-7. Fillet, split, flip and set path.
+6. The height in the wall style, which waits on styles (#1529). Length, area, volume and thickness are in the panel now.
+7. Set path is built for straight curves; its path button is left out for now.
 8. Wrapping at ends and openings is built, per layer; core to core at a T is done.
 9. Thickness of each layer of one wall, and its top and bottom offset (library 154).
-10. Walls from solids.
-11. `Undo` and `Close` while drawing.
+10. Walls from solids: done for straight base curves.
+11. `Undo` and `Close` while drawing: done, see the drawing rows above.
