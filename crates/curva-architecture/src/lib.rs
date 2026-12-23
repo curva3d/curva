@@ -21,6 +21,7 @@ pub mod levels;
 pub mod member_cuts;
 pub mod members;
 pub mod steel_sections;
+pub mod steel_sections_he;
 pub mod library_inputs;
 pub mod library_versions;
 pub mod settings;
