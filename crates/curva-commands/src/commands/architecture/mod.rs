@@ -7,6 +7,8 @@ pub(crate) mod member;
 pub(crate) mod roof;
 pub(crate) mod roof_boolean;
 pub(crate) mod roof_edge;
+#[cfg(test)]
+mod roof_edits;
 pub(crate) mod roof_explode;
 pub(crate) mod roof_opening;
 pub(crate) mod roof_slope;
